@@ -16,6 +16,7 @@ using Filee.Core.Presets;
 using Filee.Engines.Ocr;
 using Filee.Engines.Office;
 using Filee.Engines.Pdf;
+using Filee.Engines.Rendering;
 using ImageMagick;
 using PdfSharp.Drawing;
 using PdfSharp.Pdf;
@@ -47,6 +48,7 @@ public partial class PdfCalendarTests(EngineFixture fx) : IClassFixture<EngineFi
         ("page editor turn", true, true), ("crop", true, true), ("remove blank pages", true, true),
         ("printable annotations", true, true), ("ocr pdf", true, false), ("ocr picture", true, false),
         ("ocr text on picture", true, false), ("libreoffice first page", true, false),
+        ("grayscale", true, true), ("pdf/a", true, true), ("document to pdf", true, false),
         ("compression estimate", false, true), ("password", false, true),
     ];
 
@@ -125,11 +127,11 @@ public partial class PdfCalendarTests(EngineFixture fx) : IClassFixture<EngineFi
         years.UnionWith(Years());
         Assert.NotEmpty(outputs);
         // The PDF keeps the creation date it had; the dates this save writes are Gregorian. A password encrypts them
-        // and the estimate leaves no PDF; remove metadata drops them.
+        // and the estimate leaves no PDF; remove metadata drops them; PDF/A writes them again in an update.
         foreach (var output in outputs)
         {
             var dates = Dates(output);
-            if (tool is not ("remove metadata" or "password" or "compression estimate"))
+            if (tool is not ("remove metadata" or "password" or "compression estimate" or "pdf/a"))
             {
                 Assert.True(dates.Any(d => d.Key == "ModDate"), $"{tool}: no modification date in {Path.GetFileName(output)}");
                 var kept = dates.Where(d => d.Key == "CreationDate").Select(d => d.Value).ToList();
@@ -407,6 +409,22 @@ public partial class PdfCalendarTests(EngineFixture fx) : IClassFixture<EngineFi
             case "libreoffice first page":
                 return [LibreOfficeConverter.FirstPage(new ConversionStep(source(false), "pdf", "svg", new Preset { TargetFormat = "svg" },
                     new HwpxAssert.FixedPath(Path.Combine(folder, "unused.svg")), folder))];
+            case "grayscale":
+                var gray = new Preset { TargetFormat = "pdf", Image = { Grayscale = true } };
+                return await JobAsync([source(false)], gray);
+            case "pdf/a":
+                var archived = source(false);
+                Assert.Equal(PdfArchiveOutcome.Archived, PdfSharpConverter.Archive(archived, changed: true, folder, Ct));
+                return [archived];
+            case "document to pdf":
+                // Pages Skia writes: the exact page size makes PDFsharp save them again.
+                var written = Path.Combine(folder, "written.pdf");
+                using (var pdf = new MemoryStream())
+                {
+                    PdfPageWriter.Write(pdf, [new PageContent(300.5f, 200.25f)], new PdfDocumentInfo { Title = "Calendar" }, cancellationToken: Ct);
+                    File.WriteAllBytes(written, pdf.ToArray());
+                }
+                return [written];
             case "compression estimate":
                 var estimated = source(false);
                 var preset = BuiltInData.CreatePresets().Single(p => p.Id == "compress-pdf");

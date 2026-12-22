@@ -123,6 +123,30 @@ public class MindMapDrawingTests(EngineFixture fx) : IClassFixture<EngineFixture
             .ToDictionary(g => g.Key, g => g.First());
     }
 
+    [Fact]
+    public void A_topic_with_a_note_has_a_small_sheet_beside_its_text()
+    {
+        const string Map = """
+            [{"id":"s","title":"Sheet","rootTopic":{"id":"r","title":"Plan","children":{"attached":[
+              {"id":"a","title":"With a note","notes":{"plain":{"content":"Ask first."}}},
+              {"id":"b","title":"An empty note","notes":{"plain":{"content":"  "}}},
+              {"id":"c","title":"No note"}]}}}]
+            """;
+        using var xmind = XMind(MindMapTests.Zip(new Dictionary<string, byte[]> { ["content.json"] = Encoding.UTF8.GetBytes(Map) }));
+        var topics = Topics(xmind, ["With a note", "An empty note", "No note"]);
+        var mark = Assert.Single(Elements(xmind).OfType<SlideShape>(), s => s.Text is null && s.Bounds is { Width: < 12, Height: < 14 });
+        var topic = topics["With a note"];
+        Assert.True(topic.Bounds.Contains(mark.Bounds), $"{mark.Bounds} in {topic.Bounds}");
+        Assert.True(mark.Bounds.Left > topic.Bounds.Left + topic.Text!.Area!.Value.Right, "the mark is beside the text");
+
+        // Freeplane's details are drawn with the topic, its notes are not: only those are marked.
+        using var freeMind = FreeMind("""
+            <map version="1.0"><node TEXT="Plan"><node TEXT="Noted"><richcontent TYPE="NOTE"><html><body><p>Ask first.</p></body></html></richcontent></node>
+            <node TEXT="Detailed"><richcontent TYPE="DETAILS"><html><body><p>More.</p></body></html></richcontent></node></node></map>
+            """);
+        Assert.Single(Elements(freeMind).OfType<SlideShape>(), s => s.Text is null && s.Bounds is { Width: < 12, Height: < 14 });
+    }
+
     private static void AssertNoOverlap(IEnumerable<SlideShape> shapes)
     {
         var boxes = shapes.Select(s => (Text: ShapeText(s), s.Bounds)).ToList();

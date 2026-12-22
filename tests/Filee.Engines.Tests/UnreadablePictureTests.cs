@@ -89,6 +89,28 @@ public class UnreadablePictureTests(EngineFixture fx) : IClassFixture<EngineFixt
         Assert.Contains(".emf", warning.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("chart.img", true)] // told by its bytes, whatever its name says
+    [InlineData("chart.emf", true)]
+    [InlineData("chart.wmf", false)]
+    public void A_metafile_is_drawn_by_filees_renderer_on_every_platform(string name, bool emf)
+    {
+        var path = Path.Combine(fx.NewFolder(), name);
+        File.WriteAllBytes(path, emf
+            ? new EmfBuilder(192, 96).Brush(1, 0x0000FF).Select(1).Rectangle(0, 0, 96, 96).ToArray()
+            : new WmfBuilder(192, 96).Brush(0x0000FF).Select(0).Rectangle(0, 0, 96, 96).ToArray());
+        using var target = new MemoryStream();
+        var logger = new HardwareEncodingTests.ListLogger();
+
+        Assert.True(PicturePng.Write(path, target, logger, TestContext.Current.CancellationToken));
+
+        Assert.Empty(logger.Entries);
+        using var picture = new MagickImage(target.ToArray());
+        Assert.True(picture.Width > 192, $"{picture.Width} wide");
+        var red = picture.GetPixels().GetPixel((int)picture.Width / 4, (int)picture.Height / 2).ToColor()!;
+        Assert.True(red.R > 240 && red.G < 20, red.ToString());
+    }
+
     [Fact]
     public void A_missing_picture_file_still_fails()
     {

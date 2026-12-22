@@ -154,6 +154,29 @@ public sealed class WordBackupTests(EngineFixture fx) : IClassFixture<EngineFixt
         Assert.Contains("Quarterly review action items", await File.ReadAllTextAsync(mdPath, TestContext.Current.CancellationToken));
     }
 
+    [Theory]
+    [InlineData("Backup of Letter.wbk")]
+    [InlineData("Letter.doc.bak")]
+    public async Task A_word_97_backup_goes_to_the_built_in_doc_reader(string name)
+    {
+        var backup = Path.Combine(fx.NewFolder(), name);
+        File.WriteAllBytes(backup, new DocBuilder().Paragraph(new DocBuilder.Run("Dear reader of backups")).Build());
+        var opener = fx.Converters.OfType<IEnvelopeOpener>().Single(o => o.Opens(name[^3..]));
+        Assert.Equal("doc", opener.InnerFormat(backup, name[^3..]));
+
+        // Every step is Filee's own (to PDF: FileeRendererConverterTests).
+        foreach (var target in new[] { "docx", "hwpx", "txt", "md" })
+        {
+            var route = fx.Catalog.CreatePlanner([]).PlanThrough(name[^3..], "doc", target);
+            Assert.NotNull(route);
+            Assert.DoesNotContain(route.Steps, s => s.Converter.Id is "libreoffice" or "pandoc");
+        }
+
+        var job = await fx.ConvertAsync([backup], new Preset { TargetFormat = "txt" });
+        AssertDone(job);
+        Assert.Contains("Dear reader of backups", await File.ReadAllTextAsync(job.Outputs.Single(), TestContext.Current.CancellationToken));
+    }
+
     private sealed class FixedAllocator(string path) : IOutputAllocator
     {
         public string? Allocate(string extension, string? suffix = null) => path;

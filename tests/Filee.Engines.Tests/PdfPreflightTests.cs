@@ -9,6 +9,7 @@ using System.Globalization;
 using System.IO.Compression;
 using System.Text;
 using Filee.Core.Conversion;
+using Filee.Core.Presets;
 using Filee.Engines.Pdf;
 using PdfSharp.Pdf.IO;
 
@@ -329,6 +330,32 @@ public class PdfPreflightTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     // ───────────────────────── Streams ─────────────────────────
+
+    /// <summary>What reads a PDF besides PDFsharp's own tools: every route off PDF, and the PDF ones that rewrite it.</summary>
+    [Theory]
+    [InlineData("svg")]
+    [InlineData("ps")]
+    [InlineData("eps")]
+    [InlineData("pptx")]
+    [InlineData("docx")]
+    [InlineData("hwpx")]
+    [InlineData("txt")]
+    [InlineData("md")]
+    [InlineData("csv")]
+    [InlineData("xlsx")]
+    [InlineData("png")]
+    [InlineData("cbz")]
+    [InlineData("epub")]
+    [InlineData("pdf")]
+    [InlineData("pdf", true)]
+    [InlineData("pdf", false, true)]
+    public async Task Every_route_refuses_such_a_file(string target, bool gray = false, bool archive = false)
+    {
+        var claims = Save(Pdf([Catalog, "<</Type/Pages/Kids[3 0 R]/Count 1000000>>", Page()]));
+        var job = await fx.ConvertAsync([claims], new Preset { TargetFormat = target, Image = { Grayscale = gray }, Document = { PdfA = archive } });
+        Assert.Equal((JobState.Failed, TooLarge), (job.State, job.Files.Single().ErrorKey));
+        Assert.Empty(job.Outputs);
+    }
 
     [Fact]
     public void Streams_that_unpack_to_too_much_are_refused_before_a_library_holds_them()

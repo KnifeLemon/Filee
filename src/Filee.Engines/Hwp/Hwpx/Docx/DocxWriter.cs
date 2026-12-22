@@ -210,8 +210,8 @@ internal sealed partial class DocxWriter
                     }
                     else
                     {
-                        // WEBP, TIFF, SVG, AVIF ... → PNG, which every Word version shows; a grey box when Magick
-                        // can't decode it after all.
+                        // WEBP, TIFF, SVG, AVIF, a metafile under another name ... → PNG, which every Word version
+                        // shows; a grey box when it can't be decoded after all.
                         PicturePng.Write(source, target, logger);
                     }
                 }

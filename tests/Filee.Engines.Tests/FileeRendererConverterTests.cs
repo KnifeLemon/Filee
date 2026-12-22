@@ -111,6 +111,7 @@ public sealed class FileeRendererConverterTests(EngineFixture fx) : IClassFixtur
     [InlineData("udf", "layout")]
     [InlineData("pptx", "layout")]
     [InlineData("potm", "layout")]
+    [InlineData("ppsm", "layout")]
     [InlineData("xlsx", "sheet-print")]
     [InlineData("xls", "sheet-print")]
     public void On_each_kind_of_document_goes_to_pdf_in_one_step(string from, string engine)
@@ -120,6 +121,15 @@ public sealed class FileeRendererConverterTests(EngineFixture fx) : IClassFixtur
         var step = Assert.Single(fx.Catalog.CreatePlanner().Plan(from, "pdf")!.Steps);
         Assert.Equal(engine, step.Converter.Id);
         Assert.Equal(engine == "layout", step.Checked);
+    }
+
+    [Theory]
+    [InlineData("wbk", "word-backup")] // #1840: a Word 97 document inside, as Word's own backup of a .doc
+    [InlineData("bak", "backup")]
+    public void On_a_backup_of_a_doc_goes_to_pdf_through_it_whether_libreoffice_is_there_or_not(string envelope, string opener)
+    {
+        foreach (var installed in new[] { true, false })
+            Assert.Equal([opener, "layout"], Engines(WithLibreOffice(installed: installed).PlanThrough(envelope, "doc", "pdf")));
     }
 
     [Fact]

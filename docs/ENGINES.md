@@ -763,8 +763,9 @@ and the drawing is recorded into an `SKPicture` that is replayed for each output
   picture of any format that can't be read.
 - Pandoc's Markdown / HTML results get PNGs of their EMF / WMF pictures on every platform.
 - **Pictures in HWPX written by the HWPX writer** (DOCX, ODT, PDF, … → HWPX): an EMF or WMF picture is stored as a PNG
-  rendered here (`ImageReader`, at least 150 dpi), on every platform, and sized from its header's frame when the
-  document gives no size.
+  rendered here (`Hwp/Hwpx/PicturePng`, at least 150 dpi), on every platform, and sized from its header's frame when the
+  document gives no size. DOCX keeps EMF and WMF as they are; one under another name (told by its bytes) becomes a PNG
+  the same way. What the renderer can't draw is tried with ImageMagick, then becomes a grey box (#1923).
 
 What is drawn:
 
@@ -3490,8 +3491,8 @@ implements `IEnvelopeOpener` with edges `wbk → docx` and `wbk → doc`:
   `error.wbk_not_word`.
 - **The route**: `JobQueue` asks `InnerFormat` before planning and `RoutePlanner.PlanThrough` prepends the copy step
   (`wbk → docx` or `wbk → doc`, written unchanged via a temp file and move) to the normal `docx` or `doc` route. DOCX
-  backups work out of the box through all built-in and optional DOCX engines; DOC backups convert through LibreOffice
-  (and report the missing `doc` route when LibreOffice is not installed).
+  backups work out of the box through all built-in and optional DOCX engines, DOC backups through the built-in
+  [DOC reader](#doc-reader). A Word 6 / 95 document inside is left to LibreOffice, as a `.doc` of its kind is.
 - **Names**: `.wbk` is not in `FormatRegistry.Envelopes`, so `Backup of Report.wbk` becomes `Backup of Report.docx` (or
   `.pdf`, etc.).
 
@@ -5455,7 +5456,8 @@ pages of its text laid out by the Filee renderer):
   joined by elbows, as 2.x drew them.
 - Topics: the text (rich text keeps its formatting) wrapped at 260 / 220 / 200 pt by level, markers' symbols before
   it, an XMind equation (an extension whose provider names math; its TeX through `LatexMath`) under it, then its
-  labels and its web link (clickable in a PDF) on smaller lines, the picture above it. Shapes: rounded, rectangle, ellipse, diamond, hexagon, parallelogram, stadium, underline (FreeMind's fork)
+  labels and its web link (clickable in a PDF) on smaller lines, the picture above it, and a small sheet beside it when
+  the topic has a note (as the apps and 2.7.0 mark it; the note's text is in the outline). Shapes: rounded, rectangle, ellipse, diamond, hexagon, parallelogram, stadium, underline (FreeMind's fork)
   or none. The file's look: XMind's topic styles and the sheet's theme (`content.json` `style.properties` / `theme`,
   `content.xml` with `styles.xml`, its theme's default styles), fill, text colour, border, font, size, bold, italic,
   shape, line colour, width and kind (curve, straight, elbow), `multi-line-colors`; FreeMind's `COLOR`,
