@@ -391,6 +391,7 @@
   "notice.renderer_left_out.ink_one": "省略了 1 处墨迹",
   "notice.renderer_left_out.wordart": "艺术字按普通文字绘制",
   "notice.renderer_left_out.effects": "省略了阴影、三维等效果",
+  "notice.renderer_left_out.animations": "省略了动画和幻灯片切换效果",
   "notice.renderer_left_out.more": "等",
   "notice.gpkg_geometries_skipped": "已跳过 GeoPackage 中 Filee 无法读取的部分图层或几何图形",
   "notice.fcpxml_clips_left_out": "标题、生成器和多机位片段无法转换，已略去",

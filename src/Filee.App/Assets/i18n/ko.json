@@ -391,6 +391,7 @@
   "notice.renderer_left_out.ink_one": "잉크 1개 빠짐",
   "notice.renderer_left_out.wordart": "WordArt는 일반 글자로 그림",
   "notice.renderer_left_out.effects": "그림자, 3차원 등 효과 빠짐",
+  "notice.renderer_left_out.animations": "애니메이션과 화면 전환 효과 빠짐",
   "notice.renderer_left_out.more": "그 밖에 더 있음",
   "notice.gpkg_geometries_skipped": "GeoPackage의 일부 레이어나 도형은 Filee가 읽을 수 없어 건너뛰었어요",
   "notice.fcpxml_clips_left_out": "타이틀, 제너레이터, 멀티캠 클립은 변환할 수 없어서 빠졌어요",

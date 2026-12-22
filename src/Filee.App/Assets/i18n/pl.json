@@ -391,6 +391,7 @@
   "notice.renderer_left_out.ink_one": "pominięty 1 rysunek odręczny",
   "notice.renderer_left_out.wordart": "WordArt narysowany jako zwykły tekst",
   "notice.renderer_left_out.effects": "pominięte cienie, efekty 3D i inne efekty",
+  "notice.renderer_left_out.animations": "pominięte animacje i przejścia slajdów",
   "notice.renderer_left_out.more": "i inne",
   "notice.gpkg_geometries_skipped": "Pominięto część warstw lub geometrii w pliku GeoPackage, ponieważ Filee nie może ich odczytać",
   "notice.fcpxml_clips_left_out": "Tytułów, generatorów i klipów multicam nie można przekonwertować, więc je pominięto",

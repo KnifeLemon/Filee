@@ -27,6 +27,9 @@ namespace Filee.Engines.Slides;
 
 internal sealed partial class PptxSlideReader
 {
+    /// <summary>PowerPoint 2019's extension of a link that says which colour it takes.</summary>
+    internal static readonly XNamespace LinkColor = "http://schemas.microsoft.com/office/drawing/2018/hyperlinkcolor";
+
     /// <summary>PowerPoint's default text size, 18 pt.</summary>
     private const int DefaultSize = 1800;
 
@@ -113,13 +116,14 @@ internal sealed partial class PptxSlideReader
         var spacingReduction = autofit?.Name.LocalName == "normAutofit" ? Math.Clamp(Number(autofit.Attribute("lnSpcReduction")) / 100000, 0, 0.9) : 0;
 
         var counters = new int[10];
+        var starts = new int[10];
         var numbered = new bool[10];
         var first = true;
         foreach (var p in body.Elements(A + "p"))
         {
             _cancellationToken.ThrowIfCancellationRequested();
             _budget.Paragraph();
-            var paragraph = Paragraph(context, part, p, ph, bodies, fontRef, fontScale, spacingReduction, counters, numbered, first);
+            var paragraph = Paragraph(context, part, p, ph, bodies, fontRef, fontScale, spacingReduction, counters, starts, numbered, first);
             frame.Paragraphs.Add(paragraph);
             first = false;
         }
@@ -152,7 +156,7 @@ internal sealed partial class PptxSlideReader
     }
 
     private HParagraph Paragraph(SlideContext context, string part, XElement p, XElement? ph, List<XElement> bodies, XElement? fontRef,
-        double fontScale, double spacingReduction, int[] counters, bool[] numbered, bool first)
+        double fontScale, double spacingReduction, int[] counters, int[] starts, bool[] numbered, bool first)
     {
         var pPr = p.Element(A + "pPr");
         var level = Math.Clamp((int)Number(pPr?.Attribute("lvl")), 0, 8);
@@ -225,7 +229,7 @@ internal sealed partial class PptxSlideReader
 
         var hasText = runs.Any(r => (r.Element(A + "t")?.Value.Length ?? 0) > 0 || r.Name == A14 + "m");
         Bullet(context, paragraph, Child("buNone", "buChar", "buAutoNum", "buBlip"), Child("buClr", "buClrTx"), Child("buSzPct", "buSzPts", "buSzTx"),
-            Child("buFont", "buFontTx"), markFormat, hasText, level, indent, counters, numbered);
+            Child("buFont", "buFontTx"), markFormat, hasText, level, indent, counters, starts, numbered);
 
         foreach (var run in runs)
         {
@@ -257,7 +261,9 @@ internal sealed partial class PptxSlideReader
                 continue;
             }
             var link = new HLink(target);
-            link.Content.AddRange(SymbolFonts.Runs(text, format with { Color = Hex(context.Colors.Scheme("hlink")), Underline = true }));
+            // Links are in the theme's colour, unless the file says to keep the text's (PowerPoint 2019's extension).
+            var ownColor = rPr!.Element(A + "hlinkClick")!.Descendants(LinkColor + "hlinkClr").Any(c => (string?)c.Attribute("val") == "tx");
+            link.Content.AddRange(SymbolFonts.Runs(text, format with { Color = ownColor ? format.Color : Hex(context.Colors.Scheme("hlink")), Underline = true }));
             paragraph.Inlines.Add(link);
         }
         return paragraph;
@@ -309,7 +315,7 @@ internal sealed partial class PptxSlideReader
 
     /// <summary>Adds a paragraph's bullet or number with the tab after it.</summary>
     private void Bullet(SlideContext context, HParagraph paragraph, XElement? kind, XElement? color, XElement? size, XElement? font,
-        HCharFormat text, bool hasText, int level, double indent, int[] counters, bool[] numbered)
+        HCharFormat text, bool hasText, int level, double indent, int[] counters, int[] starts, bool[] numbered)
     {
         for (var deeper = level + 1; deeper < counters.Length; deeper++)
         {
@@ -328,7 +334,9 @@ internal sealed partial class PptxSlideReader
         {
             case "buAutoNum":
                 var start = Math.Clamp((int)Number(kind.Attribute("startAt"), 1), 1, 32767);
-                counters[level] = numbered[level] ? counters[level] + 1 : start;
+                // Another start than the paragraph's before begins another list.
+                counters[level] = numbered[level] && starts[level] == start ? counters[level] + 1 : start;
+                starts[level] = start;
                 numbered[level] = true;
                 label = PptxReader.Number((string?)kind.Attribute("type") ?? "arabicPeriod", counters[level]);
                 bulletFont = null;

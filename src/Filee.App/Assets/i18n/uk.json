@@ -384,6 +384,7 @@
   "notice.renderer_left_out.ink_one": "пропущено 1 рукописний малюнок",
   "notice.renderer_left_out.wordart": "WordArt намальовано звичайним текстом",
   "notice.renderer_left_out.effects": "тіні, 3D та інші ефекти пропущено",
+  "notice.renderer_left_out.animations": "анімацію та переходи між слайдами пропущено",
   "notice.renderer_left_out.more": "та інше",
   "notice.gpkg_geometries_skipped": "Деякі шари або геометрії в GeoPackage було пропущено, бо Filee не може їх прочитати",
   "notice.fcpxml_clips_left_out": "Титри, генератори та мультикамерні кліпи не можна конвертувати, тому їх пропущено",

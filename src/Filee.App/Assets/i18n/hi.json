@@ -385,6 +385,7 @@
   "notice.renderer_left_out.ink_one": "1 इंक ड्रॉइंग छोड़ दी गई",
   "notice.renderer_left_out.wordart": "WordArt सादे टेक्स्ट के रूप में बनाया गया",
   "notice.renderer_left_out.effects": "छाया, 3D और अन्य इफ़ेक्ट छोड़ दिए गए",
+  "notice.renderer_left_out.animations": "ऐनिमेशन और स्लाइड ट्रांज़िशन छोड़ दिए गए",
   "notice.renderer_left_out.more": "और भी",
   "notice.gpkg_geometries_skipped": "GeoPackage की कुछ परतें या ज्यामितियाँ छोड़ दी गईं, क्योंकि Filee उन्हें पढ़ नहीं सकता",
   "notice.fcpxml_clips_left_out": "टाइटल, जनरेटर और मल्टीकैम क्लिप बदले नहीं जा सकते, इसलिए छोड़ दिए गए",

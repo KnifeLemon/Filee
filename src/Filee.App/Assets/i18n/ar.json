@@ -385,6 +385,7 @@
   "notice.renderer_left_out.ink_one": "حُذف رسم حبر واحد",
   "notice.renderer_left_out.wordart": "رُسم WordArt نصًا عاديًا",
   "notice.renderer_left_out.effects": "حُذفت الظلال والتأثيرات ثلاثية الأبعاد وغيرها",
+  "notice.renderer_left_out.animations": "حُذفت الحركات وانتقالات الشرائح",
   "notice.renderer_left_out.more": "وغير ذلك",
   "notice.gpkg_geometries_skipped": "تم تخطي بعض الطبقات أو الأشكال الهندسية في ملف GeoPackage لأن Filee لا يستطيع قراءتها",
   "notice.fcpxml_clips_left_out": "تُركت العناوين والمولّدات ومقاطع الكاميرات المتعددة، لأنه لا يمكن تحويلها",

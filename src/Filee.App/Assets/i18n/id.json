@@ -385,6 +385,7 @@
   "notice.renderer_left_out.ink_one": "1 gambar tinta tidak disertakan",
   "notice.renderer_left_out.wordart": "WordArt digambar sebagai teks biasa",
   "notice.renderer_left_out.effects": "bayangan, 3D, dan efek lain tidak disertakan",
+  "notice.renderer_left_out.animations": "animasi dan transisi slide tidak disertakan",
   "notice.renderer_left_out.more": "dan lainnya",
   "notice.gpkg_geometries_skipped": "Beberapa lapisan atau geometri di GeoPackage dilewati karena Filee tidak bisa membacanya",
   "notice.fcpxml_clips_left_out": "Judul, generator, dan klip multicam tidak dapat dikonversi dan dilewati",

@@ -391,6 +391,7 @@
   "notice.renderer_left_out.ink_one": "略過了 1 個筆跡",
   "notice.renderer_left_out.wordart": "文字藝術師以一般文字繪製",
   "notice.renderer_left_out.effects": "略過了陰影、立體等效果",
+  "notice.renderer_left_out.animations": "略過了動畫和投影片切換效果",
   "notice.renderer_left_out.more": "等",
   "notice.gpkg_geometries_skipped": "已略過 GeoPackage 中 Filee 無法讀取的部分圖層或幾何圖形",
   "notice.fcpxml_clips_left_out": "標題、產生器和多機位片段無法轉換，已略過",

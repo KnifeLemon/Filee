@@ -385,6 +385,7 @@
   "notice.renderer_left_out.ink_one": "1 Freihandzeichnung weggelassen",
   "notice.renderer_left_out.wordart": "WordArt als einfacher Text gezeichnet",
   "notice.renderer_left_out.effects": "Schatten, 3D und andere Effekte weggelassen",
+  "notice.renderer_left_out.animations": "Animationen und Folienübergänge weggelassen",
   "notice.renderer_left_out.more": "und mehr",
   "notice.gpkg_geometries_skipped": "Einige Ebenen oder Geometrien im GeoPackage wurden übersprungen, weil Filee sie nicht lesen kann",
   "notice.fcpxml_clips_left_out": "Titel, Generatoren und Multicam-Clips lassen sich nicht umwandeln und wurden weggelassen",

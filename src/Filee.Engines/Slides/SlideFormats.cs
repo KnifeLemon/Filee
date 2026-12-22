@@ -29,8 +29,9 @@ internal static class SlideFormats
 
     /// <summary>The first thing in the deck its reader doesn't draw (the capability check of the format); null when it draws everything.</summary>
     /// <param name="forOdp">For the ODP writer, which also keeps what the renderer only draws roughly (3D).</param>
-    public static string? FirstUnsupported(string path, string format, CancellationToken cancellationToken = default, bool forOdp = false) =>
+    /// <param name="editable">For the PPTX writer: also what a picture doesn't show (animations, videos) of an OpenDocument presentation.</param>
+    public static string? FirstUnsupported(string path, string format, CancellationToken cancellationToken = default, bool forOdp = false, bool editable = false) =>
         OdfDrawReader.Presentations.Contains(format, StringComparer.OrdinalIgnoreCase)
-            ? OdfDrawReader.FirstUnsupported(path, cancellationToken)
+            ? OdfDrawReader.FirstUnsupported(path, cancellationToken, editable)
             : SlideCapabilities.FirstUnsupported(path, cancellationToken, forOdp);
 }

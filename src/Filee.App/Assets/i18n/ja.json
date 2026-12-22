@@ -385,6 +385,7 @@
   "notice.renderer_left_out.ink_one": "インク 1 個を省略",
   "notice.renderer_left_out.wordart": "ワードアートを通常の文字で描画",
   "notice.renderer_left_out.effects": "影・3-D などの効果を省略",
+  "notice.renderer_left_out.animations": "アニメーションと画面切り替えを省略",
   "notice.renderer_left_out.more": "ほか",
   "notice.gpkg_geometries_skipped": "GeoPackage 内の一部のレイヤーまたはジオメトリは、Filee で読み取れないためスキップしました",
   "notice.fcpxml_clips_left_out": "タイトル、ジェネレータ、マルチカムクリップは変換できないため、省かれました",

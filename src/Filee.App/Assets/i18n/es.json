@@ -385,6 +385,7 @@
   "notice.renderer_left_out.ink_one": "1 dibujo de tinta omitido",
   "notice.renderer_left_out.wordart": "WordArt dibujado como texto normal",
   "notice.renderer_left_out.effects": "sombras, 3D y otros efectos omitidos",
+  "notice.renderer_left_out.animations": "animaciones y transiciones de diapositivas omitidas",
   "notice.renderer_left_out.more": "y más",
   "notice.gpkg_geometries_skipped": "Se omitieron algunas capas o geometrías del GeoPackage porque Filee no puede leerlas",
   "notice.fcpxml_clips_left_out": "Los títulos, generadores y clips multicámara no se pueden convertir y se omitieron",

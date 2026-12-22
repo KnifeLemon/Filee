@@ -391,6 +391,7 @@
   "notice.renderer_left_out.ink_one": "bỏ qua 1 nét vẽ mực",
   "notice.renderer_left_out.wordart": "WordArt được vẽ thành chữ thường",
   "notice.renderer_left_out.effects": "bỏ qua bóng đổ, 3D và các hiệu ứng khác",
+  "notice.renderer_left_out.animations": "bỏ qua hiệu ứng động và chuyển tiếp trang chiếu",
   "notice.renderer_left_out.more": "và các mục khác",
   "notice.gpkg_geometries_skipped": "Một số lớp hoặc hình học trong GeoPackage đã bị bỏ qua vì Filee không đọc được",
   "notice.fcpxml_clips_left_out": "Tiêu đề, trình tạo và clip đa máy quay không chuyển đổi được nên đã bị bỏ qua",

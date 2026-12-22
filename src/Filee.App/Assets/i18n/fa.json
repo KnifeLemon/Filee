@@ -399,6 +399,7 @@
   "notice.renderer_left_out.ink_one": "یک طرح جوهری حذف شد",
   "notice.renderer_left_out.wordart": "WordArt به‌صورت متن ساده رسم شد",
   "notice.renderer_left_out.effects": "سایه‌ها، جلوه‌های سه‌بعدی و جلوه‌های دیگر حذف شد",
+  "notice.renderer_left_out.animations": "پویانمایی‌ها و گذارهای اسلاید حذف شد",
   "notice.renderer_left_out.more": "و موارد دیگر",
   "notice.gpkg_geometries_skipped": "برخی لایه‌ها یا هندسه‌های GeoPackage نادیده گرفته شدند، چون Filee نمی‌تواند آن‌ها را بخواند",
   "notice.fcpxml_clips_left_out": "عنوان‌ها، مولدها و کلیپ‌های چنددوربینه قابل تبدیل نیستند و کنار گذاشته شدند",

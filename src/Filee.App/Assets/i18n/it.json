@@ -384,6 +384,7 @@
 "notice.renderer_left_out.ink_one": "1 disegno a penna omesso",
 "notice.renderer_left_out.wordart": "WordArt disegnato come testo semplice",
 "notice.renderer_left_out.effects": "ombre, 3D e altri effetti omessi",
+"notice.renderer_left_out.animations": "animazioni e transizioni delle diapositive omesse",
 "notice.renderer_left_out.more": "e altro",
   "notice.gpkg_geometries_skipped": "Alcuni livelli o geometrie nel GeoPackage sono stati ignorati perché Filee non può leggerli",
 "notice.fcpxml_clips_left_out": "Titoli, generatori e clip multicam non possono essere convertiti e sono stati omessi",

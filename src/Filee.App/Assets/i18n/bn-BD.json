@@ -399,6 +399,7 @@
   "notice.renderer_left_out.ink_one": "1টি কালির আঁকা বাদ দেওয়া হয়েছে",
   "notice.renderer_left_out.wordart": "WordArt সাধারণ লেখা হিসেবে আঁকা হয়েছে",
   "notice.renderer_left_out.effects": "ছায়া, 3D ও অন্যান্য ইফেক্ট বাদ দেওয়া হয়েছে",
+  "notice.renderer_left_out.animations": "অ্যানিমেশন ও স্লাইড ট্রানজিশন বাদ দেওয়া হয়েছে",
   "notice.renderer_left_out.more": "আরও কিছু",
   "notice.gpkg_geometries_skipped": "GeoPackage-এর কিছু স্তর বা জ্যামিতি বাদ দেওয়া হয়েছে, কারণ Filee সেগুলো পড়তে পারে না",
   "notice.fcpxml_clips_left_out": "শিরোনাম, জেনারেটর ও মাল্টিক্যাম ক্লিপ রূপান্তর করা যায় না, তাই বাদ দেওয়া হয়েছে",

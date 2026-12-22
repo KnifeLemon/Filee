@@ -391,6 +391,7 @@
   "notice.renderer_left_out.ink_one": "1 ink drawing left out",
   "notice.renderer_left_out.wordart": "WordArt drawn as plain text",
   "notice.renderer_left_out.effects": "shadows, 3D and other effects left out",
+  "notice.renderer_left_out.animations": "animations and slide transitions left out",
   "notice.renderer_left_out.more": "and more",
   "notice.gpkg_geometries_skipped": "Some layers or geometries in the GeoPackage were skipped because Filee can't read them",
   "notice.fcpxml_clips_left_out": "Titles, generators and multicam clips can't be converted and were left out",

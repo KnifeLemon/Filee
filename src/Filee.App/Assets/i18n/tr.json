@@ -385,6 +385,7 @@
   "notice.renderer_left_out.ink_one": "1 mürekkep çizimi çıkarıldı",
   "notice.renderer_left_out.wordart": "WordArt düz metin olarak çizildi",
   "notice.renderer_left_out.effects": "gölgeler, 3B ve diğer efektler çıkarıldı",
+  "notice.renderer_left_out.animations": "animasyonlar ve slayt geçişleri çıkarıldı",
   "notice.renderer_left_out.more": "ve dahası",
   "notice.gpkg_geometries_skipped": "Filee okuyamadığı için GeoPackage içindeki bazı katmanlar veya geometriler atlandı",
   "notice.fcpxml_clips_left_out": "Başlıklar, üreteçler ve çok kameralı klipler dönüştürülemediği için atlandı",

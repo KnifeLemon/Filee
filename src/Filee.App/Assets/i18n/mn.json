@@ -384,6 +384,7 @@
   "notice.renderer_left_out.ink_one": "1 бэхэн зураг орхигдлоо",
   "notice.renderer_left_out.wordart": "WordArt-ыг энгийн текстээр зурлаа",
   "notice.renderer_left_out.effects": "сүүдэр, 3D болон бусад эффект орхигдлоо",
+  "notice.renderer_left_out.animations": "хөдөлгөөнт эффект болон слайдын шилжилт орхигдлоо",
   "notice.renderer_left_out.more": "болон бусад",
   "notice.gpkg_geometries_skipped": "Filee уншиж чадахгүй тул GeoPackage дахь зарим давхарга эсвэл геометрийг алгаслаа",
   "notice.fcpxml_clips_left_out": "Гарчиг, генератор, олон камерын клипүүдийг хөрвүүлэх боломжгүй тул орхисон",

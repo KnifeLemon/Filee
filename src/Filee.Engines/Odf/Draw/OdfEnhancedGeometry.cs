@@ -108,6 +108,9 @@ internal sealed class OdfEnhancedGeometry
     /// <summary>The draw:type (a preset's name).</summary>
     public string? Type { get; }
 
+    /// <summary>The shape's modifiers (draw:modifiers), at most <see cref="MaxModifiers"/>.</summary>
+    public IReadOnlyList<double> Modifiers => _modifiers;
+
     /// <summary>The shape has its own draw:enhanced-path.</summary>
     public bool HasPath { get; }
 

@@ -464,6 +464,7 @@ internal sealed partial class PptxSlideReader
         var style = shape.Element(P + "style") ?? shape.Element(Dsp + "style");
         var geometry = Geometry(chain.Select(Properties).OfType<XElement>(), result.Bounds);
         result.Paths = geometry.Paths;
+        result.Preset = Preset(chain.Select(Properties).OfType<XElement>());
 
         // A fill or line of the shape's own, else of the placeholder it inherits from, else of its theme style.
         SlideFill? fill = null;
@@ -622,6 +623,21 @@ internal sealed partial class PptxSlideReader
             }
         }
         return ShapeGeometry.Evaluate(PresetShapes.Find("rect")!, width, height, null, 1 / EmuPerPoint);
+    }
+
+    /// <summary>The preset <see cref="Geometry"/> takes, with the adjust values the file gives; null for custom geometry and names Filee doesn't know.</summary>
+    private static SlidePreset? Preset(IEnumerable<XElement> properties)
+    {
+        if (properties.FirstOrDefault(p => p.Element(A + "prstGeom") is not null || p.Element(A + "custGeom") is not null)?.Element(A + "prstGeom") is not { } preset
+            || (string?)preset.Attribute("prst") is not { } name || !PresetShapes.Known(name))
+            return null;
+        var adjust = new Dictionary<string, double>(StringComparer.Ordinal);
+        foreach (var (guide, formula) in Adjust(preset.Element(A + "avLst")) ?? [])
+        {
+            if (formula.StartsWith("val ", StringComparison.Ordinal) && double.TryParse(formula.AsSpan(4), NumberStyles.Float, CultureInfo.InvariantCulture, out var value) && double.IsFinite(value))
+                adjust[guide] = value;
+        }
+        return new SlidePreset(name, adjust.Count > 0 ? adjust : null);
     }
 
     private static Dictionary<string, string>? Adjust(XElement? list)

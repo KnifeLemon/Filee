@@ -61,6 +61,9 @@ internal sealed partial class OdfDrawReader
         public TextBase?[] Bases { get; } = new TextBase?[Levels];
         public int[] Counters { get; } = new int[Levels];
         public bool[] Started { get; } = new bool[Levels];
+
+        /// <summary>The list level of every paragraph read, in order.</summary>
+        public List<int> ParagraphLevels { get; } = [];
         public bool InLink { get; set; }
     }
 
@@ -89,6 +92,7 @@ internal sealed partial class OdfDrawReader
             ListStyle = props.Child(Text + "list-style"),
         };
         Blocks(container.Elements(), state, frame.Paragraphs, 0, null);
+        frame.Levels.AddRange(state.ParagraphLevels);
         return frame.IsEmpty ? null : frame;
     }
 
@@ -245,6 +249,7 @@ internal sealed partial class OdfDrawReader
     {
         _cancellationToken.ThrowIfCancellationRequested();
         _budget.Paragraph();
+        state.ParagraphLevels.Add(level);
         var basis = Base(state, level);
         var para = basis.Para;
         var text = basis.Text;
@@ -419,6 +424,10 @@ internal sealed partial class OdfDrawReader
                         }
                         break;
                     }
+                case "page-number" when _editable:
+                    output.Add(new HField(HFieldKind.PageNumber, OdtReader.CharFormat(text)));
+                    textState.Space = false;
+                    break;
                 case "page-number":
                     AddText(output, state.Context.Number.ToString(CultureInfo.InvariantCulture), text, textState);
                     break;
@@ -581,6 +590,7 @@ internal sealed partial class OdfDrawReader
         var frame = NewFrame(OdfGraphicStyles.Props(textChain, "graphic-properties").With(cellProps.Elements));
         var state = new FrameState { Chain = textChain, Context = context, Scope = scope, ListStyle = graphic.Child(Text + "list-style") };
         Blocks(cell.Elements(), state, frame.Paragraphs, 0, null);
+        frame.Levels.AddRange(state.ParagraphLevels);
         frame.Anchor = cellProps[Style + "vertical-align"] switch
         {
             "middle" => TextAnchor.Middle,
