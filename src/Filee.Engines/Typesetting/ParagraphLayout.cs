@@ -7,10 +7,12 @@
 // 3. Break: lines fill greedily up to the column width, breaking at the last opportunity LineBreaker allows (한글 and
 //    Word break the same way); spaces and tabs at a line end hang past it. A word wider than the line breaks between
 //    clusters, where kinsoku is on (Word's paragraphs) not before closing punctuation nor after an opening bracket.
-//    Where Word lets punctuation overflow (w:overflowPunct), an East Asian comma or full stop that doesn't fit hangs
-//    past the line end instead of taking the character before it to the next line. 한글's 최소 공백 (condense) lets a
-//    line keep a word that fits once its spaces shrink. With lineWrap KEEP or SQUEEZE the paragraph stays on one line,
-//    squeezed to fit with SQUEEZE. Beside floating objects (text wrap) the page composer gives each line its place and
+//    Where Word lets punctuation overflow (w:overflowPunct), in a justified paragraph (WPS's PDFs of #280 hang it there,
+//    not where the lines end ragged; on a slide in any) an East Asian comma or full stop that doesn't fit hangs past the
+//    line end instead of taking the character before it to the next line. A Word line closes up its full-width
+//    punctuation and spaces a little for one more character (ParagraphLayout.Punctuation.cs). 한글's 최소 공백 (condense)
+//    lets a line keep a word that fits once its spaces shrink. With lineWrap KEEP or SQUEEZE the paragraph stays on one
+//    line, squeezed to fit with SQUEEZE. Beside floating objects (text wrap) the page composer gives each line its place and
 //    the stretches of the column it has (LineRoom): the line's text fills them in reading order, a part in each, under
 //    the same breaking rules, and the parts are one row (LineBox.Beside).
 // 4. Place: each line's part of every item is shaped again with its context, so a break inside an Arabic word or
@@ -195,11 +197,13 @@ internal sealed partial class ParagraphLayouter
         var (stored, ignored) = _storedLines && from == 0 ? StoredStarts(paragraph, source, marker, items, advances) : (null, null);
         var ranges = new LineIndex(source, items);
         // Auto-spacing on the lines laid out anew; 한글's stored lines already hold what 한글 put there.
-        if (stored is null && AutoSpace(source, items, starts, breaking, TextFlow != HTextFlow.Horizontal) is { } autoSpace)
+        if (stored is null)
         {
-            for (var i = 0; i < advances.Length; i++)
+            var autoSpace = AutoSpace(source, items, starts, breaking, TextFlow != HTextFlow.Horizontal);
+            // Word's punctuation compression (ParagraphLayout.Punctuation.cs).
+            paragraphLayout = paragraphLayout with { Room = CompressionRoom(source, items, advances, starts, format.Align == HAlign.Justify, ref autoSpace), AutoSpace = autoSpace };
+            for (var i = 0; i < advances.Length && autoSpace is not null; i++)
                 advances[i] += autoSpace[i];
-            paragraphLayout = paragraphLayout with { AutoSpace = autoSpace };
         }
         if (stored is not null)
         {
@@ -242,7 +246,7 @@ internal sealed partial class ParagraphLayouter
             var available = width - settings.Left - settings.Right - (first ? settings.FirstLine : 0);
             var (end, forced) = settings.Wrap == HLineWrap.Break
                 ? Fit(text, breaks, advances, starts, start, available, x => NextStop(settings, first, x), settings.Condense, settings.AutoSpace,
-                    rules, settings.HangPunctuation, settings.LineEnds)
+                    rules, settings.HangPunctuation ? Hangs : null, settings.LineEnds, settings.Room, settings.Align is HAlign.Justify or HAlign.Distribute)
                 : (text.Length, true);
             lines.Add(Place(source, ranges, start, end, forced, first, width, settings, mark));
             y += lines[^1].Height;
@@ -273,7 +277,7 @@ internal sealed partial class ParagraphLayouter
                     continue;
                 var (end, forced) = settings.Wrap == HLineWrap.Break
                     ? Fit(text, breaks, advances, starts, from, available, x => NextStop(settings, opening, x), settings.Condense,
-                        settings.AutoSpace, rules, settings.HangPunctuation, settings.LineEnds)
+                        settings.AutoSpace, rules, settings.HangPunctuation ? Hangs : null, settings.LineEnds, settings.Room, settings.Align is HAlign.Justify or HAlign.Distribute)
                     : (text.Length, true);
                 // Broken inside a word because the word is wider than the stretch: it goes on in the next stretch.
                 if (!lastSpan && !forced && end < text.Length && breaks[end] != LineBreak.Allowed)
@@ -338,10 +342,11 @@ internal sealed partial class ParagraphLayouter
             format.Layout?.FontLineHeight == true,
             SpreadEastAsian: breaking?.SpreadEastAsian == true,
             Language: language,
-            HangPunctuation: breaking?.OverflowPunctuation == true,
+            HangPunctuation: breaking?.OverflowPunctuation == true && (SlidePunctuation || format.Align is HAlign.Justify or HAlign.Distribute),
             WordTabInterval: DefaultTabStop is > 0 and var interval ? interval / 100f : 0,
             TabIntervalFromIndent: DefaultTabFromIndent,
-            LineEnds: LineEnds(source));
+            LineEnds: LineEnds(source),
+            TextAlignment: format.Layout?.TextAlignment ?? HTextAlignment.Baseline);
         var listLevel = marker is { Length: > 0 } && paragraph.List is { Numbering.Levels: var levels, Level: var level } && level >= 0 && level < levels.Count
             ? levels[level] : null;
         // A number that indents its paragraph (한글 autoIndent): the lines after the first hang under the text after it.
@@ -370,11 +375,10 @@ internal sealed partial class ParagraphLayouter
     {
         var (_, source, _, _, items, advances, starts, breaking, _, breaks, settings) = Prepare(paragraph, MeasureWidth, marker, fields, notes, null);
         var text = source.Text;
-        if (AutoSpace(source, items, starts, breaking, TextFlow != HTextFlow.Horizontal) is { } autoSpace)
-        {
-            for (var i = 0; i < advances.Length; i++)
-                advances[i] += autoSpace[i];
-        }
+        var autoSpace = AutoSpace(source, items, starts, breaking, TextFlow != HTextFlow.Horizontal);
+        CompressionRoom(source, items, advances, starts, justify: false, ref autoSpace);
+        for (var i = 0; i < advances.Length && autoSpace is not null; i++)
+            advances[i] += autoSpace[i];
         var sides = settings.Left + settings.Right;
         float min = 0, max = 0;
         // Max: each line the text breaks itself, from its start. Min: each piece from one break opportunity to the next,
@@ -510,14 +514,19 @@ internal sealed partial class ParagraphLayouter
     /// <summary>The paragraph settings the line steps share (lengths in points).</summary>
     /// <param name="SpreadEastAsian">Justified lines spread their room between Chinese and Japanese characters too (Word).</param>
     /// <param name="Language">The paragraph's East Asian language (FontSubstitution.Language): "ko" justifies Han at the spaces.</param>
-    /// <param name="AutoSpace">Per UTF-16 index, the auto-spacing after the cluster starting there; null = none.</param>
+    /// <param name="AutoSpace">
+    /// Per UTF-16 index, the auto-spacing after the cluster starting there (negative between two marks set close); null = none.
+    /// </param>
     /// <param name="LineEnds">
     /// Per UTF-16 index, how much wider a line ending after the cluster there is than its advance (an inline equation's
     /// piece, ParagraphLayout.Equations.cs); null = none.
     /// </param>
+    /// <param name="TextAlignment">Where pictures and objects stand next to the text (AlignObjects).</param>
+    /// <param name="Room">What the lines can give up to fit (ParagraphLayout.Punctuation.cs); null = nothing.</param>
     private sealed record Settings(HAlign Align, bool RightToLeft, float Left, float Right, float FirstLine, IReadOnlyList<HTabStop> Tabs,
         HLineWrap Wrap, float Condense, HLineHeight LineHeight, bool FontLineHeight, bool SpreadEastAsian = false, string Language = "",
-        float[]? AutoSpace = null, bool HangPunctuation = false, float WordTabInterval = 0, bool TabIntervalFromIndent = false, float[]? LineEnds = null);
+        float[]? AutoSpace = null, bool HangPunctuation = false, float WordTabInterval = 0, bool TabIntervalFromIndent = false, float[]? LineEnds = null,
+        Room? Room = null, HTextAlignment TextAlignment = HTextAlignment.Baseline);
 
     // ───────────────────────── Items ─────────────────────────
 
@@ -737,7 +746,10 @@ internal sealed partial class ParagraphLayouter
             return (wide, above, full - above);
         }
         // Upright in vertical text (ParagraphLayout.Vertical.cs): its height along the line, its width across it.
-        return UprightObjects ? (h, w, 0) : (w, h, 0);
+        if (UprightObjects)
+            return (h, w, 0);
+        var raise = item is HObject placed ? placed.Raise / 100f : 0;
+        return (w, h + raise, -raise);
     }
 
     /// <summary>Draws an object laid out like a character into its area (an equation as <paramref name="edge"/> when given).</summary>
@@ -779,10 +791,17 @@ internal sealed partial class ParagraphLayouter
     /// How much wider a line ending after a cluster is than its advance (Settings.LineEnds): less fits it when the line
     /// may end after it, more takes a break there away when the line would not fit.
     /// </param>
+    /// <param name="room">What the line can give up to fit (Settings.Room).</param>
+    /// <param name="spread">The paragraph is justified: its lines are spread out or closed up to the line's end.</param>
     private static (int End, bool Forced) Fit(string text, LineBreak[] breaks, float[] advances, bool[] starts, int start, float available,
-        Func<float, TabStop> nextStop, float condense, float[]? autoSpace = null, LineBreakRules? rules = null, bool hang = false, float[]? ends = null)
+        Func<float, TabStop> nextStop, float condense, float[]? autoSpace = null, LineBreakRules? rules = null, Func<char, bool>? hang = null, float[]? ends = null,
+        Room? room = null, bool spread = false)
     {
         var pen = new Pen();
+        // What the gaps so far can give up: those after the last tab, which takes the others' room itself.
+        var give = 0f;
+        // Where the text ends, without the spaces after it; at the last break.
+        var (content, lastContent) = (0f, 0f);
         var lastBreak = -1;
         var previous = -1;
         float spaces = 0;
@@ -794,12 +813,16 @@ internal sealed partial class ParagraphLayouter
                 continue;
             // An operator Word repeats at a line end that doesn't fit: the line can't end here.
             if (i > start && breaks[i] == LineBreak.Allowed && !(previous >= 0 && ends?[previous] > 0 && pen.X + ends[previous] > available + Epsilon))
-                lastBreak = i;
+                (lastBreak, lastContent) = (i, content);
             previous = i;
             var c = text[i];
             if (c == '\t')
             {
-                pen.Tab(nextStop(pen.X));
+                var stop = nextStop(pen.X);
+                pen.Tab(stop);
+                (give, content) = (0, pen.X);
+                if (stop.Kind != HTabKind.Left)
+                    room = null;
                 continue;
             }
             var width = advances[i];
@@ -808,18 +831,27 @@ internal sealed partial class ParagraphLayouter
                 pen.Add(width, c);
                 if (IsStretchable(c))
                     spaces += width;
+                if (room is not null)
+                    give += room.Gaps[i] + room.Spaces[i];
                 continue;
             }
             var after = pen.After(width - (autoSpace?[i] ?? 0) + Math.Min(0, ends?[i] ?? 0));
-            if (i > start && after > available + Epsilon && !(condense > 0 && after - spaces * condense <= available + Epsilon))
+            if (i > start && after > available + Epsilon && !(condense > 0 && after - spaces * condense <= available + Epsilon)
+)
             {
-                if (hang && LineBreaker.Hangs(c) && HangingEnd(text, breaks, i) is { } end)
+                if (room is not null && Pulled(text, breaks, advances, starts, lastBreak, i, pen.X, available, available - lastContent, spread, autoSpace,
+                        room, give, hang) is var (pulled, breaksThere))
+                    return (pulled, breaksThere);
+                if (hang?.Invoke(c) == true && HangingEnd(text, breaks, i) is { } end)
                     return (end, breaks[end] == LineBreak.Mandatory);
                 if (lastBreak > start)
                     return (lastBreak, false);
                 return (rules is { Kinsoku: true } ? InsideWord(text, starts, start, i, rules) : i, false);
             }
             pen.Add(width, c);
+            content = pen.X - (autoSpace?[i] ?? 0);
+            if (room is not null)
+                give += room.Gaps[i] + room.Spaces[i];
         }
         return (text.Length, true);
     }
@@ -1110,7 +1142,7 @@ internal sealed partial class ParagraphLayouter
             {
                 if (!starts[i - start])
                     continue;
-                if (autoSpace[i] > 0 && next < contentEnd)
+                if (autoSpace[i] != 0 && next < contentEnd)
                 {
                     spacing[i - start] += autoSpace[i];
                     advances[i - start] += autoSpace[i];
@@ -1118,6 +1150,8 @@ internal sealed partial class ParagraphLayouter
                 next = i;
             }
         }
+
+        AlignObjects(parts, settings, mark, source);
 
         // Tabs in logical order, then the natural width.
         var pen = new Pen();
@@ -1146,20 +1180,30 @@ internal sealed partial class ParagraphLayouter
         if (pendingTab >= 0)
             tabs[pendingTab] = tabs[pendingTab] with { Width = pen.Gap() };
         var natural = pen.X;
-        // An East Asian comma or full stop hanging past the end of a full line (Fit) takes no part in its alignment.
+        var gaps = new float[contentEnd - start];
+        var clusterIndices = Enumerable.Range(start, contentEnd - start).Where(i => starts[i - start]).ToList();
+        // What the line can give up to fit: the blank at its end and those after its last tab.
+        var room = stored is null && natural > available + Epsilon && tabs.All(t => t.Value.Stop.Kind == HTabKind.Left) ? settings.Room : null;
+        var lastTab = tabs.Count == 0 ? -1 : tabs.Keys.Max();
+        var compressible = room is null ? [] : clusterIndices.Where(i => i > lastTab).ToList();
         var last = contentEnd - 1;
-        if (settings.HangPunctuation && stored is null && natural > available + Epsilon && last > start && starts[last - start] &&
-            LineBreaker.Hangs(text[last]))
+        var endBlank = room is not null && last >= start ? room.Ends[last] : 0;
+        var give = endBlank + compressible.SkipLast(1).Sum(i => room!.Gaps[i] + room.Spaces[i]);
+        // An East Asian comma or full stop hanging past the end of a full line (Fit) takes no part in its alignment.
+        if (settings.HangPunctuation && stored is null && natural - give > available + Epsilon && last > start && starts[last - start] &&
+            Hangs(text[last]))
             natural -= advances[last - start];
+        else
+            natural -= endBlank;
+        if (room is not null && natural > available)
+            natural = available + Compress(room, compressible, start, gaps, natural - available);
 
         // Alignment: the space left over goes before the line or into it.
         var extra = available - natural;
         var squeeze = 1f;
-        var gaps = new float[contentEnd - start];
         var align = settings.Align;
         if (align == HAlign.Justify && forced)
             align = HAlign.Left;
-        var clusterIndices = Enumerable.Range(start, contentEnd - start).Where(i => starts[i - start]).ToList();
         var spaces = clusterIndices.Where(i => IsStretchable(text[i])).ToList();
         if (stored is not null && extra < 0 && clusterIndices.Count > 1)
         {
@@ -1226,7 +1270,7 @@ internal sealed partial class ParagraphLayouter
                 // Word's equation numbers at the right end of the line (see ParagraphLayout.Equations.cs).
                 if (item is HEquation equation)
                     runs.AddRange(Numbers(equation, width - (settings.RightToLeft ? settings.Left : settings.Right)).Select(r => (part.Start, r)));
-                x += pictureWidth + gaps[part.Start - start] * squeeze;
+                x += pictureWidth + (gaps[part.Start - start] + spacing[part.Start - start]) * squeeze;
             }
             else if (part.Item.Kind == ItemKind.Tab)
             {
@@ -1234,6 +1278,8 @@ internal sealed partial class ParagraphLayouter
                 tabWidth *= squeeze;
                 if (stop.Leader is not (null or "" or "NONE") && tabWidth > 0)
                     strokes.Add(Leader(stop, x, x + tabWidth, part.Item.Style));
+                if (WordLineHeights && tabWidth > 0)
+                    Decorate(part, x, x + tabWidth, fills, strokes);
                 x += tabWidth;
             }
             else if (part.Run is { } run)
@@ -1284,6 +1330,9 @@ internal sealed partial class ParagraphLayouter
                     links.Add(new LineLink(x0, x, target));
             }
         }
+
+        if (UnderlineEndSpaces && !settings.RightToLeft && contentEnd < end)
+            EndSpaces(source, ranges, contentEnd, end, x, lineLeft + available, fills, strokes);
 
         var (height, baseline, textHeight, below, clipped) = stored is var (segment, _)
             ? ((segment.VerticalSize + segment.Spacing) / 100f, segment.Baseline / 100f, segment.TextHeight / 100f, segment.Spacing / 100f, false)
@@ -1352,6 +1401,64 @@ internal sealed partial class ParagraphLayouter
         }
     }
 
+    /// <summary>Underlined spaces at a line's end are drawn (HDocument.UnderlineEndSpaces).</summary>
+    public bool UnderlineEndSpaces { get; set; }
+
+    /// <summary>
+    /// The lines and shades of the spaces that end a line, from <paramref name="x"/> up to the line's end at most, though
+    /// they take no part in the line's width: Word draws them where the document says so (w:ulTrailSpace, which Chinese
+    /// documents have; exams and forms underline spaces for the blanks to fill in).
+    /// </summary>
+    private void EndSpaces(ParagraphText source, LineIndex ranges, int start, int end, float x, float limit, List<Decoration> fills, List<Decoration> strokes)
+    {
+        foreach (var item in ranges.Items(start, end))
+        {
+            var (from, to) = (Math.Max(item.Start, start), Math.Min(item.End, end));
+            if (from >= to || item.Kind != ItemKind.Text)
+                continue;
+            var run = Shape(source.Text, item, from, to - from);
+            var width = 0f;
+            for (var g = 0; g < run.Glyphs.Length; g++)
+            {
+                var advance = Advance(run, g, source.Text, from, item.Style) * item.Style.Scale;
+                width += advance + Spacing(item.Style, advance);
+            }
+            var stop = Math.Min(limit, x + width);
+            if (stop > x)
+                Decorate(new Part(item, from, to - from), x, stop, fills, strokes);
+            x += width;
+        }
+    }
+
+    /// <summary>
+    /// Word's w:textAlignment: the pictures and objects of a line level with its text, centred on the middle of its
+    /// highest text or at its top or bottom, instead of standing on the baseline (measured on WPS's PDF of #2452's exam:
+    /// 31.7 pt equations centred within 0.2 pt). Equations of Word's own (m:oMath) keep their baseline, and so does text of
+    /// several sizes.
+    /// </summary>
+    private void AlignObjects(List<Part> parts, Settings settings, TextStyle mark, ParagraphText source)
+    {
+        if (settings.TextAlignment == HTextAlignment.Baseline || !WordLineHeights || UprightObjects)
+            return;
+        var objects = parts.Where(p => p.Item.Kind == ItemKind.Object && source.Objects.GetValueOrDefault(p.Start) is HObject).ToList();
+        if (objects.Count == 0)
+            return;
+        var (ascent, descent) = parts.Where(p => p.Item.Kind == ItemKind.Text)
+            .Select(p => SymbolExtent(p.Item, true) ?? Extent(p.Item.Style, Measured(p.Item, settings.Language), true))
+            .DefaultIfEmpty(Extent(mark, Font(mark.Family, mark.Style, mark.Language), true)).MaxBy(e => e.Ascent + e.Descent);
+        foreach (var part in objects)
+        {
+            var height = part.Size.Height + part.Size.Depth;
+            var above = settings.TextAlignment switch
+            {
+                HTextAlignment.Top => ascent,
+                HTextAlignment.Bottom => height - descent,
+                _ => (ascent - descent + height) / 2,
+            };
+            part.Size = part.Size with { Height = above, Depth = height - above };
+        }
+    }
+
     /// <summary>
     /// The line's pitch, the distance from its top to the baseline, the height of its text, the spacing below the text and
     /// whether what reaches above the line's top is cut off there (Word's exact line too small for its content).
@@ -1404,18 +1511,17 @@ internal sealed partial class ParagraphLayouter
             (textAscent, textDescent, anyText) = (symbolAscent, symbolDescent, true);
         // The text's size; a line without text has the paragraph mark's, which a line of objects only adds no height of.
         var (fontAscent, fontDescent) = anyText ? (textAscent, textDescent) : Extent(mark, Font(mark.Family, mark.Style, mark.Language), fromFont);
-        // Word's document grid: the text takes whole grid lines, in their middle.
-        if (GridRoom(rule, fontAscent + fontDescent) is > 0 and var room)
-        {
-            (fontAscent, fontDescent) = (fontAscent + room, fontDescent + room);
-            if (anyText)
-                (textAscent, textDescent) = (fontAscent, fontDescent);
-        }
         if (!anyText && !anyObject)
             (textAscent, textDescent) = (fontAscent, fontDescent);
         var ascent = Math.Max(objectAscent, textAscent);
         var descent = Math.Max(objectDescent, textDescent);
         var textHeight = ascent + descent;
+        // Word's document grid: the line's height comes from the grid, its content in the middle.
+        if (rule is { Rule: HLineHeightRule.Multiple, GridPitch: > 0 })
+        {
+            var gridHeight = GridHeight(rule, textHeight, anyObject);
+            return (gridHeight, ascent + (gridHeight - textHeight) / 2, gridHeight, 0, false);
+        }
         var value = rule.Value / 100f;
         var height = rule.Rule switch
         {

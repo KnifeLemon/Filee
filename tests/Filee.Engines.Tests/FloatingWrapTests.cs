@@ -240,7 +240,7 @@ public sealed class FloatingWrapTests : IDisposable
             ? new HLineBreaking(NonLatin: HNonLatinBreak.KeepKoreanWord, Kinsoku: true, OverflowPunctuation: true)
             : new HLineBreaking(NonLatin: HNonLatinBreak.KeepWord, Kinsoku: true);
         var paragraph = Paragraph(text);
-        paragraph.Format = paragraph.Format with { Layout = new HParaLayout(Breaking: breaking) };
+        paragraph.Format = paragraph.Format with { Layout = new HParaLayout(Breaking: breaking), Align = overflow ? HAlign.Justify : null };
         paragraph.Inlines.Insert(0, Box(17500, 4000, Floating("SQUARE", "RIGHT_ONLY")));
 
         var page = Compose(paragraph)[0];

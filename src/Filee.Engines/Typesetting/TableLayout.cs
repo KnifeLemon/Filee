@@ -436,10 +436,16 @@ internal sealed class TableLayout(Func<HParagraph, float, ParagraphBox> paragrap
         var mirror = table.RightToLeft;
         // Cells spaced apart (Word's cell spacing) sit this far in from their grid columns and their row on every side.
         var spacing = Math.Max(0, table.CellSpacing / 100f);
+        var rules = WordCells && spacing <= 0 ? RowRules(table, placed) : null;
         foreach (var (row, column, cell) in placed)
         {
             var span = Math.Clamp(cell.ColSpan, 0, columns - column);
             var padding = cell.CellMargin ?? table.CellMargin ?? DefaultPadding;
+            if (rules is not null)
+            {
+                var last = row + Math.Max(1, Math.Min(cell.RowSpan, rowCount - row)) == rowCount;
+                padding = padding with { Top = padding.Top + rules[row], Bottom = padding.Bottom + (last ? rules[rowCount] : 0) };
+            }
             var borders = cell.Borders ?? table.Borders ?? HBorders.Grid;
             if (mirror)
             {
@@ -540,6 +546,26 @@ internal sealed class TableLayout(Func<HParagraph, float, ParagraphBox> paragrap
         // both margins when it is centred and wider than the column, as may an RTF table with a negative \trleft (Word
         // writes \trleft-108 for its 108 twips of padding); other formats' tables start at the column's edge.
         return new TableBox(table.Sizing is null && table.Indent >= 0 ? Math.Max(0, offset) : offset, tableWidth, rows, table.PageBreak, caption) { Column = width };
+    }
+
+    /// <summary>
+    /// The room a Word table's horizontal borders take, in HWPUNIT: the widest above each row, which the row holds above
+    /// its cells' content, and after the last row the widest under it.
+    /// </summary>
+    private static int[] RowRules(HTable table, List<(int Row, int Column, HCell Cell)> placed)
+    {
+        var rows = table.Rows.Count;
+        var rules = new int[rows + 1];
+        foreach (var (row, _, cell) in placed)
+        {
+            var borders = cell.Borders ?? table.Borders ?? HBorders.Grid;
+            rules[row] = Math.Max(rules[row], Width(borders.Top));
+            var below = Math.Min(rows, row + Math.Max(1, cell.RowSpan));
+            rules[below] = Math.Max(rules[below], Width(borders.Bottom));
+        }
+        return rules;
+
+        static int Width(HBorder border) => border.Style == HBorderStyle.None ? 0 : (int)Math.Round(border.WidthMm * 7200 / 25.4);
     }
 
     /// <summary>The longest line vertical text in a cell gets, in points (a row of an auto height grows to its text up to this).</summary>

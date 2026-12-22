@@ -559,6 +559,13 @@ internal static class OmmlReader
     {
         if (text.Length == 0)
             return;
+        // A run of spaces only, several of them, is a blank left in the equation ("（      ）" in an exam): shown at Cambria
+        // Math's 0.22 em each, as WPS's PDF of #2452 has it. MathSpace counts in halves of an em.
+        if (text.Length > 1 && text.All(c => c is ' ' or '\u00A0'))
+        {
+            output.Add(new MathSpace(Math.Round(text.Length * 0.44, 3)));
+            return;
+        }
         var upright = style is Style.Plain or Style.Normal;
         if (upright && Functions.Contains(text.Trim()))
         {

@@ -104,4 +104,17 @@ public class DocxLineHeightTests(EngineFixture fx) : IClassFixture<EngineFixture
 
         Assert.Equal(new HLineSpacing(HLineSpacingKind.AtLeast, HwpxUnits.FromTwips(300)), Assert.Single(paragraphs).Format.LineSpacing);
     }
+
+    [Theory]
+    // 14 pt SimSun is 18.2 pt high: two lines of a 15.6 pt grid, also at 1.5 lines (23.4 pt), not one and a half times two.
+    [InlineData(28, 360, 624)]
+    [InlineData(24, 360, 468)]
+    [InlineData(28, 720, 936)]
+    public void A_multiple_in_the_document_grid_is_of_its_pitch(int halfPoints, int line, int twips)
+    {
+        var docx = new DocxBuilder { SectionProperties = DefaultPage + "<w:docGrid w:type=\"lines\" w:linePitch=\"312\"/>" };
+        var paragraphs = Read(docx.Paragraph(P(R("目录", $"{Times}<w:sz w:val=\"{halfPoints}\"/>"), $"<w:spacing w:line=\"{line}\" w:lineRule=\"auto\"/>")));
+
+        Assert.Equal(new HLineSpacing(HLineSpacingKind.AtLeast, HwpxUnits.FromTwips(twips)), Assert.Single(paragraphs).Format.LineSpacing);
+    }
 }

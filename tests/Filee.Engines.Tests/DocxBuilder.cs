@@ -53,6 +53,9 @@ internal sealed class DocxBuilder
     public const string Word2013Settings =
         "<w:compat><w:compatSetting w:name=\"compatibilityMode\" w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"15\"/></w:compat>";
 
+    /// <summary>The program that saved the document (docProps/app.xml), or null for none.</summary>
+    public string? Application { get; set; }
+
     /// <summary>Content of w:fonts (word/fontTable.xml: w:font elements), or null for none.</summary>
     public string? FontTable { get; set; }
 
@@ -115,7 +118,7 @@ internal sealed class DocxBuilder
         Write("[Content_Types].xml",
             "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">" +
             "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/>" +
-            "<Default Extension=\"png\" ContentType=\"image/png\"/><Default Extension=\"emf\" ContentType=\"image/x-emf\"/>" +
+            "<Default Extension=\"png\" ContentType=\"image/png\"/><Default Extension=\"emf\" ContentType=\"image/x-emf\"/><Default Extension=\"wmf\" ContentType=\"image/x-wmf\"/>" +
             "<Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/>" +
             overrides + "</Types>");
         Write("_rels/.rels",
@@ -129,6 +132,11 @@ internal sealed class DocxBuilder
             $"<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:document {Namespaces}><w:body>{Body}<w:sectPr>{SectionProperties}</w:sectPr></w:body></w:document>");
         foreach (var (name, xml) in _parts)
             Write("word/" + name, "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" + xml);
+        if (Application is not null)
+        {
+            Write("docProps/app.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" +
+                $"<Properties xmlns=\"http://schemas.openxmlformats.org/officeDocument/2006/extended-properties\"><Application>{Application}</Application></Properties>");
+        }
         foreach (var (name, bytes) in _media)
         {
             using var stream = zip.CreateEntry(name).Open();

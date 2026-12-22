@@ -37,7 +37,7 @@ internal sealed partial class SlideRenderer : IDisposable
     {
         _shaper = shaper;
         // Slides' equations are PowerPoint's (Office Math): set as Word sets them, breaking across lines when inline.
-        _layouter = new ParagraphLayouter(fonts, shaper, storedLines: false) { WordEquations = true };
+        _layouter = new ParagraphLayouter(fonts, shaper, storedLines: false) { WordEquations = true, SlidePunctuation = true };
         _charts = new ChartFonts(fonts, shaper);
         _cancellationToken = cancellationToken;
     }

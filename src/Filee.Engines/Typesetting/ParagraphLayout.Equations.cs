@@ -150,7 +150,10 @@ internal sealed partial class ParagraphLayouter
         }
         else
         {
-            laid = new LaidEquation(_math.Layout(equation.Math, size, color, mode, room, equation.Wrap), [], room);
+            var box = _math.Layout(equation.Math, size, color, mode, room, equation.Wrap);
+            if (mode == MathMode.Text && MathLayout.EndRoom(equation.Math, size) is > 0 and var end)
+                box = new EquationBox(Math.Max(0, box.Width - end), box.Ascent, box.Descent, box.Paint);
+            laid = new LaidEquation(box, [], room);
         }
         return _equations[equation] = laid;
     }

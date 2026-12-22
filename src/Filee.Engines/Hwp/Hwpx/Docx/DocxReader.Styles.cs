@@ -68,6 +68,9 @@ internal sealed partial class DocxReader
         public int? LeftChars, RightChars, FirstLineChars, HangingChars;
 
         public string? LineRule;
+
+        /// <summary>How the characters of a line line up (w:textAlignment).</summary>
+        public string? TextAlignment;
         public bool? KeepNext, KeepLines, PageBreakBefore, WidowControl, SnapToGrid;
 
         /// <summary>w:contextualSpacing: no space between neighbouring paragraphs of the same style (Word's list styles).</summary>
@@ -159,6 +162,7 @@ internal sealed partial class DocxReader
                 BorderBetween = borders.Element(W + "between") ?? BorderBetween;
             }
             SnapToGrid = Toggle(pPr, "snapToGrid") ?? SnapToGrid;
+            TextAlignment = Val(pPr.Element(W + "textAlignment")) ?? TextAlignment;
             Kinsoku = Toggle(pPr, "kinsoku") ?? Kinsoku;
             WordWrap = Toggle(pPr, "wordWrap") ?? WordWrap;
             OverflowPunct = Toggle(pPr, "overflowPunct") ?? OverflowPunct;
@@ -595,14 +599,21 @@ internal sealed partial class DocxReader
         };
     }
 
-    /// <param name="fontSize">Font size of the paragraph (half points): one character of the *Chars indents.</param>
+    /// <param name="fontSize">
+    /// Font size of the paragraph's text (half points): one character of the first line's indents in characters. The left
+    /// and right indents count in characters of the default paragraph style, whatever the paragraph's own size: 200 are
+    /// 24 pt with a 12 pt Normal, also in a 10.5 pt caption (measured on WPS's PDFs of #280 and #1823, whose twips
+    /// values say the same).
+    /// </param>
     private HParaFormat ParaFormat(ParaProps p, int? fontSize)
     {
-        // A character is the paragraph's font size: 10.5 pt (21 half points) = 210 twips.
+        // 10.5 pt (21 half points) = 210 twips.
         var character = (fontSize ?? 20) * 10;
-        int? Chars(int? hundredths) => hundredths is { } value ? (int)Math.Round(value * character / 100.0) : null;
-        var left = Chars(p.LeftChars) ?? p.Left;
-        var right = Chars(p.RightChars) ?? p.Right;
+        var side = (ParagraphStyle(_defaultParagraphStyle).Run.Size ?? 20) * 10;
+        static int? InTwips(int? hundredths, int character) => hundredths is { } value ? (int)Math.Round(value * character / 100.0) : null;
+        int? Chars(int? hundredths) => InTwips(hundredths, character);
+        var left = InTwips(p.LeftChars, side) ?? p.Left;
+        var right = InTwips(p.RightChars, side) ?? p.Right;
         var firstLine = Chars(p.HangingChars) is { } hangingChars ? -hangingChars
             : Chars(p.FirstLineChars) is { } firstLineChars ? firstLineChars
             : p.Hanging is { } hanging ? -hanging : p.FirstLine ?? 0;
@@ -690,7 +701,14 @@ internal sealed partial class DocxReader
             AutoSpaceLatin: p.AutoSpaceDE ?? true,
             AutoSpaceDigits: p.AutoSpaceDN ?? true,
             SpreadEastAsian: true);
-        return new HParaLayout(lineHeight, border, breaking, SnapToGrid: p.SnapToGrid ?? true);
+        var alignment = p.TextAlignment switch
+        {
+            "top" => HTextAlignment.Top,
+            "center" => HTextAlignment.Center,
+            "bottom" => HTextAlignment.Bottom,
+            _ => HTextAlignment.Baseline,
+        };
+        return new HParaLayout(lineHeight, border, breaking, SnapToGrid: p.SnapToGrid ?? true, TextAlignment: alignment);
     }
 
     private HCharFormat CharFormat(RunProps r)
@@ -725,7 +743,8 @@ internal sealed partial class DocxReader
                 ComplexSize: r.SizeCs is { } complexSize ? Math.Clamp(complexSize, 2, 8192) * 50 : null,
                 ComplexBold: (r.BoldCs ?? false) != (r.Bold ?? false) ? r.BoldCs ?? false : null,
                 ComplexItalic: (r.ItalicCs ?? false) != (r.Italic ?? false) ? r.ItalicCs ?? false : null,
-                Across: r.Across == true ? true : null));
+                Across: r.Across == true ? true : null,
+                FontSpace: _halfSpaces ? false : null));
     }
 
     /// <summary>Word's four run fonts, theme references resolved.</summary>

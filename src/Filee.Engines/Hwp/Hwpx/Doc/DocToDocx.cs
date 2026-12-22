@@ -241,6 +241,9 @@ internal sealed partial class DocToDocx
         return id;
     }
 
+    /// <summary>Offset of the DopTypography in the document properties (MS-DOC Dop97).</summary>
+    private const int DopTypography = 90;
+
     private XElement SettingsXml()
     {
         var settings = new XElement(W + "settings", Namespaces());
@@ -248,6 +251,12 @@ internal sealed partial class DocToDocx
         // Dop: fFacingPages (different odd and even headers) is the first bit.
         if (dop.Length > 0 && (dop[0] & 1) != 0)
             settings.Add(new XElement(W + "evenAndOddHeaders"));
+        // DopTypography follows Dop95 (88 bytes) and adt: iJustification, bits 1 and 2, is the punctuation compression.
+        if (dop.Length > DopTypography && (dop[DopTypography] >> 1 & 3) is 1 or 2)
+        {
+            settings.Add(new XElement(W + "characterSpacingControl", new XAttribute(W + "val",
+                (dop[DopTypography] >> 1 & 3) == 1 ? "compressPunctuation" : "compressPunctuationAndJapaneseKana")));
+        }
         return settings;
     }
 

@@ -32,11 +32,15 @@
 //   of that height does). A multiple's extra room goes below.
 // - Line heights aren't rounded (13.799 pt for 12 pt Times New Roman): the standard says nothing of it, and whether Word
 //   rounds them to twips or pixels isn't measured (no Word PDF of many such lines).
-// - Word's document grid (HLineHeight.GridPitch, set for the body's paragraphs that snap to it): a line's text takes
-//   whole grid lines, the text in their middle; the multiple is of that height.
+// - Word's document grid (HLineHeight.GridPitch, set for the body's paragraphs that snap to it): the multiple is of the
+//   grid's pitch, not of the font's height, and text higher than one grid line takes at least the whole grid lines it
+//   needs: at 1.5 lines in a 15.6 pt grid 12 pt SimSun has 23.4 pt lines and 14 to 18 pt SimSun 31.2 pt (its two grid
+//   lines, not one and a half times those). A picture's line takes whole grid lines too: a 73.2 pt picture 78 pt. The
+//   content stands in the middle of the line, also of a multiple's. Measured on the PDFs WPS made of reporters' documents
+//   (#280: cover, contents and headings, within 0.2 pt; #2452: 16 pictures, within 0.5 pt); a form Word saved as one page
+//   (#2176) fits its page that way only.
 //
-// Choices (not measured in Word: no reporter file has a grid that adds room and Word's PDF): the grid's extra room goes
-// half above and half below, like the East Asian leading. The grid sets the lines per page of the section's text
+// The grid sets the lines per page of the section's text
 // (ECMA-376 17.6.5 docGrid, 17.3.1.32 snapToGrid), so only the body's lines snap: headers, footers, notes and text
 // boxes, which those lines don't count, keep their fonts' lines (DocxReader.SnapToGrid). Table cells snap only with
 // w:adjustLineHeightInTable.
@@ -190,15 +194,18 @@ internal sealed partial class ParagraphLayouter
     }
 
     /// <summary>
-    /// The room Word's document grid adds to a line's text of <paramref name="single"/> height, above and below it: the
-    /// text takes whole grid lines (at least one); 0 without a grid.
+    /// The height of a line in Word's document grid whose content is <paramref name="content"/> high: the rule's multiple of
+    /// the grid's pitch, or the whole grid lines the content needs when they are more.
     /// </summary>
-    private static float GridRoom(HLineHeight rule, float single)
+    /// <param name="objects">The line holds pictures or equations, which less than single spacing doesn't cut.</param>
+    private static float GridHeight(HLineHeight rule, float content, bool objects)
     {
-        if (rule is not { Rule: HLineHeightRule.Multiple, GridPitch: > 0 })
-            return 0;
         var pitch = rule.GridPitch / 100f;
-        var lines = Math.Max(1, MathF.Ceiling(single / pitch - GridTolerance));
-        return Math.Max(0, lines * pitch - single) / 2;
+        var lines = Math.Max(1, MathF.Ceiling(content / pitch - GridTolerance));
+        if (rule.Value >= 240)
+            return Math.Max(lines, rule.Value / 240f) * pitch;
+        // Less than single spacing isn't measured: that share of the grid lines.
+        var height = lines * pitch * rule.Value / 240f;
+        return objects ? Math.Max(content, height) : height;
     }
 }

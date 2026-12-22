@@ -1,6 +1,7 @@
 // How high the layout engine makes the lines of Word documents (ParagraphLayout.WordLines.cs): Windows' external
 // leading, East Asian fonts' extra leading, a named East Asian font that isn't installed, symbol fonts, "at least"
-// spacing, display equations with "multiple" spacing and the document grid (issue #356). Laid out with the Noto fonts
+// spacing, display equations with "multiple" spacing and the document grid (issues #356, #280, #2176, #2452), space before
+// at the top of a page and the room a table's borders take. Laid out with the Noto fonts
 // of build/fetch-fonts.ps1 (RepositoryFonts), so every computer measures the same; without them the tests skip.
 
 using Filee.Engines.Hwp.Hwpx;
@@ -108,6 +109,88 @@ public sealed class WordLineHeightLayoutTests(EngineFixture fx) : IClassFixture<
         Assert.Equal(WinHeight(RepositoryFonts.Latin, 10), Baseline(page, "Free two") - Baseline(page, "Free one"), 0.05f);
         // The text sits in the middle of its grid line.
         Assert.Equal(72 + (18 - WinHeight(RepositoryFonts.Latin, 10)) / 2 + WinAscent(RepositoryFonts.Latin, 10), Baseline(page, "Grid one"), 0.05f);
+    }
+
+    [Theory]
+    // 10 pt Noto Sans is 15.2 pt high, 15 pt 22.7 pt and 30 pt 45.4 pt, in an 18 pt grid. The multiple is of the grid's
+    // pitch: 1.5 lines are 27 pt, or the grid lines the text needs when they are more (two, three), not 1.5 times those.
+    [InlineData(20, 240, 18)]
+    [InlineData(20, 360, 27)]
+    [InlineData(30, 240, 36)]
+    [InlineData(30, 360, 36)]
+    [InlineData(30, 600, 45)]
+    [InlineData(60, 360, 54)]
+    public async Task A_multiple_in_the_grid_is_of_its_pitch_or_the_lines_the_text_needs(int halfPoints, int line, float expected)
+    {
+        NeedFonts(RepositoryFonts.Latin);
+        var (size, spacing) = ($"<w:sz w:val=\"{halfPoints}\"/>", $"<w:spacing w:line=\"{line}\" w:lineRule=\"auto\"/>");
+        var page = await LayoutAsync(new DocxBuilder { Styles = Styles, SectionProperties = Grid }.Paragraph(
+            P(R("Line one", size), spacing) + P(R("Line two", size), spacing)));
+
+        Assert.Equal(expected, Baseline(page, "Line two") - Baseline(page, "Line one"), 0.05f);
+        // The text stands in the middle of the line.
+        var points = halfPoints / 2f;
+        Assert.Equal(72 + (expected - WinHeight(RepositoryFonts.Latin, points)) / 2 + WinAscent(RepositoryFonts.Latin, points), Baseline(page, "Line one"), 0.05f);
+    }
+
+    [Theory]
+    [InlineData(240)]
+    [InlineData(360)]
+    public async Task A_picture_takes_whole_grid_lines_and_stands_in_their_middle(int line)
+    {
+        // 50 pt in an 18 pt grid: three grid lines, 54 pt (#2452: 73.2 pt in 78 pt of WPS's PDF).
+        NeedFonts(RepositoryFonts.Latin);
+        var docx = new DocxBuilder { Styles = Styles, SectionProperties = Grid };
+        using var image = new ImageMagick.MagickImage(ImageMagick.MagickColors.Blue, 20, 20);
+        var picture = docx.Image(image.ToByteArray(ImageMagick.MagickFormat.Png));
+        var page = await LayoutAsync(docx.Paragraph(P(R("Before")) + P(InlinePicture(picture, 50 * 12700, 50 * 12700),
+            $"<w:spacing w:line=\"{line}\" w:lineRule=\"auto\"/>") + P(R("After"))));
+
+        Assert.Equal(18 + 54, Baseline(page, "After") - Baseline(page, "Before"), 0.05f);
+        using var bitmap = page.Render(72);
+        bool Blue(int y) => bitmap.GetPixel(90, y) is var p && p.Blue > 200 && p.Red < 60;
+        var rows = Enumerable.Range(0, bitmap.Height).Where(Blue).ToList();
+        Assert.Equal((72 + 18 + 2, 72 + 18 + 2 + 50), (rows[0], rows[^1] + 1));
+    }
+
+    [Fact]
+    public async Task Space_before_stays_at_the_top_of_a_page_the_document_starts_there()
+    {
+        // At the start of a section and after a page break Word keeps it (#280); where the page before was full it goes.
+        NeedFonts(RepositoryFonts.Latin);
+        const string Before = "<w:spacing w:before=\"400\"/>";
+        var first = 72 + WinAscent(RepositoryFonts.Latin, 10);
+        var pages = await PagesAsync(new DocxBuilder { Styles = Styles }.Paragraph(
+            P(R("One"), Before) + P(R("Two"), "<w:pageBreakBefore/>" + Before) + P(R("Three") + "<w:r><w:br w:type=\"page\"/></w:r>" + R("Four"), Before) +
+            string.Concat(Enumerable.Range(0, 40).Select(i => P(R($"Line {i};"), Before)))));
+
+        Assert.Equal(first + 20, Baseline(pages[0], "One"), 0.05f);
+        Assert.Equal(first + 20, Baseline(pages[1], "Two"), 0.05f);
+        // The rest of a paragraph after a page break in it has none.
+        Assert.Equal(first, Baseline(pages[2], "Four"), 0.05f);
+        Assert.Equal(first, pages[3].Items.OfType<GlyphItem>().Min(i => i.Run.Positions[0].Y), 0.05f);
+    }
+
+    [Fact]
+    public async Task The_borders_of_a_table_take_room_above_each_row_and_under_the_last()
+    {
+        NeedFonts(RepositoryFonts.Latin);
+        static string Table(int eighths)
+        {
+            var border = $"w:val=\"single\" w:sz=\"{eighths}\" w:color=\"000000\"";
+            var row = "<w:tr><w:tc><w:tcPr><w:tcW w:w=\"4000\" w:type=\"dxa\"/></w:tcPr><w:p><w:r><w:t>Row{0}</w:t></w:r></w:p></w:tc></w:tr>";
+            return "<w:tbl><w:tblPr><w:tblW w:w=\"4000\" w:type=\"dxa\"/>" +
+                   (eighths == 0 ? "" : $"<w:tblBorders><w:top {border}/><w:bottom {border}/><w:insideH {border}/></w:tblBorders>") +
+                   "</w:tblPr><w:tblGrid><w:gridCol w:w=\"4000\"/></w:tblGrid>" +
+                   row.Replace("{0}", "1", StringComparison.Ordinal) + row.Replace("{0}", "2", StringComparison.Ordinal) + "</w:tbl>";
+        }
+        var plain = await LayoutAsync(new DocxBuilder { Styles = Styles }.Paragraph(Table(0) + P(R("After"))));
+        // 3 pt lines (24 eighths): 3 above the first row, 6 above the second, 9 above the text after the table.
+        var ruled = await LayoutAsync(new DocxBuilder { Styles = Styles }.Paragraph(Table(24) + P(R("After"))));
+
+        Assert.Equal(3, Baseline(ruled, "Row1") - Baseline(plain, "Row1"), 0.1f);
+        Assert.Equal(6, Baseline(ruled, "Row2") - Baseline(plain, "Row2"), 0.1f);
+        Assert.Equal(9, Baseline(ruled, "After") - Baseline(plain, "After"), 0.1f);
     }
 
     [Fact]
@@ -331,12 +414,13 @@ public sealed class WordLineHeightLayoutTests(EngineFixture fx) : IClassFixture<
     private void NeedFonts(params string[] families) =>
         Assert.SkipUnless(families.All(_fonts.Has), $"{string.Join(", ", families)} not in src/Filee.App/Assets/Fonts (build/fetch-fonts.ps1)");
 
-    private async Task<PageContent> LayoutAsync(DocxBuilder docx)
+    private async Task<PageContent> LayoutAsync(DocxBuilder docx) => (await PagesAsync(docx))[0];
+
+    private async Task<List<PageContent>> PagesAsync(DocxBuilder docx)
     {
         var path = docx.Save(Path.Combine(fx.NewFolder(), "case.docx"));
         var document = await DocumentReaders.ReadAsync(path, "docx", fx.NewFolder(), Token);
-        var pages = new PageComposer(new FontResolver(_fonts), _shaper, document.Kinsoku, StyleResolver.FromTemplate()).Compose(document, Token).Pages;
-        return pages[0];
+        return new PageComposer(new FontResolver(_fonts), _shaper, document.Kinsoku, StyleResolver.FromTemplate()).Compose(document, Token).Pages;
     }
 
     /// <summary>The baseline of the run that draws <paramref name="text"/>.</summary>

@@ -727,7 +727,8 @@ internal sealed class MathLayout(FontResolver fonts, Shaper shaper)
             x += boxes[i].Width + spacing[i].After;
             previous = items[i];
         }
-        at[items.Count] = x;
+        // An operator with nothing after it ("x − y = ____": the answer is a blank in the text) keeps no room after it.
+        at[items.Count] = IsOperator(items[^1]) ? x - spacing[^1].After : x;
 
         // A subtraction repeated across a break shows m:brkBinSub's signs: the first ending the line, the second starting the next.
         EquationBox Sign(int i, bool start)
@@ -770,6 +771,21 @@ internal sealed class MathLayout(FontResolver fonts, Shaper shaper)
             from = to;
         }
         return pieces;
+    }
+
+    /// <summary>The room an inline formula leaves after an operator that ends it (see <see cref="Pieces"/>); 0 for any other.</summary>
+    public static float EndRoom(MathNode node, float size)
+    {
+        var (inner, previous) = (node, (MathNode?)null);
+        while (true)
+        {
+            if (inner is MathStyled styled)
+                inner = styled.Body;
+            else if (inner is MathRow { Items: [.., var last] } row)
+                (inner, previous) = (last, row.Items.Count > 1 ? row.Items[^2] : previous);
+            else
+                return IsOperator(inner) ? Spacing(inner, previous, new Style(size, SKColors.Black, false, false, MathMode.Text)).After : 0;
+        }
     }
 
     /// <summary>A node inside rows of one item each.</summary>

@@ -153,13 +153,17 @@ public sealed class ParagraphLayoutTests : IDisposable
     }
 
     [Theory]
-    [InlineData(false, "文文文文文文文文文")]
-    [InlineData(true, "文文文文文文文文文文。")]
-    public void A_full_stop_that_does_not_fit_hangs_past_the_line_when_punctuation_may_overflow(bool overflow, string firstLine)
+    [InlineData(false, true, "文文文文文文文文文")]
+    [InlineData(true, true, "文文文文文文文文文文。")]
+    // Not where the lines end ragged (WPS's PDFs of #280).
+    [InlineData(true, false, "文文文文文文文文文")]
+    public void A_full_stop_that_does_not_fit_hangs_past_the_line_when_punctuation_may_overflow(bool overflow, bool justified, string firstLine)
     {
         // Ten full-width characters fill the line; the full stop after them goes past it.
         var breaking = new HLineBreaking(NonLatin: HNonLatinBreak.KeepKoreanWord, Kinsoku: true, OverflowPunctuation: overflow);
-        var (box, text) = Layout(Paragraph(new string('文', 10) + "。" + new string('字', 5), breaking: breaking), 105);
+        var paragraph = Paragraph(new string('文', 10) + "。" + new string('字', 5), breaking: breaking);
+        paragraph.Format = paragraph.Format with { Align = justified ? HAlign.Justify : HAlign.Left };
+        var (box, text) = Layout(paragraph, 105);
 
         Assert.Equal(firstLine, text[box.Lines[0].Start..box.Lines[0].End]);
         Assert.Equal(2, box.Lines.Count);

@@ -49,6 +49,26 @@ public class DocxWriterTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Contains("w:pos=\"8312\"", reader.ReadToEnd());
     }
 
+    [Theory]
+    [InlineData("compressPunctuation", "<w:compat><w:doNotUseEastAsianBreakRules/></w:compat>", true)]
+    [InlineData("compressPunctuationAndJapaneseKana", "", false)]
+    [InlineData("doNotCompress", "", false)]
+    public void The_punctuation_compression_stays(string value, string compat, bool loose)
+    {
+        var source = new DocxBuilder { Settings = $"<w:characterSpacingControl w:val=\"{value}\"/>{compat}" }.Paragraph(P(R("附件1：")));
+        var folder = fx.NewFolder();
+        var document = DocxReader.Read(source.Save(Path.Combine(folder, "source.docx")), Path.Combine(folder, "media"));
+        var written = Path.Combine(folder, "written.docx");
+        DocxWriter.Write(document, written);
+
+        ValidPackage(written);
+        using (var zip = ZipFile.OpenRead(written))
+        using (var reader = new StreamReader(zip.GetEntry("word/settings.xml")!.Open()))
+            Assert.Contains($"<w:characterSpacingControl w:val=\"{value}\"/>", reader.ReadToEnd());
+        var again = DocxReader.Read(written, Path.Combine(folder, "media2"));
+        Assert.Equal((document.PunctuationCompression, loose), (again.PunctuationCompression, again.LoosePunctuationPairs));
+    }
+
     [Fact]
     public void Built_in_writer_is_preferred_for_docx()
     {

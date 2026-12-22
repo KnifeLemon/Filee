@@ -1320,7 +1320,7 @@ test turns it on.
   were always off by default and are left as the user set them. Tests: `FileeRendererConverterTests`
   (`Libreoffice_chosen_for_*`), `RoutePlannerTests` (the costs).
 - **The check before converting** (`ConversionEdge.Checked`, `ICapabilityCheck`): the engine looks through an HWPX, Word
-  or ODT package (an HWP as the HWPX package it becomes, a DOC as the DOCX package it becomes) for what it doesn't draw yet — OLE objects, charts
+  or ODT package (an HWP as the HWPX package it becomes, a DOC as the DOCX package it becomes) for what it doesn't draw yet — OLE objects (other than Word's embedded equations), charts
   other than the DrawingML ones the [chart drawer](#charts) draws (Word charts, HWPX `hp:chart` parts) and the ODF ones
   `OdfChartReader` reads (ODT chart objects), form controls it doesn't draw (ActiveX, ODF controls, 한글 list boxes and scroll bars), videos, SmartArt without Word's drawing of it — and a deck for what the slide
   renderer doesn't draw (charts the chart drawer doesn't draw without a stored picture, shadows and other effects, 3D, WordArt warps, presets it lacks, ...) — and `JobQueue` plans again
@@ -1736,9 +1736,24 @@ in `src/Filee.Engines/Typesetting`. No converter uses it yet; the render quality
   - Word's tab stops (measured from the margin) become 한글's (from the paragraph's indent) and back: the indented
     entries of #280's table of contents keep their page numbers on their line at the right margin instead of wrapping
     them onto a line of their own.
-  - Not yet: punctuation compression (Word's and 한글's 문장 부호 압축), Word's choice of the East Asian font for
-    ambiguous characters by the run's language without a hint, and Word's document grid (lines on #280's grid follow
-    the reader's estimate; without Word to check against it is left as it is).
+  - Word's punctuation compression (`ParagraphLayout.Punctuation.cs`; `w:characterSpacingControl`, #2176, #2452): two
+    full-width marks in a row are set close (not with `w:doNotUseEastAsianBreakRules`), and a line closes up the blank
+    halves of its punctuation, then its auto-spacing, for one more character when that changes it less than leaving the
+    character out. From compatibility mode 15 on justified lines shrink their spaces a little too. The rules are
+    measured on the PDFs WPS made of the reporters' documents (#280, #1823, #2452): every line of the four long
+    documents without MathType objects but one breaks where WPS breaks it. Without the setting nothing is compressed. The value is kept in DOCX, and read from DOC. Japanese kana keep their width.
+  - Word's document grid (`ParagraphLayout.WordLines.cs`): a line is the multiple of the grid's pitch, or the whole grid
+    lines its text or picture needs, with the content in the middle; a paragraph's space before stays at the top of a page
+    that a section or a page break starts; a table's horizontal borders take room in its rows. With these #280's two
+    test documents, #2176 and #2452 have WPS's (or Word's) page counts, their lines within 0.5 pt.
+  - Next to the text (`ParagraphLayout.AlignObjects`): `w:position` of a picture or an embedded object, and
+    `w:textAlignment`; a Word equation that starts or ends with a letter or digit gets auto-spacing at that side.
+    Embedded equations (MathType, `Equation.3`, WPS's `Equation.KSEE3`) are drawn from their EMF or WMF, as Word draws
+    them, and no longer send a document to another engine.
+  - Blanks to fill in: underlined spaces at a line's end (`w:ulTrailSpace`), underlined tabs, spaces alone in an
+    equation. WPS's own documents have spaces half an em wide where they say `w:balanceSingleByteDoubleByteWidth`.
+  - Not yet: 한글's 문장 부호 압축, and Word's choice of the East Asian font for ambiguous characters by the run's language
+    without a hint. How Word itself (not WPS) picks the lines it closes up isn't measured.
 - **Bidirectional text and complex scripts** (built-in engines board item *Layout engine: bidirectional text and
   complex-script line breaking*):
   - The Unicode Bidirectional Algorithm in full (`BidiAlgorithm.cs`, UAX #9 of Unicode 16): the paragraph's direction
@@ -1823,7 +1838,9 @@ a slide.
   wrapping on or off, columns, vertical frames (`vert`, `vert270`), the body's own rotation; "shrink text on overflow"
   with the font scale and line spacing reduction PowerPoint stored; line spacing as a multiple of the fonts' own line
   height (taken above the text, as PowerPoint does: less than single lets a line reach into the one before) or exact;
-  space before (not before a frame's first paragraph) and after; bullets in their own font, colour and size followed
+  space before (not before a frame's first paragraph) and after; no space between Chinese text and Latin letters or
+  digits, justified lines spread between their Chinese characters and, with `hangingPunct`, commas, full stops and
+  closing quotes and brackets hanging past the line's end (#2337: both slides break into WPS's lines); bullets in their own font, colour and size followed
   by a tab to the hanging indent, auto numbers per level; tab stops; right-to-left paragraphs; hyperlinks in the
   theme's hyperlink colour; slide number fields; Latin, East Asian and complex-script fonts per character
   (`HWordFonts`), symbol fonts as the Unicode characters they show. Text turns with its shape but isn't mirrored; a
@@ -1852,7 +1869,7 @@ a slide.
 - **The check** (`SlideCapabilities.cs`) looks at the shown slides and the layouts and masters they use, leaving out
   what a fallback replaces, and names: charts the chart drawer doesn't draw without a stored picture, SmartArt without its drawing, OLE objects and
   other embedded content without a picture, ink, shadows and other effects (on shapes, pictures and text, or through
-  the theme's effect styles), 3D, WordArt warps, outlined text, preset names outside
+  the theme's effect styles; a layout's or master's placeholder text only where a slide's text takes its formatting), 3D, WordArt warps, outlined text, preset names outside
   ST_ShapeType, and TIFF and JPEG XR pictures.
 - **Hostile input:** parts through `DocumentPackage` (part and package sizes, inflate ratio, XML depth and elements),
   `DocumentBudget` for paragraphs, objects and group nesting, pictures whose header claims more than
