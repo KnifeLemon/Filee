@@ -26,7 +26,7 @@ public sealed class MagickImageConverter(ILogger? logger = null) : IConverter, I
     /// </summary>
     private static readonly HashSet<string> SkipPingEstimate = new(StringComparer.Ordinal)
     {
-        "raw", "pdn", "xcf", "vtf", "blp", "ilbm", "fits", "hgt", "kra", "livp", "ani", "dcm", "emf", "wmf", FormatRegistry.Program,
+        "raw", "pdn", "xcf", "vtf", "blp", "ilbm", "aseprite", "fits", "hgt", "kra", "livp", "ani", "dcm", "emf", "wmf", FormatRegistry.Program,
     };
 
     public string Id => "magick";

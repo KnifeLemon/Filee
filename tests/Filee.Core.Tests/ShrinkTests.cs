@@ -49,7 +49,7 @@ public class ShrinkTests
         Assert.Equal(["discord", "gmail", "whatsapp"], presets.Select(p => p.Id));
         Assert.All(presets, p => Assert.NotNull(p.Bytes));
         Assert.All(presets, p => Assert.StartsWith("clean.size.", p.NameKey));
-        Assert.Equal(10_000_000, SizePresets.Resolve("discord", presets));
+        Assert.Equal(20_000_000, SizePresets.Resolve("discord", presets));
         Assert.Equal(25_000_000, SizePresets.Resolve("Gmail attachment (25 MB)", presets));
         Assert.Equal(300_000, SizePresets.Resolve("300 KB", presets));
         Assert.Null(SizePresets.Resolve("nonsense", presets));

@@ -1272,7 +1272,7 @@ public class FonTests(EngineFixture fx) : IClassFixture<EngineFixture>
         foreach (var from in Formats)
             foreach (var to in Formats.Where(t => t != from))
                 Assert.Contains(new ConversionEdge(from, to), converter.Edges);
-        Assert.Equal(20 + 5, converter.Edges.Count);
+        Assert.Equal(20 + 5 + 5, converter.Edges.Count); // between the five formats, from FON and from TTC
 
         var planner = fx.Catalog.CreatePlanner();
         foreach (var target in Formats)

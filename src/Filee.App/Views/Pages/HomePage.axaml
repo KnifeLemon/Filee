@@ -227,13 +227,17 @@
                       </Panel>
                     </Border>
                   </Panel>
-                  <StackPanel VerticalAlignment="Center">
+                  <!-- The right margin keeps the date off the buttons, as the left one keeps the picture off the text. -->
+                  <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
                     <TextBlock FontWeight="SemiBold" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                      <TextBlock Classes="caption" Text="{Binding Subtitle}" TextTrimming="CharacterEllipsis" MaxWidth="420" />
-                      <TextBlock Classes="caption" Text="·" />
-                      <TextBlock Classes="caption" Text="{Binding Time}" />
-                    </StackPanel>
+                    <!-- A Grid, not a horizontal StackPanel: the star column takes only the width the buttons leave,
+                         so a long name ends in an ellipsis instead of running under them, and the time stays in sight. -->
+                    <Grid ColumnDefinitions="*,Auto,Auto" HorizontalAlignment="Left">
+                      <TextBlock Grid.Column="0" Classes="caption" Text="{Binding Subtitle}" TextTrimming="CharacterEllipsis"
+                                 ToolTip.Tip="{Binding Subtitle}" />
+                      <TextBlock Grid.Column="1" Classes="caption" Margin="10,0" Text="·" />
+                      <TextBlock Grid.Column="2" Classes="caption" Text="{Binding Time}" />
+                    </Grid>
                   </StackPanel>
                 </DockPanel>
 

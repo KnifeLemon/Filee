@@ -176,6 +176,21 @@ public class PdfPageToolsTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.NotEmpty(preview.Preview(1, 100).Png);
     }
 
+    [Fact]
+    public void Preview_goes_past_150_dpi_only_when_asked_and_stays_within_its_size()
+    {
+        var folder = fx.NewFolder();
+        var source = MakePdf(folder, "a4.pdf", (595, 842, 0));
+        var preview = PdfPreviewSource.Open(source);
+
+        // By default a page is never sharper than 150 dpi, however large the size allowed.
+        Assert.InRange(preview.Preview(0, 4096).Height, 1750, 1760); // 842 pt at 150 dpi
+        // A zoomed-in page asks for more, and still gets no more than the size allowed.
+        var sharp = preview.Preview(0, 4096, maxDpi: 600);
+        Assert.InRange(sharp.Height, 4000, 4096);
+        Assert.InRange(preview.Preview(0, 2000, maxDpi: 600).Height, 1900, 2000);
+    }
+
     [Theory]
     [InlineData(PdfCompression.None)]
     [InlineData(PdfCompression.Ebook)]

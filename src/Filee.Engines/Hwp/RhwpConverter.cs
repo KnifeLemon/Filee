@@ -193,12 +193,37 @@ public sealed class RhwpConverter : IConverter, ITextShapingCheck
         var hwpx = step.InputPath;
         if (step.From == "hwp")
         {
-            hwpx = Path.Combine(step.WorkDirectory, $"rhwp-{Guid.NewGuid():N}.hwpx");
-            await ProcessRunner.RunAsync(exe, ["export-hwpx", step.InputPath, hwpx], TimeLimit(TextSize(step.InputPath)), cancellationToken);
-            if (!File.Exists(hwpx) || new FileInfo(hwpx).Length == 0)
+            if (await ExportHwpxAsync(exe, step.InputPath, step.WorkDirectory, cancellationToken) is not { } exported)
                 return step.InputPath;
+            hwpx = exported;
         }
         return RhwpInput.Prepare(hwpx, step.WorkDirectory) ?? step.InputPath;
+    }
+
+    /// <summary>An HWPX copy of the HWP at <paramref name="hwp"/>, written by rhwp into <paramref name="workDirectory"/>; null when rhwp writes none.</summary>
+    internal static async Task<string?> ExportHwpxAsync(string exe, string hwp, string workDirectory, CancellationToken cancellationToken)
+    {
+        var hwpx = Path.Combine(workDirectory, $"rhwp-{Guid.NewGuid():N}.hwpx");
+        await ProcessRunner.RunAsync(exe, ["export-hwpx", hwp, hwpx], TimeLimit(TextSize(hwp)), cancellationToken);
+        return File.Exists(hwpx) && new FileInfo(hwpx).Length > 0 ? hwpx : null;
+    }
+
+    /// <summary>
+    /// The HWPX copy of <paramref name="hwp"/> by Filee's own rhwp, for reading what Unhwp skips in an HWP (#2384);
+    /// null when rhwp is missing, can't start or writes none.
+    /// </summary>
+    internal static async Task<string?> TryExportHwpxAsync(string hwp, string workDirectory, CancellationToken cancellationToken)
+    {
+        if (Locate() is not { } exe)
+            return null;
+        try
+        {
+            return await ExportHwpxAsync(exe, hwp, workDirectory, cancellationToken);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or TimeoutException or IOException or System.ComponentModel.Win32Exception)
+        {
+            return null;
+        }
     }
 
     /// <summary>How long one rhwp run on a document with <paramref name="textBytes"/> of text may take.</summary>

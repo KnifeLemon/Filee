@@ -51,7 +51,15 @@
               BorderBrush="{DynamicResource SubtleBorderBrush}" BorderThickness="1" Padding="10">
         <Grid RowDefinitions="Auto,*">
           <DockPanel Margin="2,0,2,6">
-            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="6">
+            <Button DockPanel.Dock="Right" Classes="danger" VerticalAlignment="Top" Command="{Binding RemoveSelectedCommand}">
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <PathIcon Width="13" Height="13" Data="{StaticResource Icon.Delete}" />
+                <TextBlock Text="{DynamicResource pdf_sign.remove}" />
+              </StackPanel>
+            </Button>
+            <!-- The zoom goes below the page arrows when the window is narrow. -->
+            <WrapPanel DockPanel.Dock="Left" ItemSpacing="6" LineSpacing="6">
+            <StackPanel Orientation="Horizontal" Spacing="6">
               <Button Command="{Binding PreviousPageCommand}" ToolTip.Tip="{DynamicResource pdf_sign.previous}"
                       AutomationProperties.Name="{DynamicResource pdf_sign.previous}">
                 <PathIcon Width="14" Height="14" Data="{StaticResource Icon.ChevronRight}" RenderTransform="rotate(180deg)" />
@@ -62,18 +70,31 @@
                 <PathIcon Width="14" Height="14" Data="{StaticResource Icon.ChevronRight}" />
               </Button>
             </StackPanel>
-            <Button DockPanel.Dock="Right" Classes="danger" Command="{Binding RemoveSelectedCommand}">
-              <StackPanel Orientation="Horizontal" Spacing="5">
-                <PathIcon Width="13" Height="13" Data="{StaticResource Icon.Delete}" />
-                <TextBlock Text="{DynamicResource pdf_sign.remove}" />
-              </StackPanel>
-            </Button>
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <!-- Zoom (#2339): also Ctrl + wheel or pinching towards the pointer, and Ctrl + plus / minus / 0. -->
+              <Border Width="1" Margin="6,4" Background="{DynamicResource SubtleBorderBrush}" />
+              <Button x:Name="ZoomOutButton" Command="{Binding ZoomOutCommand}" ToolTip.Tip="{DynamicResource pdf_sign.zoom_out}"
+                      AutomationProperties.Name="{DynamicResource pdf_sign.zoom_out}">
+                <PathIcon Width="12" Height="12" Data="{StaticResource Icon.Minus}" />
+              </Button>
+              <TextBlock Text="{Binding ZoomText}" VerticalAlignment="Center" MinWidth="44" TextAlignment="Center" />
+              <Button x:Name="ZoomInButton" Command="{Binding ZoomInCommand}" ToolTip.Tip="{DynamicResource pdf_sign.zoom_in}"
+                      AutomationProperties.Name="{DynamicResource pdf_sign.zoom_in}">
+                <PathIcon Width="12" Height="12" Data="{StaticResource Icon.Plus}" />
+              </Button>
+              <Button x:Name="ZoomFitButton" Command="{Binding ZoomFitCommand}" Content="{DynamicResource pdf_sign.zoom_fit}" />
+            </StackPanel>
+            </WrapPanel>
             <TextBlock Classes="caption" Text="{Binding FileName}" VerticalAlignment="Center" Margin="12,0"
                        TextTrimming="CharacterEllipsis" HorizontalAlignment="Center" />
           </DockPanel>
           <Panel Grid.Row="1">
-            <sign:SignaturePageView x:Name="PageView" Page="{Binding PagePreview}" PageAspect="{Binding PageAspect}"
-                                    Placements="{Binding PagePlacements}" Selected="{Binding Selected}" />
+            <!-- The page view is made as large as the zoom asks for; at 1 it is exactly the room there is. -->
+            <ScrollViewer x:Name="PageScroller" FlowDirection="LeftToRight" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+              <sign:SignaturePageView x:Name="PageView" Page="{Binding PagePreview}" PageAspect="{Binding PageAspect}"
+                                      Placements="{Binding PagePlacements}" Selected="{Binding Selected}"
+                                      HorizontalAlignment="Left" VerticalAlignment="Top" />
+            </ScrollViewer>
             <TextBlock Text="{DynamicResource pdf_sign.loading}" Classes="caption" IsHitTestVisible="False"
                        HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding IsPageLoading}" />
           </Panel>
@@ -114,7 +135,7 @@
                   <TextBlock x:Name="PadHint" Text="{DynamicResource pdf_sign.draw_hint}" Foreground="#8A8A8A"
                              TextAlignment="Center" TextWrapping="Wrap" Margin="16"
                              HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" />
-                  <sign:SignatureInkPad x:Name="Pad" />
+                  <sign:SignatureInkPad x:Name="Pad" FlowDirection="LeftToRight" />
                 </Panel>
               </Border>
               <WrapPanel Grid.Row="1" Margin="0,8,0,0">
@@ -138,7 +159,7 @@
               <ComboBox x:Name="FontBox" HorizontalAlignment="Stretch" SelectionChanged="OnFontChanged" />
               <Border Background="White" CornerRadius="6" BorderBrush="{DynamicResource SubtleBorderBrush}" BorderThickness="1"
                       Height="120" Padding="12">
-                <sign:SignatureArtView x:Name="TypedPreview" />
+                <sign:SignatureArtView x:Name="TypedPreview" FlowDirection="LeftToRight" />
               </Border>
             </StackPanel>
 
@@ -147,14 +168,14 @@
               <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource pdf_sign.photo_hint}" />
               <Button Grid.Row="1" Content="{DynamicResource pdf_sign.photo_choose}" Click="OnChoosePhoto" />
               <Border Grid.Row="2" Background="#1E1E1E" CornerRadius="6" MinHeight="120">
-                <sign:SignaturePhotoCropper x:Name="Cropper" />
+                <sign:SignaturePhotoCropper x:Name="Cropper" FlowDirection="LeftToRight" />
               </Border>
               <Border Grid.Row="3" Background="White" CornerRadius="6" BorderBrush="{DynamicResource SubtleBorderBrush}"
                       BorderThickness="1" Height="80" Padding="8">
                 <Panel>
                   <TextBlock x:Name="PhotoMessage" Foreground="#6A6A6A" TextAlignment="Center" TextWrapping="Wrap"
                              VerticalAlignment="Center" IsVisible="False" />
-                  <sign:SignatureArtView x:Name="PhotoPreview" />
+                  <sign:SignatureArtView x:Name="PhotoPreview" FlowDirection="LeftToRight" />
                 </Panel>
               </Border>
               <DockPanel Grid.Row="4">

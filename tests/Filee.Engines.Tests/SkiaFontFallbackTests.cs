@@ -2,6 +2,7 @@
 // (Directory.Build.targets), not the NoDependencies build PDFtoImage asks for: that one never matched a letter
 // (MatchCharacter returned null with a CJK font installed), so CAD, PDF and label text in other scripts drew as boxes.
 
+using Filee.Engines.Fonts;
 using SkiaSharp;
 
 namespace Filee.Engines.Tests;
@@ -17,6 +18,18 @@ public class SkiaFontFallbackTests
         Assert.SkipUnless(fonts.FontFamilies.Any(family => Has(fonts, family, han)), "No installed font has 中.");
         // Not disposed: Skia hands out one shared object per face, which other tests' caches may hold.
         var face = fonts.MatchCharacter(han);
+        Assert.NotNull(face);
+        Assert.True(face.ContainsGlyph(han), $"{face.FamilyName} has no 中");
+    }
+
+    [Fact]
+    public void GlyphFallback_never_names_a_font_without_the_letter()
+    {
+        const int han = '中';
+        var fonts = SKFontManager.Default;
+        Assert.SkipUnless(fonts.FontFamilies.Any(family => Has(fonts, family, han)), "No installed font has 中.");
+        // fontconfig can name an X11 bitmap font (Misc Fixed Wide) first, which lacks the letter.
+        var face = GlyphFallback.Match(han, SKFontStyle.Normal);
         Assert.NotNull(face);
         Assert.True(face.ContainsGlyph(han), $"{face.FamilyName} has no 中");
     }

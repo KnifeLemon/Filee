@@ -171,7 +171,7 @@ Untuk mengembalikannya ke awal, hapus entri tersebut melalui: **Windows Security
 | **Subtitle**: SRT, ASS/SSA, WebVTT, SAMI (SMI), LRC, TTML, MicroDVD, SCC | Saling konversi ke encoding UTF-8 (file Korea CP949 terbaca dengan benar) |
 | **Arsip**: ZIP, ANSYS Workbench (WBPZ), 7Z, RAR, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, GZ, ISO, CAB, DMG, ALZ, EGG, … | Ekstrak arsip, ZIP, 7Z, TAR, TAR.GZ;<br>kumpulan file apa saja → satu ZIP |
 | **CAD**: DWG, DXF | PDF, SVG, PNG, DWG ↔ DXF |
-| **Font**: TTF, OTF, WOFF, WOFF2, EOT;<br>FON (Windows bitmap font) baca | Saling konversi;<br>FON → satu font untuk setiap ukuran |
+| **Font**: TTF, OTF, WOFF, WOFF2, EOT;<br>TTC, FON (Windows bitmap font) baca | Saling konversi;<br>FON → satu font untuk setiap ukuran |
 | **Data**: JSON, JSON Lines, YAML, TOML, XML<br>vCard, iCalendar | Saling konversi, CSV dan XLSX (tabel);<br>vCard, iCalendar ↔ CSV |
 | **Model 3D**: GLB, glTF, STL, OBJ (+ MTL), 3MF, PLY;<br>FBX baca | Saling konversi, pratinjau gambar PNG |
 | **Vektor Geospasial**: Shapefile, GeoJSON, KML, KMZ, GPX<br>CSV berkoordinat; Garmin FIT baca | Saling konversi serta ekspor ke CSV / XLSX / JSON;<br>data terproyeksi (UTM, Web Mercator, Lambert, Albers) otomatis dikonversi ke garis bujur/lintang WGS 84 |

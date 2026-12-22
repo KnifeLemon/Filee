@@ -71,6 +71,16 @@ public class DstEmbroideryTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public void Jumps_in_sequin_mode_are_sequin_drops()
+    {
+        var (threads, sequins) = DstEmbroidery.ReadDesign(
+            Dst((10, 0, 's'), (20, 0, 'q'), (30, 0, 'j'), (-10, 0, 'j'), (20, 0, 'q'), (10, 0, 's')));
+
+        Assert.Equal([[(0, 0), (10, 0)], [(70, 0), (80, 0)]], Assert.Single(threads));
+        Assert.Equal([(60, 0), (50, 0)], sequins);
+    }
+
+    [Fact]
     public void Every_step_size_is_read_both_ways()
     {
         foreach (var d in new[] { 1, -1, 3, -3, 9, -9, 27, -27, 81, -81, 121, -121, 40, -77 })
@@ -90,15 +100,80 @@ public class DstEmbroideryTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var svgJob = await fx.ConvertAsync([path], new Preset { TargetFormat = "svg" });
         Assert.True(svgJob.State == JobState.Completed, string.Join("; ", svgJob.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
         var svg = await File.ReadAllTextAsync(svgJob.Outputs.Single(), TestContext.Current.CancellationToken);
-        Assert.Contains("width=\"29mm\"", svg); // 25 mm of design and 2 mm on each side
-        Assert.Contains("stroke=\"#1D3557\"", svg);
-        Assert.Contains("stroke=\"#E63946\"", svg);
+        Assert.Contains("width=\"31mm\"", svg); // 25 mm of design and 3 mm on each side
+        Assert.Contains("linearGradient id=\"g0\"", svg);
+        Assert.Contains("linearGradient id=\"g1\"", svg);
+        Assert.Contains("stop-color=\"#3a6aae\"", svg); // thread 0's highlight
+        Assert.Contains("stop-color=\"#96252e\"", svg); // thread 1's shaded edge
+        Assert.Contains("<g fill=\"url(#g0)\">", svg);
+        Assert.Contains("<g fill=\"url(#g1)\">", svg);
+        Assert.Contains("fill=\"#FFFFFF\"", svg); // white background
+        Assert.DoesNotContain("</text>", svg); // no stamp
 
         var pngJob = await fx.ConvertAsync([path], new Preset { TargetFormat = "png" });
         Assert.True(pngJob.State == JobState.Completed, string.Join("; ", pngJob.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
         using var png = new MagickImage(pngJob.Outputs.Single());
         Assert.True(png.Width > png.Height); // two squares side by side
         Assert.True(png.Histogram().Count > 2, "the threads are drawn in colour");
+    }
+
+    [Fact]
+    public void Stitch_rotations_keep_four_decimals()
+    {
+        var svg = DstEmbroidery.ToSvg(Dst((10, 27, 's')));
+
+        Assert.Contains("matrix(0.3473 -0.9377 0.9377 0.3473", svg);
+    }
+
+    [Fact]
+    public void Large_designs_fall_back_to_plain_lines()
+    {
+        var records = Enumerable.Range(0, EmbroiderySvg.GradientStitchLimit + 10)
+            .Select(i => (i % 2 == 0 ? 10 : -10, 5, 's'))
+            .ToArray();
+
+        var svg = DstEmbroidery.ToSvg(Dst(records));
+
+        Assert.Contains("fill=\"#FFFFFF\"", svg);
+        Assert.Contains("<polyline points=\"", svg);
+        Assert.DoesNotContain("<linearGradient", svg);
+        Assert.DoesNotContain("<rect x=\"", svg);
+    }
+
+    [Fact]
+    public void Many_sequins_count_towards_the_limit_and_become_flat_discs()
+    {
+        static byte[] Design(int sequins) =>
+            Dst([(10, 0, 's'), (0, 0, 'q'), .. Enumerable.Repeat((40, 0, 'j'), sequins), (0, 0, 'q'), (10, 0, 's')]);
+
+        var few = DstEmbroidery.ToSvg(Design(100));
+        var many = DstEmbroidery.ToSvg(Design(EmbroiderySvg.GradientStitchLimit / EmbroiderySvg.SequinWeight));
+
+        Assert.Contains("url(#sq)", few);
+        Assert.DoesNotContain("Gradient", many);
+        Assert.Equal(EmbroiderySvg.GradientStitchLimit / EmbroiderySvg.SequinWeight, many.Split("<circle ").Length - 1);
+        Assert.Contains("<polyline ", many);
+    }
+
+    [Fact]
+    public async Task Sequin_drops_render_as_golden_discs_under_the_threads()
+    {
+        var design = Dst(
+            (10, 0, 's'), (0, 10, 's'), (20, 0, 'q'), (30, 0, 'j'), (-10, 0, 'j'), (20, 0, 'q'),
+            (10, 0, 's'), (0, 10, 's'));
+        var path = Path.Combine(fx.NewFolder(), "sequins.dst");
+        await File.WriteAllBytesAsync(path, design, TestContext.Current.CancellationToken);
+
+        var svgJob = await fx.ConvertAsync([path], new Preset { TargetFormat = "svg" });
+        Assert.True(svgJob.State == JobState.Completed, string.Join("; ", svgJob.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
+        var svg = await File.ReadAllTextAsync(svgJob.Outputs.Single(), TestContext.Current.CancellationToken);
+        Assert.Equal(2, svg.Split("fill=\"url(#sq)\"").Length - 1);
+        Assert.True(svg.IndexOf("fill=\"url(#sq)\"", StringComparison.Ordinal) < svg.IndexOf("fill=\"url(#g0)\"", StringComparison.Ordinal));
+
+        var pngJob = await fx.ConvertAsync([path], new Preset { TargetFormat = "png" });
+        Assert.True(pngJob.State == JobState.Completed, string.Join("; ", pngJob.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
+        using var png = new MagickImage(pngJob.Outputs.Single());
+        Assert.True(png.Histogram().Count > 2, "the sequins and threads are drawn in colour");
     }
 
     [Fact]

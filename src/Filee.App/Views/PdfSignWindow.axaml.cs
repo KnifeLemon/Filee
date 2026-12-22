@@ -1,10 +1,18 @@
 // The Sign PDF window (#2290): the three ways of making a signature (drawing it, typing a name or framing it in a
 // photo), and placing it on the page shown. Moving and resizing go through the view model, which keeps a signature on
-// its page; saving writes a new file and closes the window.
+// its page; saving writes a new file and closes the window. Zooming (#2339) makes the page view larger inside its
+// scroll viewer, keeping the point under the pointer (or the middle) where it was; nothing placed moves, as placements
+// are kept in fractions of the page. Once the zoom settles, the page is rendered again to stay sharp.
 
+using System.ComponentModel;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Filee.App.Controls.Signing;
 using Filee.App.Services;
 using Filee.App.ViewModels;
 using Filee.Engines.Pdf.Signing;
@@ -23,9 +31,18 @@ public partial class PdfSignWindow : Window
         AppleUniformTypeIdentifiers = ["public.image"],
     };
 
+    /// <summary>How much one notch of the wheel zooms.</summary>
+    private const double WheelZoom = 1.2;
+
+    /// <summary>How long the zoom has to stay put before the page is rendered again.</summary>
+    internal static readonly TimeSpan SettleDelay = TimeSpan.FromMilliseconds(300);
+
+    private readonly DispatcherTimer _settle = new() { Interval = SettleDelay };
     private PhotoSignature? _photo;
     private bool _extracting;
     private bool _extractAgain;
+    private PdfSignViewModel? _watched;
+    private Point? _zoomAnchor;
 
     public PdfSignWindow()
     {
@@ -44,6 +61,15 @@ public partial class PdfSignWindow : Window
         };
         FontBox.ItemsSource = TypedSignature.InstalledFamilies();
         FontBox.SelectedIndex = 0;
+
+        // The wheel before the scroll viewer, which would scroll with it.
+        PageScroller.AddHandler(PointerWheelChangedEvent, OnPageWheel, RoutingStrategies.Tunnel);
+        PageScroller.AddHandler(PointerTouchPadGestureMagnifyEvent, OnPageMagnify);
+        PageScroller.SizeChanged += (_, _) => ApplyZoom();
+        PageView.PanRequested += delta => PageScroller.Offset = Clamp(PageScroller.Offset + delta);
+        AddHandler(KeyDownEvent, OnZoomKey, RoutingStrategies.Bubble);
+        _settle.Tick += (_, _) => RenderSharper();
+        DataContextChanged += (_, _) => WatchModel();
     }
 
     private PdfSignViewModel? Model => DataContext as PdfSignViewModel;
@@ -58,6 +84,10 @@ public partial class PdfSignWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        _settle.Stop();
+        if (_watched is not null)
+            _watched.PropertyChanged -= OnModelChanged;
+        _watched = null;
         _photo?.Dispose();
         _photo = null;
         Model?.Dispose();
@@ -219,6 +249,128 @@ public partial class PdfSignWindow : Window
         }
         _extracting = false;
         Refresh();
+    }
+
+    // Zoom ---------------------------------------------------------------------------------------------------------
+
+    private void WatchModel()
+    {
+        if (_watched is not null)
+            _watched.PropertyChanged -= OnModelChanged;
+        _watched = Model;
+        if (_watched is not null)
+            _watched.PropertyChanged += OnModelChanged;
+        ApplyZoom();
+    }
+
+    private void OnModelChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(PdfSignViewModel.Zoom))
+            ApplyZoom(_zoomAnchor);
+        else if (e.PropertyName == nameof(PdfSignViewModel.PageAspect))
+            ApplyZoom();
+        else if (e.PropertyName == nameof(PdfSignViewModel.PageIndex))
+            RestartSettle(); // the new page comes at the size of the zoom
+        _zoomAnchor = null;
+    }
+
+    /// <summary>Zooms towards <paramref name="at"/>, a point of the page scroller (its middle when null).</summary>
+    internal void ZoomAt(double zoom, Point? at)
+    {
+        if (Model is not { } vm)
+            return;
+        _zoomAnchor = at;
+        vm.ZoomTo(zoom);
+        _zoomAnchor = null;
+    }
+
+    // Ctrl + wheel (Cmd on a Mac) zooms towards the pointer; Windows sends pinching on a touchpad the same way. The
+    // plain wheel is left to the scroll viewer, which scrolls the page once it is larger than the room it has.
+    private void OnPageWheel(object? sender, PointerWheelEventArgs e)
+    {
+        if (Model is not { } vm || e.Delta.Y == 0 || !IsCommand(e.KeyModifiers))
+            return;
+        e.Handled = true;
+        ZoomAt(vm.Zoom * Math.Pow(WheelZoom, e.Delta.Y), e.GetPosition(PageScroller));
+    }
+
+    // Pinching on a Mac touchpad.
+    private void OnPageMagnify(object? sender, PointerDeltaEventArgs e)
+    {
+        if (Model is not { } vm || e.Delta.X == 0)
+            return;
+        e.Handled = true;
+        ZoomAt(vm.Zoom * (1 + e.Delta.X), e.GetPosition(PageScroller));
+    }
+
+    // Ctrl (Cmd) with plus, minus or 0, Shift allowed: Ctrl + Shift + = is "Ctrl +" on a US keyboard. Not Alt, as
+    // AltGr is Ctrl + Alt on Windows. Filee's own window zoom isn't on in this window, so the keys are free.
+    private void OnZoomKey(object? sender, KeyEventArgs e)
+    {
+        if (e.Handled || Model is not { } vm || !IsCommand(e.KeyModifiers & ~KeyModifiers.Shift))
+            return;
+        var zoom = e.Key switch
+        {
+            Key.OemPlus or Key.Add => vm.Zoom * PdfSignViewModel.ZoomStep,
+            Key.OemMinus or Key.Subtract => vm.Zoom / PdfSignViewModel.ZoomStep,
+            Key.D0 or Key.NumPad0 => PdfSignViewModel.MinZoom,
+            _ => double.NaN,
+        };
+        if (double.IsNaN(zoom))
+            return;
+        e.Handled = true;
+        ZoomAt(zoom, null);
+    }
+
+    private bool IsCommand(KeyModifiers modifiers) =>
+        modifiers == (this.GetPlatformSettings()?.HotkeyConfiguration.CommandModifiers ?? KeyModifiers.Control);
+
+    // Sizes the page view for the zoom and scrolls so that the point of the page under at stays under it.
+    private void ApplyZoom(Point? at = null)
+    {
+        if (Model is not { } vm)
+            return;
+        var room = PageScroller.Bounds.Size;
+        if (room.Width <= 0 || room.Height <= 0)
+            return;
+        var size = new Size(room.Width * vm.Zoom, room.Height * vm.Zoom);
+        var point = at ?? new Point(room.Width / 2, room.Height / 2);
+        var before = PageView.PageArea;
+        var offset = PageScroller.Offset;
+        var fraction = before.Width > 0
+            ? new Point((offset.X + point.X - before.X) / before.Width, (offset.Y + point.Y - before.Y) / before.Height)
+            : new Point(0.5, 0.5);
+
+        PageView.Width = size.Width;
+        PageView.Height = size.Height;
+        PageScroller.UpdateLayout();
+
+        var after = PageView.PageArea; // as laid out: layout rounds the size, which adds up over a pinch's many small steps
+        PageScroller.Offset = Clamp(new Vector(
+            after.X + fraction.X * after.Width - point.X,
+            after.Y + fraction.Y * after.Height - point.Y));
+        RestartSettle();
+    }
+
+    private Vector Clamp(Vector offset)
+    {
+        var most = PageScroller.Extent - PageScroller.Viewport;
+        return new Vector(Math.Clamp(offset.X, 0, Math.Max(0, most.Width)), Math.Clamp(offset.Y, 0, Math.Max(0, most.Height)));
+    }
+
+    private void RestartSettle()
+    {
+        _settle.Stop();
+        _settle.Start();
+    }
+
+    // The page as large as it is now shown, in the screen's own pixels.
+    internal void RenderSharper()
+    {
+        _settle.Stop();
+        var area = PageView.PageArea;
+        if (Model is { } vm && area.Width > 0)
+            _ = vm.RenderForAsync((int)Math.Ceiling(Math.Max(area.Width, area.Height) * RenderScaling));
     }
 
     private async void OnSave(object? sender, RoutedEventArgs e)

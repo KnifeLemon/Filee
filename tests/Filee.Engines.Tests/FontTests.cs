@@ -96,6 +96,96 @@ public class FontTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.False(path.IsEmpty);
     }
 
+    // ───────────────────────── Collections (.ttc, .otc) ─────────────────────────
+
+    /// <summary>A TTC of whole font files: their directories follow the header, with the table offsets moved.</summary>
+    private static byte[] Collection(params byte[][] fonts)
+    {
+        var header = 12 + 4 * fonts.Length;
+        var data = new byte[header + fonts.Sum(f => (f.Length + 3) & ~3)];
+        "ttcf"u8.CopyTo(data);
+        BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(4), 0x00010000);
+        BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(8), (uint)fonts.Length);
+        var at = header;
+        for (var i = 0; i < fonts.Length; i++)
+        {
+            BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(12 + 4 * i), (uint)at);
+            fonts[i].CopyTo(data, at);
+            var tables = BinaryPrimitives.ReadUInt16BigEndian(data.AsSpan(at + 4));
+            for (var t = 0; t < tables; t++)
+            {
+                var offset = data.AsSpan(at + 12 + 16 * t + 8, 4);
+                BinaryPrimitives.WriteUInt32BigEndian(offset, BinaryPrimitives.ReadUInt32BigEndian(offset) + (uint)at);
+            }
+            at += (fonts[i].Length + 3) & ~3;
+        }
+        return data;
+    }
+
+    private async Task<ConversionJob> ConvertCollectionAsync(byte[] data, string name, string target)
+    {
+        var file = Path.Combine(fx.NewFolder(), name);
+        await File.WriteAllBytesAsync(file, data, TestContext.Current.CancellationToken);
+        return await fx.ConvertAsync([file], new Preset { TargetFormat = target });
+    }
+
+    [Theory]
+    [InlineData("two.ttc", "ttf")]
+    [InlineData("two.otc", "otf")]
+    [InlineData("two.ttc", "woff")]
+    [InlineData("two.ttc", "woff2")]
+    [InlineData("two.ttc", "eot")]
+    [InlineData("two.ttf", "woff")] // a collection by its content
+    public async Task Every_font_of_a_collection_becomes_a_file(string name, string target)
+    {
+        byte[][] fonts = [File.ReadAllBytes(Sample(TrueType)), File.ReadAllBytes(Sample(NameKeyed))];
+
+        var job = await ConvertCollectionAsync(Collection(fonts), name, target);
+
+        Assert.True(job.State == JobState.Completed, string.Join("; ", job.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
+        var outputs = job.Outputs.ToList();
+        Assert.Equal(2, outputs.Count);
+        for (var i = 0; i < 2; i++)
+        {
+            var source = FontFile.Load(fonts[i], TestContext.Current.CancellationToken);
+            var result = Load(outputs[i]);
+            Assert.Equal(source.GlyphCount, result.GlyphCount);
+            Assert.Equal(source["cmap"], result["cmap"]);
+            Assert.Equal(source["name"], result["name"]);
+            Assert.StartsWith("two-", Path.GetFileName(outputs[i]));
+        }
+        Assert.Equal(2, outputs.Select(o => Path.GetFileName(o).ToLowerInvariant()).Distinct().Count());
+    }
+
+    [Fact]
+    public async Task A_collection_of_one_font_keeps_the_plain_name()
+    {
+        var job = await ConvertCollectionAsync(Collection(File.ReadAllBytes(Sample(TrueType))), "one.ttc", "ttf");
+
+        Assert.Equal("one.ttf", Path.GetFileName(job.Outputs.Single()));
+    }
+
+    [Fact]
+    public async Task A_damaged_collection_leaves_no_file_behind()
+    {
+        var data = Collection(File.ReadAllBytes(Sample(TrueType)), File.ReadAllBytes(Sample(NameKeyed)));
+
+        var cut = await ConvertCollectionAsync(data[..^200], "cut.ttc", "ttf");
+        BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(8), uint.MaxValue);
+        var many = await ConvertCollectionAsync(data, "many.ttc", "ttf");
+
+        Assert.Equal((JobState.Failed, JobState.Failed), (cut.State, many.State));
+        Assert.Empty(cut.Outputs);
+        Assert.Empty(many.Outputs);
+    }
+
+    [Fact]
+    public void Fonts_of_a_collection_get_names_that_differ()
+    {
+        Assert.Equal(["-Gothic Regular", "-Gothic UI", "-Gothic Regular-3", "-4", "-A_B"],
+            FontConverter.CollectionSuffixes(["Gothic Regular", "Gothic UI", "Gothic Regular", "", "A/B"]));
+    }
+
     // ───────────────────────── Lossless round trips ─────────────────────────
 
     [Theory]

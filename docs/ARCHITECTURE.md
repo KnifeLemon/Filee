@@ -496,7 +496,9 @@ handwriting font installed on the computer (Filee ships none; letters the font l
 font), or framed in a photo with `SignaturePhotoCropper`, where `PhotoSignature` keeps only the ink. Drawn and typed
 signatures are filled vector paths; a photo is one PNG with an alpha channel. `SignaturePageView` shows the page as
 it is displayed (rotation and crop box applied) and lets each signature be moved, resized with its shape kept, nudged
-with the arrow keys and removed with Delete. Positions are fractions of the displayed page, so `PdfSignatureStamper`
+with the arrow keys and removed with Delete. Zooming (#2339, up to 400 %) makes the view larger inside a scroll
+viewer, keeping the point under the pointer in place; once the zoom has settled for a moment the page is rendered again
+for its size on screen, at most 4096 px along its longest side. Positions are fractions of the displayed page, so `PdfSignatureStamper`
 maps them through `/Rotate` and a crop box that need not start at 0, 0. It wraps the page's own content in `q … Q`
 and appends the signatures after it, so the page's text stays text. The output follows the preset's folder and name
 (`{name}_signed`), but replacing, trashing or moving the original is always off, a name that comes out as the

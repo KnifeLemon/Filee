@@ -300,6 +300,17 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
         var duration = still ? MediaEncoding.StillDuration
             : MediaEncoding.RingtoneRange(step.To, media, info) is { } ringtone ? TimeSpan.FromSeconds(ringtone.Length)
             : info.Duration / speed;
+        // Picture subtitles (Blu-ray, DVD) can't go into MP4, MOV or WebM: with Tesseract (or Apple Vision) they are read as
+        // text after the video is encoded, more slowly, and added as text tracks, unless the preset turns it off. MKV keeps
+        // the pictures, faster. A language the video already keeps as text isn't read again.
+        var asText = !still && step.Preset.Media.ReadPictureSubtitles && MediaEncoding.TextSubtitleEncoder(step.To) is not null
+            ? VideoSubtitleOcr.TracksToRead(info, all: step.Preset.Media.Dvd is not null && MediaInput.IsDvdVideo(input),
+                OcrLanguages.Parse(step.Preset.Pdf.OcrLanguage).Select(l => l.Code), into: step.To)
+            : [];
+        var readers = asText.Count > 0 ? VideoSubtitleOcr.RecognizersFor(step.Preset) : null;
+        var whole = progress;
+        if (readers is not null)
+            progress = VideoSubtitleOcr.Part(whole, 0, 0.6);
         // With a size limit the first encode takes most of the bar, a second one (if needed) the rest.
         var encoding = limit > 0 && progress is not null ? new Progress<double>(p => progress.Report(p * 0.9)) : progress;
         var withoutSubtitles = false;
@@ -335,17 +346,39 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
             }
         }
 
+        // The picture subtitles read as text. A failure leaves the video as it was encoded, without them, as before; so does
+        // a size limit the video with them would miss (they are added after the video was made to fit).
+        var readAsText = false;
+        if (readers is not null && !withoutSubtitles)
+        {
+            try
+            {
+                readAsText = await VideoSubtitleOcr.AddAsTextAsync(ffmpeg, ffprobe, step, input, output, MediaEncoding.SubtitleTracks(step.To, info).Count,
+                    asText, info.Duration ?? TimeSpan.Zero, readers, VideoSubtitleOcr.Part(whole, 0.6, 1), cancellationToken, _logger, limit);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+            {
+                _logger.LogWarning(ex, "Couldn't read the picture subtitles of {File} as text; the video is kept without them",
+                    Path.GetFileName(step.InputPath));
+            }
+        }
+
+        if (step.To == "aac" && !still)
+            FitAacTags(output);
+
         // The user learns that the subtitles are gone (#789); Blu-ray and DVD subtitles can't go into MP4, MOV or WebM,
-        // and MKV keeps them.
+        // and MKV keeps them: read as text when an OCR engine is there.
         if (withoutSubtitles)
             step.Notice?.Invoke("notice.subtitles_not_kept");
+        else if (readAsText)
+            step.Notice?.Invoke("notice.picture_subtitles_read_as_text");
         else if (!still && MediaEncoding.LeavesOutPictureSubtitles(step.To, info))
             step.Notice?.Invoke("notice.picture_subtitles_left_out");
 
         // A ringtone is only a part of the sound (at most 40 s): the result says so instead of leaving the person to wonder.
         if (MediaEncoding.RingtoneCutShort(step.To, media, info))
             step.Notice?.Invoke("notice.ringtone_cut");
-        progress?.Report(1);
+        whole?.Report(1);
         return [output];
     }
 
@@ -699,8 +732,23 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
             TryDelete(output);
             throw;
         }
+        if (step.To == "aac")
+            FitAacTags(output);
         progress?.Report(1);
         return [output];
+    }
+
+    /// <summary>Keeps the tags of an AAC file short enough for Windows (#2404); other players read long ones too, so a failure is only logged.</summary>
+    private void FitAacTags(string output)
+    {
+        try
+        {
+            AacTags.Fit(output);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "Couldn't shorten the tags of {Output}", output);
+        }
     }
 
     /// <summary>

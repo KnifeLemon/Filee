@@ -2,7 +2,8 @@
 // the longest chosen to start with, and the audio and subtitle tracks of the title chosen, all ticked to start with. The
 // title list can be typed in: a number picks that title. The tracks are read with ffprobe each time the title changes.
 // For a subtitle target (SRT, TXT …) only the subtitle tracks show: each one ticked becomes its own file, read with
-// OCR, and those in the preset's OCR language are ticked to start with (else the first), as without the window.
+// OCR, and those in the preset's OCR language are ticked to start with (else the first), as without the window. For MP4,
+// MOV and WebM, which can't hold pictures, the tracks ticked the same way are read as text when an OCR engine is there.
 
 using System.Collections.ObjectModel;
 using System.Globalization;
@@ -45,17 +46,19 @@ public sealed partial class AskDvdViewModel : ObservableObject, IDisposable
     /// a subtitle target reads them with OCR.</param>
     /// <param name="index">Which of the discs dropped together this is, from 0.</param>
     /// <param name="total">How many discs were dropped together.</param>
-    /// <param name="ocrLanguages">For a subtitle target, the preset's OCR languages (Tesseract codes): the tracks in
-    /// one of them are ticked to start with.</param>
+    /// <param name="ocrLanguages">For a subtitle target, or a video target that reads them as text, the preset's OCR
+    /// languages (Tesseract codes): the tracks in one of them are ticked to start with.</param>
+    /// <param name="readsAsText">An OCR engine is there: MP4, MOV and WebM take the subtitles read as text.</param>
     internal AskDvdViewModel(string path, IReadOnlyList<DvdVideoIso.Title> titles,
         Func<int, CancellationToken, Task<DvdVideoIso.Tracks>> readTracks, ILocalizer loc, string target = "mkv", int index = 0, int total = 1,
-        IReadOnlyList<string>? ocrLanguages = null)
+        IReadOnlyList<string>? ocrLanguages = null, bool readsAsText = false)
     {
         _loc = loc;
         ReadsSubtitles = AskedDvd.ReadsSubtitles(target);
         _ocrLanguages = ocrLanguages ?? [];
         ShowsSubtitles = ReadsSubtitles || FormatRegistry.FindById(target)?.Category == FormatCategory.Video;
-        KeepsSubtitles = ReadsSubtitles || target == "mkv";
+        ReadsAsText = readsAsText && MediaEncoding.TextSubtitleEncoder(target) is not null;
+        KeepsSubtitles = ReadsSubtitles || target == "mkv" || ReadsAsText;
         _readTracks = readTracks;
         // A DVD in the drive goes by its disc's name, not "VIDEO_TS.IFO" (#1606).
         FileName = DvdVideoFolders.DiscOf(path)?.Label ?? Path.GetFileName(path);
@@ -106,8 +109,14 @@ public sealed partial class AskDvdViewModel : ObservableObject, IDisposable
     /// <summary>The subtitle card's column span: both columns when it is alone.</summary>
     public int SubtitleSpan => ReadsSubtitles ? 2 : 1;
 
-    /// <summary>MKV: a DVD's subtitles are pictures, which the other video targets can't hold (they are left out).</summary>
+    /// <summary>
+    /// MKV: a DVD's subtitles are pictures, which the other video targets can't hold (they are left out), unless they
+    /// are read as text (<see cref="ReadsAsText"/>).
+    /// </summary>
     public bool KeepsSubtitles { get; }
+
+    /// <summary>MP4, MOV, WebM with an OCR engine: the subtitles ticked are read as text, which takes longer.</summary>
+    public bool ReadsAsText { get; }
 
     /// <summary>The audio card's column span: both columns when the subtitle card is hidden (an audio target).</summary>
     public static readonly IValueConverter SpanWhenAlone = new FuncValueConverter<bool, int>(showsSubtitles => showsSubtitles ? 1 : 2);
@@ -117,6 +126,9 @@ public sealed partial class AskDvdViewModel : ObservableObject, IDisposable
 
     /// <summary>The hint under the subtitles for a subtitle target: each track ticked is its own file, read with OCR.</summary>
     public bool ShowsOcrHint => ReadsSubtitles;
+
+    /// <summary>The hint under the subtitles for MP4, MOV, WebM: read as text, slower; MKV keeps them as pictures, faster.</summary>
+    public bool ShowsAsTextHint => ReadsAsText;
 
     public ObservableCollection<DvdTrackChoice> AudioTracks { get; } = [];
     public ObservableCollection<DvdTrackChoice> SubtitleTracks { get; } = [];
@@ -186,11 +198,13 @@ public sealed partial class AskDvdViewModel : ObservableObject, IDisposable
                 return;
             foreach (var audio in tracks.Audio)
                 AudioTracks.Add(new DvdTrackChoice(audio.Id, TrackLabel(audio)));
-            var ticked = ReadsSubtitles ? DvdSubtitles.Preselected([.. tracks.Subtitles.Select(s => s.Language)], _ocrLanguages) : [];
+            // Read with OCR, each track takes a while: those in the OCR language to start with, not all of them.
+            var readsWithOcr = ReadsSubtitles || ReadsAsText;
+            var ticked = readsWithOcr ? DvdSubtitles.Preselected([.. tracks.Subtitles.Select(s => s.Language)], _ocrLanguages) : [];
             for (var i = 0; i < tracks.Subtitles.Count; i++)
             {
                 var subtitle = tracks.Subtitles[i];
-                var choice = new DvdTrackChoice(subtitle.Id, TrackLabel(subtitle)) { Keep = ReadsSubtitles ? ticked.Contains(i) : KeepsSubtitles };
+                var choice = new DvdTrackChoice(subtitle.Id, TrackLabel(subtitle)) { Keep = readsWithOcr ? ticked.Contains(i) : KeepsSubtitles };
                 choice.PropertyChanged += (_, _) => OnPropertyChanged(nameof(IsValid));
                 SubtitleTracks.Add(choice);
             }

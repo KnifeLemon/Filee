@@ -83,7 +83,7 @@ public static class SizePresets
     [
         // Sites' own limits for a file: Discord's upload without Nitro, Gmail's attachments, WhatsApp's photos and videos.
         // Upload forms with their own limits (a government portal's 100 KB photo) go in the user's own list.
-        new() { Id = "discord", Name = "Discord (10 MB)", Size = "10 MB", NameKey = "clean.size.discord" },
+        new() { Id = "discord", Name = "Discord (20 MB)", Size = "20 MB", NameKey = "clean.size.discord" },
         new() { Id = "gmail", Name = "Gmail attachment (25 MB)", Size = "25 MB", NameKey = "clean.size.gmail" },
         new() { Id = "whatsapp", Name = "WhatsApp (16 MB)", Size = "16 MB", NameKey = "clean.size.whatsapp" },
     ];

@@ -99,9 +99,15 @@ public class PesEmbroideryTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var svgJob = await fx.ConvertAsync([path], new Preset { TargetFormat = "svg" });
         Assert.True(svgJob.State == JobState.Completed, string.Join("; ", svgJob.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
         var svg = await File.ReadAllTextAsync(svgJob.Outputs.Single(), TestContext.Current.CancellationToken);
-        Assert.Contains("width=\"19mm\"", svg); // 15 mm of design and 2 mm on each side
-        Assert.Contains("stroke=\"#ED171F\"", svg);
-        Assert.Contains("stroke=\"#0A55A3\"", svg);
+        Assert.Contains("width=\"21mm\"", svg); // 15 mm of design and 3 mm on each side
+        Assert.Contains("linearGradient id=\"g0\"", svg);
+        Assert.Contains("linearGradient id=\"g1\"", svg);
+        Assert.Contains("stop-color=\"#ff2e3e\"", svg); // Red thread highlight
+        Assert.Contains("stop-color=\"#14aaff\"", svg); // Blue thread highlight
+        Assert.Contains("<g fill=\"url(#g0)\">", svg);
+        Assert.Contains("<g fill=\"url(#g1)\">", svg);
+        Assert.Contains("fill=\"#FFFFFF\"", svg); // white background
+        Assert.DoesNotContain("</text>", svg); // no stamp
 
         var pngJob = await fx.ConvertAsync([path], new Preset { TargetFormat = "png" });
         Assert.True(pngJob.State == JobState.Completed, string.Join("; ", pngJob.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
