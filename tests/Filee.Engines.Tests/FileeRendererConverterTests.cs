@@ -107,7 +107,7 @@ public sealed class FileeRendererConverterTests(EngineFixture fx) : IClassFixtur
     [InlineData("epub", "layout")]
     [InlineData("csv", "layout")] // no page setup for sheet print: one table, no longer the HWPX writer and rhwp
     [InlineData("tsv", "layout")]
-    [InlineData("ofd", "layout")]
+    [InlineData("ofd", "drawing")]
     [InlineData("udf", "layout")]
     [InlineData("pptx", "layout")]
     [InlineData("potm", "layout")]
@@ -464,7 +464,8 @@ public sealed class FileeRendererConverterTests(EngineFixture fx) : IClassFixtur
     {
         Use(true);
         var source = OfdTests.MakeInvoice(fx.NewFolder());
-        Assert.Equal(["layout"], Engines(fx.Catalog.CreatePlanner().Plan("ofd", "pdf")));
+        // The drawing engine draws its pages as they are (#2176), with the renderer on or off.
+        Assert.Equal(["drawing"], Engines(fx.Catalog.CreatePlanner().Plan("ofd", "pdf")));
 
         var job = await fx.ConvertAsync([source], new Preset { TargetFormat = "pdf" });
 

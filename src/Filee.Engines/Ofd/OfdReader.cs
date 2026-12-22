@@ -15,6 +15,8 @@
 // TextCode of four lines, a sales list with rules only between its columns). Annotations add the text and pictures
 // of their appearance; seals stored in signatures (Signs/) float where their stamp is (OfdReader.Seals).
 //
+// OFD → PDF, pictures and SVG don't come through here: OfdDocument draws the pages as they are.
+//
 // Not converted: signature checks, embedded fonts (the font name is kept), composite objects, JBIG2 pictures.
 // Encrypted documents (GM/T 0099 Encryptions.xml) are refused; nothing is decrypted. The package is read
 // defensively (OfdPackage).
@@ -74,7 +76,7 @@ internal sealed partial class OfdReader
         var ofd = _package.LoadXml("OFD.xml")?.Root;
         if (ofd is null || ofd.Name.LocalName != "OFD")
             throw new InvalidDataException("The file is not an OFD document (it has no OFD.xml).");
-        RefuseEncrypted(ofd);
+        RefuseEncrypted(_package, ofd);
 
         // A package may hold several documents; the first is read.
         var docPath = OfdPackage.Resolve("", Child(Child(ofd, "DocBody"), "DocRoot")?.Value)
@@ -138,9 +140,9 @@ internal sealed partial class OfdReader
     /// <summary>
     /// Encrypted OFD (GM/T 0099: an Encryptions.xml entry file, encrypted parts) is refused, never decrypted.
     /// </summary>
-    private void RefuseEncrypted(XElement ofd)
+    internal static void RefuseEncrypted(OfdPackage package, XElement ofd)
     {
-        if (_package.Names.Any(n => n.Equals("Encryptions.xml", StringComparison.OrdinalIgnoreCase)
+        if (package.Names.Any(n => n.Equals("Encryptions.xml", StringComparison.OrdinalIgnoreCase)
                                     || n.EndsWith("/Encryptions.xml", StringComparison.OrdinalIgnoreCase))
             || ofd.Descendants().Any(e => e.Name.LocalName is "Encryptions" or "Encryption" or "EncryptInfo"))
         {
@@ -149,7 +151,7 @@ internal sealed partial class OfdReader
     }
 
     /// <summary>A page or template location: the content file itself, or (some writers) its folder.</summary>
-    private static string? PagePath(string docDir, string? baseLoc) =>
+    internal static string? PagePath(string docDir, string? baseLoc) =>
         OfdPackage.Resolve(docDir, baseLoc) is not { } path ? null
         : path.EndsWith(".xml", StringComparison.OrdinalIgnoreCase) ? path
         : path + "/Content.xml";
@@ -272,7 +274,7 @@ internal sealed partial class OfdReader
     }
 
     /// <summary>Page area "x y width height" (PhysicalBox, else ApplicationBox) in millimetres.</summary>
-    private static (double W, double H)? PageArea(XElement? area)
+    internal static (double W, double H)? PageArea(XElement? area)
     {
         foreach (var name in new[] { "PhysicalBox", "ApplicationBox" })
         {
@@ -446,7 +448,7 @@ internal sealed partial class OfdReader
     /// DeltaX / DeltaY: the distances between the characters, with "g n d" standing for n times d. At most
     /// <paramref name="count"/> values are taken (a huge repeat count cannot allocate more than the text needs).
     /// </summary>
-    private static double[]? Deltas(string? value, int count)
+    internal static double[]? Deltas(string? value, int count)
     {
         if (value is null || count <= 0)
             return null;
@@ -473,7 +475,7 @@ internal sealed partial class OfdReader
     /// <summary>Advance of a character without DeltaX: full width for CJK, half for the rest (as Chinese fonts draw Latin).</summary>
     private static double Advance(char c, double size) => IsWide(c) ? size : size * 0.5;
 
-    private static bool IsWide(char c) => c >= 0x2E80 && c is < '｡' or > 'ￜ';
+    internal static bool IsWide(char c) => c >= 0x2E80 && c is < '｡' or > 'ￜ';
 
     /// <summary>
     /// Single characters of a template stacked in one column (购买方信息, 备注 — the block titles of an invoice) or spread
@@ -552,7 +554,7 @@ internal sealed partial class OfdReader
     };
 
     /// <summary>The family to write: subset prefixes ("ABCDEF+") and style suffixes (",Bold") off, Chinese names in English.</summary>
-    private static string? FontFamily(string? name)
+    internal static string? FontFamily(string? name)
     {
         if (string.IsNullOrWhiteSpace(name))
             return null;
@@ -738,10 +740,10 @@ internal sealed partial class OfdReader
     }
 
     /// <summary>A box "x y width height" in millimetres; null when missing or not four numbers.</summary>
-    private static (double X, double Y, double Width, double Height)? Box(string? value) =>
+    internal static (double X, double Y, double Width, double Height)? Box(string? value) =>
         Numbers(value) is [var x, var y, var w, var h] && w >= 0 && h >= 0 ? (x, y, w, h) : null;
 
-    private static double[]? Numbers(string? value)
+    internal static double[]? Numbers(string? value)
     {
         if (value is null)
             return null;
@@ -759,7 +761,7 @@ internal sealed partial class OfdReader
     }
 
     /// <summary>A number written the XML way (invariant culture); null when it is none, not finite or absurdly large.</summary>
-    private static double? Number(string? value) =>
+    internal static double? Number(string? value) =>
         double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) && Math.Abs(number) <= 1e6 ? number : null;
 
     /// <summary>A colour element's Value ("R G B", grey, CMYK, channels in decimal or "#hex").</summary>
@@ -794,12 +796,12 @@ internal sealed partial class OfdReader
         static int Cmyk(int channel, int black) => (int)Math.Round((255 - channel) * (255 - black) / 255.0);
     }
 
-    private static string? Attr(XElement? element, string name) =>
+    internal static string? Attr(XElement? element, string name) =>
         element?.Attribute(name)?.Value ?? element?.Attributes().FirstOrDefault(a => a.Name.LocalName == name)?.Value;
 
-    private static XElement? Child(XElement? element, string name) =>
+    internal static XElement? Child(XElement? element, string name) =>
         element?.Elements().FirstOrDefault(e => e.Name.LocalName == name);
 
-    private static IEnumerable<XElement> Children(XElement? element, string name) =>
+    internal static IEnumerable<XElement> Children(XElement? element, string name) =>
         element?.Elements().Where(e => e.Name.LocalName == name) ?? [];
 }

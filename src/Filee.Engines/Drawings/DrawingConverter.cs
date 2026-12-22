@@ -7,7 +7,7 @@
 // FirstUnsupported (ICapabilityCheck) asks: their edges are Checked, so a file the reader can't draw (a binary .vsd)
 // keeps the route it would take without this converter.
 //
-// Fixed-layout documents (XPS, DrawingFormat.ReadPages) draw their own pages into the page model; the same outputs
+// Fixed-layout documents (XPS, OFD: DrawingFormat.ReadPages) draw their own pages into the page model; the same outputs
 // are written from those pages. What a reader left out is named in the file's result (ConversionStep.LeftOut).
 //
 // Slides no other engine reads (DrawingFormat.Slides: interactive whiteboards) also become ODP (OdpWriter) and PPTX
@@ -168,7 +168,7 @@ public sealed partial class DrawingConverter : IConverter, IImageTransformer, IC
                 return [];
             using (var output = File.Create(target))
             {
-                PdfPageWriter.Write(output, all, new PdfDocumentInfo { Title = document.Title, PdfA = step.Preset.Document.PdfA },
+                PdfPageWriter.Write(output, all, new PdfDocumentInfo { Title = document.Title, Outline = document.Outline, PdfA = step.Preset.Document.PdfA },
                     progress is null ? null : new Progress<double>(p => progress.Report(0.5 + 0.5 * p)), cancellationToken);
             }
             return [target];
