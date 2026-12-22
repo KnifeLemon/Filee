@@ -1,5 +1,5 @@
 // Mutation fuzzing of Filee's own archive readers (ar / DEB, cpio, RPM, ISO 9660, Unix compress, lzip, ALZ, EGG, 7z,
-// CAB, LHA, ARJ, encrypted ZIP, 7z and RAR, disk images with FAT, exFAT, ext2/3/4, UDF and DMG, the LZFSE decoder, and the LZMA / LZMA2 / .xz
+// CAB, LHA, ARJ, encrypted ZIP, 7z and RAR, disk images with FAT, exFAT, NTFS, ext2/3/4, UDF and DMG, the LZFSE decoder, and the LZMA / LZMA2 / .xz
 // decoder) and of TAR (System.Formats.Tar behind Filee's header walk): seeds are built in code, bytes are flipped,
 // overwritten, cut and repeated, and every input must unpack or be refused with InvalidDataException, in time. The loop
 // is FuzzHarness's: a short fixed run normally, FILEE_FUZZ_SECONDS for a longer random one, FILEE_FUZZ_SEED to repeat,
@@ -109,6 +109,24 @@ public class ArchiveFuzzTests(EngineFixture fx) : IClassFixture<EngineFixture>
             DiskImageBuilders.ExFat(entries, new DiskImageBuilders.ExFatOptions(ClusterSize: 1024, Contiguous: false, SecondFat: true, Small: true)),
         ]);
     }
+
+    /// <summary>NTFS volumes (DiskImageNtfs): files in records and in runs, holes, LZNT1 units, a file table in pieces, attribute lists, links.</summary>
+    [Fact]
+    public void Ntfs_reader_unpacks_or_refuses_every_mutated_volume()
+    {
+        List<TestEntry> entries = [.. Seed(), new("gaps.bin", [.. Words(1_500), .. new byte[12_000], .. Noise(1_000, 2)])];
+        Fuzz("img", [
+            NtfsBuilder.Build(entries, new NtfsOptions(ClusterSize: 512, Fragment: true, FragmentTable: 2, Sparse: true, Extras: true)),
+            NtfsBuilder.Build(entries, new NtfsOptions(ClusterSize: 512, Compress: true, HardLinks: [("폴더/link.bin", "b.bin")])),
+            NtfsBuilder.Build(entries, new NtfsOptions(ClusterSize: 512, Fragment: true, Lists: 2, ListInClusters: true, Unwritten: true)),
+        ]);
+    }
+
+    /// <summary>LZNT1 data (Lznt1, the units of compressed NTFS files), decoded into a fixed buffer.</summary>
+    [Fact]
+    public void Lznt1_decoder_decodes_or_refuses_every_mutated_stream() =>
+        Fuzz("lznt1", [NtfsBuilder.Lznt1([.. Words(9_000), .. Noise(3_000, 6)])],
+            read: (input, _) => Lznt1.Decode(File.ReadAllBytes(input), new byte[1 << 14]));
 
     /// <summary>LZFSE streams (LzfseDecoder, a DMG's LZFSE chunks) with every block kind, decoded into a fixed buffer.</summary>
     [Fact]

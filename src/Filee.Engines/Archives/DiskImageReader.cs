@@ -39,6 +39,7 @@ internal static class DiskImageReader
         Unknown,
         Fat,
         ExFat,
+        Ntfs,
         Ext,
         Udf,
         HfsPlus,
@@ -128,8 +129,8 @@ internal static class DiskImageReader
         var oem = head.AsSpan(3, 8);
         if (oem.SequenceEqual("-FVE-FS-"u8) || head.AsSpan(0, 6).SequenceEqual((ReadOnlySpan<byte>)[0x4C, 0x55, 0x4B, 0x53, 0xBA, 0xBE]))
             throw ArchiveSafety.Encrypted(name);
-        if (oem.SequenceEqual("NTFS    "u8))
-            return (Kind.Unknown, "NTFS");
+        if (DiskImageNtfs.Detect(head))
+            return (Kind.Ntfs, null);
         if (DiskImageExFat.Detect(head))
             return (Kind.ExFat, null);
         if (DiskImageFat.Detect(head))
@@ -179,6 +180,13 @@ internal static class DiskImageReader
                     var exfat = new DiskImageExFat(stream, name);
                     exfat.Walk("", nodes, names, cancellationToken);
                     label = exfat.Label ?? volume.Name ?? "exFAT";
+                }
+                else if (kind == Kind.Ntfs)
+                {
+                    guard.Allow(long.MaxValue); // Filee's own reader bounds itself
+                    var ntfs = new DiskImageNtfs(stream, name);
+                    ntfs.Walk("", nodes, names, cancellationToken);
+                    label = ntfs.Label ?? volume.Name ?? "NTFS";
                 }
                 else if (kind == Kind.Ext)
                 {

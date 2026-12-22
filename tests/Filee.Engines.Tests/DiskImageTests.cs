@@ -695,7 +695,6 @@ public class DiskImageTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var volume = new byte[1 << 20];
         foreach (var (kind, patch) in new (string, Action<byte[]>)[]
                  {
-                     ("NTFS", v => { v[0] = 0xEB; "NTFS    "u8.CopyTo(v.AsSpan(3)); v[510] = 0x55; v[511] = 0xAA; }),
                      ("APFS", v => "NXSB"u8.CopyTo(v.AsSpan(32))),
                      ("HFSX", v => "HX"u8.CopyTo(v.AsSpan(1024))),
                  })
@@ -727,13 +726,12 @@ public class DiskImageTests(EngineFixture fx) : IClassFixture<EngineFixture>
     {
         var sevenZip = Filee.Engines.Archives.SevenZip.Locate();
         Assert.SkipUnless(sevenZip is not null, "The test is what 7-Zip does with what Filee leaves out (optional engine, not installed)");
-        // A disk with an NTFS volume: unpacked by 7-Zip as a whole (it shows the volumes as files) instead of in
+        // A disk with a classic HFS volume: unpacked by 7-Zip as a whole (it shows the volumes as files) instead of in
         // part by Filee.
-        var ntfs = new byte[1 << 20];
-        ntfs[0] = 0xEB;
-        "NTFS    "u8.CopyTo(ntfs.AsSpan(3));
-        var path = Write("ntfs.img", Gpt(("data", Fat(Entries(ascii: true), 12)), ("windows", ntfs)));
-        Assert.Contains("NTFS", await NeedsSevenZipAsync(path, "img"));
+        var hfs = new byte[1 << 20];
+        "BD"u8.CopyTo(hfs.AsSpan(1024));
+        var path = Write("hfs.img", Gpt(("data", Fat(Entries(ascii: true), 12)), ("old mac", hfs)));
+        Assert.Contains("HFS", await NeedsSevenZipAsync(path, "img"));
         var scratch = Directory.CreateDirectory(Path.Combine(fx.NewFolder(), "scratch")).FullName;
         var folder = await new ArchiveExtractor(sevenZip).ExtractAsync(path, "img", scratch, Ct);
         Assert.NotEmpty(Directory.GetFiles(folder, "*", SearchOption.AllDirectories));
