@@ -9,8 +9,10 @@
 // become the document's metadata. Raw HTML is skipped, except <br>. For the PPTX writer, blocks keep what they were
 // (HBlockRole): code lines, thematic breaks and the content of Pandoc-style "::: notes" containers (speaker notes). A
 // code block is one shaded box in a monospace font: a borderless one-column table with a row per line, so it can break
-// across pages.
+// across pages. A block marked "mermaid" that holds a flowchart becomes a drawing where the caller gives a folder for its
+// picture (Diagrams/MarkdownDiagrams).
 
+using Filee.Engines.Diagrams;
 using Filee.Engines.Documents;
 using Filee.Engines.Infrastructure;
 using Markdig;
@@ -69,8 +71,13 @@ internal sealed class MarkdownReader
     /// <summary>Counts the equations (a file of a million "$x$" would lay out a million of them).</summary>
     private readonly DocumentBudget _budget;
 
-    private MarkdownReader(string baseFolder, string? resourceRoot, string? mediaFolder, DocumentLimits? limits)
+    /// <summary>Where the pictures of drawn diagrams go; null keeps their code.</summary>
+    private readonly string? _diagramFolder;
+    private readonly MarkdownDiagrams _diagrams = new();
+
+    private MarkdownReader(string baseFolder, string? resourceRoot, string? mediaFolder, DocumentLimits? limits, string? diagramFolder)
     {
+        _diagramFolder = diagramFolder;
         _baseFolder = baseFolder;
         _resourceRoot = resourceRoot;
         _mediaFolder = mediaFolder;
@@ -86,10 +93,12 @@ internal sealed class MarkdownReader
 
     /// <param name="mediaFolder">A folder of pictures Filee wrote itself, which images may name too (file: URLs).</param>
     /// <param name="limits">Limits of what is read; default <see cref="DocumentLimits.Default"/>.</param>
-    internal static HDocument Read(string markdown, string baseFolder, string? resourceRoot, string? mediaFolder, DocumentLimits? limits = null)
+    /// <param name="diagramFolder">Draw Mermaid flowcharts, their pictures in this folder; null keeps their code.</param>
+    internal static HDocument Read(string markdown, string baseFolder, string? resourceRoot, string? mediaFolder, DocumentLimits? limits = null,
+        string? diagramFolder = null)
     {
         var parsed = Markdown.Parse(markdown, Pipeline);
-        var reader = new MarkdownReader(baseFolder, resourceRoot, mediaFolder, limits);
+        var reader = new MarkdownReader(baseFolder, resourceRoot, mediaFolder, limits, diagramFolder);
         var section = new HSection();
         reader.Blocks(parsed, section.Blocks, new Context());
         var document = new HDocument();
@@ -146,6 +155,14 @@ internal sealed class MarkdownReader
                     {
                         CodeLines(math, output, context, Plain with { Italic = true }, HBlockRole.Body);
                     }
+                    break;
+                }
+            case CodeBlock code when _diagramFolder is not null && context.Role == HBlockRole.Body && _diagrams.Picture(code, _diagramFolder, context.Indent) is { } diagram:
+                {
+                    var paragraph = NewParagraph(context);
+                    paragraph.Format = paragraph.Format with { Align = HAlign.Center };
+                    paragraph.Inlines.Add(diagram);
+                    output.Add(paragraph);
                     break;
                 }
             case CodeBlock code:

@@ -3363,6 +3363,32 @@ FODT and template edges stay for the formats only it reads.
 Converting a flat file that says it is a template writes the form asked for (`.odt` a document, `.ott` a template).
 Checked against Filee's own readers; not yet opened in LibreOffice by the tests.
 
+## Mermaid flowcharts in Markdown
+
+Code blocks marked `mermaid` that hold a flowchart are drawn by Filee itself (#2206, #1309; `Diagrams/`): no JavaScript, no
+browser, nothing from the web.
+
+- **Where**: Markdown → PDF (and pictures of its pages), DOCX, HWPX, ODT, RTF, PPTX, ODP, UDF and EPUB
+  (`DocumentReaders.ReadAsync`), and → HTML (`MarkdownConverter`). The Filee renderer draws the chart's vectors with its text as
+  text (`HImage.Drawing`, as SmartArt); the writers get a PNG of it at 220 dpi; the HTML page an inline `<svg>` of paths and
+  `<text>`. It keeps its size, smaller only to fit 150 × 210 mm. Markup languages and TXT keep the code, and so do
+  notebooks, translation and speaker notes.
+- **Read** (`FlowchartParser`, after Mermaid's documentation of the syntax): `graph` / `flowchart` in all four directions; every
+  bracket shape and `id@{ shape, label }`; chains and `A & B --> C & D`; solid, thick, dotted and invisible lines of any
+  length, with arrow, circle, cross or no ends; labels in both ways; nested subgraphs, with a direction of their own and as
+  the end of an edge; `classDef`, `class`, `:::`, `style`, `linkStyle`; `<br>`, bold, italic, underline and strikethrough, Markdown
+  strings, entity codes; comments, directives and the front matter's title. Links (`click`), icons, themes and curve
+  settings are passed over; the colours are Filee's unless the text sets them.
+- **Laid out** (`FlowchartLayout`) in ranks, each subgraph on its own and then as one box: edges that close a circle turned
+  round, places in every rank an edge passes (one as large as its label), sweeps and swaps against crossings, places by
+  least squares, long edges pulled straight. Lines turn only in the gaps between ranks, so they never cross a node.
+- **Stays the code block it was**: every other kind of diagram, a chart that isn't read to its end, more than 50,000
+  characters, 500 nodes, 1,000 edges, 12 subgraphs inside each other or 20,000 parts, more than 10 seconds for one chart, and
+  what comes after 200 charts or 30 seconds in one file.
+- Tests: `MermaidFlowchartTests` (each piece of the syntax; no two boxes touch and no line crosses a node, on 150 random charts
+  too; PDF, Word, HWPX, ODT, PPTX, EPUB and HTML; large, hostile and mutated charts). Compared with Mermaid's own pictures only
+  by eye from its documentation: the same boxes and lines, not the same places.
+
 ## StarOffice and OpenOffice.org 1.x files
 
 `.sxw` / `.stw` (text), `.sxc` / `.stc` (sheets), `.sxi` / `.sti` (presentations) and `.sxd` / `.std` (drawings), #2057:

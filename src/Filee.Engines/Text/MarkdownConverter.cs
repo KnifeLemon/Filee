@@ -7,6 +7,7 @@ using System.Globalization;
 using System.Net;
 using System.Text;
 using Filee.Core.Conversion;
+using Filee.Engines.Diagrams;
 using Filee.Engines.Hwp.Hwpx;
 using Filee.Engines.Infrastructure;
 using Markdig;
@@ -15,6 +16,7 @@ using Markdig.Extensions.DefinitionLists;
 using Markdig.Extensions.Figures;
 using Markdig.Extensions.Footnotes;
 using Markdig.Extensions.Tables;
+using Markdig.Helpers;
 using Markdig.Renderers;
 using Markdig.Renderers.Html;
 using Markdig.Syntax;
@@ -270,6 +272,14 @@ public sealed class MarkdownConverter : IConverter
                 else if (!Uri.TryCreate(image.Url, UriKind.Absolute, out var uri) || uri.IsFile)
                     image.Url = "";
             }
+        }
+
+        // Mermaid flowcharts are drawn into the page; a page for the web can't run Mermaid's script without the web.
+        var diagrams = new MarkdownDiagrams();
+        foreach (var code in document.Descendants<CodeBlock>().Where(MarkdownDiagrams.IsMermaid).ToList())
+        {
+            if (code.Parent is { } parent && parent.IndexOf(code) is >= 0 and var at && diagrams.Draw(code) is { } drawing)
+                parent[at] = new HtmlBlock(null) { Lines = new StringLineGroup($"<p style=\"text-align:center\">{drawing.Svg()}</p>") };
         }
 
         using var writer = new StringWriter();
