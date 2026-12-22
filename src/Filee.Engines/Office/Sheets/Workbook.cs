@@ -29,6 +29,18 @@ internal sealed class Workbook
             yield return ChartSheets[charts++].Sheet;
     }
 
+    /// <summary>
+    /// Sheets that don't print but that formulas of conditional formats point to (hidden ones): their cells are only
+    /// looked at.
+    /// </summary>
+    public List<Worksheet> FormulaSheets { get; } = [];
+
+    /// <summary>The workbook's defined names and the formulas they stand for, for the formulas of conditional formats.</summary>
+    public Dictionary<string, string> Names { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Shows values (<see cref="SheetCell.Value"/>) in number formats a conditional format gives them.</summary>
+    public NumberFormatter Formatter { get; set; } = new();
+
     /// <summary>The font of the Normal style: Excel measures column widths in its digits.</summary>
     public string DefaultFontName { get; set; } = "Calibri";
 
@@ -116,6 +128,12 @@ internal sealed class Worksheet(string name)
 
     /// <summary>The small charts inside cells (XLSX and XLSB sparkline groups).</summary>
     public List<Sparkline> Sparklines { get; } = [];
+
+    /// <summary>Cells with a formula that gives no text: they look empty, but formulas tell them from empty cells.</summary>
+    public HashSet<(int Row, int Column)> EmptyTexts { get; } = [];
+
+    /// <summary>The defined names of this sheet alone, which come before the workbook's.</summary>
+    public Dictionary<string, string> Names { get; } = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Pictures and shapes placed on the sheet, in drawing order (the last one on top).</summary>
     public List<SheetDrawing> Drawings { get; } = [];

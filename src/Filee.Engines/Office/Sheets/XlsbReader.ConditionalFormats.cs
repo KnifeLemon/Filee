@@ -5,9 +5,7 @@
 //
 // A rule that can't be read whole is kept as ConditionalFormat.Unread, so the printer names it as left out.
 
-using System.Buffers.Binary;
 using System.Globalization;
-using System.Text;
 
 namespace Filee.Engines.Office.Sheets;
 
@@ -222,8 +220,8 @@ internal sealed partial class XlsbReader
             string? formula = null;
             if (fields.U32() is > 0 and var length && kind is not (2 or 3))
             {
-                formula = future ? formulas is [var only] ? reader.FormulaText(only.Rgce, only.Extra, _rule!.Base) : null
-                    : length <= fields.Left && Formula(ref fields) is { } own ? reader.FormulaText(own.Rgce, own.Extra, _rule!.Base) : null;
+                formula = future ? formulas is [var only] ? reader.FormulaText(only.Rgce, _rule!.Base) : null
+                    : length <= fields.Left && Formula(ref fields) is { } own ? reader.FormulaText(own.Rgce, _rule!.Base) : null;
                 // A constant is a value like any other.
                 if (formula is not null && double.TryParse(formula, NumberStyles.Float, CultureInfo.InvariantCulture, out var constant))
                     (number, formula) = (constant, null);
@@ -386,7 +384,7 @@ internal sealed partial class XlsbReader
             }
         }
         var origin = (ranges.Min(r => r.Top), ranges.Min(r => r.Left));
-        var formulas = parsed.Take(3).Select(f => FormulaText(f.Rgce, f.Extra, origin)).ToList();
+        var formulas = parsed.Take(3).Select(f => FormulaText(f.Rgce, origin)).ToList();
         var name = (type, template) switch
         {
             (1, _) => "cellIs",
@@ -430,57 +428,15 @@ internal sealed partial class XlsbReader
     private static readonly string[] TimePeriods =
         ["today", "tomorrow", "yesterday", "last7Days", "lastMonth", "nextMonth", "thisWeek", "nextWeek", "lastWeek", "thisMonth"];
 
-    /// <summary>A rule's formula as SpreadsheetML would write it; null for one that isn't a constant.</summary>
-    /// <param name="origin">The cell the formula's relative references are written for.</param>
-    private string? FormulaText(byte[] rgce, byte[] extra, (int Row, int Column) origin) => Constant(rgce);
+    /// <summary>What the workbook part holds, for the sheets and names formulas point to.</summary>
+    private WorkbookPart? _part;
 
-    /// <summary>
-    /// A rule's formula as the XLSX reader keeps it, when it is a constant: a number (PtgInt, PtgNum, perhaps negated by
-    /// PtgUminus), text in quotes (PtgStr) or a boolean (PtgBool, as 1 or 0); null for anything else.
-    /// </summary>
-    internal static string? Constant(ReadOnlySpan<byte> rgce)
-    {
-        var negate = false;
-        string? value = null;
-        var at = 0;
-        while (at < rgce.Length)
-        {
-            var ptg = rgce[at++];
-            switch (ptg)
-            {
-                case 0x1E when at + 2 <= rgce.Length && value is null: // PtgInt
-                    value = BinaryPrimitives.ReadUInt16LittleEndian(rgce[at..]).ToString(CultureInfo.InvariantCulture);
-                    at += 2;
-                    break;
-                case 0x1F when at + 8 <= rgce.Length && value is null: // PtgNum
-                    var number = BinaryPrimitives.ReadDoubleLittleEndian(rgce[at..]);
-                    if (!double.IsFinite(number))
-                        return null;
-                    value = number.ToString("R", CultureInfo.InvariantCulture);
-                    at += 8;
-                    break;
-                case 0x1D when at + 1 <= rgce.Length && value is null: // PtgBool
-                    value = rgce[at++] != 0 ? "1" : "0";
-                    break;
-                case 0x17 when at + 2 <= rgce.Length && value is null: // PtgStr: cch, then UTF-16
-                    var count = BinaryPrimitives.ReadUInt16LittleEndian(rgce[at..]);
-                    at += 2;
-                    if (at + count * 2 > rgce.Length)
-                        return null;
-                    value = '"' + Encoding.Unicode.GetString(rgce.Slice(at, count * 2)).Replace("\"", "\"\"", StringComparison.Ordinal) + '"';
-                    at += count * 2;
-                    break;
-                case 0x13 when value is not null && value[0] != '"': // PtgUminus, after its operand
-                    negate = !negate;
-                    break;
-                case 0x12 or 0x15: // PtgUplus, PtgParen
-                    break;
-                default:
-                    return null;
-            }
-        }
-        if (value is null || !negate)
-            return value;
-        return value.StartsWith('-') ? value[1..] : "-" + value;
-    }
+    /// <summary>A formula as SpreadsheetML would write it; null for one <see cref="FormulaTokens"/> doesn't put into words.</summary>
+    /// <param name="origin">The cell the formula's relative references are written for.</param>
+    private string? FormulaText(byte[] rgce, (int Row, int Column) origin) => new FormulaTokens(false, origin,
+        // A single sheet of this workbook.
+        index => _part is { } part && index < part.References.Count && part.References[index] is var (link, first, last)
+            && link < part.Links.Count && part.Links[(int)link] && first == last && first >= 0 && first < part.Sheets.Count ? part.Sheets[first].Name : null,
+        // Names are numbered from 1.
+        number => _part is { } part && number >= 1 && number <= part.Names.Count ? part.Names[(int)number - 1].Name : null).Text(rgce);
 }

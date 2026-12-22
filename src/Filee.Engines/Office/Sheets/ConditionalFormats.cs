@@ -7,7 +7,13 @@ namespace Filee.Engines.Office.Sheets;
 internal sealed record DifferentialStyle
 {
     public string? Fill { get; init; }
+
+    /// <summary>A gradient instead of <see cref="Fill"/> (which then holds a colour standing for it), or null.</summary>
+    public CellGradient? Gradient { get; init; }
     public string? Color { get; init; }
+
+    /// <summary>A number format code, or null.</summary>
+    public string? NumberFormat { get; init; }
     public bool? Bold { get; init; }
     public bool? Italic { get; init; }
     public bool? Underline { get; init; }
@@ -97,8 +103,8 @@ internal readonly record struct SheetLeftOut(int ConditionalFormats, int Sparkli
 
 /// <summary>A rule and the ranges it applies to.</summary>
 /// <param name="Type">cellIs, containsText, notContainsText, beginsWith, endsWith, containsBlanks, notContainsBlanks,
-/// containsErrors, notContainsErrors, top10, aboveAverage, duplicateValues, uniqueValues, colorScale, dataBar, iconSet; and,
-/// named as left out, expression, timePeriod and <see cref="Unread"/>.</param>
+/// containsErrors, notContainsErrors, top10, aboveAverage, duplicateValues, uniqueValues, colorScale, dataBar, iconSet,
+/// expression, timePeriod; and <see cref="Unread"/>, which is only named as left out.</param>
 internal sealed record ConditionalFormat(IReadOnlyList<CellRange> Ranges, string Type, int Priority)
 {
     /// <summary>The type of a rule the reader found and couldn't read: never applied, always named as left out.</summary>

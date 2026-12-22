@@ -699,8 +699,9 @@ internal sealed class SheetPageRenderer
         var mergesDone = new HashSet<CellRange>();
         foreach (var (top, bottom, left, right) in blocks)
         {
-            foreach (var (row, column, cell) in _index.Cells(top, bottom, left, right))
+            foreach (var (row, column, stored) in _index.Cells(top, bottom, left, right))
             {
+                var cell = _conditional.Cells.GetValueOrDefault((row, column), stored);
                 if (cell.Text.Length == 0 || _conditional.WithoutValue.Contains((row, column)) || _index.Merge(row, column) is not null || !columnAt.TryGetValue(column, out var c) || !rowAt.TryGetValue(row, out var r))
                     continue;
                 var style = StyleAt(row, column, cell);
@@ -710,7 +711,7 @@ internal sealed class SheetPageRenderer
             }
             foreach (var merge in _index.Merges(top, bottom, left, right))
             {
-                if (!mergesDone.Add(merge) || _index.Get(merge.Top, merge.Left) is not { Text.Length: > 0 } anchor || _conditional.WithoutValue.Contains((merge.Top, merge.Left))
+                if (!mergesDone.Add(merge) || (_conditional.Cells.GetValueOrDefault((merge.Top, merge.Left)) ?? _index.Get(merge.Top, merge.Left)) is not { Text.Length: > 0 } anchor || _conditional.WithoutValue.Contains((merge.Top, merge.Left))
                     || MergeRect(merge, columns, rows) is not { } area)
                     continue;
                 var style = StyleAt(merge.Top, merge.Left, anchor);

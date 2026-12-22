@@ -158,7 +158,7 @@ public sealed class SheetConditionalFormatTests(EngineFixture fx) : IClassFixtur
         return XlsxReader.Read(book.Save(Path.Combine(fx.NewFolder(), "book.xlsx")));
     }
 
-    private static ConditionalLook Look(Workbook book) => ConditionalFormatting.Evaluate(book.Sheets[0], new CellRange(0, 0, 30, 5));
+    private static ConditionalLook Look(Workbook book) => new ConditionalFormatting(book.Sheets[0], book, new DateTime(2026, 11, 21, 15, 0, 0)).Evaluate(new CellRange(0, 0, 30, 5));
 
     /// <summary>A data bar as Excel 2010 and later write it: the 2007 rule, and its other half in the extension list.</summary>
     private static string Bar14(string attributes, string children, string low = "<x14:cfvo type=\"autoMin\"/>", string high = "<x14:cfvo type=\"autoMax\"/>") =>
@@ -299,7 +299,7 @@ public sealed class SheetConditionalFormatTests(EngineFixture fx) : IClassFixtur
     {
         var book = Values(Formatting("<cfRule type=\"top10\" rank=\"1\" dxfId=\"0\" priority=\"1\"/><cfRule type=\"dataBar\" priority=\"2\"><dataBar minLength=\"0\" maxLength=\"100\"><cfvo type=\"num\" val=\"0\"/><cfvo type=\"max\"/>" +
             "<color rgb=\"FF638EC6\"/></dataBar></cfRule>"), 1, 2, 3, 4);
-        var look = ConditionalFormatting.Evaluate(book.Sheets[0], new CellRange(0, 0, 1, 0));
+        var look = new ConditionalFormatting(book.Sheets[0], book, DateTime.Now).Evaluate(new CellRange(0, 0, 1, 0));
         Assert.Equal("0>0.25 0>0.5", Ends(look));
         Assert.Empty(look.Styles);
     }
@@ -312,6 +312,147 @@ public sealed class SheetConditionalFormatTests(EngineFixture fx) : IClassFixtur
             sheet.Set(r, 0, new SheetCell("1", CellStyle.Default, IsNumber: true) { Value = 1 });
         for (var i = 0; i < 100; i++)
             sheet.ConditionalFormats.Add(new ConditionalFormat([new CellRange(0, 0, 1_048_575, 0)], "aboveAverage", i) { Style = new DifferentialStyle { Bold = true } });
-        Assert.Equal(100 - 2_000_000 / 30_000, ConditionalFormatting.Evaluate(sheet, new CellRange(0, 0, 29_999, 0)).LeftOut);
+        Assert.Equal(100 - 2_000_000 / 30_000, new ConditionalFormatting(sheet, null, DateTime.Now).Evaluate(new CellRange(0, 0, 29_999, 0)).LeftOut);
+    }
+
+    // ───────────────────────── Formulas ─────────────────────────
+
+    /// <summary>The cells a workbook's rules format.</summary>
+    private static string Rows(ConditionalLook look) => string.Join(" ", look.Styles.Keys.Order().Select(k => $"{(char)('A' + k.Column)}{k.Row + 1}"));
+
+    private static string Rule(string attributes, params string[] formulas) =>
+        $"<cfRule dxfId=\"1\" priority=\"1\" {attributes}>" + string.Concat(formulas.Select(f => $"<formula>{OpcWriter.Escape(f)}</formula>")) + "</cfRule>";
+
+    [Fact]
+    public void Conditions_that_are_formulas_format_the_cells_they_hold_for()
+    {
+        // Relative to the range's first cell, empty cells too.
+        Assert.Equal("A1 B1 A3 B3 A5 B5", Rows(Look(Values(Formatting(Rule("type=\"expression\"", "MOD(ROW(),2)=1"), "A1:B6"), 1, 2, 3))));
+        Assert.Equal("A2 B2 C2", Rows(Look(Values(Formatting(Rule("type=\"expression\"", "$A1=MAX($A$1:$A$9)"), "A3:C6 A1:C2"), 4, 9, 1))));
+        Assert.Equal("A1 A3", Rows(Look(Values(Formatting(Rule("type=\"cellIs\" operator=\"greaterThan\"", "AVERAGE($A$1:$A$3)")), 8, 1, 9))));
+        Assert.Equal("A2", Rows(Look(Values(Formatting(Rule("type=\"cellIs\" operator=\"lessThan\"", "A1"), "A2:A3"), 8, 1, 9))));
+        Assert.Equal("A2 A3", Rows(Look(Values(Formatting(Rule("type=\"cellIs\" operator=\"between\"", "3", "1+1")), 1, 2, 3, 4))));
+        // An empty cell is 0 (and equals no text); an error in the formula is no match.
+        Assert.Equal("A1 A4 A5", Rows(Look(Values(Formatting(Rule("type=\"cellIs\" operator=\"lessThan\"", "2")), 1, 2, 3))));
+        Assert.Equal("A3 A4", Rows(Look(Values(Formatting(Rule("type=\"cellIs\" operator=\"equal\"", "\"\""), "A2:A4"), 1, 2))));
+        Assert.Equal("", Rows(Look(Values(Formatting(Rule("type=\"expression\"", "A1/0")), 1, 2))));
+    }
+
+    [Fact]
+    public void Thresholds_may_be_formulas()
+    {
+        Assert.Equal("0 1 2", Shown(Look(Values(IconRule("3Flags", "", "type=\"percent\" val=\"0\"", "type=\"formula\" val=\"$A$2\"", "type=\"num\" val=\"$A$2+1\""), 1, 5, 6))));
+        Assert.Equal("0>0.5 0>1", Ends(Look(Values(Formatting("<cfRule type=\"dataBar\" priority=\"1\"><dataBar minLength=\"0\" maxLength=\"100\"><cfvo type=\"num\" val=\"0\"/><cfvo type=\"formula\" val=\"MAX($A$1:$A$2)\"/>" +
+            "<color rgb=\"FF638EC6\"/></dataBar></cfRule>"), 2, 4))));
+        // One that gives no number.
+        var look = Look(Values(IconRule("3Flags", "", "type=\"percent\" val=\"0\"", "type=\"formula\" val=\"$A$2/0\"", "type=\"num\" val=\"9\""), 1, 5, 6));
+        Assert.Equal((0, 1), (look.Icons.Count, look.LeftOut));
+    }
+
+    [Fact]
+    public void Formulas_reach_hidden_sheets_and_defined_names()
+    {
+        var book = new XlsxBuilder { Styles = Styles };
+        book.Sheet("Data", Row(1, Number("A1", 1)) + Row(2, Number("A2", 2)) + Row(3, Number("A3", 3)), after:
+            Formatting(Rule("type=\"expression\"", "COUNTIF('My list'!$A:$A,A1)>0")) + Formatting(Rule("type=\"cellIs\" operator=\"equal\"", "Limit"), "A1:A3") +
+            Formatting(Rule("type=\"cellIs\" operator=\"equal\"", "Own"), "A1:A3") + Formatting(Rule("type=\"cellIs\" operator=\"equal\"", "Gone!$A$1"), "A1:A3"));
+        book.Sheet("My list", Row(1, Number("A1", 2)), hidden: true);
+        book.Sheet("Limits", Row(1, Number("A1", 3)), hidden: true);
+        book.Sheet("Unused", Row(1, Number("A1", 3)), hidden: true);
+        book.DefinedNames = "<definedNames><definedName name=\"Limit\">Limits!$A$1</definedName><definedName name=\"Own\" localSheetId=\"0\">1</definedName></definedNames>";
+        var path = book.Save(Path.Combine(fx.NewFolder(), "book.xlsx"));
+        var read = XlsxReader.Read(path);
+        Assert.Equal("Data", Assert.Single(read.Sheets).Name);
+        Assert.Equal(["Limits", "My list"], read.FormulaSheets.Select(s => s.Name).Order());
+        var look = Look(read);
+        Assert.Equal(("A1 A2 A3", 1), (Rows(look), look.LeftOut));
+        Assert.Equal(new SheetLeftOut(1, 0), Check(path));
+    }
+
+    [Theory]
+    [InlineData("today", "4")]
+    [InlineData("yesterday", "3")]
+    [InlineData("tomorrow", "5")]
+    [InlineData("last7Days", "2 3 4")]
+    [InlineData("thisWeek", "2 3 4")] // Sunday 15 to Saturday 21
+    [InlineData("nextWeek", "5")]
+    [InlineData("lastWeek", "1")]
+    [InlineData("thisMonth", "1 2 3 4 5")]
+    [InlineData("lastMonth", "6")]
+    [InlineData("nextMonth", "7")]
+    public void Days_are_compared_with_the_clock(string period, string rows)
+    {
+        // Saturday, 21 November 2026.
+        double[] days = [.. new[] { (11, 14), (11, 15), (11, 20), (11, 21), (11, 22), (10, 1), (12, 31) }.Select(d => NumberFormatter.ToSerial(new DateTime(2026, d.Item1, d.Item2)))];
+        days[3] += 0.99;
+        var look = Look(Values(Formatting(Rule($"type=\"timePeriod\" timePeriod=\"{period}\""), "A1:A9"), days));
+        Assert.Equal(rows, string.Join(" ", look.Styles.Keys.Order().Select(k => k.Row + 1)));
+    }
+
+    [Fact]
+    public void Text_and_duplicates_are_found_as_excel_does()
+    {
+        Workbook Of(string rule)
+        {
+            var book = new XlsxBuilder { Styles = Styles };
+            string[] texts = ["Apple", "apple", "Pear", "12", " "];
+            book.Sheet("Data", string.Concat(texts.Select((t, i) => Row(i + 1, book.Text($"A{i + 1}", t)))) + Row(6, Number("A6", 12)) + Row(8, "<c r=\"A8\" t=\"e\"><v>#N/A</v></c>"), after: Formatting(rule, "A1:A8"));
+            return XlsxReader.Read(book.Save(Path.Combine(fx.NewFolder(), "book.xlsx")));
+        }
+        Assert.Equal("A1 A2 A4 A6", Rows(Look(Of(Rule("type=\"duplicateValues\"")))));
+        Assert.Equal("A3 A5 A8", Rows(Look(Of(Rule("type=\"uniqueValues\"")))));
+        Assert.Equal("A1 A2", Rows(Look(Of(Rule("type=\"containsText\" operator=\"containsText\" text=\"PPL\"", "NOT(ISERROR(SEARCH(\"PPL\",A1)))")))));
+        Assert.Equal("A4 A6", Rows(Look(Of(Rule("type=\"beginsWith\" operator=\"beginsWith\" text=\"1\"")))));
+        Assert.Equal("A3", Rows(Look(Of(Rule("type=\"endsWith\" operator=\"endsWith\" text=\"R\"", "RIGHT(A1,LEN(\"R\"))=\"R\"")))));
+        Assert.Equal("A3 A4 A5 A6 A7 A8", Rows(Look(Of(Rule("type=\"notContainsText\" operator=\"notContains\" text=\"ppl\"")))));
+        Assert.Equal("A5 A7", Rows(Look(Of(Rule("type=\"containsBlanks\"", "LEN(TRIM(A1))=0")))));
+        Assert.Equal("A1 A2 A3 A4 A6", Rows(Look(Of(Rule("type=\"notContainsBlanks\"", "LEN(TRIM(A1))>0")))));
+        Assert.Equal("A8", Rows(Look(Of(Rule("type=\"containsErrors\"", "ISERROR(A1)")))));
+    }
+
+    [Fact]
+    public void The_first_rule_wins_and_one_that_stops_ends_the_rest()
+    {
+        const string bold = "<cfRule type=\"expression\" dxfId=\"1\" priority=\"3\"><formula>A1&gt;1</formula></cfRule>";
+        const string red = "<cfRule type=\"expression\" dxfId=\"0\" priority=\"2\"><formula>A1&gt;2</formula></cfRule>";
+        var look = Look(Values(Formatting(bold + red), 1, 2, 3));
+        Assert.Equal([("#00B050", true), ("#FF0000", true)], look.Styles.OrderBy(s => s.Key).Select(s => (s.Value.Fill!, s.Value.Bold)));
+        // Stopping needs no look of its own.
+        look = Look(Values(Formatting(bold + red + "<cfRule type=\"cellIs\" operator=\"equal\" stopIfTrue=\"1\" priority=\"1\"><formula>3</formula></cfRule>"), 1, 2, 3));
+        Assert.Equal((1, 0), Assert.Single(look.Styles).Key);
+    }
+
+    [Fact]
+    public void Number_formats_and_gradients_of_rules_are_applied()
+    {
+        var book = new XlsxBuilder
+        {
+            Styles = Styles.Replace("<dxfs count=\"2\">", "<dxfs count=\"2\"><dxf><numFmt numFmtId=\"200\" formatCode=\"0.00&quot; m&quot;\"/>" +
+                "<fill><gradientFill degree=\"90\"><stop position=\"0\"><color rgb=\"FFFF0000\"/></stop><stop position=\"1\"><color rgb=\"FF0000FF\"/></stop></gradientFill></fill></dxf>" +
+                "<dxf><numFmt numFmtId=\"201\" formatCode=\";;;\"/></dxf>", StringComparison.Ordinal),
+        };
+        book.Sheet("Data", Row(1, Number("A1", 1.5)) + Row(2, Number("A2", 2)) + Row(3, book.Text("A3", "gone")),
+            after: Formatting("<cfRule type=\"expression\" dxfId=\"0\" priority=\"1\"><formula>A1&lt;2</formula></cfRule><cfRule type=\"expression\" dxfId=\"1\" priority=\"2\"><formula>ISTEXT(A1)</formula></cfRule>", "A1:A3"));
+        var read = XlsxReader.Read(book.Save(Path.Combine(fx.NewFolder(), "book.xlsx")));
+        var look = Look(read);
+        Assert.Equal([((0, 0), "1.50 m"), ((2, 0), "")], look.Cells.OrderBy(c => c.Key).Select(c => (c.Key, c.Value.Text)));
+        Assert.Equal(["#FF0000", "#0000FF"], look.Styles[(0, 0)].Gradient!.Stops.Select(s => s.Color));
+        var page = Page(read);
+        Assert.True(page(24, 1).Red > 0xC0 && page(24, 13).Blue > 0xA0, $"{page(24, 1)} {page(24, 13)}");
+    }
+
+    [Fact]
+    public void Formats_on_a_formula_are_printed()
+    {
+        var page = Page(Values(Formatting("<cfRule type=\"expression\" dxfId=\"0\" priority=\"1\"><formula>$A1&gt;1</formula></cfRule>", "A1:C3"), 1, 2, 3));
+        Assert.Equal(SKColors.White, page(3, 7));
+        Assert.Equal(new SKColor(0xFF, 0, 0), page(3, 22));
+    }
+
+    [Fact]
+    public void A_range_over_the_whole_sheet_costs_only_what_prints()
+    {
+        var look = Look(Values(Formatting(Rule("type=\"expression\"", "$A1=2"), "A1:XFD1048576"), 1, 2, 3));
+        Assert.Equal((6, 0), (look.Styles.Count, look.LeftOut));
     }
 }

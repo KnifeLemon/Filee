@@ -80,6 +80,48 @@ public sealed class XlsbConditionalFormatTests(EngineFixture fx) : IClassFixture
     }
 
     [Fact]
+    public void Formulas_read_as_their_xlsx_twin()
+    {
+        var book = new XlsbBuilder();
+        book.Dxfs.Add((XlsbColor.Rgb(0xFFC7CE), XlsbColor.Rgb(0x9C0006), true));
+        var sheet = book.Sheet("Data");
+        for (var r = 0; r < 6; r++)
+            sheet.Number(r, 0, r).Number(r, 1, 5 - r);
+        book.Sheet("My list", 1).Number(0, 0, 2);
+        // $A1>=4 and "worth more than twice the cell beside it", with references as offsets from the range's first cell.
+        sheet.Rules.Add(new XlsbRule((0, 0, 5, 1), 2, 1, 0, 0, "expression") { Formulas = ["$A1>=4"], Tokens = [[0x4C, .. U32(0), .. U16(0x8000), 0x1E, 4, 0, 0x0C]] });
+        sheet.Rules.Add(new XlsbRule((0, 1, 5, 1), 1, 0, 0, 5, "cellIs") { Formulas = ["A1*2"], Tokens = [[0x4C, .. U32(0), .. U16(0xFFFF), 0x1E, 2, 0, 0x05]] });
+        // On a hidden sheet, by name and by reference.
+        byte[] list = [0x25 + 0x16, .. U16(0), .. U32(0), .. U32(1_048_575), .. U16(0), .. U16(0)];
+        sheet.Rules.Add(new XlsbRule((0, 0, 5, 0), 2, 1, 0, 0, "expression")
+        {
+            Formulas = ["COUNTIF('My list'!$A:$A,$A1)>0"],
+            Tokens = [[.. list, 0x4C, .. U32(0), .. U16(0x8000), 0x41, .. U16(346), 0x1E, 0, 0, 0x0D]],
+        });
+        var (_, xlsx) = Save(book);
+        book.ExtraWorkbookRecords.Add(RecordWriter.Encode(357, [])); // BrtSupSelf
+        book.ExtraWorkbookRecords.Add(RecordWriter.Encode(362, [.. U32(1), .. U32(0), .. U32(1), .. U32(1)])); // BrtExternSheet
+        byte[] first = [0x3A, .. U16(0), .. U32(0), .. U16(0)];
+        book.ExtraWorkbookRecords.Add(RecordWriter.Encode(39, [.. U32(0), 0, .. U32(0xFFFFFFFF), .. WideString("Limit"), .. U32((uint)first.Length), .. first, .. U32(0), .. NullString()]));
+        sheet.Rules.Add(new XlsbRule((0, 1, 5, 1), 1, 0, 0, 3, "cellIs") { Formulas = ["Limit"], Tokens = [[0x23, .. U32(1)]] });
+        var binary = XlsbReader.Read(book.SaveXlsb(Path.Combine(fx.NewFolder(), "formulas.xlsb")));
+        var twin = XlsxReader.Read(xlsx);
+
+        Assert.Equal("Data", Assert.Single(binary.Sheets).Name);
+        Assert.Equal("My list", Assert.Single(binary.FormulaSheets).Name);
+        Assert.Equal("'My list'!$A$1", binary.Names["Limit"]);
+        Assert.Equal(twin.Sheets[0].ConditionalFormats.Select(Describe), binary.Sheets[0].ConditionalFormats.Take(3).Select(Describe));
+        static string Cells(Workbook book)
+        {
+            var look = new ConditionalFormatting(book.Sheets[0], book, DateTime.Now).Evaluate(new CellRange(0, 0, 5, 1));
+            Assert.Equal(0, look.LeftOut);
+            return string.Join(" ", look.Styles.Keys.Order().Select(k => $"{Column(k.Column)}{k.Row + 1}"));
+        }
+        Assert.Equal("B1 B2 A3 A5 B5 A6 B6", Cells(twin)); // 5 > 0, 4 > 2; the list's 2; 4 and 5
+        Assert.Equal("B1 B2 A3 B4 A5 B5 A6 B6", Cells(binary)); // and B4 equals the name's 2
+    }
+
+    [Fact]
     public void Data_bars_and_icon_sets_are_read()
     {
         var book = new XlsbBuilder();
@@ -135,27 +177,13 @@ public sealed class XlsbConditionalFormatTests(EngineFixture fx) : IClassFixture
             Axis = DataBarAxis.Automatic,
             AxisColor = "#00FF00",
         }, read.ConditionalFormats[0].Bar);
-        var look = ConditionalFormatting.Evaluate(read, new CellRange(0, 0, 3, 0));
+        var look = new ConditionalFormatting(read, null, DateTime.Now).Evaluate(new CellRange(0, 0, 3, 0));
         Assert.Equal(0, look.LeftOut);
         Assert.Equal([(1d / 3, 0), (1d / 3, 1d / 3), (1d / 3, 2d / 3), (1d / 3, 1)], look.Bars.OrderBy(b => b.Key).Select(b => (Math.Round(b.Value.From, 9), Math.Round(b.Value.To, 9))),
             (a, b) => Math.Abs(a.Item1 - b.Item1) < 1e-6 && Math.Abs(a.Item2 - b.Item2) < 1e-6);
         // Lowest icon last in reverse; 2 itself doesn't reach "over 2".
         Assert.Equal([new CellIcon("3TrafficLights1", 2), new("3TrafficLights1", 1), new("3TrafficLights1", 1), new("3TrafficLights1", 0)], look.Icons.OrderBy(i => i.Key).Select(i => i.Value));
         Assert.Equal(4, look.WithoutValue.Count);
-    }
-
-    [Fact]
-    public void Rule_formulas_are_read_when_they_are_constants()
-    {
-        Assert.Equal("7", XlsbReader.Constant([0x1E, 7, 0]));
-        Assert.Equal("-2.5", XlsbReader.Constant([0x1F, .. F64(2.5), 0x13]));
-        Assert.Equal("\"a\"\"b\"", XlsbReader.Constant([0x17, 3, 0, (byte)'a', 0, (byte)'"', 0, (byte)'b', 0]));
-        Assert.Equal("1", XlsbReader.Constant([0x1D, 1]));
-        // A reference, a function, a cut string: not evaluated.
-        Assert.Null(XlsbReader.Constant([0x24, 0, 0, 0, 0, 0, 0]));
-        Assert.Null(XlsbReader.Constant([0x1E, 1, 0, 0x1E, 2, 0, 0x03]));
-        Assert.Null(XlsbReader.Constant([0x17, 200, 0, (byte)'a', 0]));
-        Assert.Null(XlsbReader.Constant([0x1F, .. F64(double.NaN)]));
     }
 
     [Fact]

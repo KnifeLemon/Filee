@@ -110,11 +110,17 @@ internal sealed class XlsxReader
         // Print titles and print areas are defined names per sheet, by the sheet's position (hidden sheets count).
         var titles = new Dictionary<int, string>();
         var areas = new Dictionary<int, string>();
+        var ownNames = new Dictionary<int, List<(string Name, string Formula)>>();
         foreach (var name in workbook.Element(S + "definedNames")?.Elements(S + "definedName") ?? [])
         {
+            var text = (string?)name.Attribute("name");
             if (!int.TryParse((string?)name.Attribute("localSheetId"), out var id))
+            {
+                if (text is not null)
+                    result.Names[text] = name.Value;
                 continue;
-            switch ((string?)name.Attribute("name"))
+            }
+            switch (text)
             {
                 case "_xlnm.Print_Titles":
                     titles[id] = name.Value;
@@ -122,15 +128,24 @@ internal sealed class XlsxReader
                 case "_xlnm.Print_Area":
                     areas[id] = name.Value;
                     break;
+                case not null:
+                    if (!ownNames.TryGetValue(id, out var own))
+                        ownNames[id] = own = [];
+                    own.Add((text, name.Value));
+                    break;
             }
         }
 
         var index = -1;
+        var hidden = new List<XElement>();
         foreach (var sheet in workbook.Element(S + "sheets")?.Elements(S + "sheet") ?? [])
         {
             index++;
             if ((string?)sheet.Attribute("state") is "hidden" or "veryHidden")
+            {
+                hidden.Add(sheet);
                 continue;
+            }
             var target = _package.Target(workbookPath, (string?)sheet.Attribute(R + "id"));
             if (target is null || _package.Part(target)?.Root is not { } xml)
                 continue;
@@ -150,10 +165,23 @@ internal sealed class XlsxReader
             }
             if (areas.TryGetValue(index, out var area))
                 read.PrintArea.AddRange(References(area));
+            foreach (var (name, formula) in ownNames.GetValueOrDefault(index) ?? [])
+                read.Names[name] = formula;
             result.Sheets.Add(read);
         }
         XlsxDrawing.LinkTexts(result);
         result.CellPicturesLeftOut = _cellPictures.LeftOut;
+        // Hidden sheets are read only when a conditional format's formula points to them.
+        if (hidden.Count > 0 && ConditionalFormatting.SheetsPointedTo(result) is { Count: > 0 } wanted)
+        {
+            foreach (var sheet in hidden)
+            {
+                if ((string?)sheet.Attribute("name") is { } name && wanted.Contains(name)
+                    && _package.Target(workbookPath, (string?)sheet.Attribute(R + "id")) is { } target
+                    && _package.Part(target)?.Root is { } xml && xml.Name == S + "worksheet")
+                    result.FormulaSheets.Add(ReadSheet(name, xml, target));
+            }
+        }
         return result;
     }
 
@@ -313,6 +341,8 @@ internal sealed class XlsxReader
         _formatter.WorkbookCulture = (root.Element(S + "fonts")?.Elements(S + "font") ?? [])
             .Select(f => int.TryParse((string?)f.Element(S + "charset")?.Attribute("val"), out var charset) ? NumberFormatter.CultureOfCharset(charset) : null)
             .FirstOrDefault(c => c is not null);
+        // Values are kept in the 1900 date system.
+        book.Formatter = _date1904 ? new NumberFormatter { WorkbookCulture = _formatter.WorkbookCulture } : _formatter;
 
         var fills = (root.Element(S + "fills")?.Elements(S + "fill") ?? []).Select(Fill).ToList();
         var borders = (root.Element(S + "borders")?.Elements(S + "border") ?? []).Select(Borders).ToList();
@@ -456,11 +486,15 @@ internal sealed class XlsxReader
     {
         var font = dxf.Element(S + "font");
         var pattern = dxf.Element(S + "fill")?.Element(S + "patternFill");
+        var gradient = dxf.Element(S + "fill") is { } fill && fill.Element(S + "gradientFill") is not null ? Fill(fill) : default;
+        var number = dxf.Element(S + "numFmt");
         var sides = dxf.Element(S + "border") is { } border ? Borders(border) : NoBorders;
         return new DifferentialStyle
         {
             // A differential fill's colour is its bgColor (fgColor only for patterns).
-            Fill = pattern is null ? null : _colors.Spreadsheet(pattern.Element(S + "bgColor")) ?? _colors.Spreadsheet(pattern.Element(S + "fgColor")),
+            Fill = pattern is null ? gradient.Color : _colors.Spreadsheet(pattern.Element(S + "bgColor")) ?? _colors.Spreadsheet(pattern.Element(S + "fgColor")),
+            Gradient = gradient.Gradient,
+            NumberFormat = number is null ? null : (string?)number.Attribute("formatCode") ?? _formatter.BuiltIn(Index(number, "numFmtId")),
             Color = _colors.Spreadsheet(font?.Element(S + "color")),
             Bold = font?.Element(S + "b") is { } bold ? On(bold) : null,
             Italic = font?.Element(S + "i") is { } italic ? On(italic) : null,
@@ -638,6 +672,9 @@ internal sealed class XlsxReader
                     sheet.RowHeights[r] = stored;
                 if (value.HasContent)
                     sheet.Set(r, c, value);
+                // Text of no characters: what a formula gives for "nothing".
+                if (value is { Text.Length: 0, Picture: null } && (string?)cell.Attribute("t") is "str" or "s" or "inlineStr")
+                    sheet.EmptyTexts.Add((r, c));
             }
         }
 

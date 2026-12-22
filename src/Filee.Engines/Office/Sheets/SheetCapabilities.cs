@@ -73,7 +73,7 @@ internal static partial class SheetCapabilities
     }
 
     /// <summary>What the printer won't draw of the cells of <paramref name="book"/>: conditional formats and sparklines.</summary>
-    public static SheetLeftOut LeftOut(Workbook book)
+    public static SheetLeftOut LeftOut(Workbook book, DateTime? now = null)
     {
         var result = default(SheetLeftOut);
         foreach (var sheet in book.Sheets.Where(s => s.ConditionalFormats.Count > 0 || s.Sparklines.Count > 0))
@@ -81,20 +81,22 @@ internal static partial class SheetCapabilities
             // The printed cells before the pages are laid out: the print area, else the used range.
             if (sheet.PrintArea.Count > 0)
             {
-                result += LeftOut(sheet, new CellRange(sheet.PrintArea.Min(a => a.Top), sheet.PrintArea.Min(a => a.Left),
+                result += Of(sheet, new CellRange(sheet.PrintArea.Min(a => a.Top), sheet.PrintArea.Min(a => a.Left),
                     sheet.PrintArea.Max(a => a.Bottom), sheet.PrintArea.Max(a => a.Right)));
             }
             else if (sheet.UsedRange() is { } used)
             {
-                result += LeftOut(sheet, used);
+                result += Of(sheet, used);
             }
         }
         return result;
+
+        SheetLeftOut Of(Worksheet sheet, CellRange area) =>
+            new(new ConditionalFormatting(sheet, book, now ?? DateTime.Now).CountLeftOut(area), Sparklines(sheet, area));
     }
 
-    /// <summary>What the printer won't draw of the cells of <paramref name="area"/>.</summary>
-    public static SheetLeftOut LeftOut(Worksheet sheet, CellRange area) =>
-        new(ConditionalFormatting.CountLeftOut(sheet, area), sheet.Sparklines.Count(s => area.Contains(s.Row, s.Column)));
+    /// <summary>The sparklines in the cells of <paramref name="area"/>, none of which the printer draws.</summary>
+    public static int Sparklines(Worksheet sheet, CellRange area) => sheet.Sparklines.Count(s => area.Contains(s.Row, s.Column));
 
     private static bool IsZip(string path)
     {

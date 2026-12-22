@@ -60,6 +60,11 @@ internal sealed partial class XlsbReader
     private const int FmlaError = 11;
     private const int SstItem = 19;
     private const int Name = 39;
+    private const int SupBookSrc = 355;
+    private const int SupSelf = 357;
+    private const int SupSame = 358;
+    private const int ExternSheet = 362;
+    private const int SupAddin = 667;
     private const int Font = 43;
     private const int Fmt = 44;
     private const int Fill = 45;
@@ -228,6 +233,15 @@ internal sealed partial class XlsbReader
         /// <summary>Print titles and print areas by the sheet's position (hidden sheets count).</summary>
         public Dictionary<int, List<CellRange>> Titles { get; } = [];
         public Dictionary<int, List<CellRange>> Areas { get; } = [];
+
+        /// <summary>The supporting links in order: whether each is this workbook itself.</summary>
+        public List<bool> Links { get; } = [];
+
+        /// <summary>The sheets formulas refer to by index (Xti): the link, its first and its last sheet.</summary>
+        public List<(uint Link, int First, int Last)> References { get; } = [];
+
+        /// <summary>Every defined name in order, with the sheet it belongs to (null for the workbook) and its formula.</summary>
+        public List<(string Name, int? Sheet, byte[] Rgce)> Names { get; } = [];
     }
 
     /// <summary>The sheets the workbook part lists, in order (for SheetCapabilities, which reads no cells).</summary>
@@ -261,18 +275,31 @@ internal sealed partial class XlsbReader
                 case Name:
                     DefinedName(records.Fields(), result);
                     break;
+                case SupBookSrc or SupSelf or SupSame or SupAddin:
+                    result.Links.Add(records.Type == SupSelf);
+                    break;
+                case ExternSheet:
+                    var links = records.Fields();
+                    links.U32(); // cXti
+                    while (links.Left >= 12)
+                        result.References.Add((links.U32(), links.I32(), links.I32()));
+                    break;
             }
         }
         return result;
     }
 
-    /// <summary>A BrtName: print titles and print areas, which are built-in names scoped to a sheet.</summary>
+    /// <summary>A BrtName: print titles and print areas, which are built-in names scoped to a sheet, and the workbook's own names.</summary>
     private static void DefinedName(Fields name, WorkbookPart result)
     {
         var flags = name.U32();
         name.U8(); // chKey
         var sheet = name.U32();
         var text = name.String() ?? "";
+        // Kept in order, all of them: formulas say which one by its number.
+        var stored = name;
+        var size = stored.Left >= 4 ? stored.U32() : 0;
+        result.Names.Add((text, sheet <= int.MaxValue ? (int)sheet : null, size <= stored.Left ? stored.Bytes((int)size).ToArray() : []));
         // A built-in name is "_xlnm.Print_Area", or "Print_Area" with fBuiltin set.
         if (sheet > int.MaxValue || (flags & 0x20) == 0 && !text.StartsWith("_xlnm.", StringComparison.OrdinalIgnoreCase))
             return;
@@ -352,12 +379,20 @@ internal sealed partial class XlsbReader
     private Workbook ReadWorkbook(string workbookPath)
     {
         var part = ReadWorkbookPart(workbookPath);
+        _part = part;
         _date1904 = part.Date1904;
         _formatter = new NumberFormatter(_date1904);
         _theme = _package.TargetOfType(workbookPath, "/theme") is { } theme ? _package.Part(theme) : null;
         _colors = OoxmlColors.FromTheme(_theme);
 
         var result = new Workbook();
+        if (!_date1904)
+            result.Formatter = _formatter; // values are kept in the 1900 date system
+        foreach (var (name, sheet, rgce) in part.Names)
+        {
+            if (sheet is null && FormulaText(rgce, default) is { } formula)
+                result.Names[name] = formula;
+        }
         // Styles first: rich text runs of the shared strings point into the fonts.
         if (_package.TargetOfType(workbookPath, "/styles") is { } styles)
             ReadStyles(styles, result);
@@ -365,9 +400,13 @@ internal sealed partial class XlsbReader
             ReadSharedStrings(shared);
 
         var relationships = _package.Relationships(workbookPath);
+        var hidden = new List<SheetEntry>();
+        var ownNames = part.Names.Where(n => n.Sheet is not null).ToLookup(n => n.Sheet!.Value);
         for (var index = 0; index < part.Sheets.Count; index++)
         {
             var entry = part.Sheets[index];
+            if (entry.State != 0 && _all is null)
+                hidden.Add(entry);
             if (entry.State != 0 && _all is null || entry.RelationshipId is null || !relationships.TryGetValue(entry.RelationshipId, out var relationship)
                 || relationship.External)
                 continue; // hidden sheets
@@ -395,10 +434,25 @@ internal sealed partial class XlsbReader
             }
             if (part.Areas.TryGetValue(index, out var areas))
                 sheet.PrintArea.AddRange(areas);
+            foreach (var (name, _, rgce) in ownNames[index])
+            {
+                if (FormulaText(rgce, default) is { } formula)
+                    sheet.Names[name] = formula;
+            }
             result.Sheets.Add(sheet);
             _all?.Add((index, relationship.Target, entry.State != 0));
         }
         XlsxDrawing.LinkTexts(result);
+        // Hidden sheets are read only when a conditional format's formula points to them.
+        if (hidden.Count > 0 && ConditionalFormatting.SheetsPointedTo(result) is { Count: > 0 } wanted)
+        {
+            foreach (var entry in hidden.Where(entry => wanted.Contains(entry.Name)))
+            {
+                if (entry.RelationshipId is { } id && relationships.TryGetValue(id, out var relationship) && !relationship.External
+                    && relationship.Type.EndsWith("/worksheet", StringComparison.Ordinal))
+                    result.FormulaSheets.Add(ReadSheet(entry.Name, relationship.Target));
+            }
+        }
         return result;
     }
 
@@ -794,6 +848,8 @@ internal sealed partial class XlsbReader
         dxf.U16(); // XFProps.reserved
         var count = dxf.U16();
         string? foreground = null, background = null;
+        (int Type, double Degree)? gradient = null;
+        var stops = new List<(double Position, string Color)>();
         var style = new DifferentialStyle();
         for (var i = 0; i < count && dxf.Left >= 4; i++)
         {
@@ -810,6 +866,15 @@ internal sealed partial class XlsbReader
                     break;
                 case 0x02 when data.Left >= 8:
                     background = Color(ref data);
+                    break;
+                case 0x03 when data.Left >= 12:
+                    gradient = (data.I32(), data.F64());
+                    break;
+                case 0x04 when data.Left >= 18 && stops.Count < 16:
+                    data.U16();
+                    var position = data.F64();
+                    if (Color(ref data) is { } stop)
+                        stops.Add((double.IsFinite(position) ? Math.Clamp(position, 0, 1) : 0, stop));
                     break;
                 case 0x05 when data.Left >= 8:
                     style = style with { Color = Color(ref data) };
@@ -845,9 +910,22 @@ internal sealed partial class XlsbReader
                 case 0x1D when data.Left >= 1:
                     style = style with { Strike = data.U8() != 0 };
                     break;
+                case 0x26 when data.Left >= 5:
+                    // As [MS-XLS] writes a format: its number, its length, one or two bytes per character, the characters.
+                    data.U16();
+                    var characters = data.U16();
+                    var wide = (data.U8() & 0x01) != 0;
+                    if (characters * (wide ? 2 : 1) <= data.Left)
+                        style = style with { NumberFormat = (wide ? Encoding.Unicode : Encoding.Latin1).GetString(data.Bytes(characters * (wide ? 2 : 1))) };
+                    break;
+                case 0x29 when data.Left >= 2:
+                    style = style with { NumberFormat = _formatter.BuiltIn(data.U16()) ?? style.NumberFormat };
+                    break;
             }
         }
         // A differential fill's colour is its background (the foreground only for patterns), as in XLSX.
+        if (gradient is var (kind, degree) && stops.Count > 0)
+            return style with { Fill = stops[0].Color, Gradient = stops.Count > 1 ? new CellGradient(kind == 0 && double.IsFinite(degree) ? degree : 0, stops) : null };
         return style with { Fill = background ?? foreground };
     }
 
@@ -1378,6 +1456,9 @@ internal sealed partial class XlsbReader
         };
         if (cell.HasContent)
             sheet.Set(row, (int)column, cell);
+        // Text of no characters: what a formula gives for "nothing".
+        if (cell is { Text.Length: 0, Picture: null })
+            sheet.EmptyTexts.Add((row, (int)column));
     }
 
     private SheetCell RichCell(ref Fields fields, CellStyle style)

@@ -1,7 +1,8 @@
-// Works out what a sheet's conditional formats make of its cells, for SheetPrinter: comparisons with constants, text
-// contains / begins / ends, blanks, errors, top / bottom N (or %), above / below average, duplicate and unique values,
-// two- and three-colour scales, data bars and icon sets. A rule that can't be worked out is never guessed: its cells
-// keep their own look and it is counted, so the file's notice names it.
+// Works out what a sheet's conditional formats make of its cells, for SheetPrinter: comparisons, conditions that are
+// formulas (CellFormula, CellFormulaEvaluator), text contains / begins / ends, blanks, errors, top / bottom N (or %),
+// above / below average, duplicate and unique values, days and months, two- and three-colour scales, data bars and icon
+// sets. A rule that can't be worked out is never guessed: its cells keep their own look and it is counted, so the
+// file's notice names it.
 //
 // Rules are applied in priority order; a property set by a rule of higher priority wins, and stopIfTrue ends the
 // cell's rules, as in Excel.
@@ -31,14 +32,22 @@ internal sealed class ConditionalLook
     /// <summary>Cells that show their bar or icon without their value.</summary>
     public HashSet<(int Row, int Column)> WithoutValue { get; } = [];
 
+    /// <summary>Cells a rule shows in another number format, as they print.</summary>
+    public Dictionary<(int Row, int Column), SheetCell> Cells { get; } = [];
+
     /// <summary>Rules on the printed cells that weren't applied.</summary>
     public int LeftOut { get; set; }
 }
 
-internal static class ConditionalFormatting
+/// <param name="book">The workbook, whose other sheets and names formulas may point to; null when there is none.</param>
+/// <param name="now">What TODAY is, and the days a rule about dates counts from.</param>
+internal sealed class ConditionalFormatting(Worksheet sheet, Workbook? book, DateTime now, SheetIndex? index = null, CancellationToken cancellationToken = default)
 {
-    /// <summary>Cells one sheet's rules look at in all; the rules past it aren't applied.</summary>
+    /// <summary>Cells one sheet's rules compare with each other or change in all; the rules past it aren't applied.</summary>
     private const int MaxCells = 2_000_000;
+
+    /// <summary>Cells one sheet's rules test one by one in all, empty ones too.</summary>
+    private const int MaxTests = 20_000_000;
 
     /// <summary>
     /// Rows with cells the ranges of one sheet's rules pass over in all (a million ranges over whole columns would
@@ -46,21 +55,61 @@ internal static class ConditionalFormatting
     /// </summary>
     private const long MaxRowVisits = 20_000_000;
 
-    /// <summary>Whether the rule can be applied; one that can't is named as left out, never guessed.</summary>
-    public static bool CanApply(ConditionalFormat rule) => rule.Type switch
+    private readonly Lazy<SheetIndex> _index = new(() => index ?? new SheetIndex(sheet));
+    private readonly Dictionary<(string, (int, int)), FormulaNode?> _formulas = [];
+    private Dictionary<string, Worksheet>? _sheets;
+    private CellFormulaEvaluator? _evaluator;
+    private readonly double _today = Math.Floor(NumberFormatter.ToSerial(now));
+
+    private int _cells = MaxCells;
+    private int _tests = MaxTests;
+    private long _rows = MaxRowVisits;
+
+    private CellFormulaEvaluator Evaluator => _evaluator ??= new CellFormulaEvaluator(sheet, _index, OtherSheet, now, cancellationToken);
+
+    private Worksheet? OtherSheet(string name)
     {
-        "cellIs" => rule.Formulas.Count >= (rule.Operator is "between" or "notBetween" ? 2 : 1) && rule.Formulas.All(f => Constant(f) is not null),
-        "containsText" or "notContainsText" or "beginsWith" or "endsWith" => rule.Text is not null,
+        if (_sheets is null)
+        {
+            _sheets = new Dictionary<string, Worksheet>(StringComparer.OrdinalIgnoreCase);
+            foreach (var other in (book?.Sheets ?? []).Concat(book?.FormulaSheets ?? []))
+                _sheets.TryAdd(other.Name, other);
+        }
+        return _sheets.GetValueOrDefault(name);
+    }
+
+    // ───────────────────────── What can be applied ─────────────────────────
+
+    /// <summary>The formula, when it can be worked out; null otherwise.</summary>
+    private FormulaNode? Formula(string text, (int Row, int Column) origin)
+    {
+        if (_formulas.TryGetValue((text, origin), out var known))
+            return known;
+        var node = CellFormula.Parse(text, origin, name => sheet.Names.TryGetValue(name, out var own) ? own : book?.Names.GetValueOrDefault(name));
+        return _formulas[(text, origin)] = node is not null && Evaluator.Knows(node) ? node : null;
+    }
+
+    /// <summary>The rule's own condition as a formula, when it has one that can be worked out.</summary>
+    private FormulaNode? Condition(ConditionalFormat rule) => rule.Formulas.Count > 0 ? Formula(rule.Formulas[0], rule.Base) : null;
+
+    /// <summary>Whether the rule can be applied; one that can't is named as left out, never guessed.</summary>
+    public bool CanApply(ConditionalFormat rule) => rule.Type switch
+    {
+        "cellIs" => rule.Operator is "equal" or "notEqual" or "greaterThan" or "lessThan" or "greaterThanOrEqual" or "lessThanOrEqual" or "between" or "notBetween"
+            && rule.Formulas.Count >= (rule.Operator is "between" or "notBetween" ? 2 : 1) && rule.Formulas.Take(2).All(f => Formula(f, rule.Base) is not null),
+        "expression" => Condition(rule) is not null,
+        "containsText" or "notContainsText" or "beginsWith" or "endsWith" => rule.Text is not null || Condition(rule) is not null,
         "containsBlanks" or "notContainsBlanks" or "containsErrors" or "notContainsErrors" or "top10" or "aboveAverage"
             or "duplicateValues" or "uniqueValues" => true,
-        "colorScale" => rule.Scale.Count >= 2 && rule.Scale.All(p => CanResolve(p.Threshold)),
-        "dataBar" => rule.Bar is { } bar && CanResolve(bar.Low) && CanResolve(bar.High),
-        "iconSet" => rule.Icons is { } icons && CanDraw(icons) && icons.Thresholds.All(CanResolve),
+        "timePeriod" => InPeriod(rule.Period, _today) is not null,
+        "colorScale" => rule.Scale.Count >= 2 && rule.Scale.All(p => CanResolve(p.Threshold, rule)),
+        "dataBar" => rule.Bar is { } bar && CanResolve(bar.Low, rule) && CanResolve(bar.High, rule),
+        "iconSet" => rule.Icons is { } icons && CanDraw(icons) && icons.Thresholds.All(t => CanResolve(t, rule)),
         _ => false,
     };
 
-    private static bool CanResolve(Threshold threshold) => threshold.Formula is null
-        && threshold.Type is "min" or "max" or "num" or "percent" or "percentile" or "autoMin" or "autoMax";
+    private bool CanResolve(Threshold threshold, ConditionalFormat rule) => threshold.Formula is { } formula ? Formula(formula, rule.Base) is not null
+        : threshold.Type is "min" or "max" or "num" or "percent" or "percentile" or "autoMin" or "autoMax";
 
     /// <summary>Whether the set has as many icons as thresholds, all of them ones ConditionalIcons draws.</summary>
     private static bool CanDraw(IconSet icons) => icons.Custom is { } custom
@@ -69,76 +118,146 @@ internal static class ConditionalFormatting
 
     /// <summary>
     /// The rules whose ranges reach the cells of <paramref name="area"/> and that can't be applied. A rule without a
-    /// look of its own changes nothing and isn't counted.
+    /// look of its own that doesn't keep others from its cells changes nothing and isn't counted.
     /// </summary>
-    public static int CountLeftOut(Worksheet sheet, CellRange area) =>
-        sheet.ConditionalFormats.Count(rule => !CanApply(rule) && Counts(rule, area));
+    public int CountLeftOut(CellRange area) => sheet.ConditionalFormats.Count(rule => Counts(rule, area) && !CanApply(rule));
 
     private static bool Counts(ConditionalFormat rule, CellRange area) =>
-        (rule.Type is "dataBar" or "iconSet" or "colorScale" or ConditionalFormat.Unread || rule.Style is not null)
+        (rule.Type is "dataBar" or "iconSet" or "colorScale" or ConditionalFormat.Unread || rule.StopIfTrue || rule.Style is not null && rule.Style != new DifferentialStyle())
         && rule.Ranges.Any(range => range.Overlaps(area));
 
-    /// <summary>The styles of the cells the rules change (<see cref="Evaluate"/>), without bars and icons.</summary>
+    /// <summary>
+    /// The names of the sheets the rules of the workbook's sheets point to, also through defined names: the readers
+    /// bring in the hidden ones among them (<see cref="Workbook.FormulaSheets"/>).
+    /// </summary>
+    public static HashSet<string> SheetsPointedTo(Workbook book)
+    {
+        var sheets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var words = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var rule in book.Sheets.SelectMany(s => s.ConditionalFormats))
+        {
+            var formulas = rule.Formulas.Concat(rule.Scale.Select(p => p.Formula)).Concat(rule.Icons?.Thresholds.Select(t => t.Formula) ?? [])
+                .Append(rule.Bar?.Low.Formula).Append(rule.Bar?.High.Formula);
+            foreach (var formula in formulas.OfType<string>())
+                CellFormula.Mentions(formula, sheets, words);
+        }
+        foreach (var names in book.Sheets.Select(s => s.Names).Append(book.Names).Where(names => names.Count > 0 && words.Count > 0))
+        {
+            foreach (var (_, formula) in names.Where(name => words.Contains(name.Key)))
+                CellFormula.Mentions(formula, sheets, []);
+        }
+        return sheets;
+    }
+
+    // ───────────────────────── Applying the rules ─────────────────────────
+
+    /// <summary>The styles of the cells the rules change, without what formulas on other sheets and names give.</summary>
     public static Dictionary<(int Row, int Column), CellStyle> Apply(Worksheet sheet, CellRange area, SheetIndex? index = null) =>
-        Evaluate(sheet, area, index).Styles;
+        new ConditionalFormatting(sheet, null, DateTime.Now, index).Evaluate(area).Styles;
 
     /// <summary>What the rules make of the cells of <paramref name="area"/>.</summary>
     /// <param name="area">The cells that are printed: nothing outside is worked out (blank cells especially), though
     /// averages, ranks and scales look at the rule's whole range, as Excel's do.</param>
-    /// <param name="index">The sheet's cell index, when the caller has one.</param>
-    public static ConditionalLook Evaluate(Worksheet sheet, CellRange area, SheetIndex? index = null, CancellationToken cancellationToken = default)
+    public ConditionalLook Evaluate(CellRange area)
     {
         var look = new ConditionalLook();
         if (sheet.ConditionalFormats.Count == 0)
             return look;
-        index ??= new SheetIndex(sheet);
         var decided = new Dictionary<(int, int), Decided>();
-        var budget = new Budget(cancellationToken);
         foreach (var rule in sheet.ConditionalFormats.OrderBy(r => r.Priority))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!CanApply(rule) || Cells(index, rule, area, budget) is not { } cells)
-            {
-                if (Counts(rule, area))
-                    look.LeftOut++;
+            if (!Counts(rule, area))
                 continue;
+            var applied = false;
+            _evaluator?.NextRule();
+            try
+            {
+                applied = CanApply(rule) && Apply(rule, area, decided, look);
             }
-            if (cells.Count > 0)
-                Apply(rule, cells, area, decided, look);
+            catch (FormulaNotWorkedOutException)
+            {
+                // Left out as a whole: nothing of it was applied yet.
+            }
+            if (!applied)
+                look.LeftOut++;
         }
         foreach (var (position, state) in decided)
         {
-            var style = sheet.Get(position.Item1, position.Item2)?.Style ?? CellStyle.Default;
+            var cell = sheet.Get(position.Item1, position.Item2);
+            var style = cell?.Style ?? CellStyle.Default;
             var changed = state.On(style);
             if (!ReferenceEquals(changed, style))
                 look.Styles[position] = changed;
+            if (state.NumberFormat is { } format && cell is { IsBoolean: false, IsError: false, Picture: null } && Formatted(cell, format) is { } shown)
+                look.Cells[position] = shown;
         }
         return look;
     }
 
-    private static void Apply(ConditionalFormat rule, List<((int Row, int Column) Position, SheetCell? Cell)> cells, CellRange area,
-        Dictionary<(int, int), Decided> decided, ConditionalLook look)
+    /// <summary>The cell in another number format; null for text the format leaves as it is.</summary>
+    private SheetCell? Formatted(SheetCell cell, string format)
+    {
+        if (cell.Value is { } value)
+            return cell with { Text = (book?.Formatter ?? new NumberFormatter()).Format(value, format), NumberFormat = NumberFormatter.IsGeneral(format) ? null : format };
+        // A fourth part that is empty hides text (";;;").
+        var parts = 0;
+        var quoted = false;
+        for (var i = 0; i < format.Length; i++)
+        {
+            if (format[i] == '"')
+                quoted = !quoted;
+            else if (format[i] == '\\' && !quoted)
+                i++;
+            else if (format[i] == ';' && !quoted)
+                parts++;
+        }
+        return parts == 3 && format[^1] == ';' ? cell with { Text = "", Runs = null } : null;
+    }
+
+    /// <summary>Applies the rule; false, with nothing changed, when that would cost more than one sheet may.</summary>
+    private bool Apply(ConditionalFormat rule, CellRange area, Dictionary<(int, int), Decided> decided, ConditionalLook look)
     {
         bool Reaches((int Row, int Column) position) => area.Contains(position.Row, position.Column)
             && !(decided.TryGetValue(position, out var state) && state.Stopped);
-        switch (rule.Type)
+        List<((int Row, int Column) Position, string? Color)> matches;
+        if (LooksAtAll(rule))
         {
-            case "dataBar":
-                foreach (var (position, bar) in Bars(rule.Bar!, cells))
-                {
-                    if (Reaches(position) && look.Bars.TryAdd(position, bar) && !rule.Bar!.ShowValue)
-                        look.WithoutValue.Add(position);
-                }
-                return;
-            case "iconSet":
-                foreach (var (position, icon) in Icons(rule.Icons!, cells))
-                {
-                    if (Reaches(position) && look.Icons.TryAdd(position, icon) && !rule.Icons!.ShowValue)
-                        look.WithoutValue.Add(position);
-                }
-                return;
+            if (Gather(rule) is not { } cells)
+                return false;
+            switch (rule.Type)
+            {
+                case "dataBar":
+                    foreach (var (position, bar) in Bars(rule, cells))
+                    {
+                        if (Reaches(position) && look.Bars.TryAdd(position, bar) && !rule.Bar!.ShowValue)
+                            look.WithoutValue.Add(position);
+                    }
+                    return true;
+                case "iconSet":
+                    foreach (var (position, icon) in Icons(rule, cells))
+                    {
+                        if (Reaches(position) && look.Icons.TryAdd(position, icon) && !rule.Icons!.ShowValue)
+                            look.WithoutValue.Add(position);
+                    }
+                    return true;
+                case "colorScale":
+                    matches = ColorScale(rule, cells);
+                    break;
+                default:
+                    matches = [.. Statistical(rule, cells).Select(position => (position, (string?)null))];
+                    break;
+            }
         }
-        foreach (var (position, color) in Matches(rule, cells))
+        else if (Matching(rule, area) is { } tested)
+        {
+            matches = tested;
+        }
+        else
+        {
+            return false;
+        }
+        foreach (var (position, color) in matches)
         {
             if (!Reaches(position))
                 continue;
@@ -147,25 +266,7 @@ internal static class ConditionalFormatting
             if (rule.StopIfTrue)
                 state.Stopped = true;
         }
-    }
-
-    /// <summary>What the rules of one sheet may still cost.</summary>
-    private sealed class Budget(CancellationToken cancellationToken)
-    {
-        private int _cells = MaxCells;
-        private long _rows = MaxRowVisits;
-
-        public CancellationToken Cancellation { get; } = cancellationToken;
-
-        public bool Cells(long count)
-        {
-            if (count > _cells)
-                return false;
-            _cells -= (int)count;
-            return true;
-        }
-
-        public bool Rows(int count) => (_rows -= count) >= 0;
+        return true;
     }
 
     /// <summary>Rules that compare a cell with the others: they look at their whole range, printed or not.</summary>
@@ -173,50 +274,24 @@ internal static class ConditionalFormatting
         rule.Type is "top10" or "aboveAverage" or "duplicateValues" or "uniqueValues" or "colorScale" or "dataBar" or "iconSet";
 
     /// <summary>
-    /// The cells of the rule's ranges it looks at, each once: the ones with a value (looked up in the index, so a range
-    /// costs the rows with cells it covers), and blanks for blank rules. Null past the budget.
+    /// The cells with a value in the rule's ranges, each once (looked up in the index, so a range costs the rows with
+    /// cells it covers). Null past the budget.
     /// </summary>
-    private static List<((int Row, int Column) Position, SheetCell? Cell)>? Cells(SheetIndex index, ConditionalFormat rule, CellRange area, Budget budget)
+    private List<((int Row, int Column) Position, SheetCell Cell)>? Gather(ConditionalFormat rule)
     {
-        var cells = new List<((int, int), SheetCell?)>();
-        if (!rule.Ranges.Any(range => range.Overlaps(area)))
-            return cells;
-        var blanks = rule.Type is "containsBlanks" or "notContainsBlanks";
-        var all = LooksAtAll(rule);
+        var cells = new List<((int, int), SheetCell)>();
         var ranges = rule.Ranges.Distinct().ToList();
         var seen = ranges.Count > 1 ? new HashSet<(int, int)>() : null;
-        var walked = 0;
         foreach (var range in ranges)
         {
-            if ((++walked & 0xFFF) == 0)
-                budget.Cancellation.ThrowIfCancellationRequested();
-            var top = all ? range.Top : Math.Max(range.Top, area.Top);
-            var bottom = all ? range.Bottom : Math.Min(range.Bottom, area.Bottom);
-            var left = all ? range.Left : Math.Max(range.Left, area.Left);
-            var right = all ? range.Right : Math.Min(range.Right, area.Right);
-            if (top > bottom || left > right)
-                continue;
-            if (blanks)
-            {
-                if (!budget.Cells((long)(bottom - top + 1) * (right - left + 1)))
-                    return null;
-                for (var r = top; r <= bottom; r++)
-                {
-                    for (var c = left; c <= right; c++)
-                    {
-                        if (seen?.Add((r, c)) != false)
-                            cells.Add(((r, c), index.Get(r, c)));
-                    }
-                }
-                continue;
-            }
-            if (!budget.Rows(index.RowsWithCells(top, bottom)))
+            cancellationToken.ThrowIfCancellationRequested();
+            if ((_rows -= 1 + _index.Value.RowsWithCells(range.Top, range.Bottom)) < 0)
                 return null;
-            foreach (var (r, c, cell) in index.Cells(top, bottom, left, right))
+            foreach (var (r, c, cell) in _index.Value.Cells(range.Top, range.Bottom, range.Left, range.Right))
             {
                 if (cell.Text.Length == 0 && cell.Value is null || seen?.Add((r, c)) == false)
                     continue;
-                if (!budget.Cells(1))
+                if (--_cells < 0)
                     return null;
                 cells.Add(((r, c), cell));
             }
@@ -224,115 +299,182 @@ internal static class ConditionalFormatting
         return cells;
     }
 
-    private static IEnumerable<((int, int) Position, string? Color)> Matches(ConditionalFormat rule, List<((int, int) Position, SheetCell? Cell)> cells)
+    /// <summary>The printed cells the rule's condition holds for. Null past the budget.</summary>
+    /// <exception cref="FormulaNotWorkedOutException">A formula can't be worked out for one of them.</exception>
+    private List<((int Row, int Column) Position, string? Color)>? Matching(ConditionalFormat rule, CellRange area)
     {
-        switch (rule.Type)
+        var holds = Test(rule);
+        var blanks = MeetsBlanks(rule, holds);
+        var matches = new List<((int, int), string?)>();
+        var ranges = rule.Ranges.Distinct().ToList();
+        var seen = ranges.Count > 1 ? new HashSet<(int, int)>() : null;
+        foreach (var range in ranges)
         {
-            case "colorScale":
-                foreach (var match in ColorScale(rule, cells))
-                    yield return match;
-                yield break;
-            case "top10":
-            case "aboveAverage":
-            case "duplicateValues":
-            case "uniqueValues":
-                foreach (var position in Statistical(rule, cells))
-                    yield return (position, null);
-                yield break;
+            cancellationToken.ThrowIfCancellationRequested();
+            var (top, bottom) = (Math.Max(range.Top, area.Top), Math.Min(range.Bottom, area.Bottom));
+            var (left, right) = (Math.Max(range.Left, area.Left), Math.Min(range.Right, area.Right));
+            if (top > bottom || left > right)
+                continue;
+            if (blanks)
+            {
+                if ((long)(bottom - top + 1) * (right - left + 1) is var count && count > _tests)
+                    return null;
+                _tests -= (int)count;
+                for (var r = top; r <= bottom; r++)
+                {
+                    if ((r & 0x3FF) == 0)
+                        cancellationToken.ThrowIfCancellationRequested();
+                    for (var c = left; c <= right; c++)
+                    {
+                        if (!holds(r, c, _index.Value.Get(r, c)) || seen?.Add((r, c)) == false)
+                            continue;
+                        if (--_cells < 0)
+                            return null;
+                        matches.Add(((r, c), null));
+                    }
+                }
+                continue;
+            }
+            if ((_rows -= 1 + _index.Value.RowsWithCells(top, bottom)) < 0)
+                return null;
+            foreach (var (r, c, cell) in _index.Value.Cells(top, bottom, left, right))
+            {
+                if (--_tests < 0)
+                    return null;
+                if (cell.Text.Length == 0 && cell.Value is null || !holds(r, c, cell) || seen?.Add((r, c)) == false)
+                    continue;
+                if (--_cells < 0)
+                    return null;
+                matches.Add(((r, c), null));
+            }
         }
-        foreach (var (position, cell) in cells)
-        {
-            if (Test(rule, cell))
-                yield return (position, null);
-        }
+        return matches;
     }
 
-    private static bool Test(ConditionalFormat rule, SheetCell? cell)
+    /// <summary>Whether empty cells must be tested too.</summary>
+    private bool MeetsBlanks(ConditionalFormat rule, Func<int, int, SheetCell?, bool> holds)
     {
-        var text = cell?.Text ?? "";
         switch (rule.Type)
         {
-            case "containsBlanks":
-                return text.Trim().Length == 0;
-            case "notContainsBlanks":
-                return text.Trim().Length > 0;
-            case "containsErrors":
-                return cell?.IsError == true;
-            case "notContainsErrors":
-                return cell?.IsError != true;
-            case "containsText":
-                return rule.Text is { } t && text.Contains(t, StringComparison.OrdinalIgnoreCase);
-            case "notContainsText":
-                return rule.Text is { } n && !text.Contains(n, StringComparison.OrdinalIgnoreCase);
-            case "beginsWith":
-                return rule.Text is { } b && text.StartsWith(b, StringComparison.OrdinalIgnoreCase);
-            case "endsWith":
-                return rule.Text is { } e && text.EndsWith(e, StringComparison.OrdinalIgnoreCase);
+            case "expression" or "containsBlanks" or "notContainsErrors" or "notContainsText":
+                return true;
             case "cellIs":
-                return CellIs(rule, cell);
+                // Compared with the same value everywhere: either every empty cell meets it (as 0 or no text) or none does.
+                return !rule.Formulas.Take(2).All(f => Constant(Formula(f, rule.Base)!)) || holds(rule.Base.Row, rule.Base.Column, null);
             default:
                 return false;
         }
-    }
 
-    private static bool CellIs(ConditionalFormat rule, SheetCell? cell)
-    {
-        if (cell is null || rule.Formulas.Count == 0)
-            return false;
-        var a = Constant(rule.Formulas[0]);
-        var b = rule.Formulas.Count > 1 ? Constant(rule.Formulas[1]) : null;
-        if (a is null)
-            return false;
-        int Compare(object constant)
+        static bool Constant(FormulaNode node) => node switch
         {
-            if (constant is double number)
-                return cell.Value is { } value && !cell.IsBoolean ? value.CompareTo(number) : 1; // text sorts after numbers
-            return cell.Value is not null && !cell.IsBoolean ? -1 : string.Compare(cell.Text, (string)constant, StringComparison.OrdinalIgnoreCase);
-        }
-        var first = Compare(a);
-        return rule.Operator switch
-        {
-            "equal" => first == 0,
-            "notEqual" => first != 0,
-            "greaterThan" => first > 0,
-            "lessThan" => first < 0,
-            "greaterThanOrEqual" => first >= 0,
-            "lessThanOrEqual" => first <= 0,
-            "between" => b is not null && Between(first, Compare(b), a, b),
-            "notBetween" => b is not null && !Between(first, Compare(b), a, b),
+            NumberNode or TextNode or BooleanNode or ErrorNode => true,
+            UnaryNode unary => Constant(unary.Operand),
+            BinaryNode binary => Constant(binary.Left) && Constant(binary.Right),
+            CallNode call => call.Arguments.All(Constant) && (call.Name is not ("ROW" or "COLUMN")),
+            ReferenceNode reference => reference.Absolute,
             _ => false,
         };
     }
 
-    /// <summary>Between two bounds in either order.</summary>
-    private static bool Between(int toFirst, int toSecond, object first, object second)
+    /// <summary>The rule's condition for a cell, by its row, column and what it holds.</summary>
+    private Func<int, int, SheetCell?, bool> Test(ConditionalFormat rule)
     {
-        var ascending = first is double x && second is double y ? x <= y : string.Compare(first.ToString(), second.ToString(), StringComparison.OrdinalIgnoreCase) <= 0;
-        return ascending ? toFirst >= 0 && toSecond <= 0 : toFirst <= 0 && toSecond >= 0;
+        switch (rule.Type)
+        {
+            case "expression":
+            // Excel writes the condition of a text rule as a formula too, and goes by that.
+            case "containsText" or "notContainsText" or "beginsWith" or "endsWith" when Condition(rule) is not null:
+                var condition = Condition(rule)!;
+                return (row, column, _) => Evaluator.Holds(condition, row, column);
+            case "containsText":
+                return (_, _, cell) => CellValue.Of(cell).AsText().Contains(rule.Text!, StringComparison.OrdinalIgnoreCase);
+            case "notContainsText":
+                return (_, _, cell) => !CellValue.Of(cell).AsText().Contains(rule.Text!, StringComparison.OrdinalIgnoreCase);
+            case "beginsWith":
+                return (_, _, cell) => CellValue.Of(cell).AsText().StartsWith(rule.Text!, StringComparison.OrdinalIgnoreCase);
+            case "endsWith":
+                return (_, _, cell) => CellValue.Of(cell).AsText().EndsWith(rule.Text!, StringComparison.OrdinalIgnoreCase);
+            case "containsBlanks":
+                return (_, _, cell) => cell is null || cell.Picture is null && cell.Text.Trim().Length == 0 && cell.Value is null;
+            case "notContainsBlanks":
+                return (_, _, cell) => cell is { IsError: false } && (cell.Value is not null || cell.Text.Trim().Length > 0);
+            case "containsErrors":
+                return (_, _, cell) => cell?.IsError == true;
+            case "notContainsErrors":
+                return (_, _, cell) => cell?.IsError != true;
+            case "timePeriod":
+                var (first, last) = InPeriod(rule.Period, _today)!.Value;
+                return (_, _, cell) => cell is { Value: { } day, IsBoolean: false } && Math.Floor(day) >= first && Math.Floor(day) <= last;
+            default:
+                var bounds = rule.Formulas.Take(rule.Operator is "between" or "notBetween" ? 2 : 1).Select(f => Formula(f, rule.Base)!).ToArray();
+                return (row, column, cell) => CellIs(rule.Operator, CellValue.Of(cell), Evaluator.Evaluate(bounds[0], row, column),
+                    bounds.Length > 1 ? Evaluator.Evaluate(bounds[1], row, column) : default);
+        }
     }
 
-    /// <summary>A number, or text in double quotes; null for a formula Filee doesn't evaluate.</summary>
-    internal static object? Constant(string formula)
+    /// <summary>The first and last day of a period around today; null for a name that isn't one. Weeks start on Sunday.</summary>
+    private static (double First, double Last)? InPeriod(string? period, double today)
     {
-        formula = formula.Trim();
-        if (formula.Length >= 2 && formula[0] == '"' && formula[^1] == '"')
-            return formula[1..^1].Replace("\"\"", "\"", StringComparison.Ordinal);
-        return double.TryParse(formula, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) ? number : null;
+        var week = today - (today + 6) % 7;
+        (double, double) Month(int months)
+        {
+            var first = NumberFormatter.FromSerial(today);
+            first = new DateTime(first.Year, first.Month, 1).AddMonths(months);
+            return (NumberFormatter.ToSerial(first), NumberFormatter.ToSerial(first.AddMonths(1)) - 1);
+        }
+        return period switch
+        {
+            "today" => (today, today),
+            "yesterday" => (today - 1, today - 1),
+            "tomorrow" => (today + 1, today + 1),
+            "last7Days" => (today - 6, today),
+            "thisWeek" => (week, week + 6),
+            "lastWeek" => (week - 7, week - 1),
+            "nextWeek" => (week + 7, week + 13),
+            "thisMonth" => Month(0),
+            "lastMonth" => Month(-1),
+            "nextMonth" => Month(1),
+            _ => null,
+        };
     }
 
-    private static IEnumerable<(int, int)> Statistical(ConditionalFormat rule, List<((int, int) Position, SheetCell? Cell)> cells)
+    private static bool CellIs(string? op, CellValue value, CellValue first, CellValue second)
+    {
+        if (value.IsError || first.IsError || second.IsError)
+            return false;
+        var order = value.CompareTo(first);
+        return op switch
+        {
+            "equal" => order == 0,
+            "notEqual" => order != 0,
+            "greaterThan" => order > 0,
+            "lessThan" => order < 0,
+            "greaterThanOrEqual" => order >= 0,
+            "lessThanOrEqual" => order <= 0,
+            "between" => Between(),
+            "notBetween" => !Between(),
+            _ => false,
+        };
+
+        // Between two bounds in either order.
+        bool Between() => first.CompareTo(second) <= 0 ? order >= 0 && value.CompareTo(second) <= 0 : order <= 0 && value.CompareTo(second) >= 0;
+    }
+
+    private static IEnumerable<(int, int)> Statistical(ConditionalFormat rule, List<((int, int) Position, SheetCell Cell)> cells)
     {
         if (rule.Type is "duplicateValues" or "uniqueValues")
         {
-            var counts = cells.Where(c => c.Cell is { Text.Length: > 0 }).GroupBy(c => c.Cell!.Text, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
+            // Equal as COUNTIF counts: letters in either case, a number also when it is text.
+            static string? Key(SheetCell cell) => CellFormulaEvaluator.Key(CellValue.Of(cell)) ?? (cell.IsError ? cell.Text : null);
+            var counts = cells.Select(c => Key(c.Cell)).OfType<string>().CountBy(key => key, StringComparer.Ordinal).ToDictionary(StringComparer.Ordinal);
             foreach (var (position, cell) in cells)
             {
-                if (cell is { Text.Length: > 0 } && counts[cell.Text] > 1 == (rule.Type == "duplicateValues"))
+                if (Key(cell) is { } key && counts[key] > 1 == (rule.Type == "duplicateValues"))
                     yield return position;
             }
             yield break;
         }
-        var numbers = cells.Where(c => c.Cell is { Value: not null, IsBoolean: false }).Select(c => (c.Position, Value: c.Cell!.Value!.Value)).ToList();
+        var numbers = Numbers(cells).Numbers;
         if (numbers.Count == 0)
             yield break;
         if (rule.Type == "top10")
@@ -363,30 +505,41 @@ internal static class ConditionalFormatting
     }
 
     /// <summary>The cells that hold a number, with it, and all their numbers sorted.</summary>
-    private static (List<((int Row, int Column) Position, double Value)> Numbers, double[] Sorted) Numbers(List<((int, int) Position, SheetCell? Cell)> cells)
+    private static (List<((int Row, int Column) Position, double Value)> Numbers, double[] Sorted) Numbers(List<((int, int) Position, SheetCell Cell)> cells)
     {
-        var numbers = cells.Where(c => c.Cell is { Value: not null, IsBoolean: false }).Select(c => (c.Position, c.Cell!.Value!.Value)).ToList();
+        var numbers = cells.Where(c => c.Cell is { Value: not null, IsBoolean: false }).Select(c => (c.Position, c.Cell.Value!.Value)).ToList();
         return (numbers, [.. numbers.Select(n => n.Value).Order()]);
     }
 
     /// <summary>The number a threshold stands for among <paramref name="sorted"/>, the rule's numbers.</summary>
-    private static double Resolve(Threshold threshold, double[] sorted) => threshold.Type switch
+    /// <exception cref="FormulaNotWorkedOutException">Its formula gives no number.</exception>
+    private double Resolve(Threshold threshold, ConditionalFormat rule, double[] sorted)
     {
-        "min" => sorted[0],
-        "max" => sorted[^1],
-        "autoMin" => Math.Min(0, sorted[0]),
-        "autoMax" => Math.Max(0, sorted[^1]),
-        "percent" => sorted[0] + (sorted[^1] - sorted[0]) * threshold.Value / 100,
-        "percentile" => Percentile(sorted, threshold.Value / 100),
-        _ => threshold.Value,
-    };
+        var value = threshold.Value;
+        if (threshold.Formula is { } formula)
+        {
+            value = Evaluator.Evaluate(Formula(formula, rule.Base)!, rule.Base.Row, rule.Base.Column) is { Kind: CellValueKind.Number or CellValueKind.Blank } given
+                ? given.Number : throw new FormulaNotWorkedOutException();
+        }
+        return threshold.Type switch
+        {
+            "min" => sorted[0],
+            "max" => sorted[^1],
+            "autoMin" => Math.Min(0, sorted[0]),
+            "autoMax" => Math.Max(0, sorted[^1]),
+            "percent" => sorted[0] + (sorted[^1] - sorted[0]) * value / 100,
+            "percentile" => Percentile(sorted, value / 100),
+            _ => value,
+        };
+    }
 
-    private static IEnumerable<((int, int), string?)> ColorScale(ConditionalFormat rule, List<((int, int) Position, SheetCell? Cell)> cells)
+    private List<((int Row, int Column) Position, string? Color)> ColorScale(ConditionalFormat rule, List<((int, int) Position, SheetCell Cell)> cells)
     {
         var (numbers, sorted) = Numbers(cells);
+        var colors = new List<((int, int), string?)>(numbers.Count);
         if (numbers.Count == 0)
-            yield break;
-        var thresholds = rule.Scale.Select(p => Resolve(p.Threshold, sorted)).ToArray();
+            return colors;
+        var thresholds = rule.Scale.Select(p => Resolve(p.Threshold, rule, sorted)).ToArray();
         foreach (var (position, value) in numbers)
         {
             string color;
@@ -402,20 +555,22 @@ internal static class ConditionalFormatting
                 var span = thresholds[i] - thresholds[i - 1];
                 color = Mix(rule.Scale[i - 1].Color, rule.Scale[i].Color, span <= 0 ? 1 : (value - thresholds[i - 1]) / span);
             }
-            yield return (position, color);
+            colors.Add((position, color));
         }
+        return colors;
     }
 
     /// <summary>
     /// The bar of every number: from the start of the cell between the shortest and the longest length, or, with an
     /// axis, from zero's place to either side.
     /// </summary>
-    private static IEnumerable<((int Row, int Column), CellBar)> Bars(DataBar bar, List<((int, int) Position, SheetCell? Cell)> cells)
+    private IEnumerable<((int Row, int Column), CellBar)> Bars(ConditionalFormat rule, List<((int, int) Position, SheetCell Cell)> cells)
     {
+        var bar = rule.Bar!;
         var (numbers, sorted) = Numbers(cells);
         if (numbers.Count == 0)
             yield break;
-        var (low, high) = (Resolve(bar.Low, sorted), Resolve(bar.High, sorted));
+        var (low, high) = (Resolve(bar.Low, rule, sorted), Resolve(bar.High, rule, sorted));
         if (low > high)
             (low, high) = (high, low);
         double? axis = bar.Axis switch
@@ -447,12 +602,13 @@ internal static class ConditionalFormatting
     }
 
     /// <summary>The icon of every number: that of the last threshold it reaches, the first one's below them all.</summary>
-    private static IEnumerable<((int Row, int Column), CellIcon)> Icons(IconSet icons, List<((int, int) Position, SheetCell? Cell)> cells)
+    private IEnumerable<((int Row, int Column), CellIcon)> Icons(ConditionalFormat rule, List<((int, int) Position, SheetCell Cell)> cells)
     {
+        var icons = rule.Icons!;
         var (numbers, sorted) = Numbers(cells);
         if (numbers.Count == 0)
             yield break;
-        var limits = icons.Thresholds.Select(t => (Value: Resolve(t, sorted), t.OrEqual)).ToArray();
+        var limits = icons.Thresholds.Select(t => (Value: Resolve(t, rule, sorted), t.OrEqual)).ToArray();
         foreach (var (position, value) in numbers)
         {
             var at = limits.Length - 1;
@@ -487,15 +643,22 @@ internal static class ConditionalFormatting
     private struct Decided
     {
         public bool Stopped;
+        public string? NumberFormat;
         private string? _fill, _color;
+        private CellGradient? _gradient;
         private bool? _bold, _italic, _underline, _strike;
         private CellBorder? _left, _right, _top, _bottom;
 
         public void Apply(DifferentialStyle? style, string? scaleColor)
         {
-            _fill ??= scaleColor ?? style?.Fill;
+            if (_fill is null)
+            {
+                _fill = scaleColor ?? style?.Fill;
+                _gradient = scaleColor is null ? style?.Gradient : null;
+            }
             if (style is null)
                 return;
+            NumberFormat ??= style.NumberFormat;
             _color ??= style.Color;
             _bold ??= style.Bold;
             _italic ??= style.Italic;
@@ -516,7 +679,7 @@ internal static class ConditionalFormatting
             {
                 Fill = _fill ?? style.Fill,
                 FillPattern = _fill is null ? style.FillPattern : null,
-                Gradient = _fill is null ? style.Gradient : null,
+                Gradient = _fill is null ? style.Gradient : _gradient,
                 Color = _color ?? style.Color,
                 Bold = _bold ?? style.Bold,
                 Italic = _italic ?? style.Italic,

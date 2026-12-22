@@ -710,6 +710,11 @@ public static class SpreadsheetPrintBinary
         cancellationToken.ThrowIfCancellationRequested();
         var printed = new Workbook { DefaultFontName = book.DefaultFontName, DefaultFontSize = book.DefaultFontSize };
         printed.Sheets.Add(Apply(book.Sheets[at], region));
+        // Conditions may look at the workbook's other sheets.
+        printed.FormulaSheets.AddRange(book.Sheets.Where((_, i) => i != at));
+        printed.Formatter = book.Formatter;
+        foreach (var (name, formula) in book.Names)
+            printed.Names[name] = formula;
         var undrawn = default(SheetLeftOut);
         var pdf = SheetPrinter.ToPdf(printed, SheetPrintSource.Of(workbook.Path), cancellationToken, progress, leftOut: what => undrawn = what);
         File.WriteAllBytes(output, pdf);
