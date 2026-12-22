@@ -166,7 +166,7 @@ public class OwnFieldsMetadataTests(EngineFixture fx) : IClassFixture<EngineFixt
 
         Has(fields, ("XMP-x:XMPToolkit", "Test toolkit"), ("XMP-xmp:CreatorTool", "Camera app 1.0"), ("XMP-xmp:CreateDate", "2026:08:12 18:42:10+09:00"), ("XMP-xmp:Rating", "4"),
             ("XMP-photoshop:City", "Montréal"), ("XMP-photoshop:DateCreated", "2026:08:12"), ("XMP-tiff:Orientation", "Rotate 90 CW"), ("XMP-exif:ExposureTime", "1/120"), ("XMP-exif:FNumber", "2.8"),
-            ("XMP-exif:GPSLatitude", "45 deg 30' 6.12\" N"), ("XMP-xmpRights:Marked", "True"), ("XMP-dc:Title", "Old Port"), ("XMP-dc:Title-fr", "Vieux-Port"), ("XMP-dc:Creator", "Smith, John\nKim"),
+            ("XMP-exif:GPSLatitude", "45 deg 30' 6.12\" N"), ("XMP-xmpRights:Marked", "true"), ("XMP-dc:Title", "Old Port"), ("XMP-dc:Title-fr", "Vieux-Port"), ("XMP-dc:Creator", "Smith, John\nKim"),
             ("XMP-dc:Subject", "harbour"), ("XMP-lr:HierarchicalSubject", "Places|Port"), ("XMP-xmpMM:HistoryAction", "saved\ncropped"),
             ("XMP-xmpMM:HistoryWhen", "2026:08:13 10:00:00Z\n2026:08:14 10:00:00Z"), ("XMP-iptcCore:CreatorCity", "Busan"), ("XMP-iptcCore:CreatorWorkEmail", "a@example.com"));
         Assert.True(fields.Fields.Single(f => f.Key == "XMP-dc:Subject").IsList);
@@ -663,7 +663,10 @@ public class OwnFieldsMetadataTests(EngineFixture fx) : IClassFixture<EngineFixt
         var own = Read(Rich(kind)).Fields;
 
         Assert.True(own.Count > 20, $"{own.Count} fields");
-        Assert.Equal(own.Select(f => $"{f.Family} {f.Key} = {f.Value}"), own.Select(f => all.TryGetValue(f.Key, out var other) ? $"{other.Family} {f.Key} = {other.Value}" : $"no {f.Key}"));
+        // Every difference at once, not only the first.
+        var differ = own.Select(f => (Own: $"{f.Family} {f.Key} = {f.Value}", Theirs: all.TryGetValue(f.Key, out var other) ? $"{other.Family} {f.Key} = {other.Value}" : $"no {f.Key}"))
+            .Where(pair => pair.Own != pair.Theirs).Select(pair => $"Filee: {pair.Own}\nExifTool: {pair.Theirs}").ToList();
+        Assert.True(differ.Count == 0, string.Join("\n", differ));
         Assert.All(own, f => Assert.Equal((f.Key, f.IsList), (f.Key, all[f.Key].IsList)));
         // What Filee lets people change, they can with ExifTool.
         Assert.All(own.Where(f => f.Editable), f => Assert.True(all[f.Key].Editable, f.Key));

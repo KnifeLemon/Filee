@@ -37,8 +37,8 @@ internal sealed record XmpForm(Func<string, string?> Shown, Func<string, string?
 
     public static XmpForm Date { get; } = new(MetadataDates.FromIso, MetadataDates.ToIso);
 
-    /// <summary>"True" and "False".</summary>
-    public static XmpForm Flag { get; } = new(text => text, text => text.Trim().ToUpperInvariant() switch { "TRUE" => "True", "FALSE" => "False", _ => null });
+    /// <summary>"True" and "False" in the file, shown as ExifTool shows them: "true" and "false".</summary>
+    public static XmpForm Flag { get; } = new(text => text.Trim().ToUpperInvariant() switch { "TRUE" => "true", "FALSE" => "false", _ => text }, text => text.Trim().ToUpperInvariant() switch { "TRUE" => "True", "FALSE" => "False", _ => null });
 
     /// <summary>As the EXIF field of the same meaning is printed: "1/60", "6" and "28/10" in the XMP.</summary>
     public static XmpForm Like(ExifForm form) => new(raw => ValueOf(raw) is { } value ? form.Print(value)?.Text : null,
