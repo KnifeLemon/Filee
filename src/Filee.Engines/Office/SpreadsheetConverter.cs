@@ -29,7 +29,7 @@ public sealed class SpreadsheetConverter : IConverter
 
     public EngineStatus GetStatus() =>
         EngineStatus.Available("XLSX, XLSB, XLS, ODS, OTS, FODS, CSV, TSV, OMV (jamovi) → XLSX, XLS, XLT, ODS, CSV, TSV",
-            $"{EngineVersions.BuiltIn} · {EngineVersions.Library("ExcelDataReader", typeof(ExcelDataReader.ExcelReaderFactory))}");
+            EngineVersions.BuiltIn);
 
     public Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken) =>
         Task.Run<IReadOnlyList<string>>(() =>

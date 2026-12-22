@@ -16,6 +16,218 @@ public class XlsReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
 
     private static string? Text(Worksheet sheet, int row, int column = 0) => sheet.Get(row, column)?.Text;
 
+    // ───────────────────────── Every kind of record ─────────────────────────
+
+    /// <summary>What each workbook of XlsCases holds, equal to what the package that read these files before gave.</summary>
+    private static readonly Dictionary<string, string> Expected = new()
+    {
+        ["every record, Excel 2"] = """
+            [Sheet]
+            0,0 number 1.5 '1.5'
+            0,1 number 45123.25 '2023-07-16' as yyyy\-mm\-dd
+            0,2 number 1.75 '42:00' as [h]:mm
+            0,3 number 3.14159 '3.14' as 0.00
+            1,0 text 'héllo' Right
+            1,1 boolean 1 'TRUE'
+            1,2 error '#N/A'
+            2,0 number 99.5 '99.5'
+            3,0 number 65535 '65535'
+            """,
+        ["every record, Excel 3"] = """
+            [Sheet]
+            0,0 number 1.5 '1.5'
+            0,1 number 45123.25 '2023-07-16' as yyyy\-mm\-dd
+            0,2 number 1.75 '42:00' as [h]:mm
+            0,3 number 3.14159 '3.14' as 0.00
+            1,0 text 'héllo' Right
+            1,1 boolean 1 'TRUE'
+            1,2 error '#N/A'
+            2,0 number 99.5 '99.50' as 0.00
+            2,1 boolean 0 'FALSE'
+            2,2 error '#DIV/0!'
+            2,3 text 'result' Right
+            3,0 number -12345 '-12345'
+            3,1 number 123.45 '123.45'
+            3,2 number 2.5 '2.5'
+            """,
+        ["every record, Excel 4"] = """
+            [Sheet]
+            0,0 number 1.5 '1.5'
+            0,1 number 45123.25 '2023-07-16' as yyyy\-mm\-dd
+            0,2 number 1.75 '42:00' as [h]:mm
+            0,3 number 3.14159 '3.14' as 0.00
+            1,0 text 'héllo' Right
+            1,1 boolean 1 'TRUE'
+            1,2 error '#N/A'
+            2,0 number 99.5 '99.50' as 0.00
+            2,1 boolean 0 'FALSE'
+            2,2 error '#DIV/0!'
+            2,3 text 'result' Right
+            3,0 number -12345 '-12345'
+            3,1 number 123.45 '123.45'
+            3,2 number 2.5 '2.5'
+            """,
+        ["every record, Excel 5"] = """
+            [First]
+            0,0 number 1.5 '1.5'
+            0,1 number 45123.25 '2023-07-16' as yyyy\-mm\-dd
+            0,2 number 1.75 '42:00' as [h]:mm
+            0,3 number 3.14159 '3.14' as 0.00
+            1,0 text 'héllo' Right
+            1,1 boolean 1 'TRUE'
+            1,2 error '#N/A'
+            2,0 number 99.5 '99.50' as 0.00
+            2,1 boolean 0 'FALSE'
+            2,2 error '#DIV/0!'
+            2,3 text 'result' Right
+            3,0 number -12345 '-12345'
+            3,1 number 123.45 '123.45'
+            3,2 number 2.5 '2.5'
+            4,1 number 1 '1.00' as 0.00
+            4,2 number 40000 '2009-07-06' as yyyy\-mm\-dd
+            4,3 number -0.5 '-0.5'
+            5,4 text 'rich'
+            """,
+        ["every record, Excel 97"] = """
+            [First]
+            0,0 number 1.5 '1.5'
+            0,1 number 45123.25 '2023-07-16' as yyyy\-mm\-dd
+            0,2 number 1.75 '42:00' as [h]:mm
+            0,3 number 3.14159 '3.14' as 0.00
+            1,0 text 'héllo' Right
+            1,1 boolean 1 'TRUE'
+            1,2 error '#N/A'
+            2,0 number 99.5 '99.50' as 0.00
+            2,1 boolean 0 'FALSE'
+            2,2 error '#DIV/0!'
+            2,3 text 'result' Right
+            3,0 number -12345 '-12345'
+            3,1 number 123.45 '123.45'
+            3,2 number 2.5 '2.5'
+            4,1 number 1 '1.00' as 0.00
+            4,2 number 40000 '2009-07-06' as yyyy\-mm\-dd
+            4,3 number -0.5 '-0.5'
+            5,4 text 'rich'
+            """,
+        ["shared strings"] = """
+            [Shared]
+            0,0 text 'one'
+            1,0 text '한글'
+            3,0 text 'xxx... 300'
+            4,0 text 'last é'
+            6,0 number 1 '1'
+            """,
+        ["split strings"] = """
+            [Split]
+            0,0 text 'abcdef'
+            1,0 text 'abc한글자'
+            2,0 text '한글자xyz'
+            3,0 text 'own'
+            4,0 text 'head'
+            5,0 text 'rich'
+            6,0 text 'pho'
+            7,0 text '모두abc'
+            8,0 text 'end'
+            """,
+        ["formula texts"] = """
+            [Formulas]
+            0,0 text 'plain'
+            1,0 text 'shared'
+            3,0 text '한글 결과'
+            5,0 number 7 '7'
+            """,
+        ["1904 dates"] = """
+            [Dates]
+            0,0 number 1462 '1904-01-01' as yyyy\-mm\-dd
+            1,0 number 45123.5 '2023-07-16' as yyyy\-mm\-dd
+            2,0 number 1.75 '42:00' as [h]:mm
+            3,0 number 43661.5 '43661.5' as 0.0
+            4,0 number 45123 '2023-07-16' as yyyy\-mm\-dd
+            5,0 number 45123.25 '2023-07-16' as yyyy\-mm\-dd
+            """,
+        ["sheets"] = """
+            [First]
+            0,0 number 1 '1'
+            [Empty]
+            [둘째 시트]
+            2,1 text 'last'
+            """,
+        ["merged cells"] = """
+            [Merged]
+            0,0 text 'title'
+            40000,3 number 1 '1'
+            merged 0,0 to 0,3
+            merged 2,1 to 4,1
+            merged 40000,3 to 40001,4
+            """,
+        ["number formats"] = """
+            [Formats]
+            0,0 number -1234.5678 '-1234.5678'
+            1,0 number -1234.5678 '-1235' as 0
+            2,0 number -1234.5678 '-1234.57' as 0.00
+            3,0 number -1234.5678 '-1,235' as #,##0
+            4,0 number -1234.5678 '-1,234.57' as #,##0.00
+            5,0 number -1234.5678 '-123457%' as 0%
+            6,0 number -1234.5678 '-123456.78%' as 0.00%
+            7,0 number -1234.5678 '-1.23E+03' as 0.00E+00
+            8,0 number -1234.5678 '-1234 4/7' as # ?/?
+            9,0 number -1234.5678 '(1,235)' as #,##0 ;(#,##0)
+            10,0 number -1234.5678 '(1,234.57)' as #,##0.00;(#,##0.00)
+            11,0 number -1234.5678 '37:37' as mm:ss
+            12,0 number -1234.5678 '3737.920' as mmss.0
+            13,0 number -1234.5678 '-1.2E+3' as ##0.0E+0
+            14,0 number -1234.5678 '-1234.5678' as @
+            15,0 number -1234.5678 '-€1,235' as "€"#,##0
+            16,0 number -1234.5678 '($1,235)' as "$"#,##0_);[Red]("$"#,##0)
+            17,0 number -1234.5678 '-1,234.568' as #,##0.000
+            18,0 number -1234.5678 '-123456.8%' as 0.0%;[Red]-0.0%
+            19,0 number -1234.5678 '-kg 1235' as "kg "0
+            20,0 number 2 '2'
+            """,
+        ["old records in a new workbook"] = """
+            [Old]
+            0,0 number 42 '42'
+            1,0 number 2.5 '2.5'
+            2,0 number 3.5 '3.50' as 0.00
+            """,
+        ["Korean code page"] = """
+            [Sheet]
+            0,0 text '한글'
+            1,0 text '한글'
+            """,
+        ["Cyrillic code page"] = """
+            [Sheet]
+            0,0 text 'Привет'
+            1,0 text 'Привет'
+            """,
+        ["Macintosh code page"] = """
+            [Sheet]
+            0,0 text 'é'
+            1,0 text 'é'
+            """,
+        ["font character sets"] = """
+            [Sets]
+            0,0 text 'é'
+            1,0 text '한'
+            2,0 text 'П'
+            3,0 text 'Ł'
+            """,
+    };
+
+    public static TheoryData<string> Cases => [.. Expected.Keys];
+
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public void Every_kind_of_record_is_read(string name)
+    {
+        var book = XlsCases.Build(name);
+        var expected = Expected[name].ReplaceLineEndings("\n");
+
+        Assert.Equal(expected, Describe(XlsReader.Read(book.Save(NewFile))));
+        // The records alone, as some programs write them.
+        Assert.Equal(expected, Describe(XlsReader.Read(book.Save(NewFile, compound: false))));
+    }
+
     // ───────────────────────── Cells ─────────────────────────
 
     [Fact]
@@ -114,6 +326,27 @@ public class XlsReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
     // ───────────────────────── Encryption ─────────────────────────
 
     [Theory]
+    [InlineData(2, BiffEncryption.Xor, 0)]
+    [InlineData(3, BiffEncryption.Xor, 0)]
+    [InlineData(4, BiffEncryption.Xor, 0)]
+    [InlineData(5, BiffEncryption.Xor, 0)]
+    [InlineData(8, BiffEncryption.Xor, 0)]
+    [InlineData(8, BiffEncryption.Rc4, 0)]
+    [InlineData(8, BiffEncryption.Rc4CryptoApi, 40)]
+    [InlineData(8, BiffEncryption.Rc4CryptoApi, 56)]
+    [InlineData(8, BiffEncryption.Rc4CryptoApi, 128)]
+    internal void The_default_password_opens_a_workbook_and_any_other_is_asked_for(int version, BiffEncryption encryption, int keyBits)
+    {
+        var book = XlsCases.Records(version, encryption);
+        book.KeyBits = keyBits;
+
+        Assert.Equal(Describe(XlsReader.Read(XlsCases.Records(version).Save(NewFile))), Describe(XlsReader.Read(book.Save(NewFile))));
+        book.Password = "secret";
+        var locked = book.Save(NewFile);
+        Assert.Contains("password", Assert.Throws<InvalidDataException>(() => XlsReader.Read(locked)).Message);
+    }
+
+    [Theory]
     [InlineData(BiffEncryption.Xor)]
     [InlineData(BiffEncryption.Rc4)]
     [InlineData(BiffEncryption.Rc4CryptoApi)]
@@ -163,6 +396,22 @@ public class XlsReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal(Describe(XlsxReader.Read(xlsx)), Describe(read));
         var locked = OoxmlEncryption.Save(package, "secret", agile, Path.Combine(folder, "locked.xls"));
         Assert.Contains("password", Assert.Throws<InvalidDataException>(() => XlsReader.Read(locked)).Message);
+    }
+
+    [Fact]
+    public void An_encrypted_package_with_damaged_encryption_data_is_refused()
+    {
+        var folder = fx.NewFolder();
+        var xlsx = Path.Combine(folder, "book.xlsx");
+        XlsxWriter.Write(XlsWriterTests.Rich(), xlsx);
+        var path = OoxmlEncryption.Save(File.ReadAllBytes(xlsx), BiffBuilder.DefaultPassword, true, Path.Combine(folder, "book.xls"));
+        var file = File.ReadAllBytes(path);
+        var at = file.AsSpan().IndexOf("cipherAlgorithm"u8);
+        Assert.True(at > 0);
+        file[at] = 0; // no longer XML
+        File.WriteAllBytes(path, file);
+
+        Assert.Throws<InvalidDataException>(() => XlsReader.Read(path));
     }
 
     // ───────────────────────── Damaged and hostile files ─────────────────────────
@@ -280,7 +529,7 @@ public class XlsReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
     // ───────────────────────── Description ─────────────────────────
 
     /// <summary>The cells of a workbook as lines: sheet, place, kind, value, text, number format, alignment; then the merged ranges.</summary>
-    internal static string Describe(Workbook book)
+    private static string Describe(Workbook book)
     {
         var lines = new List<string>();
         foreach (var sheet in book.Sheets)
@@ -300,7 +549,7 @@ public class XlsReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
         return string.Join('\n', lines);
     }
 
-    internal static string Line(int row, int column, string kind, double? value, string text, string? format, CellAlign align)
+    private static string Line(int row, int column, string kind, double? value, string text, string? format, CellAlign align)
     {
         var line = new StringBuilder($"{row},{column} {kind}");
         if (value is { } number)

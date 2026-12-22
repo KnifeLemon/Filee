@@ -123,7 +123,7 @@ public class SpreadsheetFormatTests(EngineFixture fx) : IClassFixture<EngineFixt
         var sales = XlsReader.Read(xls).Sheets[0];
 
         Assert.Equal("1,350,000원", sales.Get(2, 1)!.Text);
-        Assert.Equal("#1F4E79", sales.Get(1, 0)!.Style.Fill); // what the XLSX reader keeps and ExcelDataReader doesn't
+        Assert.Equal("#1F4E79", sales.Get(1, 0)!.Style.Fill); // read by the XLSX reader
     }
 
     [Fact]
