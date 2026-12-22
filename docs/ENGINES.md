@@ -10,7 +10,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | Vector graphics | built in (Svg.Skia, SkiaSharp, ACadSharp) | **SVG/SVGZ → PDF (vector) and images**, **EMF / WMF → PDF (vector)** ([metafile renderer](#emf--wmf-renderer)), SVG ↔ SVGZ, **SVG → DXF** (→ DWG with the CAD engine), **raster images → SVG (tracing)**, PDF-compatible AI/AIT → PDF, **HP-GL / HP-GL/2 plot files (PLT) → SVG**, PDF and images (pen moves, packed PE polylines, arcs and filled polygons; text labels are not drawn), **Tajima DST, Janome JEF and Brother PES embroidery → SVG** (stitches shaded like thread and DST sequins as discs, or plain lines above 5,000 stitches, a sequin counting as 8, and for DXF / DWG; DST has no thread colours, so a palette colour per thread, JEF and PES in their threads' Janome and Brother chart colours; → PNG, JPG, PDF from there) **and into each other** (Filee's own writers: each thread in the nearest chart colour, a JEF centred in its hoop; DST loses the colours, and its sequins aren't written to JEF or PES), **Obsidian boards (JSON Canvas `.canvas`) → SVG** (→ PDF, PNG, … from there) **and Markdown** (→ DOCX, HTML, TXT, … from there), **XMind mind maps (`.xmind`) → SVG** (laid out by Filee itself, sheets stacked; → PNG, JPG, DXF, … from there) **and multi-page PDF** (one sheet per page), **draw.io diagrams (`.drawio`, `.dio`) → SVG** (the first page with something on it; → PNG, JPG, DXF, … from there) **and multi-page PDF**, **MOL chemical structures (V2000 `.mol`) → PNG, SVG** (→ PDF, JPG, … from there), **Gerber PCB layers → SVG** (RS-274X / X2, see [below](#gerber-pcb-layers); → PDF, PNG, DXF from there) |
 | ICNS | built in | images → ICNS (16–1024 px), ICNS → images |
 | XPS reader | built in (SkiaSharp) | **XPS and OpenXPS → PDF** (vector, text kept as text; → images through PDFium), see [below](#xps-reader) |
-| PDFsharp | built in (library) | images → PDF (CMYK pictures stay CMYK; CALS raster embeds its CCITT Group 4 stream directly), merge, split, page ranges, page organising, lossless rotate and crop-box edits, pages per sheet (N-up), spreadsheet print-studio assembly, **compression** (smaller PDFs, see below), PDFs without their metadata |
+| PDFsharp | built in (library) | images → PDF (CMYK pictures stay CMYK; CALS raster embeds its CCITT Group 4 stream directly), merge, split, page ranges, page organising, lossless rotate and crop-box edits, pages per sheet (N-up), spreadsheet print-studio assembly, **compression** (smaller PDFs, see below), **gray PDFs** ([Grayscale PDFs](#grayscale-pdfs)), PDFs without their metadata |
 | PDFium | built in (library) | PDF → images (multi-page TIFF/GIF supported); CMYK pages → CMYK JPG/TIFF through Ghostscript when it is installed |
 | **HWP text** | built in | **HWP/HWPX → TXT, Markdown, HTML** with the [HWP](#hwp-reader) and [HWPX readers](#hwpx-reader) (pictures in a `<name>_files` folder next to the Markdown, embedded in the HTML); **RTF, Word (DOCX + DOCM/DOTX/DOTM, DOC + DOT, WPS Office WPS) and ODT → TXT** a line per paragraph, as a word processor saves plain text, **and → Markdown** (equations as TeX math) (see [HWP text, Markdown and HTML](#hwp-text-markdown-and-html)) |
 | Text & Markdown (Markdig) | built in (library) | **Markdown → HTML, TXT**; **TXT, LOG, CXLOG, PY, PAC, BAT, CMD, COMMAND, LUA, CSS, PS1, SQL, AHK, INI, RSC, C, H, CPP, CC, CXX, HPP, HH, HXX, CS, DART, HQL, DBML, JAVA, INO, PDE, JSP, JSX, TSX → UTF-8 TXT**, preserving source text without running scripts (and → PDF through the Filee renderer, → DOCX through the DOCX writer) |
@@ -53,7 +53,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | Archives | built in (SharpCompress, DiscUtils, .NET and Filee's own readers and writers); 7-Zip optional (Settings → *Engines*, ~2 MB download) | **in-process**: ZIP (including ANSYS Workbench WBPZ and Adobe ZXP, and Windows app packages MSIX / APPX), Minecraft and Modrinth packs, Garry's Mod addons (GMA), Valve paks (VPK), the files packed into Source maps (BSP), 7Z (solid ones too), RAR, TAR (+ GZ/BZ2/XZ/Z/7Z/LZ/ZST), GZ, BZ2, XZ, LZMA, Z, ZST, lzip, CPIO, DEB, RPM, ISO (UDF discs too), IMG and DMG disk images, split (.001), ALZ, EGG, CAB, LHA, ARJ; **7-Zip, when installed**: the rare variants the in-process readers leave to it (see [Archives](#archives)) **→ folder, ZIP, 7Z, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, BZ2, XZ, the packs, GMA** (in-process); "Compress into one archive" for any files |
 | LibreOffice | **optional download** (~370 MB, 1.1 GB on disk) | older and rare formats only: Word 6.0 / 95 and Works documents, PowerPoint 95 and older PPT, binary Visio (`.vsd`), and ODP / ODG with what Filee doesn't draw yet (charts, OLE objects, 3D) → PDF; PPT, RTF and OpenDocument to each other, output as DOCX/ODT/ODS, and ODP for what the [ODP writer](#odp-writer) doesn't take (OpenDocument presentations themselves, Keynote, decks with charts, effects or 3D); read-only formats (see below) → PDF and their kind's editable formats; SVG → EMF/WMF and → ODG for what the [drawing engine](#odg-output) checks off |
 | Pandoc | **optional download** (~42 MB, 240 MB on disk) | Markdown ↔ DOCX/ODT, DOCX/ODT/HTML/RTF → Markdown, HTML ↔ DOCX/ODT, markup languages (LaTeX, AsciiDoc, Typst, man; and RTF / EPUB from the built-in ones) ↔ Markdown/HTML/DOCX/ODT and each other (and → RTF, EPUB, TXT); their AST feeds the built-in PPTX writer (Pandoc's own slides only where Filee assumes a Pandoc that isn't installed) |
-| Ghostscript | **optional download** (~20 MB, 31 MB on disk) | EPS/PS → PDF, PostScript-based AI/AIT → PDF (images through PDF and PDFium), EPS/PS → PNG; PDF → EPS/PS only when moved above the built-in PostScript writer; smaller PDFs when a preset asks for it; PDF/A-2b for what the built-in PDF/A writer refuses; gray PDFs for the Grayscale preset; renders CMYK PDF/AI pages for CMYK JPG/TIFF |
+| Ghostscript | **optional download** (~20 MB, 31 MB on disk) | EPS/PS → PDF, PostScript-based AI/AIT → PDF (images through PDF and PDFium), EPS/PS → PNG; PDF → EPS/PS only when moved above the built-in PostScript writer; smaller PDFs when a preset asks for it; PDF/A-2b for what the built-in PDF/A writer refuses; renders CMYK PDF/AI pages for CMYK JPG/TIFF |
 | Tesseract | **optional download** (~50 MB, 160 MB on disk; each language 0.4–10 MB when first used) | **text recognition (OCR)**: scans and pictures → searchable PDF, and their text into DOCX, TXT, Markdown and HWPX ("Recognize text" in the preset, see below); **Blu-ray (`.sup`) and DVD (`.iso`, `.ifo`) picture subtitles, and a video's (MKV, TS …), → SRT, ASS, WebVTT, … and TXT** |
 | Windows text recognition | part of Windows 10 and 11 (Windows only) | **text with word boxes for Clean** (Windows.Media.Ocr, the languages of the user's profile, no download; pictures only; see *Clean tool* in ARCHITECTURE.md) |
 | Apple Vision | part of macOS (Mac only) | **text recognition (OCR) on a Mac**, the same step as Tesseract without a download (scans, pictures, Blu-ray `.sup` and DVD subtitles); Tesseract reads the languages Vision doesn't (see "Apple Vision on macOS") |
@@ -2980,6 +2980,39 @@ which comes with Filee.
 - **What goes**: hidden notes, popups and links. The page keeps no annotations.
 - It runs before the other options of the preset (grayscale, page range, compression). Presets that merge files into one PDF
   don't offer it: PDFs are merged as they are.
+
+## Grayscale PDFs
+
+A *Grayscale* preset turns a PDF gray and leaves it a PDF (#1930). `Pdf/PdfGrayscale.cs` does it on PDFsharp's objects;
+nothing has to be installed (it was Ghostscript's pdfwrite before). It runs before the other PDF options (pages, sheets,
+metadata, compression, password, PDF/A), so all of them work on the gray file, and after *Flatten*.
+
+- **Which gray**: the one as light as the colour (`PdfGray`): the luminance of sRGB, written through sRGB's curve. That is
+  what a colour-managed conversion to a gray profile with sRGB's curve gives, which is how Ghostscript's documentation
+  describes its default, so files should look as they did before. ISO 32000's formula (0.3 R + 0.59 G + 0.11 B) would
+  make blue nearly black. CMYK is as light as the inks print: the lightness of the solid SWOP inks and their overprints,
+  mixed by coverage; within 7 of 255 levels of PDFium's own CMYK for mixes without black. Black ink keeps its value, so
+  100 % black text is black, not a press profile's dark gray. ICC-based colours are read as gray, RGB or CMYK by their
+  number of components, without their profile.
+- **Content** (`PdfGrayContent`): the colour operators of pages, forms, tiling patterns, Type 3 glyphs, annotation
+  appearances and default appearances become `g` / `G`, from device, calibrated, ICC-based, Lab, Indexed, Separation and
+  DeviceN spaces; every other byte is copied, so text, tags and layers stay. Damaged content is stepped over.
+- **Shadings** (`PdfGrayShadings`): the function becomes one to gray (stitched pieces stay pieces, so sharp steps stay
+  sharp), and meshes without a function get gray vertices. Between a mesh's vertices viewers then mix grays, not colours.
+- **Pictures** (`PdfGrayPictures`): palettes and few-bit spot colours get a gray palette and keep their data; others are
+  written with 8 bits of gray, JPEG and JPEG 2000 as JPEG (the JPEG's own quality, 75–95), the rest deflated. Soft and
+  explicit masks stay, a colour key becomes a stencil. Gray, black-and-white, JBIG2 and fax pictures aren't touched.
+  A picture that can't be decoded keeps its colours, and the result says so (`notice.pdf_pictures_in_colour`).
+- **Stays**: links, bookmarks (their colours too in gray), form fields and their values, tags, attachments, page sizes,
+  rotation, and the groups soft masks are drawn from. A certificate signature is taken out of its field, as the changed
+  file would show it as broken; its look stays. An XFA copy of a form goes.
+- **Limits**: PDFs open through the checked opens (`PdfObjectNesting`, `PdfStreamLimits`); at most 2,000,000 objects; one
+  content stream unpacks to at most 256 MB and all to 1 GB; pictures up to `DocumentLimits.MaxPicturePixels`.
+
+Not done: merged PDFs (the merge doesn't go through this step), blend modes worked out in colour first (they blend grays
+now), JPEGs whose `/ColorTransform` contradicts their own marker. Tests: `PdfGrayContentTests` (PDFs written object by
+object, drawn by PDFium before and after, every pixel gray and as light as its colour), `PdfGrayscaleTests` (the preset
+with the other options).
 
 ## PDF compression
 

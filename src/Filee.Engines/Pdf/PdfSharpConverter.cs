@@ -1,5 +1,6 @@
 // Builds PDFs from images, splits / extracts PDF pages, merges PDFs, makes PDFs smaller (PDFsharp, MIT; the
 // compression itself is in PdfCompressor, with Ghostscript as an optional second try) and removes their metadata.
+// A "Grayscale" preset makes a PDF gray first (PdfGrayscale).
 // It also finishes every PDF a job writes with a watermark, page numbers or a password (PdfFinishing), and makes
 // every PDF of a PDF/A preset PDF/A-2b (PdfAConformance, PdfAMetadata): first in the engine order, so Ghostscript
 // gets only the PDFs this can't make conform (a font that isn't embedded, CMYK without a profile, ...).
@@ -82,50 +83,22 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, IP
     }
 
     /// <summary>
-    /// "Grayscale" on a PDF (#1930): Ghostscript rewrites the whole file in gray first, text, vectors and annotations kept
-    /// as they are, and every PDF option (sheets, metadata, pages, compression) then works on that gray file. Without
-    /// Ghostscript the file fails instead of being copied in colour.
+    /// "Grayscale" on a PDF (#1930): the whole file is made gray first (<see cref="PdfGrayscale"/>), text, vectors, links
+    /// and annotations kept as they are, and every PDF option (sheets, metadata, pages, compression) then works on that
+    /// gray file. Pictures Filee can't decode keep their colours, and the file's result says so.
     /// </summary>
     private static async Task<IReadOnlyList<string>> GrayThenConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken ct)
     {
-        // A PDF locked with a password keeps its clear message: Ghostscript would only say it failed (exit 1).
-        using (Open(step.InputPath, PdfDocumentOpenMode.Import, ct))
-        {
-        }
-        var gs = GhostscriptConverter.Locate() ?? throw new ConversionRefusedException("error.grayscale_needs_ghostscript");
         var gray = Path.Combine(step.WorkDirectory, "gray-" + Guid.NewGuid().ToString("N")[..8] + ".pdf");
-        // The gray pass is most of the work: it reports the first 80 %, the PDF options the rest.
-        await GhostscriptConverter.GrayPdfAsync(gs, step.InputPath, gray, step.WorkDirectory, ct,
-            progress is null ? null : new Part(progress, 0, 0.8));
-        GrayNoteColours(gray, ct);
-        return await Convert(step with { InputPath = gray }, progress is null ? null : new Part(progress, 0.8, 0.2), ct);
-    }
-
-    /// <summary>
-    /// pdfwrite grays what annotations draw, but may keep their /C and /IC colours in RGB, which a viewer uses for the
-    /// note's icon and its list: they become the same gray.
-    /// </summary>
-    private static void GrayNoteColours(string path, CancellationToken ct)
-    {
-        using var document = Open(path, PdfDocumentOpenMode.Modify, ct);
-        var changed = false;
-        foreach (var page in document.Pages)
+        await Task.Run(() =>
         {
-            for (var i = 0; i < page.Annotations.Count; i++)
-            {
-                var note = page.Annotations[i];
-                foreach (var key in new[] { "/C", "/IC" })
-                {
-                    if (note.Elements.GetArray(key) is not { Elements.Count: 3 } rgb)
-                        continue;
-                    var gray = 0.299 * rgb.Elements.GetReal(0) + 0.587 * rgb.Elements.GetReal(1) + 0.114 * rgb.Elements.GetReal(2);
-                    note.Elements[key] = new PdfArray(document, new PdfReal(Math.Round(gray, 4)));
-                    changed = true;
-                }
-            }
-        }
-        if (changed)
-            SaveDated(document, path);
+            using var document = OpenForChanges(step.InputPath, ct);
+            // The gray pass is most of the work: it reports the first 80 %, the PDF options the rest.
+            if (PdfGrayscale.Convert(document, progress is null ? null : new Part(progress, 0, 0.8), ct) > 0)
+                step.Notice?.Invoke("notice.pdf_pictures_in_colour");
+            SaveDated(document, gray);
+        }, ct);
+        return await Convert(step with { InputPath = gray }, progress is null ? null : new Part(progress, 0.8, 0.2), ct);
     }
 
     /// <summary>Reports a step's progress as the part <paramref name="start"/> … start + share of the whole.</summary>
