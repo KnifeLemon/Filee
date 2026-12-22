@@ -1787,7 +1787,7 @@
   "engines.package.weasyprint.name": "WeasyPrint (HTML, Markdown і листи в PDF)",
   "engines.package.weasyprint.description": "Створює кращі PDF з HTML-сторінок, Markdown і листів (EML, MSG, MHTML): заголовки, таблиці, жирний шрифт і письменності справа наліво чи індійські — так, як їх друкує браузер.\nБез нього вони теж стають PDF вбудованим способом.",
   "engines.package.7zip.name": "7-Zip (рідкісні варіанти архівів)",
-  "engines.package.7zip.description": "Розпаковує рідкісні варіанти архівів, які власні засоби читання Filee пропускають: 7Z з PPMd та іншими рідкісними методами, Quantum CAB, багатотомні ARJ, образи дисків NTFS, exFAT чи APFS…\nZIP, 7Z, RAR, TAR, CAB, ISO, DMG і всі інші поширені архіви працюють без нього.",
+  "engines.package.7zip.description": "Розпаковує рідкісні варіанти архівів, які власні засоби читання Filee пропускають: 7Z з PPMd та іншими рідкісними методами, Quantum CAB, багатотомні ARJ…\nZIP, 7Z, RAR, TAR, CAB, ISO, DMG і всі інші поширені архіви працюють без нього.",
   "engines.package.size": "Завантаження {0} · на диску {1}",
   "engines.package.system_required": "Використовуйте копію, встановлену на цьому комп’ютері.",
   "engines.guidance.macos": "Встановіть {0} для цього Mac, потім виберіть «Використати свою копію…» і вкажіть його програму або папку .app.",
