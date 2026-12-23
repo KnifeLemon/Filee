@@ -113,6 +113,10 @@ zh: 绣花文件（.dst、.jef、.pes）现可相互转换，并带有光泽线�
 - **Pictures on a spreadsheet come along to PDF and Word** (by @cre8ive-marketing, #2461). An XLSX that held only
   a picture, or a picture pasted into a shape, became a blank page. Its pictures now follow the table, at their size.
 
+- **Encrypted PDFs made by Aspose convert to Word again** (by @cre8ive-marketing, #2470). A PDF locked with RC4 that
+  opens without a password, with its objects packed in object streams, stopped with "Unable to cast object of type
+  OperatorToken". Filee now reads it from an unlocked copy of its pages.
+
 - **Calendar files and EPUBs have the right year everywhere.** With a Thai, Saudi or Iranian regional format, a
   calendar (.ics) made from a CSV or Excel table had its events in that calendar's year, such as 2569 instead of 2026,
   and an EPUB said it was changed in that year.
