@@ -1510,8 +1510,16 @@ internal static class SettingsMigrations
         // v146: DWFx drawings (.dwfx, #999) learn the office donut like XPS did in v133; custom claims stay put.
         if (from < 146)
             changed |= LearnExtensions(profiles, out _, ["dwfx"]);
+        // v147: "Rasterize PDF" (#2417), after "Flatten PDF" as in a new library, on no donut.
+        if (from < 147 && presets.All(p => p.Id != BuiltInData.RasterizePdfId))
+            changed |= AddLikeNewLibrary(presets, BuiltInData.RasterizePdfId);
+        // v148: "Clean up PDF" (#2091), after "Rasterize PDF" as in a new library, on no donut.
+        if (from < 148 && presets.All(p => p.Id != BuiltInData.CleanUpPdfId))
+            changed |= AddLikeNewLibrary(presets, BuiltInData.CleanUpPdfId);
+        // v149: "Shift dates" (#2094), after "Upscale" as in a new library, in the palette only.
+        if (from < 149 && presets.All(p => p.Id != BuiltInData.ShiftDatesId))
+            changed |= AddLikeNewLibrary(presets, BuiltInData.ShiftDatesId);
         // v150: Excalidraw drawings (.excalidraw, #2480) learn the vector donut; custom claims stay put.
-        //       (Reserved for the version after 2.8.0; 147-149 belong to 2.8.0.)
         if (from < 150)
             changed |= LearnExtensions(profiles, out _, ["excalidraw"]);
         return changed;

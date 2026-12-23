@@ -409,10 +409,17 @@ public sealed class Preset
     public const string CleanTool = "clean";
 
     /// <summary>
+    /// <see cref="Tool"/> of "Shift dates" (settings schema 149, #2094): the dates of many photos moved at once and
+    /// written with ExifTool, each photo's own (<see cref="MetadataEdits.PerFile"/>).
+    /// </summary>
+    public const string ShiftDatesTool = "shift-dates";
+
+    /// <summary>
     /// <see cref="PresetKind.Tool"/>: which window it opens, <see cref="CropTool"/> (or null, as saved before there
     /// were other tools), <see cref="ClipTool"/>, <see cref="ImageEditTool"/>, <see cref="HideTool"/>,
-    /// <see cref="AnnotateTool"/>, <see cref="BackgroundTool"/>, <see cref="MetadataTool"/> or <see cref="UpscaleTool"/>.
-    /// A tool this version doesn't know (from a newer Filee) opens nothing. Ignored for other kinds.
+    /// <see cref="AnnotateTool"/>, <see cref="BackgroundTool"/>, <see cref="MetadataTool"/>, <see cref="UpscaleTool"/>
+    /// or <see cref="ShiftDatesTool"/>. A tool this version doesn't know (from a newer Filee) opens nothing. Ignored
+    /// for other kinds.
     /// </summary>
     public string? Tool { get; set; }
 
@@ -457,6 +464,11 @@ public sealed class Preset
     /// </summary>
     [JsonIgnore]
     public bool UsesAi => Media.Caption || Upscale.Enabled || IsUpscaleTool || Translate.Enabled;
+
+
+    /// <summary>True for "Shift dates".</summary>
+    [JsonIgnore]
+    public bool IsShiftDatesTool => IsTool && Tool == ShiftDatesTool;
 
     /// <summary>
     /// True if converting a <paramref name="sourceFormat"/> file cuts a clip of it (<see cref="MediaOptions.Clip"/>,
@@ -1610,6 +1622,29 @@ public sealed class PdfOptions
     /// </summary>
     public bool Flatten { get; set; }
 
+    /// <summary>
+    /// "Rasterize PDF" (#2417): every page rendered into a picture and the pictures written into a new PDF. The text
+    /// layer, the annotations and the form fields aren't carried over; annotations and form fields are drawn into the
+    /// pictures as the page shows them.
+    /// </summary>
+    public bool Rasterize { get; set; }
+
+    /// <summary>
+    /// "Clean up PDF" (#2091): every PDF this preset writes loses what isn't drawn on its pages: the document information
+    /// and XMP, attachments, JavaScript and other actions (jumps inside the document stay), links, comments, form values
+    /// (the fields stay, empty) and earlier saved versions. The file is read back before it is handed over and refused
+    /// when any of it is left. A signed PDF is refused unless <see cref="RemoveSignatures"/> says otherwise.
+    /// </summary>
+    public bool CleanUp { get; set; }
+
+    /// <summary>
+    /// With <see cref="CleanUp"/>: the user agreed, for this conversion only, that a signed PDF loses its signatures
+    /// (cleaning changes the file, which breaks them). Never saved: watch folders and the command line can't ask, so a
+    /// signed PDF is refused there.
+    /// </summary>
+    [JsonIgnore]
+    public bool RemoveSignatures { get; set; }
+
     /// <summary>Text written large and faint across every page of a PDF ("DRAFT", "CONFIDENTIAL"); empty for none.</summary>
     public string Watermark { get; set; } = "";
 
@@ -1628,9 +1663,12 @@ public sealed class PdfOptions
     /// </summary>
     public bool PasswordLeftOut { get; set; }
 
-    /// <summary>A PDF this preset writes gets a watermark, page numbers or a password (<see cref="Conversion.IPdfFinisher"/>).</summary>
+    /// <summary>
+    /// A PDF this preset writes is cleaned up, or gets a watermark, page numbers or a password
+    /// (<see cref="Conversion.IPdfFinisher"/>).
+    /// </summary>
     [JsonIgnore]
-    public bool FinishesPdf => !string.IsNullOrWhiteSpace(Watermark) || PageNumbers || Password.Length > 0 || PasswordLeftOut;
+    public bool FinishesPdf => CleanUp || !string.IsNullOrWhiteSpace(Watermark) || PageNumbers || Password.Length > 0 || PasswordLeftOut;
 
     /// <summary>Formats text read from scans can go into (<see cref="Ocr"/>): those Filee writes from a PDF's text itself.</summary>
     public static readonly IReadOnlyList<string> OcrTargets = ["pdf", "docx", "txt", "md", "hwpx"];

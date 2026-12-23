@@ -531,6 +531,16 @@ public sealed class RadialController(
             return;
         }
 
+        // "Clean up PDF" (#2091): cleaning breaks a digital signature, so signed PDFs are asked about first; the toast
+        // shows the job, the donut has closed for the question.
+        if (AskedSignatures.Asks(preset) && sources.Any(AskedPages.IsPdf))
+        {
+            KeepKeyboard(); // for the question
+            Close(animate: false);
+            _ = AskSignaturesThenConvertAsync(sources, preset, web, _toClipboard, _onJob);
+            return;
+        }
+
         // "Ask every time" (#521): the save dialog first; the toast shows the job, the donut has closed for the dialog.
         // shortcut: files from a browser aren't asked about, they save into the download folder as "next to the source".
         if (preset.Output.AskEveryTime && (web is null || preset.IsCopyToFolder))
@@ -926,6 +936,55 @@ public sealed class RadialController(
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             log.LogWarning(ex, "Could not remember the compression chosen");
+        }
+    }
+
+    /// <summary>
+    /// "Clean up PDF" (#2091): the signed PDFs among the files are asked about once, for all of them. Yes cleans them
+    /// too, signatures removed, for this conversion only; no leaves them out and cleans the rest. Files from a browser
+    /// are saved first, as for a tool: the question reads the files themselves. "Ask every time" asks where to save
+    /// after it.
+    /// </summary>
+    private async Task AskSignaturesThenConvertAsync(IReadOnlyList<string> files, Preset preset, WebDrop? web, bool toClipboard,
+        Action<ConversionJob>? onJob)
+    {
+        try
+        {
+            if (web is not null)
+            {
+                var drop = web;
+                web = null; // saving it disposes it
+                files = await conversions.SaveBrowserFilesAsync(drop, (placeholder, ex) =>
+                    log.LogWarning(ex, "Saving {File} from a browser for {Preset} failed", Path.GetFileName(placeholder), preset.Id));
+            }
+            var signed = await windows.SignedPdfsAsync(files);
+            if (signed.Count > 0)
+            {
+                if (await windows.AskRemoveSignaturesAsync(signed))
+                    preset = AskedSignatures.Agreed(preset);
+                else
+                {
+                    log.LogInformation("Removing the signatures of {Count} PDF(s) was declined; they aren't cleaned", signed.Count);
+                    files = [.. files.Where(file => !signed.Contains(file))];
+                }
+            }
+            if (files.Count == 0)
+                return;
+            if (preset.Output.AskEveryTime)
+            {
+                await AskThenConvertAsync(files, preset, toClipboard, null, onJob);
+                return;
+            }
+            if (conversions.Start(files, preset, toClipboard: toClipboard) is { } job)
+                onJob?.Invoke(job.Job);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            log.LogError(ex, "Could not ask about signed PDFs");
+        }
+        finally
+        {
+            web?.Dispose();
         }
     }
 

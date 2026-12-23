@@ -47,10 +47,13 @@ public sealed record VectorSignature(string PathData, string Ink, double Width, 
     }
 }
 
-/// <summary>A PNG picture of the ink taken from a photo, with a transparent background.</summary>
-public sealed record RasterSignature(byte[] Png, double Width, double Height, string? Ink = null) : SignatureArt(Width, Height)
+/// <summary>A PNG picture of the ink taken from a photo, with a transparent background. A picture that keeps its own
+/// colours has no ink to change: it is drawn as it was photographed.</summary>
+public sealed record RasterSignature(byte[] Png, double Width, double Height, string? Ink = null, bool OwnColors = false)
+    : SignatureArt(Width, Height)
 {
-    public override SignatureArt WithInk(InkColor ink) => this with { Png = PhotoSignature.Recolor(Png, ink), Ink = ink.ToHex() };
+    public override SignatureArt WithInk(InkColor ink) =>
+        OwnColors ? this : this with { Png = PhotoSignature.Recolor(Png, ink), Ink = ink.ToHex() };
 }
 
 /// <summary>
