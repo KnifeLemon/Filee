@@ -50,9 +50,6 @@ under the GNU LGPL-3.0 (`COPYING.LESSER.md` in its repository). Filee loads Shar
 dynamically; you may replace those libraries with your own build of libuiohook.
 
 Used by the tests only (not redistributed): DocumentFormat.OpenXml (Open XML SDK, MIT, https://github.com/dotnet/Open-XML-SDK) validates the DOCX files Filee writes.
-The Excalidraw sample scene (`tests/Filee.Engines.Tests/Fixtures/excalidraw-official-scene.excalidraw`) is from
-https://github.com/excalidraw/excalidraw (`c2afe49b0c37eef1983e65fc6a4a15d873a1fd0c`, `.github/assets/banner/scene.excalidraw`),
-Copyright (c) Excalidraw, MIT license (https://github.com/excalidraw/excalidraw/blob/master/LICENSE).
 
 ## Engines
 

@@ -35,6 +35,9 @@ internal sealed record ExcalidrawCrop(double X, double Y, double Width, double H
 /// <summary>An embedded file from the scene's <c>files</c> object.</summary>
 internal sealed record ExcalidrawFile(string MimeType, string DataUrl);
 
+/// <summary>A frame: a container that clips its children (arrows and arrow labels keep their path out).</summary>
+internal sealed record ExcalidrawFrame(string Id, double X, double Y, double Width, double Height, double Angle, double Opacity);
+
 /// <summary>A drawable Excalidraw element, as saved in the file (z-order is the array order).</summary>
 internal sealed record ExcalidrawElement(
     string Id, ExcalidrawElementKind Kind, double X, double Y, double Width, double Height, double Angle,
@@ -42,12 +45,12 @@ internal sealed record ExcalidrawElement(
     string Text = "", double FontSize = 20, string FontFamily = "5", string TextAlign = "left", string VerticalAlign = "top",
     double LineHeight = 1.25, IReadOnlyList<ExcalidrawPoint>? Points = null, bool Polygon = false,
     string? StartArrowhead = null, string? EndArrowhead = null, string? FileId = null, double ScaleX = 1, double ScaleY = 1,
-    ExcalidrawCrop? Crop = null, ExcalidrawArc? Arc = null);
+    ExcalidrawCrop? Crop = null, ExcalidrawArc? Arc = null, string? FrameId = null, string? ContainerId = null);
 
 /// <summary>A parsed Excalidraw scene: its background, drawable elements in z-order, embedded files and skipped elements.</summary>
 internal sealed record ExcalidrawScene(
     string Background, IReadOnlyList<ExcalidrawElement> Elements, IReadOnlyDictionary<string, ExcalidrawFile> Files,
-    int SkippedElements)
+    int SkippedElements, IReadOnlyDictionary<string, ExcalidrawFrame> Frames)
 {
     /// <summary>Largest file read: an Excalidraw scene with embedded pictures is a few MB (same limit as JSON Canvas).</summary>
     public const long MaxFileBytes = 32L * 1024 * 1024;
@@ -131,10 +134,10 @@ internal sealed record ExcalidrawScene(
                     throw Damaged("the format version is invalid");
             }
 
-            var readElements = ReadElements(root, elements, ct, out var skipped);
+            var readElements = ReadElements(root, elements, ct, out var skipped, out var frames);
             var files = ReadFiles(root, ct);
             var background = ReadBackground(root);
-            return new ExcalidrawScene(background, readElements, files, skipped);
+            return new ExcalidrawScene(background, readElements, files, skipped, frames);
         }
     }
 
@@ -152,9 +155,11 @@ internal sealed record ExcalidrawScene(
             || head.StartsWith("\"files\"", StringComparison.Ordinal);
     }
 
-    private static List<ExcalidrawElement> ReadElements(JsonElement root, JsonElement array, CancellationToken ct, out int skipped)
+    private static List<ExcalidrawElement> ReadElements(JsonElement root, JsonElement array, CancellationToken ct, out int skipped,
+        out Dictionary<string, ExcalidrawFrame> frames)
     {
         skipped = 0;
+        frames = new Dictionary<string, ExcalidrawFrame>(StringComparer.Ordinal);
         var count = array.GetArrayLength();
         if (count > MaxElements)
             throw new ConversionRefusedException("error.excalidraw_too_large", $"{count:N0} elements, at most {MaxElements:N0}");
@@ -173,6 +178,27 @@ internal sealed record ExcalidrawScene(
             if (element.TryGetProperty("isDeleted", out var deleted) && deleted.ValueKind == JsonValueKind.True)
                 continue;
 
+            if (type == "selection")
+                continue;
+            if (type is "frame" or "magicframe")
+            {
+                var frameKey = RequiredString(element, "id", "element", index);
+                if (frameKey.Length is 0 or > 1024)
+                    throw Damaged($"element {index} has an invalid id");
+                if (!ids.Add(frameKey))
+                    throw Damaged($"element {index} has the same id as an earlier element ({Shorten(frameKey)})");
+                var frameX = Coordinate(element, "x", type, index, frameKey);
+                var frameY = Coordinate(element, "y", type, index, frameKey);
+                var frameWidth = Size(element, "width", type, index, frameKey);
+                var frameHeight = Size(element, "height", type, index, frameKey);
+                var frameAngle = OptionalNumber(element, "angle", type, index, frameKey, 0);
+                if (Math.Abs(frameAngle) > MaxCoordinate)
+                    throw TooLarge($"{type} {Shorten(frameKey)} has an angle out of range");
+                var frameOpacity = Math.Clamp(OptionalNumber(element, "opacity", type, index, frameKey, 100), 0, 100);
+                frames[frameKey] = new ExcalidrawFrame(frameKey, frameX, frameY, frameWidth, frameHeight, frameAngle, frameOpacity);
+                continue;
+            }
+
             ExcalidrawElementKind? kind = type switch
             {
                 "rectangle" => ExcalidrawElementKind.Rectangle,
@@ -184,14 +210,11 @@ internal sealed record ExcalidrawScene(
                 "freedraw" => ExcalidrawElementKind.Freedraw,
                 "image" => ExcalidrawElementKind.Image,
                 "stickynote" or "stickyNote" => ExcalidrawElementKind.StickyNote,
-                // Frames and selections are editor containers, not visible in an export.
-                "frame" or "magicframe" or "selection" => null,
                 _ => null,
             };
             if (kind is null)
             {
-                if (type is not ("frame" or "magicframe" or "selection"))
-                    skipped++;
+                skipped++;
                 continue;
             }
 
@@ -247,6 +270,9 @@ internal sealed record ExcalidrawScene(
                 endArrowhead = Arrowhead(element, "endArrowhead");
             }
 
+            var frameId = OptionalString(element, "frameId");
+            if (frameId is { Length: 0 or > 1024 })
+                frameId = null;
             var kindElement = kind.Value switch
             {
                 ExcalidrawElementKind.Text => ReadText(element, id, x, y, width, height, angle, stroke, background, strokeStyle,
@@ -258,7 +284,7 @@ internal sealed record ExcalidrawScene(
                 _ => new ExcalidrawElement(id, kind.Value, x, y, width, height, angle, stroke, background, strokeStyle, strokeWidth,
                     opacity, rounded, Points: points, Polygon: polygon, StartArrowhead: startArrowhead, EndArrowhead: endArrowhead),
             };
-            elements.Add(kindElement);
+            elements.Add(kindElement with { FrameId = frameId });
         }
         return elements;
     }
@@ -287,9 +313,13 @@ internal sealed record ExcalidrawScene(
                 _ => "5",
             }
             : "5";
+        var containerId = OptionalString(element, "containerId");
+        if (containerId is { Length: 0 or > 1024 })
+            containerId = null;
         return new ExcalidrawElement(id, ExcalidrawElementKind.Text, x, y, width, height, angle, stroke, background, strokeStyle,
             strokeWidth, opacity, rounded, Text: text, FontSize: fontSize, FontFamily: family,
-            TextAlign: TextAlignValue(element), VerticalAlign: VerticalAlignValue(element), LineHeight: lineHeight);
+            TextAlign: TextAlignValue(element), VerticalAlign: VerticalAlignValue(element), LineHeight: lineHeight,
+            ContainerId: containerId);
     }
 
     private static ExcalidrawElement ReadImage(JsonElement element, string id, double x, double y, double width, double height,

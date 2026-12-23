@@ -57,8 +57,9 @@ zh: Excalidraw 绘图（.excalidraw）可转换为 SVG、PDF 和图片
 - **Excalidraw drawings** (`.excalidraw`, by @HarryHeYu, #2480). `.excalidraw` files convert to SVG, PDF, PNG and the
   other vector targets. Filee reads the saved scene JSON and draws rectangles, ellipses, diamonds, sticky notes, lines,
   arrows, freehand strokes, text and embedded pictures in their saved order, keeping rotation, colours, opacity,
-  dashes, text alignment and picture crops; clean strokes and flat fills replace the rough.js hand-drawn look. Unknown
-  elements and missing or damaged pictures are left out with a notice.
+  dashes, text alignment and picture crops; clean strokes and flat fills replace the rough.js hand-drawn look. Frame
+  children are clipped to their frame and take its opacity; unknown elements and missing or damaged pictures are left
+  out with a notice.
 
 - **Embroidery designs convert between DST, JEF and PES, and render with shaded threads** (by @Fahad090NP, #397). Tajima
   DST, Janome JEF and Brother PES can now be written as well as read, on their own Embroidery donut. Threads get the

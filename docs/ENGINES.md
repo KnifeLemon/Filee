@@ -620,14 +620,17 @@ so a separate ARM64 one would break their updates.
 - **Excalidraw drawings** (`.excalidraw`, #2480, read only; `Vector/Excalidraw/`) are read by Filee itself and drawn as
   SVG (then PDF, PNG and the other pictures through the vector engine). The JSON scene's elements are drawn in their
   saved z-order: rectangles, ellipses (whole or wedges), diamonds, sticky notes, lines, arrows, freehand strokes,
-  text and embedded pictures. Position, rotation, stroke and fill colours, opacity, dashes, arrow heads, text
-  alignment and picture crops, flips and transparency are kept; clean vector strokes and flat fills replace
+  text and embedded pictures. Position, rotation, stroke and fill colours, opacity, dashes, arrow heads (other
+  arrow-head kinds fall back to a plain arrow), text alignment (left to right) and picture crops, flips and
+  transparency are kept; clean vector strokes and flat fills replace
   rough.js's hand-drawn jitter and hachure texture, and the Excalidraw fonts fall back to Filee's installed sans-serif
-  and CJK fonts. Frames are editor containers and aren't drawn; element types Filee doesn't know yet and missing or
-  damaged embedded pictures are left out with a notice (a supported element left in the output is never silently
-  dropped). Files are checked before drawing (32 MB, 10,000 elements, 1,000,000 path points, coordinates within
-  ±1,000,000, 200,000 px extent, 100,000 characters of text, an SVG of at most 96 MB); embedded PNG, JPEG, WebP and
-  GIF data URLs are decoded and checked (16,384 px a side, 100 megapixels, 64 MB together), other URLs are never
+  and CJK fonts. Sticky notes keep their box and text, without the fold, shadow or date footer. Frames are containers:
+  their outlines and names aren't drawn, their children are clipped to the frame and take its opacity, and arrows and
+  arrow labels aren't clipped. Element types Filee doesn't know yet and missing or damaged embedded pictures are left
+  out with a notice (a supported element left in the output is never silently dropped). Files are checked before
+  drawing (32 MB, 10,000 elements, 1,000,000 path points, coordinates within ±1,000,000, 200,000 px extent, 100,000
+  characters of text, an SVG of at most 96 MB); embedded PNG, JPEG, WebP and GIF data URLs are checked before
+  decoding (16,384 px a side and 100 megapixels all pictures together, 64 MB stored together), other URLs are never
   read or fetched, and the output is written through a sibling temp file.
 - **MOL chemical structures** (`.mol`, MDL CTfile V2000, #954, read only; `Vector/Chemistry/`) are read by Filee itself
   and rendered directly to **PNG** and **SVG** with SkiaSharp (PDF and other picture formats follow from there). The

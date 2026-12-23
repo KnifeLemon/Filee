@@ -1,10 +1,8 @@
 // Excalidraw drawings (.excalidraw, #2480) drawn as SVG, PNG and PDF through the production conversion path.
-// Synthetic scenes cover the element kinds, geometry, text, pictures, budgets and failures; the official Excalidraw
-// sample scene (MIT, pinned below) covers a real file with text, arrows, a freehand stroke and sticky notes.
+// Synthetic scenes cover the element kinds, geometry, text, pictures, frames, budgets and failures.
 
 using System.Buffers.Binary;
 using System.Globalization;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -13,6 +11,10 @@ using Filee.Core.Conversion;
 using Filee.Core.Presets;
 using Filee.Engines.Vector.Excalidraw;
 using ImageMagick;
+using PdfSharp.Pdf.IO;
+using SkiaSharp;
+
+#pragma warning disable CA1416 // PDFium ships for every desktop platform Filee targets.
 
 namespace Filee.Engines.Tests;
 
@@ -20,9 +22,6 @@ public class ExcalidrawTests(EngineFixture fx) : IClassFixture<EngineFixture>
 {
     private static readonly XNamespace SvgNs = "http://www.w3.org/2000/svg";
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    /// <summary>The official Excalidraw sample, pinned: excalidraw/excalidraw c2afe49b (.github/assets/banner/scene.excalidraw), MIT.</summary>
-    private const string OfficialSha256 = "593F568A972C73F1A1ED311557308A029F4A44BCB5A1AF5871F4672B88B616A5";
 
     private static JsonNode? Node(object? value) => value switch
     {
@@ -136,13 +135,14 @@ public class ExcalidrawTests(EngineFixture fx) : IClassFixture<EngineFixture>
         return [.. root.Attribute("viewBox")!.Value.Split(' ').Select(v => double.Parse(v, CultureInfo.InvariantCulture))];
     }
 
-    private static void AssertTextInside(XDocument svg, string value, double left, double top, double right, double bottom)
+    /// <summary>Reads the rendered PNG at a world point of the matching SVG.</summary>
+    private static (int R, int G, int B, int A) Sample(MagickImage png, XDocument svg, double x, double y)
     {
-        var text = svg.Descendants(SvgNs + "text").First(t => t.Value.Contains(value, StringComparison.Ordinal));
-        var x = double.Parse(text.Attribute("x")!.Value, CultureInfo.InvariantCulture);
-        var y = double.Parse(text.Attribute("y")!.Value, CultureInfo.InvariantCulture);
-        Assert.True(x >= left && x <= right && y >= top && y <= bottom,
-            $"\"{value}\" is at ({x}, {y}), outside its element ({left}, {top})–({right}, {bottom})");
+        var vb = ViewBox(svg);
+        var px = Math.Clamp((int)Math.Round((x - vb[0]) / vb[2] * png.Width), 0, (int)png.Width - 1);
+        var py = Math.Clamp((int)Math.Round((y - vb[1]) / vb[3] * png.Height), 0, (int)png.Height - 1);
+        var color = png.GetPixels().GetPixel(px, py).ToColor()!;
+        return (color.R, color.G, color.B, color.A);
     }
 
     // ───────────────────────── Drawing ─────────────────────────
@@ -207,12 +207,23 @@ public class ExcalidrawTests(EngineFixture fx) : IClassFixture<EngineFixture>
     {
         var red = Shape("red", "rectangle", 0, 0, 100, 100, ("backgroundColor", "#ff0000"), ("strokeColor", "transparent"));
         var blue = Shape("blue", "rectangle", 30, 30, 100, 100, ("backgroundColor", "#0000ff"), ("strokeColor", "transparent"));
-        var ab = File.ReadAllText((await ConvertAsync(Write(Scene([red, blue]), "ab.excalidraw"), "svg")).Path);
-        var ba = File.ReadAllText((await ConvertAsync(Write(Scene([blue, red]), "ba.excalidraw"), "svg")).Path);
+        var abInput = Write(Scene([red, blue]), "ab.excalidraw");
+        var baInput = Write(Scene([blue, red]), "ba.excalidraw");
+        var ab = File.ReadAllText((await ConvertAsync(abInput, "svg")).Path);
+        var ba = File.ReadAllText((await ConvertAsync(baInput, "svg")).Path);
         Assert.True(ab.IndexOf("fill=\"#FF0000\"", StringComparison.Ordinal) < ab.IndexOf("fill=\"#0000FF\"", StringComparison.Ordinal));
         Assert.True(ba.IndexOf("fill=\"#0000FF\"", StringComparison.Ordinal) < ba.IndexOf("fill=\"#FF0000\"", StringComparison.Ordinal));
         Assert.Equal(1, ab.Split("fill=\"#FF0000\"").Length - 1);
         Assert.Equal(1, ab.Split("fill=\"#0000FF\"").Length - 1);
+
+        using var abPng = new MagickImage((await ConvertAsync(abInput, "png")).Path);
+        var abDoc = XDocument.Parse(ab);
+        var abOverlap = Sample(abPng, abDoc, 60, 60);
+        Assert.True(abOverlap.B > 200 && abOverlap.R < 60, $"blue is drawn above red: {abOverlap}");
+        using var baPng = new MagickImage((await ConvertAsync(baInput, "png")).Path);
+        var baDoc = XDocument.Parse(ba);
+        var baOverlap = Sample(baPng, baDoc, 60, 60);
+        Assert.True(baOverlap.R > 200 && baOverlap.B < 60, $"red is drawn above blue: {baOverlap}");
     }
 
     [Fact]
@@ -233,16 +244,24 @@ public class ExcalidrawTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal("132", root.Attribute("height")?.Value);
         Assert.Contains("rotate(90 ", svgText);
         using (var png = new MagickImage((await ConvertAsync(rotated, "png")).Path))
+        {
             Assert.Equal(132.0 / 52.0, png.Height / (double)png.Width, 1);
+            var red = Sample(png, root.Document!, 60, -20);
+            Assert.True(red.R > 200 && red.G < 60 && red.B < 60, $"rotated rectangle body: {red}");
+            var outside = Sample(png, root.Document!, 40, 0);
+            Assert.True(outside.R > 240 && outside.G > 240 && outside.B > 240, $"outside rotated rectangle: {outside}");
+        }
 
         var negative = Write(Scene([
-            Shape("n", "rectangle", -200, -150, 40, 30, ("backgroundColor", "#00ff00")),
+            Shape("n", "rectangle", -200, -150, 40, 30, ("backgroundColor", "#00ff00"), ("strokeColor", "transparent")),
         ]), "negative.excalidraw");
         var negativeDoc = XDocument.Parse(File.ReadAllText((await ConvertAsync(negative, "svg")).Path));
         var nvb = ViewBox(negativeDoc);
         Assert.True(nvb[0] < -200 && nvb[1] < -150);
         using var negativePng = new MagickImage((await ConvertAsync(negative, "png")).Path);
         Assert.True(negativePng.Width >= 72 && negativePng.Height >= 62);
+        var green = Sample(negativePng, negativeDoc, -170, -130);
+        Assert.True(green.G > 200 && green.R < 60 && green.B < 60, $"negative rectangle body: {green}");
     }
 
     [Fact]
@@ -374,45 +393,109 @@ public class ExcalidrawTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal("error.excalidraw_too_large", error.ErrorKey);
     }
 
-    // ───────────────────────── Real file ─────────────────────────
+    // ───────────────────────── Frames, picture pixels and PDF ─────────────────────────
 
     [Fact]
-    public async Task Official_excalidraw_scene_is_drawn_to_svg_png_and_pdf()
+    public async Task Frame_children_are_clipped_to_the_frame_but_arrows_and_labels_are_not()
     {
-        var fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "excalidraw-official-scene.excalidraw");
-        Assert.True(File.Exists(fixture), fixture);
-        var before = File.ReadAllBytes(fixture);
-        var normalized = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(before).Replace("\r\n", "\n", StringComparison.Ordinal));
-        Assert.Equal(OfficialSha256, Convert.ToHexString(SHA256.HashData(normalized)));
-        var input = Path.Combine(fx.NewFolder(), "official.excalidraw");
-        File.WriteAllBytes(input, before);
-
-        var (svgPath, svgFile) = await ConvertAsync(input, "svg");
-        Assert.Null(svgFile.NoticeKey); // every element type in the official sample is supported
+        var input = Write(Scene([
+            Shape("frame1", "frame", 100, 100, 100, 100, ("opacity", 50.0), ("name", "Panel")),
+            Shape("rotFrame", "frame", 500, 100, 100, 100, ("angle", Math.PI / 2)),
+            Shape("inside", "rectangle", 120, 120, 40, 40, ("frameId", "frame1"), ("backgroundColor", "#0000ff"),
+                ("strokeColor", "transparent")),
+            Shape("overflow", "rectangle", 80, 140, 140, 40, ("frameId", "frame1"), ("backgroundColor", "#ff0000"),
+                ("strokeColor", "transparent")),
+            Shape("arrow", "arrow", 50, 180, 0, 0, ("points", PointList((0, 0), (200, 0))), ("frameId", "frame1"),
+                ("strokeColor", "#000000"), ("strokeWidth", 4.0)),
+            Shape("label", "text", 40, 200, 120, 25, ("text", "Arrow label"), ("fontSize", 18.0), ("frameId", "frame1"),
+                ("containerId", "arrow")),
+        ]));
+        var (svgPath, _) = await ConvertAsync(input, "svg");
         var svg = File.ReadAllText(svgPath);
         var doc = XDocument.Parse(svg);
-        var texts = string.Concat(doc.Descendants(SvgNs + "text").Select(t => t.Value));
-        Assert.Contains("Web app", texts);
-        Assert.Contains("Signed", texts);
-        Assert.Contains("Database", texts);
-        Assert.Contains("Ship v2", texts);
-        Assert.Contains("by Friday!", texts);
-        Assert.Contains("#1971C2", svg);
-        Assert.Contains("#FFEC99", svg);
-        Assert.Contains("stroke", svg);
-        var vb = ViewBox(doc);
-        Assert.True(vb[2] > 700 && vb[3] > 300, $"{vb[2]}×{vb[3]}");
-        AssertTextInside(doc, "Web app", 85, 165, 225, 245);
-        AssertTextInside(doc, "Database", 740, 155, 915, 255);
-        AssertTextInside(doc, "Ship v2", 66, 256, 200, 390);
-        using (var png = new MagickImage((await ConvertAsync(input, "png")).Path))
+        Assert.Contains("<clipPath id=\"excalidraw-frame-1\"", svg);
+        Assert.Contains("id=\"excalidraw-frame-2\"", svg);
+        Assert.Contains("rotate(90 550 150)", svg);
+        Assert.Equal(2, svg.Split("clip-path=\"url(#excalidraw-frame-1)\"").Length - 1); // not the arrow or its label
+        Assert.Contains("opacity=\"0.5\"", svg); // frame opacity reaches its children
+
+        using var png = new MagickImage((await ConvertAsync(input, "png")).Path);
+        var outside = Sample(png, doc, 90, 160); // overflow's red would leak here without the frame clip
+        Assert.True(outside.R > 240 && outside.G > 240 && outside.B > 240, $"outside the frame: {outside}");
+        var inside = Sample(png, doc, 150, 160); // red at half opacity over white
+        Assert.True(inside.R > 220 && inside.G is > 80 and < 190 && inside.B is > 80 and < 190, $"inside half opacity: {inside}");
+        var arrow = Sample(png, doc, 70, 180); // the arrow isn't clipped by the frame, but takes its half opacity
+        Assert.True(arrow.R is > 80 and < 180 && Math.Abs(arrow.R - arrow.G) < 4 && Math.Abs(arrow.G - arrow.B) < 4,
+            $"arrow outside the frame: {arrow}");
+    }
+
+    [Fact]
+    public async Task Embedded_picture_crop_flip_and_rotation_keep_the_expected_pixels()
+    {
+        var files = new JsonObject { ["strip"] = Embedded("strip", "image/png", FourColourStrip()) };
+        var cropped = Write(Scene([
+            Shape("pic", "image", 0, 0, 100, 100, ("fileId", "strip"), ("scale", new JsonArray(-1.0, 1.0)),
+                ("angle", Math.PI / 2),
+                ("crop", new JsonObject { ["x"] = 1.0, ["y"] = 0.0, ["width"] = 2.0, ["height"] = 2.0, ["naturalWidth"] = 4.0, ["naturalHeight"] = 2.0 })),
+        ], files));
+        var croppedSvg = XDocument.Parse(File.ReadAllText((await ConvertAsync(cropped, "svg")).Path));
+        using (var png = new MagickImage((await ConvertAsync(cropped, "png")).Path))
         {
-            Assert.True(png.Histogram().Count > 2, "the scene isn't blank");
-            Assert.True(png.Width > 600 && png.Height > 250);
+            var top = Sample(png, croppedSvg, 75, 25);
+            Assert.True(top.B > 200 && top.R < 60 && top.G < 60, $"top should be blue after crop, flip and turn: {top}");
+            var bottom = Sample(png, croppedSvg, 75, 75);
+            Assert.True(bottom.G > 200 && bottom.R < 60 && bottom.B < 60, $"bottom should be green: {bottom}");
         }
-        var pdf = File.ReadAllBytes((await ConvertAsync(input, "pdf")).Path);
-        Assert.Equal("%PDF", Encoding.ASCII.GetString(pdf, 0, 4));
-        Assert.Equal(before, File.ReadAllBytes(input));
+
+        var flipped = Write(Scene([
+            Shape("pic", "image", 0, 0, 100, 100, ("fileId", "strip"), ("scale", new JsonArray(1.0, -1.0)),
+                ("crop", new JsonObject { ["x"] = 0.0, ["y"] = 0.0, ["width"] = 4.0, ["height"] = 2.0, ["naturalWidth"] = 4.0, ["naturalHeight"] = 2.0 })),
+        ], files), "flipped.excalidraw");
+        var flippedSvg = XDocument.Parse(File.ReadAllText((await ConvertAsync(flipped, "svg")).Path));
+        using (var png = new MagickImage((await ConvertAsync(flipped, "png")).Path))
+        {
+            var top = Sample(png, flippedSvg, 12, 25); // bottom row's cyan is flipped to the top
+            Assert.True(top.G > 200 && top.B > 200 && top.R < 60, $"top should be cyan: {top}");
+            var bottom = Sample(png, flippedSvg, 12, 75); // top row's red is flipped to the bottom
+            Assert.True(bottom.R > 200 && bottom.G < 60 && bottom.B < 60, $"bottom should be red: {bottom}");
+        }
+    }
+
+    [Fact]
+    public async Task Pdf_output_has_one_renderable_page_with_the_drawing()
+    {
+        var input = Write(Scene([
+            Shape("left", "rectangle", 0, 0, 100, 100, ("backgroundColor", "#ff0000"), ("strokeColor", "transparent")),
+            Shape("right", "rectangle", 100, 0, 100, 100, ("backgroundColor", "#00ff00"), ("strokeColor", "transparent")),
+            Shape("txt", "text", 30, 30, 140, 40, ("text", "PDF text"), ("fontSize", 24.0), ("strokeColor", "#000000")),
+        ]));
+        var svgDoc = XDocument.Parse(File.ReadAllText((await ConvertAsync(input, "svg")).Path));
+        var pdfPath = (await ConvertAsync(input, "pdf")).Path;
+        using var pdf = PdfReader.Open(pdfPath, PdfDocumentOpenMode.Import);
+        Assert.Equal(1, pdf.PageCount);
+        var page = pdf.Pages[0];
+        Assert.True(page.Width.Point > 100 && page.Height.Point > 50, $"{page.Width.Point}×{page.Height.Point} pt");
+
+        using var bitmap = PDFtoImage.Conversion.ToImage(File.ReadAllBytes(pdfPath), 0, null,
+            new PDFtoImage.RenderOptions(Dpi: 96, BackgroundColor: SKColors.White));
+        var red = SampleBitmap(bitmap, svgDoc, 50, 85);
+        Assert.True(red.R > 200 && red.G < 70 && red.B < 70, $"red part of the PDF page: {red}");
+        var green = SampleBitmap(bitmap, svgDoc, 150, 85);
+        Assert.True(green.G > 200 && green.R < 70 && green.B < 70, $"green part of the PDF page: {green}");
+        var vb = ViewBox(svgDoc);
+        var left = Math.Clamp((int)Math.Round((20 - vb[0]) / vb[2] * bitmap.Width), 0, bitmap.Width - 1);
+        var right = Math.Clamp((int)Math.Round((180 - vb[0]) / vb[2] * bitmap.Width), 0, bitmap.Width - 1);
+        var top = Math.Clamp((int)Math.Round((20 - vb[1]) / vb[3] * bitmap.Height), 0, bitmap.Height - 1);
+        var bottom = Math.Clamp((int)Math.Round((80 - vb[1]) / vb[3] * bitmap.Height), 0, bitmap.Height - 1);
+        var dark = 0;
+        for (var y = top; y <= bottom; y++)
+            for (var x = left; x <= right; x++)
+            {
+                var pixel = bitmap.GetPixel(x, y);
+                if (pixel.Red < 100 && pixel.Green < 100 && pixel.Blue < 100)
+                    dark++;
+            }
+        Assert.True(dark > 20, $"the text is missing from the PDF page ({dark} dark pixels)");
     }
 
     // ───────────────────────── Refused, damaged and bounded ─────────────────────────
@@ -463,6 +546,66 @@ public class ExcalidrawTests(EngineFixture fx) : IClassFixture<EngineFixture>
     {
         var ex = Assert.Throws<InvalidDataException>(() => ExcalidrawScene.Parse(Encoding.UTF8.GetBytes(content), Ct));
         Assert.StartsWith("The Excalidraw file is damaged", ex.Message);
+    }
+
+    [Fact]
+    public async Task Animated_gifs_become_one_frame_and_unused_files_are_not_decoded()
+    {
+        using var frames = new MagickImageCollection();
+        frames.Add(new MagickImage(MagickColors.Red, 16, 16) { AnimationDelay = 10 });
+        frames.Add(new MagickImage(MagickColors.Blue, 16, 16) { AnimationDelay = 10 });
+        var files = new JsonObject
+        {
+            ["gif"] = Embedded("gif", "image/gif", frames.ToByteArray(MagickFormat.Gif)),
+            ["unused"] = new JsonObject
+            {
+                ["mimeType"] = "image/png",
+                ["id"] = "unused",
+                ["dataURL"] = "data:image/png;base64,YWJjZA==",
+                ["created"] = 1,
+            },
+        };
+        var json = Scene([Shape("pic", "image", 0, 0, 16, 16, ("fileId", "gif"))], files);
+        var (svgPath, file) = await ConvertAsync(Write(json), "svg");
+        Assert.Null(file.NoticeKey);
+        var svg = File.ReadAllText(svgPath);
+        const string marker = "data:image/png;base64,";
+        var start = svg.IndexOf(marker, StringComparison.Ordinal) + marker.Length;
+        var png = Convert.FromBase64String(svg[start..svg.IndexOf('"', start)]);
+        using (var collection = new MagickImageCollection(png))
+            Assert.Single(collection);
+        using (var image = new MagickImage(png))
+        {
+            var center = image.GetPixels().GetPixel(8, 8).ToColor()!;
+            Assert.True(center.R > 200 && center.G < 60 && center.B < 60, $"{center}");
+        }
+        var scene = ExcalidrawScene.Parse(Encoding.UTF8.GetBytes(json), Ct);
+        Assert.False(ExcalidrawRenderer.Render(scene, Ct, maxDecodedPixels: 256).LeftOut);
+    }
+
+    [Fact]
+    public void Embedded_picture_pixels_are_bounded_together_before_decoding()
+    {
+        var files = new JsonObject
+        {
+            ["a"] = Embedded("a", "image/png", EbookBuilders.Png(32, 32, MagickColors.Teal)),
+            ["b"] = Embedded("b", "image/png", EbookBuilders.Png(32, 32, MagickColors.Teal)),
+        };
+        static ExcalidrawScene Parse(string json) => ExcalidrawScene.Parse(Encoding.UTF8.GetBytes(json), Ct);
+        var two = Parse(Scene([
+            Shape("one", "image", 0, 0, 32, 32, ("fileId", "a")),
+            Shape("two", "image", 40, 0, 32, 32, ("fileId", "b")),
+        ], files));
+        var ex = Assert.Throws<ConversionRefusedException>(() =>
+            ExcalidrawRenderer.Render(two, Ct, maxDecodedPixels: 1500));
+        Assert.Equal("error.excalidraw_too_large", ex.ErrorKey);
+        Assert.False(ExcalidrawRenderer.Render(two, Ct, maxDecodedPixels: 2048).LeftOut);
+
+        var repeated = Parse(Scene([
+            Shape("one", "image", 0, 0, 32, 32, ("fileId", "a")),
+            Shape("one-again", "image", 40, 0, 32, 32, ("fileId", "a")),
+        ], files));
+        Assert.False(ExcalidrawRenderer.Render(repeated, Ct, maxDecodedPixels: 1024).LeftOut);
     }
 
     [Fact]
@@ -575,6 +718,29 @@ public class ExcalidrawTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Throws<OperationCanceledException>(() => ExcalidrawScene.Parse(Encoding.UTF8.GetBytes(json), cts.Token));
         var scene = ExcalidrawScene.Parse(Encoding.UTF8.GetBytes(json), Ct);
         Assert.Throws<OperationCanceledException>(() => ExcalidrawRenderer.Render(scene, cts.Token));
+    }
+
+    private static byte[] FourColourStrip()
+    {
+        using var image = new MagickImage(MagickColors.Transparent, 4, 2);
+        using var pixels = image.GetPixels();
+        byte[][] top = [[255, 0, 0, 255], [0, 255, 0, 255], [0, 0, 255, 255], [255, 255, 0, 255]];
+        byte[][] bottom = [[0, 255, 255, 255], [255, 0, 255, 255], [255, 255, 255, 255], [0, 0, 0, 255]];
+        for (var x = 0; x < 4; x++)
+        {
+            pixels.SetPixel(x, 0, top[x]);
+            pixels.SetPixel(x, 1, bottom[x]);
+        }
+        return image.ToByteArray(MagickFormat.Png);
+    }
+
+    private static (int R, int G, int B, int A) SampleBitmap(SKBitmap bitmap, XDocument svg, double x, double y)
+    {
+        var vb = ViewBox(svg);
+        var px = Math.Clamp((int)Math.Round((x - vb[0]) / vb[2] * bitmap.Width), 0, bitmap.Width - 1);
+        var py = Math.Clamp((int)Math.Round((y - vb[1]) / vb[3] * bitmap.Height), 0, bitmap.Height - 1);
+        var color = bitmap.GetPixel(px, py);
+        return (color.Red, color.Green, color.Blue, color.Alpha);
     }
 
     private static byte[] PngHeader(uint width, uint height)

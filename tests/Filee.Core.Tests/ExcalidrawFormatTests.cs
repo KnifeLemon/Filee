@@ -1,5 +1,5 @@
 // Excalidraw drawings (.excalidraw, #2480): read-only vector format in the vector field, learned by existing libraries
-// on the current settings schema without taking custom claims.
+// on settings schema 150 without taking custom claims.
 
 using Filee.Core.Formats;
 using Filee.Core.Gallery;
@@ -33,14 +33,14 @@ public class ExcalidrawFormatTests
         var vector = profiles.Single(p => p.Id == "vector");
         vector.Extensions.Remove("excalidraw");
 
-        Assert.True(SettingsMigrations.ApplyToLibrary(146, presets, profiles));
+        Assert.True(SettingsMigrations.ApplyToLibrary(149, presets, profiles));
         Assert.Contains("excalidraw", vector.Extensions);
-        Assert.False(SettingsMigrations.ApplyToLibrary(146, presets, profiles));
-        Assert.False(SettingsMigrations.ApplyToLibrary(147, presets, profiles));
+        Assert.False(SettingsMigrations.ApplyToLibrary(149, presets, profiles));
+        Assert.False(SettingsMigrations.ApplyToLibrary(150, presets, profiles));
 
         vector.Extensions.Remove("excalidraw");
         profiles.Insert(0, new ToolbarProfile { Id = "my-drawings", Name = "Drawings", Extensions = ["EXCALIDRAW"] });
-        Assert.False(SettingsMigrations.ApplyToLibrary(146, presets, profiles));
+        Assert.False(SettingsMigrations.ApplyToLibrary(149, presets, profiles));
         Assert.DoesNotContain("excalidraw", vector.Extensions, StringComparer.OrdinalIgnoreCase);
         Assert.Equal("my-drawings", ProfileSelector.Select(profiles, ["plan.excalidraw"])?.Id);
     }
@@ -51,7 +51,7 @@ public class ExcalidrawFormatTests
         using var dir = new TempDir();
         var store = new UserDataStore(dir.Path);
         store.Load();
-        store.Settings.SchemaVersion = 146;
+        store.Settings.SchemaVersion = 149;
         foreach (var profile in store.Profiles)
             profile.Extensions.Remove("excalidraw");
         store.SaveLibrary();
@@ -72,9 +72,9 @@ public class ExcalidrawFormatTests
     }
 
     [Fact]
-    public void Shared_preset_versions_lists_excalidraw_under_next()
+    public void Shared_preset_versions_lists_excalidraw_under_the_version_after_2_8_0()
     {
         Assert.True(SharedPresetVersions.Formats.TryGetValue("excalidraw", out var version));
-        Assert.Equal(SharedPresetVersions.Next, version);
+        Assert.Equal("2.9.0", version);
     }
 }

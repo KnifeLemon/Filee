@@ -25,6 +25,9 @@ internal static class ExcalidrawRenderer
     /// <summary>Most bytes all embedded pictures may take together before the SVG is written.</summary>
     public const long MaxEmbeddedBytes = 64L * 1024 * 1024;
 
+    /// <summary>Most pixels all embedded pictures may decode to together (one image's budget, matching JSON Canvas).</summary>
+    public const long MaxTotalPixels = CanvasFiles.MaxPixels;
+
     /// <summary>Largest SVG written, shared with the canvas renderer (Svg.Skia loads it into memory).</summary>
     public const int MaxSvgLength = CanvasSvg.MaxLength;
 
@@ -32,12 +35,14 @@ internal static class ExcalidrawRenderer
 
     /// <summary>Draws <paramref name="scene"/> as standalone SVG text.</summary>
     /// <exception cref="ConversionRefusedException">The scene is empty or too large to draw.</exception>
-    public static ExcalidrawRenderResult Render(ExcalidrawScene scene, CancellationToken ct = default)
+    public static ExcalidrawRenderResult Render(ExcalidrawScene scene, CancellationToken ct = default,
+        long maxDecodedPixels = MaxTotalPixels)
     {
         var leftOut = scene.SkippedElements > 0;
         var pictures = new Dictionary<string, CanvasPicture?>(StringComparer.Ordinal);
         var drawable = new List<ExcalidrawElement>();
         long embeddedBytes = 0;
+        long decodedPixels = 0;
         foreach (var element in scene.Elements)
         {
             ct.ThrowIfCancellationRequested();
@@ -50,7 +55,8 @@ internal static class ExcalidrawRenderer
                 }
                 if (!pictures.TryGetValue(fileId, out var picture))
                 {
-                    picture = DecodePicture(file, ct);
+                    picture = DecodePicture(file, maxDecodedPixels - decodedPixels, ct, out var pixels);
+                    decodedPixels += pixels;
                     if (picture is not null)
                     {
                         embeddedBytes += picture.Data.Length;
@@ -83,6 +89,22 @@ internal static class ExcalidrawRenderer
         var vbX = left - Margin;
         var vbY = top - Margin;
         svg.Raw($"""<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="{N(width)}" height="{N(height)}" viewBox="{N(vbX)} {N(vbY)} {N(width)} {N(height)}">""");
+        var clipIds = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (scene.Frames.Count > 0)
+        {
+            svg.Raw("<defs>");
+            var frameIndex = 0;
+            foreach (var frame in scene.Frames.Values)
+            {
+                var clipId = $"excalidraw-frame-{++frameIndex}";
+                clipIds[frame.Id] = clipId;
+                var transform = Math.Abs(frame.Angle) > 1e-12
+                    ? $" transform=\"rotate({N(Degree(frame.Angle))} {N(frame.X + frame.Width / 2)} {N(frame.Y + frame.Height / 2)})\""
+                    : "";
+                svg.Raw($"""<clipPath id="{clipId}" clipPathUnits="userSpaceOnUse"><rect x="{N(frame.X)}" y="{N(frame.Y)}" width="{N(frame.Width)}" height="{N(frame.Height)}" rx="8" ry="8"{transform}/></clipPath>""");
+            }
+            svg.Raw("</defs>");
+        }
         var background = ParsePaint(scene.Background, Paint.White);
         if (background.Visible)
         {
@@ -90,38 +112,59 @@ internal static class ExcalidrawRenderer
             svg.Rect(vbX, vbY, width, height, 0, background.Color, extra: extra);
         }
 
+        var kindsById = new Dictionary<string, ExcalidrawElementKind>(StringComparer.Ordinal);
+        foreach (var element in scene.Elements)
+            kindsById[element.Id] = element.Kind;
         foreach (var element in drawable)
         {
             ct.ThrowIfCancellationRequested();
+            ExcalidrawFrame? frame = null;
+            if (element.FrameId is { } frameId)
+                scene.Frames.TryGetValue(frameId, out frame);
+            var opacity = element.Opacity / 100 * (frame?.Opacity ?? 100) / 100;
+            var clipped = frame is not null && clipIds.TryGetValue(frame.Id, out _) && Clippable(element, kindsById);
+            if (clipped)
+                svg.Raw($"<g clip-path=\"url(#{clipIds[frame!.Id]})\">");
             switch (element.Kind)
             {
                 case ExcalidrawElementKind.Rectangle:
                 case ExcalidrawElementKind.StickyNote:
                 case ExcalidrawElementKind.Diamond:
                 case ExcalidrawElementKind.Ellipse:
-                    Shape(svg, element);
+                    Shape(svg, element, opacity);
                     break;
                 case ExcalidrawElementKind.Text:
-                    Text(svg, element);
+                    Text(svg, element, opacity);
                     break;
                 case ExcalidrawElementKind.Line:
                 case ExcalidrawElementKind.Arrow:
                 case ExcalidrawElementKind.Freedraw:
-                    Stroke(svg, element);
+                    Stroke(svg, element, opacity);
                     break;
                 case ExcalidrawElementKind.Image:
-                    Image(svg, element, pictures[element.FileId!]!);
+                    Image(svg, element, pictures[element.FileId!]!, opacity);
                     break;
             }
+            if (clipped)
+                svg.Raw("</g>");
         }
         svg.Raw("</svg>");
         return new ExcalidrawRenderResult(svg.ToString(), leftOut);
     }
 
+    private static bool Clippable(ExcalidrawElement element, IReadOnlyDictionary<string, ExcalidrawElementKind> kindsById)
+    {
+        if (element.Kind == ExcalidrawElementKind.Arrow)
+            return false;
+        return element.Kind != ExcalidrawElementKind.Text || element.ContainerId is not { } container
+            || !kindsById.TryGetValue(container, out var kind) || kind != ExcalidrawElementKind.Arrow;
+    }
+
     // ───────────────────────── Pictures ─────────────────────────
 
-    private static CanvasPicture? DecodePicture(ExcalidrawFile file, CancellationToken ct)
+    private static CanvasPicture? DecodePicture(ExcalidrawFile file, long remainingPixels, CancellationToken ct, out long pixels)
     {
+        pixels = 0;
         var mime = file.MimeType.Trim().ToLowerInvariant();
         MagickFormat? format = mime switch
         {
@@ -164,6 +207,11 @@ internal static class ExcalidrawRenderer
             var info = new MagickImageInfo();
             info.Read(bytes, settings);
             CheckPixels(info.Width, info.Height, ct);
+            var count = (long)info.Width * info.Height;
+            if (count > remainingPixels)
+                throw new ConversionRefusedException("error.excalidraw_too_large",
+                    $"the embedded pictures together are over {MaxTotalPixels:N0} pixels");
+            pixels = count;
             using var image = new MagickImage(bytes, new MagickReadSettings { Format = format.Value, FrameIndex = 0, FrameCount = 1 });
             CheckPixels(image.Width, image.Height, ct);
             // PNG and JPEG are embedded as saved (no generational loss); other formats are turned into PNG first.
@@ -187,7 +235,7 @@ internal static class ExcalidrawRenderer
                 $"a picture is {width}×{height} px, at most {ExcalidrawScene.MaxImageSide:N0} px a side and {CanvasFiles.MaxPixels:N0} pixels");
     }
 
-    private static void Image(CanvasSvg svg, ExcalidrawElement element, CanvasPicture picture)
+    private static void Image(CanvasSvg svg, ExcalidrawElement element, CanvasPicture picture, double opacity)
     {
         var width = element.Width;
         var height = element.Height;
@@ -209,7 +257,7 @@ internal static class ExcalidrawRenderer
         }
         var N = CanvasSvg.N;
         var degree = Degree(element.Angle);
-        svg.Raw($"""<g opacity="{N(Math.Clamp(element.Opacity / 100, 0, 1))}" transform="translate({N(element.X)} {N(element.Y)}) rotate({N(degree)} {N(width / 2)} {N(height / 2)})">""");
+        svg.Raw($"""<g opacity="{N(Math.Clamp(opacity, 0, 1))}" transform="translate({N(element.X)} {N(element.Y)}) rotate({N(degree)} {N(width / 2)} {N(height / 2)})">""");
         var flipped = Math.Abs(element.ScaleX - 1) > 1e-6 || Math.Abs(element.ScaleY - 1) > 1e-6;
         if (flipped)
             svg.Raw($"""<g transform="translate({N(width / 2)} {N(height / 2)}) scale({N(element.ScaleX)} {N(element.ScaleY)}) translate({N(-width / 2)} {N(-height / 2)})">""");
@@ -235,7 +283,7 @@ internal static class ExcalidrawRenderer
 
     // ───────────────────────── Shapes ─────────────────────────
 
-    private static void Shape(CanvasSvg svg, ExcalidrawElement e)
+    private static void Shape(CanvasSvg svg, ExcalidrawElement e, double opacity)
     {
         var fill = ParsePaint(e.BackgroundColor, Paint.None);
         var stroke = ParsePaint(e.StrokeColor, Paint.DefaultStroke);
@@ -245,7 +293,7 @@ internal static class ExcalidrawRenderer
             return;
         var cx = e.X + e.Width / 2;
         var cy = e.Y + e.Height / 2;
-        var wrapped = BeginGroup(svg, cx, cy, e.Angle, e.Opacity / 100);
+        var wrapped = BeginGroup(svg, cx, cy, e.Angle, opacity);
         var extra = ShapeExtra(fill, stroke, e.StrokeStyle, e.StrokeWidth);
         if (e.Kind == ExcalidrawElementKind.Ellipse)
         {
@@ -304,7 +352,7 @@ internal static class ExcalidrawRenderer
 
     // ───────────────────────── Lines and arrows ─────────────────────────
 
-    private static void Stroke(CanvasSvg svg, ExcalidrawElement e)
+    private static void Stroke(CanvasSvg svg, ExcalidrawElement e, double opacity)
     {
         var points = WorldPoints(e);
         if (points.Count == 0)
@@ -317,7 +365,7 @@ internal static class ExcalidrawRenderer
         {
             if (!hasStroke)
                 return;
-            var wrappedDot = BeginGroup(svg, cx, cy, e.Angle, e.Opacity / 100);
+            var wrappedDot = BeginGroup(svg, cx, cy, e.Angle, opacity);
             svg.Raw($"""<circle cx="{CanvasSvg.N(points[0].X)}" cy="{CanvasSvg.N(points[0].Y)}" r="{CanvasSvg.N(Math.Max(0.5, e.StrokeWidth / 2))}" fill="{stroke.Color}"/>""");
             EndGroup(svg, wrappedDot);
             return;
@@ -325,7 +373,7 @@ internal static class ExcalidrawRenderer
         var smooth = e.Rounded;
         var data = PathData(points, smooth, e.Polygon);
         var extra = ShapeExtra(fill, stroke, e.StrokeStyle, e.StrokeWidth);
-        var wrapped = BeginGroup(svg, cx, cy, e.Angle, e.Opacity / 100);
+        var wrapped = BeginGroup(svg, cx, cy, e.Angle, opacity);
         var fillPath = e.Polygon && fill.Visible;
         svg.Path(data, fillPath ? fill.Color : null, hasStroke ? stroke.Color : null, e.StrokeWidth, extra);
         if ((e.Kind is ExcalidrawElementKind.Line or ExcalidrawElementKind.Arrow) && hasStroke)
@@ -456,7 +504,7 @@ internal static class ExcalidrawRenderer
 
     // ───────────────────────── Text ─────────────────────────
 
-    private static void Text(CanvasSvg svg, ExcalidrawElement e)
+    private static void Text(CanvasSvg svg, ExcalidrawElement e, double opacity)
     {
         var color = ParsePaint(e.StrokeColor, Paint.DefaultStroke);
         if (!color.Visible || e.Text.Length == 0)
@@ -468,7 +516,7 @@ internal static class ExcalidrawRenderer
             return;
         var cx = e.X + e.Width / 2;
         var cy = e.Y + e.Height / 2;
-        var wrapped = BeginGroup(svg, cx, cy, e.Angle, e.Opacity / 100 * color.Alpha);
+        var wrapped = BeginGroup(svg, cx, cy, e.Angle, opacity * color.Alpha);
         var baselineOffset = lineHeightPx / 2 + e.FontSize * 0.35;
         for (var i = 0; i < lines.Length; i++)
         {

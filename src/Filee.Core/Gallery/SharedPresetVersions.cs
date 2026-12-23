@@ -140,7 +140,7 @@ internal static class SharedPresetVersions
         ["aseprite"] = "2.8.0",
         ["dwfx"] = "2.8.0",
         ["ttc"] = "2.8.0",
-        ["excalidraw"] = "2.8.0",
+        ["excalidraw"] = "2.9.0",
     };
 
     /// <summary>
