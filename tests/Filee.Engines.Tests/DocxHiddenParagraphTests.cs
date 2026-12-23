@@ -48,4 +48,19 @@ public class DocxHiddenParagraphTests(EngineFixture fx) : IClassFixture<EngineFi
         Assert.Equal(2, paragraphs.Count);
         Assert.All(paragraphs, p => Assert.NotNull(p.List));
     }
+
+    [Fact]
+    public void A_visible_page_break_in_a_paragraph_with_a_hidden_mark_still_breaks()
+    {
+        var hidden = $"<w:rPr>{Hidden}</w:rPr>";
+        var paragraphs = Read(
+            P(R("First page.")),
+            P("<w:r><w:br w:type=\"page\"/></w:r>", hidden),
+            P(R("Second page.")),
+            P($"<w:r><w:rPr>{Hidden}</w:rPr><w:br w:type=\"page\"/></w:r>", hidden),
+            P(R("Still the second page.")));
+
+        Assert.Equal(4, paragraphs.Count);
+        Assert.Equal([false, true, false, false], paragraphs.Select(p => p.PageBreakBefore));
+    }
 }
