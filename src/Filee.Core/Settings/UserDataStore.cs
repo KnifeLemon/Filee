@@ -1516,6 +1516,9 @@ internal static class SettingsMigrations
         // v148: "Clean up PDF" (#2091), after "Rasterize PDF" as in a new library, on no donut.
         if (from < 148 && presets.All(p => p.Id != BuiltInData.CleanUpPdfId))
             changed |= AddLikeNewLibrary(presets, BuiltInData.CleanUpPdfId);
+        // v149: "Shift dates" (#2094), after "Upscale" as in a new library, in the palette only.
+        if (from < 149 && presets.All(p => p.Id != BuiltInData.ShiftDatesId))
+            changed |= AddLikeNewLibrary(presets, BuiltInData.ShiftDatesId);
         return changed;
     }
 

@@ -113,6 +113,7 @@ public static class BuiltInData
         .. BackgroundPresets(),
         .. MetadataPresets(),
         .. UpscalePresets(),
+        .. ShiftDatesPresets(),
         new()
         {
             Id = "tool-sheet-studio", NameKey = "preset.sheet_studio", TargetFormat = "pdf",
@@ -469,6 +470,23 @@ public static class BuiltInData
         {
             Id = UpscaleId, NameKey = "preset.upscale", TargetFormat = SameAsSource,
             Kind = PresetKind.Tool, Tool = Preset.UpscaleTool, Output = { FileNamePattern = "{name}_upscaled" },
+        },
+    ];
+
+    /// <summary>Id of the built-in "Shift dates" tool (settings schema 147): in the palette, on no donut.</summary>
+    public const string ShiftDatesId = "tool-shift-dates";
+
+    /// <summary>
+    /// "Shift dates" (settings schema 147, #2094): the dates of many photos moved at once, set from the first photo's
+    /// time or told in another time zone, written with ExifTool, the picture untouched. In the palette only, after
+    /// Upscale.
+    /// </summary>
+    public static List<Preset> ShiftDatesPresets() =>
+    [
+        new()
+        {
+            Id = ShiftDatesId, NameKey = "preset.shift_dates", TargetFormat = SameAsSource,
+            Kind = PresetKind.Tool, Tool = Preset.ShiftDatesTool, Output = { FileNamePattern = "{name}_shifted" },
         },
     ];
 

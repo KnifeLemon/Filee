@@ -85,7 +85,7 @@ internal static class SharedPresetRules
     public static readonly IReadOnlyList<string?> Tools =
     [
         null, Preset.CropTool, Preset.ClipTool, Preset.ImageEditTool, Preset.HideTool, Preset.AnnotateTool,
-        Preset.BackgroundTool, Preset.MetadataTool, Preset.UpscaleTool, Preset.CleanTool,
+        Preset.BackgroundTool, Preset.MetadataTool, Preset.UpscaleTool, Preset.CleanTool, Preset.ShiftDatesTool,
     ];
 
     /// <summary>
