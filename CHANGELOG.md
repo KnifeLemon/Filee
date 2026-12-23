@@ -14,45 +14,43 @@ change, a language may repeat; a language without lines shows the English ones):
 - `recommended`: bug fixes. The card shows once per version.
 - `optional`: new features only. No card, the sidebar button only.
 
-## Unreleased
-
-Rename this heading to the version number when you release it.
+## 2.8.0
 
 <!-- update
 level: required
-ko: 프리셋과 툴바뿐 아니라 앱 설정(테마, 단축키, 언어, 엔진 우선순위 등)도 파일로 내보내고 가져올 수 있어요
-ko: 새 형식: SnapGene(.dna)을 FASTA나 GenBank로, Deluxe Paint 그림(.lbm, .ilbm, .iff), TypeScript React 코드(.tsx)
-ko: 원시 동영상 스트림(.h264, .m2v, .m4v)으로 만든 라이브 포토와 클립이 고른 프레임에서 정확히 시작해요
-ko: 검색 가능한 PDF에 책갈피가 남고, 다른 나라 숫자로 쓴 페이지 범위도 프리셋에서 적용돼요
+ko: 시계가 틀린 카메라로 찍은 사진들의 날짜를 한 번에 옮기는 새 도구 '날짜 이동'
+ko: 새 PDF 프리셋: 작성자·메모·첨부·스크립트를 지우는 'PDF 정리'와 쪽을 그림으로 바꾸는 'PDF 이미지화'
+ko: 사진을 원형으로 자르고, PDF 서명 창에서 페이지를 확대하고, 사진 속 서명의 색을 그대로 둘 수 있어요
+ko: 자수 파일(.dst, .jef, .pes)을 서로 변환하고, 실의 광택과 스팽글을 살려 그려요
 ko: 블루레이·DVD 그림 자막을 MP4, MOV, WebM으로 변환할 때 빼지 않고 글자로 읽어 넣어요
-ko: 글꼴 모음(.ttc)을 글꼴별 파일로 나누고, PDF 서명 창에서 페이지를 확대할 수 있어요
+ko: 앱 설정(테마, 단축키, 언어, 엔진 우선순위 등)도 파일로 내보내고 가져올 수 있어요
+ko: 새 형식: Aseprite, SnapGene(.dna), Deluxe Paint(.lbm, .iff), DWFx, 글꼴 모음(.ttc), .tsx
+ko: 엑셀 시트의 그림이 PDF와 워드에 함께 나오고, 워드에서 숨긴 번호 문단이 PDF에 "1."로 남지 않아요
 ko: 아랍어·페르시아어 화면에서 그린 PDF 서명이 좌우로 뒤집혀 저장되던 문제를 고쳤어요
-ko: 병합이나 분할이 오류로 끝나던 일부 PDF(전자 청구서 등)가 이제 잘 처리돼요
-ko: 자수 파일(.dst, .jef, .pes)을 서로 변환할 수 있고, 실의 광택과 스팽글을 살려 그려요
-ko: 편집 탭의 새 도구 '날짜 이동'으로 시계가 틀린 카메라로 찍은 사진들의 날짜를 한 번에 고쳐요
-ko: Windows에서 인터넷에서 받은 파일도 '원본 파일 날짜 유지'로 날짜가 그대로 남아요
-en: Export and import your app settings too: theme, shortcuts, language, engine priority and more
-en: New formats: SnapGene (.dna) to FASTA or GenBank, Deluxe Paint pictures (.lbm, .ilbm, .iff) and TypeScript React code (.tsx)
-en: Live Photos and clips of raw video streams (.h264, .m2v, .m4v) start on the frame chosen
-en: Searchable PDFs keep their bookmarks, and presets read page ranges typed with other digits
-en: Blu-ray and DVD picture subtitles go into MP4, MOV and WebM, read as text, instead of being left out
-en: Font collections (.ttc) become one file per font, and the Sign PDF window can zoom in on the page
-en: A PDF signature drawn with Filee in Arabic or Persian is no longer saved mirrored
-en: Some PDFs, such as e-invoices, no longer fail to merge or split
+ko: 병합·분할이나 워드 변환이 오류로 끝나던 일부 PDF(전자 청구서, 암호화된 PDF 등)가 이제 잘 처리돼요
+ko: 맥에서 앱 안의 업데이트가 다시 바로 설치되고, ⌘W로 창을 닫을 수 있어요
+en: Shift dates, a new tool, fixes the dates of photos from a camera set to the wrong time
+en: New PDF presets: Clean up PDF removes the author, comments, attachments and scripts, Rasterize PDF turns pages into pictures
+en: Crop pictures to a circle, zoom in the Sign PDF window, and keep the colours of a photographed signature
 en: Embroidery designs (.dst, .jef, .pes) convert to each other and render with shaded threads and sequins
-en: Shift dates, a new tool in the Edit tab, fixes the dates of photos from a camera set to the wrong time
-en: On Windows, Keep the original file dates holds for files downloaded from the internet
-zh: 除了预设和工具栏，现在还能导出和导入应用设置（主题、快捷键、语言、引擎优先级等）
-zh: 新格式：SnapGene（.dna）转 FASTA 或 GenBank，Deluxe Paint 图片（.lbm、.ilbm、.iff）和 TypeScript React 代码（.tsx）
-zh: 由裸视频流（.h264、.m2v、.m4v）制作的实况照片和片段会从所选的帧准确开始
-zh: 可搜索的 PDF 会保留书签，预设也能识别用其他数字输入的页面范围
-zh: 转换为 MP4、MOV 和 WebM 时，蓝光和 DVD 的图形字幕会识别为文字并保留，不再丢弃
-zh: 字体集合（.ttc）可拆分为单个字体文件，PDF 签名窗口也能放大页面
-zh: 修复界面为阿拉伯语或波斯语时，手绘的 PDF 签名保存后左右颠倒的问题
-zh: 部分 PDF（如电子发票）合并或拆分时不再出错
+en: Blu-ray and DVD picture subtitles go into MP4, MOV and WebM, read as text, instead of being left out
+en: Export and import your app settings too: theme, shortcuts, language, engine priority and more
+en: New formats: Aseprite, SnapGene (.dna), Deluxe Paint (.lbm, .iff), DWFx, font collections (.ttc) and .tsx
+en: Pictures on a spreadsheet come along to PDF and Word, and paragraphs hidden in Word leave no stray "1." in the PDF
+en: A PDF signature drawn with Filee in Arabic or Persian is no longer saved mirrored
+en: Some PDFs, such as e-invoices and encrypted ones, no longer fail to merge, split or convert to Word
+en: On a Mac, updates install in the app again, and ⌘W closes the window
+zh: 新工具“调整日期”可一次修正时钟设错的相机所拍照片的日期
+zh: 新 PDF 预设：“清理 PDF”移除作者、批注、附件和脚本，“PDF 转为图片页”把页面变成图片
+zh: 图片可裁剪成圆形，PDF 签名窗口可放大页面，拍照的签名可保留原来的颜色
 zh: 绣花文件（.dst、.jef、.pes）现可相互转换，并带有光泽线迹和亮片渲染效果
-zh: “编辑”标签页的新工具“调整日期”可一次修正时钟设错的相机所拍照片的日期
-zh: 在 Windows 上，从网上下载的文件也能用“保留原文件日期”保住日期
+zh: 转换为 MP4、MOV 和 WebM 时，蓝光和 DVD 的图形字幕会识别为文字并保留，不再丢弃
+zh: 现在还能导出和导入应用设置（主题、快捷键、语言、引擎优先级等）
+zh: 新格式：Aseprite、SnapGene（.dna）、Deluxe Paint（.lbm、.iff）、DWFx、字体集合（.ttc）和 .tsx
+zh: 表格中的图片会一起转换到 PDF 和 Word，在 Word 中隐藏的编号段落不再在 PDF 里留下“1.”
+zh: 修复界面为阿拉伯语或波斯语时，手绘的 PDF 签名保存后左右颠倒的问题
+zh: 部分 PDF（如电子发票、加密的 PDF）合并、拆分或转换为 Word 时不再出错
+zh: 在 Mac 上，应用内更新可再次直接安装，并可用 ⌘W 关闭窗口
 -->
 
 ### New tools and features
@@ -234,6 +232,7 @@ zh: 在 Windows 上，从网上下载的文件也能用“保留原文件日期�
   Filee keep one processor core busy after a Ctrl+drag that brought no files.
 
 - **French: the names of the built-in engines are translated** (by @Ugoyo). (#2355)
+
 - **DWG to DXF keeps pictures and says what it left out** (by @cre8ive-marketing, #2387). A picture stays a link to its file, with its
   path as it was, also where the DWG lacked the parts ACadSharp needs to write it. An OLE object of a DWG can't be
   written back as it was, so it is left out, and the notice names what was left out and how many ("OLE objects (1)").

@@ -79,10 +79,9 @@ public class WhatsNewMedia
         try
         {
             theme.Apply(new ThemeSettings { ReduceMotion = false, Mode = ThemeMode.Light }, "en");
-            Write(folder, "sign.webp", SignPdf);
-            Write(folder, "raw.webp", DevelopRaw);
-            Write(folder, "clean.webp", CleanPicture);
-            Write(folder, "slides.webp", EditableSlides);
+            Write(folder, "shift.webp", ShiftDates);
+            Write(folder, "circle.webp", CropCircle);
+            Write(folder, "pdf.webp", CleanUpPdf);
             Write(folder, "formats.webp", NewFormats);
         }
         finally
@@ -96,78 +95,57 @@ public class WhatsNewMedia
     // ───────────────────────── Scenes of the newest deck ─────────────────────────
 
     /// <summary>
-    /// Sign PDF (#2290): a rental agreement, a signature drawn on the pad with the pointer, placed on the page, dragged
-    /// to the line at the bottom, and Save.
+    /// Shift dates (#2094): photos of a trip from a camera still on the time of home, nine hours behind: 9 typed into
+    /// the hours, and every photo's date after it changes in the list. ExifTool is a stand-in here.
     /// </summary>
-    private static Clip SignPdf()
+    private static Clip ShiftDates()
     {
-        var clip = new Clip { Quality = 76 };
-        var folder = Directory.CreateTempSubdirectory("filee-whatsnew-sign-").FullName;
-        PdfSignWindow? window = null;
+        var clip = new Clip { Quality = 78 };
+        var folder = Directory.CreateTempSubdirectory("filee-whatsnew-shift-").FullName;
+        ShiftDatesWindow? window = null;
         try
         {
-            var preset = BuiltInData.CreatePresets().Single(p => p.Id == BuiltInData.PdfSignId);
-            preset.Output.Location = OutputLocation.CustomFolder;
-            preset.Output.CustomFolder = folder;
+            string[] taken = ["2026:10:04 22:12:40", "2026:10:04 22:47:03", "2026:10:05 00:31:18", "2026:10:05 01:05:52", "2026:10:05 03:20:09", "2026:10:05 04:44:31"];
+            var dates = new Dictionary<string, IReadOnlyDictionary<string, string>>();
+            for (var i = 0; i < taken.Length; i++)
+            {
+                var path = Path.Combine(folder, $"Kyoto {i + 1:00}.jpg");
+                File.WriteAllText(path, "x");
+                dates[path] = new Dictionary<string, string> { ["ExifIFD:DateTimeOriginal"] = taken[i], ["ExifIFD:CreateDate"] = taken[i] };
+            }
+            var engines = new ShiftDatesEngines
+            {
+                Locate = () => "exiftool",
+                NeedsPerl = _ => false,
+                Read = (_, paths, _, _) => Task.FromResult(paths.ToDictionary(p => p, p => ((IReadOnlyDictionary<string, string>?)dates[p], (string?)null))),
+            };
+            var preset = BuiltInData.CreatePresets().Single(p => p.Id == BuiltInData.ShiftDatesId);
             var store = new UserDataStore(Path.Combine(folder, "data"));
             store.Load();
-            var vm = new PdfSignViewModel(Agreement(folder), preset, AppHost.Get<ILocalizer>(), store);
-            window = new PdfSignWindow { DataContext = vm, Width = 1120, Height = 630 };
+            var vm = new ShiftDatesViewModel([.. dates.Keys], preset, AppHost.Get<ILocalizer>(), store, engines, (_, _) => { });
+            window = new ShiftDatesWindow { DataContext = vm, Width = 1060, Height = 596 };
             window.Show();
-            WaitFor(() => vm.PagePreview is not null);
+            WaitFor(() => !vm.IsReading);
             Pump();
             var scene = new Scene(window, clip) { FrameLength = 1 / 12.0 };
-            var pad = window.Pad;
-            Avalonia.Point OnPad(double x, double y) =>
-                pad.TranslatePoint(new Avalonia.Point(pad.Bounds.Width * x, pad.Bounds.Height * y), window)!.Value;
-            void Stroke(int frames, Func<double, (double X, double Y)> path)
-            {
-                var (x, y) = path(0);
-                scene.MoveTo(OnPad(x, y), 0.25);
-                scene.Press();
-                // More points than frames, so the line is as smooth as a hand's.
-                for (var f = 1; f <= frames; f++)
-                {
-                    for (var i = 1; i <= 6; i++)
-                    {
-                        (x, y) = path((f - 1 + i / 6.0) / frames);
-                        window.MouseMove(OnPad(x, y), RawInputModifiers.LeftMouseButton);
-                    }
-                    scene.Place(OnPad(x, y));
-                    scene.Tick();
-                }
-                scene.Release();
-                scene.Tick();
-            }
-
-            scene.Place(Middle(window, pad) + new Avalonia.Vector(-160, 90));
-            scene.Hold(1.0);
-            Stroke(16, t => (0.12 + 0.55 * t + 0.05 * Math.Sin(t * Math.PI * 8), 0.55 - 0.18 * Math.Sin(t * Math.PI * 4) * (1 - t * 0.6)));
-            Stroke(5, t => (0.6 + 0.3 * t, 0.62 - 0.12 * t * t));
-            scene.Hold(0.3);
-            Click(scene, window, window.PlaceButton, new Avalonia.Point(0.5, 0.5));
-            var placed = Assert.Single(vm.Placements);
-            scene.Hold(0.3);
-
-            // The signature dragged onto the line.
-            var start = placed.Bounds;
-            var line = start with { X = 0.57, Y = 0.765 };
-            var page = window.PageView;
-            Avalonia.Point OnPage(Filee.Engines.Pdf.Signing.RectD at) =>
-                page.TranslatePoint(page.PageArea.Position + new Avalonia.Vector((at.X + at.Width / 2) * page.PageArea.Width,
-                    (at.Y + at.Height / 2) * page.PageArea.Height), window)!.Value;
-            scene.MoveTo(OnPage(start), 0.6);
-            scene.Press();
-            scene.Tick();
-            scene.MoveTo(OnPage(line), 1.0);
-            scene.Release();
-            Assert.InRange(placed.Bounds.Y, 0.7, 0.82);
-            scene.Hold(0.9);
-            // Shown with reduced motion: the signature on its line.
+            var hours = window.GetVisualDescendants().OfType<NumericUpDown>().Where(n => n.Classes.Contains("amount")).ElementAt(1);
+            var box = hours.GetVisualDescendants().OfType<TextBox>().First();
+            scene.Place(Middle(window, hours) + new Avalonia.Vector(220, 150));
+            scene.Hold(1.1);
+            scene.MoveTo(Middle(window, box), 0.6);
+            scene.Hold(0.1);
+            scene.Click();
+            box.SelectAll();
+            scene.Hold(0.35);
+            window.KeyTextInput("9");
+            Pump();
+            Assert.Equal(9, (int)vm.Hours!);
+            scene.Hold(0.8);
+            // Shown with reduced motion: each photo with its date now and after.
             clip.MarkPoster();
-            // Not a real click: saving closes the window.
-            scene.MoveTo(Middle(window, window.SaveButton) + new Avalonia.Vector(2, 3), 0.5);
-            scene.Hold(0.15);
+            scene.MoveTo(Middle(window, Named<Button>(window, "ShiftButton")) + new Avalonia.Vector(2, 3), 0.8);
+            scene.Hold(0.5);
+            // Not a real click: it closes the window.
             Press(scene);
             clip.Hold(1500);
         }
@@ -179,230 +157,65 @@ public class WhatsNewMedia
         return clip;
     }
 
-    /// <summary>A one-page agreement with a line to sign on at the bottom right.</summary>
-    private static string Agreement(string folder)
-    {
-        var path = Path.Combine(folder, "Rental agreement.pdf");
-        using var document = new PdfSharp.Pdf.PdfDocument();
-        var page = document.AddPage();
-        page.Width = PdfSharp.Drawing.XUnit.FromPoint(595);
-        page.Height = PdfSharp.Drawing.XUnit.FromPoint(842);
-        using (var graphics = PdfSharp.Drawing.XGraphics.FromPdfPage(page))
-        {
-            var dark = new PdfSharp.Drawing.XSolidBrush(PdfSharp.Drawing.XColor.FromArgb(52, 50, 60));
-            var grey = new PdfSharp.Drawing.XSolidBrush(PdfSharp.Drawing.XColor.FromArgb(196, 194, 204));
-            graphics.DrawRectangle(dark, 60, 70, 300, 24);
-            graphics.DrawRectangle(grey, 60, 106, 180, 10);
-            for (var line = 0; line < 15; line++)
-                graphics.DrawRectangle(grey, 60, 160 + line * 30, line % 5 == 4 ? 260 : 475, 10);
-            graphics.DrawRectangle(dark, 330, 720, 205, 1.5);
-            graphics.DrawRectangle(grey, 330, 732, 90, 8);
-        }
-        document.Save(path);
-        return path;
-    }
-
     /// <summary>
-    /// Develop RAW (#1551): an underexposed camera RAW (a painted lake, as linear camera values), split into before and
-    /// after; Exposure, Contrast and Temperature go up, the split moves over, and Save.
+    /// Crop to a circle (#2262): Circle in the crop bar, the circle dragged over the balloon, a handle pulled, and Save.
     /// </summary>
-    private static Clip DevelopRaw()
-    {
-        var clip = new Clip { Quality = 70 };
-        var folder = Directory.CreateTempSubdirectory("filee-whatsnew-raw-").FullName;
-        RawDevelopWindow? window = null;
-        try
-        {
-            var raw = Path.Combine(folder, "DSC_0412.dng");
-            File.WriteAllBytes(raw, LakeDng(900, 600));
-            var preset = new Preset { Id = "whatsnew-raw", Name = "RAW to JPG", TargetFormat = "jpg", Image = new ImageOptions { AdjustEachRaw = true } };
-            var saved = new List<string>();
-            var vm = new RawDevelopViewModel([raw], preset, AppHost.Get<ILocalizer>(), AppHost.Get<UserDataStore>(), (path, _) => saved.Add(path));
-            window = new RawDevelopWindow { DataContext = vm, Width = 1120, Height = 630 };
-            window.Show();
-            WaitFor(() => !vm.IsReading && vm.AfterImage is not null);
-            Pump();
-            var scroller = window.GetVisualDescendants().OfType<ScrollViewer>().First(s => s.Extent.Height > s.Viewport.Height + 100);
-            Slider SliderOf(string key) => window.GetVisualDescendants().OfType<Slider>().Single(s => s.DataContext == vm.Slider(key));
-            // The sliders that matter in view from the first frame.
-            scroller.Offset = new Avalonia.Vector(0, SliderOf("raw.temperature").TranslatePoint(default, (Avalonia.Visual)scroller.Content!)!.Value.Y - 60);
-            Pump();
-            var scene = new Scene(window, clip) { FrameLength = 1 / 10.0 };
-
-            // The thumb under the pointer, its value set as it goes; each picture waits for the preview it belongs to.
-            void Drag(string key, double to, int frames)
-            {
-                var model = vm.Slider(key);
-                var slider = SliderOf(key);
-                Avalonia.Point Thumb() => Middle(window, slider.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.Thumb>().First());
-                scene.MoveTo(Thumb() + new Avalonia.Vector(2, 3), 0.5);
-                scene.Grab(true);
-                var start = model.Value;
-                for (var f = 1; f <= frames; f++)
-                {
-                    model.Value = start + (to - start) * Scene.EaseInOut(f / (double)frames);
-                    WaitFor(() => !vm.IsReading);
-                    scene.Tick(() => Thumb() + new Avalonia.Vector(2, 3));
-                }
-                scene.Grab(false);
-                scene.Hold(0.3);
-            }
-
-            scene.Place(Middle(window, SliderOf("raw.exposure")) + new Avalonia.Vector(-190, 40));
-            scene.Hold(1.0);
-            Drag("raw.exposure", 0.9, 8);
-            Drag("raw.contrast", 18, 6);
-            Drag("raw.temperature", 14, 6);
-            var handle = Named<Border>(window, "SplitHandle");
-            scene.MoveTo(Middle(window, handle), 0.6);
-            scene.Press();
-            scene.Tick();
-            scene.MoveTo(Middle(window, handle) + new Avalonia.Vector(-190, 0), 0.9);
-            scene.Hold(0.2);
-            // Shown with reduced motion: the picture before and after.
-            clip.MarkPoster();
-            scene.MoveTo(scene.Pointer + new Avalonia.Vector(150, 0), 0.9);
-            scene.Release();
-            scene.Hold(0.6);
-            var save = window.GetVisualDescendants().OfType<Button>().Single(b => b.Command == vm.SaveCommand);
-            scene.MoveTo(Middle(window, save) + new Avalonia.Vector(2, 3), 0.7);
-            scene.Hold(0.15);
-            Press(scene);
-            clip.Hold(1300);
-        }
-        finally
-        {
-            window?.Close();
-            DeleteFolder(folder);
-        }
-        return clip;
-    }
-
-    /// <summary>
-    /// A lake at dusk as a linear DNG, too dark but for the sun: the bright sun keeps LibRaw's automatic brightness from
-    /// lifting the rest.
-    /// </summary>
-    private static byte[] LakeDng(int width, int height)
-    {
-        using var surface = SkiaSharp.SKSurface.Create(new SkiaSharp.SKImageInfo(width, height, SkiaSharp.SKColorType.Rgba8888, SkiaSharp.SKAlphaType.Opaque));
-        var canvas = surface.Canvas;
-        var horizon = height * 0.58f;
-        using (var paint = new SkiaSharp.SKPaint { IsAntialias = true })
-        {
-            paint.Shader = SkiaSharp.SKShader.CreateLinearGradient(new(0, 0), new(0, horizon),
-                [new(96, 128, 190), new(214, 176, 178), new(255, 212, 150)], [0, 0.7f, 1], SkiaSharp.SKShaderTileMode.Clamp);
-            canvas.DrawRect(0, 0, width, horizon, paint);
-            paint.Shader = SkiaSharp.SKShader.CreateLinearGradient(new(0, horizon), new(0, height),
-                [new(236, 190, 150), new(112, 128, 172), new(52, 66, 104)], [0, 0.45f, 1], SkiaSharp.SKShaderTileMode.Clamp);
-            canvas.DrawRect(0, horizon, width, height - horizon, paint);
-            paint.Shader = null;
-            paint.Color = new(255, 240, 206);
-            canvas.DrawCircle(width * 0.6f, horizon - height * 0.36f, height * 0.085f, paint);
-            void Ridge(SkiaSharp.SKColor colour, float rise, float wave, float shift)
-            {
-                using var path = new SkiaSharp.SKPath();
-                path.MoveTo(0, horizon);
-                for (var x = 0; x <= width; x += 4)
-                {
-                    var t = x / (float)width;
-                    var y = rise * (0.55f + 0.3f * MathF.Sin(t * wave + shift) + 0.15f * MathF.Sin(t * wave * 2.7f + shift * 2));
-                    path.LineTo(x, horizon - height * Math.Max(0, y));
-                }
-                path.LineTo(width, horizon);
-                path.Close();
-                paint.Color = colour;
-                canvas.DrawPath(path, paint);
-                // Its reflection, flat and faint.
-                canvas.Save();
-                canvas.Scale(1, -0.45f, 0, horizon);
-                paint.Color = colour.WithAlpha(90);
-                canvas.DrawPath(path, paint);
-                canvas.Restore();
-            }
-            Ridge(new(140, 138, 172), 0.34f, 7, 0.6f);
-            Ridge(new(88, 96, 130), 0.23f, 9, 2.4f);
-            Ridge(new(46, 62, 74), 0.1f, 21, 1.1f);
-            paint.Color = new(255, 236, 200, 120);
-            for (var i = 0; i < 9; i++)
-                canvas.DrawRoundRect(width * 0.6f - 46 + i * 4, horizon + 12 + i * 15, 92 - i * 8, 3, 2, 2, paint);
-            // A jetty in the foreground.
-            paint.Color = new(58, 46, 44);
-            using var jetty = new SkiaSharp.SKPath();
-            jetty.MoveTo(width * 0.08f, height);
-            jetty.LineTo(width * 0.25f, horizon + height * 0.14f);
-            jetty.LineTo(width * 0.30f, horizon + height * 0.14f);
-            jetty.LineTo(width * 0.36f, height);
-            jetty.Close();
-            canvas.DrawPath(jetty, paint);
-        }
-        using var picture = surface.Snapshot();
-        using var pixels = picture.PeekPixels();
-        var dng = Filee.Engines.Tests.GraphicsBuilders.LinearDng(width, height, 1);
-        // The picture's 16-bit linear samples are the last thing in the file.
-        var at = dng.Length - width * height * 6;
-        for (var y = 0; y < height; y++)
-            for (var x = 0; x < width; x++)
-            {
-                var colour = pixels.GetPixelColor(x, y);
-                var sun = Math.Pow(x - width * 0.6, 2) + Math.Pow(y - (height * 0.58 - height * 0.36), 2) < Math.Pow(height * 0.085, 2);
-                foreach (var channel in new[] { colour.Red, colour.Green, colour.Blue })
-                {
-                    var linear = Math.Pow(channel / 255.0, 2.2) * (sun ? 0.9 : 0.3);
-                    System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(dng.AsSpan(at), (ushort)(linear * 65535));
-                    at += 2;
-                }
-            }
-        return dng;
-    }
-
-    /// <summary>
-    /// Clean (#2123): a screenshot of a support chat, the e-mail address, phone number and card number on it covered as
-    /// soon as the picture is read; the phone number left in view after all, then covered again, and Save. The text's
-    /// places are known, so no recognizer has to be installed.
-    /// </summary>
-    private static Clip CleanPicture()
+    private static Clip CropCircle()
     {
         var clip = new Clip { Quality = 76 };
-        var folder = Directory.CreateTempSubdirectory("filee-whatsnew-clean-").FullName;
-        HideWindow? window = null;
+        var folder = Directory.CreateTempSubdirectory("filee-whatsnew-circle-").FullName;
+        var clock = System.Diagnostics.Stopwatch.GetTimestamp();
+        CropCanvas.Clock = () => clock;
+        CropOverlayWindow? window = null;
         try
         {
-            var picture = Path.Combine(folder, "Support chat.png");
-            var ocr = new ChatText(picture);
-            var tool = BuiltInData.CleanPresets().Single();
-            tool.Clean!.Mode = CleanMode.Auto;
-            var saved = new List<string>();
-            var clean = new CleanContext(ocr, Filee.Core.Shrink.SizePresets.BuiltIn,
-                (_, areas, bytes) => CleanTool.ConversionOf(tool, "png", new Filee.Core.Conversion.RoutePlanner([]), areas, bytes));
-            var vm = new HideWindowViewModel([picture], tool, AppHost.Get<ILocalizer>(), AppHost.Get<UserDataStore>(), _ => BuiltInData.SameAsSource,
-                (path, _) => saved.Add(path), clean: clean);
-            window = new HideWindow
+            var picture = Path.Combine(folder, "balloon.png");
+            DrawBalloon(picture);
+            var preset = BuiltInData.CreatePresets().Single(p => p.Id == "tool-crop");
+            var vm = new CropOverlayViewModel([picture], preset, AppHost.Get<ILocalizer>(), AppHost.Get<UserDataStore>());
+            window = new CropOverlayWindow
             {
                 DataContext = vm,
-                Width = 1120,
-                Height = 630,
+                Width = 889, // 16:9 at the window's least height
+                Height = 500,
                 Background = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse(Page)),
             };
             window.Show();
-            WaitFor(() => vm.PreviewImage is not null && vm.IsFinding);
+            WaitFor(() => vm.PreviewImage is not null && !vm.IsBusy);
+            window.Classes.Set("reduced-motion", true);
             Pump();
-            var scene = new Scene(window, clip) { FrameLength = 1 / 12.0 };
-            scene.Place(new Avalonia.Point(window.Bounds.Width * 0.6, window.Bounds.Height * 0.62));
-            scene.Hold(1.1);
-            ocr.Read.SetResult();
-            WaitFor(() => !vm.IsFinding && !vm.IsBusy);
-            Assert.Equal(3, vm.Findings.Count);
-            scene.Hold(1.5);
-            // Shown with reduced motion: everything found, covered.
+            var scene = new Scene(window, clip) { FrameLength = 1 / 16.0 };
+            scene.Steps.Add(dt => clock += (long)(System.Diagnostics.Stopwatch.Frequency * dt));
+            var canvas = window.CropCanvas;
+            var origin = (Avalonia.Vector)canvas.TranslatePoint(default, window)!.Value;
+            var image = canvas.CalculateImageBounds().Translate(origin);
+            Avalonia.Point OnPicture(double x, double y) => new(image.X + image.Width * x, image.Y + image.Height * y);
+
+            scene.Place(OnPicture(0.75, 0.7));
+            scene.Hold(0.8);
+            scene.MoveTo(Middle(window, Named<Avalonia.Controls.Primitives.ToggleButton>(window, "CircleButton")), 0.7);
+            scene.Hold(0.15);
+            scene.Click();
+            Assert.True(vm.IsCircleOn);
+            scene.Hold(0.6);
+
+            Avalonia.Rect Frame() => canvas.GetScreenCropRect(canvas.CalculateImageBounds()).Translate(origin);
+            // Its bottom right handle pulled in, then the circle moved onto the balloon.
+            scene.MoveTo(Frame().BottomRight, 0.6);
+            scene.Press();
+            scene.Tick();
+            scene.MoveTo(Frame().TopLeft + new Avalonia.Vector(image.Height * 0.64, image.Height * 0.64), 0.8);
+            scene.Release();
+            scene.Hold(0.2);
+            scene.MoveTo(Frame().Center, 0.4);
+            scene.Press();
+            scene.Tick();
+            scene.MoveTo(OnPicture(BalloonX, BalloonY), 0.9);
+            scene.Release();
+            scene.Hold(0.5);
+            // Shown with reduced motion: the circle round the balloon.
             clip.MarkPoster();
-            CheckBox Found(int index) => window.GetVisualDescendants().OfType<CheckBox>().Single(c => c.DataContext == vm.Findings[index]);
-            Click(scene, window, Found(1), new Avalonia.Point(10, 0.5));
-            Assert.Equal(2, vm.Areas.Count);
-            scene.Hold(0.9);
-            Click(scene, window, Found(1), new Avalonia.Point(10, 0.5));
-            Assert.Equal(3, vm.Areas.Count);
-            scene.Hold(0.7);
-            scene.MoveTo(Middle(window, Named<Button>(window, "PrimaryButton")) + new Avalonia.Vector(2, 3), 0.8);
+            scene.MoveTo(Middle(window, Named<Button>(window, "PrimaryButton")) + new Avalonia.Vector(2, 3), 0.7);
             scene.Hold(0.15);
             Press(scene);
             clip.Hold(1400);
@@ -410,80 +223,137 @@ public class WhatsNewMedia
         finally
         {
             window?.Close();
+            CropCanvas.Clock = System.Diagnostics.Stopwatch.GetTimestamp;
             DeleteFolder(folder);
         }
         return clip;
     }
 
-    /// <summary>Paints the chat, and reads back the words it painted once <see cref="Read"/> is done.</summary>
-    private sealed class ChatText : IOcrProvider
+    private const double BalloonX = 0.62, BalloonY = 0.37;
+
+    /// <summary>A striped hot-air balloon over hills.</summary>
+    private static void DrawBalloon(string path)
     {
-        private const int Width = 1600, Height = 1000;
-        private readonly List<TextLine> _lines = [];
-
-        public ChatText(string path)
+        const int width = 1600, height = 1000;
+        using var surface = SkiaSharp.SKSurface.Create(new SkiaSharp.SKImageInfo(width, height));
+        var canvas = surface.Canvas;
+        using var paint = new SkiaSharp.SKPaint { IsAntialias = true };
+        paint.Shader = SkiaSharp.SKShader.CreateLinearGradient(new(0, 0), new(0, height),
+            [new(126, 182, 232), new(250, 226, 196)], [0, 0.85f], SkiaSharp.SKShaderTileMode.Clamp);
+        canvas.DrawRect(0, 0, width, height, paint);
+        paint.Shader = null;
+        void Hill(SkiaSharp.SKColor colour, float top, float wave, float shift)
         {
-            using var surface = SkiaSharp.SKSurface.Create(new SkiaSharp.SKImageInfo(Width, Height));
-            var canvas = surface.Canvas;
-            canvas.Clear(new SkiaSharp.SKColor(242, 244, 248));
-            using var face = SkiaSharp.SKTypeface.FromFile(Path.Combine(RepositoryRoot, "src", "Filee.App", "Assets", "Fonts", "NotoSans-Regular.ttf"))
-                             ?? SkiaSharp.SKTypeface.Default;
-            using var font = new SkiaSharp.SKFont(face, 34);
-            using var paint = new SkiaSharp.SKPaint { IsAntialias = true };
-            void Bubble(float x, float y, float width, bool mine, params string[] lines)
+            using var line = new SkiaSharp.SKPath();
+            line.MoveTo(0, height);
+            for (var x = 0; x <= width; x += 20)
+                line.LineTo(x, top + wave * MathF.Sin(x / 260f + shift));
+            line.LineTo(width, height);
+            line.Close();
+            paint.Color = colour;
+            canvas.DrawPath(line, paint);
+        }
+        Hill(new(142, 178, 160), 760, 46, 0.4f);
+        Hill(new(92, 142, 112), 840, 38, 2.2f);
+
+        var (cx, cy, r) = ((float)(BalloonX * width), (float)(BalloonY * height) - 50, 190f);
+        using (var envelope = new SkiaSharp.SKPath())
+        {
+            envelope.MoveTo(cx - 34, cy + r * 1.42f);
+            envelope.CubicTo(cx - 70, cy + r * 1.05f, cx - r, cy + r * 0.7f, cx - r, cy);
+            envelope.ArcTo(new SkiaSharp.SKRect(cx - r, cy - r, cx + r, cy + r), 180, 180, false);
+            envelope.CubicTo(cx + r, cy + r * 0.7f, cx + 70, cy + r * 1.05f, cx + 34, cy + r * 1.42f);
+            envelope.Close();
+            canvas.Save();
+            canvas.ClipPath(envelope, antialias: true);
+            SkiaSharp.SKColor[] stripes = [new(226, 84, 74), new(250, 196, 92), new(240, 240, 232), new(74, 128, 190)];
+            for (var i = 0; i < 8; i++)
             {
-                paint.Color = mine ? new(215, 211, 250) : SkiaSharp.SKColors.White;
-                canvas.DrawRoundRect(x, y, width, 40 + lines.Length * 52, 26, 26, paint);
-                paint.Color = new(38, 36, 46);
-                for (var i = 0; i < lines.Length; i++)
-                {
-                    var left = x + 32;
-                    var baseline = y + 62 + i * 52;
-                    var words = new List<TextWord>();
-                    foreach (var word in lines[i].Split(' '))
-                    {
-                        var wide = font.MeasureText(word);
-                        canvas.DrawText(word, left, baseline, font, paint);
-                        words.Add(new TextWord(word, new Filee.Core.Redaction.TextBox(left, baseline - 32, wide, 42)));
-                        left += wide + font.MeasureText(" ");
-                    }
-                    _lines.Add(new TextLine(words));
-                }
+                paint.Color = stripes[i % stripes.Length];
+                canvas.DrawRect(cx - r + i * r / 4, cy - r, r / 4 + 1, r * 2.6f, paint);
             }
-            Bubble(70, 60, 800, false, "Hi! Which address is your order under?");
-            Bubble(330, 190, 700, true, "It's jane.miller@example.com", "or call +1 202-555-0147");
-            Bubble(70, 390, 760, false, "Thanks, Jane. And the card you paid with?");
-            Bubble(330, 520, 700, true, "4111 1111 1111 1111");
-            Bubble(70, 650, 720, false, "Found it: your parcel arrives on Friday.");
-            using var image = surface.Snapshot();
-            using var data = image.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100);
-            File.WriteAllBytes(path, data.ToArray());
+            canvas.Restore();
         }
-
-        public TaskCompletionSource Read { get; } = new();
-        public string Id => "whatsnew";
-        public bool IsAvailable => true;
-
-        public async Task<RecognizedPage> RecognizeAsync(string imagePath, CancellationToken ct)
-        {
-            await Read.Task.WaitAsync(ct);
-            return new RecognizedPage(Width, Height, _lines);
-        }
+        paint.Color = new(92, 66, 48);
+        paint.StrokeWidth = 4;
+        canvas.DrawLine(cx - 30, cy + r * 1.4f, cx - 24, cy + r * 1.62f, paint);
+        canvas.DrawLine(cx + 30, cy + r * 1.4f, cx + 24, cy + r * 1.62f, paint);
+        canvas.DrawRoundRect(cx - 32, cy + r * 1.6f, 64, 48, 8, 8, paint);
+        using var image = surface.Snapshot();
+        using var data = image.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100);
+        File.WriteAllBytes(path, data.ToArray());
     }
 
-    /// <summary>The donut for a PDF, PPTX picked: editable slides (#1150).</summary>
-    private static Clip EditableSlides() => Donuts([([@"C:\Work\Quarterly report.pdf"], "pptx")]);
+    /// <summary>
+    /// Clean up PDF and Rasterize PDF (#2091, #2417) are on no donut: the palette of the toolbar editor searched for
+    /// the first one, and its chip dragged onto the PDF donut.
+    /// </summary>
+    private static Clip CleanUpPdf()
+    {
+        var clip = new Clip { Quality = 76 };
+        var store = AppHost.Get<UserDataStore>();
+        var pdf = store.Profiles.Single(p => p.Id == "pdf");
+        var (front, back) = (pdf.PresetIds.ToList(), pdf.BackPresetIds?.ToList());
+        MainWindow? window = null;
+        MainWindowViewModel? vm = null;
+        try
+        {
+            vm = new MainWindowViewModel(AppHost.Services, AppHost.Get<ILocalizer>(), AppHost.Get<UpdateService>(), store);
+            window = new MainWindow { DataContext = vm, Width = 1280, Height = 720 };
+            window.Show();
+            vm.Navigate("toolbar");
+            var page = (ToolbarPageViewModel)vm.CurrentPage!;
+            page.SelectedProfile = page.Profiles.Single(p => p.Profile.Id == "pdf");
+            Pump();
+            var scene = new Scene(window, clip) { FrameLength = 1 / 12.0 };
+            var search = Named<TextBox>(window, "PaletteSearchBox");
+            scene.Place(Middle(window, search) + new Avalonia.Vector(-120, 160));
+            scene.Hold(0.9);
+            scene.MoveTo(Middle(window, search), 0.6);
+            scene.Click();
+            foreach (var letter in "up pdf")
+            {
+                window.KeyTextInput(letter.ToString());
+                scene.Hold(0.12);
+            }
+            scene.Hold(0.4);
+            var chip = window.GetVisualDescendants().OfType<Border>()
+                .Single(b => b.Classes.Contains("chip") && b.DataContext is PaletteChip { PresetId: BuiltInData.CleanUpPdfId } && b.IsEffectivelyVisible);
+            var donut = Named<DonutMenu>(window, "Donut");
+            var centre = new Avalonia.Point(donut.Bounds.Width / 2, donut.Bounds.Height / 2);
+            scene.MoveTo(Middle(window, chip), 0.6);
+            scene.Press();
+            scene.Tick();
+            scene.MoveTo(donut.TranslatePoint(DonutGeometry.PointAt(centre, donut.OuterRadius * (1 + donut.HoleRatio) / 2,
+                DonutGeometry.MidAngle(1, donut.Items!.Count)), window)!.Value, 1.1);
+            scene.Hold(0.3);
+            scene.Release();
+            Pump();
+            Assert.Contains(BuiltInData.CleanUpPdfId, page.SelectedProfile!.Profile.PresetIds);
+            scene.Hold(0.5);
+            // Shown with reduced motion: the preset on the PDF donut.
+            clip.MarkPoster();
+            clip.Hold(1800);
+        }
+        finally
+        {
+            window?.Close();
+            vm?.Dispose();
+            (pdf.PresetIds, pdf.BackPresetIds) = (front, back);
+        }
+        return clip;
+    }
 
     /// <summary>The donut opening for one new format of this release after another, with every field on.</summary>
     private static Clip NewFormats() => Donuts(
     [
         // A donut with all its slots first, for reduced motion.
-        ([@"C:\Work\Product ideas.xmind"], null),
-        ([@"C:\Work\Network.drawio"], null),
-        ([@"C:\Work\Invoice.xps"], null),
-        ([@"C:\Maps\Hiking trails.gpkg"], null),
-        ([@"C:\Office\Inventory.mdb"], null),
-        ([@"C:\Sewing\Flower.pes"], null),
+        ([@"C:\Pixel art\Walking cat.aseprite"], null),
+        ([@"C:\Sewing\Flower.pes"], "dst"),
+        ([@"C:\Lab\Plasmid.dna"], null),
+        ([@"C:\Amiga\Sunset.iff"], null),
+        ([@"C:\Work\Floor plan.dwfx"], null),
+        ([@"C:\Fonts\Collection.ttc"], null),
     ]);
 
     /// <summary>The donut opening for each set of files, on its first slice or the one that makes <c>Target</c>.</summary>
