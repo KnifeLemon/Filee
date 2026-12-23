@@ -8,6 +8,7 @@ using Avalonia.Threading;
 using Filee.App.Controls;
 using Filee.App.Services;
 using Filee.App.Services.Triggers;
+using Filee.App.Views;
 using Filee.Core.Conversion;
 using Filee.Core.Localization;
 using Filee.Core.Platform;
@@ -34,6 +35,7 @@ public partial class App : Application
         AvaloniaXamlLoader.Load(this);
         SingleSelectionGuard.Register();
         ClickAwayFocus.Register();
+        CommandWClose.Register();
     }
 
     public override async void OnFrameworkInitializationCompleted()
