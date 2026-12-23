@@ -755,7 +755,7 @@
   "preset.searchable_pdf": "PDF có thể tìm kiếm",
   "preset.clean_scan": "Bản quét sạch",
   "preset.flatten_pdf": "Làm phẳng PDF",
-  "preset.rasterize_pdf": "Rasterize PDF",
+  "preset.rasterize_pdf": "Chuyển trang PDF thành ảnh",
   "preset.clean_up_pdf": "Dọn dẹp PDF",
   "preset.pdf_a": "PDF/A (lưu trữ)",
   "preset.long_image": "Ảnh dài",

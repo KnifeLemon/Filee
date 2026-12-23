@@ -240,6 +240,26 @@ public class PdfCleanUpTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal("earlier saved versions", PdfCleanUp.Leftover(updated, ct));
     }
 
+    [Fact]
+    public void The_check_finds_an_xmp_packet_on_a_page_or_a_picture()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        // The page names its own packet, as pictures placed by Adobe apps do.
+        var path = RawPdf.Write(Path.Combine(fx.NewFolder(), "xmp.pdf"),
+        [
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Metadata 4 0 R >>",
+            RawPdf.Stream("/Type /Metadata /Subtype /XML", $"<x>{Person}</x>"),
+        ], "");
+
+        Assert.Equal("XMP metadata", PdfCleanUp.Leftover(path, ct));
+
+        PdfCleanUp.Clean(path, removeSignatures: false, ct);
+        Assert.Null(PdfCleanUp.Leftover(path, ct));
+        Assert.DoesNotContain(Person, Latin1(path));
+    }
+
     /// <summary>Appends an incremental update to <paramref name="path"/> that replaces one object.</summary>
     private static void AppendUpdate(string path, int number, string body, int size)
     {

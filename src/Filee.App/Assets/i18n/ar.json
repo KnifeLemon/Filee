@@ -745,7 +745,7 @@
   "preset.searchable_pdf": "PDF قابل للبحث",
   "preset.clean_scan": "مسح نظيف",
   "preset.flatten_pdf": "تسطيح PDF",
-  "preset.rasterize_pdf": "Rasterize PDF",
+  "preset.rasterize_pdf": "تحويل صفحات PDF إلى صور",
   "preset.clean_up_pdf": "تنظيف PDF",
   "preset.pdf_a": "PDF/A (للأرشفة)",
   "preset.long_image": "صورة طويلة",

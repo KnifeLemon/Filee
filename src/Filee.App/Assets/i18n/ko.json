@@ -755,7 +755,7 @@
   "preset.searchable_pdf": "검색 가능한 PDF",
   "preset.clean_scan": "깨끗한 스캔",
   "preset.flatten_pdf": "PDF 평탄화",
-  "preset.rasterize_pdf": "Rasterize PDF",
+  "preset.rasterize_pdf": "PDF 이미지화",
   "preset.clean_up_pdf": "PDF 정리",
   "preset.pdf_a": "PDF/A (장기 보존용)",
   "preset.long_image": "긴 이미지",

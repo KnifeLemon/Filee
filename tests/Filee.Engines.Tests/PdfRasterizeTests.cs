@@ -237,12 +237,79 @@ public class PdfRasterizeTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Empty(tooManyPixels.Outputs);
         Assert.Contains("too large to rasterize at 1200 DPI", FailedDetail(tooManyPixels), StringComparison.OrdinalIgnoreCase);
 
-        var together = Pdf(Path.Combine(folder, "together.pdf"),
-            (8000, 8000, null, 0, ""), (8000, 8000, null, 0, ""), (8000, 8000, null, 0, ""));
-        var tooMuch = await fx.ConvertAsync([together], Rasterize(120));
+        // 13,334 x 13,334 pixels are more than 256 megapixels' worth a page may have at 120 DPI, with sides that fit.
+        var big = Pdf(Path.Combine(folder, "big.pdf"), (10000, 10000, null, 0, ""));
+        var tooMuch = await fx.ConvertAsync([big], Rasterize(120));
         Assert.NotEqual(JobState.Completed, tooMuch.State);
         Assert.Empty(tooMuch.Outputs);
         Assert.Contains("too many pixels", FailedDetail(tooMuch), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Pages_that_are_many_pixels_only_together_are_all_drawn()
+    {
+        // Three pages of 100 megapixels each: a long document, in few pages.
+        var folder = fx.NewFolder();
+        var input = Pdf(Path.Combine(folder, "together.pdf"),
+            (7200, 7200, null, 0, ""), (7200, 7200, null, 0, ""), (7200, 7200, null, 0, ""));
+
+        var job = await fx.ConvertAsync([input], Rasterize(100));
+
+        Assert.True(job.State == JobState.Completed, Detail(job));
+        using var doc = PdfReader.Open(Assert.Single(job.Outputs), PdfDocumentOpenMode.Import);
+        Assert.Equal(3, doc.PageCount);
+    }
+
+    [Fact]
+    public async Task Split_files_keep_the_numbers_of_their_pages_and_hold_pictures_only()
+    {
+        var folder = fx.NewFolder();
+        var input = Pdf(Path.Combine(folder, "three.pdf"),
+            (200, 100, null, 0, "BT /Helv 14 Tf 0 g 20 60 Td (ONE) Tj ET"),
+            (210, 100, null, 0, "BT /Helv 14 Tf 0 g 20 60 Td (TWO) Tj ET"),
+            (220, 100, null, 0, "BT /Helv 14 Tf 0 g 20 60 Td (THREE) Tj ET"));
+        var plain = new Preset { TargetFormat = "pdf", Pdf = { SplitPages = true, PageRange = "2-3" }, Output = { FileNamePattern = "{name}_raster" } };
+        var preset = Rasterize(range: "2-3");
+        preset.Pdf.SplitPages = true;
+
+        var expected = await fx.ConvertAsync([input], plain);
+        var names = expected.Outputs.Select(Path.GetFileName).ToArray();
+        foreach (var output in expected.Outputs)
+            File.Delete(output);
+        var job = await fx.ConvertAsync([input], preset);
+
+        Assert.True(job.State == JobState.Completed, Detail(job));
+        Assert.Equal(names, job.Outputs.Select(Path.GetFileName));
+        Assert.Equal([210, 220], job.Outputs.Select(output =>
+        {
+            using var paper = PigDocument.Open(output);
+            Assert.Empty(paper.GetPage(1).Text);
+            return (int)Math.Round(paper.GetPage(1).Width);
+        }));
+    }
+
+    [Fact]
+    public async Task A_page_with_a_photo_becomes_a_jpeg_and_a_page_of_text_stays_lossless()
+    {
+        var folder = fx.NewFolder();
+        // Noise, as in a photo: lossless it is several times the size of a JPEG.
+        var photo = Path.Combine(folder, "photo.jpg");
+        using (var bitmap = new SKBitmap(600, 400))
+        {
+            var random = new Random(7);
+            bitmap.Pixels = Enumerable.Range(0, 600 * 400).Select(_ => new SKColor((byte)random.Next(90, 160), (byte)random.Next(90, 160), (byte)random.Next(90, 160))).ToArray();
+            using var data = bitmap.Encode(SKEncodedImageFormat.Jpeg, 95);
+            await File.WriteAllBytesAsync(photo, data.ToArray(), TestContext.Current.CancellationToken);
+        }
+        var scan = Assert.Single((await fx.ConvertAsync([photo], new Preset { TargetFormat = "pdf" })).Outputs);
+        var text = Pdf(Path.Combine(folder, "text.pdf"), (300, 200, null, 0, "BT /Helv 14 Tf 0 g 20 160 Td (SHARP) Tj ET"));
+
+        var scanned = await fx.ConvertAsync([scan], Rasterize(150));
+        var written = await fx.ConvertAsync([text], Rasterize(150));
+
+        Assert.True(scanned.State == JobState.Completed, Detail(scanned));
+        Assert.Contains("/DCTDecode", await File.ReadAllTextAsync(Assert.Single(scanned.Outputs), System.Text.Encoding.Latin1, TestContext.Current.CancellationToken));
+        Assert.DoesNotContain("/DCTDecode", await File.ReadAllTextAsync(Assert.Single(written.Outputs), System.Text.Encoding.Latin1, TestContext.Current.CancellationToken));
     }
 
     private static string FailedDetail(ConversionJob job) => job.Files.Single(f => f.State == FileState.Failed).ErrorDetail;

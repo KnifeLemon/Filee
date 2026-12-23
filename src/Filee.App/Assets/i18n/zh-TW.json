@@ -755,7 +755,7 @@
   "preset.searchable_pdf": "可搜尋的 PDF",
   "preset.clean_scan": "清晰掃描",
   "preset.flatten_pdf": "平面化 PDF",
-  "preset.rasterize_pdf": "Rasterize PDF",
+  "preset.rasterize_pdf": "PDF 轉為圖片頁",
   "preset.clean_up_pdf": "清理 PDF",
   "preset.pdf_a": "PDF/A（長期存檔）",
   "preset.long_image": "長圖",

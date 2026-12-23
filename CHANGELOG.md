@@ -62,6 +62,7 @@ zh: 绣花文件（.dst、.jef、.pes）现可相互转换，并带有光泽线�
   language, engine priority, turned-off fields and excluded apps. Importing replaces yours, and adds the excluded apps
   to the ones you have. Folders, the proxy, window places and anything else tied to one PC stay out of the file.
   (#2367)
+
 - **Crop to a circle** (by @thegr8dooma, #2262). **Circle** in Crop's toolbar, next to Perspective, keeps the frame
   square and draws it as a circle. The saved picture is transparent outside the circle, with a smooth edge. A format
   that can't keep transparency, such as JPG, is saved as PNG instead, and the window says so before you save. Hold
@@ -85,6 +86,10 @@ zh: 绣花文件（.dst、.jef、.pes）现可相互转换，并带有光泽线�
 
 - **Translate subtitles and documents into Estonian** (by @YusufMntm, #2435). **Eesti** is the last entry of the
   target languages in a Translate preset. (#2439)
+
+- **Rasterize PDF** (by @HarryHeYu, #2417). **Flatten PDF** keeps the text selectable; this new preset turns every page
+  into one picture and saves them as a PDF of the same page sizes, so nothing on it can be selected or copied. Raise
+  the DPI in the preset for sharper pages. The file is usually larger, and text recognition (OCR) can still read it.
 
 - **Clean up PDF** (by @sharaj-shreyas, #2091). A new built-in **Clean up PDF** preset, in the library and the palette
   (on no donut), takes out what a PDF holds that isn't drawn on its pages: author, title and the rest of its document
@@ -122,6 +127,15 @@ zh: 绣花文件（.dst、.jef、.pes）现可相互转换，并带有光泽线�
   It opens from the office donut. 3D models in a DWFx, and old binary `.dwf` files, aren't read. (#2440)
 
 ### Fixes
+
+- **A photographed signature can keep its colours** (by @tadatrolai, #2472). In the **Sign PDF** window, **Keep the
+  picture's colours** leaves a signature or stamp as it was photographed instead of drawing it in one ink colour.
+
+- **Mac: the gesture buttons have their Mac names** (by @tadatrolai, #2450). **⌃ Control** and **⌥ Option** instead of
+  Ctrl and Alt.
+
+- **Mac: QSpace counts as a file manager** (by @YusufMntm, #2463). A drag gesture limited to file managers also starts
+  over QSpace and QSpace Pro. (#2469)
 
 - **Pictures on a spreadsheet come along to PDF and Word** (by @cre8ive-marketing, #2461). An XLSX that held only
   a picture, or a picture pasted into a shape, became a blank page. Its pictures now follow the table, at their size.

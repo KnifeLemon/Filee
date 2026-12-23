@@ -40,6 +40,9 @@ internal static class PdfFinishing
             using (var document = PdfSharpConverter.OpenForChanges(path))
             using (var glyphs = new GlyphOutlines())
             {
+                // The packet the cleaning's own save wrote: PDFsharp writes a new one and would leave this one behind.
+                if (options.CleanUp)
+                    document.Internals.Catalog.Elements.Remove("/Metadata");
                 var watermark = options.Watermark.Trim();
                 for (var i = 0; i < document.PageCount; i++)
                 {

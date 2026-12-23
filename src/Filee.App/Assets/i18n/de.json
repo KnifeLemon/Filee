@@ -745,7 +745,7 @@
   "preset.searchable_pdf": "Durchsuchbare PDF",
   "preset.clean_scan": "Sauberer Scan",
   "preset.flatten_pdf": "PDF reduzieren",
-  "preset.rasterize_pdf": "Rasterize PDF",
+  "preset.rasterize_pdf": "PDF rastern",
   "preset.clean_up_pdf": "PDF bereinigen",
   "preset.pdf_a": "PDF/A (Archivierung)",
   "preset.long_image": "Langes Bild",

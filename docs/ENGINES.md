@@ -1264,8 +1264,8 @@ whole document (as *Remove metadata* does), so the form and bookmarks are still 
   drawing of their value and `/NeedAppearances` set) and bookmarks and an opening view that jump to a place in the
   document (`/GoTo`); a bookmark's link out of the document goes.
 - **The check** (`PdfCleanUp.Leftover`): the saved copy is read again, every object in it, before it replaces the
-  output. One `startxref` only, no document information but the time of the save, none of the catalog and page entries
-  above, no annotation but widgets, no action but jumps, no attachment, signature or field value. Anything found refuses
+  output. One `startxref` only, no document information but the time of the save, no XMP packet but the one PDFsharp
+  writes on every save, none of the catalog and page entries above, no annotation but widgets, no action but jumps, no attachment, signature or field value. Anything found refuses
   the file (`error.pdf_clean_leftover`, with what was found), and the job writes nothing.
 - **Signed PDFs**: cleaning breaks a signature, so the donut asks first (`AskedSignatures`,
   `clean_up_pdf.signed_warning`); yes sets `PdfOptions.RemoveSignatures` for that conversion only (never saved), no
@@ -1274,8 +1274,23 @@ whole document (as *Remove metadata* does), so the form and bookmarks are still 
 - **Locked PDFs**: one locked against changes (an owner password; it opens without one) can only be copied page by page,
   without the lock: it is cleaned and the file says so (`notice.pdf_clean_unlocked`). One that needs a password to open
   fails as other PDF conversions do.
-- Not covered: hidden layers (optional content), text drawn off the page or in white, and what the pages themselves
-  show; that is the Black box's (#2091).
+- Not covered: hidden layers (optional content), text drawn off the page or in white, the EXIF data inside a photo on a
+  page, and what the pages themselves show; that is the Black box's (#2091).
+
+## Rasterizing a PDF
+
+"Rasterize PDF" (#2417, `PdfOptions.Rasterize`) turns every page into one picture and writes the pictures into a new PDF,
+so its text can't be selected or copied. `PdfSharpConverter.RasterizeThenConvertAsync` does it with PDFium and PDFsharp.
+
+- **The page** keeps the size it shows: its crop box, turned by `/Rotate`. Annotations and form fields are drawn in.
+- **The picture** is drawn at the preset's DPI (150) and kept lossless, or as a JPEG at quality 90 when that is less than
+  half the size, as it is for photos and scans.
+- **What goes**: the text layer, form fields, links, comments, attachments and signatures; none of them is copied.
+- The preset's other options (page range, splitting, sheets, grayscale, compression) run on the new PDF. A text
+  watermark or page numbers are written afterwards, as text.
+- **Limits**: 14,400 points and 65,535 pixels a side, 256 megapixels a page, and 1 GB of encoded pictures, which PDFsharp
+  holds in memory until it saves. The number of pages isn't limited.
+- It isn't copy protection: text recognition (OCR) reads the pictures again.
 
 ## PDF compression
 

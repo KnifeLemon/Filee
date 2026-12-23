@@ -13,7 +13,7 @@
 //
 // The check reads the saved copy again and walks every object in it: any of the above still there refuses the file
 // (error.pdf_clean_leftover, naming what was found), and the job then writes nothing. Not covered: hidden layers
-// (optional content), text drawn off the page or in white, and what pages show.
+// (optional content), text drawn off the page or in white, what pages show, and what a photo's own file says (EXIF).
 
 using Filee.Core.Conversion;
 using PdfSharp.Pdf;
@@ -276,9 +276,14 @@ internal static class PdfCleanUp
                 return $"{extra[1..]} on page {i + 1}";
         }
 
-        // Every object in the file, also ones nothing refers to any more.
+        // Every object in the file, also ones nothing refers to any more. The one XMP packet allowed is the document's,
+        // which PDFsharp writes anew on every save (its own values blanked by PdfScrub).
+        var packet = Resolve(catalog.Elements["/Metadata"]);
         foreach (var dictionary in Dictionaries(document, ct))
         {
+            if ((dictionary.Elements.GetName("/Type") == "/Metadata" && !ReferenceEquals(dictionary, packet))
+                || (dictionary.Elements.ContainsKey("/Metadata") && !ReferenceEquals(dictionary, catalog)))
+                return "XMP metadata";
             if (dictionary.Elements.ContainsKey("/JS") || dictionary.Elements.GetName("/S") == "/JavaScript")
                 return "JavaScript";
             if (dictionary.Elements.ContainsKey("/AA") || dictionary.Elements.ContainsKey("/AF"))

@@ -744,7 +744,7 @@
   "preset.searchable_pdf": "PDF з пошуком",
   "preset.clean_scan": "Чистий скан",
   "preset.flatten_pdf": "Зведення PDF",
-  "preset.rasterize_pdf": "Rasterize PDF",
+  "preset.rasterize_pdf": "Растрування PDF",
   "preset.clean_up_pdf": "Очищення PDF",
   "preset.pdf_a": "PDF/A (для архіву)",
   "preset.long_image": "Довге зображення",

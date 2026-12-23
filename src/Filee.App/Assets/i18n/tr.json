@@ -745,7 +745,7 @@
   "preset.searchable_pdf": "Aranabilir PDF",
   "preset.clean_scan": "Temiz tarama",
   "preset.flatten_pdf": "PDF'yi düzleştir",
-  "preset.rasterize_pdf": "Rasterize PDF",
+  "preset.rasterize_pdf": "PDF'yi resme dönüştür",
   "preset.clean_up_pdf": "PDF'yi temizle",
   "preset.pdf_a": "PDF/A (arşivleme)",
   "preset.long_image": "Uzun görsel",

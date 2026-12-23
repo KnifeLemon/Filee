@@ -314,7 +314,8 @@ internal sealed partial class PdfDocumentReader
         {
             if (PlainCopy(path) is not { } copy)
                 throw;
-            return PdfDocument.Open(copy, options);
+            // The first check saw this file's objects encrypted, so what they hold is checked here.
+            return PdfDocument.Open(PdfPreflight.Checked(copy, forPdfPig: true), options);
         }
     }
 
