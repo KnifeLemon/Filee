@@ -710,6 +710,7 @@
   "pdf_sign.photo_choose": "Вибрати фото…",
   "pdf_sign.photo_none": "У виділеній частині підпис не знайдено",
   "pdf_sign.photo_unreadable": "Не вдається прочитати це зображення",
+  "pdf_sign.photo_own_colors": "Зберегти кольори зображення",
   "pdf_sign.sensitivity": "Чутливість",
   "pdf_sign.ink": "Чорнило",
   "pdf_sign.ink_blue": "Синє",

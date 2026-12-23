@@ -725,6 +725,7 @@
   "pdf_sign.photo_choose": "Выбрать фото…",
   "pdf_sign.photo_none": "В выделенной части подпись не найдена",
   "pdf_sign.photo_unreadable": "Не удаётся прочитать это изображение",
+  "pdf_sign.photo_own_colors": "Сохранить цвета изображения",
   "pdf_sign.sensitivity": "Чувствительность",
   "pdf_sign.ink": "Чернила",
   "pdf_sign.ink_blue": "Синие",

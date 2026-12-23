@@ -715,6 +715,7 @@
   "pdf_sign.photo_choose": "写真を選択…",
   "pdf_sign.photo_none": "囲んだ部分に署名が見つかりません",
   "pdf_sign.photo_unreadable": "この画像を読み込めません",
+  "pdf_sign.photo_own_colors": "写真の色を保つ",
   "pdf_sign.sensitivity": "感度",
   "pdf_sign.ink": "インク",
   "pdf_sign.ink_blue": "青",

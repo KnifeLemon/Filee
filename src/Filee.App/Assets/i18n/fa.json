@@ -725,6 +725,7 @@
   "pdf_sign.photo_choose": "انتخاب عکس…",
   "pdf_sign.photo_none": "در بخش کادرشده امضایی پیدا نشد",
   "pdf_sign.photo_unreadable": "این تصویر خوانده نمی‌شود",
+  "pdf_sign.photo_own_colors": "حفظ رنگ‌های تصویر",
   "pdf_sign.sensitivity": "حساسیت",
   "pdf_sign.ink": "جوهر",
   "pdf_sign.ink_blue": "آبی",

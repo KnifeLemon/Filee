@@ -715,6 +715,7 @@
   "pdf_sign.photo_choose": "फ़ोटो चुनें…",
   "pdf_sign.photo_none": "फ़्रेम किए गए हिस्से में कोई हस्ताक्षर नहीं मिला",
   "pdf_sign.photo_unreadable": "यह तस्वीर पढ़ी नहीं जा सकती",
+  "pdf_sign.photo_own_colors": "तस्वीर के रंग रखें",
   "pdf_sign.sensitivity": "संवेदनशीलता",
   "pdf_sign.ink": "स्याही",
   "pdf_sign.ink_blue": "नीली",

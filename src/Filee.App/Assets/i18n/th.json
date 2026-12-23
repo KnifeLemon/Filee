@@ -711,6 +711,7 @@
   "pdf_sign.photo_choose": "เลือกรูปถ่าย…",
   "pdf_sign.photo_none": "ไม่พบลายเซ็นในส่วนที่ครอบไว้",
   "pdf_sign.photo_unreadable": "อ่านรูปนี้ไม่ได้",
+  "pdf_sign.photo_own_colors": "เก็บสีของภาพไว้",
   "pdf_sign.sensitivity": "ความไว",
   "pdf_sign.ink": "หมึก",
   "pdf_sign.ink_blue": "น้ำเงิน",

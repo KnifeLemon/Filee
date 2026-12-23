@@ -711,6 +711,7 @@
   "pdf_sign.photo_choose": "اختيار صورة…",
   "pdf_sign.photo_none": "لم يُعثر على توقيع في الجزء المؤطَّر",
   "pdf_sign.photo_unreadable": "تعذّرت قراءة هذه الصورة",
+  "pdf_sign.photo_own_colors": "الاحتفاظ بألوان الصورة",
   "pdf_sign.sensitivity": "الحساسية",
   "pdf_sign.ink": "الحبر",
   "pdf_sign.ink_blue": "أزرق",

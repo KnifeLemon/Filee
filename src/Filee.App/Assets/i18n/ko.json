@@ -721,6 +721,7 @@
   "pdf_sign.photo_choose": "사진 선택…",
   "pdf_sign.photo_none": "테두리 안에서 서명을 찾지 못했어요",
   "pdf_sign.photo_unreadable": "이 그림을 읽을 수 없어요",
+  "pdf_sign.photo_own_colors": "사진의 색 유지",
   "pdf_sign.sensitivity": "감도",
   "pdf_sign.ink": "잉크",
   "pdf_sign.ink_blue": "파랑",

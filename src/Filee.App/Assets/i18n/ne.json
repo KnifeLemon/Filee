@@ -711,6 +711,7 @@
   "pdf_sign.photo_choose": "फोटो छान्नुहोस्…",
   "pdf_sign.photo_none": "फ्रेम गरिएको भागमा हस्ताक्षर भेटिएन",
   "pdf_sign.photo_unreadable": "यो तस्बिर पढ्न सकिँदैन",
+  "pdf_sign.photo_own_colors": "तस्बिरका रङ राख्नुहोस्",
   "pdf_sign.sensitivity": "संवेदनशीलता",
   "pdf_sign.ink": "मसी",
   "pdf_sign.ink_blue": "निलो",
