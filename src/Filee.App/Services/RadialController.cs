@@ -147,8 +147,13 @@ public sealed class RadialController(
     /// <param name="keepOrder">
     /// The files are merged in the order given (the Home page's queue, which the user sorted), not sorted by name first.
     /// </param>
+    /// <param name="cursorKnown">
+    /// <paramref name="x"/>, <paramref name="y"/> is where the cursor is. False when Filee has not seen the pointer (files
+    /// from a file manager under XWayland), where the point is only a fallback (<see cref="MovesAgainAfterShow"/>).
+    /// </param>
     public void ShowForFiles(int x, int y, IReadOnlyList<string> files, bool forAnotherProcess = false, WebDrop? web = null,
-        bool toClipboard = false, bool keepOrder = false, Action<ConversionJob>? onJob = null, bool backFace = false)
+        bool toClipboard = false, bool keepOrder = false, Action<ConversionJob>? onJob = null, bool backFace = false,
+        bool cursorKnown = true)
     {
         if (web is null)
             files = platform.ResolveShortcuts(files);
@@ -175,7 +180,7 @@ public sealed class RadialController(
         window.DonutControl.AllowContextEdit = true;
         // Set the initial pose before showing the reused window, avoiding a fully-open flash.
         window.DonutControl.PlayOpenAnimation();
-        PlaceAndShow(window, x, y, activate: true);
+        PlaceAndShow(window, x, y, activate: true, cursorKnown);
         WatchFlipKey();
         Opened?.Invoke(this, EventArgs.Empty);
     }
@@ -1257,7 +1262,15 @@ public sealed class RadialController(
             Math.Clamp(position.Y, a.Y, Math.Max(a.Y, a.Bottom - sidePx)));
     }
 
-    private void PlaceAndShow(RadialWindow window, int x, int y, bool activate)
+    /// <summary>
+    /// Whether the donut is moved to its position again once it is shown, which keeps it on the cursor when showing
+    /// changed the DPI scale. Not on Linux when the cursor's position is unknown: the point is only a fallback there,
+    /// and the placement is left to the compositor (a Hyprland window rule, the KWin script). On Hyprland the move after
+    /// showing took the first donut from the cursor to the top-left corner (#1905).
+    /// </summary>
+    internal static bool MovesAgainAfterShow(bool linux, bool cursorKnown) => cursorKnown || !linux;
+
+    private void PlaceAndShow(RadialWindow window, int x, int y, bool activate, bool cursorKnown = true)
     {
         var cursor = new PixelPoint(x, y);
         var screen = window.Screens.ScreenFromPoint(cursor) ?? window.Screens.Primary;
@@ -1272,7 +1285,8 @@ public sealed class RadialController(
         window.Position = position;
         if (!window.IsVisible)
             window.Show();
-        window.Position = position; // again, in case showing changed the DPI scale
+        if (MovesAgainAfterShow(OperatingSystem.IsLinux(), cursorKnown))
+            window.Position = position; // again, in case showing changed the DPI scale
         // Showing a window that is already marked topmost does not move it in the z-order, and Windows can push it
         // below normal windows while it keeps the mark (after the Photos app opened, for one). Then Explorer stays on
         // top of the donut and the drop never reaches it, so put it back on top every time.

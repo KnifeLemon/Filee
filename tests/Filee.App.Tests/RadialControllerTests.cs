@@ -460,6 +460,14 @@ public class RadialControllerTests
     public void Always_keeps_the_ring_until_the_job_ends_so_no_hand_off_timer_starts() =>
         Assert.Null(RadialController.HandOffDelay(0));
 
+    [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(true, false, false)] // the compositor's rule places it: no move to the fallback after showing (#1905)
+    [InlineData(false, true, true)]
+    [InlineData(false, false, true)] // Windows and macOS keep the move that follows a DPI change
+    public void Only_a_known_cursor_moves_the_shown_donut_again_on_Linux(bool linux, bool cursorKnown, bool moves) =>
+        Assert.Equal(moves, RadialController.MovesAgainAfterShow(linux, cursorKnown));
+
     [Fact]
     public void Folder_archive_presets_keep_folders_while_image_presets_take_only_files()
     {
