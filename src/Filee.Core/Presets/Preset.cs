@@ -409,7 +409,7 @@ public sealed class Preset
     public const string CleanTool = "clean";
 
     /// <summary>
-    /// <see cref="Tool"/> of "Shift dates" (settings schema 147, #2094): the dates of many photos moved at once and
+    /// <see cref="Tool"/> of "Shift dates" (settings schema 149, #2094): the dates of many photos moved at once and
     /// written with ExifTool, each photo's own (<see cref="MetadataEdits.PerFile"/>).
     /// </summary>
     public const string ShiftDatesTool = "shift-dates";

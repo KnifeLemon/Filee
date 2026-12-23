@@ -445,7 +445,7 @@ Label scale.
 
 ## Shift dates tool
 
-"Shift dates" (`tool-shift-dates`, palette only, after Upscale; settings schema 147 adds it to an older library)
+"Shift dates" (`tool-shift-dates`, palette only, after Upscale; settings schema 149 adds it to an older library)
 moves the dates of many photos at once (#2094): by an amount, by setting the first photo's time, or into another time
 zone. Filee works out every new date itself (`Core/Presets/DateShift`); ExifTool only reads the dates and writes the
 values given for each file, never shifting them itself (`-time:all+=` counts a sub-second as a number, moves a

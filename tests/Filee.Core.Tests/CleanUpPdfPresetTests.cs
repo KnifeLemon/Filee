@@ -1,5 +1,5 @@
 // "Clean up PDF" (#2091): a built-in PDF → PDF preset taking out what isn't drawn on the pages, brought to existing
-// libraries by settings schema 143 on no donut. The answer about signed PDFs is never saved with it.
+// libraries by settings schema 148 on no donut. The answer about signed PDFs is never saved with it.
 
 using Filee.Core.Presets;
 using Filee.Core.Settings;
@@ -23,15 +23,15 @@ public class CleanUpPdfPresetTests
     }
 
     [Fact]
-    public void Version_142_libraries_get_the_preset_after_flatten_pdf_on_no_donut()
+    public void Version_147_libraries_get_the_preset_after_rasterize_pdf_on_no_donut()
     {
         var presets = BuiltInData.CreatePresets();
         var profiles = BuiltInData.CreateProfiles();
         presets.RemoveAll(p => p.Id == BuiltInData.CleanUpPdfId);
 
-        Assert.True(SettingsMigrations.ApplyToLibrary(142, presets, profiles));
+        Assert.True(SettingsMigrations.ApplyToLibrary(147, presets, profiles));
 
-        Assert.Equal(presets.FindIndex(p => p.Id == BuiltInData.FlattenPdfId) + 1, presets.FindIndex(p => p.Id == BuiltInData.CleanUpPdfId));
+        Assert.Equal(presets.FindIndex(p => p.Id == BuiltInData.RasterizePdfId) + 1, presets.FindIndex(p => p.Id == BuiltInData.CleanUpPdfId));
         Assert.DoesNotContain(profiles, p => p.PresetIds.Contains(BuiltInData.CleanUpPdfId) || p.BackPresetIds?.Contains(BuiltInData.CleanUpPdfId) == true);
 
         // A library at the current version is left alone, so a preset the user deleted doesn't come back.

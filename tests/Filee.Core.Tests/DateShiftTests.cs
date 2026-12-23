@@ -86,6 +86,21 @@ public class DateShiftTests
     }
 
     [Fact]
+    public void A_raw_files_second_date_taken_moves_with_the_first()
+    {
+        // A NEF holds the date taken in IFD0 too; its zone is in the one offset field both share.
+        var fields = Fields(("ExifIFD:DateTimeOriginal", "2026:06:14 02:31:05"), ("IFD0:DateTimeOriginal", "2026:06:14 02:31:05"));
+        var hour = TimeSpan.FromHours(1);
+
+        var plan = DateShift.Plan(fields, MoveBy(hour) with { WriteZone = true, Zone = TimeSpan.FromHours(9) }, hour);
+
+        Assert.Equal(["2026:06:14 03:31:05"], plan.Set["ExifIFD:DateTimeOriginal"]);
+        Assert.Equal(["2026:06:14 03:31:05"], plan.Set["IFD0:DateTimeOriginal"]);
+        Assert.Equal(["+09:00"], plan.Set["ExifIFD:OffsetTimeOriginal"]);
+        Assert.Equal(DateShift.Fields.Distinct(), DateShift.Fields);
+    }
+
+    [Fact]
     public void Gps_dates_are_never_changed()
     {
         var fields = Fields(

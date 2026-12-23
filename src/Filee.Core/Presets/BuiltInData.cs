@@ -473,11 +473,11 @@ public static class BuiltInData
         },
     ];
 
-    /// <summary>Id of the built-in "Shift dates" tool (settings schema 147): in the palette, on no donut.</summary>
+    /// <summary>Id of the built-in "Shift dates" tool (settings schema 149): in the palette, on no donut.</summary>
     public const string ShiftDatesId = "tool-shift-dates";
 
     /// <summary>
-    /// "Shift dates" (settings schema 147, #2094): the dates of many photos moved at once, set from the first photo's
+    /// "Shift dates" (settings schema 149, #2094): the dates of many photos moved at once, set from the first photo's
     /// time or told in another time zone, written with ExifTool, the picture untouched. In the palette only, after
     /// Upscale.
     /// </summary>

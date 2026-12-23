@@ -135,15 +135,17 @@ public readonly partial record struct DateValue(DateTime Clock, string Fraction,
 public static partial class DateShift
 {
     private const string IptcDate = "IPTC:DateCreated";
+    private const string IfdDateTimeOriginal = "IFD0:DateTimeOriginal";
     private const string OffsetTimeOriginal = "ExifIFD:OffsetTimeOriginal";
 
     /// <summary>
     /// A photo's dates by the moment they tell, taken, digitised and modified: EXIF's date first, then its XMP and IPTC
-    /// copies (as the Metadata Working Group pairs them). The copies of one moment are in one zone.
+    /// copies (as the Metadata Working Group pairs them). The copies of one moment are in one zone. RAW files, such as
+    /// Nikon's NEF, can hold the date taken a second time, in IFD0.
     /// </summary>
     private static readonly string[][] Moments =
     [
-        ["ExifIFD:DateTimeOriginal", "XMP-exif:DateTimeOriginal", IptcDate, "XMP-photoshop:DateCreated"],
+        ["ExifIFD:DateTimeOriginal", IfdDateTimeOriginal, "XMP-exif:DateTimeOriginal", IptcDate, "XMP-photoshop:DateCreated"],
         ["ExifIFD:CreateDate", "XMP-exif:DateTimeDigitized", "XMP-xmp:CreateDate", "IPTC:DigitalCreationDate"],
         ["IFD0:ModifyDate", "XMP-xmp:ModifyDate", "XMP-tiff:DateTime"],
     ];
@@ -162,12 +164,13 @@ public static partial class DateShift
     private static readonly Dictionary<string, string> ExifOffsets = new()
     {
         ["ExifIFD:DateTimeOriginal"] = OffsetTimeOriginal,
+        [IfdDateTimeOriginal] = OffsetTimeOriginal,
         ["ExifIFD:CreateDate"] = "ExifIFD:OffsetTimeDigitized",
         ["IFD0:ModifyDate"] = "ExifIFD:OffsetTime",
     };
 
     /// <summary>Every field the window reads: the dates and the zones of the EXIF ones.</summary>
-    public static IReadOnlyList<string> Fields { get; } = [.. Dates, .. IptcTimes.Values, .. ExifOffsets.Values];
+    public static IReadOnlyList<string> Fields { get; } = [.. Dates, .. IptcTimes.Values, .. ExifOffsets.Values.Distinct()];
 
     /// <summary>
     /// The zones offered, every offset a place used from 2016 to 2026 (the system's time-zone data, checked weekly):
@@ -332,7 +335,7 @@ public static partial class DateShift
                     days.Add((key, date));
             }
         }
-        return new PhotoDates(times, days, ExifOffsets.Values.ToDictionary(offset => offset, offset => Zone(fields, offset)));
+        return new PhotoDates(times, days, ExifOffsets.Values.Distinct().ToDictionary(offset => offset, offset => Zone(fields, offset)));
     }
 
     /// <summary>The date of <paramref name="key"/>, IPTC's date and time as one, or null.</summary>

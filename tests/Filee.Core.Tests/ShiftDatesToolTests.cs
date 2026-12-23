@@ -1,4 +1,4 @@
-// "Shift dates" (#2094) in the library and the job: a palette tool after Upscale (settings schema 147) on no donut, its
+// "Shift dates" (#2094) in the library and the job: a palette tool after Upscale (settings schema 149) on no donut, its
 // conversion carries each photo's own values (MetadataEdits.PerFile), which are never saved or shared since they hold
 // paths, and the file's dates on disk are set last, on the file in the original's place, over "Keep dates".
 
@@ -46,11 +46,11 @@ public class ShiftDatesToolTests
         var presets = BuiltInData.CreatePresets().Where(p => p.Id != BuiltInData.ShiftDatesId).ToList();
         var profiles = BuiltInData.CreateProfiles();
 
-        Assert.True(SettingsMigrations.ApplyToLibrary(146, presets, profiles));
+        Assert.True(SettingsMigrations.ApplyToLibrary(148, presets, profiles));
         Assert.Equal(BuiltInData.CreatePresets().Select(p => p.Id), presets.Select(p => p.Id));
-        Assert.False(SettingsMigrations.ApplyToLibrary(146, presets, profiles));
+        Assert.False(SettingsMigrations.ApplyToLibrary(148, presets, profiles));
         Assert.False(SettingsMigrations.ApplyToLibrary(AppSettings.CurrentSchemaVersion, presets, profiles));
-        Assert.Equal(147, AppSettings.CurrentSchemaVersion);
+        Assert.Equal(149, AppSettings.CurrentSchemaVersion);
     }
 
     [Fact]
