@@ -30,7 +30,7 @@ internal static class ImageEncoder
         "png", "jpg", "webp", "tiff", "bmp", "gif", "ico", "avif", "heic",
         "jxl", "jp2", "psd", "psb", "tga", "ppm", "xcf", "raw",
         "apng", "mng", "qoi", "dds", "pcx", "cur", "xpm", "xbm", "wbmp", "pam", "pfm", "sgi", "ras", "miff",
-        "dcm", "pcd", "exr", "hdr", "fits", "hgt", "cal", "ani", "ilbm", "aseprite",
+        "dcm", "pcd", "exr", "hdr", "dpx", "fits", "hgt", "cal", "ani", "ilbm", "aseprite",
     ];
 
     /// <summary>Vector metafiles ImageMagick rasterizes (Windows only: it uses GDI+).</summary>
@@ -44,7 +44,7 @@ internal static class ImageEncoder
     [
         "png", "jpg", "webp", "tiff", "bmp", "gif", "ico", "avif",
         "jxl", "jp2", "psd", "psb", "tga", "ppm",
-        "apng", "mng", "qoi", "dds", "pcx", "cur", "xpm", "xbm", "wbmp", "pam", "pfm", "sgi", "ras", "miff",
+        "apng", "mng", "qoi", "dds", "pcx", "cur", "xpm", "xbm", "wbmp", "pam", "pfm", "sgi", "ras", "miff", "dpx",
     ];
 
     /// <summary>
@@ -93,7 +93,7 @@ internal static class ImageEncoder
     /// format to ImageMagick (.rgb and .bw are headerless pixel data there, SGI here) and WBMP has no signature.
     /// </summary>
     public static readonly HashSet<string> ExplicitCoder =
-        ["mng", "qoi", "dds", "pcx", "cur", "xpm", "xbm", "wbmp", "pam", "pfm", "sgi", "ras", "miff", "dcm", "pcd", "exr", "hdr"];
+        ["mng", "qoi", "dds", "pcx", "cur", "xpm", "xbm", "wbmp", "pam", "pfm", "sgi", "ras", "miff", "dcm", "pcd", "exr", "hdr", "dpx"];
 
     /// <summary>
     /// Formats holding one picture in several sizes (icons, the icon of a program) or mipmaps: the largest is converted.
@@ -148,6 +148,7 @@ internal static class ImageEncoder
         "pcd" => MagickFormat.Pcd,
         "exr" => MagickFormat.Exr,
         "hdr" => MagickFormat.Hdr,
+        "dpx" => MagickFormat.Dpx,
         // Every frame is a PNG; Apng assembles the animation (ImageMagick would need FFmpeg for it).
         "apng" => MagickFormat.Png,
         _ => throw new NotSupportedException($"ImageMagick cannot handle '{formatId}'."),

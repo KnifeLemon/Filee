@@ -13,7 +13,7 @@ namespace Filee.Engines.Magick;
 
 /// <summary>
 /// Converts between PNG, JPG, WEBP, TIFF, BMP, GIF, ICO, AVIF, JPEG XL, JPEG 2000, PSD/PSB, TGA, PPM, APNG, MNG, QOI,
-/// DDS, PCX, CUR, XPM, XBM, WBMP, PAM, PFM, SGI, Sun Raster and MIFF, reads and writes Paint.NET's PDN and GIMP's XCF
+/// DDS, PCX, CUR, XPM, XBM, WBMP, PAM, PFM, SGI, Sun Raster, MIFF and DPX, reads and writes Paint.NET's PDN and GIMP's XCF
 /// (Filee's own readers and writers, keeping layers between PDN, XCF and PSD), and reads HEIC, camera RAW, DICOM,
 /// Photo CD, OpenEXR, Radiance HDR, FITS, SRTM elevation tiles (HGT), CALS raster drawings (CAL), Deluxe Paint
 /// pictures (ILBM / PBM), animated cursors (ANI) and (on Windows) EMF/WMF.

@@ -12,7 +12,7 @@ namespace Filee.Engines.Tests;
 public class ImageFormatTests(EngineFixture fx) : IClassFixture<EngineFixture>
 {
     /// <summary>Formats Filee reads and writes with ImageMagick's own coders (APNG is Filee's, see ApngTests).</summary>
-    private static readonly string[] ReadWrite = ["mng", "qoi", "dds", "pcx", "cur", "xpm", "xbm", "wbmp", "pam", "pfm", "sgi", "ras", "miff"];
+    private static readonly string[] ReadWrite = ["mng", "qoi", "dds", "pcx", "cur", "xpm", "xbm", "wbmp", "pam", "pfm", "sgi", "ras", "miff", "dpx"];
 
     private static readonly string[] ReadOnly = ["dcm", "pcd", "exr", "hdr"];
 
@@ -58,6 +58,7 @@ public class ImageFormatTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [InlineData("sgi", 0.001)]
     [InlineData("ras", 0.001)]
     [InlineData("miff", 0.001)]
+    [InlineData("dpx", 0.01)]
     public async Task Png_converts_to_the_format_and_back(string format, double maxError)
     {
         var dir = fx.NewFolder();
@@ -402,5 +403,81 @@ public class ImageFormatTests(EngineFixture fx) : IClassFixture<EngineFixture>
 
         using var decodedLow = new MagickImage(lowPath);
         Assert.NotEqual(originalRgb, decodedLow.GetPixels().ToByteArray(PixelMapping.RGB));
+    }
+
+    /// <summary>
+    /// #2057: PNG → DPX through the real converter/job path writes a valid SMPTE 268M DPX file (magic SDPX or XPDS)
+    /// that reads back at the original 7 × 5 dimensions.
+    /// </summary>
+    [Fact]
+    public async Task Png_to_dpx_writes_valid_magic_and_dimensions()
+    {
+        var dir = fx.NewFolder();
+        var source = Path.Combine(dir, "frame.png");
+        using (var img = MakeCornerSampleImage(7, 5))
+            img.Write(source, MagickFormat.Png);
+
+        var job = await fx.ConvertAsync([source], new Preset { TargetFormat = "dpx" });
+
+        AssertDone(job);
+        var output = job.Outputs.Single();
+        Assert.True(File.Exists(output), output);
+        Assert.Equal(".dpx", Path.GetExtension(output));
+
+        var bytes = await File.ReadAllBytesAsync(output, TestContext.Current.CancellationToken);
+        Assert.True(bytes.Length >= 4, "DPX output is shorter than its 4-byte magic header.");
+        var magic = System.Text.Encoding.ASCII.GetString(bytes, 0, 4);
+        Assert.True(magic is "SDPX" or "XPDS", $"Expected DPX magic SDPX or XPDS, got '{magic}'.");
+
+        using var decoded = new MagickImage(output, new MagickReadSettings { Format = MagickFormat.Dpx });
+        Assert.Equal((7u, 5u), (decoded.Width, decoded.Height));
+    }
+
+    /// <summary>
+    /// #2057: DPX → PNG through the real converter/job path preserves dimensions and corner pixel colours.
+    /// </summary>
+    [Fact]
+    public async Task Dpx_to_png_preserves_dimensions_and_corner_colours()
+    {
+        var dir = fx.NewFolder();
+        var source = Path.Combine(dir, "frame.dpx");
+        using (var img = MakeCornerSampleImage(7, 5))
+            img.Write(source, MagickFormat.Dpx);
+
+        var job = await fx.ConvertAsync([source], new Preset { TargetFormat = "png" });
+
+        AssertDone(job);
+        var output = job.Outputs.Single();
+        Assert.True(File.Exists(output), output);
+        Assert.Equal(".png", Path.GetExtension(output));
+
+        using var png = new MagickImage(output);
+        Assert.Equal(MagickFormat.Png, png.Format);
+        Assert.Equal((7u, 5u), (png.Width, png.Height));
+
+        using var pixels = png.GetPixels();
+        AssertCornerClose(pixels, 0, 0, 220, 30, 40);
+        AssertCornerClose(pixels, 6, 0, 30, 210, 50);
+        AssertCornerClose(pixels, 0, 4, 40, 60, 225);
+        AssertCornerClose(pixels, 6, 4, 235, 215, 25);
+    }
+
+    private static MagickImage MakeCornerSampleImage(uint width, uint height)
+    {
+        var img = new MagickImage(new MagickColor(120, 125, 130), width, height);
+        using var pixels = img.GetPixels();
+        pixels.SetPixel(0, 0, [220, 30, 40]);
+        pixels.SetPixel((int)width - 1, 0, [30, 210, 50]);
+        pixels.SetPixel(0, (int)height - 1, [40, 60, 225]);
+        pixels.SetPixel((int)width - 1, (int)height - 1, [235, 215, 25]);
+        return img;
+    }
+
+    private static void AssertCornerClose(IPixelCollection<byte> pixels, int x, int y, byte r, byte g, byte b, int tolerance = 4)
+    {
+        var color = pixels.GetPixel(x, y).ToColor()!;
+        Assert.InRange(Math.Abs(color.R - r), 0, tolerance);
+        Assert.InRange(Math.Abs(color.G - g), 0, tolerance);
+        Assert.InRange(Math.Abs(color.B - b), 0, tolerance);
     }
 }
