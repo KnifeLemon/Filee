@@ -13,6 +13,7 @@ using Filee.Engines.Text;
 using Filee.Engines.Vector.Canvas;
 using Filee.Engines.Vector.Chemistry;
 using Filee.Engines.Vector.DrawIo;
+using Filee.Engines.Vector.Excalidraw;
 using Filee.Engines.Vector.Tracing;
 using Filee.Engines.Vector.XMind;
 
@@ -59,6 +60,8 @@ public sealed class VectorConverter : IConverter, IImageTransformer
         // TXT, … from there). Markdown costs more, so PDF and pictures are the board's drawing, not its text.
         new("canvas", "svg"),
         new("canvas", "md", 15),
+        // Excalidraw drawings (.excalidraw, #2480): read by Filee itself and drawn as SVG (PDF, PNG and … from there).
+        new("excalidraw", "svg"),
         // MDL MOL V2000 chemical structures (#954): rendered directly to PNG or SVG with SkiaSharp (PDF / other images from there).
         new("mol", "png"),
         new("mol", "svg"),
@@ -93,6 +96,7 @@ public sealed class VectorConverter : IConverter, IImageTransformer
             ("gerber", "svg") => await Task.Run(() => PcbLayer(step, cancellationToken), cancellationToken),
             ("canvas", "svg") => await Task.Run(() => CanvasDrawing(step, cancellationToken), cancellationToken),
             ("canvas", "md") => await Task.Run(() => CanvasText(step, cancellationToken), cancellationToken),
+            ("excalidraw", "svg") => await Task.Run(() => ExcalidrawDrawing(step, cancellationToken), cancellationToken),
             ("mol", "png") => await Task.Run(() => Molecule(step, asSvg: false, cancellationToken), cancellationToken),
             ("mol", "svg") => await Task.Run(() => Molecule(step, asSvg: true, cancellationToken), cancellationToken),
             ("xmind", "svg") => await Task.Run(() => XMindDrawing(step, cancellationToken), cancellationToken),
@@ -163,6 +167,19 @@ public sealed class VectorConverter : IConverter, IImageTransformer
         var markdown = CanvasMarkdown.Write(canvas, FormatRegistry.NameWithoutExtension(step.InputPath), files,
             new MarkdownPictures(output, step.Output, step.WorkDirectory), ct);
         File.WriteAllText(output, markdown, new UTF8Encoding(false));
+        return [output];
+    }
+
+    private static IReadOnlyList<string> ExcalidrawDrawing(ConversionStep step, CancellationToken ct)
+    {
+        var scene = ExcalidrawScene.Read(step.InputPath, ct);
+        var result = ExcalidrawRenderer.Render(scene, ct);
+        var output = step.Output.Allocate("svg");
+        if (output is null)
+            return [];
+        ExcalidrawRenderer.WriteAtomically(output, result.Svg, ct);
+        if (result.LeftOut)
+            step.Notice?.Invoke("notice.excalidraw_elements_left_out");
         return [output];
     }
 

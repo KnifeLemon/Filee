@@ -38,6 +38,8 @@ en: Font collections (.ttc) become one file per font, and the Sign PDF window ca
 en: A PDF signature drawn with Filee in Arabic or Persian is no longer saved mirrored
 en: Some PDFs, such as e-invoices, no longer fail to merge or split
 en: Embroidery designs (.dst, .jef, .pes) convert to each other and render with shaded threads and sequins
+en: Excalidraw drawings (.excalidraw) convert to SVG, PDF and pictures
+ko: Excalidraw 그림(.excalidraw)을 SVG, PDF와 이미지로 변환할 수 있어요
 zh: 除了预设和工具栏，现在还能导出和导入应用设置（主题、快捷键、语言、引擎优先级等）
 zh: 新格式：SnapGene（.dna）转 FASTA 或 GenBank，Deluxe Paint 图片（.lbm、.ilbm、.iff）和 TypeScript React 代码（.tsx）
 zh: 由裸视频流（.h264、.m2v、.m4v）制作的实况照片和片段会从所选的帧准确开始
@@ -47,9 +49,16 @@ zh: 字体集合（.ttc）可拆分为单个字体文件，PDF 签名窗口也�
 zh: 修复界面为阿拉伯语或波斯语时，手绘的 PDF 签名保存后左右颠倒的问题
 zh: 部分 PDF（如电子发票）合并或拆分时不再出错
 zh: 绣花文件（.dst、.jef、.pes）现可相互转换，并带有光泽线迹和亮片渲染效果
+zh: Excalidraw 绘图（.excalidraw）可转换为 SVG、PDF 和图片
 -->
 
 ### New tools and features
+
+- **Excalidraw drawings** (`.excalidraw`, by @HarryHeYu, #2480). `.excalidraw` files convert to SVG, PDF, PNG and the
+  other vector targets. Filee reads the saved scene JSON and draws rectangles, ellipses, diamonds, sticky notes, lines,
+  arrows, freehand strokes, text and embedded pictures in their saved order, keeping rotation, colours, opacity,
+  dashes, text alignment and picture crops; clean strokes and flat fills replace the rough.js hand-drawn look. Unknown
+  elements and missing or damaged pictures are left out with a notice.
 
 - **Embroidery designs convert between DST, JEF and PES, and render with shaded threads** (by @Fahad090NP, #397). Tajima
   DST, Janome JEF and Brother PES can now be written as well as read, on their own Embroidery donut. Threads get the

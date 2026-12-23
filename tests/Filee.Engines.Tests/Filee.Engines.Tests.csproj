@@ -33,5 +33,7 @@
     <None Update="Fonts\*.ttf;Fonts\*.otf;Fonts\*.woff2" CopyToOutputDirectory="PreserveNewest" />
     <!-- Small Shapefiles written by GDAL for the geospatial tests (synthetic data; Geo/make-test-geo.py recreates them). -->
     <None Update="Geo\*" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Official Excalidraw sample scene (MIT, source and hash in ExcalidrawTests.cs); read by the Excalidraw tests. -->
+    <None Update="Fixtures\excalidraw-official-scene.excalidraw" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
