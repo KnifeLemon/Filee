@@ -179,6 +179,7 @@ internal static partial class SliceIcons
         ["searchable-pdf"] = "text-recognition",
         ["clean-scan"] = "file-document-outline",
         ["flatten-pdf"] = "file-pdf-box",
+        ["clean-up-pdf"] = "shield-outline",
         ["pdf-slides"] = "presentation",
         ["extract-frames-png"] = "filmstrip",
         ["extract-frames-jpg"] = "filmstrip",

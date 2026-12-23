@@ -1513,6 +1513,9 @@ internal static class SettingsMigrations
         // v147: "Rasterize PDF" (#2417), after "Flatten PDF" as in a new library, on no donut.
         if (from < 147 && presets.All(p => p.Id != BuiltInData.RasterizePdfId))
             changed |= AddLikeNewLibrary(presets, BuiltInData.RasterizePdfId);
+        // v148: "Clean up PDF" (#2091), after "Rasterize PDF" as in a new library, on no donut.
+        if (from < 148 && presets.All(p => p.Id != BuiltInData.CleanUpPdfId))
+            changed |= AddLikeNewLibrary(presets, BuiltInData.CleanUpPdfId);
         return changed;
     }
 

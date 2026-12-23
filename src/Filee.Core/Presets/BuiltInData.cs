@@ -29,6 +29,9 @@ public static class BuiltInData
     /// <summary>The "Rasterize PDF" preset (#2417): every page rendered into a picture, an image-only PDF.</summary>
     public const string RasterizePdfId = "rasterize-pdf";
 
+    /// <summary>The "Clean up PDF" preset (#2091): a PDF without what isn't drawn on its pages, checked before it is written.</summary>
+    public const string CleanUpPdfId = "clean-up-pdf";
+
     /// <summary>The "Frames to video" preset (#2033): numbered image sequences into one video per sequence.</summary>
     public const string FramesToVideoId = "frames-to-video";
 
@@ -182,6 +185,7 @@ public static class BuiltInData
         .. CleanScanPresets(),
         .. FlattenPdfPresets(),
         .. RasterizePdfPresets(),
+        .. CleanUpPdfPresets(),
         .. PdfSlidesPresets(),
         .. FramePresets(),
         .. MotionPhotoPresets(),
@@ -631,6 +635,20 @@ public static class BuiltInData
         {
             Id = RasterizePdfId, NameKey = "preset.rasterize_pdf", TargetFormat = "pdf",
             Pdf = { Rasterize = true }, Output = { FileNamePattern = "{name}_raster" },
+        },
+    ];
+
+    /// <summary>
+    /// "Clean up PDF" (#2091, added in settings schema 148): the document information, XMP, attachments, scripts and
+    /// actions, links, comments, form values and earlier saved versions of a PDF taken out, and the copy checked before
+    /// it is written. On no donut, after "Flatten PDF".
+    /// </summary>
+    public static List<Preset> CleanUpPdfPresets() =>
+    [
+        new()
+        {
+            Id = CleanUpPdfId, NameKey = "preset.clean_up_pdf", TargetFormat = "pdf",
+            Pdf = { CleanUp = true }, Output = { FileNamePattern = "{name}_clean" },
         },
     ];
 

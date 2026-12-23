@@ -220,7 +220,9 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
     private static Task<IReadOnlyList<string>> Convert(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken) =>
         step.From != "pdf" ? Task.Run(() => ImageToPdf(step, progress, cancellationToken), cancellationToken)
         : step.Preset.Pdf.MakesSheets ? Task.Run(() => Sheets(step, progress, cancellationToken), cancellationToken)
-        : step.Preset.Pdf is { Compression: PdfCompression.None, RemoveMetadata: true, SplitPages: false, PageRange: "" }
+        // "Clean up PDF" too (#2091): the whole document, so its form fields and bookmarks are still there to be cleaned
+        // in the finishing, not left behind as when pages are copied.
+        : step.Preset.Pdf is { Compression: PdfCompression.None, SplitPages: false, PageRange: "" } and ({ RemoveMetadata: true } or { CleanUp: true })
             ? Task.Run(() => WithoutMetadata(step, progress, cancellationToken), cancellationToken)
         : step.Preset.Pdf.Compression == PdfCompression.None ? Task.Run(() => SplitOrExtract(step, progress, cancellationToken), cancellationToken)
         : Task.Run(() => CompressAsync(step, progress, cancellationToken), cancellationToken);
@@ -421,7 +423,10 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
     /// </summary>
     private static IReadOnlyList<string> WithoutMetadata(ConversionStep step, IProgress<double>? progress, CancellationToken ct)
     {
-        using var document = OpenForChanges(step.InputPath, ct);
+        using var document = OpenForChanges(step.InputPath, ct, out var unlocked);
+        // A PDF locked against changes can only be copied page by page, without its lock (#2091): said, not silent.
+        if (unlocked && step.Preset.Pdf.CleanUp)
+            step.Notice?.Invoke("notice.pdf_clean_unlocked");
         ct.ThrowIfCancellationRequested();
         StripMetadata(document);
         progress?.Report(0.5);
@@ -653,14 +658,21 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
     /// Opens a PDF to change it. One locked only against changes (it opens without a password) has its pages copied
     /// into a new PDF instead, as when pages are split or extracted: bookmarks and form fields stay behind then.
     /// </summary>
-    internal static PdfDocument OpenForChanges(string path, CancellationToken cancellationToken = default)
+    internal static PdfDocument OpenForChanges(string path, CancellationToken cancellationToken = default) =>
+        OpenForChanges(path, cancellationToken, out _);
+
+    /// <inheritdoc cref="OpenForChanges(string, CancellationToken)"/>
+    /// <param name="unlocked">The PDF was locked against changes, so its pages were copied into a new one without the lock.</param>
+    internal static PdfDocument OpenForChanges(string path, CancellationToken cancellationToken, out bool unlocked)
     {
+        unlocked = false;
         try
         {
             return OpenTolerant(path, PdfDocumentOpenMode.Modify, cancellationToken, out _);
         }
         catch (PdfReaderException ex) when (ex.Message.Contains("owner password", StringComparison.OrdinalIgnoreCase))
         {
+            unlocked = true;
             using var source = Open(path, PdfDocumentOpenMode.Import, cancellationToken);
             var copy = new PdfDocument();
             foreach (var page in source.Pages)
