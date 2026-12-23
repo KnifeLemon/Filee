@@ -3,6 +3,8 @@
 // paragraphs around them. Boxes,
 // underlines and empty grids stay what they were. The PDFs are drawn here with the standard 14 fonts.
 
+using System.Globalization;
+using System.Text;
 using Filee.Core.Conversion;
 using Filee.Core.Presets;
 using Filee.Engines.Hwp.Hwpx;
@@ -23,6 +25,89 @@ public class PdfTableTests(EngineFixture fx) : IClassFixture<EngineFixture>
     /// <summary>Text in a cell: 4 pt from its left edge, on a baseline 14 pt below the row's top.</summary>
     private static void Cell(PdfBuilder pdf, string text, double left, double top, bool bold = false) =>
         pdf.Line(text, 10, pdf.Font(bold), left + 4, top + 14);
+
+    /// <summary>
+    /// A small ruled table whose text uses two CIDs for each emoji: D83D and DE12 are the halves of a surrogate pair,
+    /// and the ToUnicode map names each half on its own. This is how the PDF in #1311 stores its emoji; PdfPig turns
+    /// both halves into U+FFFD and measures the line at twice its visible width.
+    /// </summary>
+    private static string SurrogateTable(string folder)
+    {
+        const int height = 842;
+        double[] xs = [50, 150, 250, 350, 450, 550];
+        double[] ys = [100, 120, 140, 160, 180, 200, 220];
+        var content = new StringBuilder("q\n0 0 0 RG\n0.5 w\n");
+        void Rule(double x1, double y1, double x2, double y2) =>
+            content.Append(CultureInfo.InvariantCulture, $"{x1} {height - y1} m {x2} {height - y2} l S\n");
+        foreach (var y in ys)
+            Rule(xs[0], y, xs[^1], y);
+        foreach (var x in xs)
+            Rule(x, ys[0], x, ys[^1]);
+        void Text(string font, string text, double x, double y) =>
+            content.Append(CultureInfo.InvariantCulture, $"BT /{font} 10 Tf 1 0 0 1 {x} {height - y} Tm ({text}) Tj ET\n");
+        for (var c = 0; c < 5; c++)
+            Text("F2", c == 0 ? "Name" : ((char)('A' + c - 1)).ToString(), xs[c] + 4, ys[0] + 14);
+        var surrogate = string.Concat(Enumerable.Repeat("D83DDE12", 40));
+        for (var r = 1; r < 6; r++)
+            content.Append(CultureInfo.InvariantCulture, $"BT /F1 10 Tf 1 0 0 1 54 {height - (ys[r] + 14)} Tm <{surrogate}> Tj ET\n");
+        content.Append("Q\n");
+
+        static byte[] Stream(string data)
+        {
+            var bytes = Encoding.ASCII.GetBytes(data);
+            return [.. Encoding.ASCII.GetBytes($"<< /Length {bytes.Length} >>\nstream\n"), .. bytes, .. Encoding.ASCII.GetBytes("\nendstream")];
+        }
+        const string cmap = """
+            /CIDInit /ProcSet findresource begin
+            12 dict begin
+            begincmap
+            /CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def
+            /CMapName /Adobe-Identity-UCS def
+            /CMapType 2 def
+            1 begincodespacerange
+            <0000> <FFFF>
+            endcodespacerange
+            2 beginbfchar
+            <D83D> <D83D>
+            <DE12> <DE12>
+            endbfchar
+            endcmap
+            CMapName currentdict /CMap defineresource pop
+            end
+            end
+            """;
+        List<byte[]> objects =
+        [
+            Encoding.ASCII.GetBytes("<< /Type /Catalog /Pages 2 0 R >>"),
+            Encoding.ASCII.GetBytes("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+            Encoding.ASCII.GetBytes("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 9 0 R >>"),
+            Encoding.ASCII.GetBytes("<< /Type /Font /Subtype /Type0 /BaseFont /Helvetica /Encoding /Identity-H /DescendantFonts [6 0 R] /ToUnicode 8 0 R >>"),
+            Encoding.ASCII.GetBytes("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"),
+            Encoding.ASCII.GetBytes("<< /Type /Font /Subtype /CIDFontType2 /BaseFont /Helvetica /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor 7 0 R /DW 500 >>"),
+            Encoding.ASCII.GetBytes("<< /Type /FontDescriptor /FontName /Helvetica /Flags 32 /FontBBox [0 0 1000 1000] /ItalicAngle 0 /Ascent 800 /Descent -200 /CapHeight 700 /StemV 80 >>"),
+            Stream(cmap),
+            Stream(content.ToString()),
+        ];
+        var output = new MemoryStream();
+        void Append(string value) => output.Write(Encoding.ASCII.GetBytes(value));
+        Append("%PDF-1.4\n");
+        var offsets = new int[objects.Count + 1];
+        for (var i = 1; i <= objects.Count; i++)
+        {
+            offsets[i] = (int)output.Position;
+            Append($"{i} 0 obj\n");
+            output.Write(objects[i - 1]);
+            Append("\nendobj\n");
+        }
+        var xref = output.Position;
+        Append($"xref\n0 {objects.Count + 1}\n0000000000 65535 f \n");
+        for (var i = 1; i <= objects.Count; i++)
+            Append($"{offsets[i]:D10} 00000 n \n");
+        Append($"trailer\n<< /Size {objects.Count + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n");
+        var path = Path.Combine(folder, "surrogate-table.pdf");
+        File.WriteAllBytes(path, output.ToArray());
+        return path;
+    }
 
     /// <summary>
     /// A paragraph, a 3 × 3 table with every rule drawn as a stroked line (a bold header row), and a paragraph after
@@ -201,6 +286,100 @@ public class PdfTableTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal("Front neck drop at the collar notch", texts[2][0]);
         Assert.Equal(["1/8", "3 1/2"], texts[2][1..]);
         Assert.Equal(cells[3], texts[3]);
+    }
+
+    [Fact]
+    public async Task Surrogate_pair_emoji_text_does_not_discard_the_table()
+    {
+        var docx = await ConvertAsync(SurrogateTable(fx.NewFolder()), "docx");
+
+        ValidPackage(docx);
+        var table = Assert.Single(ReadBack(docx).Sections.SelectMany(s => s.Blocks).OfType<HTable>());
+        var texts = Texts(table);
+        Assert.Equal(6, texts.Length);
+        Assert.Equal(["Name", "A", "B", "C", "D"], texts[0]);
+        for (var r = 1; r < 6; r++)
+        {
+            Assert.Equal(80, texts[r][0].Length);
+            Assert.All(texts[r][0], c => Assert.Equal('\uFFFD', c));
+        }
+    }
+
+    [Fact]
+    public async Task A_rule_through_a_word_keeps_the_grid_as_text()
+    {
+        var dir = fx.NewFolder();
+        var pdf = new PdfBuilder().NewPage();
+        double[] xs = [50, 200, 350];
+        double[] ys = [100, 140, 180];
+        foreach (var y in ys)
+            pdf.Rule(xs[0], y, xs[^1], y);
+        foreach (var x in xs)
+            pdf.Rule(x, ys[0], x, ys[^1]);
+        pdf.Line("Heading", 10, pdf.Font(), 54, 114);
+        pdf.Line("Other", 10, pdf.Font(), 204, 114);
+        pdf.Line("Crossing", 10, pdf.Font(), 54, 144); // its box straddles the rule at 140
+        pdf.Line("Value", 10, pdf.Font(), 204, 154);
+        var docx = await ConvertAsync(pdf.Save(Path.Combine(dir, "crossing.pdf")), "docx");
+
+        ValidPackage(docx);
+        Assert.Empty(ReadBack(docx).Sections.SelectMany(s => s.Blocks).OfType<HTable>());
+        var texts = Paragraphs(ReadBack(docx).Sections.SelectMany(s => s.Blocks)).Select(TextOf).ToList();
+        Assert.Contains("Crossing", texts);
+    }
+
+    [Fact]
+    public async Task Overflow_in_several_columns_stays_text()
+    {
+        var dir = fx.NewFolder();
+        var pdf = new PdfBuilder().NewPage();
+        double[] xs = [50, 150, 250, 350, 450];
+        double[] ys = [100, 120, 140, 160];
+        foreach (var y in ys)
+            pdf.Rule(xs[0], y, xs[^1], y);
+        foreach (var x in xs)
+            pdf.Rule(x, ys[0], x, ys[^1]);
+        var longWord = new string('W', 30);
+        for (var c = 0; c < 4; c++)
+            Cell(pdf, c == 0 ? "Name" : ((char)('A' + c - 1)).ToString(), xs[c], ys[0]);
+        for (var r = 1; r < 3; r++)
+        {
+            Cell(pdf, longWord, xs[0], ys[r]);
+            Cell(pdf, longWord, xs[1], ys[r]);
+        }
+        var docx = await ConvertAsync(pdf.Save(Path.Combine(dir, "several-columns.pdf")), "docx");
+
+        ValidPackage(docx);
+        Assert.Empty(ReadBack(docx).Sections.SelectMany(s => s.Blocks).OfType<HTable>());
+    }
+
+    [Fact]
+    public async Task Several_long_lines_in_one_cell_do_not_discard_the_table()
+    {
+        // #1311: the PDF's text width can be wrong (emoji written as two glyphs), so a line runs over several rules.
+        // Keeping those lines in the cell they start in is better than treating the whole page as paragraphs.
+        var dir = fx.NewFolder();
+        var pdf = new PdfBuilder().NewPage();
+        double[] xs = [50, 150, 250, 350, 450, 550];
+        double[] ys = [100, 120, 140, 160, 180, 200, 220];
+        foreach (var y in ys)
+            pdf.Rule(xs[0], y, xs[^1], y);
+        foreach (var x in xs)
+            pdf.Rule(x, ys[0], x, ys[^1]);
+        var longWord = new string('W', 40);
+        for (var c = 0; c < 5; c++)
+            Cell(pdf, c == 0 ? "Name" : ((char)('A' + c - 1)).ToString(), xs[c], ys[0]);
+        for (var r = 1; r < 6; r++)
+            Cell(pdf, longWord, xs[0], ys[r]);
+        var docx = await ConvertAsync(pdf.Save(Path.Combine(dir, "long-lines.pdf")), "docx");
+
+        ValidPackage(docx);
+        var table = Assert.Single(ReadBack(docx).Sections.SelectMany(s => s.Blocks).OfType<HTable>());
+        var texts = Texts(table);
+        Assert.Equal(6, texts.Length);
+        Assert.Equal(["Name", "A", "B", "C", "D"], texts[0]);
+        for (var r = 1; r < 6; r++)
+            Assert.Equal(longWord, texts[r][0]);
     }
 
     /// <summary>

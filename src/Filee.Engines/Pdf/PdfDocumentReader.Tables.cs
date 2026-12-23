@@ -3,14 +3,15 @@
 // The page's vector paths give the rules: stroked straight lines and rectangle edges, and thin filled rectangles
 // (thick rules are often drawn that way). Rules on one line are joined, rules that touch each other form a grid,
 // and the grid's lines are the column and row edges. A unit of the grid without a rule between it and its neighbour
-// is merged with it (a spanned cell). Words go into the cell under their centre; each cell's text is read like the
+// is merged with it (a spanned cell). Words go into the cell under their centre; a word that runs on past its cell's
+// right rule stays in the cell where it starts (spreadsheets clip long text, and some PDFs measure emoji as two
+// glyphs, #1311). Each cell's text is read like the
 // page (lines, paragraphs, alignment within the cell), and cell borders, shading and row heights come from the PDF.
 // Pictures lying in a cell go into it too (#1082), between its paragraphs from top to bottom as in the PDF, shrunk to
 // the cell's width when they are wider.
 //
 // Conservative on purpose: a grid needs 2 rows and 2 columns, merged cells must be rectangles, text must sit in the
-// cells (a rule through a word means a chart or a strike-through, not a table; only a few words may run on past
-// their cell's right rule, as long spreadsheet text does) and at least two cells hold text.
+// cells (a rule through a word means a chart or a strike-through, not a table) and at least two cells hold text.
 // Anything else stays text in reading order as before. Tables without rules (aligned by white space only) are not
 // detected; a table running over several pages becomes one table per page.
 
@@ -380,12 +381,16 @@ internal sealed partial class PdfDocumentReader
         if (cells.Count < 4 && (cells.Select(c => c.Row).Distinct().Count() < 2 || cells.Select(c => c.Column).Distinct().Count() < 2))
             return null;
 
-        // Words by their centre; a rule through the middle of a word means this is no table around text. Except a word
-        // that runs on past its cell's right rule: a spreadsheet cuts long text off at the cell (the PDF only clips the
-        // rest) or lets it run into the empty cell next to it. A few of those stay in the cell they start in.
+        // Words by their centre; a rule through the middle of a word means this is no table around text. A word that
+        // runs on past its cell's right rule still belongs to the cell it starts in: spreadsheets clip long text at
+        // the cell (the PDF only clips the rest), and some PDFs write an emoji as two glyphs so its measured width
+        // runs over the following cells (#1311). Text measured wider than its column must not drop the table; text
+        // crossing rules in several columns still looks like a chart or a grid around paragraphs and keeps the old
+        // small allowance.
         var bounds = new PdfRectangle(xs[0], ys[^1], xs[^1], ys[0]);
         bool Inside(double x, double y) => x > bounds.Left && x < bounds.Right && y > bounds.Bottom && y < bounds.Top;
         var overflows = Math.Max(1, words.Count(w => Inside((w.Left + w.Right) / 2, (w.Top + w.Bottom) / 2)) / 20);
+        var overflowColumn = -1;
         foreach (var word in words)
         {
             var (x, y) = ((word.Left + word.Right) / 2, (word.Top + word.Bottom) / 2);
@@ -397,9 +402,12 @@ internal sealed partial class PdfDocumentReader
             var through = vertical.Where(v => v.Position > word.Left + 1 && v.Position < word.Right - 1 && v.Start < y && v.End > y).ToList();
             if (through.Count > 0)
             {
-                if (--overflows < 0)
+                var startColumn = Math.Clamp(xs.FindLastIndex(e => e <= word.Left), 0, columns - 1);
+                if (overflowColumn < 0)
+                    overflowColumn = startColumn;
+                else if (startColumn != overflowColumn && --overflows < 0)
                     return null;
-                x = (word.Left + through.Min(v => v.Position)) / 2;
+                x = word.Left;
             }
             var column = Math.Clamp(xs.FindLastIndex(e => e <= x), 0, columns - 1);
             var row = Math.Clamp(ys.FindLastIndex(e => e >= y), 0, rows - 1);
