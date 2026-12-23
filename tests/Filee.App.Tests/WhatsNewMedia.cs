@@ -81,6 +81,7 @@ public class WhatsNewMedia
             Write(folder, "shift.webp", ShiftDates);
             Write(folder, "circle.webp", CropCircle);
             Write(folder, "pdf.webp", CleanUpPdf);
+            Write(folder, "embroidery.webp", Embroidery);
             Write(folder, "formats.webp", NewFormats);
         }
         finally
@@ -345,12 +346,14 @@ public class WhatsNewMedia
         return clip;
     }
 
+    /// <summary>The donut of embroidery designs (#397): a PES to JEF, and a DST to PES.</summary>
+    private static Clip Embroidery() => Donuts([([@"C:\Sewing\Flower.pes"], "jef"), ([@"C:\Sewing\Team logo.dst"], "pes")]);
+
     /// <summary>The donut opening for one new format of this release after another, with every field on.</summary>
     private static Clip NewFormats() => Donuts(
     [
         // A donut with all its slots first, for reduced motion.
         ([@"C:\Pixel art\Walking cat.aseprite"], null),
-        ([@"C:\Sewing\Flower.pes"], "dst"),
         ([@"C:\Amiga\Sunset.iff"], null),
         ([@"C:\Work\Floor plan.dwfx"], null),
         ([@"C:\Fonts\Collection.ttc"], null),
@@ -368,9 +371,10 @@ public class WhatsNewMedia
             foreach (var (files, target) in sets)
             {
                 var (window, vm) = OpenDonut(files, clickMode: true);
-                // Only PDF to HWP waits for an optional engine here, and a PES design is one already. A format that fills no slice of its donut until a
-                // preset is added (MIDI, Outlook mailboxes) must not look as if it did.
-                Assert.All(vm.Items, i => Assert.True(i.IsEnabled || i.Label is "HWP" or "PES", $"{files[0]}: {i.Label} doesn't work"));
+                // Only PDF to HWP waits for an optional engine here, and an embroidery design is in its own format already.
+                // A format that fills no slice of its donut until a preset is added (SnapGene, Outlook mailboxes) must not
+                // look as if it did.
+                Assert.All(vm.Items, i => Assert.True(i.IsEnabled || i.Label is "HWP" or "PES" or "DST", $"{files[0]}: {i.Label} doesn't work"));
                 vm.Items = vm.Items.Select(Enabled).ToList();
                 Assert.NotEmpty(vm.Items);
                 var index = target is null ? 0 : vm.Items.ToList().FindIndex(i => store.FindPreset(i.Id)?.TargetFormat == target);

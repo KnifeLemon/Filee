@@ -20,6 +20,12 @@
       "text": "whats_new.latest.pdf.text"
     },
     {
+      "id": "embroidery",
+      "media": "embroidery.webp",
+      "title": "whats_new.latest.embroidery.title",
+      "text": "whats_new.latest.embroidery.text"
+    },
+    {
       "id": "formats",
       "media": "formats.webp",
       "title": "whats_new.latest.formats.title",
