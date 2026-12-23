@@ -161,6 +161,9 @@ zh: 在 Windows 上，从网上下载的文件也能用“保留原文件日期�
   opens without a password, with its objects packed in object streams, stopped with "Unable to cast object of type
   OperatorToken". Filee now reads it from an unlocked copy of its pages.
 
+- **No stray "1." lines in Word documents** (by @cre8ive-marketing, #2481). A numbered paragraph hidden in Word,
+  text and paragraph mark alike, came out in the PDF as its number alone. Filee now leaves it out, as Word does.
+
 - **Calendar files and EPUBs have the right year everywhere.** With a Thai, Saudi or Iranian regional format, a
   calendar (.ics) made from a CSV or Excel table had its events in that calendar's year, such as 2569 instead of 2026,
   and an EPUB said it was changed in that year.
