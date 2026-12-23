@@ -29,7 +29,6 @@ using Filee.App.Views.Pages;
 using Filee.Core.History;
 using Filee.Core.Localization;
 using Filee.Core.Presets;
-using Filee.Core.Redaction;
 using Filee.Core.Settings;
 using Filee.Engines.Media;
 using ImageMagick;
@@ -117,13 +116,14 @@ public class WhatsNewMedia
             {
                 Locate = () => "exiftool",
                 NeedsPerl = _ => false,
-                Read = (_, paths, _, _) => Task.FromResult(paths.ToDictionary(p => p, p => ((IReadOnlyDictionary<string, string>?)dates[p], (string?)null))),
+                Read = (_, paths, _, _) => Task.FromResult<IReadOnlyDictionary<string, (IReadOnlyDictionary<string, string>? Fields, string? Error)>>(
+                    paths.ToDictionary(p => p, p => ((IReadOnlyDictionary<string, string>?)dates[p], (string?)null))),
             };
             var preset = BuiltInData.CreatePresets().Single(p => p.Id == BuiltInData.ShiftDatesId);
             var store = new UserDataStore(Path.Combine(folder, "data"));
             store.Load();
             var vm = new ShiftDatesViewModel([.. dates.Keys], preset, AppHost.Get<ILocalizer>(), store, engines, (_, _) => { });
-            window = new ShiftDatesWindow { DataContext = vm, Width = 1060, Height = 596 };
+            window = new ShiftDatesWindow { DataContext = vm, Width = 1160, Height = 652 };
             window.Show();
             WaitFor(() => !vm.IsReading);
             Pump();
@@ -200,11 +200,11 @@ public class WhatsNewMedia
             scene.Hold(0.6);
 
             Avalonia.Rect Frame() => canvas.GetScreenCropRect(canvas.CalculateImageBounds()).Translate(origin);
-            // Its bottom right handle pulled in, then the circle moved onto the balloon.
-            scene.MoveTo(Frame().BottomRight, 0.6);
+            // The handle on its right pulled in, then the circle moved onto the balloon.
+            scene.MoveTo(new(Frame().Right, Frame().Center.Y), 0.6);
             scene.Press();
             scene.Tick();
-            scene.MoveTo(Frame().TopLeft + new Avalonia.Vector(image.Height * 0.64, image.Height * 0.64), 0.8);
+            scene.MoveTo(new(Frame().X + image.Height * 0.64, Frame().Center.Y), 0.8);
             scene.Release();
             scene.Hold(0.2);
             scene.MoveTo(Frame().Center, 0.4);
@@ -229,7 +229,7 @@ public class WhatsNewMedia
         return clip;
     }
 
-    private const double BalloonX = 0.62, BalloonY = 0.37;
+    private const double BalloonX = 0.62, BalloonY = 0.4;
 
     /// <summary>A striped hot-air balloon over hills.</summary>
     private static void DrawBalloon(string path)
@@ -256,7 +256,7 @@ public class WhatsNewMedia
         Hill(new(142, 178, 160), 760, 46, 0.4f);
         Hill(new(92, 142, 112), 840, 38, 2.2f);
 
-        var (cx, cy, r) = ((float)(BalloonX * width), (float)(BalloonY * height) - 50, 190f);
+        var (cx, cy, r) = ((float)(BalloonX * width), (float)(BalloonY * height) - 82, 190f);
         using (var envelope = new SkiaSharp.SKPath())
         {
             envelope.MoveTo(cx - 34, cy + r * 1.42f);
@@ -305,7 +305,8 @@ public class WhatsNewMedia
             var page = (ToolbarPageViewModel)vm.CurrentPage!;
             page.SelectedProfile = page.Profiles.Single(p => p.Profile.Id == "pdf");
             Pump();
-            var scene = new Scene(window, clip) { FrameLength = 1 / 12.0 };
+            // The donut and the palette, without the rest of the window.
+            var scene = new Scene(window, clip) { FrameLength = 1 / 12.0, Region = new Avalonia.Rect(480, 90, 800, 450) };
             var search = Named<TextBox>(window, "PaletteSearchBox");
             scene.Place(Middle(window, search) + new Avalonia.Vector(-120, 160));
             scene.Hold(0.9);
@@ -350,7 +351,6 @@ public class WhatsNewMedia
         // A donut with all its slots first, for reduced motion.
         ([@"C:\Pixel art\Walking cat.aseprite"], null),
         ([@"C:\Sewing\Flower.pes"], "dst"),
-        ([@"C:\Lab\Plasmid.dna"], null),
         ([@"C:\Amiga\Sunset.iff"], null),
         ([@"C:\Work\Floor plan.dwfx"], null),
         ([@"C:\Fonts\Collection.ttc"], null),
@@ -368,9 +368,9 @@ public class WhatsNewMedia
             foreach (var (files, target) in sets)
             {
                 var (window, vm) = OpenDonut(files, clickMode: true);
-                // Only PDF to HWP waits for an optional engine here. A format that fills no slice of its donut until a
+                // Only PDF to HWP waits for an optional engine here, and a PES design is one already. A format that fills no slice of its donut until a
                 // preset is added (MIDI, Outlook mailboxes) must not look as if it did.
-                Assert.All(vm.Items, i => Assert.True(i.IsEnabled || i.Label == "HWP", $"{files[0]}: {i.Label} doesn't work"));
+                Assert.All(vm.Items, i => Assert.True(i.IsEnabled || i.Label is "HWP" or "PES", $"{files[0]}: {i.Label} doesn't work"));
                 vm.Items = vm.Items.Select(Enabled).ToList();
                 Assert.NotEmpty(vm.Items);
                 var index = target is null ? 0 : vm.Items.ToList().FindIndex(i => store.FindPreset(i.Id)?.TargetFormat == target);

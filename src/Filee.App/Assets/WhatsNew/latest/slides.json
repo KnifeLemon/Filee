@@ -3,19 +3,19 @@
   "slides": [
     {
       "id": "shift",
-      "media": "shift.webp",
+      "media": "shift.webp", "poster": 10,
       "title": "whats_new.latest.shift.title",
       "text": "whats_new.latest.shift.text"
     },
     {
       "id": "circle",
-      "media": "circle.webp",
+      "media": "circle.webp", "poster": 73,
       "title": "whats_new.latest.circle.title",
       "text": "whats_new.latest.circle.text"
     },
     {
       "id": "pdf",
-      "media": "pdf.webp",
+      "media": "pdf.webp", "poster": 36,
       "title": "whats_new.latest.pdf.title",
       "text": "whats_new.latest.pdf.text"
     },
