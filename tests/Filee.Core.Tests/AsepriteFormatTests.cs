@@ -34,7 +34,7 @@ public class AsepriteFormatTests
 
     [Fact]
     public void A_shared_donut_for_aseprite_needs_the_next_release() =>
-        Assert.Equal(SharedPresetVersions.Next, SharedPresetVersions.Formats["aseprite"]);
+        Assert.Equal("2.8.0", SharedPresetVersions.Formats["aseprite"]);
 
     [Fact]
     public void Version_143_libraries_learn_aseprite_without_taking_custom_claims()

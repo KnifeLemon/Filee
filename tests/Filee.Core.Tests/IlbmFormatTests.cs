@@ -100,13 +100,13 @@ public class IlbmFormatTests
     [InlineData("iff")]
     public void Shared_preset_using_ilbm_extension_requires_the_next_release(string extension)
     {
-        Assert.Equal(SharedPresetVersions.Next, SharedPresetVersions.Formats["ilbm"]);
+        Assert.Equal("2.8.0", SharedPresetVersions.Formats["ilbm"]);
         var bundle = new PresetBundle
         {
             SettingsSchema = SharedPresetVersions.Schemas[0].Schema,
             Presets = [new Preset { Id = "to-png", Name = "PNG", TargetFormat = "png" }],
             Profiles = [new ToolbarProfile { Id = "d", Name = "D", Extensions = [extension], PresetIds = ["to-png"], BackPresetIds = [] }],
         };
-        Assert.Equal(SharedPresetVersions.Next, SharedPresetVersions.Of(bundle, new Version(SharedPresetVersions.First)));
+        Assert.Equal("2.8.0", SharedPresetVersions.Of(bundle, new Version(SharedPresetVersions.First)));
     }
 }
