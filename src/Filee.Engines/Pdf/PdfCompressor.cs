@@ -59,6 +59,8 @@ internal static class PdfCompressor
         }
 
         MergeDuplicatePictures(document);
+        // 0.001 pt (Print) or 0.01 pt (the others) where a path is drawn: far below what a printer can show.
+        PdfContentRounding.Round(document, level == PdfCompression.Print ? 3 : 2, cancellationToken);
 
         foreach (var page in document.Pages)
         {
