@@ -21,6 +21,8 @@ namespace Filee.Core.Settings;
 [JsonSerializable(typeof(List<ToolbarProfile>))]
 [JsonSerializable(typeof(PresetBundle))]
 [JsonSerializable(typeof(List<HistoryEntry>))]
+[JsonSerializable(typeof(BatchProgressHeader))]
+[JsonSerializable(typeof(BatchProgressRecord))]
 [JsonSerializable(typeof(CustomTheme))]
 internal sealed partial class FileeJsonContext : JsonSerializerContext;
 
