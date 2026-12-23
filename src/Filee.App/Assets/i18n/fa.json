@@ -755,6 +755,7 @@
   "preset.searchable_pdf": "PDF قابل جستجو",
   "preset.clean_scan": "اسکن تمیز",
   "preset.flatten_pdf": "مسطح‌سازی PDF",
+  "preset.rasterize_pdf": "Rasterize PDF",
   "preset.pdf_a": "PDF/A (بایگانی)",
   "preset.long_image": "تصویر پیوسته",
   "preset.pdf_slides": "PPTX (اسلایدها)",

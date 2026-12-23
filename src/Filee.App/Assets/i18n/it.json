@@ -744,6 +744,7 @@
 "preset.searchable_pdf": "PDF ricercabile",
   "preset.clean_scan": "Scansione pulita",
   "preset.flatten_pdf": "Appiattisci PDF",
+  "preset.rasterize_pdf": "Rasterize PDF",
 "preset.pdf_a": "PDF/A (archiviazione)",
 "preset.long_image": "Immagine lunga",
 "preset.pdf_slides": "PPTX (slide)",
