@@ -16,10 +16,10 @@
 // (optional content), text drawn off the page or in white, what pages show, and what a photo's own file says (EXIF).
 
 using Filee.Core.Conversion;
+using Filee.Engines.Pdf.Signing;
 using PdfSharp.Pdf;
 using PdfSharp.Pdf.Advanced;
 using PdfSharp.Pdf.IO;
-using Filee.Engines.Pdf.Signing;
 
 namespace Filee.Engines.Pdf;
 
