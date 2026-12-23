@@ -618,9 +618,11 @@ public partial class App : Application
         if (radial.TryAddFiles(files))
             return;
         var (x, y) = AppHost.Get<TriggerService>().LastCursor;
-        if (x == 0 && y == 0 && AppHost.Get<WindowService>().Main is { } main)
+        // (0,0): Filee hasn't seen the pointer, as under XWayland with files from a native Wayland file manager.
+        var cursorKnown = (x, y) != (0, 0);
+        if (!cursorKnown && AppHost.Get<WindowService>().Main is { } main)
             (x, y) = (main.Position.X + 200, main.Position.Y + 200);
-        radial.ShowForFiles(x, y, files, forAnotherProcess: true);
+        radial.ShowForFiles(x, y, files, forAnotherProcess: true, cursorKnown: cursorKnown);
     }
 
     /// <summary>The selection a launch for one file may be part of. Only Windows' menu entry starts one process per file.</summary>
