@@ -26,6 +26,12 @@ public static class BuiltInData
     /// <summary>The "Flatten PDF" preset (#2140): annotations and form fields drawn into the pages.</summary>
     public const string FlattenPdfId = "flatten-pdf";
 
+    /// <summary>The "Rasterize PDF" preset (#2417): every page rendered into a picture, an image-only PDF.</summary>
+    public const string RasterizePdfId = "rasterize-pdf";
+
+    /// <summary>The "Clean up PDF" preset (#2091): a PDF without what isn't drawn on its pages, checked before it is written.</summary>
+    public const string CleanUpPdfId = "clean-up-pdf";
+
     /// <summary>The "Frames to video" preset (#2033): numbered image sequences into one video per sequence.</summary>
     public const string FramesToVideoId = "frames-to-video";
 
@@ -107,6 +113,7 @@ public static class BuiltInData
         .. BackgroundPresets(),
         .. MetadataPresets(),
         .. UpscalePresets(),
+        .. ShiftDatesPresets(),
         new()
         {
             Id = "tool-sheet-studio", NameKey = "preset.sheet_studio", TargetFormat = "pdf",
@@ -178,6 +185,8 @@ public static class BuiltInData
         .. PdfAPresets(),
         .. CleanScanPresets(),
         .. FlattenPdfPresets(),
+        .. RasterizePdfPresets(),
+        .. CleanUpPdfPresets(),
         .. PdfSlidesPresets(),
         .. FramePresets(),
         .. MotionPhotoPresets(),
@@ -464,6 +473,23 @@ public static class BuiltInData
         },
     ];
 
+    /// <summary>Id of the built-in "Shift dates" tool (settings schema 149): in the palette, on no donut.</summary>
+    public const string ShiftDatesId = "tool-shift-dates";
+
+    /// <summary>
+    /// "Shift dates" (settings schema 149, #2094): the dates of many photos moved at once, set from the first photo's
+    /// time or told in another time zone, written with ExifTool, the picture untouched. In the palette only, after
+    /// Upscale.
+    /// </summary>
+    public static List<Preset> ShiftDatesPresets() =>
+    [
+        new()
+        {
+            Id = ShiftDatesId, NameKey = "preset.shift_dates", TargetFormat = SameAsSource,
+            Kind = PresetKind.Tool, Tool = Preset.ShiftDatesTool, Output = { FileNamePattern = "{name}_shifted" },
+        },
+    ];
+
     /// <summary>
     /// "Trim transparent borders" (issue #332, added in settings schema 33): a copy cropped to the visible pixels, in the
     /// same format. On the images donut's back face after "Remove background".
@@ -613,6 +639,34 @@ public static class BuiltInData
         {
             Id = FlattenPdfId, NameKey = "preset.flatten_pdf", TargetFormat = "pdf",
             Pdf = { Flatten = true }, Output = { FileNamePattern = "{name}_flat" },
+        },
+    ];
+
+    /// <summary>
+    /// "Rasterize PDF" (#2417, added in settings schema 147): every page drawn into one picture and the pictures
+    /// written into a new PDF, so the text layer, the annotations and the form fields aren't there any more. On no
+    /// donut, like "Flatten PDF".
+    /// </summary>
+    public static List<Preset> RasterizePdfPresets() =>
+    [
+        new()
+        {
+            Id = RasterizePdfId, NameKey = "preset.rasterize_pdf", TargetFormat = "pdf",
+            Pdf = { Rasterize = true }, Output = { FileNamePattern = "{name}_raster" },
+        },
+    ];
+
+    /// <summary>
+    /// "Clean up PDF" (#2091, added in settings schema 148): the document information, XMP, attachments, scripts and
+    /// actions, links, comments, form values and earlier saved versions of a PDF taken out, and the copy checked before
+    /// it is written. On no donut, after "Flatten PDF".
+    /// </summary>
+    public static List<Preset> CleanUpPdfPresets() =>
+    [
+        new()
+        {
+            Id = CleanUpPdfId, NameKey = "preset.clean_up_pdf", TargetFormat = "pdf",
+            Pdf = { CleanUp = true }, Output = { FileNamePattern = "{name}_clean" },
         },
     ];
 

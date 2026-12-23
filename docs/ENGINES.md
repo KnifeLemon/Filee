@@ -49,7 +49,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | Calibre | **optional download** (~297 MB on Windows, 660 MB on disk) | rare e-book formats: LIT, LRF, CHM, PDB, PML, RB, SNB, TCR, OEB → EPUB; EPUB → MOBI, AZW3, LIT, LRF, PDB, PML, RB, SNB, TCR; e-books → PDF (ranked above the HWPX writer, see below) |
 | WeasyPrint | **optional download** (Windows only for now; ~32 MB, 65 MB on disk) | **HTML, Markdown, EML, MSG, MHTML → PDF** laid out as a browser prints them (headings, tables, bold, Arabic and Indic shaping), instead of the built-in route; nothing changes without it (see below) |
 | Whisper | **optional download** on Windows (~157 MB with model, ~160 MB on disk); on Linux and macOS your own `whisper-cli` and model | **Speech-to-text transcription**: video and audio → SRT subtitles or plain TXT in ~100 languages using OpenAI Whisper (whisper.cpp); runs locally and offline; needs FFmpeg |
-| ExifTool | **optional download** (~11 MB on Windows, ~8 MB elsewhere; 30 MB on disk) | **the Metadata tool**: reads every metadata field of pictures, PDFs, video and sound, and writes changes into a copy in the file's own format without re-encoding it (JPG, PNG, TIFF, WEBP, HEIC, AVIF, JPEG XL, GIF, PSD, camera RAW, PDF, MP4, MOV, M4A, 3GP, …; not MP3, FLAC, WAV, MKV, AVI or BMP, which it shows read-only). Without it the Metadata tool shows nothing and offers it. Also copies **a camera RAW file's EXIF** into the pictures converted from it, and reads whether its camera's JPEG is Adobe RGB, see *Camera RAW* below |
+| ExifTool | **optional download** (~11 MB on Windows, ~8 MB elsewhere; 30 MB on disk) | **the Metadata tool**: reads every metadata field of pictures, PDFs, video and sound, and writes changes into a copy in the file's own format without re-encoding it (JPG, PNG, TIFF, WEBP, HEIC, AVIF, JPEG XL, GIF, PSD, camera RAW, PDF, MP4, MOV, M4A, 3GP, …; not MP3, FLAC, WAV, MKV, AVI or BMP, which it shows read-only). Without it the Metadata tool shows nothing and offers it. **Shift dates** reads and writes the dates of photos through it too (100 files to a read, a run that fails read again a file at a time; EXIF, XMP and IPTC dates and their zones, years 1 to 9999; never GPS dates, maker notes or videos; the dates on disk only with *Replace the original*; see ARCHITECTURE.md, *Shift dates tool*); without it that window offers it the same way. Also copies **a camera RAW file's EXIF** into the pictures converted from it, and reads whether its camera's JPEG is Adobe RGB, see *Camera RAW* below |
 
 DOCX, XLSX, XLS, XLSB, ODS and PPTX → PDF need neither Microsoft Office nor LibreOffice: they are read in-process, written as HWPX
 and rendered by rhwp. Anything the built-in readers understand (including PDF) is written as DOCX by the DOCX writer.
@@ -1246,6 +1246,51 @@ which comes with Filee.
 - **What goes**: hidden notes, popups and links. The page keeps no annotations.
 - It runs before the other options of the preset (grayscale, page range, compression). Presets that merge files into one PDF
   don't offer it: PDFs are merged as they are.
+
+## Cleaning up a PDF
+
+"Clean up PDF" (#2091, `PdfOptions.CleanUp`) takes out what a PDF holds that isn't drawn on its pages.
+`Pdf/PdfCleanUp.cs` does it with PDFsharp, as the first part of the PDF finishing (`PdfFinishing`), so it runs on every
+PDF the preset writes, whichever engine made it, and once on a merged PDF. PDF → PDF with nothing else to do opens the
+whole document (as *Remove metadata* does), so the form and bookmarks are still there to be cleaned.
+
+- **What goes**: the document information and every XMP packet (`StripMetadata`), attachments (the `EmbeddedFiles` name
+  tree, associated files `/AF`, file attachment notes, portfolios), JavaScript and every action (document, page, field
+  and annotation actions, `/AA`), links and comments (every annotation that isn't a form field's widget), form values
+  (`/V`, `/RV`, `/DV`, `/I`, XFA), page thumbnails, article threads and the apps' private data (`/PieceInfo`). PDFsharp
+  writes the file again whole with only the objects still referred to, so earlier saved versions (incremental updates)
+  go too, and its own name is blanked (`PdfScrub`).
+- **What stays**: the pages, form fields (empty: check boxes and radio buttons off, text and list fields without the
+  drawing of their value and `/NeedAppearances` set) and bookmarks and an opening view that jump to a place in the
+  document (`/GoTo`); a bookmark's link out of the document goes.
+- **The check** (`PdfCleanUp.Leftover`): the saved copy is read again, every object in it, before it replaces the
+  output. One `startxref` only, no document information but the time of the save, no XMP packet but the one PDFsharp
+  writes on every save, none of the catalog and page entries above, no annotation but widgets, no action but jumps, no attachment, signature or field value. Anything found refuses
+  the file (`error.pdf_clean_leftover`, with what was found), and the job writes nothing.
+- **Signed PDFs**: cleaning breaks a signature, so the donut asks first (`AskedSignatures`,
+  `clean_up_pdf.signed_warning`); yes sets `PdfOptions.RemoveSignatures` for that conversion only (never saved), no
+  leaves the signed files out. Watch folders and the command line can't ask: a signed PDF is refused there
+  (`error.pdf_clean_signed`).
+- **Locked PDFs**: one locked against changes (an owner password; it opens without one) can only be copied page by page,
+  without the lock: it is cleaned and the file says so (`notice.pdf_clean_unlocked`). One that needs a password to open
+  fails as other PDF conversions do.
+- Not covered: hidden layers (optional content), text drawn off the page or in white, the EXIF data inside a photo on a
+  page, and what the pages themselves show; that is the Black box's (#2091).
+
+## Rasterizing a PDF
+
+"Rasterize PDF" (#2417, `PdfOptions.Rasterize`) turns every page into one picture and writes the pictures into a new PDF,
+so its text can't be selected or copied. `PdfSharpConverter.RasterizeThenConvertAsync` does it with PDFium and PDFsharp.
+
+- **The page** keeps the size it shows: its crop box, turned by `/Rotate`. Annotations and form fields are drawn in.
+- **The picture** is drawn at the preset's DPI (150) and kept lossless, or as a JPEG at quality 90 when that is less than
+  half the size, as it is for photos and scans.
+- **What goes**: the text layer, form fields, links, comments, attachments and signatures; none of them is copied.
+- The preset's other options (page range, splitting, sheets, grayscale, compression) run on the new PDF. A text
+  watermark or page numbers are written afterwards, as text.
+- **Limits**: 14,400 points and 65,535 pixels a side, 256 megapixels a page, and 1 GB of encoded pictures, which PDFsharp
+  holds in memory until it saves. The number of pages isn't limited.
+- It isn't copy protection: text recognition (OCR) reads the pictures again.
 
 ## PDF compression
 

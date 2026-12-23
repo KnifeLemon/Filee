@@ -29,6 +29,8 @@ ko: 글꼴 모음(.ttc)을 글꼴별 파일로 나누고, PDF 서명 창에서 �
 ko: 아랍어·페르시아어 화면에서 그린 PDF 서명이 좌우로 뒤집혀 저장되던 문제를 고쳤어요
 ko: 병합이나 분할이 오류로 끝나던 일부 PDF(전자 청구서 등)가 이제 잘 처리돼요
 ko: 자수 파일(.dst, .jef, .pes)을 서로 변환할 수 있고, 실의 광택과 스팽글을 살려 그려요
+ko: 편집 탭의 새 도구 '날짜 이동'으로 시계가 틀린 카메라로 찍은 사진들의 날짜를 한 번에 고쳐요
+ko: Windows에서 인터넷에서 받은 파일도 '원본 파일 날짜 유지'로 날짜가 그대로 남아요
 en: Export and import your app settings too: theme, shortcuts, language, engine priority and more
 en: New formats: SnapGene (.dna) to FASTA or GenBank, Deluxe Paint pictures (.lbm, .ilbm, .iff) and TypeScript React code (.tsx)
 en: Live Photos and clips of raw video streams (.h264, .m2v, .m4v) start on the frame chosen
@@ -38,6 +40,8 @@ en: Font collections (.ttc) become one file per font, and the Sign PDF window ca
 en: A PDF signature drawn with Filee in Arabic or Persian is no longer saved mirrored
 en: Some PDFs, such as e-invoices, no longer fail to merge or split
 en: Embroidery designs (.dst, .jef, .pes) convert to each other and render with shaded threads and sequins
+en: Shift dates, a new tool in the Edit tab, fixes the dates of photos from a camera set to the wrong time
+en: On Windows, Keep the original file dates holds for files downloaded from the internet
 zh: 除了预设和工具栏，现在还能导出和导入应用设置（主题、快捷键、语言、引擎优先级等）
 zh: 新格式：SnapGene（.dna）转 FASTA 或 GenBank，Deluxe Paint 图片（.lbm、.ilbm、.iff）和 TypeScript React 代码（.tsx）
 zh: 由裸视频流（.h264、.m2v、.m4v）制作的实况照片和片段会从所选的帧准确开始
@@ -47,6 +51,8 @@ zh: 字体集合（.ttc）可拆分为单个字体文件，PDF 签名窗口也�
 zh: 修复界面为阿拉伯语或波斯语时，手绘的 PDF 签名保存后左右颠倒的问题
 zh: 部分 PDF（如电子发票）合并或拆分时不再出错
 zh: 绣花文件（.dst、.jef、.pes）现可相互转换，并带有光泽线迹和亮片渲染效果
+zh: “编辑”标签页的新工具“调整日期”可一次修正时钟设错的相机所拍照片的日期
+zh: 在 Windows 上，从网上下载的文件也能用“保留原文件日期”保住日期
 -->
 
 ### New tools and features
@@ -62,6 +68,11 @@ zh: 绣花文件（.dst、.jef、.pes）现可相互转换，并带有光泽线�
   language, engine priority, turned-off fields and excluded apps. Importing replaces yours, and adds the excluded apps
   to the ones you have. Folders, the proxy, window places and anything else tied to one PC stay out of the file.
   (#2367)
+
+- **Crop to a circle** (by @thegr8dooma, #2262). **Circle** in Crop's toolbar, next to Perspective, keeps the frame
+  square and draws it as a circle. The saved picture is transparent outside the circle, with a smooth edge. A format
+  that can't keep transparency, such as JPG, is saved as PNG instead, and the window says so before you save. Hold
+  Ctrl or Alt while dragging a handle to resize the circle about its centre. For pictures only, not PDF pages.
 
 - **Picture subtitles kept in MP4, MOV and WebM** (by @Ugoyo). These formats can't hold Blu-ray or DVD subtitles,
   which are pictures, so they were left out. With Tesseract (or Apple Vision on a Mac) they are now read as text after
@@ -81,6 +92,30 @@ zh: 绣花文件（.dst、.jef、.pes）现可相互转换，并带有光泽线�
 
 - **Translate subtitles and documents into Estonian** (by @YusufMntm, #2435). **Eesti** is the last entry of the
   target languages in a Translate preset. (#2439)
+
+- **Rasterize PDF** (by @HarryHeYu, #2417). **Flatten PDF** keeps the text selectable; this new preset turns every page
+  into one picture and saves them as a PDF of the same page sizes, so nothing on it can be selected or copied. Raise
+  the DPI in the preset for sharper pages. The file is usually larger, and text recognition (OCR) can still read it.
+
+- **Clean up PDF** (by @sharaj-shreyas, #2091). A new built-in **Clean up PDF** preset, in the library and the palette
+  (on no donut), takes out what a PDF holds that isn't drawn on its pages: author, title and the rest of its document
+  information, XMP, attachments, JavaScript and other actions, links, comments, form values and earlier saved
+  versions. Form fields stay, empty, and bookmarks that jump inside the document stay. Filee then reads the copy back,
+  and if any of it is still there, nothing is written and the file says so. Cleaning breaks a digital signature, so
+  Filee asks before it cleans a signed PDF; watch folders and the command line refuse one. A PDF locked against
+  changes is cleaned, and the file says the copy isn't locked any more. It doesn't cover hidden layers, or text
+  hidden on the page itself.
+
+- **Shift dates** (by @lightscape-jm, #2094). A new tool in the palette's Edit tab, for photos taken with a camera
+  set to the wrong time: move every photo's dates by an amount (forward or back, in days, hours, minutes and
+  seconds), set the first photo's time and move the others with it, or change the time zone only. It changes the date
+  taken, digitised and modified with their XMP and IPTC copies, all together, can write the time zone, and with
+  **Replace the original** can set the file's dates on disk to the new date taken. GPS dates, which the receiver
+  gives in UTC, are left as they are. Dates run from year 1 to 9999. The window lists every photo with its date now
+  and after; videos, kinds ExifTool can't write, photos without a date and photos ExifTool can't read are listed with
+  why they are left as they are. A photo something else changed after its dates were read is left as it is, even with
+  its size and file dates put back. Amounts and times can be typed in any script's digits. Needs ExifTool, which the
+  window offers.
 
 ### New formats
 
@@ -109,6 +144,25 @@ zh: 绣花文件（.dst、.jef、.pes）现可相互转换，并带有光泽线�
   It opens from the office donut. 3D models in a DWFx, and old binary `.dwf` files, aren't read. (#2440)
 
 ### Fixes
+
+- **A photographed signature can keep its colours** (by @tadatrolai, #2472). In the **Sign PDF** window, **Keep the
+  picture's colours** leaves a signature or stamp as it was photographed instead of drawing it in one ink colour.
+
+- **Mac: the gesture buttons have their Mac names** (by @tadatrolai, #2450). **⌃ Control** and **⌥ Option** instead of
+  Ctrl and Alt.
+
+- **Mac: QSpace counts as a file manager** (by @YusufMntm, #2463). A drag gesture limited to file managers also starts
+  over QSpace and QSpace Pro. (#2469)
+
+- **Pictures on a spreadsheet come along to PDF and Word** (by @cre8ive-marketing, #2461). An XLSX that held only
+  a picture, or a picture pasted into a shape, became a blank page. Its pictures now follow the table, at their size.
+
+- **Encrypted PDFs made by Aspose convert to Word again** (by @cre8ive-marketing, #2470). A PDF locked with RC4 that
+  opens without a password, with its objects packed in object streams, stopped with "Unable to cast object of type
+  OperatorToken". Filee now reads it from an unlocked copy of its pages.
+
+- **No stray "1." lines in Word documents** (by @cre8ive-marketing, #2481). A numbered paragraph hidden in Word,
+  text and paragraph mark alike, came out in the PDF as its number alone. Filee now leaves it out, as Word does.
 
 - **Calendar files and EPUBs have the right year everywhere.** With a Thai, Saudi or Iranian regional format, a
   calendar (.ics) made from a CSV or Excel table had its events in that calendar's year, such as 2569 instead of 2026,
@@ -145,6 +199,10 @@ zh: 绣花文件（.dst、.jef、.pes）现可相互转换，并带有光泽线�
   song became an `.aac` file; they now stay, also when you cut a clip. Very long ones, such as lyrics, are left out,
   because Windows can't open an AAC file with a long tag. Album art isn't kept in `.aac` either: M4A holds the same AAC
   sound and keeps it. (#2431)
+
+- **⌘W closes the window on macOS** (by @cre8ive-marketing, #2434). The main window does what its close button does
+  (tray, quit or ask), other windows close as by their close button, and with a dialog open ⌘W closes the dialog. The
+  donut and the crop overlay are left alone.
 
 - **Raw video streams are cut on the frame chosen** (by @lightscape-jm, #2030). A Live Photo of a raw `.h264` stream
   failed, and Live Photos of raw `.m2v` and `.m4v` streams, like clips of the MPEG-1 and MPEG-2 streams the clip window
@@ -195,6 +253,9 @@ zh: 绣花文件（.dst、.jef、.pes）现可相互转换，并带有光泽线�
 
 - **A clearer donut icon in the sidebar** (by @adnan-bhaldar). It is a ring of slices now, like the donut itself.
   (#2392)
+
+- **Keep dates holds for files from the internet** (#2094). On Windows, a file converted from a download lost the
+  dates **Keep dates** gave it, because the Mark of the Web was written after them; it is now written first.
 
 ## 2.7.0
 

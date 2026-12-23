@@ -224,6 +224,8 @@ public partial class PdfSignWindow : Window
     private async void OnSensitivityChanged(object? sender, Avalonia.Controls.Primitives.RangeBaseValueChangedEventArgs e) =>
         await ExtractPhotoAsync();
 
+    private async void OnOwnColorsChanged(object? sender, RoutedEventArgs e) => await ExtractPhotoAsync();
+
     private async Task ExtractPhotoAsync()
     {
         if (_photo is null)
@@ -239,8 +241,8 @@ public partial class PdfSignWindow : Window
         while (_extractAgain && _photo is { } photo)
         {
             _extractAgain = false;
-            var (ink, sensitivity, crop) = (Ink, Sensitivity.Value, Cropper.Crop);
-            var art = await Task.Run(() => photo.Extract(ink, sensitivity, crop));
+            var (ink, sensitivity, crop, own) = (Ink, Sensitivity.Value, Cropper.Crop, OwnColorsBox.IsChecked == true);
+            var art = await Task.Run(() => photo.Extract(ink, sensitivity, crop, keepColors: own));
             if (photo != _photo)
                 continue;
             PhotoPreview.Art = art;

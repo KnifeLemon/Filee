@@ -1520,7 +1520,10 @@ public sealed partial class JobQueue : IAsyncDisposable
                 inputs = [NextToSource(job, file, index, inputs[0], final)];
 
             // The source's dates and Mark of the Web are read now: "Replace the original" may send it to the Trash below.
-            var dates = finalOutput && runWith.Output.KeepDates ? DatesOf(file.SourcePath) : null;
+            // "Shift dates" gives the file's dates on disk its new date taken, over "Keep dates" (#2094).
+            var dates = !finalOutput ? null
+                : runWith.Metadata?.FileDateOf(file.SourcePath) is { } shifted ? (shifted, shifted)
+                : runWith.Output.KeepDates ? DatesOf(file.SourcePath) : null;
             // A file converted from one that came from the internet still did (Office's macro block, SmartScreen).
             var mark = finalOutput ? Platform.MarkOfTheWeb.Read(file.SourcePath) : null;
             if (finalOutput && !zipResult && inputs.Count == 1)
@@ -1533,11 +1536,12 @@ public sealed partial class JobQueue : IAsyncDisposable
             if (finalOutput)
             {
                 file.Outputs.AddRange(inputs);
-                if (dates is { } kept)
-                    CopyDates(kept, inputs);
+                // The mark first: writing its stream sets the file's modified date on NTFS.
                 if (mark is not null)
                     foreach (var output in inputs.Where(File.Exists))
                         Platform.MarkOfTheWeb.TryWrite(output, mark, _log);
+                if (dates is { } kept)
+                    CopyDates(kept, inputs);
             }
             file.State = inputs.Count == 0 && finalOutput ? FileState.Skipped : FileState.Done;
             file.Progress = ceiling;

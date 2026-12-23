@@ -1,10 +1,11 @@
 // The lowest Filee a shared preset.json needs (#1530): 2.5.0, the first with the gallery, unless the file has a field,
-// format, extension or settings schema a later Filee added. 2.5.0 fails such a file (field.unknown and the like), so the
-// gallery must not list it as installable there.
+// format, extension, tool or settings schema a later Filee added. 2.5.0 fails such a file (field.unknown and the like),
+// so the gallery must not list it as installable there.
 
 using System.Text.Json.Nodes;
 using Filee.Core.Formats;
 using Filee.Core.Gallery;
+using Filee.Core.Presets;
 using Filee.Core.Profiles;
 
 namespace Filee.Core.Tests;
@@ -15,14 +16,14 @@ public sealed class PresetGalleryVersionTests
     /// The Photo preset as Filee 2.5.0 exported it: its settings schema and none of the fields added since, which an
     /// export of this Filee writes even when they are off.
     /// </summary>
-    private static JsonObject AsTheFirstVersionWroteIt(ToolbarProfile? profile = null)
+    private static JsonObject AsTheFirstVersionWroteIt(ToolbarProfile? profile = null, Preset? preset = null)
     {
-        var root = GalleryFiles.Node(GalleryFiles.Bundle([GalleryFiles.Photo()], profile));
+        var root = GalleryFiles.Node(GalleryFiles.Bundle([preset ?? GalleryFiles.Photo()], profile));
         root["settingsSchema"] = SharedPresetVersions.Schemas[0].Schema;
-        var preset = root["presets"]![0]!.AsObject();
+        var written = root["presets"]![0]!.AsObject();
         foreach (var path in SharedPresetVersions.Fields.Keys.Select(p => p["presets[].".Length..].Split('.')))
         {
-            var node = preset;
+            var node = written;
             foreach (var part in path[..^1])
                 node = node?[part] as JsonObject;
             node?.Remove(path[^1]);
@@ -155,6 +156,29 @@ public sealed class PresetGalleryVersionTests
     {
         var donut = new ToolbarProfile { Id = "d", Name = "D", Extensions = ["mp4", "trp"], PresetIds = ["insta"], BackPresetIds = [] };
         Assert.Equal("2.7.0", MinVersion(AsTheFirstVersionWroteIt(donut)));
+    }
+
+    [Fact]
+    public void A_tool_added_after_2_5_0_needs_the_filee_it_came_with()
+    {
+        // Clean came with 2.7.0, Shift dates (#2094) with 2.8.0: an older Filee fails a tool it doesn't know
+        // (preset.tool_not_allowed).
+        var shiftDates = BuiltInData.CreatePresets().Single(p => p.Id == BuiltInData.ShiftDatesId);
+        Assert.Equal("2.8.0", MinVersion(AsTheFirstVersionWroteIt(preset: shiftDates)));
+        var clean = BuiltInData.CreatePresets().Single(p => p.IsCleanTool);
+        Assert.Equal("2.7.0", MinVersion(AsTheFirstVersionWroteIt(preset: clean)));
+        var metadata = BuiltInData.CreatePresets().Single(p => p.IsMetadataTool);
+        Assert.Equal("2.5.0", MinVersion(AsTheFirstVersionWroteIt(preset: metadata)));
+    }
+
+    [Fact]
+    public void A_tool_added_to_the_allow_list_says_which_filee_first_reads_it()
+    {
+        // 2.5.0 shared these nine tools (the crop twice, as null and "crop"); one added since must be listed in
+        // SharedPresetVersions.Tools with the version it ships in.
+        const int toolsIn2_5_0 = 9;
+        Assert.Equal(toolsIn2_5_0, SharedPresetRules.Tools.Count - SharedPresetVersions.Tools.Count);
+        Assert.All(SharedPresetVersions.Tools.Keys, tool => Assert.Contains(tool, SharedPresetRules.Tools));
     }
 
     [Fact]

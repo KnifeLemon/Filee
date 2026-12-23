@@ -585,6 +585,8 @@ internal sealed partial class DocxReader
         private readonly int _heading;
         private readonly HListRef? _list;
         private readonly ParaProps _props;
+        private readonly bool _hiddenMark;
+        private bool _broken;
         private readonly Stack<List<HInline>> _sinks = new();
 
         public ParagraphBuilder(DocxReader reader, List<HBlock> output, ParaProps props, RunProps mark, XElement? pPr)
@@ -594,6 +596,7 @@ internal sealed partial class DocxReader
             _output = output;
             _format = reader.ParaFormat(props, mark.Size);
             _mark = reader.CharFormat(mark);
+            _hiddenMark = mark.Hidden == true;
             _heading = reader.HeadingLevel(props, pPr);
             _list = reader.Numbering(props.NumId) is { } numbering ? new HListRef(numbering, Math.Clamp(props.Ilvl ?? 0, 0, 8), Numbered: true) : null;
             Current = NewParagraph(_list);
@@ -643,6 +646,7 @@ internal sealed partial class DocxReader
                 Current.PageBreakBefore = true;
             else
                 Current.ColumnBreakBefore = true;
+            _broken = true;
         }
 
         /// <summary>Continues in a new paragraph right under this one (the next line of a long equation).</summary>
@@ -656,7 +660,14 @@ internal sealed partial class DocxReader
             _sinks.Clear();
         }
 
-        public void Finish() => Emit();
+        public void Finish()
+        {
+            // Word draws nothing, not even the list number, for a paragraph whose mark and text are all hidden (#2481).
+            // A page or column break in it that isn't hidden still breaks.
+            if (_hiddenMark && !_broken && Current.Inlines.All(i => i is HBookmark))
+                return;
+            Emit();
+        }
 
         private void Emit()
         {

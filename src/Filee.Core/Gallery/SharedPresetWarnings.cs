@@ -63,7 +63,7 @@ public static class SharedPresetWarnings
             yield return "edits_metadata";
         if (preset.Image.HasAnnotations || preset.Image.HidesAreas || preset.Image.AddsBackdrop || preset.Media.Clip is { Parts.Count: > 0 })
             yield return "fixed_edits";
-        if (!preset.Image.KeepMetadata || preset.Pdf.RemoveMetadata || preset.Media.RemoveMetadata
+        if (!preset.Image.KeepMetadata || preset.Pdf.RemoveMetadata || preset.Pdf.CleanUp || preset.Media.RemoveMetadata
             || preset.Metadata is { Remove.Count: > 0 } or { RemoveLocation: true } or { RemoveAll: true })
             yield return "strips_metadata";
         if ((preset.Translate.Enabled || preset.Media.TranslateCaptions) && !string.IsNullOrWhiteSpace(preset.Translate.Model))

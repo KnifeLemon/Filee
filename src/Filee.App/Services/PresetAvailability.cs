@@ -5,6 +5,7 @@ using Filee.Core.Formats;
 using Filee.Core.Localization;
 using Filee.Core.Presets;
 using Filee.Engines.Media;
+using Filee.Engines.Metadata;
 
 namespace Filee.App.Services;
 
@@ -185,6 +186,12 @@ public sealed class PresetAvailability
         if (preset.IsUpscaleTool)
             return formats.Any(f => UpscaleTool.CanUpscale(f.Id))
                 ? new(PresetUse.Usable, null)
+                : new(PresetUse.Unusable, _loc["error.images_only"]);
+        // Any photo of a kind ExifTool writes among the files: the others are listed in the window with why they are
+        // left as they are.
+        if (preset.IsShiftDatesTool)
+            return formats.Any(f => f.Category == FormatCategory.Image && ExifTool.Writes(f.Id)) ? new(PresetUse.Usable, null)
+                : formats.Any(f => f.Category == FormatCategory.Image) ? new(PresetUse.Unusable, _loc["error.unsupported_source"])
                 : new(PresetUse.Unusable, _loc["error.images_only"]);
 
         if (preset.IsTool)

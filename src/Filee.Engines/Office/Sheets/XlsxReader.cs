@@ -1,7 +1,8 @@
 // XLSX (SpreadsheetML) → Workbook, read directly (no Excel, no LibreOffice): cell values formatted the way Excel
 // shows them (number formats through ExcelNumberFormat, MIT), fonts, fills, borders, alignment, merged cells,
 // column widths, custom row heights, hidden rows / columns / sheets and frozen header rows.
-// Charts, pictures and conditional formatting are not read.
+// Pictures (also a picture filling a shape) are read when a folder is given for them; charts and conditional formatting
+// are not read.
 
 using System.Globalization;
 using System.Text;
@@ -15,6 +16,11 @@ internal sealed class XlsxReader
 {
     private static readonly XNamespace S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
     private static readonly XNamespace R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    private static readonly XNamespace Xdr = "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing";
+    private static readonly XNamespace A = "http://schemas.openxmlformats.org/drawingml/2006/main";
+
+    // Bitmaps only: EMF / WMF have no reader here, the same choice as the PPTX reader.
+    private static readonly HashSet<string> PictureTypes = new(StringComparer.OrdinalIgnoreCase) { ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".tif", ".tiff" };
 
     /// <summary>Days between the 1900 and 1904 date systems (1 January 1904 is serial 1462 in the 1900 system).</summary>
     private const double Date1904Offset = 1462;
@@ -22,16 +28,24 @@ internal sealed class XlsxReader
     private readonly OpcPackage _package;
     private readonly List<string> _sharedStrings = [];
     private readonly List<(CellStyle Style, string Format)> _cellFormats = [];
+    private readonly string? _mediaFolder;
     private NumberFormatter _formatter = new();
     private bool _date1904;
 
-    private XlsxReader(OpcPackage package) => _package = package;
+    private XlsxReader(OpcPackage package, string? mediaFolder)
+    {
+        _package = package;
+        _mediaFolder = mediaFolder;
+    }
 
-    /// <summary>Reads every visible sheet of <paramref name="path"/>.</summary>
-    public static Workbook Read(string path)
+    /// <summary>
+    /// Reads every visible sheet of <paramref name="path"/>; with <paramref name="mediaFolder"/>, also the pictures,
+    /// extracted there.
+    /// </summary>
+    public static Workbook Read(string path, string? mediaFolder = null)
     {
         using var package = new OpcPackage(path);
-        return new XlsxReader(package).ReadWorkbook();
+        return new XlsxReader(package, mediaFolder).ReadWorkbook();
     }
 
     private Workbook ReadWorkbook()
@@ -67,6 +81,8 @@ internal sealed class XlsxReader
             if (target is null || _package.Part(target)?.Root is not { } xml || xml.Name != S + "worksheet")
                 continue; // chart sheets and dialog sheets have no cells
             var read = ReadSheet((string?)sheet.Attribute("name") ?? "Sheet", xml);
+            if (_mediaFolder is not null)
+                ReadPictures(read, target, xml);
             if (titles.TryGetValue(index, out var titleRows))
                 read.TitleRows = titleRows;
             result.Sheets.Add(read);
@@ -89,6 +105,42 @@ internal sealed class XlsxReader
         }
         return null;
     }
+
+    /// <summary>
+    /// The pictures of a sheet's drawing: <c>xdr:pic</c>, and <c>xdr:sp</c> filled with a picture (a picture pasted into
+    /// a shape). Groups, charts and vector pictures are left out.
+    /// </summary>
+    private void ReadPictures(Worksheet sheet, string sheetPath, XElement xml)
+    {
+        var drawingPath = _package.Target(sheetPath, (string?)xml.Element(S + "drawing")?.Attribute(R + "id"));
+        if (drawingPath is null || _package.Part(drawingPath)?.Root is not { } drawing)
+            return;
+        foreach (var anchor in drawing.Elements())
+        {
+            var shape = anchor.Element(Xdr + "pic") ?? anchor.Element(Xdr + "sp");
+            var blip = shape?.Name == Xdr + "pic"
+                ? shape.Element(Xdr + "blipFill")?.Element(A + "blip")
+                : shape?.Element(Xdr + "spPr")?.Element(A + "blipFill")?.Element(A + "blip");
+            var target = _package.Target(drawingPath, (string?)blip?.Attribute(R + "embed"));
+            if (shape is null || target is null || !PictureTypes.Contains(Path.GetExtension(target)))
+                continue;
+            // The shape's own size; a one-cell or absolute anchor also gives it, a two-cell anchor only by its cells.
+            var ext = shape.Element(Xdr + "spPr")?.Element(A + "xfrm")?.Element(A + "ext") ?? anchor.Element(Xdr + "ext");
+            var (width, height) = (Emu(ext?.Attribute("cx")), Emu(ext?.Attribute("cy")));
+            if (width <= 0 || height <= 0)
+                continue;
+            var from = anchor.Element(Xdr + "from");
+            var (row, column) = (Index(from?.Element(Xdr + "row")), Index(from?.Element(Xdr + "col")));
+            if (_package.Extract(target, _mediaFolder!) is { } file)
+                sheet.Pictures.Add(new SheetPicture(file, row, column, width, height));
+        }
+    }
+
+    private static long Emu(XAttribute? attribute) =>
+        long.TryParse((string?)attribute, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? value : 0;
+
+    private static int Index(XElement? element) =>
+        int.TryParse(element?.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? Math.Max(0, value) : 0;
 
     private static readonly Regex PrintTitleRowsPattern = new(@"^\$?(\d+):\$?(\d+)$", RegexOptions.CultureInvariant);
 
