@@ -790,7 +790,9 @@ blocks until closed). The cards' pictures come from `HistoryThumbnails`: Skia de
 down while decoding where the format allows, from a copy read in one go so the file isn't held open, and a small cache
 keeps them while the files are unchanged. For video files, FFmpeg extracts and scales a representative frame off the UI thread without locking the file.
 
-On macOS, files reach Filee from file managers other than Finder too (issue #160). The "Convert with Filee" service
+On macOS, files reach Filee from file managers other than Finder too (issue #160), and a drag gesture limited to file
+managers starts over Finder, QSpace and QSpace Pro (`MacOSPlatformServices.IsFileManager`, issue #2463).
+The "Convert with Filee" service
 (`MacOSServicesProvider`) and the donut's drags (`DraggedFiles`) read file URLs first, then the older
 `NSFilenamesPboardType` array of paths (`PasteboardPaths`); the service also takes plain-text lines that are absolute
 paths. The donut registers those types with AppKit next to Avalonia's own, so such a drag reaches it, and a drag or
