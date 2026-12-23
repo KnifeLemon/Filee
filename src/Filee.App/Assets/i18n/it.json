@@ -467,6 +467,8 @@
 "crop.state_done": "Ritagliato",
 "crop.state_skipped": "Saltato",
 "crop.state_failed": "Non riuscito",
+"crop.circle": "Cerchio",
+"crop.circle_png_notice": "Questa immagine sarà salvata in PNG per mantenere la trasparenza.",
 "crop.perspective": "Prospettiva",
 "crop.perspective_tip": "Prospettiva: sposta ogni angolo da solo per raddrizzare un'immagine inclinata",
 "crop.perspective_pdf": "La prospettiva funziona sulle immagini, non sulle pagine PDF",

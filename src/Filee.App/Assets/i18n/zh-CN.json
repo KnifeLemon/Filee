@@ -477,6 +477,8 @@
   "crop.state_done": "已裁剪",
   "crop.state_skipped": "已跳过",
   "crop.state_failed": "失败",
+  "crop.circle": "圆形",
+  "crop.circle_png_notice": "此图像将保存为 PNG，以保留透明度。",
   "crop.perspective": "透视",
   "crop.perspective_tip": "透视：分别移动每个角，把倾斜的图片拉正",
   "crop.perspective_pdf": "透视仅适用于图片，不适用于 PDF 页面",

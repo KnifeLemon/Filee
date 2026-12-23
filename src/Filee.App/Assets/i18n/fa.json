@@ -482,6 +482,8 @@
   "crop.state_done": "برش داده شد",
   "crop.state_skipped": "رد شد",
   "crop.state_failed": "ناموفق بود",
+  "crop.circle": "دایره",
+  "crop.circle_png_notice": "این تصویر برای حفظ شفافیت با قالب PNG ذخیره می‌شود.",
   "crop.perspective": "پرسپکتیو",
   "crop.perspective_tip": "پرسپکتیو: هر گوشه را به صورت جداگانه حرکت دهید تا تصویری زاویه‌دار صاف شود",
   "crop.perspective_pdf": "پرسپکتیو روی تصاویر کار می‌کند، نه صفحات PDF",

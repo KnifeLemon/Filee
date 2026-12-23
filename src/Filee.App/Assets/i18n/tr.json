@@ -468,6 +468,8 @@
   "crop.state_done": "Kırpıldı",
   "crop.state_skipped": "Atlandı",
   "crop.state_failed": "Başarısız",
+  "crop.circle": "Daire",
+  "crop.circle_png_notice": "Saydamlığı korumak için bu görüntü PNG olarak kaydedilecek.",
   "crop.perspective": "Perspektif",
   "crop.perspective_tip": "Perspektif: eğik bir resmi düzeltmek için her köşeyi ayrı ayrı taşıyın",
   "crop.perspective_pdf": "Perspektif resimlerde çalışır, PDF sayfalarında çalışmaz",

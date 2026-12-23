@@ -468,6 +468,8 @@
   "crop.state_done": "Recortado",
   "crop.state_skipped": "Omitido",
   "crop.state_failed": "Error",
+  "crop.circle": "Círculo",
+  "crop.circle_png_notice": "Esta imagen se guardará como PNG para conservar la transparencia.",
   "crop.perspective": "Perspectiva",
   "crop.perspective_tip": "Perspectiva: mueve cada esquina por separado para enderezar una imagen inclinada",
   "crop.perspective_pdf": "La perspectiva funciona con imágenes, no con páginas PDF",

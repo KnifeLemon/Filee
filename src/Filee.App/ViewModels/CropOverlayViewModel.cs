@@ -35,7 +35,9 @@ public sealed partial class CropOverlayViewModel : ObservableObject, IDisposable
     private bool _closed;
 
     [ObservableProperty] private int _currentIndex;
-    [ObservableProperty] private string _currentFileName = "";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsCirclePngNotice))]
+    private string _currentFileName = "";
     [ObservableProperty] private string _counterText = "";
     [ObservableProperty] private bool _hasMultipleFiles;
     [ObservableProperty] private Bitmap? _previewImage;
@@ -55,22 +57,49 @@ public sealed partial class CropOverlayViewModel : ObservableObject, IDisposable
     [ObservableProperty] private double _aspectRatio;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsPerspectiveOn))]
+    [NotifyPropertyChangedFor(nameof(IsPerspectiveOn), nameof(CanUseAspect))]
     private bool _isPerspective;
 
+    private bool _isCircle;
+
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsPerspectiveOn), nameof(CanUsePerspective), nameof(PerspectiveToolTip))]
+    [NotifyPropertyChangedFor(nameof(IsPerspectiveOn), nameof(CanUsePerspective), nameof(PerspectiveToolTip),
+        nameof(IsCircleOn), nameof(CanUseAspect), nameof(ShowsCirclePngNotice))]
     private bool _isPdf;
 
     public bool IsPerspectiveOn => IsPerspective && !IsPdf && IsEditing;
     public bool CanUsePerspective => !IsPdf;
     public string PerspectiveToolTip => _loc[IsPdf ? "crop.perspective_pdf" : "crop.perspective_tip"];
+    public bool CanUseAspect => !IsPerspectiveOn && !IsCircleOn;
+    public bool ShowsCirclePngNotice => IsCircleOn && CropService.CircleRequiresPng(CurrentFileName);
+
+    public bool IsCircleOn
+    {
+        get => _isCircle && !IsPdf && IsEditing;
+        set
+        {
+            if (IsPdf || !IsEditing || _isCircle == value)
+                return;
+            _isCircle = value;
+            if (value)
+                IsPerspective = false;
+            IsAspectDialOpen = false;
+            // The canvas must leave circle mode before it can apply a rectangular ratio.
+            OnPropertyChanged(nameof(IsCircleOn));
+            AspectRatio = value ? 1 : CropMath.Ratio(SelectedAspect, IsPortrait, OriginalWidth, OriginalHeight, CustomRatio);
+            AspectRatioChanged?.Invoke(AspectRatio);
+            UpdateDimensions(CurrentCropRect);
+            OnPropertyChanged(nameof(CanUseAspect));
+            OnPropertyChanged(nameof(ShowsCirclePngNotice));
+        }
+    }
 
     partial void OnIsPerspectiveChanged(bool value)
     {
         IsAspectDialOpen = false;
         if (value)
         {
+            IsCircleOn = false;
             CornersResetRequested?.Invoke();
             PerspectiveTurnedOn?.Invoke();
         }
@@ -122,7 +151,7 @@ public sealed partial class CropOverlayViewModel : ObservableObject, IDisposable
 
     private void CustomChanged()
     {
-        if (!IsCustomAspect)
+        if (!IsCustomAspect || IsCircleOn)
             return;
         ApplyAspect("custom");
         // Typed a digit at a time, the ratio passes through odd shapes (1080 × 5): the frame starts over as large as
@@ -146,7 +175,7 @@ public sealed partial class CropOverlayViewModel : ObservableObject, IDisposable
     /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsEditing))]
-    [NotifyPropertyChangedFor(nameof(IsPerspectiveOn))]
+    [NotifyPropertyChangedFor(nameof(IsPerspectiveOn), nameof(IsCircleOn), nameof(CanUseAspect), nameof(ShowsCirclePngNotice))]
     private bool _isFinished;
 
     public bool IsEditing => !IsFinished;
@@ -270,7 +299,7 @@ public sealed partial class CropOverlayViewModel : ObservableObject, IDisposable
             SelectedAspect = mode;
             IsPortrait = CropMath.CanSwap(mode) ? _batchPortrait : origH > origW;
             IsAspectDialOpen = false;
-            AspectRatio = CropMath.Ratio(mode, IsPortrait, origW, origH, CustomRatio);
+            AspectRatio = IsCircleOn ? 1 : CropMath.Ratio(mode, IsPortrait, origW, origH, CustomRatio);
             AspectRatioChanged?.Invoke(AspectRatio);
             var frame = CropMath.Centered(AspectRatio, origW, origH);
             UpdateDimensions(frame);
@@ -308,6 +337,8 @@ public sealed partial class CropOverlayViewModel : ObservableObject, IDisposable
         if (IsPerspectiveOn)
             return;
         var size = CropMath.PixelSize(norm, OriginalWidth, OriginalHeight);
+        if (IsCircleOn)
+            size = new PixelSize(Math.Min(size.Width, size.Height), Math.Min(size.Width, size.Height));
         DimensionsText = $"{size.Width} × {size.Height} px";
     }
 
@@ -340,7 +371,8 @@ public sealed partial class CropOverlayViewModel : ObservableObject, IDisposable
         try
         {
             var result = await CropService.CropFileAsync(path, x, y, w, h, _preset, _store, _loc, _log,
-                OriginalWidth, OriginalHeight, corners: IsPerspectiveOn ? CurrentCorners : null);
+                OriginalWidth, OriginalHeight, corners: IsPerspectiveOn ? CurrentCorners : null, circle: IsCircleOn,
+                protectedPaths: _files.Concat(_outputs));
             if (result.Status == CropStatus.Success && result.OutputPath is not null)
             {
                 _outputs.Add(result.OutputPath);
@@ -402,6 +434,10 @@ public sealed partial class CropOverlayViewModel : ObservableObject, IDisposable
             CornersResetRequested?.Invoke();
             return;
         }
+        if (IsPdf)
+            _isCircle = false;
+        else
+            IsCircleOn = false;
         _batchAspect = null; // the next pictures start free again
         SelectedAspect = "free";
         IsPortrait = OriginalHeight > OriginalWidth;
@@ -422,6 +458,8 @@ public sealed partial class CropOverlayViewModel : ObservableObject, IDisposable
     [RelayCommand]
     public void SetAspect(string mode)
     {
+        if (IsCircleOn)
+            return;
         IsAspectDialOpen = false;
         // The custom ratio is W × H as typed, whatever way the picture stands; the hub turns it.
         if (mode == "custom" && !IsCustomAspect)
@@ -433,7 +471,7 @@ public sealed partial class CropOverlayViewModel : ObservableObject, IDisposable
     [RelayCommand]
     public void SwapOrientation()
     {
-        if (!CanSwapOrientation || IsFinished)
+        if (!CanSwapOrientation || IsFinished || IsCircleOn)
             return;
         IsPortrait = !IsPortrait;
         ApplyAspect(SelectedAspect);
@@ -442,6 +480,8 @@ public sealed partial class CropOverlayViewModel : ObservableObject, IDisposable
     /// <summary>The next (or previous) ratio of the dial, round and round.</summary>
     public void CycleAspect(int step)
     {
+        if (IsCircleOn)
+            return;
         var modes = CropMath.AspectModes;
         var next = ((SelectedAspectIndex + step) % modes.Count + modes.Count) % modes.Count;
         if (modes[next] == "custom")
@@ -452,7 +492,7 @@ public sealed partial class CropOverlayViewModel : ObservableObject, IDisposable
     [RelayCommand]
     public void ToggleAspectDial()
     {
-        if (IsEditing && !IsBusy)
+        if (IsEditing && !IsBusy && CanUseAspect)
             IsAspectDialOpen = !IsAspectDialOpen;
     }
 

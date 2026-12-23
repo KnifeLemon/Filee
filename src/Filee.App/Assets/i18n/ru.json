@@ -477,6 +477,8 @@
   "crop.state_done": "Обрезан",
   "crop.state_skipped": "Пропущен",
   "crop.state_failed": "Ошибка",
+  "crop.circle": "Круг",
+  "crop.circle_png_notice": "Это изображение будет сохранено в PNG для сохранения прозрачности.",
   "crop.perspective": "Перспектива",
   "crop.perspective_tip": "Перспектива: двигайте каждый угол отдельно, чтобы выпрямить снятое под углом изображение",
   "crop.perspective_pdf": "Перспектива работает с изображениями, но не со страницами PDF",

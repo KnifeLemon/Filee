@@ -468,6 +468,8 @@
   "crop.state_done": "ครอบตัดแล้ว",
   "crop.state_skipped": "ข้ามแล้ว",
   "crop.state_failed": "ล้มเหลว",
+  "crop.circle": "วงกลม",
+  "crop.circle_png_notice": "ระบบจะบันทึกภาพนี้เป็น PNG เพื่อรักษาความโปร่งใส",
   "crop.perspective": "มุมมองเปอร์สเปกทีฟ",
   "crop.perspective_tip": "มุมมองเปอร์สเปกทีฟ: เลื่อนแต่ละมุมแยกกันเพื่อดัดภาพที่เอียงให้ตรง",
   "crop.perspective_pdf": "มุมมองเปอร์สเปกทีฟใช้ได้กับรูปภาพ ใช้กับหน้า PDF ไม่ได้",

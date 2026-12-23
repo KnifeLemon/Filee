@@ -477,6 +477,8 @@
   "crop.state_done": "Wykadrowany",
   "crop.state_skipped": "Pominięty",
   "crop.state_failed": "Błąd",
+  "crop.circle": "Okrąg",
+  "crop.circle_png_notice": "Ten obraz zostanie zapisany jako PNG, aby zachować przezroczystość.",
   "crop.perspective": "Perspektywa",
   "crop.perspective_tip": "Perspektywa: przesuwaj każdy róg osobno, by wyprostować przekrzywione zdjęcie",
   "crop.perspective_pdf": "Perspektywa działa na obrazach, nie na stronach PDF",

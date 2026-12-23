@@ -468,6 +468,8 @@
   "crop.state_done": "क्रप गरियो",
   "crop.state_skipped": "छोडियो",
   "crop.state_failed": "असफल भयो",
+  "crop.circle": "वृत्त",
+  "crop.circle_png_notice": "पारदर्शिता कायम राख्न यो तस्बिर PNG ढाँचामा सुरक्षित गरिनेछ।",
   "crop.perspective": "परिप्रेक्ष्य",
   "crop.perspective_tip": "परिप्रेक्ष्य: छड्के तस्बिर सीधा बनाउन हरेक कुना छुट्टाछुट्टै सार्नुहोस्",
   "crop.perspective_pdf": "परिप्रेक्ष्य तस्बिरमा मात्र चल्छ, PDF पानामा चल्दैन",

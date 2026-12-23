@@ -62,6 +62,10 @@ zh: 绣花文件（.dst、.jef、.pes）现可相互转换，并带有光泽线�
   language, engine priority, turned-off fields and excluded apps. Importing replaces yours, and adds the excluded apps
   to the ones you have. Folders, the proxy, window places and anything else tied to one PC stay out of the file.
   (#2367)
+- **Crop to a circle** (by @thegr8dooma, #2262). **Circle** in Crop's toolbar, next to Perspective, keeps the frame
+  square and draws it as a circle. The saved picture is transparent outside the circle, with a smooth edge. A format
+  that can't keep transparency, such as JPG, is saved as PNG instead, and the window says so before you save. Hold
+  Ctrl or Alt while dragging a handle to resize the circle about its centre. For pictures only, not PDF pages.
 
 - **Picture subtitles kept in MP4, MOV and WebM** (by @Ugoyo). These formats can't hold Blu-ray or DVD subtitles,
   which are pictures, so they were left out. With Tesseract (or Apple Vision on a Mac) they are now read as text after

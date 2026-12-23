@@ -467,6 +467,8 @@
   "crop.state_done": "Обрізано",
   "crop.state_skipped": "Пропущено",
   "crop.state_failed": "Помилка",
+  "crop.circle": "Коло",
+  "crop.circle_png_notice": "Це зображення буде збережено у форматі PNG, щоб зберегти прозорість.",
   "crop.perspective": "Перспектива",
   "crop.perspective_tip": "Перспектива: рухайте кожен кут окремо, щоб вирівняти зображення, зняте під кутом",
   "crop.perspective_pdf": "Перспектива працює із зображеннями, а не зі сторінками PDF",
