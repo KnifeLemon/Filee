@@ -232,14 +232,16 @@ internal static class PdfCompressor
 
     /// <summary>
     /// The pixels of a picture Filee can encode again without changing how it looks: 8 bits per component, gray, RGB or
-    /// CMYK (CMYK not from JPEG: Adobe's inverted CMYK JPEGs are easy to get wrong), stored as JPEG, Flate or
+    /// CMYK (CMYK not from JPEG: Adobe's inverted CMYK JPEGs are easy to get wrong), stored as JPEG, JPEG 2000, Flate or
     /// uncompressed; 8-bit indexes into a palette of those come out in its base colour space. Null for everything else
-    /// (JBIG2, CCITT, JPEG 2000, 1-bit, spot colours, colour-key masks), which stays as it is.
+    /// (JBIG2, CCITT, 1-bit, spot colours, colour-key masks), which stays as it is.
     /// </summary>
     private static DecodedPicture? Decode(PdfDictionary image)
     {
         var elements = image.Elements;
-        if (elements.GetName("/Subtype") != "/Image" || elements.GetBoolean("/ImageMask") || elements.GetInteger("/BitsPerComponent") != 8
+        // A JPEG 2000 may leave its bits per component to its own header.
+        var depth = elements.GetInteger("/BitsPerComponent");
+        if (elements.GetName("/Subtype") != "/Image" || elements.GetBoolean("/ImageMask") || (depth != 8 && !(depth == 0 && Filters(image) is ["/JPXDecode"]))
             || Resolve(elements["/Mask"]) is PdfArray || elements.ContainsKey("/F"))
             return null;
         var width = elements.GetInteger("/Width");
@@ -262,14 +264,17 @@ internal static class PdfCompressor
                 data = Inflate(data);
                 filters = ["/DCTDecode"];
             }
-            if (filters is ["/DCTDecode"] && palette is null)
+            var jpx = filters is ["/JPXDecode"];
+            if ((filters is ["/DCTDecode"] || jpx) && palette is null)
             {
-                // ColorTransform overrides how the JPEG's colours are read: rare, so left alone.
-                if (components == 4 || Parms(image) is { } dct && dct.Elements.ContainsKey("/ColorTransform"))
+                // ColorTransform overrides how the JPEG's colours are read, /SMaskInData puts the transparency in the
+                // JPEG 2000: rare, so left alone.
+                if (components == 4 || Parms(image) is { } dct && dct.Elements.ContainsKey("/ColorTransform")
+                    || jpx && (elements.ContainsKey("/Decode") || elements.GetInteger("/SMaskInData") != 0))
                     return null;
-                var jpeg = new MagickImage(data, MagickFormat.Jpeg);
+                var jpeg = new MagickImage(data, !jpx ? MagickFormat.Jpeg : data is [0xFF, 0x4F, ..] ? MagickFormat.J2k : MagickFormat.Jp2);
                 var gray = jpeg.ColorSpace == ColorSpace.Gray || jpeg.ChannelCount == 1;
-                if (jpeg.Width != width || jpeg.Height != height || gray != (components == 1) || jpeg.ColorSpace == ColorSpace.CMYK)
+                if (jpeg.Width != width || jpeg.Height != height || gray != (components == 1) || jpeg.ColorSpace == ColorSpace.CMYK || jpeg.HasAlpha)
                 {
                     jpeg.Dispose();
                     return null;

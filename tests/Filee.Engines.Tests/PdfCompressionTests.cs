@@ -200,6 +200,36 @@ public class PdfCompressionTests(EngineFixture fx) : IClassFixture<EngineFixture
         }
     }
 
+    [Fact]
+    public async Task A_jpeg_2000_photo_is_scaled_down_too()
+    {
+        var dir = fx.NewFolder();
+        var source = Path.Combine(dir, "jpx.pdf");
+        using var photo = new MagickImage(Photo(dir, "photo.png", 1600, 1200, MagickFormat.Png)) { Quality = 90 };
+        using (var pdf = new PdfDocument())
+        {
+            var page = pdf.AddPage();
+            using (var graphics = XGraphics.FromPdfPage(page))
+            using (var picture = XImage.FromFile(Path.Combine(dir, "photo.png")))
+                graphics.DrawImage(picture, 72, 72, 288, 216); // 400 dpi
+            var image = page.Elements.GetDictionary("/Resources")!.Elements.GetDictionary("/XObject")!.Elements.Values
+                .Select(PdfCompressor.Resolve).OfType<PdfDictionary>().Single();
+            image.Stream.Value = photo.ToByteArray(MagickFormat.Jp2);
+            image.Elements.SetName("/Filter", "/JPXDecode");
+            image.Elements.Remove("/DecodeParms");
+            image.Elements.Remove("/SMask");
+            pdf.Save(source);
+        }
+
+        var job = await fx.ConvertAsync([source], Compress());
+
+        AssertDone(job);
+        using var result = PdfReader.Open(job.Outputs.Single(), PdfDocumentOpenMode.Import);
+        var kept = Assert.Single(ImagesOf(result));
+        Assert.InRange(kept.Elements.GetInteger("/Width"), 598, 602);
+        Assert.Equal("/DCTDecode", kept.Elements.GetName("/Filter"));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)] // its own /Decode: kept lossless, a CMYK JPEG would need that /Decode turned round
