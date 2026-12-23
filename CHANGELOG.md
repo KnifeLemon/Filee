@@ -110,6 +110,12 @@ zh: 绣花文件（.dst、.jef、.pes）现可相互转换，并带有光泽线�
 
 ### Fixes
 
+- **Compress PDF makes drawings smaller** (by @cre8ive-marketing, #2405). Design programs write the curves of a
+  drawing with up to 6 decimals, which is most of the size of a brochure of vector art, and Compress PDF left them as
+  they were. They now keep 2 decimals of a point (3 at High quality, more where a drawing is shown enlarged), far
+  below what a printer can show: a 12.4 MB brochure became 8.9 MB with no visible change. Text, matrices and pictures
+  keep their numbers.
+
 - **Calendar files and EPUBs have the right year everywhere.** With a Thai, Saudi or Iranian regional format, a
   calendar (.ics) made from a CSV or Excel table had its events in that calendar's year, such as 2569 instead of 2026,
   and an EPUB said it was changed in that year.

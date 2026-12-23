@@ -1271,6 +1271,13 @@ PDFsharp and Magick.NET; nothing has to be installed.
   (palette) pictures, spot colours, JPEG 2000, JBIG2, CCITT and pictures with a colour-key mask stay as they are.
 - **Transparency**: a soft mask is scaled with its picture and kept lossless, so transparent parts stay transparent.
 - **Duplicates**: a picture stored more than once with the same data (a logo embedded again on every page) is kept once.
+- **Numbers in drawings**: `Pdf/PdfContentRounding.cs` rounds the coordinates of paths (`m`, `l`, `c`, `v`, `y`,
+  `re`) in the content of the pages and of the forms they draw to 2 decimals of a point (3 at High quality), with one
+  more decimal for each tenfold enlargement by `cm` or a form's `/Matrix`. Every other number (`cm` itself, text
+  matrices, font sizes, colours) and inline images are copied byte for byte; forms reached only from annotations or
+  patterns stay as they are. A form is replaced only when it gets shorter. Design programs write 4 to 6 decimals,
+  which is most of a vector drawing's size: a 26-page brochure went from 12.4 MB to 8.9 MB with no pixel changed at
+  200 dpi.
 - **Everything else**: every stream is deflated at the highest level when that's smaller; page thumbnails and other
   applications' private data (`PieceInfo`, such as Illustrator's editing data) are removed, as are unused objects.
   When the preset doesn't keep metadata, the XMP metadata of pages and pictures goes too. The document's own XMP is

@@ -38,6 +38,15 @@ public class PdfContentRoundingTests(EngineFixture fx) : IClassFixture<EngineFix
     }
 
     [Fact]
+    public void Scale_factors_text_matrices_and_font_sizes_keep_every_digit()
+    {
+        // Drawn at 0.0012 of their size, the path's coordinates need no decimals; the matrix itself must stay exact.
+        var rounded = Round("q 0.0012 0 0 0.0012 0 0 cm 12345.678 98765.4321 m Q BT 0.0012 0 0 0.0012 5.5 6.6 Tm /F1 0.75 Tf ET");
+
+        Assert.Equal("q\n0.0012 0 0 0.0012 0 0 cm\n12346 98765 m\nQ\nBT\n0.0012 0 0 0.0012 5.5 6.6 Tm\n/F1 0.75 Tf\nET\n", rounded);
+    }
+
+    [Fact]
     public void Inline_images_stay_as_they_are()
     {
         var image = "BI /W 2 /H 1 /BPC 8 /CS /G ID \x01\x02 1.234567 l EI";
