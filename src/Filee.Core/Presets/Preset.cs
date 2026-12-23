@@ -409,10 +409,17 @@ public sealed class Preset
     public const string CleanTool = "clean";
 
     /// <summary>
+    /// <see cref="Tool"/> of "Shift dates" (settings schema 147, #2094): the dates of many photos moved at once and
+    /// written with ExifTool, each photo's own (<see cref="MetadataEdits.PerFile"/>).
+    /// </summary>
+    public const string ShiftDatesTool = "shift-dates";
+
+    /// <summary>
     /// <see cref="PresetKind.Tool"/>: which window it opens, <see cref="CropTool"/> (or null, as saved before there
     /// were other tools), <see cref="ClipTool"/>, <see cref="ImageEditTool"/>, <see cref="HideTool"/>,
-    /// <see cref="AnnotateTool"/>, <see cref="BackgroundTool"/>, <see cref="MetadataTool"/> or <see cref="UpscaleTool"/>.
-    /// A tool this version doesn't know (from a newer Filee) opens nothing. Ignored for other kinds.
+    /// <see cref="AnnotateTool"/>, <see cref="BackgroundTool"/>, <see cref="MetadataTool"/>, <see cref="UpscaleTool"/>
+    /// or <see cref="ShiftDatesTool"/>. A tool this version doesn't know (from a newer Filee) opens nothing. Ignored
+    /// for other kinds.
     /// </summary>
     public string? Tool { get; set; }
 
@@ -457,6 +464,11 @@ public sealed class Preset
     /// </summary>
     [JsonIgnore]
     public bool UsesAi => Media.Caption || Upscale.Enabled || IsUpscaleTool || Translate.Enabled;
+
+
+    /// <summary>True for "Shift dates".</summary>
+    [JsonIgnore]
+    public bool IsShiftDatesTool => IsTool && Tool == ShiftDatesTool;
 
     /// <summary>
     /// True if converting a <paramref name="sourceFormat"/> file cuts a clip of it (<see cref="MediaOptions.Clip"/>,

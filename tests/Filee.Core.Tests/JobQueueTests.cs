@@ -48,6 +48,28 @@ public class JobQueueTests
     }
 
     [Fact]
+    public async Task A_file_from_the_internet_keeps_both_its_mark_and_its_dates()
+    {
+        // Writing the mark's stream sets the file's modified time on NTFS (measured), so the dates go on after it.
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "The Mark of the Web is a Windows (NTFS) stream.");
+        using var dir = new TempDir();
+        var source = dir.File("a.jpg");
+        var mark = MarkOfTheWeb.Internet(new Uri("https://example.com/a.jpg"));
+        Assert.SkipUnless(MarkOfTheWeb.TryWrite(source, mark), "The temp drive holds no NTFS streams.");
+        var date = new DateTime(2001, 2, 3, 4, 5, 6, DateTimeKind.Utc);
+        File.SetCreationTimeUtc(source, date);
+        File.SetLastWriteTimeUtc(source, date);
+        await using var queue = new JobQueue(new ConverterCatalog([new FakeConverter("magick", new ConversionEdge("jpg", "png"))]));
+
+        var job = await Run(queue, [source], new Preset { TargetFormat = "png", Output = { KeepDates = true } });
+
+        var output = Assert.Single(job.Outputs);
+        Assert.Equal(mark, MarkOfTheWeb.Read(output));
+        Assert.Equal(date, File.GetLastWriteTimeUtc(output));
+        Assert.Equal(date, File.GetCreationTimeUtc(output));
+    }
+
+    [Fact]
     public async Task An_archive_packed_from_a_file_from_the_internet_has_its_mark_of_the_web()
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "The Mark of the Web is a Windows (NTFS) stream.");

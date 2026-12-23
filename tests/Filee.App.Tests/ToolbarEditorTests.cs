@@ -788,6 +788,22 @@ public class PresetAvailabilityTests
     }
 
     [AvaloniaFact]
+    public void Shift_dates_is_usable_with_a_photo_among_the_files()
+    {
+        // The window lists the others with why they are left as they are (#2094); ExifTool is the window's to offer.
+        using var f = new Fixture();
+        var shift = f.Preset(BuiltInData.ShiftDatesId);
+
+        Assert.Null(f.Availability.Check(shift, [Fixture.Format("jpg")]));
+        Assert.Null(f.Availability.Check(shift, [Fixture.Format("mp4"), Fixture.Format("heic")]));
+        Assert.Equal(f.Loc["error.images_only"], f.Availability.Check(shift, [Fixture.Format("mp4")]));
+        Assert.Equal(f.Loc["error.images_only"], f.Availability.Check(shift, [Fixture.Format("pdf")]));
+        // Only pictures of kinds ExifTool doesn't write would all be left as they are: the tool isn't offered for them.
+        Assert.Equal(f.Loc["error.unsupported_source"], f.Availability.Check(shift, [Fixture.Format("bmp"), Fixture.Format("ico")]));
+        Assert.Null(f.Availability.Check(shift, [Fixture.Format("bmp"), Fixture.Format("jpg")]));
+    }
+
+    [AvaloniaFact]
     public void The_palette_session_matches_check_and_sorts_the_reasons()
     {
         using var f = new Fixture();

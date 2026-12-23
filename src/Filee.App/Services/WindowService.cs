@@ -172,6 +172,7 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     private WindowPlacement? _metadataPlacement;
     private ImageEditWindow? _imageEdit;
     private UpscaleWindow? _upscaleWindow;
+    private ShiftDatesWindow? _shiftDatesWindow;
 
     internal ClipWindow? ClipWindow => _clipWindow;
     internal HideWindow? HideWindow => _hideWindow;
@@ -183,6 +184,7 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     internal MetadataWindow? MetadataWindow => _metadataWindow;
     internal ImageEditWindow? ImageEdit => _imageEdit;
     internal UpscaleWindow? UpscaleWindow => _upscaleWindow;
+    internal ShiftDatesWindow? ShiftDatesWindow => _shiftDatesWindow;
     private readonly HashSet<SpreadsheetPrintStudioWindow> _spreadsheetStudios = [];
 
     internal IReadOnlyCollection<SpreadsheetPrintStudioWindow> SpreadsheetStudios => _spreadsheetStudios;
@@ -516,6 +518,8 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
             if (!AiPolicy.DisablesAi) // a trigger may still name it (#1592)
                 ShowUpscaleWindow(files, preset, near);
         }
+        else if (preset.IsShiftDatesTool)
+            ShowShiftDatesWindow(files, preset);
         // Before the crop: the print studio and the PDF page tools have no Tool of their own, which reads as a crop
         // ("Crop PDF" is one and opens the crop overlay).
         else if (preset.Id == "tool-sheet-studio")
@@ -1036,6 +1040,32 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
             trimmer.Request();
         };
         _metadataWindow = win;
+        win.Show();
+        win.Activate();
+    }
+
+    /// <summary>
+    /// Opens the "Shift dates" window on the files (#2094): every one listed, the photos' dates read, and one
+    /// conversion of those that change, shown in the toast.
+    /// </summary>
+    public void ShowShiftDatesWindow(IReadOnlyList<string> files, Preset preset)
+    {
+        if (files.Count == 0)
+            return;
+        _shiftDatesWindow?.Close();
+        var conversions = services.GetRequiredService<ConversionService>();
+        var vm = new ShiftDatesViewModel(files, preset, loc, services.GetRequiredService<UserDataStore>(), new ShiftDatesEngines(),
+            (paths, conversion) => conversions.Start(paths, conversion), services.GetService<ILogger<ShiftDatesViewModel>>());
+        var win = new ShiftDatesWindow { DataContext = vm };
+        vm.InstallRequested += () => ShowMain("engines");
+        PrepareWindow(win);
+        win.Closed += (_, _) =>
+        {
+            if (_shiftDatesWindow == win)
+                _shiftDatesWindow = null;
+            trimmer.Request();
+        };
+        _shiftDatesWindow = win;
         win.Show();
         win.Activate();
     }

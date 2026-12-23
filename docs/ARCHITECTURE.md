@@ -443,6 +443,49 @@ names the slice in full (`DonutItem.FullName`). The preset and group editors sha
 `IconPickerFlyout`, Short name, Show); the Toolbar page's Edit Donut Size panel sets each donut's Slice labels and
 Label scale.
 
+## Shift dates tool
+
+"Shift dates" (`tool-shift-dates`, palette only, after Upscale; settings schema 147 adds it to an older library)
+moves the dates of many photos at once (#2094): by an amount, by setting the first photo's time, or into another time
+zone. Filee works out every new date itself (`Core/Presets/DateShift`); ExifTool only reads the dates and writes the
+values given for each file, never shifting them itself (`-time:all+=` counts a sub-second as a number, moves a
+date-only GPS date by a whole day, and doesn't carry a separate date and time over midnight).
+
+- Reading: `ExifTool.ReadFieldsAsync` reads only the date and zone fields (`DateShift.Fields`) of 100 files to a run
+  (`FilesPerRead`: ExifTool's start, about 0.2 s, paid once per hundred; a command line stays far below macOS's 1 MB),
+  off the UI thread, and stops when the window closes. A run of several that fails (its time limit, its output) is
+  read again a file to a run, so only the file at fault is listed as unreadable, with ExifTool's words for why. Only
+  pictures of a kind ExifTool writes are read; the others are listed with why they are left as they are.
+- The dates, by the moment they tell (as the Metadata Working Group pairs them): taken (EXIF DateTimeOriginal,
+  XMP-exif:DateTimeOriginal, IPTC DateCreated with TimeCreated, XMP-photoshop:DateCreated), digitised (EXIF
+  CreateDate, XMP-exif:DateTimeDigitized, XMP-xmp:CreateDate, IPTC DigitalCreationDate with DigitalCreationTime) and
+  modified (IFD0 ModifyDate, XMP-xmp:ModifyDate, XMP-tiff:DateTime). IPTC's date and time move as one date. A date's
+  zone is its own (XMP, IPTC) or its EXIF offset field; one that says none is in its moment's first stated zone, else
+  the date taken's, so a photo's copies of one moment stay together. An IPTC time written without a zone of its own
+  gets that zone, else the computer's at that time (as ExifTool would fill it in). Dates run from year 1 to 9999; a
+  new date outside is left with why. A sub-second stays as it is (an EXIF date never gets one: ExifTool drops it). GPS dates (UTC from the receiver), maker notes and video dates are never touched. A
+  date without a time follows the date taken when it is that day. A value that is no date is left alone. "Change the
+  time zone only" keeps each date's moment and tells it in the new zone, from its own zone or the one chosen for dates
+  that say none, and always writes the zone.
+- Writing is the Metadata tool's conversion (`MetadataTool.ConversionOf`), one job of the photos that change, so the
+  queue, the toast, cancelling and the output rules apply. Each photo's values ride the job's preset in memory
+  (`MetadataEdits.PerFile`, keyed by full path, never saved or shared: they hold paths); `ExifToolConverter` merges a
+  file's own values with the job's (`MetadataEdits.ForFile`) and fails a file the job has none for. Each file's size
+  and last write, taken just before its dates were read (`FileEdits.ReadAs`), must still be so, and its date fields,
+  read again in the copy about to be written, must still be those read (`FileEdits.ReadFields`; this catches a file
+  whose size and dates on disk were put back, as another Shift dates job with *Keep dates* does). Otherwise the file
+  fails ("error.file_changed", with no *Try again*) and nothing is written: another job or app changed it, and values
+  worked out from its old dates would undo that. One more ExifTool read per photo.
+  The values read back must be the ones written (`ExactValues`; dates compared as dates), or the copy fails.
+- The file's dates on disk (created, modified) become the new date taken, read in its zone or else the computer's.
+  Offered only with *Replace the original*: a copy gets its dates on disk as any converted file does (*Keep dates*
+  or when it is made). The queue sets them last, on the file in the original's place, over *Keep dates* (`JobQueue`,
+  `MetadataEdits.FileDateOf`). A date before 1601 is not set: Windows keeps none before it.
+- No MP4 or MOV: this change is photos only, as agreed on #2094. Filee's metadata writer keeps the QuickTime header's
+  dates read only (`ExifTool.ReadOnlyGroups`), and they are UTC with no zone, so videos need rules of their own, in a
+  later change.
+- In the gallery the tool can be shared; a preset.json with it needs Filee 2.8.0 (`SharedPresetVersions.Tools`).
+
 ## Crop overlay and PDF page editor
 
 The image Crop tool (`tool-crop`) and PDF Crop (`tool-pdf-crop`) open `Views/CropOverlayWindow` instead of running a job:
