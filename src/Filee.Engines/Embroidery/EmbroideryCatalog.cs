@@ -1,0 +1,87 @@
+// Registry mapping embroidery format ids to their ported readers and writers.
+
+using Filee.Engines.Embroidery.Formats;
+
+namespace Filee.Engines.Embroidery;
+
+/// <summary>One ported embroidery format: label, output extension, reader and writer.</summary>
+internal sealed record EmbroideryCodec(
+    string Id,
+    string Label,
+    string Extension,
+    Func<byte[], EmbroideryPattern> Read,
+    Func<EmbroideryPattern, string?, byte[]> Write);
+
+/// <summary>Catalogue of the 49 embroidery formats added alongside DST, JEF and PES.</summary>
+internal static class EmbroideryCatalog
+{
+    private static EmbroideryCodec Codec(
+        string id, string label, string extension,
+        Func<byte[], EmbroideryPattern> read,
+        Func<EmbroideryPattern, string?, byte[]> write) =>
+        new(id, label, extension, read, write);
+
+    public static readonly IReadOnlyList<EmbroideryCodec> Formats =
+    [
+        Codec("10o", "Toyota 10o", "10o", A10oFormat.Read, A10oFormat.Write),
+        Codec("101", "Mitsubishi HD", "101", Mitsubishi101Format.Read, Mitsubishi101Format.Write),
+        Codec("a100", "Toyota A100", "a100", A100Format.Read, A100Format.Write),
+        Codec("bro", "Brother BRO", "bro", BroFormat.Read, BroFormat.Write),
+        Codec("csd", "Singer CSD", "csd", CsdFormat.Read, CsdFormat.Write),
+        Codec("emb-dat", "Barudan DAT (Embroidery)", "dat", DatFormat.Read, DatFormat.Write),
+        Codec("dsb", "Barudan DSB", "dsb", DsbFormat.Read, DsbFormat.Write),
+        Codec("dsz", "ZSK DSZ", "dsz", DszFormat.Read, DszFormat.Write),
+        Codec("emd", "Elna EMD", "emd", EmdFormat.Read, EmdFormat.Write),
+        Codec("exp", "Melco EXP", "exp", ExpFormat.Read, ExpFormat.Write),
+        Codec("exy", "EXY", "exy", ExyFormat.Read, ExyFormat.Write),
+        Codec("fxy", "Fortron FXY", "fxy", FxyFormat.Read, FxyFormat.Write),
+        Codec("gt", "Gold Thread GT", "gt", GtFormat.Read, GtFormat.Write),
+        Codec("hus", "Husqvarna Viking HUS", "hus", HusFormat.Read, HusFormat.Write),
+        Codec("inb", "INB", "inb", InbFormat.Read, InbFormat.Write),
+        Codec("iqp", "Intelliquilter IQP", "iqp", IqpFormat.Read, IqpFormat.Write),
+        Codec("jef+", "Janome JEF+", "jef+", JefPlusFormat.Read, JefPlusFormat.Write),
+        Codec("emb-jpx", "Janome JPX (Embroidery)", "jpx", JpxFormat.Read, JpxFormat.Write),
+        Codec("ksm", "Pfaff KSM", "ksm", KsmFormat.Read, KsmFormat.Write),
+        Codec("m3", "Juki AMS M3", "m3", M3Format.Read, M3Format.Write),
+        Codec("max", "Pfaff MAX", "max", MaxFormat.Read, MaxFormat.Write),
+        Codec("mit", "Mitsubishi MIT", "mit", MitFormat.Read, MitFormat.Write),
+        Codec("new", "NEW", "new", NewFormat.Read, NewFormat.Write),
+        Codec("pcd", "Pfaff PCD", "pcd", PcdFormat.Read, PcdFormat.Write),
+        Codec("pcq", "Pfaff PCQ", "pcq", PcdFormat.Read, PcdFormat.Write),
+        Codec("pcm", "Pfaff PCM", "pcm", PcmFormat.Read, PcmFormat.Write),
+        Codec("pcs", "Pfaff PCS", "pcs", PcdFormat.Read, PcdFormat.Write),
+        Codec("pec", "Brother PEC", "pec", PecFormat.Read, PecFormat.Write),
+        Codec("phb", "Brother PHB", "phb", PhbFormat.Read, PhbFormat.Write),
+        Codec("phc", "Brother PHC", "phc", PhcFormat.Read, PhcFormat.Write),
+        Codec("pmu", "Proel ProWin PMU", "pmu", PmuFormat.Read, PmuFormat.Write),
+        Codec("pum", "Proel ProFlex PUM", "pum", PumFormat.Read, PumFormat.Write),
+        Codec("sew", "Janome SEW", "sew", SewFormat.Read, SewFormat.Write),
+        Codec("sef", "Wings SEF", "sef", SefFormat.Read, SefFormat.Write),
+        Codec("shv", "Husqvarna Viking SHV", "shv", ShvFormat.Read, ShvFormat.Write),
+        Codec("emb-spx", "Singer SPX (Embroidery)", "spx", SpxFormat.Read, SpxFormat.Write),
+        Codec("sst", "Sunstar SST", "sst", SstFormat.Read, SstFormat.Write),
+        Codec("stc", "Sunstar STC", "stc", StcFormat.Read, StcFormat.Write),
+        Codec("stx", "Sunstar STX", "stx", StxFormat.Read, StxFormat.Write),
+        Codec("tap", "Happy TAP", "tap", TapFormat.Read, TapFormat.Write),
+        Codec("tbf", "Tajima TBF", "tbf", TbfFormat.Read, TbfFormat.Write),
+        Codec("u01", "Barudan U01", "u01", U01Format.Read, U01Format.Write),
+        Codec("vip", "Pfaff VIP", "vip", VipFormat.Read, VipFormat.Write),
+        Codec("vp3", "Pfaff VP3", "vp3", Vp3Format.Read, Vp3Format.Write),
+        Codec("vp4", "Pfaff VP4", "vp4", Vp4Format.Read, Vp4Format.Write),
+        Codec("xxx", "Singer XXX", "xxx", XxxFormat.Read, XxxFormat.Write),
+        Codec("z01", "ZSK TC Z01", "z01", Z01Format.Read, Z01Format.Write),
+        Codec("zhs", "Zangs ZHS", "zhs", ZhsFormat.Read, ZhsFormat.Write),
+        Codec("zxy", "Zangs ZXY", "zxy", ZxyFormat.Read, ZxyFormat.Write),
+    ];
+
+    private static readonly Dictionary<string, EmbroideryCodec> ById =
+        Formats.ToDictionary(f => f.Id, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Every embroidery format id, including the three existing built-in codecs.</summary>
+    public static readonly IReadOnlyList<string> AllIds =
+    [
+        "dst", "jef", "pes", .. Formats.Select(f => f.Id),
+    ];
+
+    public static bool TryGet(string id, out EmbroideryCodec codec) => ById.TryGetValue(id, out codec!);
+}

@@ -1,6 +1,7 @@
 // Converts between the embroidery formats Filee reads and writes: DST, JEF and PES.
 
 using Filee.Core.Conversion;
+using Filee.Engines.Embroidery;
 using Filee.Engines.Infrastructure;
 
 namespace Filee.Engines.Vector;
@@ -8,7 +9,7 @@ namespace Filee.Engines.Vector;
 /// <summary>Reads one embroidery format and writes another, keeping the stitches and thread colours.</summary>
 public sealed class EmbroideryConverter : IConverter
 {
-    private static readonly string[] Formats = ["dst", "jef", "pes"];
+    private static readonly IReadOnlyList<string> Formats = EmbroideryCatalog.AllIds;
 
     public string Id => "embroidery";
     public string DisplayName => "Embroidery (built-in)";
@@ -26,7 +27,7 @@ public sealed class EmbroideryConverter : IConverter
         {
             cancellationToken.ThrowIfCancellationRequested();
             var (source, hasSequins) = Read(step.From, File.ReadAllBytes(step.InputPath));
-            source = source with { Name = Path.GetFileName(step.InputPath) };
+            source.Name = Path.GetFileName(step.InputPath);
             var bytes = Write(step.To, source);
             var output = step.Output.Allocate(step.To);
             if (output is null)
@@ -40,35 +41,44 @@ public sealed class EmbroideryConverter : IConverter
             return [output];
         }, cancellationToken);
 
-    private static (EmbroiderySource Source, bool HasSequins) Read(string format, byte[] data)
+    private static (EmbroideryPattern Pattern, bool HasSequins) Read(string format, byte[] data)
     {
         switch (format)
         {
             case "dst":
                 {
                     var (threads, sequins) = DstEmbroidery.ReadDesign(data);
-                    return (new(threads, [.. threads.Select((_, t) => EmbroiderySvg.Fallback(t))], ""), sequins.Count > 0);
+                    var colors = threads.Select((_, t) => EmbroiderySvg.Fallback(t)).ToList();
+                    return (EmbroideryBridge.FromSource(new EmbroiderySource(threads, colors, "")), sequins.Count > 0);
                 }
             case "jef":
                 {
                     var (threads, numbers) = JefEmbroidery.Read(data);
-                    return (new(threads, [.. threads.Select((_, t) => JefEmbroidery.ColorOf(t < numbers.Count ? numbers[t] : 0, t))], ""), false);
+                    var colors = Enumerable.Range(0, threads.Count)
+                        .Select(t => JefEmbroidery.ColorOf(t < numbers.Count ? numbers[t] : 0, t)).ToList();
+                    return (EmbroideryBridge.FromSource(new EmbroiderySource(threads, colors, "")), false);
                 }
             case "pes":
                 {
                     var (threads, numbers) = PesEmbroidery.Read(data);
-                    return (new(threads, [.. threads.Select((_, t) => PesEmbroidery.ColorOf(t < numbers.Count ? numbers[t] : 0, t))], ""), false);
+                    var colors = Enumerable.Range(0, threads.Count)
+                        .Select(t => PesEmbroidery.ColorOf(t < numbers.Count ? numbers[t] : 0, t)).ToList();
+                    return (EmbroideryBridge.FromSource(new EmbroiderySource(threads, colors, "")), false);
                 }
             default:
+                if (EmbroideryCatalog.TryGet(format, out var codec))
+                    return (codec.Read(data), false);
                 throw new InvalidDataException($"Can't read {format} as an embroidery design.");
         }
     }
 
-    private static byte[] Write(string format, EmbroiderySource source) => format switch
+    private static byte[] Write(string format, EmbroideryPattern pattern) => format switch
     {
-        "dst" => DstWriter.Write(source),
-        "jef" => JefWriter.Write(source),
-        "pes" => PesWriter.Write(source),
-        _ => throw new InvalidDataException($"Can't write {format} as an embroidery design."),
+        "dst" => DstWriter.Write(EmbroideryBridge.ToSource(pattern)),
+        "jef" => JefWriter.Write(EmbroideryBridge.ToSource(pattern)),
+        "pes" => PesWriter.Write(EmbroideryBridge.ToSource(pattern)),
+        _ => EmbroideryCatalog.TryGet(format, out var codec)
+            ? codec.Write(pattern, format)
+            : throw new InvalidDataException($"Can't write {format} as an embroidery design."),
     };
 }
