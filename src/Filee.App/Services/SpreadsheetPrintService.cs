@@ -23,8 +23,9 @@ using Filee.Engines.Pdf;
 namespace Filee.App.Services;
 
 /// <param name="Notices">Localization keys of what the printer said about the region (something left out).</param>
+/// <param name="LeftOut">What of the region's cells wasn't drawn, or null.</param>
 public sealed record SpreadsheetRenderedRegion(string PdfPath, PdfPreviewDocument Preview, string TemporaryDirectory,
-    IReadOnlyList<string> Notices);
+    IReadOnlyList<string> Notices, LeftOutNotice? LeftOut = null);
 
 /// <summary>Which engine prints the studio's pages.</summary>
 public enum SpreadsheetPrintEngine
@@ -82,11 +83,11 @@ public sealed class SpreadsheetPrintService(IReadOnlyList<IConverter> converters
     public async Task<SpreadsheetRenderedRegion> RenderAsync(SpreadsheetWorkbookInfo workbook,
         SpreadsheetPrintRegion region, CancellationToken cancellationToken = default)
     {
-        var (output, folder, notices) = await MakePdfAsync(workbook, region, cancellationToken);
+        var (output, folder, notices, leftOut) = await MakePdfAsync(workbook, region, cancellationToken);
         try
         {
             var preview = await Task.Run(() => PdfPreviewDocument.Open(output), cancellationToken);
-            return new SpreadsheetRenderedRegion(output, preview, folder, notices);
+            return new SpreadsheetRenderedRegion(output, preview, folder, notices, leftOut);
         }
         catch
         {
@@ -100,12 +101,12 @@ public sealed class SpreadsheetPrintService(IReadOnlyList<IConverter> converters
     /// <paramref name="onePerSheet"/>, as one PDF per region named after <paramref name="outputPath"/> and the sheet
     /// (see <see cref="PerSheetPaths"/>), where <paramref name="conflict"/> decides about files already there. Returns
     /// the files written; empty when the policy skipped every sheet. <paramref name="notice"/> hears each notice key
-    /// the printer gave (once per key).
+    /// the printer gave (once per key), <paramref name="leftOut"/> what of the regions' cells wasn't drawn, added up.
     /// </summary>
     public async Task<IReadOnlyList<string>> ExportAsync(SpreadsheetWorkbookInfo workbook,
         IReadOnlyList<SpreadsheetPrintRegion> regions, string outputPath, bool onePerSheet = false,
         ConflictPolicy conflict = ConflictPolicy.Rename, IProgress<double>? progress = null,
-        Action<string>? notice = null, CancellationToken cancellationToken = default)
+        Action<string>? notice = null, Action<LeftOutNotice>? leftOut = null, CancellationToken cancellationToken = default)
     {
         if (regions.Count == 0)
             throw new ArgumentException("At least one region must be exported.", nameof(regions));
@@ -124,7 +125,7 @@ public sealed class SpreadsheetPrintService(IReadOnlyList<IConverter> converters
                 return [];
         }
         var overwrite = !onePerSheet || conflict == ConflictPolicy.Overwrite;
-        var rendered = new List<(string PdfPath, string TemporaryDirectory, IReadOnlyList<string> Notices)>();
+        var rendered = new List<(string PdfPath, string TemporaryDirectory, IReadOnlyList<string> Notices, LeftOutNotice? LeftOut)>();
         var temporaryOutputs = targets.Select(target => target + ".filee-tmp").ToArray();
         try
         {
@@ -155,6 +156,8 @@ public sealed class SpreadsheetPrintService(IReadOnlyList<IConverter> converters
                 File.Move(temporaryOutputs[index], targets[index], overwrite);
             foreach (var key in rendered.SelectMany(item => item.Notices).Distinct())
                 notice?.Invoke(key);
+            if (Sum(rendered.Select(item => item.LeftOut).OfType<LeftOutNotice>().ToArray()) is { } undrawn)
+                leftOut?.Invoke(undrawn);
             progress?.Report(1);
             return targets;
         }
@@ -211,7 +214,12 @@ public sealed class SpreadsheetPrintService(IReadOnlyList<IConverter> converters
         return paths;
     }
 
-    private async Task<(string PdfPath, string TemporaryDirectory, IReadOnlyList<string> Notices)> MakePdfAsync(
+    /// <summary>One notice for all regions: each kind once with its numbers added up; null for none.</summary>
+    private static LeftOutNotice? Sum(IReadOnlyList<LeftOutNotice> notices) => notices.Count == 0 ? null
+        : new LeftOutNotice(notices[0].Key, [.. notices.SelectMany(notice => notice.Parts).GroupBy(part => part.Key)
+            .Select(group => new LeftOutPart(group.Key, group.Sum(part => part.Count)))]);
+
+    private async Task<(string PdfPath, string TemporaryDirectory, IReadOnlyList<string> Notices, LeftOutNotice? LeftOut)> MakePdfAsync(
         SpreadsheetWorkbookInfo workbook, SpreadsheetPrintRegion region, CancellationToken cancellationToken,
         IProgress<double>? progress = null)
     {
@@ -221,8 +229,9 @@ public sealed class SpreadsheetPrintService(IReadOnlyList<IConverter> converters
             try
             {
                 var pdf = Path.Combine(work, "sheet.pdf");
-                var said = await Task.Run(() => SpreadsheetPrintBinary.Print(workbook, region, pdf, progress, cancellationToken), cancellationToken);
-                return (pdf, work, said);
+                LeftOutNotice? undrawn = null;
+                var said = await Task.Run(() => SpreadsheetPrintBinary.Print(workbook, region, pdf, progress, notice => undrawn = notice, cancellationToken), cancellationToken);
+                return (pdf, work, said, undrawn);
             }
             catch
             {
@@ -243,14 +252,15 @@ public sealed class SpreadsheetPrintService(IReadOnlyList<IConverter> converters
             var output = Path.Combine(folder, "sheet.pdf");
             await Task.Run(() => SpreadsheetPrintPackage.Create(workbook.Path, input, workbook, region), cancellationToken);
             var notices = new List<string>();
+            LeftOutNotice? leftOut = null;
             // The original's path names the workbook in the &F / &Z header fields and finds the fonts it lacks.
             var results = await engine.ConvertAsync(new ConversionStep(
                 input, "xlsx", "pdf", new Preset { TargetFormat = "pdf" },
                 new ExactOutput(output), folder, Notice: key => { lock (notices) notices.Add(key); },
-                OriginalSourcePath: workbook.Path), progress, cancellationToken);
+                LeftOut: notice => leftOut = notice, OriginalSourcePath: workbook.Path), progress, cancellationToken);
             if (results.Count != 1 || !File.Exists(output))
                 throw new InvalidOperationException($"{engine.DisplayName} did not create the requested PDF.");
-            return (output, folder, notices);
+            return (output, folder, notices, leftOut);
         }
         catch
         {

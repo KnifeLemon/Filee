@@ -121,6 +121,9 @@ internal sealed class SheetIndex
         for (; r < _rows.Length && _rows[r] <= bottom; r++)
         {
             var (columns, cells) = _cells[r];
+            // Most rows of a long range next to a table have nothing in its columns.
+            if (columns.Length == 0 || columns[0] > right || columns[^1] < left)
+                continue;
             var c = Array.BinarySearch(columns, left);
             if (c < 0)
                 c = ~c;

@@ -207,7 +207,8 @@ internal static class SheetPagination
 
     /// <summary>
     /// The ranges that print: the print area (whole columns or rows cut to the used range), else the used range — the
-    /// cells with text, a fill or borders, merged areas and the cells pictures and shapes cover, from the first of them.
+    /// cells with text, a fill, borders or a sparkline, merged areas and the cells pictures and shapes cover, from the
+    /// first of them.
     /// </summary>
     /// <param name="reach">The cells a drawing placed by its size covers; without it, its top-left cell.</param>
     internal static List<CellRange> Areas(Worksheet sheet, DrawingReach? reach = null)
@@ -248,6 +249,8 @@ internal static class SheetPagination
     private static CellRange? Used(Worksheet sheet, DrawingReach? reach)
     {
         var used = sheet.UsedRange();
+        foreach (var cell in sheet.Sparklines.Select(s => new CellRange(s.Row, s.Column, s.Row, s.Column)))
+            used = used is { } u ? u.Union(cell) : cell;
         foreach (var drawing in PrintedDrawings(sheet))
         {
             var (row, column) = (Math.Clamp(drawing.Row, 0, MaxRow), Math.Clamp(drawing.Column, 0, MaxColumn));

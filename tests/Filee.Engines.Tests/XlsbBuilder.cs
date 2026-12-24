@@ -1140,6 +1140,9 @@ internal sealed class XlsbSheet(XlsbBuilder book, string name, int state)
 internal sealed record XlsbRule((int Top, int Left, int Bottom, int Right) Range, int Type, int Template, int Dxf, int Parameter, string XlsxType)
 {
     public string[] Formulas { get; init; } = [];
+
+    /// <summary>The tokens of the formulas, for ones that are more than a number or text.</summary>
+    public byte[][]? Tokens { get; init; }
     public string? Text { get; init; }
     public bool Bottom { get; init; }
     public bool Percent { get; init; }
@@ -1147,9 +1150,9 @@ internal sealed record XlsbRule((int Top, int Left, int Bottom, int Right) Range
 
     private static readonly string?[] Operators = [null, "between", "notBetween", "equal", "notEqual", "greaterThan", "lessThan", "greaterThanOrEqual", "lessThanOrEqual"];
 
-    private static byte[] Formula(string formula)
+    private byte[] Formula(string formula, int index)
     {
-        byte[] rgce = formula.StartsWith('"')
+        byte[] rgce = Tokens is { } tokens ? tokens[index] : formula.StartsWith('"')
             ? [0x17, .. XlsbBuilder.U16((ushort)(formula.Length - 2)), .. Encoding.Unicode.GetBytes(formula[1..^1])]
             : [0x1F, .. XlsbBuilder.F64(double.Parse(formula, CultureInfo.InvariantCulture))];
         return [.. XlsbBuilder.U32((uint)rgce.Length), .. rgce, .. XlsbBuilder.U32(0)];

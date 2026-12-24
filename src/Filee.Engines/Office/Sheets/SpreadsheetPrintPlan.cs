@@ -7,6 +7,7 @@ using System.IO.Compression;
 using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
+using Filee.Core.Conversion;
 using Filee.Engines.Infrastructure;
 using Filee.Engines.Office.Ooxml;
 using Filee.Engines.Typesetting;
@@ -693,10 +694,11 @@ public static class SpreadsheetPrintBinary
 
     /// <summary>
     /// Prints <paramref name="region"/> of <paramref name="workbook"/> to the PDF <paramref name="output"/>. Returns the
-    /// notice keys of what the printer said (something on the workbook it doesn't draw).
+    /// notice keys of what the printer said (something on the workbook it doesn't draw); <paramref name="leftOut"/> hears
+    /// what of the region's cells wasn't drawn.
     /// </summary>
     public static IReadOnlyList<string> Print(SpreadsheetWorkbookInfo workbook, SpreadsheetPrintRegion region, string output,
-        IProgress<double>? progress = null, CancellationToken cancellationToken = default)
+        IProgress<double>? progress = null, Action<LeftOutNotice>? leftOut = null, CancellationToken cancellationToken = default)
     {
         if (!SpreadsheetPrintInspector.IsValidRange(region.Range))
             throw new ArgumentException("The print area is not a valid A1 cell range.", nameof(region));
@@ -708,8 +710,16 @@ public static class SpreadsheetPrintBinary
         cancellationToken.ThrowIfCancellationRequested();
         var printed = new Workbook { DefaultFontName = book.DefaultFontName, DefaultFontSize = book.DefaultFontSize };
         printed.Sheets.Add(Apply(book.Sheets[at], region));
-        var pdf = SheetPrinter.ToPdf(printed, SheetPrintSource.Of(workbook.Path), cancellationToken, progress);
+        // Conditions may look at the workbook's other sheets.
+        printed.FormulaSheets.AddRange(book.Sheets.Where((_, i) => i != at));
+        printed.Formatter = book.Formatter;
+        foreach (var (name, formula) in book.Names)
+            printed.Names[name] = formula;
+        var undrawn = default(SheetLeftOut);
+        var pdf = SheetPrinter.ToPdf(printed, SheetPrintSource.Of(workbook.Path), cancellationToken, progress, leftOut: what => undrawn = what);
         File.WriteAllBytes(output, pdf);
+        if (SpreadsheetConverter.LeftOut(0, undrawn, hint: true) is { } notice)
+            leftOut?.Invoke(notice);
         return SheetCapabilities.FirstUnsupported(workbook.Path, XlsbReader.Format) is null ? [] : [SheetPrintConverter.LeftOutNotice];
     }
 

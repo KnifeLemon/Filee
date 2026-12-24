@@ -2,7 +2,7 @@
 // cell, format and page setting, a small one, and one with notes, threaded comments and a table with its own formats
 // and style (NotesAndTables), and one with a PivotTable in a custom PivotTable style, a table naming cell styles and
 // shapes with bullets, autofit, vertical and linked text (PivotsAndShapeText; both also seeds of DocumentFuzzTests' XLSX
-// printing), written in code. Most inputs change the BIFF12 records of a binary
+// printing), and two with data bars, icon sets, a formula rule and sparklines, written in code. Most inputs change the BIFF12 records of a binary
 // part (a field set to an edge value, a record's size or type changed, records cut, dropped or repeated), some the
 // part's bytes, some the package (relationships, ZIP). Every input must be read or refused with InvalidDataException /
 // ConversionRefusedException, in time and on a 1 MB stack; what is read is checked for what the printer leaves out and
@@ -25,12 +25,15 @@ public class XlsbFuzzTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [Fact]
     public void XlsbReader_reads_or_refuses_every_mutated_workbook() =>
         new FuzzHarness(fx, QuickIterations, 20261119).Files("xlsb", "xlsb",
-            [Seed(XlsbTests.Twin()), Seed(Small()), Seed(NotesAndTables()), Seed(PivotsAndShapeText())], Mutator, Read);
+            [Seed(XlsbTests.Twin()), Seed(Small()), Seed(NotesAndTables()), Seed(PivotsAndShapeText()), Seed(XlsbConditionalFormatTests.BarsAndIcons()), Seed(XlsbConditionalFormatTests.Sparklines())], Mutator, Read);
 
     private static void Read(string path, string media)
     {
         var book = XlsbReader.Read(path);
         SheetCapabilities.FirstUnsupported(path, XlsbReader.Format);
+        SheetCapabilities.LeftOut(book);
+        foreach (var sheet in book.Sheets)
+            new ConditionalFormatting(sheet, book, DateTime.Now).Evaluate(new CellRange(0, 0, 200, 20));
         SheetDocument.Build(book);
         Directory.CreateDirectory(media); // emptied before each input
         XlsxWriter.Write(book, Path.Combine(media, "out.xlsx"));

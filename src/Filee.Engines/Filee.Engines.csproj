@@ -28,7 +28,6 @@
     <PackageReference Include="SkiaSharp" />
     <PackageReference Include="SkiaSharp.NativeAssets.Linux" />
     <PackageReference Include="SharpCompress" />
-    <PackageReference Include="ExcelDataReader" />
     <PackageReference Include="PdfPig" />
     <PackageReference Include="MimeKitLite" />
     <PackageReference Include="ACadSharp" />

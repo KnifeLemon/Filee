@@ -15,7 +15,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | **HWP text** | built in | **HWP/HWPX → TXT, Markdown, HTML** with the [HWP](#hwp-reader) and [HWPX readers](#hwpx-reader) (pictures in a `<name>_files` folder next to the Markdown, embedded in the HTML); **RTF, Word (DOCX + DOCM/DOTX/DOTM, DOC + DOT, WPS Office WPS) and ODT → TXT** a line per paragraph, as a word processor saves plain text, **and → Markdown** (equations as TeX math) (see [HWP text, Markdown and HTML](#hwp-text-markdown-and-html)) |
 | Text & Markdown (Markdig) | built in (library) | **Markdown → HTML, TXT**; **TXT, LOG, CXLOG, PY, PAC, BAT, CMD, COMMAND, LUA, CSS, PS1, SQL, AHK, INI, RSC, C, H, CPP, CC, CXX, HPP, HH, HXX, CS, DART, HQL, DBML, JAVA, INO, PDE, JSP, JSX, TSX → UTF-8 TXT**, preserving source text without running scripts (and → PDF through the Filee renderer, → DOCX through the DOCX writer) |
 | **Markup languages** | built in | **Jupyter notebooks (IPYNB), OPML, Textile, MediaWiki, reStructuredText, Org, DocBook 5 → Markdown, HTML, TXT and each other**; every document the built-in readers read → each of them; each → DOCX, ODT, HWPX, PDF through the document writers (see [Lightweight markup languages](#lightweight-markup-languages)); **FreeMind / Freeplane (MM), XMind and MindManager (MMAP) mind maps → Markdown, HTML, TXT, OPML** as outlines (see [Mind maps](#mind-maps)) |
-| Spreadsheets (ExcelDataReader for XLS and XLSB) | built in (library) | **XLSX, XLSB, XLS, XLSB, ODS (+ OTS, FODS), CSV, TSV, OMV (jamovi, read only) → XLSX, XLS, XLT, ODS, CSV, TSV** (one CSV / TSV per sheet; OTS and FODS out through the next engine) |
+| Spreadsheets | built in | **XLSX, XLSB, XLS, XLSB, ODS (+ OTS, FODS), CSV, TSV, OMV (jamovi, read only) → XLSX, XLS, XLT, ODS, CSV, TSV** (one CSV / TSV per sheet; OTS and FODS out through the next engine) |
 | **Spreadsheet printing** | built in | **XLSX (+ XLSM/XLTX), XLSB, XLS (+ XLT), ODS (+ OTS, FODS) → PDF** printed the way Excel prints them: page setup, print areas and titles, scaling and fit to pages, page breaks, headers and footers (see [Spreadsheet printing](#spreadsheet-printing)) |
 | Office Open XML | built in | **DOCM / DOTX / DOTM ↔ DOCX, XLSM / XLTX ↔ XLSX, PPTM / POTX / POTM / PPSX / PPSM ↔ PPTX** (macros removed for macro-free types) |
 | **OpenDocument templates and flat files** | built in | **ODT ↔ OTT ↔ FODT, ODS ↔ OTS ↔ FODS, ODP ↔ OTP ↔ FODP, ODG ↔ OTG ↔ FODG, SXW → ODT, SXC → ODS, SXI → ODP, SXD → ODG** ([StarOffice files](#staroffice-and-openofficeorg-1x-files)) without reading the document into a model, so nothing is lost (see [OpenDocument templates and flat files](#opendocument-templates-and-flat-files)); after the ODT writer and the spreadsheet engine, every document → OTT / FODT and every workbook → OTS / FODS |
@@ -1083,7 +1083,7 @@ the text the spreadsheet shows, the value behind it and its Excel number format.
 |---|---|---|
 | XLSX | own reader: values, number formats, rich text, fonts, fills, borders, alignment, merges, widths, heights, hidden rows / columns / sheets, frozen rows, print titles; for printing the page setup, print areas, page breaks, headers and footers, conditional formats and pictures | every sheet, numbers and dates as numbers with their formats, booleans, styles, merges, widths, heights, hidden rows / columns, frozen rows |
 | XLSB (Excel binary workbook) | own reader from [MS-XLSB] (`XlsbReader.cs`): the BIFF12 records of the workbook, shared strings, styles and sheets give what the XLSX reader gives (values, formulas' cached values, number formats, rich text, fonts, fills, borders, alignment, merges, widths, heights, hidden rows / columns / sheets, frozen rows, print areas and titles, page setup, breaks, headers and footers, pictures, conditional formats, chart sheets, tables with their table style, notes on cells for printing); data validation is not read (nor by the XLSX reader) | no |
-| XLS (Excel 97–2003, also Excel 5/95) | ExcelDataReader (MIT): values, number formats, merges; fonts, fills, borders and alignment (BIFF8), widths, heights, hidden rows / columns, frozen rows and the page setup from the BIFF records (`XlsLayout.cs`) | own writer from [MS-XLS] and [MS-CFB] (`XlsWriter.cs`, also XLT): every sheet, numbers and dates as numbers with their formats, booleans, errors, text in the shared string table, fonts, fills, borders, alignment, merges, widths, heights, hidden rows / columns, frozen rows, page setup, print areas and titles, page breaks; BIFF8 holds 65,536 rows, 256 columns and 32,767 characters a cell, what doesn't fit is left out with a note |
+| XLS (Excel 97–2003, also Excel 2 to 95) | own reader from [MS-XLS], [MS-CFB] and [MS-OFFCRYPTO] and the published description of the older versions (`XlsFile.cs`, `XlsCells.cs`, `XlsLayout.cs`, one walk through the BIFF records): values, cached formula results, number formats, merges, alignment, widths, heights, hidden rows / columns / sheets, frozen rows and the page setup; fonts, fills and borders from BIFF8; files encrypted with Excel's default password open (`XlsDecryption.cs`, `PackageDecryption.cs`) | own writer from [MS-XLS] and [MS-CFB] (`XlsWriter.cs`, also XLT): every sheet, numbers and dates as numbers with their formats, booleans, errors, text in the shared string table, fonts, fills, borders, alignment, merges, widths, heights, hidden rows / columns, frozen rows, page setup, print areas and titles, page breaks; BIFF8 holds 65,536 rows, 256 columns and 32,767 characters a cell, what doesn't fit is left out with a note |
 | ODS | own reader (`content.xml`, `styles.xml`, `settings.xml`): repeated rows / columns (the empty repeats up to the end of the sheet are skipped), spans, every value type, the text Calc shows (`text:p`), data styles as Excel codes, cell styles, widths, heights, hidden rows / columns / sheets, frozen and header rows | every sheet, typed cells (float, percentage, currency, date, time, boolean) with data styles and the shown text, styles, merges, widths, heights, hidden rows / columns, frozen rows |
 | CSV / TSV | delimiter (CSV: comma, semicolon or tab; TSV: tab) and encoding (UTF-8 / UTF-16 with BOM, CP949 when it looks Korean or on Korean Windows, else the PC's code page) | UTF-8 with BOM, CRLF, one file per sheet |
 | OMV (jamovi, `.omv`, #1818) | own reader (`OmvReader.cs`): single sheet with column names on row 1 and data rows below (`meta` / `META-INF/MANIFEST.MF`, `metadata.json`, `xdata.json`, column-major `data.bin`, `strings.bin`); integer and decimal columns stay real numbers, nominal/ordinal text uses `xdata.json` labels, ID text reads UTF-8 strings from `strings.bin`, missing values stay blank; Filter columns, analyses and results are ignored (every row is kept) | no |
@@ -1094,9 +1094,11 @@ the text the spreadsheet shows, the value behind it and its Excel number format.
   text between digits are written as plain numbers (General).
 - Column widths use Excel's unit (a digit of Calibri 11 = 7 px); in ODS a character is 5.25 pt. LibreOffice
   measures with its own fonts, so a width can differ by up to a fifth after LibreOffice opens the file.
-- XLS fonts, fills and borders come from the FONT, XF and PALETTE records of BIFF8 files (Excel 97–2003); Excel 5/95
-  files keep the default look. Password-protected XLS and ODS files stop with a
-  clear message. XLSX, XLSB and ODS packages are read within `DocumentLimits` (sizes, inflate ratio, XML depth and
+- XLS fonts, fills and borders come from the FONT, XF and PALETTE records of BIFF8 files (Excel 97–2003); older
+  files keep the default look. XLS text before Excel 97 is read in the font's character set, else the workbook's code page.
+  An XLS encrypted with the password Excel tries by itself ("VelvetSweatshop", used for workbooks with a protected
+  structure) opens; XLS and ODS files with a password of their own stop with a clear message. An XLS's records are
+  walked a limited number of times, however many sheets point at them. XLSX, XLSB and ODS packages are read within `DocumentLimits` (sizes, inflate ratio, XML depth and
   elements; XLSB records count as elements, a record the reader takes apart holds at most 1 MB); ODS repeats expand
   to at most 20,000,000 cells.
 - Not converted to other spreadsheets: formulas (their cached results are kept), charts, pictures, comments,
@@ -1159,10 +1161,28 @@ services (FontResolver with font fallback, the HarfBuzz shaper, the UAX #14 line
   rotation (−90° to 90°) and stacked text, text running over empty neighbours (to the next cell with text, a merged
   area or the edge of the page; clipped text is left out of the PDF), rich text, right-to-left sheets, pictures and
   shapes anchored to cells or the sheet (the printed range reaches as far as a drawing placed by its size does), and
-  conditional formats that colour cells: comparisons with constants, text contains / begins /
-  ends, blanks, errors, top / bottom N or N %, above / below average, duplicate and unique values, two- and
-  three-colour scales, with their fills, font colours, bold, italic, underline, strikethrough and borders
-  (`ConditionalFormats.cs`).
+  conditional formats and sparklines (below).
+- **Conditional formats** (`ConditionalFormats.cs` the model all four readers fill, `ConditionalFormatting.cs` the
+  rules). Comparisons, text contains / begins / ends, blanks, errors, dates (today, last week, ...), top / bottom N or
+  N %, above / below average, duplicate and unique values and formulas, in priority order with "stop if true", give
+  cells fills, gradients, font colours, bold, italic, underline, strikethrough, borders and number formats. Two- and
+  three-colour scales; data bars (Excel 2007's and 2010's: ends by number, percent, percentile, formula or automatic,
+  gradient or solid, border, colours of negative values, the axis, direction, bar only); the icon sets of Excel 2007
+  and 2010, custom ones too, reversed or without the value, in Filee's own drawings (`ConditionalIcons.cs`).
+  XLSX (conditionalFormatting and the x14 list), XLSB (`XlsbReader.ConditionalFormats.cs`), XLS (CONDFMT / CF, and
+  CFEX, CONDFMT12 and CF12 of Excel 2007 and later: `BiffConditionalFormats.cs`) and ODS (style:map conditions and
+  LibreOffice's calcext list: `OdsConditionalFormats.cs`).
+- **Formulas of rules** (`CellFormula.cs` parses, `CellFormulaEvaluator.cs` works them out; cells' own formulas are not
+  recalculated, their saved values count). References (relative and absolute, other sheets, names of cells), the
+  comparison, arithmetic and & operators and about fifty functions of the kind rules use (AND, OR, NOT, IF, IS...,
+  text, dates, COUNTIF, SUM, MOD, ROW, MATCH, ...). XLSB and XLS keep formulas as tokens, which `FormulaTokens.cs`
+  writes as text first; ODS formulas are put into the same notation (`OdsFormula.cs`). A rule with anything else is
+  not guessed at: it isn't applied and is named as left out (so are rules of XLS files that use defined names, which
+  aren't looked up there). The length, depth and work of formulas are limited; rules
+  past the limit are named too.
+- **Sparklines** (`Sparklines.cs`, `SparklineDrawer.cs`; XLSX, XLSB and ODS, XLS has none): lines, columns and win/loss with
+  their markers, highest, lowest, first, last and negative points, the axis, scales of their own, of the group or by
+  number, empty and hidden cells, right to left. Ones spaced by dates are named as left out.
 - **Headers and footers** (`HeaderFooterText`). Excel's codes: &L &C &R sections; &P (with +n / −n), &N (the pages of
   the whole PDF), &D and &T (the PC's short date and time), &F, &Z, &A; &B &I &U &E &S &X &Y; &"font,style", &nn and
   &K; &G pictures (XLSX legacyDrawingHF). Different first page and odd / even pages, scale with document, align
@@ -1232,8 +1252,8 @@ services (FontResolver with font fallback, the HarfBuzz shaper, the UAX #14 line
   numbers, indents and line spacing, inside the preset's text rectangle, with the body's anchor, insets, vertical
   text (vert, vert270, eaVert with CJK upright, stacked) and the shrink "shrink text on overflow" saved; text linked
   to a cell (textlink) shows that cell's text.
-- **Not printed yet.** Sparklines; data bars, icon sets and conditional formats
-  with formulas of their own; conditional formats of XLS and ODS files; rich text in XLS cells; text running past the
+- **Not printed yet.** Conditional formats whose formulas use something Filee doesn't work out, and sparklines spaced by
+  dates (`SheetCapabilities` finds both, and the file's notice says how many); rich text in XLS cells; text running past the
   edge of a page onto the next one; black-and-white and draft printing; the margins a real printer can't print in
   (a PDF has none).
 
@@ -5453,8 +5473,8 @@ stay, although Filee writes a PDF of every format they are about:
 - A Word document or a deck the Filee renderer checks off (OLE objects, ActiveX controls, SmartArt without its drawing,
   WordArt warps, ...) takes the HWPX writer and rhwp, which cost less than LibreOffice's fallback and keep less. Only the
   switch sends it to LibreOffice.
-- The sheet printer doesn't draw data bars, icon sets, sparklines, conditional formats with formulas, or any conditional
-  format of XLS and ODS, and neither its check nor its notice says so. LibreOffice Calc draws them.
+- The sheet printer draws conditional formats and sparklines, and its check and notice name the ones it can't. How it
+  draws them follows the formats' documents; it hasn't been compared with Excel's or Calc's own output.
 
 ### How it is run
 

@@ -318,6 +318,34 @@ public class SpreadsheetPrintStudioTests
     }
 
     [AvaloniaFact]
+    public async Task Conditional_formats_that_are_not_drawn_are_named_in_the_studio()
+    {
+        TestServices.EnsureInitialized();
+        var folder = Directory.CreateTempSubdirectory("filee-sheet-studio-formats-").FullName;
+        try
+        {
+            var service = new SpreadsheetPrintService([new SheetPrintConverter(), new PdfSharpConverter()]);
+            var source = Path.Combine(folder, "formats.xlsx");
+            // A data bar without its bar: nothing the reader could draw.
+            WriteWorkbook(source, rows: 10, after: "<conditionalFormatting sqref=\"A1:A10\"><cfRule type=\"dataBar\" priority=\"1\"/></conditionalFormatting>");
+            var loc = AppHost.Get<ILocalizer>();
+            var said = loc.LeftOut(new LeftOutNotice("notice.renderer_left_out_libreoffice", [new LeftOutPart("notice.renderer_left_out.conditional_formats", 1)]));
+            using var vm = new SpreadsheetPrintStudioViewModel(source, service, loc, AppHost.Get<UserDataStore>());
+            await vm.Initialization;
+
+            await WaitUntilAsync(() => vm.Pages.Count > 0, TimeSpan.FromSeconds(20));
+            Assert.Equal(said, vm.Notice);
+
+            await vm.ExportAsync(Path.Combine(folder, "formats.pdf"));
+            Assert.Equal(said, vm.Notice);
+        }
+        finally
+        {
+            try { Directory.Delete(folder, recursive: true); } catch (IOException) { }
+        }
+    }
+
+    [AvaloniaFact]
     public async Task A_cancelled_export_leaves_no_file_and_no_work_folder()
     {
         var folder = Directory.CreateTempSubdirectory("filee-sheet-studio-cancel-").FullName;
@@ -500,7 +528,7 @@ public class SpreadsheetPrintStudioTests
     }
 
     /// <param name="formControl">The sheet has a form control (a part the built-in printer doesn't draw yet).</param>
-    private static void WriteWorkbook(string path, int rows = 4000, bool formControl = false)
+    private static void WriteWorkbook(string path, int rows = 4000, bool formControl = false, string after = "")
     {
         var data = new StringBuilder();
         for (var row = 1; row <= rows; row++)
@@ -510,7 +538,7 @@ public class SpreadsheetPrintStudioTests
             ["_rels/.rels"] = "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>",
             ["xl/workbook.xml"] = "<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><bookViews><workbookView activeTab=\"0\"/></bookViews><sheets><sheet name=\"Data\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>",
             ["xl/_rels/workbook.xml.rels"] = "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/></Relationships>",
-            ["xl/worksheets/sheet1.xml"] = $"<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetViews><sheetView workbookViewId=\"0\" tabSelected=\"1\"/></sheetViews><sheetData>{data}</sheetData></worksheet>",
+            ["xl/worksheets/sheet1.xml"] = $"<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetViews><sheetView workbookViewId=\"0\" tabSelected=\"1\"/></sheetViews><sheetData>{data}</sheetData>{after}</worksheet>",
             ["[Content_Types].xml"] = "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/><Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/></Types>",
         };
         if (formControl)

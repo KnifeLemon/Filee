@@ -29,7 +29,7 @@ public sealed class SpreadsheetConverter : IConverter
 
     public EngineStatus GetStatus() =>
         EngineStatus.Available("XLSX, XLSB, XLS, ODS, OTS, FODS, CSV, TSV, OMV (jamovi) → XLSX, XLS, XLT, ODS, CSV, TSV",
-            $"{EngineVersions.BuiltIn} · {EngineVersions.Library("ExcelDataReader", typeof(ExcelDataReader.ExcelReaderFactory))}");
+            EngineVersions.BuiltIn);
 
     public Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken) =>
         Task.Run<IReadOnlyList<string>>(() =>
@@ -51,6 +51,23 @@ public sealed class SpreadsheetConverter : IConverter
     /// <summary>The note that <paramref name="count"/> pictures of a workbook's cells aren't in the output.</summary>
     internal static LeftOutNotice PicturesLeftOut(int count) =>
         new("notice.renderer_left_out", [new LeftOutPart("notice.renderer_left_out.pictures", count)]);
+
+    /// <summary>
+    /// The notice of a printed workbook, or null when everything was drawn: one for all kinds, as a file shows only the
+    /// last one it gets.
+    /// </summary>
+    /// <param name="hint">Say that LibreOffice would draw the rest (it isn't installed, and it is what draws them).</param>
+    internal static LeftOutNotice? LeftOut(int pictures, Sheets.SheetLeftOut cells, bool hint)
+    {
+        var parts = new List<LeftOutPart>();
+        if (pictures > 0)
+            parts.Add(new LeftOutPart("notice.renderer_left_out.pictures", pictures));
+        if (cells.ConditionalFormats > 0)
+            parts.Add(new LeftOutPart("notice.renderer_left_out.conditional_formats", cells.ConditionalFormats));
+        if (cells.Sparklines > 0)
+            parts.Add(new LeftOutPart("notice.renderer_left_out.sparklines", cells.Sparklines));
+        return parts.Count == 0 ? null : new(hint && cells.Any ? "notice.renderer_left_out_libreoffice" : "notice.renderer_left_out", parts);
+    }
 
     /// <summary>Writes a workbook as the step's XLSX, XLS, XLT, ODS, CSV or TSV (also the output of PdfTablesConverter and DocumentTablesConverter).</summary>
     internal static List<string> Write(Workbook book, ConversionStep step)
@@ -98,7 +115,7 @@ public sealed class SpreadsheetConverter : IConverter
     /// <summary>Reads a spreadsheet of a format id this engine accepts.</summary>
     internal static Workbook Read(string path, string format, CancellationToken cancellationToken = default) => format switch
     {
-        "xls" or "xlt" => XlsReader.Read(path),
+        "xls" or "xlt" => XlsReader.Read(path, cancellationToken),
         XlsbReader.Format => XlsbReader.Read(path),
         // An OpenDocument template is the package with another media type; a flat file is read as the package it splits into.
         "ods" or "ots" => OdsReader.Read(path),
