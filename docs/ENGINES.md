@@ -5643,10 +5643,10 @@ installed). `LibreOfficeTableTests` works this out from the edges of every forma
 | Word 6.0 / 95 and Works (`.doc`, `.dot`, `.wps`), PowerPoint 95 (`.ppt`), binary Visio (`.vsd`) → anything | none: the check finds them in the file | Filee has no reader |
 | anything → DOC, PPT | none | no writer |
 | pages of documents, sheets, decks, PDFs and pictures → EMF, WMF | none: the metafile writers take a drawing, not the PDF another step made | drawn from the PDF's ODG |
-| PLT, embroidery, palettes, Gerber, Canvas → EMF, WMF, OTG, FODG; PDF, comics, Canvas → ODP, OTP | none | a step further than the built-in edges lead (they are direct only) |
+| PLT, embroidery, palettes, Gerber, Canvas, Excalidraw → EMF, WMF, OTG, FODG; PDF, comics, Canvas → ODP, OTP | none | a step further than the built-in edges lead (they are direct only) |
 | EML, MSG, data files, maps → pictures, SVG, EPS, slides | none (PDF has one) | too many steps through HTML |
 | Word, ODT, RTF, sheets, data and maps → HTML | HWPX writer, then HTML | costs less than the two steps |
-| EMF, WMF → SVG, SVGZ, DXF; PLT, embroidery, palettes, Gerber, Canvas → ODG | through a PDF | costs less than the way through a PDF, which draws the text as outlines |
+| EMF, WMF → SVG, SVGZ, DXF; PLT, embroidery, palettes, Gerber, Canvas, Excalidraw → ODG | through a PDF | costs less than the way through a PDF, which draws the text as outlines |
 | ODP → PPTX, PPTX and PPT → ODP, drawings and SVG → ODG, EMF, WMF, PDF: only a file the check names something in | yes; it names what it leaves out | content the built-in route would lose |
 | Word documents, ODT, PPTX, ODP and their variants → PDF: only a file the Filee renderer's check names something in | HWPX writer and rhwp | the same |
 | XLSX, XLSB, XLS, ODS → PDF: only a workbook `SheetCapabilities` names something in | yes, with a notice | the same |
