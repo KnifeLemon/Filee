@@ -436,7 +436,9 @@ public class OwnPdfFieldsTests(EngineFixture fx) : IClassFixture<EngineFixture>
             await File.WriteAllBytesAsync(path, state, Token);
             var theirs = await ExifTool.ReadAsync(exifTool, path, Token);
             var own = Read(state).Fields;
-            Assert.Equal(own.Select(f => $"{f.Key} = {f.Value}"), own.Select(f => $"{f.Key} = {MetadataTests.ValueOf(theirs, f.Key)}"));
+            // ExifTool's JSON makes the name /False a boolean, "false".
+            Assert.Equal(own.Select(f => $"{f.Key} = {(f.Key == "PDF:Trapped" ? f.Value.ToLowerInvariant() : f.Value)}"),
+                own.Select(f => $"{f.Key} = {MetadataTests.ValueOf(theirs, f.Key)}"));
             Assert.All(own.Where(f => f.Editable), f => Assert.True(theirs.First(t => t.Key == f.Key).Editable, f.Key));
         }
     }
