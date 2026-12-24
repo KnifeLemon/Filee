@@ -1,0 +1,203 @@
+// Reads and writes Pfaff KSM embroidery files.
+
+using static Filee.Engines.Embroidery.EmbroideryHelpers;
+
+namespace Filee.Engines.Embroidery.Formats;
+
+/// <summary>KSM packs three-byte records after a 512-byte DST-style header.</summary>
+internal static class KsmFormat
+{
+    private const int StitchOffset = 0x200;
+    private const int MaxDelta = 255;
+
+    public static EmbroideryPattern Read(byte[] data)
+    {
+        var stitches = new EmbroideryStitchBuffer(Math.Max(1000, (int)Math.Ceiling((data.Length - StitchOffset) / 3.0 * 1.1)));
+        var pos = StitchOffset;
+        var trimmed = false;
+        var stitchedYet = false;
+        int x = 0, y = 0;
+        while (pos + 2 < data.Length)
+        {
+            var dy = -data[pos];
+            var dx = data[pos + 1];
+            var ctrl = data[pos + 2];
+            pos += 3;
+            if ((ctrl & 0x40) != 0)
+                dx = -dx;
+            if ((ctrl & 0x20) != 0)
+                dy = -dy;
+            ctrl &= 0x1f;
+
+            // Zero-length moves are dropped, keeping only real displacement.
+            if (dx != 0 || dy != 0)
+            {
+                x += dx;
+                y += dy;
+                if (trimmed)
+                {
+                    stitches.Push(x, y, EmbroideryCommand.Jump);
+                }
+                else
+                {
+                    stitches.Push(x, y, EmbroideryCommand.Stitch);
+                    stitchedYet = true;
+                }
+            }
+
+            if (ctrl == 0x00)
+                continue;
+            if (ctrl is 0x07 or 0x13 or 0x1d)
+            {
+                if (stitchedYet)
+                    stitches.Push(x, y, EmbroideryCommand.Trim);
+                trimmed = true;
+                continue;
+            }
+            if (ctrl is >= 0x17 and <= 0x19 or 0x1b)
+            {
+                trimmed = false;
+                continue;
+            }
+            if (ctrl is >= 0x0b and <= 0x12)
+            {
+                if (stitchedYet)
+                    stitches.Push(x, y, EmbroideryCommand.ColorChange);
+                trimmed = true;
+                continue;
+            }
+            if (ctrl == 0x05)
+            {
+                stitches.Push(x, y, EmbroideryCommand.Stop);
+                continue;
+            }
+            break;
+        }
+        stitches.Push(x, y, EmbroideryCommand.End);
+        return new EmbroideryPattern(stitches.ToArray(), stitches.Count);
+    }
+
+    public static byte[] Write(EmbroideryPattern pattern, string? variant = null)
+    {
+        var buf = new EmbroideryByteWriter(8192);
+        EmbroideryWriterHelpers.WriteDstHeader(buf, pattern);
+        int xx = 0, yy = 0;
+        var trimmed = false;
+        for (var i = 0; i < pattern.StitchCount; i++)
+        {
+            var idx = i * StitchStride;
+            var x = RoundInt(pattern.Stitches[idx]);
+            var y = RoundInt(pattern.Stitches[idx + 1]);
+            var command = (EmbroideryCommand)pattern.Stitches[idx + 2];
+            var dx = x - xx;
+            var dy = y - yy;
+            switch (command)
+            {
+                case EmbroideryCommand.Stitch:
+                    if (trimmed)
+                    {
+                        buf.WriteBytes([0x00, 0x00, 0x17]);
+                        trimmed = false;
+                    }
+                    xx = x;
+                    yy = y;
+                    WriteMove(buf, dx, dy);
+                    break;
+                case EmbroideryCommand.Jump:
+                    xx = x;
+                    yy = y;
+                    if (dx == 0 && dy == 0)
+                        break;
+                    if (!trimmed)
+                    {
+                        buf.WriteBytes([0x00, 0x00, 0x07]);
+                        trimmed = true;
+                    }
+                    WriteMove(buf, dx, dy);
+                    break;
+                case EmbroideryCommand.Trim:
+                    if (!trimmed)
+                    {
+                        buf.WriteBytes([0x00, 0x00, 0x07]);
+                        trimmed = true;
+                    }
+                    break;
+                case EmbroideryCommand.ColorChange:
+                    if (dx != 0 || dy != 0)
+                    {
+                        if (!trimmed)
+                        {
+                            buf.WriteBytes([0x00, 0x00, 0x07]);
+                            trimmed = true;
+                        }
+                        WriteMove(buf, dx, dy);
+                        xx = x;
+                        yy = y;
+                    }
+                    buf.WriteBytes([0x00, 0x00, 0x0b]);
+                    trimmed = true;
+                    break;
+                case EmbroideryCommand.Stop:
+                    if (dx != 0 || dy != 0)
+                    {
+                        if (!trimmed)
+                        {
+                            buf.WriteBytes([0x00, 0x00, 0x07]);
+                            trimmed = true;
+                        }
+                        WriteMove(buf, dx, dy);
+                        xx = x;
+                        yy = y;
+                    }
+                    buf.WriteBytes([0x00, 0x00, 0x05]);
+                    break;
+                case EmbroideryCommand.SequinEject:
+                    if (trimmed)
+                    {
+                        buf.WriteBytes([0x00, 0x00, 0x17]);
+                        trimmed = false;
+                    }
+                    xx = x;
+                    yy = y;
+                    WriteMove(buf, dx, dy);
+                    break;
+                case EmbroideryCommand.SequinMode:
+                    break;
+                case EmbroideryCommand.End:
+                    buf.WriteBytes([0x00, 0x00, 0x08]);
+                    EmbroideryWriterHelpers.PatchDstStitchCount(buf, (buf.Position - StitchOffset) / 3);
+                    return buf.ToArray();
+            }
+        }
+        buf.WriteBytes([0x00, 0x00, 0x08]);
+        EmbroideryWriterHelpers.PatchDstStitchCount(buf, (buf.Position - StitchOffset) / 3);
+        return buf.ToArray();
+    }
+
+    private static int BuildCtrl(int dx, int dy, int cmd)
+    {
+        var ctrl = cmd;
+        if (dx < 0)
+            ctrl |= 0x40;
+        if (dy >= 0)
+            ctrl |= 0x20;
+        return ctrl;
+    }
+
+    private static void WriteMove(EmbroideryByteWriter buf, int dx, int dy)
+    {
+        while (Math.Abs(dx) > MaxDelta || Math.Abs(dy) > MaxDelta)
+        {
+            var px = Math.Clamp(dx, -MaxDelta, MaxDelta);
+            var py = Math.Clamp(dy, -MaxDelta, MaxDelta);
+            buf.WriteU8(Math.Abs(py));
+            buf.WriteU8(Math.Abs(px));
+            buf.WriteU8(BuildCtrl(px, py, 0x00));
+            dx -= px;
+            dy -= py;
+        }
+        buf.WriteU8(Math.Abs(dy));
+        buf.WriteU8(Math.Abs(dx));
+        buf.WriteU8(BuildCtrl(dx, dy, 0x00));
+    }
+}
