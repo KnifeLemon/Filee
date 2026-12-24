@@ -382,6 +382,38 @@ public class PdfTableTests(EngineFixture fx) : IClassFixture<EngineFixture>
             Assert.Equal(longWord, texts[r][0]);
     }
 
+    [Theory]
+    [InlineData(4.0)]
+    [InlineData(-0.5)] // starts a hair left of its cell's rule: it still belongs to that cell, not to the one before
+    public async Task Long_lines_in_a_middle_column_stay_there_after_a_stray_one_elsewhere(double indent)
+    {
+        var dir = fx.NewFolder();
+        var pdf = new PdfBuilder().NewPage();
+        double[] xs = [50, 150, 250, 350, 450, 550];
+        double[] ys = [100, 120, 140, 160, 180, 200, 220];
+        foreach (var y in ys)
+            pdf.Rule(xs[0], y, xs[^1], y);
+        foreach (var x in xs)
+            pdf.Rule(x, ys[0], x, ys[^1]);
+        for (var c = 0; c < 5; c++)
+            Cell(pdf, c == 0 ? "Name" : ((char)('A' + c - 1)).ToString(), xs[c], ys[0]);
+        // The first line over a rule is a single one in the first column; the column that really runs over comes after it.
+        var stray = new string('M', 14);
+        Cell(pdf, stray, xs[0], ys[1]);
+        var longWord = new string('W', 20);
+        for (var r = 2; r < 6; r++)
+            pdf.Line(longWord, 10, pdf.Font(), xs[2] + indent, ys[r] + 14);
+        var docx = await ConvertAsync(pdf.Save(Path.Combine(dir, "middle-column.pdf")), "docx");
+
+        ValidPackage(docx);
+        var table = Assert.Single(ReadBack(docx).Sections.SelectMany(s => s.Blocks).OfType<HTable>());
+        var texts = Texts(table);
+        Assert.Equal(6, texts.Length);
+        Assert.Equal(stray, texts[1][0]);
+        for (var r = 2; r < 6; r++)
+            Assert.Equal(["", "", longWord, "", ""], texts[r]);
+    }
+
     /// <summary>
     /// A 3 × 2 table with pictures in its cells (#1082): under the label "Bottle" a picture as wide as its cell (148 of
     /// 150 pt, wider than the cell's inner width), two pictures side by side in the last cell, and a picture under

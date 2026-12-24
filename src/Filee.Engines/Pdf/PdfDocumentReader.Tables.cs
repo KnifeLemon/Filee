@@ -389,8 +389,8 @@ internal sealed partial class PdfDocumentReader
         // small allowance.
         var bounds = new PdfRectangle(xs[0], ys[^1], xs[^1], ys[0]);
         bool Inside(double x, double y) => x > bounds.Left && x < bounds.Right && y > bounds.Bottom && y < bounds.Top;
-        var overflows = Math.Max(1, words.Count(w => Inside((w.Left + w.Right) / 2, (w.Top + w.Bottom) / 2)) / 20);
-        var overflowColumn = -1;
+        var allowance = Math.Max(1, words.Count(w => Inside((w.Left + w.Right) / 2, (w.Top + w.Bottom) / 2)) / 20);
+        var overflows = new int[columns]; // words crossing a vertical rule, by the column they start in
         foreach (var word in words)
         {
             var (x, y) = ((word.Left + word.Right) / 2, (word.Top + word.Bottom) / 2);
@@ -402,17 +402,16 @@ internal sealed partial class PdfDocumentReader
             var through = vertical.Where(v => v.Position > word.Left + 1 && v.Position < word.Right - 1 && v.Start < y && v.End > y).ToList();
             if (through.Count > 0)
             {
-                var startColumn = Math.Clamp(xs.FindLastIndex(e => e <= word.Left), 0, columns - 1);
-                if (overflowColumn < 0)
-                    overflowColumn = startColumn;
-                else if (startColumn != overflowColumn && --overflows < 0)
-                    return null;
-                x = word.Left;
+                // Halfway to the first rule crossed: a word may start a hair left of its own cell's rule.
+                x = (word.Left + through.Min(v => v.Position)) / 2;
+                overflows[Math.Clamp(xs.FindLastIndex(e => e <= x), 0, columns - 1)]++;
             }
             var column = Math.Clamp(xs.FindLastIndex(e => e <= x), 0, columns - 1);
             var row = Math.Clamp(ys.FindLastIndex(e => e >= y), 0, rows - 1);
             cells[owner[row, column]].Words.Add(word);
         }
+        if (overflows.Sum() - overflows.Max() > allowance)
+            return null; // text runs over the rules of more than one column
         if (cells.Count(c => c.Words.Count > 0) < 2)
             return null;
 
