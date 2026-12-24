@@ -21,6 +21,7 @@ internal static class GallerySummaries
         [Preset.HideTool] = "preset.hide",
         [Preset.AnnotateTool] = "preset.annotate",
         [Preset.BackgroundTool] = "preset.background",
+        [Preset.WatermarkTool] = "preset.watermark",
         [Preset.UpscaleTool] = "preset.upscale",
         [Preset.ShiftDatesTool] = "preset.shift_dates",
     };

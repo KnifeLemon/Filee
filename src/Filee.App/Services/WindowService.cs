@@ -167,6 +167,7 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     private HideWindow? _hideWindow;
     private AnnotateWindow? _annotateWindow;
     private BackgroundWindow? _backgroundWindow;
+    private WatermarkWindow? _watermarkWindow;
     private RawDevelopWindow? _rawDevelopWindow;
     private MetadataWindow? _metadataWindow;
     private WindowPlacement? _metadataPlacement;
@@ -509,6 +510,8 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
             ShowAnnotateWindow(files, preset);
         else if (preset.IsBackgroundTool)
             ShowBackgroundWindow(files, preset);
+        else if (preset.IsWatermarkTool)
+            ShowWatermarkWindow(files, preset);
         else if (preset.IsMetadataTool)
             ShowMetadataWindow(files, preset);
         else if (preset.IsImageEditTool)
@@ -999,6 +1002,33 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
             trimmer.Request();
         };
         _backgroundWindow = win;
+        win.Show();
+        win.Activate();
+    }
+
+    /// <summary>
+    /// Opens the standalone "Watermark" window on the pictures among the files.
+    /// </summary>
+    public void ShowWatermarkWindow(IReadOnlyList<string> files, Preset preset)
+    {
+        var pictures = files.Where(f => FormatRegistry.Detect(f) is { } format && HideService.CanOpen(format.Id)).ToList();
+        _watermarkWindow?.Close();
+        var store = services.GetRequiredService<UserDataStore>();
+        var conversions = services.GetRequiredService<ConversionService>();
+        var win = new WatermarkWindow(
+            pictures,
+            preset,
+            store,
+            (path, conversion) => conversions.Start([path], conversion),
+            path => FormatRegistry.Detect(path)?.Id ?? BuiltInData.SameAsSource);
+        PrepareWindow(win);
+        win.Closed += (_, _) =>
+        {
+            if (_watermarkWindow == win)
+                _watermarkWindow = null;
+            trimmer.Request();
+        };
+        _watermarkWindow = win;
         win.Show();
         win.Activate();
     }

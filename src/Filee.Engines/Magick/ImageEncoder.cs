@@ -422,6 +422,9 @@ internal static class ImageEncoder
         if (options.Backdrop is { } look)
             BackdropComposer.Apply(image, look);
 
+        if (options.Watermark is { } watermark)
+            WatermarkComposer.Apply(image, watermark);
+
         // The export of marked video frames: the time and note in a strip below the picture as it now is, read from its
         // own text before the metadata goes. A PDF page draws them itself, as outlines (Pdf/FramePage).
         if (targetFormat != "pdf")

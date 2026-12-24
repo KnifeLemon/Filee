@@ -441,6 +441,21 @@ public static class BuiltInData
         },
     ];
 
+    /// <summary>Id of the built-in "Watermark" tool: in the palette, on no donut by default.</summary>
+    public const string WatermarkId = "tool-watermark";
+
+    /// <summary>
+    /// "Watermark": independent text watermark tool with live preview, saved as "{name}_watermarked" in the same format.
+    /// </summary>
+    public static List<Preset> WatermarkPresets() =>
+    [
+        new()
+        {
+            Id = WatermarkId, NameKey = "preset.watermark", TargetFormat = SameAsSource,
+            Kind = PresetKind.Tool, Tool = Preset.WatermarkTool, Output = { FileNamePattern = "{name}_watermarked" },
+        },
+    ];
+
     /// <summary>Id of the built-in "Metadata" tool (settings schema 72): in the palette, on no donut.</summary>
     public const string MetadataId = "tool-metadata";
 

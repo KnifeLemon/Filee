@@ -67,10 +67,6 @@ public sealed class UserDataStore
     private string ProfilesPath => Path.Combine(Directory, "profiles.json");
     private string HistoryPath => Path.Combine(Directory, "history.json");
 
-    /// <summary>Starts a recovery journal beside history.json, only while recent conversions are enabled.</summary>
-    public BatchProgressJournal? StartBatchProgress(Preset preset, IReadOnlyList<BatchProgressSource> sources) =>
-        BatchProgressJournal.Start(Directory, preset, sources, () => Settings.KeepHistory);
-
     /// <summary>Loads everything from disk, falling back to defaults for missing or corrupt files.</summary>
     public void Load()
     {
@@ -1134,6 +1130,13 @@ internal static class SettingsMigrations
         {
             var annotate = presets.FindIndex(p => p.Id == BuiltInData.AnnotateId);
             presets.InsertRange(annotate < 0 ? presets.Count : annotate + 1, BuiltInData.BackgroundPresets());
+            changed = true;
+        }
+        // Custom "Watermark" tool: always ensure it exists in the palette.
+        if (presets.All(p => p.Id != BuiltInData.WatermarkId))
+        {
+            var bg = presets.FindIndex(p => p.Id == BuiltInData.BackgroundId);
+            presets.InsertRange(bg < 0 ? presets.Count : bg + 1, BuiltInData.WatermarkPresets());
             changed = true;
         }
         // v65: DBML database schemas (#854) learn the text donut; custom claims stay put. (Schema 65 may be renumbered if

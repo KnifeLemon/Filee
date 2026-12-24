@@ -1,0 +1,159 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Filee.App.Views.WatermarkWindow"
+        Title="{DynamicResource preset.watermark}"
+        Icon="avares://Filee/Assets/Icons/filee.ico"
+        Width="1040" Height="720" MinWidth="780" MinHeight="540">
+  <Grid ColumnDefinitions="360,*" Margin="12" ColumnSpacing="12">
+    <!-- Left: Controls + Actions -->
+    <Grid Grid.Column="0" RowDefinitions="*,Auto" RowSpacing="10">
+      <TabControl Grid.Row="0">
+        <TabItem Header="{DynamicResource watermark.tab_basic}">
+          <ScrollViewer Padding="4,8">
+            <StackPanel Spacing="10">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button x:Name="OpenFileButton" Content="{DynamicResource watermark.open_files}" Click="OnOpenFilesClick" />
+                <TextBlock x:Name="CountText" VerticalAlignment="Center" Opacity="0.75" />
+              </StackPanel>
+
+              <StackPanel Spacing="4">
+                <TextBlock Text="{DynamicResource watermark.type}" FontWeight="SemiBold" />
+                <ComboBox x:Name="TypeBox" SelectedIndex="0" HorizontalAlignment="Stretch">
+                  <ComboBoxItem Content="{DynamicResource watermark.type_text}" />
+                </ComboBox>
+              </StackPanel>
+
+              <StackPanel Spacing="4">
+                <DockPanel>
+                  <TextBlock Text="{DynamicResource watermark.opacity}" FontWeight="SemiBold" DockPanel.Dock="Left" />
+                  <TextBlock x:Name="OpacityLabel" Text="10%" HorizontalAlignment="Right" />
+                </DockPanel>
+                <Slider x:Name="OpacitySlider" Minimum="0" Maximum="100" Value="10" TickFrequency="1" IsSnapToTickEnabled="True" />
+              </StackPanel>
+
+              <StackPanel Spacing="4">
+                <DockPanel>
+                  <TextBlock Text="{DynamicResource watermark.rotation}" FontWeight="SemiBold" DockPanel.Dock="Left" />
+                  <TextBlock x:Name="RotationLabel" Text="330°" HorizontalAlignment="Right" />
+                </DockPanel>
+                <Slider x:Name="RotationSlider" Minimum="0" Maximum="360" Value="330" TickFrequency="1" IsSnapToTickEnabled="True" />
+              </StackPanel>
+
+              <StackPanel Spacing="4">
+                <TextBlock Text="{DynamicResource watermark.margin}" FontWeight="SemiBold" />
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                  <NumericUpDown x:Name="MarginXInput" Grid.Column="0" Minimum="0" Maximum="2000" Value="30" FormatString="0" />
+                  <NumericUpDown x:Name="MarginYInput" Grid.Column="1" Minimum="0" Maximum="2000" Value="30" FormatString="0" />
+                </Grid>
+              </StackPanel>
+
+              <StackPanel Spacing="4">
+                <TextBlock Text="{DynamicResource watermark.repeat}" FontWeight="SemiBold" />
+                <StackPanel Orientation="Horizontal" Spacing="16">
+                  <RadioButton x:Name="RepeatYes" Content="{DynamicResource watermark.yes}" GroupName="WmRepeat" IsChecked="True" />
+                  <RadioButton x:Name="RepeatNo" Content="{DynamicResource watermark.no}" GroupName="WmRepeat" />
+                </StackPanel>
+              </StackPanel>
+
+              <StackPanel Spacing="4">
+                <TextBlock Text="{DynamicResource watermark.density}" FontWeight="SemiBold" />
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                  <NumericUpDown x:Name="DensityXInput" Grid.Column="0" Minimum="1" Maximum="1000" Value="5" FormatString="0" />
+                  <NumericUpDown x:Name="DensityYInput" Grid.Column="1" Minimum="1" Maximum="1000" Value="5" FormatString="0" />
+                </Grid>
+              </StackPanel>
+            </StackPanel>
+          </ScrollViewer>
+        </TabItem>
+
+        <TabItem Header="{DynamicResource watermark.tab_text}">
+          <ScrollViewer Padding="4,8">
+            <StackPanel Spacing="10">
+              <StackPanel Spacing="4">
+                <TextBlock Text="{DynamicResource watermark.text}" FontWeight="SemiBold" />
+                <TextBox x:Name="WatermarkTextBox" Text="irtech-tw" AcceptsReturn="True" MinHeight="64" />
+              </StackPanel>
+
+              <StackPanel Spacing="4">
+                <TextBlock Text="{DynamicResource watermark.font}" FontWeight="SemiBold" />
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                  <ComboBox x:Name="FontCombo" Grid.Column="0" HorizontalAlignment="Stretch" />
+                  <Button Grid.Column="1" Content="{DynamicResource watermark.refresh}" Click="OnRefreshFontsClick" />
+                </Grid>
+              </StackPanel>
+
+              <StackPanel Spacing="4">
+                <TextBlock Text="{DynamicResource watermark.font_size}" FontWeight="SemiBold" />
+                <NumericUpDown x:Name="FontSizeInput" Minimum="1" Maximum="1000" Value="36" FormatString="0" />
+              </StackPanel>
+
+              <StackPanel Spacing="4">
+                <TextBlock Text="{DynamicResource watermark.font_style}" FontWeight="SemiBold" />
+                <StackPanel Orientation="Horizontal" Spacing="16">
+                  <CheckBox x:Name="BoldCheck" Content="{DynamicResource watermark.bold}" />
+                  <CheckBox x:Name="ItalicCheck" Content="{DynamicResource watermark.italic}" />
+                </StackPanel>
+              </StackPanel>
+
+              <StackPanel Spacing="4">
+                <TextBlock Text="{DynamicResource watermark.color}" FontWeight="SemiBold" />
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                  <TextBox x:Name="ColorTextBox" Grid.Column="0" Text="#FFFFFF" />
+                  <Button x:Name="ColorPickerButton" Grid.Column="1" Width="36" Height="32" Padding="3"
+                          ToolTip.Tip="{DynamicResource watermark.pick_color}">
+                    <Border x:Name="ColorSwatchPreview" Background="#FFFFFF" BorderBrush="{DynamicResource SubtleBorderBrush}"
+                            BorderThickness="1" CornerRadius="3" />
+                    <Button.Flyout>
+                      <Flyout Placement="BottomEdgeAlignedRight">
+                        <StackPanel Width="280" Spacing="8">
+                          <ColorView x:Name="InlineColorView"
+                                     IsColorPaletteVisible="True"
+                                     IsColorSpectrumVisible="True"
+                                     IsColorComponentsVisible="False"
+                                     IsColorModelVisible="False"
+                                     IsHexInputVisible="True"
+                                     IsAlphaEnabled="False"
+                                     IsAlphaVisible="False"
+                                     Color="#FFFFFF" />
+                          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="6">
+                            <Button Content="{DynamicResource watermark.clear}" Click="OnColorClearClick" />
+                            <Button Content="{DynamicResource watermark.ok}" Classes="accent" Click="OnColorConfirmClick" />
+                          </StackPanel>
+                        </StackPanel>
+                      </Flyout>
+                    </Button.Flyout>
+                  </Button>
+                </Grid>
+              </StackPanel>
+            </StackPanel>
+          </ScrollViewer>
+        </TabItem>
+      </TabControl>
+
+      <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Stretch">
+        <Button Content="{DynamicResource watermark.save_as}" Classes="accent" Click="OnDownloadClick" />
+        <Button Content="{DynamicResource watermark.apply}" Click="OnApplyOverwriteClick" />
+        <Button Content="{DynamicResource watermark.clear}" Click="OnClearClick" />
+      </StackPanel>
+    </Grid>
+
+    <!-- Right: Live Preview -->
+    <Border Grid.Column="1" CornerRadius="8" Background="{DynamicResource SurfaceAltBrush}"
+            BorderBrush="{DynamicResource SubtleBorderBrush}" BorderThickness="1" Padding="10">
+      <Grid RowDefinitions="*,Auto" RowSpacing="6">
+        <Grid Grid.Row="0">
+          <Image x:Name="PreviewImage" Stretch="Uniform" />
+          <Button x:Name="PrevImageButton" Content="‹" Width="40" Height="56" FontSize="26"
+                  HorizontalAlignment="Left" VerticalAlignment="Center" Margin="4,0,0,0"
+                  HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                  IsVisible="False" Click="OnPrevImageClick" ToolTip.Tip="{DynamicResource watermark.prev_image}" />
+          <Button x:Name="NextImageButton" Content="›" Width="40" Height="56" FontSize="26"
+                  HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,4,0"
+                  HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                  IsVisible="False" Click="OnNextImageClick" ToolTip.Tip="{DynamicResource watermark.next_image}" />
+        </Grid>
+        <TextBlock x:Name="StatusText" Grid.Row="1" Opacity="0.75" HorizontalAlignment="Center" />
+      </Grid>
+    </Border>
+  </Grid>
+</Window>
