@@ -170,6 +170,10 @@ public sealed class PresetAvailability
             return formats.Any(f => HideService.CanOpen(f.Id))
                 ? new(PresetUse.Usable, null)
                 : new(PresetUse.Unusable, _loc["error.images_only"]);
+        if (preset.IsWatermarkTool)
+            return formats.Any(f => HideService.CanOpen(f.Id))
+                ? new(PresetUse.Usable, null)
+                : new(PresetUse.Unusable, _loc["error.images_only"]);
         if (preset.IsMetadataTool)
             return formats.Any(WindowService.MetadataReadable)
                 ? new(PresetUse.Usable, null)

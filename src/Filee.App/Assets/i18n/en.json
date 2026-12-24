@@ -642,6 +642,7 @@
   "preset.group_flip": "Flip",
   "preset.annotate": "Annotate",
   "preset.background": "Add background",
+  "preset.watermark": "Watermark",
   "preset.metadata": "Metadata",
   "preset.flip_horizontal": "Flip horizontal",
   "preset.flip_horizontal.short": "Horizontal",

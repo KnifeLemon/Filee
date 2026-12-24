@@ -415,6 +415,11 @@ public sealed class Preset
     public const string ShiftDatesTool = "shift-dates";
 
     /// <summary>
+    /// <see cref="Tool"/> of "Watermark": text watermark with live preview (<see cref="ImageOptions.Watermark"/>).
+    /// </summary>
+    public const string WatermarkTool = "watermark";
+
+    /// <summary>
     /// <see cref="PresetKind.Tool"/>: which window it opens, <see cref="CropTool"/> (or null, as saved before there
     /// were other tools), <see cref="ClipTool"/>, <see cref="ImageEditTool"/>, <see cref="HideTool"/>,
     /// <see cref="AnnotateTool"/>, <see cref="BackgroundTool"/>, <see cref="MetadataTool"/>, <see cref="UpscaleTool"/>
@@ -445,6 +450,10 @@ public sealed class Preset
     /// <summary>True for "Add background".</summary>
     [JsonIgnore]
     public bool IsBackgroundTool => IsTool && Tool == BackgroundTool;
+
+    /// <summary>True for "Watermark".</summary>
+    [JsonIgnore]
+    public bool IsWatermarkTool => IsTool && Tool == WatermarkTool;
 
     /// <summary>True for "Metadata".</summary>
     [JsonIgnore]
@@ -1026,6 +1035,12 @@ public sealed class ImageOptions
     /// <summary>"Add background": the look used last, kept in the tool for the next time.</summary>
     public BackdropOptions? BackdropLook { get; set; }
 
+    /// <summary>"Watermark": text watermark applied by the conversion the window starts.</summary>
+    public ImageWatermarkOptions? Watermark { get; set; }
+
+    /// <summary>"Watermark": the options used last, kept in the tool for the next time.</summary>
+    public ImageWatermarkOptions? WatermarkLook { get; set; }
+
     /// <summary>
     /// Leaves out the pictures of one's own that <see cref="Backdrop"/> and <see cref="BackdropLook"/> name: their
     /// paths tell where one's files are, and a path from another computer is not one of ours to open.
@@ -1300,6 +1315,8 @@ public sealed class ImageOptions
         copy.Backdrop = Backdrop?.Clone();
         copy.Raw = Raw?.Clone();
         copy.BackdropLook = BackdropLook?.Clone();
+        copy.Watermark = Watermark?.Clone();
+        copy.WatermarkLook = WatermarkLook?.Clone();
         copy.CustomSize = CustomSize is { } size
             ? new CustomImageSize { Width = size.Width, Height = size.Height, LockAspect = size.LockAspect, ShrinkOnly = size.ShrinkOnly, Unit = size.Unit, Dpi = size.Dpi }
             : null;

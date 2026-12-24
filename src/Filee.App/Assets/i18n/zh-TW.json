@@ -642,6 +642,7 @@
   "preset.group_flip": "翻轉",
   "preset.annotate": "註解",
   "preset.background": "加入背景",
+  "preset.watermark": "浮水印",
   "preset.metadata": "中繼資料",
   "preset.flip_horizontal": "水平翻轉",
   "preset.flip_horizontal.short": "水平",
