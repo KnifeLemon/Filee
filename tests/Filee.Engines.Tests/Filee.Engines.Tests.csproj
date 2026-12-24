@@ -33,5 +33,7 @@
     <None Update="Fonts\*.ttf;Fonts\*.otf;Fonts\*.woff2" CopyToOutputDirectory="PreserveNewest" />
     <!-- Small Shapefiles written by GDAL for the geospatial tests (synthetic data; Geo/make-test-geo.py recreates them). -->
     <None Update="Geo\*" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Real embroidery designs used by the codec integration tests. -->
+    <None Update="EmbroiderySamples\**\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

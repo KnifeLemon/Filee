@@ -1506,13 +1506,6 @@ internal static class SettingsMigrations
                 }
             }
         }
-        // v144: the ported machine embroidery formats join the embroidery donut and preset library.
-        if (from < 144)
-        {
-            foreach (var preset in BuiltInData.EmbroideryPresets().Where(p => presets.All(existing => existing.Id != p.Id)))
-                changed |= AddLikeNewLibrary(presets, preset.Id);
-            changed |= LearnExtensions(profiles, out _);
-        }
         return changed;
     }
 

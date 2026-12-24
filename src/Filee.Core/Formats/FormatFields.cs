@@ -79,9 +79,10 @@ public static class FormatFields
         [
             "jp2", "psd", "psb", "ppm", "icns", "qoi", "dds", "cur", "xpm", "xbm", "pam", "pfm", "miff", "dcm",
             "exr", "hdr", "fits", "hgt", "xcf", "kra", "pdn", "pal", "gpl", "act", "raw", "eps", "ps", "ai", "cdr", "cgm", "plt", "dst", "jef", "pes", "fodg",
-            "10o", "101", "a100", "bro", "csd", "dsb", "dsz", "emd", "exp", "exy", "fxy", "gt", "hus", "inb", "iqp",
-            "jef+", "ksm", "m3", "max", "mit", "new", "pcq", "pcm", "pcs", "pec", "phb", "phc", "pmu", "pum",
-            "sew", "sef", "shv", "sst", "stc", "stx", "tap", "tbf", "u01", "vip", "vp3", "vp4", "xxx", "z01", "zhs", "zxy",
+            "10o", "101", "a100", "bro", "csd", "emb-dat", "dsb", "dsz", "emd", "exp", "exy", "fxy", "gt", "hus", "inb", "iqp",
+            "emb-jefplus", "emb-jpx", "ksm", "m3", "max", "mit", "new", "emb-pcd", "pcq", "pcm", "pcs", "pec", "phb", "phc",
+            "pmu", "pum", "sew", "sef", "shv", "emb-spx", "sst", "stc", "stx", "emb-tap", "tbf", "u01", "vip", "vp3", "vp4",
+            "xxx", "z01", "zhs", "zxy",
             "fodt", "fods", "fodp", "omv", "rst", "tex", "org", "adoc", "typ", "mediawiki", "dbk", "ipynb", "textile", "man",
             "jsonl", "yaml", "toml", "har", "plist", "mdb", "scel", "nex", "fasta", "phy", "dna", "gb", "fcpxml", "fcp7xml", "mol", "htmlz", "txtz", "chm", "dv", "mxf", "cavs", "usm", "m4s", "m3u8", "dav", "nov", "bik",
             "h265", "h264", "ac3", "caf", "mp2", "dss", "wv", "tta", "w64", "eac3", "ape", "tak", "dsf", "dff",
@@ -104,9 +105,10 @@ public static class FormatFields
     [
         // Layout, print, photo post-production, signs and embroidery.
         (["psd", "psb", "exr", "hdr", "xcf", "kra", "pdn", "raw", "eps", "ps", "ai", "cdr", "plt", "dst", "jef", "pes",
-          "10o", "101", "a100", "bro", "csd", "dsb", "dsz", "emd", "exp", "exy", "fxy", "gt", "hus", "inb", "iqp",
-          "jef+", "ksm", "m3", "max", "mit", "new", "pcq", "pcm", "pcs", "pec", "phb", "phc", "pmu", "pum",
-          "sew", "sef", "shv", "sst", "stc", "stx", "tap", "tbf", "u01", "vip", "vp3", "vp4", "xxx", "z01", "zhs", "zxy"], ["design"]),
+          "10o", "101", "a100", "bro", "csd", "emb-dat", "dsb", "dsz", "emd", "exp", "exy", "fxy", "gt", "hus", "inb", "iqp",
+          "emb-jefplus", "emb-jpx", "ksm", "m3", "max", "mit", "new", "emb-pcd", "pcq", "pcm", "pcs", "pec", "phb", "phc",
+          "pmu", "pum", "sew", "sef", "shv", "emb-spx", "sst", "stc", "stx", "emb-tap", "tbf", "u01", "vip", "vp3", "vp4",
+          "xxx", "z01", "zhs", "zxy"], ["design"]),
         // Colour palettes: GIMP's and Photoshop's for design work; .pal also from retro games and their mods.
         (["gpl", "act"], ["design"]),
         (["pal"], ["design", "game"]),
