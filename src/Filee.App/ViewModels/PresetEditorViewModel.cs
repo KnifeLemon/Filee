@@ -1417,7 +1417,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     private bool TargetIsAudio => FormatRegistry.IsSound(TargetId);
     /// <summary>A MOV target with one of the three HAP codecs chosen: no quality, size limit, bitrate or audio bitrate applies.</summary>
     private bool IsHapVideo => TargetIsVideo && MediaCodecs.IsHap(TargetId, _videoCodecValue);
-    private bool TargetIsLossyMedia => (TargetIsVideo && !IsHapVideo)
+    private bool TargetIsLossyMedia => (TargetIsVideo && !IsHapVideo && TargetId is not ("y4m" or "nut"))
         || (TargetIsAudio && !LosslessAudioTargets.Contains(TargetId) && MediaCodecs.Effective(TargetId, _audioCodecValue) != AudioCodec.Alac);
 
     /// <summary>GeoTIFF band split / stack presets are preset-driven while targeting TIFF; retargeting drops the band mode on save.</summary>
@@ -1583,9 +1583,9 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     public bool ShowSheets => ShowPdfBuild && _original.Pdf.MakesSheets;
     /// <summary>A size limit for a converted video; a clip is cut, not fitted.</summary>
     public bool ShowVideoMaxSize => TargetCategory == FormatCategory.Video && !_original.IsClipTool
-        // Not where nothing fits it: a join, slideshow or frame sequence, or VOB, DV and HAP, which have no bitrate control.
-        && !_original.Media.JoinIntoOne && !_isSlideshow && !_isFrameSequence && TargetId is not ("vob" or "dv") && !IsHapVideo;
-    public bool ShowAudioBitrate => TargetIsLossyMedia;
+        // Not where nothing fits it: a join, slideshow or frame sequence, or VOB, DV, HAP, Y4M and NUT, which have no bitrate control.
+        && !_original.Media.JoinIntoOne && !_isSlideshow && !_isFrameSequence && TargetId is not ("vob" or "dv" or "y4m" or "nut") && !IsHapVideo;
+    public bool ShowAudioBitrate => TargetIsLossyMedia && TargetId is not ("y4m" or "ivf");
     /// <summary>A set video bitrate (#1616): where a size limit can be set too (not VOB or DV, whose rates are fixed).</summary>
     public bool ShowVideoBitrate => ShowVideoMaxSize;
     public bool HasVideoBitrate => VideoBitrateMbps > 0;
@@ -1594,7 +1594,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     /// <summary>CBR is written for H.264 and HEVC (x264 / x265; the targets that take hardware encoding, but AV1).</summary>
     public bool CanConstantBitrate => HasVideoBitrate && MediaCodecs.TakesHardwareEncoding(TargetId, _videoCodecValue)
         && MediaCodecs.Effective(TargetId, _videoCodecValue) != VideoCodec.Av1;
-    public bool ShowRemoveAudio => TargetIsVideo;
+    public bool ShowRemoveAudio => TargetIsVideo && TargetId is not ("y4m" or "ivf");
 
     /// <summary>
     /// Split into parts (#1259): a video converted to a video. Not for a tool (a clip is cut, not split), a join, a

@@ -234,12 +234,13 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
         // HAP has no rate control, so size limits and bitrates are ignored for it (#2331).
         // A percentage of a playlist is of its joined segments, the file this step reads: the playlist is a few KB of text.
         var isHap = MediaCodecs.IsHap(step.To, media.VideoCodec);
+        var noRateControl = isHap || step.To is "y4m" or "nut";
         var source = step.OriginalSourcePath is { } original && FormatRegistry.Detect(original)?.Id != "m3u8" ? original : step.InputPath;
-        var limit = !still && !isHap && MediaEncoding.VideoTargets.ContainsKey(step.To) ? SizeLimit.ForVideo(media, source) : 0;
+        var limit = !still && !noRateControl && MediaEncoding.VideoTargets.ContainsKey(step.To) ? SizeLimit.ForVideo(media, source) : 0;
         var kbps = 0;
         if (limit > 0)
         {
-            (media, kbps) = MediaEncoding.ForSizeLimit(media, info, limit);
+            (media, kbps) = MediaEncoding.ForSizeLimit(media, info, limit, MediaEncoding.VideoTargets[step.To].AudioCodec is not null);
             if (kbps == 0 && info.Duration is { TotalSeconds: > 0 })
             {
                 var detail = media.MaxSizePercent > 0
@@ -250,9 +251,9 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
         }
 
         // A set video bitrate (#1616): software rate control, as for the size limit, and a size limit that needs less wins.
-        // Not for DVD (VOB), DV or HAP, which have no bitrate control.
+        // Not for DVD (VOB), DV, HAP, Y4M or NUT, which have no bitrate control.
         var bitrate = 0;
-        if (!still && !isHap && media.VideoBitrateKbps > 0 && MediaEncoding.VideoTargets.ContainsKey(step.To) && step.To is not ("vob" or "dv"))
+        if (!still && !noRateControl && media.VideoBitrateKbps > 0 && MediaEncoding.VideoTargets.ContainsKey(step.To) && step.To is not ("vob" or "dv"))
         {
             bitrate = media.VideoBitrateKbps;
             if (kbps > 0 && kbps < bitrate)

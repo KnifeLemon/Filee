@@ -2814,6 +2814,9 @@ an extension of TS, so it goes to every target a `.ts` goes to, with no renaming
   | OGV | Theora + Vorbis |
   | DV | DV25 with the same NTSC/PAL frames as VOB, 48 kHz stereo PCM |
   | MXF | OP1a with long-GOP MPEG-2 + 48 kHz PCM |
+  | Y4M | YUV4MPEG2 raw 8-bit 4:2:0 frames (`rawvideo`, `yuv420p`), video only |
+  | IVF | VP9 (constant quality, speed 4, row multithreading), video only |
+  | NUT | FFV1 lossless video + 16-bit PCM audio |
   | GIF | two passes: palettegen over the whole clip, then paletteuse; 15/12/10 fps and at most 640/480/320 px wide (High/Balanced/Small); *Playback speed* adds `setpts=PTS/<speed>` before the frame rate |
   | APNG | one pass with the `apng` encoder (24-bit RGB, mixed prediction) and muxer, looping; the same frame rates, widths and playback speed as GIF |
   | MP4, M4V, MKV with *Video codec* HEVC · MOV with HEVC | x265 (preset medium, `hvc1` tag in MP4/M4V/MOV) + AAC |
@@ -2949,7 +2952,7 @@ an extension of TS, so it goes to every target a `.ts` goes to, with no renaming
   output FFmpeg can't write (a full disk, no permission) is not retried.
 - The first video stream (cover pictures excluded) is converted. Video to video keeps every audio track (languages,
   commentary), each copied where the target takes its codec or encoded on its own, with its language tag; FLV and DV
-  hold one and keep the first. Video to audio takes the first. Tracks FFmpeg can't decode (no decoder, like the spatial
+  hold one and keep the first, while Y4M and IVF carry video only (audio is dropped). Video to audio takes the first. Tracks FFmpeg can't decode (no decoder, like the spatial
   APAC track of iPhone recordings, or a codec ffprobe can't name) are skipped, unless the file has no other sound; the
   clip window's waveform, *Remove silence* and clip music take the same track. Files without sound still convert to video. Title, artist
   and other tags and chapters are kept, album art too for MP3, M4A, M4B and FLAC. Raw AAC gets a text

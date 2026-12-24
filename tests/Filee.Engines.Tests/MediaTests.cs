@@ -2276,7 +2276,10 @@ public class MediaTests(EngineFixture fx) : IClassFixture<EngineFixture>
 
         var spec = MediaEncoding.VideoTargets[target];
         Assert.Equal(Decoded(spec.VideoCodec!), probed.Video?.Codec);
-        Assert.Equal(Decoded(spec.AudioCodec), probed.Audio?.Codec);
+        if (spec.AudioCodec is not null)
+            Assert.Equal(Decoded(spec.AudioCodec), probed.Audio?.Codec);
+        else
+            Assert.Null(probed.Audio);
         Assert.Equal((320, 240), (probed.Video!.Width, probed.Video.Height));
         Assert.InRange(probed.Duration, 1.7, 2.4);
     }
@@ -2331,8 +2334,10 @@ public class MediaTests(EngineFixture fx) : IClassFixture<EngineFixture>
                     failures.Add($"{target}: video {probed.Video?.Codec}");
                 if (spec.VideoCodec is null && probed.Video is not null)
                     failures.Add($"{target}: unexpected video stream");
-                if (probed.Audio?.Codec != Decoded(spec.AudioCodec))
+                if (spec.AudioCodec is not null && probed.Audio?.Codec != Decoded(spec.AudioCodec))
                     failures.Add($"{target}: audio {probed.Audio?.Codec}");
+                if (spec.AudioCodec is null && probed.Audio is not null)
+                    failures.Add($"{target}: unexpected audio stream");
                 if (probed.Duration is < 0.7 or > 1.5)
                     failures.Add($"{target}: duration {probed.Duration}");
                 if (target is "vob" or "dv" && probed.Video is { } frame && (frame.Width, frame.Height) != (720, 576)) // 25 fps source = PAL
@@ -4066,5 +4071,126 @@ public class MediaTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.NotNull(copiedInfo.Video);
         Assert.NotEqual(0, copiedInfo.Video.Rotation % 360);
         Assert.Equal((64, 48), (copiedInfo.Video.Width, copiedInfo.Video.Height));
+    }
+
+    // ───────────────────────── Y4M, IVF and NUT (issue #2057) ─────────────────────────
+
+    [Theory]
+    [InlineData("mp4", "y4m")]
+    [InlineData("mp4", "ivf")]
+    [InlineData("mp4", "nut")]
+    [InlineData("y4m", "mp4")]
+    [InlineData("ivf", "mp4")]
+    [InlineData("nut", "mp4")]
+    public void Y4m_ivf_and_nut_route_through_ffmpeg_both_ways(string from, string to)
+    {
+        var route = Planner().Plan(from, to);
+        Assert.NotNull(route);
+        Assert.Equal("ffmpeg", Assert.Single(route.Steps).Converter.Id);
+    }
+
+    [Fact]
+    public void Y4m_ivf_and_nut_command_lines_use_expected_muxers_and_codecs()
+    {
+        var y4m = Args("y4m");
+        Assert.Equal("yuv4mpegpipe", After(y4m, "-f"));
+        Assert.Equal("rawvideo", After(y4m, "-c:v"));
+        Assert.Equal("yuv420p", After(y4m, "-pix_fmt"));
+        Assert.Contains("-an", y4m);
+        Assert.DoesNotContain("-c:a", y4m);
+
+        var ivf = Args("ivf");
+        Assert.Equal("ivf", After(ivf, "-f"));
+        Assert.Equal("libvpx-vp9", After(ivf, "-c:v"));
+        Assert.Equal("yuv420p", After(ivf, "-pix_fmt"));
+        Assert.Contains("-an", ivf);
+        Assert.DoesNotContain("-c:a", ivf);
+
+        var nut = Args("nut");
+        Assert.Equal("nut", After(nut, "-f"));
+        Assert.Equal("ffv1", After(nut, "-c:v"));
+        Assert.Equal("yuv420p", After(nut, "-pix_fmt"));
+        Assert.Equal("pcm_s16le", After(nut, "-c:a"));
+        Assert.DoesNotContain("-ar", nut);
+    }
+
+    [Fact]
+    public async Task Mp4_converts_to_y4m_and_back_to_mp4()
+    {
+        SkipUnlessInstalled();
+        var source = await MakeClipAsync(fx.NewFolder(), "clip.mp4", seconds: 1, size: "160x120");
+        var y4m = await ConvertAsync(source, "y4m");
+
+        var header = new byte[10];
+        await using (var stream = File.OpenRead(y4m))
+            await stream.ReadExactlyAsync(header, TestContext.Current.CancellationToken);
+        Assert.Equal("YUV4MPEG2 ", Encoding.ASCII.GetString(header));
+
+        var probedY4m = await ProbeAsync(y4m);
+        Assert.NotNull(probedY4m.Video);
+        Assert.Equal(("rawvideo", "yuv420p", 160, 120), (probedY4m.Video.Codec, probedY4m.Video.PixelFormat, probedY4m.Video.Width, probedY4m.Video.Height));
+        Assert.True(probedY4m.Video.Frames >= 20, $"Expected frames in Y4M, got {probedY4m.Video.Frames}");
+        Assert.Null(probedY4m.Audio);
+
+        var back = await ConvertAsync(y4m, "mp4");
+        var probedBack = await ProbeAsync(back);
+        Assert.NotNull(probedBack.Video);
+        Assert.Equal(("h264", 160, 120), (probedBack.Video.Codec, probedBack.Video.Width, probedBack.Video.Height));
+        Assert.True(probedBack.Video.Frames >= 20, $"Expected frames in round-trip MP4, got {probedBack.Video.Frames}");
+    }
+
+    [Fact]
+    public async Task Mp4_converts_to_ivf_and_back_to_mp4()
+    {
+        SkipUnlessInstalled();
+        var source = await MakeClipAsync(fx.NewFolder(), "clip.mp4", seconds: 1, size: "160x120");
+        var ivf = await ConvertAsync(source, "ivf");
+
+        var header = new byte[12];
+        await using (var stream = File.OpenRead(ivf))
+            await stream.ReadExactlyAsync(header, TestContext.Current.CancellationToken);
+        Assert.Equal("DKIF", Encoding.ASCII.GetString(header, 0, 4));
+        Assert.Equal("VP90", Encoding.ASCII.GetString(header, 8, 4));
+
+        var probedIvf = await ProbeAsync(ivf);
+        Assert.NotNull(probedIvf.Video);
+        Assert.Equal(("vp9", 160, 120), (probedIvf.Video.Codec, probedIvf.Video.Width, probedIvf.Video.Height));
+        Assert.True(probedIvf.Video.Frames >= 20, $"Expected frames in IVF, got {probedIvf.Video.Frames}");
+        Assert.Null(probedIvf.Audio);
+
+        var back = await ConvertAsync(ivf, "mp4");
+        var probedBack = await ProbeAsync(back);
+        Assert.NotNull(probedBack.Video);
+        Assert.Equal(("h264", 160, 120), (probedBack.Video.Codec, probedBack.Video.Width, probedBack.Video.Height));
+        Assert.True(probedBack.Video.Frames >= 20, $"Expected frames in round-trip MP4, got {probedBack.Video.Frames}");
+    }
+
+    [Fact]
+    public async Task Mp4_converts_to_nut_and_back_to_mp4()
+    {
+        SkipUnlessInstalled();
+        var source = await MakeClipAsync(fx.NewFolder(), "clip.mp4", seconds: 1, size: "160x120");
+        var nut = await ConvertAsync(source, "nut");
+
+        var prefix = "nut/multimedia container";
+        var header = new byte[prefix.Length];
+        await using (var stream = File.OpenRead(nut))
+            await stream.ReadExactlyAsync(header, TestContext.Current.CancellationToken);
+        Assert.Equal(prefix, Encoding.ASCII.GetString(header));
+
+        var probedNut = await ProbeAsync(nut);
+        Assert.NotNull(probedNut.Video);
+        Assert.NotNull(probedNut.Audio);
+        Assert.Equal(("ffv1", 160, 120), (probedNut.Video.Codec, probedNut.Video.Width, probedNut.Video.Height));
+        Assert.True(probedNut.Video.Frames >= 20, $"Expected frames in NUT, got {probedNut.Video.Frames}");
+        Assert.Equal("pcm_s16le", probedNut.Audio.Codec);
+
+        var back = await ConvertAsync(nut, "mp4");
+        var probedBack = await ProbeAsync(back);
+        Assert.NotNull(probedBack.Video);
+        Assert.NotNull(probedBack.Audio);
+        Assert.Equal(("h264", 160, 120), (probedBack.Video.Codec, probedBack.Video.Width, probedBack.Video.Height));
+        Assert.Equal("aac", probedBack.Audio.Codec);
+        Assert.True(probedBack.Video.Frames >= 20, $"Expected frames in round-trip MP4, got {probedBack.Video.Frames}");
     }
 }

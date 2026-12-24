@@ -257,9 +257,10 @@ internal static partial class MediaEncoding
         var encoder = VideoEncoder(target, spec.VideoCodec!, options.VideoCodec, encoders);
         var tenBit = video.IsHighBitDepth && encoder is "libx265" or "libsvtav1" or "libaom-av1";
         var pixelFormat = hap ? "rgba" : tenBit ? "yuv420p10le" : "yuv420p";
-        // "Remove audio" leaves the clip silent, music and all.
-        var graph = ClipGraphOf(input, edit, !options.RemoveAudio && info.Audio is not null, width, height, fps, pixelFormat,
-            music: !options.RemoveAudio, audioTrack: info.Audio?.Ordinal ?? 0, musicTrack: musicTrack, seek: seek, frameRate: video.FrameRate,
+        // "Remove audio" or a video-only container leaves the clip silent, music and all.
+        var keepAudio = !options.RemoveAudio && spec.AudioCodec is not null;
+        var graph = ClipGraphOf(input, edit, keepAudio && info.Audio is not null, width, height, fps, pixelFormat,
+            music: keepAudio, audioTrack: info.Audio?.Ordinal ?? 0, musicTrack: musicTrack, seek: seek, frameRate: video.FrameRate,
             musicSources: musicSources);
         var audio = graph.HasAudio;
         var pal = IsPal(video.FrameRate);
@@ -272,7 +273,7 @@ internal static partial class MediaEncoding
         if (audio)
         {
             args.AddRange(["-map", "[a]"]);
-            args.AddRange(AudioCodecArguments(target, hap ? "pcm_s16le" : spec.AudioCodec, options, new AudioStreamInfo(2, 48000), inVideo: true));
+            args.AddRange(AudioCodecArguments(target, hap ? "pcm_s16le" : spec.AudioCodec!, options, new AudioStreamInfo(2, 48000), inVideo: true));
         }
         else
             args.Add("-an");
@@ -316,7 +317,7 @@ internal static partial class MediaEncoding
         args.AddRange(CoverArguments(info, target, externalCoverInput));
         if (cover is { AttachmentFile: { } picture, AttachmentMime: { } mime })
             args.AddRange(["-attach", picture, "-metadata:s:t", "mimetype=" + mime, "-metadata:s:t", "filename=" + Path.GetFileName(picture)]);
-        var codec = AudioEncoder(target, spec.AudioCodec, options);
+        var codec = AudioEncoder(target, spec.AudioCodec!, options);
         args.AddRange(AudioCodecArguments(target, codec, options, audio, inVideo: false));
         args.AddRange(ChannelAndRateArguments(target, codec, options, audio.SampleRate));
         args.AddRange(MetadataArguments(metadataInput ?? 0));
