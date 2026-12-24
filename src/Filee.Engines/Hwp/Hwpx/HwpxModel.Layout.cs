@@ -615,6 +615,9 @@ internal enum HLeftOutKind
 
     /// <summary>A chart Filee doesn't draw, drawn from the picture its program saved with it (an ODF chart's replacement).</summary>
     ChartPictured,
+
+    /// <summary>A 한글 글맵시 whose text runs along a shape (a wave, an arch ...), drawn straight in its box. Not counted.</summary>
+    TextArtShape,
 }
 
 /// <summary>

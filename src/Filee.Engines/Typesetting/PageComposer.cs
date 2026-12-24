@@ -2353,6 +2353,9 @@ internal sealed class PageComposer
                     numberBox = null;
                     yield return resolved;
                     break;
+                case HRuby ruby:
+                    yield return ruby.In(Format(ruby.Format), Format(ruby.SmallFormat));
+                    break;
                 case HText text:
                     yield return new HText(text.Text, Format(text.Format));
                     break;
