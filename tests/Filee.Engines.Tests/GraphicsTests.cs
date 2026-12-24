@@ -124,11 +124,9 @@ public class GraphicsTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.True(Pixel(result, 80, 35).B > 200 && Pixel(result, 80, 35).R < 50, "the upper layer is composited at its offset");
     }
 
-    [Fact]
-    public async Task Tiff_with_photoshop_layers_becomes_one_jpg_of_the_flattened_picture()
+    /// <summary>A 120x80 TIFF as Photoshop saves it: the flattened picture (red, a blue box at 60,20) and its two layers in tag 37724.</summary>
+    private static string LayeredTiff(string dir)
     {
-        // #2508: Photoshop keeps a TIFF's layers in tag 37724 beside the flattened picture; they aren't pages.
-        var dir = fx.NewFolder();
         var path = Path.Combine(dir, "layers.tif");
         using (var layers = new MagickImageCollection())
         {
@@ -144,6 +142,14 @@ public class GraphicsTests(EngineFixture fx) : IClassFixture<EngineFixture>
         }
         using (var check = new MagickImageCollection(path))
             Assert.True(check.Count >= 3, "the test file should hold the picture and two layers");
+        return path;
+    }
+
+    [Fact]
+    public async Task Tiff_with_photoshop_layers_becomes_one_jpg_of_the_flattened_picture()
+    {
+        // #2508: Photoshop keeps a TIFF's layers in tag 37724 beside the flattened picture; they aren't pages.
+        var path = LayeredTiff(fx.NewFolder());
 
         var job = await fx.ConvertAsync([path], new Preset { TargetFormat = "jpg" });
 
@@ -151,6 +157,52 @@ public class GraphicsTests(EngineFixture fx) : IClassFixture<EngineFixture>
         using var result = new MagickImage(job.Outputs.Single());
         Assert.Equal((120u, 80u), (result.Width, result.Height));
         Assert.True(Pixel(result, 80, 35).B > 200 && Pixel(result, 80, 35).R < 50, "the flattened picture, not a layer");
+    }
+
+    [Fact]
+    public async Task Tiff_with_photoshop_layers_becomes_a_pdf_of_one_page()
+    {
+        var job = await fx.ConvertAsync([LayeredTiff(fx.NewFolder())], new Preset { TargetFormat = "pdf" });
+
+        AssertDone(job);
+        using var document = PdfReader.Open(job.Outputs.Single(), PdfDocumentOpenMode.Import);
+        Assert.Equal(1, document.PageCount);
+    }
+
+    [Fact]
+    public async Task Tiff_with_photoshop_layers_merges_as_one_picture()
+    {
+        var dir = fx.NewFolder();
+        var tiff = LayeredTiff(dir);
+        var green = Path.Combine(dir, "z.png");
+        using (var image = new MagickImage(MagickColors.Lime, 120, 80))
+            image.Write(green, MagickFormat.Png);
+        var merge = BuiltInData.CreatePresets().Single(p => p.Id == "merge-images").Clone();
+        merge.Image.JoinGap = 0;
+
+        var job = await fx.ConvertAsync([tiff, green], merge);
+
+        AssertDone(job);
+        using var merged = new MagickImage(job.Outputs.Single());
+        Assert.Equal((120u, 160u), (merged.Width, merged.Height)); // the picture and the PNG, no layers between
+    }
+
+    [Fact]
+    public async Task Two_page_tiff_still_becomes_two_jpgs()
+    {
+        var dir = fx.NewFolder();
+        var path = Path.Combine(dir, "pages.tif");
+        using (var pages = new MagickImageCollection())
+        {
+            pages.Add(new MagickImage(MagickColors.Red, 40, 30));
+            pages.Add(new MagickImage(MagickColors.Blue, 40, 30));
+            pages.Write(path, MagickFormat.Tiff);
+        }
+
+        var job = await fx.ConvertAsync([path], new Preset { TargetFormat = "jpg" });
+
+        AssertDone(job);
+        Assert.Equal(2, job.Outputs.Count());
     }
 
     [Fact]
