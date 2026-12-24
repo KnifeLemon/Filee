@@ -23,16 +23,34 @@ level: required
 ko: 탐색기에서 Ctrl + Alt + Space로 도넛을 열 때 선택한 파일 하나가 빠지던 문제를 고쳤어요
 ko: PDF 압축이 도면과 벡터 그림이 많은 PDF도 더 작게 줄여요
 ko: 셀을 넘치는 긴 글이나 이모지가 있어도 PDF의 표가 워드에서 표로 남아요
+ko: 인쇄용 PDF의 CMYK 색이 JPG와 TIFF에서 그대로 유지돼요
+ko: DPX 이미지와 Y4M, IVF, NUT 동영상을 열고 저장하고, OpenRaster 그림(.ora)을 열 수 있어요
 ko: 리눅스 Hyprland에서 Filee를 켠 뒤 처음 여는 도넛이 화면 구석이 아니라 커서 위치에 열려요
 en: In File Explorer, Ctrl + Alt + Space no longer leaves out one of the selected files
 en: Compress PDF makes PDFs full of vector drawings smaller
 en: Tables in a PDF stay tables in Word when a cell holds emoji or text too long for it
+en: CMYK colours of print PDFs stay as they are in JPG and TIFF
+en: Opens and saves DPX pictures and Y4M, IVF and NUT videos, and opens OpenRaster art (.ora)
 en: On Linux with Hyprland, the first donut after Filee starts opens at the cursor, not in the corner of the screen
 zh: 在资源管理器中按 Ctrl + Alt + Space 打开圆环时，不再漏掉一个选中的文件
 zh: “压缩 PDF”能把含大量矢量图形的 PDF 压得更小
 zh: 单元格里有表情符号或过长文字时，PDF 中的表格转换到 Word 后仍是表格
+zh: 印刷用 PDF 的 CMYK 颜色在 JPG 和 TIFF 中保持不变
+zh: 可打开和保存 DPX 图片以及 Y4M、IVF、NUT 视频，并可打开 OpenRaster 图画（.ora）
 zh: 在 Linux 的 Hyprland 上，启动 Filee 后第一次打开的圆环会出现在光标处，而不是屏幕角落
 -->
+
+### New formats
+
+- **OpenRaster layered art (`.ora`)** (by @clean99, #2057). Layered artwork saved by Krita, MyPaint or GIMP opens as
+  its merged picture (`mergedimage.png`), so it converts to PNG, JPG, PDF and the other image formats as its editor
+  shows it. A file without a merged picture gives a clear error; Filee doesn't compose the layers itself.
+
+- **DPX pictures (`.dpx`)** (by @YusufMntm, #2057). Film frames of scanners and colour grading programs open and save
+  like any other picture. They are in the Design & print field.
+
+- **Y4M, IVF and NUT videos** (by @YusufMntm, #2057). Raw YUV4MPEG2 frames, VP9 in IVF and FFV1 with PCM sound in NUT,
+  read and written, in the Video production field. Y4M and IVF hold no sound, so it is left out.
 
 ### Fixes
 
@@ -48,6 +66,9 @@ zh: 在 Linux 的 Hyprland 上，启动 Filee 后第一次打开的圆环会出�
 
 - **PDF tables with emoji or long text stay tables** (by @HarryHeYu, #1311). Text running over the edge of its cell
   made Filee drop the whole table and write its words as paragraphs. It now stays in the cell it starts in.
+
+- **CMYK colours of print PDFs stay as they are** (by @HarryHeYu, #1027). A PDF whose colours name an embedded CMYK
+  profile, without an output intent, had its ink values converted on the way to CMYK JPG and TIFF.
 
 - **Linux: the first donut opens at the cursor** (by @hemanthexe, #1905). On Hyprland, the
   first donut after Filee started could open in the top left corner of the screen.

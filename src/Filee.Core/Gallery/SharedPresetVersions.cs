@@ -147,6 +147,7 @@ internal static class SharedPresetVersions
         ["y4m"] = Next,
         ["ivf"] = Next,
         ["nut"] = Next,
+        ["ora"] = Next,
     };
 
     /// <summary>

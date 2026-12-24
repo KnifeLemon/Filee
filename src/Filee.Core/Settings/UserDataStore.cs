@@ -1529,6 +1529,9 @@ internal static class SettingsMigrations
         // v151: Y4M, IVF and NUT video production formats (#2057) learn the video donut; custom claims stay put.
         if (from < 151)
             changed |= LearnExtensions(profiles, out _, ["y4m", "ivf", "nut"]);
+        // v152: OpenRaster art (.ora, #2057) learns the images donut; custom claims stay put.
+        if (from < 152)
+            changed |= LearnExtensions(profiles, out _, ["ora"]);
         return changed;
     }
 
