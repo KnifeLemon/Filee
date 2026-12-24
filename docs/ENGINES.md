@@ -61,8 +61,8 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | Calibre | **optional download** (~297 MB on Windows, 660 MB on disk) | rare e-book formats: LIT, LRF → EPUB (CHM, PDB, PML, RB, SNB, TCR, OEB too, below the built-in readers); EPUB → LIT, LRF (MOBI, AZW3, PDB, PML, RB, SNB, TCR too, below the built-in writers); e-books → PDF (ranked above the HWPX writer with the Filee renderer off, see below) |
 | WeasyPrint | **optional download** (Windows only for now; ~32 MB, 65 MB on disk) | **HTML, Markdown, EML, MSG, MHTML → PDF** laid out as a browser prints them (headings, tables, bold, Arabic and Indic shaping), instead of the built-in route; nothing changes without it (see below) |
 | Whisper | **optional download** on Windows (~157 MB with model, ~160 MB on disk); on Linux and macOS your own `whisper-cli` and model | **Speech-to-text transcription**: video and audio → SRT subtitles or plain TXT in ~100 languages using OpenAI Whisper (whisper.cpp); runs locally and offline; needs FFmpeg |
-| ExifTool | **optional download** (~11 MB on Windows, ~8 MB elsewhere; 30 MB on disk) | **the Metadata tool**: reads every metadata field of pictures, PDFs, video and sound, and writes changes into a copy in the file's own format without re-encoding it (JPG, PNG, TIFF, WEBP, HEIC, AVIF, JPEG XL, GIF, PSD, camera RAW, PDF, MP4, MOV, M4A, 3GP, …; not MP3, FLAC, WAV, MKV, AVI or BMP, which it shows read-only). Without it the Metadata tool shows the common fields of pictures and offers it **Shift dates** reads and writes the dates of photos through it too (100 files to a read, a run that fails read again a file at a time; EXIF, XMP and IPTC dates and their zones, years 1 to 9999; never GPS dates, maker notes or videos; the dates on disk only with *Replace the original*; see ARCHITECTURE.md, *Shift dates tool*); without it that window offers it the same way. |
-| **Metadata** | built in | **Remove location** and **Remove everything** of the Metadata tool for **JPG, PNG, APNG, WEBP, GIF, HEIC and AVIF**, with or without ExifTool, the picture's bytes unchanged (see [Removing the location or all metadata](#removing-the-location-or-all-metadata)); without ExifTool also the **common fields** of these and TIFF, which it changes in **JPG, PNG, APNG and WEBP** (see [The common fields without ExifTool](#the-common-fields-without-exiftool)) |
+| ExifTool | **optional download** (~11 MB on Windows, ~8 MB elsewhere; 30 MB on disk) | **the Metadata tool**: reads every metadata field of pictures, PDFs, video and sound, and writes changes into a copy in the file's own format without re-encoding it (JPG, PNG, TIFF, WEBP, HEIC, AVIF, JPEG XL, GIF, PSD, camera RAW, PDF, MP4, MOV, M4A, 3GP, …; not MP3, FLAC, WAV, MKV, AVI or BMP, which it shows read-only). Without it the Metadata tool shows the common fields of pictures and PDFs and offers it **Shift dates** reads and writes the dates of photos through it too (100 files to a read, a run that fails read again a file at a time; EXIF, XMP and IPTC dates and their zones, years 1 to 9999; never GPS dates, maker notes or videos; the dates on disk only with *Replace the original*; see ARCHITECTURE.md, *Shift dates tool*); without it that window offers it the same way. |
+| **Metadata** | built in | **Remove location** and **Remove everything** of the Metadata tool for **JPG, PNG, APNG, WEBP, GIF, HEIC and AVIF**, with or without ExifTool, the picture's bytes unchanged (see [Removing the location or all metadata](#removing-the-location-or-all-metadata)); without ExifTool also the **common fields** of these, TIFF and PDF, which it changes in **JPG, PNG, APNG, WEBP and PDF** (see [The common fields without ExifTool](#the-common-fields-without-exiftool)) |
 | 7-Zip | **optional download** (~2 MB; ~2.5 MB on disk on Windows, ~6.5 MB elsewhere; not suggested) | **rare archive variants** the archive engine's own readers leave out: 7Z with PPMd and other uncommon methods, Quantum CABs, LHA methods other than -lh0-/-lz4-/-lh4- to -lh7-, multi-volume ARJ, classic HFS and sealed APFS volumes in disk images, damaged archives it can read past (see [Archives](#archives)). Without it these are refused with "Install 7-Zip in Settings → Engines"; every common archive works without it |
 
 DOCX, DOC, ODT, XLSX, XLSB, XLS, ODS, PPTX, PPT and ODP → PDF need neither Microsoft Office nor LibreOffice: they are read
@@ -3369,6 +3369,29 @@ is there (CI's metadata job).
   (`error.metadata_refused`).
 - Differences from ExifTool's writing: a new EXIF gets only the field and the version numbers the standard asks for, not a
   resolution; a value must be one of the printed words, whole; `XMP-exif` coordinates keep eight decimals of a minute.
+
+### The document information of a PDF
+
+`Metadata/PdfFields` on `Pdf/PdfRevision`, a strict reader of a PDF's cross-reference tables and streams (hybrid files
+too) that writes incremental updates: the file stays byte for byte and the changed objects, a table or stream of the same
+kind as its last one and a trailer go behind it. So earlier values can still be found in the file, as with ExifTool and as
+the window says; the *Remove metadata* preset writes the PDF anew.
+
+- **Shown**: title, author, subject, keywords, creator, producer, the two dates and trapped (`PDF:Title` …), other text
+  entries of the document information (locked), version and page count, and the XMP packet by the rules above.
+- **Changed**: those nine and the packet's properties. The information and the packet say the same thing twice, so a
+  change of one goes into the other: title, author, subject and keywords (`dc:title`, `dc:creator`, `dc:description`,
+  `pdf:Keywords`, and `dc:subject` where it held the same words), creator, producer, dates and trapped. A packet is made
+  only when an XMP field is asked for, and then says all the information does. When both are asked for with different
+  values, each is written as asked.
+- **PDF/A-1, -2, -3** stay what they are: the identification is locked, the packet is written unpacked, values that would
+  differ between the two are refused, and *Remove everything* leaves only the identification. **PDF/UA and PDF/X** keep a
+  title: taking it out is refused.
+- **Shown only**, and refused by a preset (it goes to ExifTool when there is one, otherwise
+  `error.metadata_refused`): a signed PDF (a `/ByteRange` anywhere, `/SigFlags`, `/Perms`), an encrypted one, one whose
+  cross-reference table is damaged (both read by PdfPig; none without its password), PDF/A-4, one that says an entry twice.
+- **Checked**: the copy starts with the file's own bytes, every change and its twin read as asked, every other field as
+  before.
 
 ## Page range words
 

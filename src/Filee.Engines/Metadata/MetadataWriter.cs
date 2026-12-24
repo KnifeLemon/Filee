@@ -1,6 +1,6 @@
 // Changes single fields of a JPEG, a PNG (animated too) or a WebP in Filee's own code, for people without ExifTool: the
 // EXIF fields of ExifNames, IPTC's (JPEG), XMP's, a PNG's texts, a JPEG's comment. The picture is never decoded. Taking
-// out the location or everything first is MetadataCleaner's work.
+// out the location or everything first is MetadataCleaner's work. A PDF is PdfFields', the location and everything too.
 //
 // Only what was asked changes, or there is no copy: a field Filee doesn't know, a value the field can't take, and a
 // change that would touch something else are refused. The finished copy is read again: every field asked for reads as
@@ -15,7 +15,7 @@ namespace Filee.Engines.Metadata;
 public static class MetadataWriter
 {
     /// <summary>The formats whose fields Filee changes itself.</summary>
-    public static IReadOnlyList<string> Formats { get; } = ["jpg", "png", "apng", "webp"];
+    public static IReadOnlyList<string> Formats { get; } = ["jpg", "png", "apng", "webp", "pdf"];
 
     /// <summary>
     /// Writes <paramref name="edits"/> into a copy of <paramref name="source"/> at <paramref name="target"/>, in place of
@@ -28,6 +28,17 @@ public static class MetadataWriter
         Task.Run(() => MetadataCleaner.InWorkFolder(source, target, (from, copy, work) =>
         {
             MetadataLook? look = null;
+            using (var pdf = File.OpenRead(from))
+            {
+                if (MetadataReader.IsPdf(pdf))
+                {
+                    using (var output = File.Create(copy))
+                        PdfFields.Write(pdf, output, edits, cancellationToken, progress);
+                    using var changed = File.OpenRead(copy);
+                    PdfFields.Check(pdf, changed, edits, cancellationToken);
+                    return look;
+                }
+            }
             if (edits.RemoveAll || edits.RemoveLocation)
             {
                 var cleaned = Path.Combine(work, "cleaned");

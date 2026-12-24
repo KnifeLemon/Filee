@@ -124,6 +124,10 @@ internal static class XmpNames
         ["http://ns.useplus.org/ldf/xmp/1.0/"] = "plus",
         ["http://ns.adobe.com/pdf/1.3/"] = "pdf",
         ["http://ns.adobe.com/pdfx/1.3/"] = "pdfx",
+        ["http://www.aiim.org/pdfa/ns/id/"] = "pdfaid",
+        ["http://www.aiim.org/pdfa/ns/extension/"] = "pdfaExtension",
+        ["http://www.aiim.org/pdfua/ns/id/"] = "pdfuaid",
+        ["http://www.npes.org/pdfx/ns/id/"] = "pdfxid",
         ["http://ns.microsoft.com/photo/1.0/"] = "microsoft",
         ["http://ns.google.com/photos/1.0/camera/"] = "GCamera",
         ["http://ns.google.com/photos/1.0/panorama/"] = "GPano",
@@ -139,8 +143,10 @@ internal static class XmpNames
     /// </summary>
     private static readonly HashSet<string> Closed = ["exif", "exifEX", "tiff", "crs", "plus", "microsoft"];
 
-    /// <summary>Namespaces that say how the rest of the file is read: shown, never changed one by one.</summary>
-    private static readonly HashSet<string> Fixed = ["xmpNote", "hdrgm", "GPano", "crs"];
+    /// <summary>
+    /// Namespaces that say how the rest of the file is read, or which standard it keeps: shown, never changed one by one.
+    /// </summary>
+    private static readonly HashSet<string> Fixed = ["xmpNote", "hdrgm", "GPano", "crs", "pdfaid", "pdfaExtension", "pdfuaid", "pdfxid"];
 
     private static readonly Dictionary<string, XmpName[]> Known = new()
     {
@@ -188,7 +194,7 @@ internal static class XmpNames
             .. Of(XmpKind.Text, "AddlModelInfo=AdditionalModelInformation", "DigitalSourceType", "DigImageGUID=DigitalImageGUID", "MaxAvailWidth", "MaxAvailHeight"),
         ],
         ["lr"] = [.. Of(XmpKind.Bag, "hierarchicalSubject", "weightedFlatSubject")],
-        ["pdf"] = [.. Of(XmpKind.Text, "Keywords", "Producer", "PDFVersion")],
+        ["pdf"] = [.. Of(XmpKind.Text, "Keywords", "Producer", "PDFVersion", "Trapped")],
         ["aux"] =
         [
             .. Of(XmpKind.Text, "Lens", "SerialNumber", "OwnerName", "Firmware", "LensID", "LensSerialNumber", "ImageNumber"),

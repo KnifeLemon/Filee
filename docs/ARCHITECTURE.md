@@ -323,7 +323,7 @@ without touching the file's content.
   everything* for JPEG, PNG, APNG, WebP, GIF, HEIC and AVIF. The second's edges for them are `ConversionEdge.RemovesOnly`:
   they are taken only for changes that ask for one of those two and nothing else (`MetadataEdits.RemovesOnly`), and then
   before ExifTool's, whether it is installed or not. What goes and what stays is in ENGINES.md, *Removing the location or all
-  metadata*. For any other change it has edges for JPEG, PNG, APNG and WebP that cost more than ExifTool's, so they are
+  metadata*. For any other change it has edges for JPEG, PNG, APNG, WebP and PDF that cost more than ExifTool's, so they are
   taken only without it (`MetadataWriter`; ENGINES.md, *The common fields without ExifTool*). The points below on ExifTool's
   writing are about every save it does.
 - Remove location takes what ExifTool can write. What it can't reach is said, not hidden: a place kept whole with a
@@ -357,8 +357,8 @@ without touching the file's content.
   hint says so. A file that holds more than its picture (`ExifTool.HoldsMore`: a Motion Photo's video, an MPF second
   picture, a gain map, a Samsung trailer) doesn't offer it, and the window says why: it would orphan what's there and
   leave that metadata, which no field shows. Camera RAW and DNG don't offer it either.
-- Without ExifTool the window offers Settings → Engines, and shows the common fields of a picture `MetadataReader` knows,
-  saying that the file may hold more (`IsCommonOnly`); those of a JPEG, PNG, APNG or WebP can be changed as with ExifTool. Any
+- Without ExifTool the window offers Settings → Engines, and shows the common fields of a picture or PDF `MetadataReader` knows,
+  saying that the file may hold more (`IsCommonOnly`); those of a JPEG, PNG, APNG, WebP or PDF can be changed as with ExifTool. Any
   other file shows none. For a picture `MetadataCleaner` knows, it asks
   `MetadataCleaner.LookAsync` (a dry run of Remove location: nothing kept, every block within limits, stopped with the
   window) whether there is a place, a second picture or a video, or data nobody can look into, says so, and has Remove

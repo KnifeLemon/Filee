@@ -642,7 +642,7 @@ public sealed class MetadataWindowTests : IDisposable
     }
 
     /// <summary>The window on pictures Filee cleans itself, without ExifTool.</summary>
-    private (MetadataViewModel Vm, FakeExifTool ExifTool, List<(string Path, Preset Conversion)> Exported) CreateWithout(MetadataLook look, int files = 1,
+    private (MetadataViewModel Vm, FakeExifTool ExifTool, List<(string Path, Preset Conversion)> Exported) CreateWithout(MetadataLook? look, int files = 1,
         string extension = "jpg", OwnFields? own = null)
     {
         var tool = Tool();
@@ -692,6 +692,26 @@ public sealed class MetadataWindowTests : IDisposable
         Assert.False(vm.HasChanges);
         Assert.Equal("", vm.ReadOnlyNotice);
         Assert.NotEmpty(vm.Groups);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Without_ExifTool_the_information_of_a_PDF_shows_and_can_be_changed_unless_it_is_locked(bool canWrite)
+    {
+        var own = new OwnFields(
+            [new("File", "File", "FileType", "PDF", false), new("PDF", "PDF", "Title", "Report", canWrite), new("PDF", "PDF", "PageCount", "3", false)], canWrite);
+        var (vm, _, exported) = CreateWithout(null, extension: "pdf", own: own);
+        var loc = AppHost.Get<ILocalizer>();
+
+        Assert.Equal((canWrite, canWrite, true, true), (vm.CanEdit, vm.CanClear, vm.CanInstall, vm.IsPdf));
+        Assert.Equal(loc["metadata.common_only"] + (canWrite ? "" : " " + loc["metadata.common_locked"]), vm.ReadOnlyNotice);
+        Assert.Equal((canWrite, false), (Row(vm, "PDF:Title").CanEdit, Row(vm, "PDF:PageCount").CanEdit));
+        if (!canWrite)
+            return;
+        Row(vm, "PDF:Title").Value = "New";
+        await vm.SaveCommand.ExecuteAsync(null);
+        Assert.Equal(["New"], Assert.Single(exported).Conversion.Metadata!.Set["PDF:Title"]);
     }
 
     /// <summary>What Filee reads of a photo itself: common fields, one of them its maker's structure.</summary>

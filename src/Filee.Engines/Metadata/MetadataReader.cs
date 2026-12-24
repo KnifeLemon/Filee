@@ -2,7 +2,7 @@
 // file says of itself, in JPEG, PNG and animated PNG, WebP, GIF, HEIC, AVIF and TIFF. They have the names and the printed
 // values ExifTool gives them, so what is changed here is the same change with ExifTool, and a saved preset works with
 // either. Far fewer than ExifTool's: a field Filee doesn't know, or can't print the same way, is left out, and the window
-// says that a file can hold more. When ExifTool is there, it reads.
+// says that a file can hold more. When ExifTool is there, it reads. A PDF's document information and XMP are PdfFields'.
 //
 // The file is hostile until read: nothing here decodes a picture, every block is read within CleanPlan's limits, and one
 // that can't be read is left out while the rest shows.
@@ -10,6 +10,7 @@
 using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
+using Filee.Engines.Pdf;
 
 namespace Filee.Engines.Metadata;
 
@@ -23,19 +24,32 @@ public sealed record OwnFields(IReadOnlyList<MetadataField> Fields, bool CanWrit
 public static class MetadataReader
 {
     /// <summary>The formats whose common fields Filee reads itself.</summary>
-    public static IReadOnlyList<string> Formats { get; } = [.. MetadataCleaner.Formats, "tiff"];
+    public static IReadOnlyList<string> Formats { get; } = [.. MetadataCleaner.Formats, "tiff", "pdf"];
 
     public static bool Handles(string? formatId) => formatId is not null && Formats.Contains(formatId);
 
     /// <summary>
     /// The common fields of the file at <paramref name="path"/>, in its order. Throws <see cref="IOException"/> when it
-    /// is no picture Filee can read.
+    /// is no picture or PDF Filee can read.
     /// </summary>
     public static Task<OwnFields> ReadAsync(string path, CancellationToken cancellationToken = default) => Task.Run(() =>
     {
-        using var file = File.OpenRead(path);
-        return Read(file, cancellationToken);
+        using (var file = File.OpenRead(path))
+        {
+            try
+            {
+                return Read(file, cancellationToken);
+            }
+            catch (MetadataRefusedException) when (IsPdf(file)) { }
+        }
+        return PdfFields.ReadLocked(path, cancellationToken);
     }, cancellationToken);
+
+    internal static bool IsPdf(Stream file)
+    {
+        Span<byte> start = stackalloc byte[5];
+        return ByteWindow.Whole(file).TryRead(0, start) && PdfRevision.Is(start);
+    }
 
     /// <summary>
     /// Remove location (or, with <paramref name="everything"/>, Remove everything) of Filee's own takes the field, whether
@@ -50,6 +64,8 @@ public static class MetadataReader
         var plan = new CleanPlan(ByteWindow.Whole(file), RemovalMode.Location, cancellationToken);
         var start = new byte[(int)Math.Min(256, file.Length)];
         plan.Fill(0, start);
+        if (PdfRevision.Is(start))
+            return PdfFields.Read(plan);
         var canWrite = CanWrite(plan, start);
         var reader = new Reader(plan, new FieldList { Editable = canWrite });
         if (JpegClean.Is(start))

@@ -18,6 +18,10 @@ change, a language may repeat; a language without lines shows the English ones):
 
 Rename this heading to the version number when you release it.
 
+- **PDF title, author, subject and keywords without ExifTool.** The Metadata window and metadata presets read and change
+  them themselves, in the document information and the XMP metadata alike. A PDF/A stays one. Signed and encrypted PDFs
+  are shown but not changed.
+
 ## 2.8.0
 
 <!-- update
