@@ -8,8 +8,8 @@
 // alignment (anchorText). A shape without text that is a rectangle (shapeType 1, 2 rounded, 202 an empty text box), an
 // ellipse (3) or a line (20, 32 a straight connector, with its arrowheads: lineStartArrowhead / lineEndArrowhead and
 // their widths and lengths) becomes an HShape with the shape's size, place, fill and outline; so does a bent or curved
-// connector (33 to 40) or a free-form shape that is one open line (0), as an open path with its arrowheads. Either way
-// the \shprslt copy is skipped. Other shapes (block arrows, closed freeforms, which the model can't draw) are still read
+// connector (33 to 40), an open path with its arrowheads, or a free-form shape (0) of open or closed contours. Either way
+// the \shprslt copy is skipped. Other shapes (block arrows, which the model can't draw) are still read
 // from their \shprslt. A picture's own properties (\*\picprop, as Word writes for pictures in the text) give its
 // rotation and mirroring.
 
@@ -215,9 +215,9 @@ internal sealed partial class RtfReader
     /// <summary>
     /// The geometry of a bent or curved connector (shapeType 33 to 36 bentConnector2..5, 37 to 40
     /// curvedConnector2..5, adjustValue / adjust2Value / adjust3Value in 1/21600 of the box; the preset kept with it) or
-    /// of a free-form shape (shapeType 0: pVerticies through pSegmentInfo, one move then lines and cubic Béziers, closed
-    /// or not, in geoLeft ... geoBottom), in the shape's box (model units), mirrored by fFlipH / fFlipV; null when the
-    /// shape escapes, has more than one contour or is too long.
+    /// of a free-form shape (shapeType 0: pVerticies through pSegmentInfo, for each contour a move then lines and cubic
+    /// Béziers, closed or not, in geoLeft ... geoBottom), in the shape's box (model units), mirrored by fFlipH / fFlipV;
+    /// null when the shape escapes or is too long.
     /// </summary>
     private static HGeometry? PathGeometry(ShapeContext shape)
     {
@@ -265,19 +265,17 @@ internal sealed partial class RtfReader
         var next = 0;
         HPoint? start = null;
         var pieces = new List<HPathSegment>();
-        var closed = false;
+        var contours = new List<HPath>();
+        var total = 0;
         foreach (var segment in segments)
         {
             var count = Math.Max(1, segment & 0x1FFF);
-            // Only the end may follow the close (anything else starts another contour).
-            if (closed && segment >> 13 != 4)
-                return null;
             switch (segment >> 13)
             {
                 case 0: // lines, a point each
                     for (var i = 0; i < count; i++)
                     {
-                        if (start is null || next >= points.Count || pieces.Count >= OpenPaths.MaxSegments)
+                        if (start is null || next >= points.Count || ++total > OpenPaths.MaxSegments)
                             return null;
                         pieces.Add(new HPathSegment(Map(points[next++])));
                     }
@@ -285,39 +283,39 @@ internal sealed partial class RtfReader
                 case 1: // cubic Béziers, three points each
                     for (var i = 0; i < count; i++)
                     {
-                        if (start is null || next + 3 > points.Count || pieces.Count >= OpenPaths.MaxSegments)
+                        if (start is null || next + 3 > points.Count || ++total > OpenPaths.MaxSegments)
                             return null;
                         pieces.Add(new HPathSegment(Map(points[next + 2]), Map(points[next]), Map(points[next + 1])));
                         next += 3;
                     }
                     break;
-                case 2: // the move: only one, at the start
-                    if (start is not null || next >= points.Count)
+                case 2: // the move: a contour starts
+                    if (next >= points.Count)
                         return null;
+                    End(closed: false);
                     start = Map(points[next++]);
                     break;
-                case 3: // the close: back to the start, a filled shape
-                    if (start is null || pieces.Count == 0)
+                case 3: // the close: back to the contour's start; what follows without a move goes on from there
+                    if (start is null)
                         return null;
-                    closed = true;
+                    End(closed: true);
                     break;
-                case 4: // the end
-                    return Finished();
+                case 4: // the end of these contours; others may follow it
+                    End(closed: false);
+                    start = null;
+                    break;
                 default: // escapes: not a path the model draws
                     return null;
             }
         }
-        return Finished();
+        End(closed: false);
+        return OpenPaths.Joined(contours);
 
-        HPath? Finished()
+        void End(bool closed)
         {
-            if (start is not { } first || pieces.Count == 0)
-                return null;
-            // A straight piece back to the start before the close: the close draws it.
-            if (closed && pieces.Count > 1 && pieces[^1] is { Curved: false } last && last.End == first)
-                pieces.RemoveAt(pieces.Count - 1);
-            // Closed round one straight piece: no inside.
-            return closed && pieces is [{ Curved: false }] ? null : new HPath(first, pieces, closed);
+            if (start is { } first && OpenPaths.Contour(first, pieces, closed) is { } contour)
+                contours.Add(contour);
+            pieces = [];
         }
     }
 
@@ -367,7 +365,7 @@ internal sealed partial class RtfReader
         var (width, height) = Size(shape);
         // The flips are in the path.
         var geometry = kind == HShapeKind.Path ? PathGeometry(shape) : null;
-        var line = kind is HShapeKind.Line || geometry is { Path.Closed: false };
+        var line = kind is HShapeKind.Line || geometry is { Path.Filled: false };
         var drawing = new HShape(kind)
         {
             Width = HwpxUnits.FromTwips(line || geometry is not null ? width : Math.Max(1, width)),
@@ -430,19 +428,26 @@ internal sealed partial class RtfReader
 
     /// <summary>
     /// A text box from a shape with text: shapeType 202 (text box), 1 (rectangle), 2 (rounded, adjustValue the corner
-    /// in 1/21600 of the shorter side) or 3 (ellipse). Without the properties Word's defaults apply: white fill, a
+    /// in 1/21600 of the shorter side), 3 (ellipse) or 0 (a free-form shape, see PathGeometry). Without the properties Word's defaults apply: white fill, a
     /// black 0.75 pt outline, 0.1 inch padding at the sides and 0.05 inch above and below.
     /// </summary>
     private static HTextBox TextBox(ShapeContext shape, List<HBlock> text)
     {
         var (width, height) = Size(shape);
+        // A free-form's flips are in its path.
+        var path = shape.Number("shapeType") == 0 ? PathGeometry(shape) : null;
+        var rotation = shape.Transform() is { Rotation: not 0 } turned ? new HTransform(turned.Rotation) : null;
+        var filled = path is not { Path.Filled: false };
         var box = new HTextBox
         {
             Width = HwpxUnits.FromTwips(Math.Max(1, width)),
             Height = HwpxUnits.FromTwips(Math.Max(1, height)),
-            Transform = shape.Transform(),
-            Shape = shape.Number("shapeType") == 3 ? HShapeKind.Ellipse : HShapeKind.Rectangle,
-            Fill = shape.Number("fFilled") is not 0 ? ShapeColor(shape.Number("fillColor") ?? 0xFFFFFF) : null,
+            Transform = path is null ? shape.Transform() : rotation,
+            Shape = path is not null ? HShapeKind.Path : shape.Number("shapeType") == 3 ? HShapeKind.Ellipse : HShapeKind.Rectangle,
+            Geometry = path,
+            Head = filled ? null : Arrowhead(shape, "lineStart"),
+            Tail = filled ? null : Arrowhead(shape, "lineEnd"),
+            Fill = filled && shape.Number("fFilled") is not 0 ? ShapeColor(shape.Number("fillColor") ?? 0xFFFFFF) : null,
             Line = shape.Number("fLine") is 0 ? HBorder.None : Outline(shape),
             Padding = new HInsets(Emu(shape, "dxTextLeft", 91440), Emu(shape, "dxTextRight", 91440), Emu(shape, "dyTextTop", 45720),
                 Emu(shape, "dyTextBottom", 45720)),

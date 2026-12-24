@@ -89,6 +89,9 @@ internal sealed partial class OdtReader
                     var deletion = new HDeletion(change.Revision);
                     var outer = _insertion;
                     _insertion = null;
+                    // What was in it isn't on the page, so it isn't missing there either.
+                    var muted = _document.LeftOut.Muted;
+                    _document.LeftOut.Muted = true;
                     using var level = _budget.Enter();
                     try
                     {
@@ -102,6 +105,7 @@ internal sealed partial class OdtReader
                     finally
                     {
                         _insertion = outer;
+                        _document.LeftOut.Muted = muted;
                     }
                     // The deleted text's own pictures, notes and links don't stay: only its text, tabs and line breaks.
                     deletion.Content.RemoveAll(i => i is not (HText or HTab or HLineBreak) || i is HEquation);

@@ -97,6 +97,8 @@ public sealed class LibreOfficeTableTests : IClassFixture<EngineFixture>, IDispo
         Assert.Equal(["doc", "emf", "fodg", "odp", "otg", "otp", "ppt", "wmf"],
             written.Where(r => !ThroughText.Contains(r.From) && r.From is not ("wbk" or "mdb")).Select(r => r.To).Distinct().Where(t => t != "dwg").Order(StringComparer.Ordinal));
         Assert.Equal(["emf", "wmf"], From(written.Where(r => r.To == "dwg")));
+        // Their PDF and pictures are the Filee renderer's.
+        Assert.Equal(["doc", "odp", "otp", "ppt"], written.Where(r => ThroughText.Contains(r.From)).Select(r => r.To).Distinct().Order(StringComparer.Ordinal));
 
         // Picked although there is a built-in route: HTML without Pandoc, and SVG or ODG over the PDF of a drawing.
         var beaten = always.Where(r => r.BuiltIn is not null).ToList();
@@ -105,7 +107,7 @@ public sealed class LibreOfficeTableTests : IClassFixture<EngineFixture>, IDispo
         Assert.Equal(["act", "canvas", "dst", "excalidraw", "gerber", "gpl", "jef", "pal", "pes", "plt"], From(beaten.Where(r => r.To == "odg")));
     }
 
-    /// <summary>Data, maps and e-mails (a Word backup and an Access database, which are opened first, are like them): their pictures and slides go through a text that only LibreOffice lays out in the steps left.</summary>
+    /// <summary>Data, maps and e-mails (a Word backup and an Access database, which are opened first, are like them): their slides, DOC and PPT go through a text that only LibreOffice makes them of.</summary>
     private static readonly HashSet<string> ThroughText =
     [
         "eml", "msg", "json", "jsonl", "yaml", "toml", "xml", "vcf", "har", "ics", "plist", "geojson", "kml", "kmz", "gpx", "shp", "fit", "osm", "gpkg", "rtz",
@@ -129,14 +131,15 @@ public sealed class LibreOfficeTableTests : IClassFixture<EngineFixture>, IDispo
     }
 
     [Fact]
-    public void A_document_or_deck_the_check_names_goes_to_libreoffice_and_without_it_the_way_it_went()
+    public void A_document_or_deck_the_check_names_goes_to_libreoffice_and_to_no_engine_without_it()
     {
         var (with, without) = (Planner(true), Planner(false));
         string[] Engines(Route? route) => [.. route!.Steps.Select(s => s.Converter.Id)];
         foreach (var from in new[] { "docx", "odt", "ott", "fodt", "pptx", "odp", "otp", "fodp" })
         {
             Assert.Equal(["libreoffice"], Engines(with.Plan(from, "pdf", withoutChecked: true)));
-            Assert.Equal(["hwpx-writer", "rhwp"], Engines(without.Plan(from, "pdf", withoutChecked: true)));
+            // The route left (the HWPX writer and rhwp) takes no file over: the renderer keeps it.
+            Assert.DoesNotContain(without.Plan(from, "pdf", withoutChecked: true)!.Steps, s => s.HandedOver);
         }
         // The variants as the plain package.
         foreach (var from in new[] { "docm", "dotx", "dotm", "pptm", "potx", "potm", "ppsx", "ppsm" })

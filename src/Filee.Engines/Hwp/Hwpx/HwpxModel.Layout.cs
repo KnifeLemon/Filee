@@ -471,7 +471,8 @@ internal readonly record struct HPoint(int X, int Y);
 /// <param name="Arc">Arc of an ellipse (한글 hp:arc).</param>
 /// <param name="Path">A path of straight and Bézier pieces (<see cref="HShapeKind.Path"/>).</param>
 /// <param name="Connector">
-/// The DrawingML connector preset <c>Path</c> was drawn from, for writers that can name it again; null for others.
+/// <c>Path</c> is a connector's (DrawingML's, ODF's draw:connector, 한글's hp:connectLine), for writers that have connectors
+/// or can name its preset again; null for others.
 /// </param>
 internal sealed record HGeometry(int Width, int Height, IReadOnlyList<HPoint>? Points = null, IReadOnlyList<HCurveSegment>? Segments = null, HArc? Arc = null,
     HPath? Path = null, HConnector? Connector = null);
@@ -486,6 +487,26 @@ internal sealed record HGeometry(int Width, int Height, IReadOnlyList<HPoint>? P
 /// </param>
 internal sealed record HPath(HPoint Start, IReadOnlyList<HPathSegment> Segments, bool Closed = false)
 {
+    /// <summary>
+    /// The contours after the first, of a shape with holes or several parts (each a path without further contours of its
+    /// own); null for one contour. Start, Segments and Closed are the first contour's.
+    /// </summary>
+    public IReadOnlyList<HPath>? More { get; init; }
+
+    /// <summary>
+    /// The fill covers everything the contours wind around (ODF svg:fill-rule="nonzero"); else, as DrawingML, Word and ODF
+    /// fill, what lies inside an odd number of them (a contour in another is a hole).
+    /// </summary>
+    public bool NonZero { get; init; }
+
+    /// <summary>The first contour and those after it.</summary>
+    public IEnumerable<HPath> Contours => More is null ? [this] : More.Prepend(this);
+
+    /// <summary>
+    /// The path has an inside for the shape's fill: a contour of it is closed. Such a shape has no ends for arrowheads.
+    /// </summary>
+    public bool Filled => Closed || More is not null && More.Any(c => c.Closed);
+
     /// <summary>The point the path ends at.</summary>
     public HPoint End => Segments.Count > 0 ? Segments[^1].End : Start;
 
@@ -500,11 +521,12 @@ internal readonly record struct HPathSegment(HPoint End, HPoint? Control1 = null
 }
 
 /// <summary>
-/// A DrawingML connector preset (bentConnector2..5, curvedConnector2..5, ECMA-376 Part 1 §20.1.10.56) with its adjust
-/// values (a:avLst "val" guides, 1/100000 of the box) and the mirroring the path was drawn with (a:xfrm flipH /
-/// flipV): what DOCX writes back as a:prstGeom so the shape stays a connector.
+/// A connector: the DrawingML preset that draws it (bentConnector2..5, curvedConnector2..5, ECMA-376 Part 1 §20.1.10.56)
+/// with its adjust values (a:avLst "val" guides, 1/100000 of the box) and the mirroring the path was drawn with (a:xfrm
+/// flipH / flipV), which DOCX writes back as a:prstGeom so the shape stays a connector. Without a preset
+/// (<c>Preset</c> null) its route is one no preset draws (OpenPaths.AsConnector).
 /// </summary>
-internal sealed record HConnector(string Preset, IReadOnlyList<HAdjustValue> Adjust, bool FlipHorizontal, bool FlipVertical);
+internal sealed record HConnector(string? Preset, IReadOnlyList<HAdjustValue> Adjust, bool FlipHorizontal, bool FlipVertical);
 
 /// <summary>An adjust value of a preset shape: a:gd name (adj1 ...) and its "val" number.</summary>
 internal readonly record struct HAdjustValue(string Name, long Value);
@@ -567,10 +589,13 @@ internal enum HLeftOutKind
     /// <summary>An embedded (OLE or ODF) object without a saved picture to draw.</summary>
     ObjectLeftOut,
 
-    /// <summary>A form control the reader doesn't draw (ODT draw:control, a DOCX ActiveX control without a picture).</summary>
+    /// <summary>
+    /// A form control the reader doesn't draw (ODT draw:control, a DOCX ActiveX control without a picture, an HWPX list
+    /// box or scroll bar, every form control of an HWP).
+    /// </summary>
     FormControl,
 
-    /// <summary>A video (HWPX hp:video).</summary>
+    /// <summary>A video (HWPX hp:video, an HWP video object).</summary>
     Video,
 
     /// <summary>An embedded object drawn from the picture its program saved with it (an OLE preview, an ODF replacement).</summary>
@@ -606,10 +631,10 @@ internal sealed class HLeftOut
     /// </summary>
     public bool Muted { get; set; }
 
-    public void Add(HLeftOutKind kind)
+    public void Add(HLeftOutKind kind, int count = 1)
     {
         if (!Muted)
-            _counts[kind] = _counts.GetValueOrDefault(kind) + 1;
+            _counts[kind] = _counts.GetValueOrDefault(kind) + count;
     }
 
     public int this[HLeftOutKind kind] => _counts.GetValueOrDefault(kind);

@@ -53,7 +53,7 @@ internal sealed class SystemFonts : IFontCollection
     /// <summary>macOS: the installed families by name (see the top), made on first use.</summary>
     private volatile HashSet<string>? _installed;
 
-    private SystemFonts(SKFontManager manager)
+    internal SystemFonts(SKFontManager manager)
     {
         _manager = manager;
         _characters = new CharacterFallbacks(Ask);

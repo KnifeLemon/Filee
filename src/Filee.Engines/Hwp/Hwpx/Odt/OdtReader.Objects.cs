@@ -607,21 +607,51 @@ internal sealed partial class OdtReader
         {
             if (PathOf(element) is not var (drawn, left, top))
                 return null;
+            if (Inherited(props, Svg + "fill-rule") == "nonzero")
+                drawn = drawn with { NonZero = true };
             var (minX, minY, maxX, maxY) = OpenPaths.Bounds(drawn);
             var (pathWidth, pathHeight) = (Size(maxX - minX), Size(maxY - minY));
+            var pathAnchor = Anchor(anchorType, props, left + minX, top + minY);
+            var geometry = new HGeometry(pathWidth, pathHeight, Path: OpenPaths.Moved(drawn, -minX, -minY));
+            if (element.Name.LocalName == "connector")
+                geometry = OpenPaths.AsConnector(geometry);
+            // A path with closed contours (draw:polygon, draw:path with a Z) is filled; an open one has ends for markers.
+            var inside = drawn.Filled ? Fill(props, shape: true) : null;
+            var (head, tail) = drawn.Filled ? (null, null) : (Marker(props, "start"), Marker(props, "end"));
+            // Paragraphs in it are its text; an empty one, which LibreOffice may write in any shape, is none.
+            if (element.Elements().Any(e => e.Name.Namespace == Text && (!string.IsNullOrWhiteSpace(e.Value) || e.Descendants(Draw + "frame").Any())))
+            {
+                var labelled = new HTextBox
+                {
+                    Width = pathWidth,
+                    Height = pathHeight,
+                    Anchor = pathAnchor,
+                    ZOrder = zOrder,
+                    OuterMargin = Margins(props),
+                    Shape = HShapeKind.Path,
+                    Geometry = geometry,
+                    Fill = inside,
+                    Line = Stroke(props),
+                    Head = head,
+                    Tail = tail,
+                    Padding = Padding(props),
+                    VerticalAlign = VerticalAlign(props),
+                };
+                TextBoxContent(element, labelled.Blocks);
+                return labelled;
+            }
             return new HShape(HShapeKind.Path)
             {
                 Width = pathWidth,
                 Height = pathHeight,
-                Anchor = Anchor(anchorType, props, left + minX, top + minY),
+                Anchor = pathAnchor,
                 ZOrder = zOrder,
                 OuterMargin = Margins(props),
-                Geometry = new HGeometry(pathWidth, pathHeight, Path: OpenPaths.Moved(drawn, -minX, -minY)),
-                // A closed path (draw:polygon, draw:path ending in Z) is filled; an open one has ends for markers.
-                Fill = drawn.Closed ? Fill(props, shape: true) : null,
+                Geometry = geometry,
+                Fill = inside,
                 Line = Stroke(props),
-                Head = drawn.Closed ? null : Marker(props, "start"),
-                Tail = drawn.Closed ? null : Marker(props, "end"),
+                Head = head,
+                Tail = tail,
             };
         }
 
@@ -678,9 +708,9 @@ internal sealed partial class OdtReader
     }
 
     /// <summary>
-    /// The path of a bent or curved draw:connector (OdfConnectors), a draw:path or a draw:polyline (open) or draw:polygon
-    /// (closed), in model units from (<c>Left</c>, <c>Top</c>), where the element's own coordinates start; null when it
-    /// isn't one contour.
+    /// The path of a bent or curved draw:connector (OdfConnectors), a draw:path (any contours) or a draw:polyline (open) or
+    /// draw:polygon (closed), in model units from (<c>Left</c>, <c>Top</c>), where the element's own coordinates start; null
+    /// when it draws nothing or is too long.
     /// </summary>
     private static (HPath Path, int Left, int Top)? PathOf(XElement element)
     {
@@ -722,10 +752,12 @@ internal sealed partial class OdtReader
                 return null;
             return (new HPath(Map(points[0].X, points[0].Y), [.. points.Skip(1).Select(p => new HPathSegment(Map(p.X, p.Y)))], closed), left, top);
         }
-        if (Attr(element, Svg + "d") is not { Length: > 0 and <= OdfConnectors.MaxPathChars } data)
+        // As long as the most pieces a path may have can take (the numbers read are bounded too).
+        const int maxChars = OpenPaths.MaxSegments * 80;
+        if (Attr(element, Svg + "d") is not { Length: > 0 and <= maxChars } data)
             return null;
         using var path = OdfPathData.Parse(data, (x, y) => new SKPoint((float)x, (float)y), 1, 1, maxNumbers, out _);
-        return OpenPaths.FromSkia(path, p => Map(p.X, p.Y), closed: true) is { } read ? (read, left, top) : null;
+        return OpenPaths.FromSkia(path, p => Map(p.X, p.Y), shape: true) is { } read ? (read, left, top) : null;
     }
 
     /// <summary>The translation of a draw:transform ("rotate (0.5) translate (2cm 3cm)"), where shapes without svg:x / svg:y keep their place.</summary>

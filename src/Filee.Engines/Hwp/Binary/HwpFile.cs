@@ -240,6 +240,8 @@ internal static class HwpTag
     public const int CtrlData = 87;
     public const int EqEdit = 88;
     public const int ShapeTextArt = 90;
+    public const int ChartData = 95;
+    public const int VideoData = 98;
 }
 
 /// <summary>

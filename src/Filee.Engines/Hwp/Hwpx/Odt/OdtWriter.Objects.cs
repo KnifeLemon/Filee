@@ -10,6 +10,7 @@
 // to a character when the model places them relative to the paragraph's text, with the horizontal and vertical
 // relation (page, page-content, paragraph) the model's anchor names.
 
+using System.Globalization;
 using System.Text;
 using Filee.Engines.Typesetting;
 using ImageMagick;
@@ -133,6 +134,20 @@ internal sealed partial class OdtWriter
             HVerticalAlign.Bottom => "bottom",
             _ => "top",
         };
+        if (box is { Shape: HShapeKind.Path, Geometry: { Path: { } path } geometry })
+        {
+            // A free-form shape with paragraphs in it.
+            var pathProps = new StringBuilder(path.Filled ? Fill(box.Fill ?? box.Gradient?.Colors.FirstOrDefault()) : " draw:fill=\"none\"")
+                .Append(Stroke(box.Line))
+                .Append(PaddingAttributes(box.Padding))
+                .Append($" draw:textarea-vertical-align=\"{align}\"");
+            if (!path.Filled && box.Line.Style != HBorderStyle.None)
+                pathProps.Append(Marker("start", box.Head, box.Line)).Append(Marker("end", box.Tail, box.Line));
+            if (!path.Filled && geometry.Connector is not null)
+                return Connector(geometry, box.Anchor, box.OuterMargin, box.ZOrder, pathProps.ToString(), w, h, content);
+            var data = PathData(geometry, w, h, pathProps);
+            return ShapeElement("path", "Shape", box.Anchor, box.OuterMargin, box.ZOrder, pathProps.ToString(), w, h, data, content);
+        }
         if (box.Shape == HShapeKind.Ellipse || box.CornerRatio > 0)
         {
             // Round outlines are shapes with paragraphs in them; their outline is a stroke.
@@ -155,32 +170,19 @@ internal sealed partial class OdtWriter
     {
         var w = Math.Max(0, shape.Width);
         var h = Math.Max(0, shape.Height);
-        var open = shape.Kind is HShapeKind.Line || shape is { Kind: HShapeKind.Path, Geometry.Path.Closed: false };
+        var open = shape.Kind is HShapeKind.Line || shape is { Kind: HShapeKind.Path, Geometry.Path.Filled: false };
         var props = new StringBuilder(open ? " draw:fill=\"none\"" : Fill(shape.Fill ?? shape.Gradient?.Colors.FirstOrDefault()))
             .Append(Stroke(shape.Line));
         if (open && shape.Line.Style != HBorderStyle.None)
             props.Append(Marker("start", shape.Head, shape.Line)).Append(Marker("end", shape.Tail, shape.Line));
         switch (shape.Kind)
         {
-            case HShapeKind.Path when shape.Geometry is { Path: { } path } geometry:
+            case HShapeKind.Path when shape.Geometry is { Path.Filled: false, Connector: not null } connector:
+                return Connector(connector, shape.Anchor, shape.OuterMargin, shape.ZOrder, props.ToString(), w, h, "");
+            case HShapeKind.Path when shape.Geometry is { Path: not null } geometry:
                 {
-                    // A path (bent or curved connector, free-form line or shape): a draw:path whose view box is its box in
-                    // model units (points may lie outside it), with the line's markers when open, closed (Z) and filled
-                    // when closed.
-                    var (sx, sy) = (geometry.Width > 0 ? w / (double)geometry.Width : 1, geometry.Height > 0 ? h / (double)geometry.Height : 1);
-                    string Point(HPoint p) => $"{Number(OpenPaths.Round(p.X * sx))} {Number(OpenPaths.Round(p.Y * sy))}";
-                    var d = new StringBuilder($"M {Point(path.Start)}");
-                    foreach (var segment in path.Segments)
-                    {
-                        if (segment is { Control1: { } c1, Control2: { } c2 })
-                            d.Append($" C {Point(c1)} {Point(c2)} {Point(segment.End)}");
-                        else
-                            d.Append($" L {Point(segment.End)}");
-                    }
-                    if (path.Closed)
-                        d.Append(" Z");
-                    var viewBox = $" svg:viewBox=\"0 0 {Number(Math.Max(1, w))} {Number(Math.Max(1, h))}\" svg:d=\"{d}\"";
-                    return ShapeElement("path", "Shape", shape.Anchor, shape.OuterMargin, shape.ZOrder, props.ToString(), Math.Max(1, w), Math.Max(1, h), viewBox, "");
+                    var data = PathData(geometry, w, h, props);
+                    return ShapeElement("path", "Shape", shape.Anchor, shape.OuterMargin, shape.ZOrder, props.ToString(), Math.Max(1, w), Math.Max(1, h), data, "");
                 }
             case HShapeKind.Line:
                 {
@@ -201,6 +203,66 @@ internal sealed partial class OdtWriter
             default:
                 return ""; // polygons, curves and arcs come only from models read for layout, paths without a path draw nothing
         }
+    }
+
+    /// <summary>
+    /// A bent or curved connector as a draw:connector between its ends, with its route in svg:d as LibreOffice writes it: in
+    /// 1/100 mm, where the connector is. Its draw:type is "curve", "standard" (right angles) or "lines".
+    /// </summary>
+    private string Connector(HGeometry geometry, HAnchor? anchor, HInsets outer, int? zOrder, string graphicProps, int w, int h, string content)
+    {
+        var path = geometry.Path!;
+        var (style, anchorType, x, y) = Placement(anchor, outer, graphicProps, "gr");
+        var (sx, sy) = (geometry.Width > 0 ? w / (double)geometry.Width : 1, geometry.Height > 0 ? h / (double)geometry.Height : 1);
+        HPoint At(HPoint p) => new(x + OpenPaths.Round(p.X * sx), y + OpenPaths.Round(p.Y * sy));
+        static string Mm(double units) => (units * 100 / HwpxUnits.PerMm).ToString("0.##", CultureInfo.InvariantCulture);
+        string Point(HPoint p) => $"{Mm(At(p).X)} {Mm(At(p).Y)}";
+        var d = new StringBuilder($"M {Point(path.Start)}");
+        var from = path.Start;
+        var straight = true;
+        foreach (var segment in path.Segments)
+        {
+            if (segment is { Control1: { } c1, Control2: { } c2 })
+                d.Append($" C {Point(c1)} {Point(c2)} {Point(segment.End)}");
+            else
+                d.Append($" L {Point(segment.End)}");
+            straight &= from.X == segment.End.X || from.Y == segment.End.Y;
+            from = segment.End;
+        }
+        var type = path.Curved ? "curve" : straight ? "standard" : "lines";
+        var (start, end) = (At(path.Start), At(path.End));
+        return $"<draw:connector draw:style-name=\"{style}\" draw:name=\"Shape{Number(++_frames)}\" draw:type=\"{type}\" text:anchor-type=\"{anchorType}\"{ZIndex(zOrder)} " +
+               $"svg:x1=\"{Odf.Points(start.X)}\" svg:y1=\"{Odf.Points(start.Y)}\" svg:x2=\"{Odf.Points(end.X)}\" svg:y2=\"{Odf.Points(end.Y)}\" " +
+               $"svg:d=\"{d}\" svg:viewBox=\"0 0 {Mm(Math.Max(1, w))} {Mm(Math.Max(1, h))}\">{content}</draw:connector>";
+    }
+
+    /// <summary>
+    /// svg:viewBox and svg:d of a path (bent or curved connector, free-form line or shape) for a draw:path, whose view box is
+    /// its box in model units (points may lie outside it): each contour from its own M, closed ones with Z. Adds which parts
+    /// the contours leave empty (svg:fill-rule) to the shape's <paramref name="props"/>.
+    /// </summary>
+    private static string PathData(HGeometry geometry, int w, int h, StringBuilder props)
+    {
+        var path = geometry.Path!;
+        var (sx, sy) = (geometry.Width > 0 ? w / (double)geometry.Width : 1, geometry.Height > 0 ? h / (double)geometry.Height : 1);
+        string Point(HPoint p) => $"{Number(OpenPaths.Round(p.X * sx))} {Number(OpenPaths.Round(p.Y * sy))}";
+        var d = new StringBuilder();
+        foreach (var contour in path.Contours)
+        {
+            d.Append($"{(d.Length > 0 ? " " : "")}M {Point(contour.Start)}");
+            foreach (var segment in contour.Segments)
+            {
+                if (segment is { Control1: { } c1, Control2: { } c2 })
+                    d.Append($" C {Point(c1)} {Point(c2)} {Point(segment.End)}");
+                else
+                    d.Append($" L {Point(segment.End)}");
+            }
+            if (contour.Closed)
+                d.Append(" Z");
+        }
+        if (path.Filled && (path.More is not null || path.NonZero))
+            props.Append($" svg:fill-rule=\"{(path.NonZero ? "nonzero" : "evenodd")}\"");
+        return $" svg:viewBox=\"0 0 {Number(Math.Max(1, w))} {Number(Math.Max(1, h))}\" svg:d=\"{d}\"";
     }
 
     /// <summary>Corner radius of a rounded rectangle from the model's ratio (percent of the shorter side).</summary>

@@ -10,6 +10,7 @@
 // paragraphs, one level below the control that owns it.
 
 using Filee.Engines.Documents;
+using Filee.Engines.Hwp.Hwpx;
 
 namespace Filee.Engines.Hwp.Binary;
 
@@ -532,6 +533,9 @@ internal sealed partial class HwpToHwpx
                 Start(Hp, "hiddenComment");
                 SubList(control);
                 End();
+                break;
+            case "form":
+                _leftOut.Add(HLeftOutKind.FormControl); // a button, a check box, an edit box, ...: not written
                 break;
             default:
                 if (name.StartsWith('%'))

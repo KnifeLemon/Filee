@@ -194,7 +194,8 @@ public class ConnectorTests(EngineFixture fx) : IClassFixture<EngineFixture>
             Assert.Equal(HShapeKind.Path, read[2].Kind);
             Assert.Equal(new HArrow(HArrowKind.Spear), read[2].Head);
             var (points, pieces) = Measured(read[2]);
-            Assert.Equal(new string('L', 1 + OpenPaths.FlattenSteps), pieces);
+            // The curve in 22 pieces, which keep it within 0.1 pt: √(6 · 6000 / 80), 6000 its larger second difference.
+            Assert.Equal(new string('L', 1 + 22), pieces);
             Assert.Equal((20000, 0), ((int)points[^1].X, (int)points[^1].Y));
         }
         Check(Shapes(HwpxReader.Read(hwpx, Path.Combine(folder, "a"))));
@@ -515,8 +516,8 @@ public class ConnectorTests(EngineFixture fx) : IClassFixture<EngineFixture>
         {
             Assert.Equal(2, read.Count);
             AssertClosed(shapes[0], read[0]);
-            // Two cubics of 8 pieces each, the last corner the start again: 15 pieces and the close.
-            AssertClosed(shapes[1], read[1], new string('L', 2 * OpenPaths.FlattenSteps - 1));
+            // Two cubics of 31 pieces each (√(6 · 12806 / 80)), the last corner the start again: 61 pieces and the close.
+            AssertClosed(shapes[1], read[1], new string('L', 2 * 31 - 1));
         }
         Check(Shapes(HwpxReader.Read(hwpx, Path.Combine(folder, "a"))));
         var hwp = Path.ChangeExtension(hwpx, ".hwp");
@@ -533,7 +534,7 @@ public class ConnectorTests(EngineFixture fx) : IClassFixture<EngineFixture>
                        "<a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l=\"l\" t=\"t\" r=\"r\" b=\"b\"/><a:pathLst><a:path w=\"100\" h=\"100\">" +
                        "<a:moveTo><a:pt x=\"0\" y=\"100\"/></a:moveTo><a:lnTo><a:pt x=\"50\" y=\"0\"/></a:lnTo><a:lnTo><a:pt x=\"100\" y=\"100\"/></a:lnTo><a:close/></a:path></a:pathLst></a:custGeom>" +
                        "<a:solidFill><a:srgbClr val=\"2E75B6\"/></a:solidFill><a:ln w=\"12700\"><a:solidFill><a:srgbClr val=\"000000\"/></a:solidFill><a:tailEnd type=\"triangle\"/></a:ln></wps:spPr><wps:bodyPr/></wps:wsp>";
-        // Two contours (a ring): not one path, left out.
+        // Two contours: a square corner with a hole in it.
         var ring = "<wps:wsp><wps:cNvSpPr/><wps:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"914400\" cy=\"914400\"/></a:xfrm>" +
                    "<a:custGeom><a:pathLst><a:path w=\"100\" h=\"100\"><a:moveTo><a:pt x=\"0\" y=\"0\"/></a:moveTo><a:lnTo><a:pt x=\"100\" y=\"0\"/></a:lnTo><a:lnTo><a:pt x=\"100\" y=\"100\"/></a:lnTo><a:close/>" +
                    "<a:moveTo><a:pt x=\"25\" y=\"25\"/></a:moveTo><a:lnTo><a:pt x=\"75\" y=\"25\"/></a:lnTo><a:lnTo><a:pt x=\"75\" y=\"75\"/></a:lnTo><a:close/></a:path></a:pathLst></a:custGeom>" +
@@ -542,7 +543,12 @@ public class ConnectorTests(EngineFixture fx) : IClassFixture<EngineFixture>
         builder.Paragraph(P(Anchor(ShapeUri, triangle, 1828800, 914400, Horizontal, Vertical) + Anchor(ShapeUri, ring, 914400, 914400, Horizontal, Vertical) + R("text")));
         var path = builder.Save(Path.Combine(fx.NewFolder(), "closed.docx"));
 
-        var shape = Assert.Single(Shapes(DocxReader.Read(path, Path.Combine(Path.GetDirectoryName(path)!, "media"))));
+        var shapes = Shapes(DocxReader.Read(path, Path.Combine(Path.GetDirectoryName(path)!, "media")));
+        Assert.Equal(2, shapes.Count);
+        var hole = Assert.Single(shapes[1].Geometry!.Path!.More!);
+        Assert.True(hole.Closed);
+        Assert.Equal((1800, 1800), (hole.Start.X, hole.Start.Y));
+        var shape = shapes[0];
 
         Assert.Equal(HShapeKind.Path, shape.Kind);
         Assert.True(shape.Geometry!.Path!.Closed);

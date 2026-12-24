@@ -21,6 +21,7 @@ using System.IO.Compression;
 using System.Text;
 using System.Xml;
 using Filee.Engines.Documents;
+using Filee.Engines.Hwp.Hwpx;
 
 namespace Filee.Engines.Hwp.Binary;
 
@@ -88,11 +89,16 @@ internal sealed partial class HwpToHwpx
         _budget = new DocumentBudget(file.Limits);
     }
 
+    /// <summary>What the package leaves out of the document: form controls, videos and objects of kinds that aren't written.</summary>
+    private readonly HLeftOut _leftOut = new();
+
     /// <summary>Writes the HWPX package of <paramref name="file"/> to <paramref name="output"/>.</summary>
-    public static void Write(HwpFile file, string output)
+    /// <returns>What isn't in the package, for the note of a document laid out from it.</returns>
+    public static HLeftOut Write(HwpFile file, string output)
     {
         var writer = new HwpToHwpx(file);
         OutputFile.Write(output, writer.WritePackage);
+        return writer._leftOut;
     }
 
     // ───────────────────────── Package ─────────────────────────

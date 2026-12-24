@@ -97,27 +97,52 @@ internal sealed partial class HwpxReader
                 // A chart ChartReader doesn't draw: the OLE object 한글 saved beside it (hp:switch's hp:default).
                 DrawingObject(ole, builder, format);
                 break;
-            case "ole" when _forLayout && OleChart(element) is { } oleChart:
-                // A 한글 chart's DrawingML part, kept in its OLE object (OOXMLChartContents).
-                builder.Add(oleChart);
-                break;
-            case "ole" when _forLayout && OlePicture(element) is { } picture:
-                builder.Add(picture);
-                // A chart whose own data isn't read (한글 Neo's older chart object) is drawn from its picture, and named so.
-                _leftOut.Add(OleContent(element).IsChart ? HLeftOutKind.ChartPictured : HLeftOutKind.ObjectPictured);
+            case "ole":
+                if (OleObject(element, PlacementOf(element)) is { } drawn)
+                    builder.Add(drawn);
                 break;
             default:
-                if (name switch
-                {
-                    "ole" => _forLayout && OleContent(element).IsChart ? HLeftOutKind.Chart : HLeftOutKind.ObjectLeftOut,
-                    "chart" => HLeftOutKind.Chart,
-                    "video" => HLeftOutKind.Video,
-                    _ => (HLeftOutKind?)null,
-                } is { } leftOut)
+                if (Undrawn(name) is { } leftOut)
                     _leftOut.Add(leftOut);
-                Skip(element); // ole, chart, video, form controls, ...
+                Skip(element); // chart, video, list boxes and scroll bars, ...
                 break;
         }
+    }
+
+    /// <summary>What an object the reader has no picture of counts as in the renderer's note; null for what shows nothing.</summary>
+    private static HLeftOutKind? Undrawn(string name) => name switch
+    {
+        "chart" => HLeftOutKind.Chart,
+        "video" => HLeftOutKind.Video,
+        "listBox" or "scrollBar" => HLeftOutKind.FormControl,
+        _ => null,
+    };
+
+    /// <summary>
+    /// An OLE object (read for layout) as the chart or the picture it holds, in the paragraph or in a group; one
+    /// without either is left out. What isn't drawn as itself is counted.
+    /// </summary>
+    private HImage? OleObject(XElement ole, Placement placement)
+    {
+        if (!_forLayout)
+        {
+            _leftOut.Add(HLeftOutKind.ObjectLeftOut);
+            Skip(ole);
+            return null;
+        }
+        // A 한글 chart's DrawingML part, kept in its OLE object (OOXMLChartContents).
+        if (OleChart(ole, placement) is { } chart)
+            return chart;
+        // A chart whose own data isn't read (한글 Neo's older chart object) is drawn from its picture, and named so.
+        var isChart = OleContent(ole).IsChart;
+        if (OlePicture(ole, placement) is { } picture)
+        {
+            _leftOut.Add(isChart ? HLeftOutKind.ChartPictured : HLeftOutKind.ObjectPictured);
+            return picture;
+        }
+        _leftOut.Add(isChart ? HLeftOutKind.Chart : HLeftOutKind.ObjectLeftOut);
+        Skip(ole);
+        return null;
     }
 
     /// <summary>An object's caption (hp:caption): its side, its gap to the object, its width beside it and its paragraphs.</summary>
@@ -201,12 +226,11 @@ internal sealed partial class HwpxReader
     /// An OLE object (read for layout) as the picture its program left of it (Binary/OlePreview.cs), in the object's
     /// place and size; null when it has none.
     /// </summary>
-    private HImage? OlePicture(XElement ole)
+    private HImage? OlePicture(XElement ole, Placement placement)
     {
         if (OleContent(ole).Preview is not { } preview)
             return null;
         _budget.Object();
-        var placement = PlacementOf(ole);
         return new HImage(preview)
         {
             Width = placement.Width > 0 ? placement.Width : null,
@@ -229,7 +253,7 @@ internal sealed partial class HwpxReader
     /// An OLE object that is a 한글 chart with its DrawingML part (OOXMLChartContents) ChartReader draws, as a chart
     /// picture like <see cref="ChartPicture"/>'s; null otherwise. The part is read within the XML limits.
     /// </summary>
-    private HImage? OleChart(XElement ole)
+    private HImage? OleChart(XElement ole, Placement placement)
     {
         if (OleContent(ole).ChartPart is not { } bytes)
             return null;
@@ -242,7 +266,6 @@ internal sealed partial class HwpxReader
         {
             return null;
         }
-        var placement = PlacementOf(ole);
         if (placement.Width <= 0 || placement.Height <= 0 || Charts.ChartReader.Read(root, Slides.DrawingColors.FromTheme(null)).Chart is not { } chart)
             return null;
         return ChartImage(ole, chart, placement);
@@ -379,7 +402,7 @@ internal sealed partial class HwpxReader
                         Width = placement.Width,
                         Height = placement.Height,
                         Anchor = placement.Anchor,
-                        Geometry = new HGeometry(Int(original, "width", placement.Width), Int(original, "height", placement.Height), Path: connector),
+                        Geometry = OpenPaths.AsConnector(new HGeometry(Int(original, "width", placement.Width), Int(original, "height", placement.Height), Path: connector)),
                         Line = LineShape(lineShape),
                         Transform = Transform(element),
                         ZOrder = ZOrder(element),
@@ -392,23 +415,39 @@ internal sealed partial class HwpxReader
                 foreach (var member in Group(element, placement))
                     yield return member;
                 break;
-            case "polygon" when !_forLayout && Child(element, "drawText") is null && PolygonPath(element) is { } polygon:
+            case "polygon" when !_forLayout && PolygonPath(element) is { } polygon:
                 {
-                    // A polygon without text: a closed path through its corners, filled (read for layout it stays a polygon).
+                    // A closed path through its corners, filled, with its text (read for layout it stays a polygon).
                     var original = Child(element, "orgSz");
-                    var (fill, gradient) = FillBrush(Child(element, "fillBrush"));
-                    yield return new HShape(HShapeKind.Path)
+                    yield return Box(element, HShapeKind.Path, placement,
+                        new HGeometry(Int(original, "width", placement.Width), Int(original, "height", placement.Height), Path: polygon));
+                    break;
+                }
+            case "curve" or "arc" when !_forLayout
+                && CurveOutlines.Path(Geometry(element, element.Name.LocalName == "curve" ? HShapeKind.Curve : HShapeKind.Arc, placement)) is { } outline:
+                {
+                    // Read for layout they stay what they are; else the path they draw, closed (a pie, a chord, a curve that
+                    // ends where it starts) or open.
+                    var original = Child(element, "orgSz");
+                    var geometry = new HGeometry(Int(original, "width", placement.Width), Int(original, "height", placement.Height), Path: outline);
+                    if (!outline.Filled && FillBrush(Child(element, "fillBrush")) is var (fill, gradient) && (fill is not null || gradient is not null)
+                        && OpenPaths.Shut(outline) is { } inside)
                     {
-                        Width = placement.Width,
-                        Height = placement.Height,
-                        Anchor = placement.Anchor,
-                        Geometry = new HGeometry(Int(original, "width", placement.Width), Int(original, "height", placement.Height), Path: polygon),
-                        Fill = fill,
-                        Gradient = gradient,
-                        Line = LineShape(Child(element, "lineShape")),
-                        Transform = Transform(element),
-                        ZOrder = ZOrder(element),
-                    };
+                        // 한글 fills an open one too, up to the line between its ends: a shape of its own under the line.
+                        yield return new HShape(HShapeKind.Path)
+                        {
+                            Width = placement.Width,
+                            Height = placement.Height,
+                            Anchor = placement.Anchor is { } anchor ? anchor with { AllowOverlap = true } : null,
+                            Geometry = geometry with { Path = inside },
+                            Fill = fill,
+                            Gradient = gradient,
+                            Line = HBorder.None,
+                            Transform = Transform(element),
+                            ZOrder = ZOrder(element),
+                        };
+                    }
+                    yield return Box(element, HShapeKind.Path, placement, geometry);
                     break;
                 }
             case "polygon" or "curve" or "arc" when _forLayout:
@@ -423,7 +462,7 @@ internal sealed partial class HwpxReader
                     break;
                 }
             default:
-                // Arcs, polygons and curves: only their text survives, in a box without outline.
+                // Arcs, polygons and curves without an outline to draw (damaged): their text survives, in a box without one.
                 if (Child(element, "drawText") is not null)
                 {
                     var box = (HTextBox)Box(element, HShapeKind.Rectangle, placement);
@@ -563,6 +602,12 @@ internal sealed partial class HwpxReader
         var line = LineShape(lineShape);
         var (fill, gradient) = FillBrush(Child(element, "fillBrush"));
         var ratio = kind == HShapeKind.Rectangle ? Int(element, "ratio") : 0;
+        // Open curves and arcs have ends for arrowheads (the renderer leaves them off closed outlines), and no fill as paths.
+        var open = geometry?.Path is { Filled: false };
+        if (open)
+            (fill, gradient) = (null, null);
+        var ends = open || kind is HShapeKind.Curve or HShapeKind.Arc or HShapeKind.Polygon;
+        var (head, tail) = ends ? (Arrow(lineShape, "head"), Arrow(lineShape, "tail")) : (null, null);
         if (Child(element, "drawText") is not { } drawText)
         {
             return new HShape(kind)
@@ -577,9 +622,8 @@ internal sealed partial class HwpxReader
                 Transform = Transform(element),
                 ZOrder = ZOrder(element),
                 Geometry = geometry,
-                // Open curves and arcs have ends for arrowheads (the renderer leaves them off closed outlines).
-                Head = kind is HShapeKind.Curve or HShapeKind.Arc or HShapeKind.Polygon ? Arrow(lineShape, "head") : null,
-                Tail = kind is HShapeKind.Curve or HShapeKind.Arc or HShapeKind.Polygon ? Arrow(lineShape, "tail") : null,
+                Head = head,
+                Tail = tail,
             };
         }
 
@@ -599,6 +643,8 @@ internal sealed partial class HwpxReader
             Transform = Transform(element),
             ZOrder = ZOrder(element),
             Geometry = geometry,
+            Head = head,
+            Tail = tail,
             TextFlow = TextFlow(subList),
         };
         if (margin is not null)
@@ -617,8 +663,13 @@ internal sealed partial class HwpxReader
         var anchor = placement.Anchor ?? new HAnchor("COLUMN", "LEFT", 0, "PARA", "TOP", 0, "IN_FRONT_OF_TEXT", true);
         foreach (var member in Elements(container))
         {
-            if (!ShapeNames.Contains(member.Name.LocalName))
-                continue; // the group's own size, position and rendering properties
+            var name = member.Name.LocalName;
+            if (!ShapeNames.Contains(name) && name != "ole")
+            {
+                if (Undrawn(name) is { } leftOut)
+                    _leftOut.Add(leftOut);
+                continue; // else the group's own size, position and rendering properties
+            }
             var offset = Child(member, "offset");
             var (x, y) = (Int(offset, "x"), Int(offset, "y"));
             var (width, height) = MemberSize(member);
@@ -628,7 +679,14 @@ internal sealed partial class HwpxReader
                 VerticalOffset = anchor.VerticalOffset + AlignedOffset(anchor.VerticalAlign, y, height, placement.Height),
                 AllowOverlap = true,
             };
-            foreach (var inline in Shapes(member, new Placement(width, height, memberAnchor)))
+            var place = new Placement(width, height, memberAnchor);
+            if (name == "ole")
+            {
+                if (OleObject(member, place) is { } drawn)
+                    yield return drawn;
+                continue;
+            }
+            foreach (var inline in Shapes(member, place))
                 yield return inline;
         }
     }

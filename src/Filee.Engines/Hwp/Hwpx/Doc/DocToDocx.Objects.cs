@@ -157,12 +157,12 @@ internal sealed partial class DocToDocx
     {
         var data = _doc.Data;
         if (info.PicLocation < 0 || info.PicLocation > data.Length - 68L)
-            return null;
+            return Unpictured(info);
         var at = info.PicLocation;
         var lcb = BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(at));
         var cbHeader = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(at + 4));
         if (lcb < cbHeader || cbHeader < 68 || lcb > data.Length - at)
-            return null;
+            return Unpictured(info);
         _budget.Object();
         var picf = data.AsSpan(at, cbHeader);
         var mm = BinaryPrimitives.ReadInt16LittleEndian(picf[6..]);
@@ -211,7 +211,7 @@ internal sealed partial class DocToDocx
             _media[('P', at)] = media = AddMedia(OfficeArtBlips.Placeable(data[start..end], bounds, (dxaGoal * EmuPerTwip, dyaGoal * EmuPerTwip)), "wmf");
         }
         if (media is null)
-            return null;
+            return Unpictured(info);
 
         // The picture as placed: its goal size less the crops, scaled by mx and my (per mille).
         var width = (long)Math.Max(1, dxaGoal - cropLeft - cropRight) * (mx == 0 ? 1000 : mx) / 1000;
@@ -230,6 +230,10 @@ internal sealed partial class DocToDocx
             DocPr(),
             PictureGraphic(id, CropOf(properties))));
     }
+
+    /// <summary>An OLE object without a picture Filee reads: the object alone, so the reader of the package counts it; null for a picture.</summary>
+    private static XElement? Unpictured(RunInfo info) =>
+        info.Ole2 ? new XElement(W + "object", new XElement(O + "OLEObject", new XAttribute("Type", "Embed"))) : null;
 
     private XElement DocPr() => new(Wp + "docPr", new XAttribute("id", ++_drawingId), new XAttribute("name", $"Picture {_drawingId}"));
 

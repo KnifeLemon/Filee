@@ -100,7 +100,7 @@ internal sealed partial class PptxReader
         private static string? NonEmpty(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
     }
 
-    private sealed class SlideContext(string slidePath, XElement slide, XElement? layout, string? layoutPath, XElement? master, string? masterPath, OoxmlColors colors, ThemeFonts fonts)
+    private sealed class SlideContext(string slidePath, XElement slide, XElement? layout, string? layoutPath, XElement? master, string? masterPath, OoxmlColors colors, ThemeFonts fonts, XElement? lineStyles)
     {
         public ThemeFonts Fonts { get; } = fonts;
         public string SlidePath { get; } = slidePath;
@@ -110,6 +110,9 @@ internal sealed partial class PptxReader
         public XElement? Master { get; } = master;
         public string? MasterPath { get; } = masterPath;
         public OoxmlColors Colors { get; } = colors;
+
+        /// <summary>The theme's line styles (a:lnStyleLst), which a shape's lnRef picks from.</summary>
+        public XElement? LineStyles { get; } = lineStyles;
     }
 
     private void ReadSlide(string slidePath, XElement slide, int width, int height, List<HInline> output)
@@ -123,7 +126,7 @@ internal sealed partial class PptxReader
         // The master's colour map says which theme colours "text" and "background" are (dark templates swap them).
         var colors = OoxmlColors.FromTheme(theme)
             .WithMap(master?.Element(P + "clrMap")?.Attributes().ToDictionary(a => a.Name.LocalName, a => a.Value));
-        var context = new SlideContext(slidePath, slide, layout, layoutPath, master, masterPath, colors, ThemeFonts.From(theme));
+        var context = new SlideContext(slidePath, slide, layout, layoutPath, master, masterPath, colors, ThemeFonts.From(theme), Docx.DocxReader.LineStyles(theme?.Root));
 
         if (Background(context, width, height) is { } background)
             output.Add(background);
@@ -338,9 +341,13 @@ internal sealed partial class PptxReader
         var blocks = TextBody(context, partPath, shape.Element(P + "txBody"), ph, layoutPh, masterPh, textColor);
         if (geometry is "line" or "straightConnector1" || OpenPaths.IsConnectorPreset(geometry))
         {
-            AddLine(shape, bounds, line, output);
+            AddLine(context, shape, bounds, line, output);
             return;
         }
+        if (properties?.Element(A + "custGeom") is { } custom
+            && AddFreeForm(properties, custom, (x, y, w, h), fill, gradient, line, Docx.DocxReader.LineEnds(properties.Element(A + "ln"), style?.Element(A + "lnRef"), context.LineStyles),
+                blocks, BodyProperties(shape, layoutPh, masterPh), output))
+            return;
         var kind = geometry == "ellipse" ? HShapeKind.Ellipse : HShapeKind.Rectangle;
         var corners = geometry == "roundRect" ? CornerRatio(properties) : 0;
         if (blocks.Count > 0)
@@ -383,6 +390,68 @@ internal sealed partial class PptxReader
     }
 
     /// <summary>
+    /// A free-form shape (a:custGeom): its path or, drawn in layers, one for each (see FreeForms), turned and mirrored, with
+    /// the arrowheads of open lines; the topmost has the text, in the geometry's text rectangle. False when it has text and
+    /// its outline isn't read: the text then goes in a rectangle.
+    /// </summary>
+    private static bool AddFreeForm(XElement properties, XElement custom, (int X, int Y, int W, int H) box, string? fill, HGradient? gradient, HBorder line,
+        (HArrow? Head, HArrow? Tail) ends, List<HBlock> blocks, BodyLayout body, List<HInline> output)
+    {
+        var (flipH, flipV, rotation) = Turn(properties);
+        var (layers, text) = FreeForms.Read(custom, box.W, box.H, (fill ?? gradient?.Colors[0]) is not null, line.Style != HBorderStyle.None, layered: true);
+        foreach (var layer in layers)
+        {
+            var (inside, shaded, outline) = (layer.Fill(fill), layer.Fill(gradient), layer.Stroked ? line : HBorder.None);
+            var geometry = new HGeometry(box.W, box.H, Path: OpenPaths.Mirrored(layer.Path, box.W, box.H, flipH, flipV));
+            var (head, tail) = layer.Path.Filled ? (null, null) : ends;
+            if (blocks.Count > 0 && layer == layers[^1])
+            {
+                output.Add(new HTextBox
+                {
+                    Width = box.W,
+                    Height = box.H,
+                    Anchor = Anchor(box.X, box.Y),
+                    Shape = HShapeKind.Path,
+                    Geometry = geometry,
+                    Transform = rotation,
+                    Fill = inside,
+                    Gradient = shaded,
+                    Line = outline,
+                    Head = head,
+                    Tail = tail,
+                    Padding = FreeForms.Padding(body.Padding, text, flipH, flipV),
+                    VerticalAlign = body.Anchor,
+                }.With(blocks));
+                continue;
+            }
+            if (inside is null && shaded is null && outline.Style == HBorderStyle.None)
+                continue;
+            output.Add(new HShape(HShapeKind.Path)
+            {
+                Width = box.W,
+                Height = box.H,
+                Anchor = Anchor(box.X, box.Y),
+                Geometry = geometry,
+                Transform = rotation,
+                Fill = inside,
+                Gradient = shaded,
+                Line = outline,
+                Head = head,
+                Tail = tail,
+            });
+        }
+        return layers.Count > 0 || blocks.Count == 0;
+    }
+
+    /// <summary>A shape's mirroring and its rotation (a:xfrm flipH, flipV and rot in 1/60000 degree; null for none).</summary>
+    private static (bool FlipHorizontal, bool FlipVertical, HTransform? Rotation) Turn(XElement properties)
+    {
+        var xfrm = properties.Element(A + "xfrm");
+        var rotation = new HTransform(Emu(xfrm?.Attribute("rot")) / 60000.0);
+        return ((string?)xfrm?.Attribute("flipH") is "1" or "true", (string?)xfrm?.Attribute("flipV") is "1" or "true", rotation.IsIdentity ? null : rotation);
+    }
+
+    /// <summary>
     /// Corner radius of a rounded rectangle as a percentage of the shorter side: the "adj" guide in 1/1000 %,
     /// 16 667 (a sixth) by default.
     /// </summary>
@@ -400,14 +469,14 @@ internal sealed partial class PptxReader
         if (Bounds(properties?.Element(A + "xfrm"), transform) is not { } bounds)
             return;
         var line = Line(properties, context.Colors, connector.Element(P + "style")?.Element(A + "lnRef"));
-        AddLine(connector, bounds, line, output);
+        AddLine(context, connector, bounds, line, output);
     }
 
     /// <summary>
     /// A straight line or connector, or a bent or curved connector as its path (the preset kept with it), with the
     /// arrowheads of its a:ln (a:headEnd / a:tailEnd).
     /// </summary>
-    private static void AddLine(XElement element, (long X, long Y, long W, long H) bounds, HBorder line, List<HInline> output)
+    private static void AddLine(SlideContext context, XElement element, (long X, long Y, long W, long H) bounds, HBorder line, List<HInline> output)
     {
         if (line.Style == HBorderStyle.None)
             return;
@@ -415,7 +484,7 @@ internal sealed partial class PptxReader
         var (flipH, flipV) = ((string?)xfrm?.Attribute("flipH") is "1" or "true", (string?)xfrm?.Attribute("flipV") is "1" or "true");
         var preset = element.Element(P + "spPr")?.Element(A + "prstGeom");
         var ln = element.Element(P + "spPr")?.Element(A + "ln");
-        var (head, tail) = (Docx.DocxReader.LineEnd(ln?.Element(A + "headEnd")), Docx.DocxReader.LineEnd(ln?.Element(A + "tailEnd")));
+        var (head, tail) = Docx.DocxReader.LineEnds(ln, element.Element(P + "style")?.Element(A + "lnRef"), context.LineStyles);
         var (w, h) = (Math.Max(1, Hwp(bounds.W)), Math.Max(1, Hwp(bounds.H)));
         // A bent or curved connector: its path, mirrored by the flips.
         if (OpenPaths.PresetGeometry((string?)preset?.Attribute("prst"), w, h, preset?.Element(A + "avLst")?.Elements(A + "gd").Take(8)

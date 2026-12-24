@@ -135,12 +135,26 @@ zh: 图片预设可以在每张图片上加上你的标志，并按所在位置�
 - **LibreOffice steps in by itself, only where it is needed.** With it installed, a Word document, ODT file or
   presentation with something Filee can't draw yet becomes a PDF through LibreOffice, as spreadsheets already did. The
   three "Use LibreOffice for …" switches in Settings → Engines are gone; every other file is drawn by Filee.
+- **Free-form shapes with holes or several parts are drawn and converted**. Rings, frames and merged shapes in Word,
+  PowerPoint, ODT and RTF files were left out; they now show in the PDF and go to Word, HWPX, ODT and RTF.
+- **Curves and arcs of HWP and HWPX files go to Word, ODT and RTF**, with their fill, arrowheads and text.
+- **Connectors stay connectors in ODT files**, and those of ODT, HWP and HWPX files in Word, where they were loose lines.
+- **Arrows that a PowerPoint or Word theme gives its lines** come along to other document formats.
+- **Free-form shapes with text keep both**. Word files lost the outline of such a shape and ODT files its text.
+- **Without LibreOffice, Filee says what a PDF is missing.** A document or presentation with something Filee can't draw
+  yet (an embedded object, a form control, a video, …) used to go through an older engine that lost more and said
+  nothing. Filee's own renderer now draws it and the result names what was left out, HWP and HWPX included. The same
+  happens when LibreOffice is installed but can't convert the file.
+- **E-mails, data files and maps** (EML, JSON, vCard, GeoJSON, …) are drawn by Filee's own renderer too, so Arabic,
+  Hindi or Thai text in them no longer needs LibreOffice, and they convert to pictures without it.
 
 ### Spreadsheets
 
 - **Pictures inside shapes print as Excel shows them**. A picture that fills an oval, a star or any other preset shape
   is cut to that shape, and a picture set to tile repeats, turned with the shape or not as the file says. Pictures
-  inside a group now come along to Word, HWPX and ODT too, at their size. Freeform shapes are still left out. (#2461)
+  inside a group now come along to Word, HWPX and ODT too, at their size. (#2461)
+- **Freeform shapes of XLSX and XLSB files print**, holes, text and all. A picture that fills one is cut to it, in print
+  and in Word, HWPX and ODT.
 - **XLS files keep their own theme colours**. Cells and conditional formats in a colour of the workbook's theme take
   that colour, not the nearest of the 56 old ones or Office's default.
 - **Conditional formats in ODS files change more than colours**. A rule's font, text size, alignment, wrapping and

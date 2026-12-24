@@ -90,12 +90,18 @@ internal sealed partial class DocxReader
             }
             else if (obj.Name == Wps + "wsp")
             {
-                if (Shape(obj, width, height, anchor) is { } shape)
+                foreach (var shape in Shape(obj, width, height, anchor))
                     yield return shape;
             }
             else if (obj.Name == Wpg + "wgp" || obj.Name == Wpg + "grpSp" || obj.Name == Wpc + "wpc")
             {
                 foreach (var inline in Group(obj, width, height, anchor, groupTransform))
+                    yield return inline;
+            }
+            // A chart or SmartArt that is a member of a group or canvas.
+            else if (obj.Name == Wpg + "graphicFrame")
+            {
+                foreach (var inline in GraphicObjects(obj.Element(A + "graphic")?.Element(A + "graphicData")?.Elements() ?? [], width, height, anchor, groupTransform))
                     yield return inline;
             }
             // Charts ChartReader doesn't draw and SmartArt without the drawing Word saves with it have no picture in the
@@ -132,7 +138,7 @@ internal sealed partial class DocxReader
 
         foreach (var child in group.Elements())
         {
-            var childXfrm = child.Descendants(A + "xfrm").FirstOrDefault();
+            var childXfrm = child.Element(Wpg + "xfrm") ?? child.Descendants(A + "xfrm").FirstOrDefault();
             var off = childXfrm?.Element(A + "off");
             var childExt = childXfrm?.Element(A + "ext");
             var x = (int)(((Long(off, "x") ?? 0) - originX) * scaleX);
@@ -274,8 +280,11 @@ internal sealed partial class DocxReader
         return transform.IsIdentity ? null : transform;
     }
 
-    /// <summary>A text box, or a rectangle / ellipse / line without text. Other geometries are skipped.</summary>
-    private HInline? Shape(XElement wsp, int width, int height, HAnchor? anchor)
+    /// <summary>
+    /// A text box (rectangle, ellipse or free-form), or a rectangle, ellipse, line, connector or free-form without text (a
+    /// free-form drawn in layers gives one shape for each). Other geometries are skipped, their text kept.
+    /// </summary>
+    private IEnumerable<HInline> Shape(XElement wsp, int width, int height, HAnchor? anchor)
     {
         var spPr = wsp.Element(Wps + "spPr");
         var style = wsp.Element(Wps + "style");
@@ -290,14 +299,17 @@ internal sealed partial class DocxReader
                     framed.Shape = HShapeKind.Ellipse;
                 else if (geometry is "roundRect" or "flowChartAlternateProcess")
                     framed.CornerRatio = 20;
-                return framed;
+                return [framed];
             }
-            // Text on a free-form or decorative shape: keep the text, drop the outline 한글 cannot draw.
-            if (string.IsNullOrWhiteSpace(content.Value))
-                return null;
+            var empty = string.IsNullOrWhiteSpace(content.Value);
+            if (spPr?.Element(A + "custGeom") is { } outline)
+                return FreeForm(wsp, outline, width, height, anchor, empty && !content.Descendants(W + "drawing").Any() ? null : content);
+            // Text on a decorative shape: keep the text, drop the outline the model has no kind for.
+            if (empty)
+                return [];
             var box = TextBox(wsp, content, width, height, anchor, fill: null);
             box.Line = HBorder.None;
-            return box;
+            return [box];
         }
 
         HShapeKind? kind = geometry switch
@@ -306,10 +318,14 @@ internal sealed partial class DocxReader
                 or "flowChartProcess" or "flowChartAlternateProcess" or "frame" => HShapeKind.Rectangle,
             "ellipse" or "flowChartConnector" => HShapeKind.Ellipse,
             "line" or "straightConnector1" => HShapeKind.Line,
-            _ => null, // free-form and other preset shapes have no 한글 equivalent
+            _ => null, // connectors and free-forms are paths; other preset shapes have no equivalent in the model
         };
         if (kind is null)
-            return OpenPath(spPr, style, width, height, anchor);
+        {
+            if (spPr?.Element(A + "custGeom") is { } custom)
+                return FreeForm(wsp, custom, width, height, anchor, null);
+            return Connector(spPr, style, width, height, anchor) is { } connector ? [connector] : [];
+        }
         var xfrm = spPr?.Element(A + "xfrm");
         var line = kind == HShapeKind.Line;
         var ln = spPr?.Element(A + "ln");
@@ -317,7 +333,8 @@ internal sealed partial class DocxReader
         // A line's flips say which corners it joins (FlipHorizontal / FlipVertical); mirroring it again would undo them.
         if (line && transform is not null)
             transform = transform.Rotation == 0 ? null : new HTransform(transform.Rotation);
-        return new HShape(kind.Value)
+        var (head, tail) = line ? Ends(ln, style) : (null, null);
+        return [new HShape(kind.Value)
         {
             Width = width,
             Height = height,
@@ -329,47 +346,95 @@ internal sealed partial class DocxReader
             FlipHorizontal = Attr(xfrm, "flipH") is "1" or "true",
             FlipVertical = Attr(xfrm, "flipV") is "1" or "true",
             Transform = transform,
-            Head = line ? LineEnd(ln?.Element(A + "headEnd")) : null,
-            Tail = line ? LineEnd(ln?.Element(A + "tailEnd")) : null,
-        };
+            Head = head,
+            Tail = tail,
+        }];
     }
 
     /// <summary>
-    /// A bent or curved connector (prstGeom bentConnector2..5 / curvedConnector2..5 with its adjust values, the preset
-    /// kept with it) or a free-form (custGeom of one path: an open line, or a closed shape with its fill) as a path with
-    /// its arrowheads, mirrored by the flips; null for other geometry.
+    /// A bent or curved connector (prstGeom bentConnector2..5 / curvedConnector2..5) as an open path with its arrowheads,
+    /// mirrored by the flips, its adjust values and the preset kept with it; null for another preset.
     /// </summary>
-    private HShape? OpenPath(XElement? spPr, XElement? style, int width, int height, HAnchor? anchor)
+    private HShape? Connector(XElement? spPr, XElement? style, int width, int height, HAnchor? anchor)
     {
         var preset = spPr?.Element(A + "prstGeom");
-        var xfrm = spPr?.Element(A + "xfrm");
-        var transform = Transform(xfrm);
-        var (flipH, flipV) = (transform?.FlipHorizontal == true, transform?.FlipVertical == true);
-        HGeometry? geometry;
-        if (preset is not null)
-            geometry = OpenPaths.PresetGeometry(Attr(preset, "prst"), width, height, Adjust(preset.Element(A + "avLst")), flipH, flipV);
-        else if (spPr?.Element(A + "custGeom") is { } custom && CustomPath(custom, width, height) is { } drawn)
-            geometry = new HGeometry(width, height, Path: OpenPaths.Mirrored(drawn, width, height, flipH, flipV));
-        else
-            return null;
-        if (geometry?.Path is not { } path)
+        var (flipH, flipV, rotation) = Turn(spPr);
+        if (preset is null || OpenPaths.PresetGeometry(Attr(preset, "prst"), width, height, Adjust(preset.Element(A + "avLst")), flipH, flipV) is not { } geometry)
             return null;
         var ln = spPr?.Element(A + "ln");
-        var (fill, gradient) = path.Closed ? FillOf(spPr, style) : (null, null);
+        var (head, tail) = Ends(ln, style);
         return new HShape(HShapeKind.Path)
         {
             Width = width,
             Height = height,
             Anchor = anchor,
             Geometry = geometry,
-            Fill = fill,
-            Gradient = gradient,
             Line = Line(ln, style),
-            // The flips are in the path.
-            Transform = transform is null || transform.Rotation == 0 ? null : new HTransform(transform.Rotation),
-            Head = path.Closed ? null : LineEnd(ln?.Element(A + "headEnd")),
-            Tail = path.Closed ? null : LineEnd(ln?.Element(A + "tailEnd")),
+            Transform = rotation,
+            Head = head,
+            Tail = tail,
         };
+    }
+
+    /// <summary>A path's mirroring, which goes into its points, and its rotation; null for none.</summary>
+    private static (bool FlipHorizontal, bool FlipVertical, HTransform? Rotation) Turn(XElement? spPr)
+    {
+        var transform = Transform(spPr?.Element(A + "xfrm"));
+        return (transform?.FlipHorizontal == true, transform?.FlipVertical == true, transform is null || transform.Rotation == 0 ? null : new HTransform(transform.Rotation));
+    }
+
+    /// <summary>
+    /// A free-form shape (a:custGeom: lines, or closed contours with their fill) as its path, or drawn in layers one for
+    /// each (see FreeForms), mirrored by the flips, open lines with their arrowheads. With text (<paramref name="content"/>)
+    /// the topmost is a text box in that outline, its text in the geometry's text rectangle.
+    /// </summary>
+    private IEnumerable<HInline> FreeForm(XElement wsp, XElement custom, int width, int height, HAnchor? anchor, XElement? content)
+    {
+        var spPr = wsp.Element(Wps + "spPr");
+        var style = wsp.Element(Wps + "style");
+        var ln = spPr?.Element(A + "ln");
+        var line = Line(ln, style);
+        var (fill, gradient) = FillOf(spPr, style);
+        var (flipH, flipV, rotation) = Turn(spPr);
+        var (layers, text) = FreeForms.Read(custom, width, height, (fill ?? gradient?.Colors[0]) is not null, line.Style != HBorderStyle.None,
+            layered: anchor?.Wrap is "IN_FRONT_OF_TEXT" or "BEHIND_TEXT");
+        // Layers lie over each other where the shape is.
+        var place = layers.Count > 1 && anchor is not null ? anchor with { AllowOverlap = true } : anchor;
+        for (var i = 0; i < layers.Count; i++)
+        {
+            var layer = layers[i];
+            var geometry = new HGeometry(width, height, Path: OpenPaths.Mirrored(layer.Path, width, height, flipH, flipV));
+            var outline = layer.Stroked ? line : HBorder.None;
+            var (head, tail) = layer.Path.Filled ? (null, null) : Ends(ln, style);
+            if (content is not null && i == layers.Count - 1)
+            {
+                var box = TextBox(wsp, content, width, height, place, layer.Fill(fill));
+                (box.Shape, box.Geometry, box.Gradient, box.Line, box.Transform, box.Head, box.Tail) =
+                    (HShapeKind.Path, geometry, layer.Fill(gradient), outline, rotation, head, tail);
+                box.Padding = FreeForms.Padding(box.Padding, text, flipH, flipV);
+                yield return box;
+                yield break;
+            }
+            yield return new HShape(HShapeKind.Path)
+            {
+                Width = width,
+                Height = height,
+                Anchor = place,
+                Geometry = geometry,
+                Fill = layer.Fill(fill),
+                Gradient = layer.Fill(gradient),
+                Line = outline,
+                Transform = rotation,
+                Head = head,
+                Tail = tail,
+            };
+        }
+        if (content is null)
+            yield break;
+        // An outline that isn't read: its text stays.
+        var plain = TextBox(wsp, content, width, height, anchor, fill: null);
+        plain.Line = HBorder.None;
+        yield return plain;
     }
 
     /// <summary>A shape's adjust values (a:avLst a:gd name / fmla); null for none.</summary>
@@ -387,69 +452,22 @@ internal sealed partial class DocxReader
     }
 
     /// <summary>
-    /// Custom geometry with one path (a:moveTo first, then a:lnTo / a:cubicBezTo / a:quadBezTo / a:arcTo, and a:close
-    /// last for a closed shape), in its own a:path w / h space, as a path in the shape's box; null for anything else
-    /// (several paths or contours, an open one that isn't stroked, a closed one neither filled nor stroked).
+    /// The arrowheads at a line's start and end: each its own (a:ln's a:headEnd / a:tailEnd, "none" being none), else its
+    /// style's: line style lnRef idx (from 1) of the theme's a:lnStyleLst.
     /// </summary>
-    private static HPath? CustomPath(XElement custom, int width, int height)
+    internal static (HArrow? Head, HArrow? Tail) LineEnds(XElement? ln, XElement? lnRef, XElement? lineStyles)
     {
-        var paths = custom.Element(A + "pathLst")?.Elements(A + "path").Take(2).ToList() ?? [];
-        if (paths.Count != 1)
-            return null;
-        var stroked = Attr(paths[0], "stroke") is not ("0" or "false");
-        var filled = Attr(paths[0], "fill") != "none";
-        var definition = new Slides.GeometryDefinition();
-        foreach (var (list, target) in new[] { ("avLst", definition.Adjust), ("gdLst", definition.Guides) })
-        {
-            foreach (var guide in custom.Element(A + list)?.Elements(A + "gd").Take(Slides.ShapeGeometry.MaxGuides) ?? [])
-                target.Add((Attr(guide, "name") ?? "", Attr(guide, "fmla") ?? ""));
-        }
-        var commands = new List<Slides.GeometryCommand>();
-        foreach (var command in paths[0].Elements())
-        {
-            if (commands.Count > OpenPaths.MaxSegments)
-                return null;
-            var points = command.Elements(A + "pt").Take(3).SelectMany(p => new[] { Attr(p, "x") ?? "0", Attr(p, "y") ?? "0" }).ToArray();
-            switch (command.Name.LocalName)
-            {
-                case "moveTo":
-                    commands.Add(new Slides.GeometryCommand('M', points));
-                    break;
-                case "lnTo":
-                    commands.Add(new Slides.GeometryCommand('L', points));
-                    break;
-                case "quadBezTo":
-                    commands.Add(new Slides.GeometryCommand('Q', points));
-                    break;
-                case "cubicBezTo":
-                    commands.Add(new Slides.GeometryCommand('C', points));
-                    break;
-                case "arcTo":
-                    commands.Add(new Slides.GeometryCommand('A', [Attr(command, "wR") ?? "0", Attr(command, "hR") ?? "0",
-                        Attr(command, "stAng") ?? "0", Attr(command, "swAng") ?? "0"]));
-                    break;
-                case "close":
-                    commands.Add(new Slides.GeometryCommand('Z', []));
-                    break;
-                default:
-                    return null;
-            }
-        }
-        var w = (double?)Long(paths[0], "w") ?? 0;
-        var h = (double?)Long(paths[0], "h") ?? 0;
-        definition.Paths.Add(new Slides.GeometryPathDefinition(w, h, Slides.PathFill.None, true, commands));
-        var result = Slides.ShapeGeometry.Evaluate(definition, Math.Max(0, width), Math.Max(0, height), null, 1);
-        try
-        {
-            var path = result.Paths.FirstOrDefault()?.Path is { } drawn ? OpenPaths.FromSkia(drawn, closed: true) : null;
-            return path is null ? null : (path.Closed ? filled || stroked : stroked) ? path : null;
-        }
-        finally
-        {
-            foreach (var drawnPath in result.Paths)
-                drawnPath.Path.Dispose();
-        }
+        var index = Long(lnRef, "idx") is > 0 and <= 100 and var idx ? (int)idx - 1 : -1;
+        var styled = index < 0 ? null : lineStyles?.Elements(A + "ln").ElementAtOrDefault(index);
+        HArrow? End(string name) => LineEnd(ln?.Element(A + name) ?? styled?.Element(A + name));
+        return (End("headEnd"), End("tailEnd"));
     }
+
+    /// <summary>The line styles of a theme (a:fmtScheme's a:lnStyleLst).</summary>
+    internal static XElement? LineStyles(XElement? theme) =>
+        theme?.Element(A + "themeElements")?.Element(A + "fmtScheme")?.Element(A + "lnStyleLst");
+
+    private (HArrow? Head, HArrow? Tail) Ends(XElement? ln, XElement? style) => LineEnds(ln, style?.Element(A + "lnRef"), LineStyles(_theme));
 
     /// <summary>
     /// An arrowhead from a:headEnd / a:tailEnd: type (triangle, stealth, diamond, oval, arrow; none), w and len (sm,

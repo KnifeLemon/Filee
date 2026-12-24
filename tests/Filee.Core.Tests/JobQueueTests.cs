@@ -253,7 +253,7 @@ public class JobQueueTests
     [Fact]
     public async Task A_file_with_what_a_checked_engine_cant_draw_takes_the_route_without_it()
     {
-        // Filee's renderer (a preview) draws most documents; one with a chart keeps the HWPX writer and rhwp.
+        // An engine that writes most decks; one with a chart takes the route the other engines have.
         using var dir = new TempDir();
         var chart = dir.File("chart.docx");
         var plain = dir.File("plain.docx");
@@ -284,10 +284,132 @@ public class JobQueueTests
         Assert.Equal("chart.docx→pdf by layout", File.ReadAllText(Path.Combine(dir.Path, "chart.pdf")));
     }
 
+    [Fact]
+    public async Task An_engine_that_draws_what_it_names_keeps_the_file_without_an_engine_that_takes_it_over()
+    {
+        // Filee's renderer without LibreOffice: the HWPX writer and rhwp would keep less of the file and not say so.
+        using var dir = new TempDir();
+        var writer = new FakeConverter("hwpx-writer", new ConversionEdge("docx", "hwpx", 1));
+        var rhwp = new FakeConverter("rhwp", new ConversionEdge("hwpx", "pdf", 1, Unshaped: true));
+        var left = new LeftOutNotice("notice.renderer_left_out", [new LeftOutPart("notice.renderer_left_out.charts", 1)]);
+        var layout = new CapabilityCheck("layout", _ => "charts", new ConversionEdge("docx", "pdf", 1, Checked: true, DrawsNamed: true)) { Inner = { LeftOut = left } };
+
+        await using var queue = new JobQueue(new ConverterCatalog([writer, rhwp, layout]));
+        var job = await Run(queue, [dir.File("chart.docx")], new Preset { TargetFormat = "pdf" });
+
+        Assert.Equal(JobState.Completed, job.State);
+        Assert.Equal("chart.docx→pdf by layout", File.ReadAllText(Path.Combine(dir.Path, "chart.pdf")));
+        Assert.Same(left, job.Files.Single().LeftOut);
+        Assert.Empty(layout.Checked); // nothing to decide, so the file isn't looked through
+    }
+
+    /// <summary>Filee's renderer and LibreOffice, which takes over what the renderer names (every file but plain ones).</summary>
+    private static (CapabilityCheck Layout, FakeConverter Office, JobQueue Queue) HandOver(Exception? failure)
+    {
+        var layout = new CapabilityCheck("layout", path => Path.GetFileName(path).StartsWith("plain", StringComparison.Ordinal) ? null : "charts",
+            new ConversionEdge("docx", "pdf", 1, Checked: true, DrawsNamed: true));
+        var office = new FakeConverter("libreoffice", new ConversionEdge("docx", "pdf", 0, HandedOver: true)) { Failure = failure, Notice = "notice.office" };
+        var writer = new FakeConverter("hwpx-writer", new ConversionEdge("docx", "hwpx"));
+        var rhwp = new FakeConverter("rhwp", new ConversionEdge("hwpx", "pdf"));
+        return (layout, office, new JobQueue(new ConverterCatalog([writer, rhwp, layout, office])));
+    }
+
+    [Fact]
+    public async Task A_file_the_engine_named_something_in_goes_to_the_engine_that_takes_it_over()
+    {
+        using var dir = new TempDir();
+        var (layout, _, queue) = HandOver(failure: null);
+        await using (queue)
+        {
+            var job = await Run(queue, [dir.File("chart.docx"), dir.File("plain.docx")], new Preset { TargetFormat = "pdf" });
+
+            Assert.Equal(JobState.Completed, job.State);
+            Assert.Equal("chart.docx→pdf by libreoffice", File.ReadAllText(Path.Combine(dir.Path, "chart.pdf")));
+            Assert.Equal("plain.docx→pdf by layout", File.ReadAllText(Path.Combine(dir.Path, "plain.pdf")));
+            Assert.Equal(2, layout.Checked.Count);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task When_the_engine_that_took_a_file_over_fails_the_first_one_converts_it(bool refused)
+    {
+        using var dir = new TempDir();
+        var (layout, _, queue) = HandOver(refused ? new ConversionRefusedException("error.office") : new InvalidOperationException("LibreOffice stopped"));
+        var left = new LeftOutNotice("notice.renderer_left_out", [new LeftOutPart("notice.renderer_left_out.charts", 1)]);
+        layout.Inner.LeftOut = left;
+        await using (queue)
+        {
+            var job = await Run(queue, [dir.File("chart.docx")], new Preset { TargetFormat = "pdf" });
+
+            var file = Assert.Single(job.Files);
+            Assert.Equal(FileState.Done, file.State);
+            Assert.Null(file.ErrorKey);
+            Assert.Equal("chart.docx→pdf by layout", File.ReadAllText(Assert.Single(job.Outputs)));
+            Assert.Equal(Path.Combine(dir.Path, "chart.pdf"), job.Outputs.Single()); // not "chart (1).pdf"
+            Assert.Same(left, file.LeftOut);
+            Assert.Null(file.NoticeKey); // the failed engine's notice went with its output
+        }
+    }
+
+    [Fact]
+    public async Task A_file_both_engines_refuse_fails_with_the_first_ones_reason()
+    {
+        using var dir = new TempDir();
+        var (layout, _, queue) = HandOver(new InvalidOperationException("LibreOffice stopped"));
+        layout.Inner.Failure = new ConversionRefusedException("error.password");
+        await using (queue)
+        {
+            var file = Assert.Single((await Run(queue, [dir.File("locked.docx")], new Preset { TargetFormat = "pdf" })).Files);
+
+            Assert.Equal(FileState.Failed, file.State);
+            Assert.Equal("error.password", file.ErrorKey);
+            Assert.False(File.Exists(Path.Combine(dir.Path, "locked.pdf")));
+        }
+    }
+
+    [Fact]
+    public async Task A_file_the_engine_doesnt_read_at_all_doesnt_come_back_to_it()
+    {
+        // A Word 6.0 document: "install LibreOffice" would be the wrong advice once LibreOffice failed on it.
+        using var dir = new TempDir();
+        var (layout, _, queue) = HandOver(new InvalidOperationException("LibreOffice stopped"));
+        layout.ReadsFile = false;
+        await using (queue)
+        {
+            var file = Assert.Single((await Run(queue, [dir.File("old.docx")], new Preset { TargetFormat = "pdf" })).Files);
+
+            Assert.Equal(FileState.Failed, file.State);
+            Assert.Equal("LibreOffice stopped", file.ErrorDetail);
+        }
+    }
+
+    [Fact]
+    public async Task A_deck_another_engine_leaves_goes_over_the_renderers_pdf_rather_than_the_unshaped_one()
+    {
+        // A deck as a drawing: the ODG writer names a chart, and the PDF the drawing is made from is the renderer's.
+        using var dir = new TempDir();
+        var drawing = new CapabilityCheck("drawing", _ => "charts", new ConversionEdge("pptx", "odg", 1, DirectOnly: true, Checked: true), new ConversionEdge("pdf", "odg", 5));
+        var layout = new CapabilityCheck("layout", _ => "charts", new ConversionEdge("pptx", "pdf", 0, Checked: true, DrawsNamed: true));
+        var writer = new FakeConverter("hwpx-writer", new ConversionEdge("pptx", "hwpx", 1));
+        var rhwp = new FakeConverter("rhwp", new ConversionEdge("hwpx", "pdf", 1, Unshaped: true));
+        var left = new LeftOutNotice("notice.renderer_left_out", [new LeftOutPart("notice.renderer_left_out.charts", 1)]);
+        layout.Inner.LeftOut = left;
+
+        await using var queue = new JobQueue(new ConverterCatalog([drawing, layout, writer, rhwp]));
+        var job = await Run(queue, [dir.File("deck.pptx")], new Preset { TargetFormat = "odg" });
+
+        Assert.Equal(JobState.Completed, job.State);
+        Assert.EndsWith(".pdf→odg by drawing", File.ReadAllText(Assert.Single(job.Outputs)));
+        Assert.Same(left, job.Files.Single().LeftOut);
+    }
+
     /// <summary>An engine with checked edges that can't draw the files <paramref name="unsupported"/> names something for.</summary>
     private sealed class CapabilityCheck(string id, Func<string, string?> unsupported, params ConversionEdge[] edges) : IConverter, ICapabilityCheck
     {
-        private readonly FakeConverter _inner = new(id, edges);
+        /// <summary>What converts: its failure and its notes are set here.</summary>
+        public FakeConverter Inner { get; } = new(id, edges);
         public string Id => id;
         public string DisplayName => id;
         public IReadOnlyList<ConversionEdge> Edges => edges;
@@ -295,6 +417,10 @@ public class JobQueueTests
         /// <summary>Files <see cref="FirstUnsupported"/> was called for.</summary>
         public List<string> Checked { get; } = [];
         public EngineStatus GetStatus() => EngineStatus.Available();
+
+        /// <summary>The answer of <see cref="ICapabilityCheck.Reads"/>.</summary>
+        public bool ReadsFile { get; set; } = true;
+        public bool Reads(string sourcePath, string sourceFormat) => ReadsFile;
 
         public string? FirstUnsupported(string sourcePath, string sourceFormat)
         {
@@ -304,7 +430,7 @@ public class JobQueueTests
         }
 
         public Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken) =>
-            _inner.ConvertAsync(step, progress, cancellationToken);
+            Inner.ConvertAsync(step, progress, cancellationToken);
     }
 
     /// <summary>An engine with unshaped edges that finds a script in the files <paramref name="script"/> names one for.</summary>

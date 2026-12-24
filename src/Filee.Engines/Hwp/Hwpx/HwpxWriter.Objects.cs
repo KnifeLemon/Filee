@@ -185,10 +185,18 @@ internal sealed partial class HwpxWriter
         _width = Math.Max(1000, w - box.Padding.Left - box.Padding.Right);
         var content = SubList(box.Blocks, verticalAlign, _width, Math.Max(0, h - box.Padding.Top - box.Padding.Bottom));
         _width = outerWidth;
+        var text = $"<hp:drawText lastWidth=\"{w}\" name=\"\" editable=\"0\">{content}" +
+                   $"<hp:textMargin left=\"{box.Padding.Left}\" right=\"{box.Padding.Right}\" top=\"{box.Padding.Top}\" bottom=\"{box.Padding.Bottom}\"/></hp:drawText>";
 
+        // A free-form shape with text: a polygon, an open one a curve (a connector has no text); several outlines a group.
+        var path = box is { Shape: HShapeKind.Path, Geometry.Path: { } drawn } ? OpenPaths.EvenOdd(drawn) : null;
+        var geometry = path is null ? null : box.Geometry! with { Path = path };
+        if (path?.More is not null && (box.Line.Style != HBorderStyle.None || !path.Filled))
+            return Group(geometry!, w, h, box.Anchor, (box.Fill, box.Gradient), (box.Line, box.Head, box.Tail), text);
+        var open = path is { Filled: false };
         var ellipse = box.Shape == HShapeKind.Ellipse;
-        var (element, extra) = ellipse
-            ? ("ellipse", " intervalDirty=\"0\" hasArcPr=\"0\" arcType=\"NORMAL\"")
+        var (element, extra) = path is not null ? (open ? "curve" : "polygon", "")
+            : ellipse ? ("ellipse", " intervalDirty=\"0\" hasArcPr=\"0\" arcType=\"NORMAL\"")
             : ("rect", $" ratio=\"{box.CornerRatio}\"");
         var sb = new StringBuilder();
         sb.Append($"<hp:{element} id=\"{id}\" zOrder=\"{_zOrder++}\" numberingType=\"NONE\" textWrap=\"{box.Anchor?.Wrap ?? "TOP_AND_BOTTOM"}\" textFlow=\"BOTH_SIDES\" lock=\"0\" dropcapstyle=\"None\" href=\"\" groupLevel=\"0\" instid=\"{id}\"{extra}>");
@@ -197,14 +205,14 @@ internal sealed partial class HwpxWriter
         sb.Append("<hp:flip horizontal=\"0\" vertical=\"0\"/>");
         sb.Append($"<hp:rotationInfo angle=\"0\" centerX=\"{w / 2}\" centerY=\"{h / 2}\" rotateimage=\"1\"/>");
         sb.Append(IdentityRendering);
-        sb.Append(LineShape(box.Line));
-        sb.Append(FillBrush(box.Fill, box.Gradient));
+        sb.Append(open ? LineShape(box.Line, box.Head, box.Tail) : LineShape(box.Line));
+        if (!open)
+            sb.Append(FillBrush(box.Fill, box.Gradient));
         sb.Append("<hp:shadow type=\"NONE\" color=\"#B2B2B2\" offsetX=\"0\" offsetY=\"0\" alpha=\"0\"/>");
-        sb.Append($"<hp:drawText lastWidth=\"{w}\" name=\"\" editable=\"0\">");
-        sb.Append(content);
-        sb.Append($"<hp:textMargin left=\"{box.Padding.Left}\" right=\"{box.Padding.Right}\" top=\"{box.Padding.Top}\" bottom=\"{box.Padding.Bottom}\"/>");
-        sb.Append("</hp:drawText>");
-        sb.Append(ellipse ? EllipseGeometry(w, h) : RectangleGeometry(w, h));
+        sb.Append(text);
+        sb.Append(open ? Segments(Scaled(OpenPaths.Flattened(path!), geometry!, w, h))
+            : path is not null ? PolygonGeometry(geometry!, w, h)
+            : ellipse ? EllipseGeometry(w, h) : RectangleGeometry(w, h));
         sb.Append($"<hp:sz width=\"{w}\" widthRelTo=\"ABSOLUTE\" height=\"{h}\" heightRelTo=\"ABSOLUTE\" protect=\"0\"/>");
         sb.Append(Position(box.Anchor));
         sb.Append("<hp:outMargin left=\"0\" right=\"0\" top=\"0\" bottom=\"0\"/>");
@@ -225,10 +233,20 @@ internal sealed partial class HwpxWriter
     {
         if (shape.Kind == HShapeKind.Path && shape.Geometry?.Path is null)
             return "";
-        var id = NextId();
         var w = Math.Max(1, shape.Width);
         var h = Math.Max(1, shape.Height);
-        var closed = shape is { Kind: HShapeKind.Path, Geometry.Path.Closed: true };
+        // Several contours: 한글's polygon is one ring, so its outlines are drawn on their own, in a group; without an
+        // outline the ring alone says it.
+        if (shape is { Kind: HShapeKind.Path, Geometry: { Path: { More: not null } contours } geometry })
+        {
+            contours = OpenPaths.EvenOdd(contours);
+            if (!contours.Filled && shape.Line.Style == HBorderStyle.None)
+                return ""; // lines without a line
+            if (contours.More is not null && (shape.Line.Style != HBorderStyle.None || !contours.Filled))
+                return Group(geometry with { Path = contours }, w, h, shape.Anchor, (shape.Fill, shape.Gradient), (shape.Line, shape.Head, shape.Tail));
+        }
+        var id = NextId();
+        var closed = shape is { Kind: HShapeKind.Path, Geometry.Path.Filled: true };
         var open = shape.Kind is HShapeKind.Line || shape.Kind == HShapeKind.Path && !closed;
         var (element, extra) = shape.Kind switch
         {
@@ -281,6 +299,81 @@ internal sealed partial class HwpxWriter
     }
 
     /// <summary>
+    /// A path of several contours with an outline as a group (묶음 개체, hp:container): the filled inside as one polygon
+    /// without an outline (OpenPaths.OneRing), then each contour's outline, a closed one as a polygon without a fill, an
+    /// open one as a curve of straight pieces with the arrowheads. The first of them has the <paramref name="text"/>
+    /// (hp:drawText) and, for its margins, the whole box.
+    /// </summary>
+    private string Group(HGeometry geometry, int w, int h, HAnchor? anchor, (string? Color, HGradient? Gradient) inside, (HBorder Border, HArrow? Head, HArrow? Tail) line, string text = "")
+    {
+        var path = geometry.Path!;
+        void Add(StringBuilder to, string element, List<HPoint> corners, string outline, string fill)
+        {
+            to.Append(Member(element, Scaled(corners, geometry, w, h), outline, fill, text, text.Length > 0 ? (0, 0, w, h) : null));
+            text = "";
+        }
+        var id = NextId();
+        var sb = new StringBuilder();
+        sb.Append($"<hp:container id=\"{id}\" zOrder=\"{_zOrder++}\" numberingType=\"NONE\" textWrap=\"{anchor?.Wrap ?? "TOP_AND_BOTTOM"}\" textFlow=\"BOTH_SIDES\" lock=\"0\" dropcapstyle=\"None\" href=\"\" groupLevel=\"0\" instid=\"{id}\">");
+        sb.Append("<hp:offset x=\"0\" y=\"0\"/>");
+        sb.Append($"<hp:orgSz width=\"{w}\" height=\"{h}\"/><hp:curSz width=\"0\" height=\"0\"/>");
+        sb.Append("<hp:flip horizontal=\"0\" vertical=\"0\"/>");
+        sb.Append($"<hp:rotationInfo angle=\"0\" centerX=\"{w / 2}\" centerY=\"{h / 2}\" rotateimage=\"1\"/>");
+        sb.Append(IdentityRendering);
+        var brush = FillBrush(inside.Color, inside.Gradient);
+        if (path.Filled && (brush.Length > 0 || text.Length > 0))
+            Add(sb, "polygon", OpenPaths.OneRing(path), LineShape(HBorder.None), brush);
+        foreach (var contour in line.Border.Style != HBorderStyle.None || text.Length > 0 ? path.Contours : [])
+        {
+            var corners = OpenPaths.Flattened(contour);
+            if (contour.Closed && corners[^1] != corners[0])
+                corners.Add(corners[0]);
+            Add(sb, contour.Closed ? "polygon" : "curve", corners, path.Filled ? LineShape(line.Border) : LineShape(line.Border, line.Head, line.Tail), "");
+        }
+        sb.Append($"<hp:sz width=\"{w}\" widthRelTo=\"ABSOLUTE\" height=\"{h}\" heightRelTo=\"ABSOLUTE\" protect=\"0\"/>");
+        sb.Append(Position(anchor));
+        sb.Append("<hp:outMargin left=\"0\" right=\"0\" top=\"0\" bottom=\"0\"/>");
+        return sb.Append("</hp:container>").ToString();
+    }
+
+    /// <summary>Points of a path in its box as it is written.</summary>
+    private static List<HPoint> Scaled(List<HPoint> points, HGeometry geometry, int w, int h)
+    {
+        var (sx, sy) = (geometry.Width > 0 ? w / (double)geometry.Width : 1, geometry.Height > 0 ? h / (double)geometry.Height : 1);
+        return [.. points.Select(p => new HPoint(OpenPaths.Round(p.X * sx), OpenPaths.Round(p.Y * sy)))];
+    }
+
+    /// <summary>hp:seg of a curve made of straight pieces through <paramref name="corners"/>.</summary>
+    private static string Segments(List<HPoint> corners) => string.Concat(corners.Zip(corners.Skip(1),
+        (a, b) => $"<hp:seg type=\"LINE\" x1=\"{a.X}\" y1=\"{a.Y}\" x2=\"{b.X}\" y2=\"{b.Y}\"/>"));
+
+    /// <summary>
+    /// A polygon (hc:pt corners) or a curve of straight pieces (hp:seg) in a group, in <paramref name="area"/> or the box of
+    /// its corners: the offset in the group is in hp:offset and in the translation, and the rendering has the group's scale
+    /// and rotation, then its own.
+    /// </summary>
+    private string Member(string element, List<HPoint> corners, string line, string fill, string text, (int Left, int Top, int Width, int Height)? area)
+    {
+        var (left, top) = area is { } given ? (given.Left, given.Top) : (corners.Min(p => p.X), corners.Min(p => p.Y));
+        var (w, h) = area is { } box ? (box.Width, box.Height) : (Math.Max(1, corners.Max(p => p.X) - left), Math.Max(1, corners.Max(p => p.Y) - top));
+        const string Scale = "<hc:scaMatrix e1=\"1\" e2=\"0\" e3=\"0\" e4=\"0\" e5=\"1\" e6=\"0\"/><hc:rotMatrix e1=\"1\" e2=\"0\" e3=\"0\" e4=\"0\" e5=\"1\" e6=\"0\"/>";
+        var id = NextId();
+        var sb = new StringBuilder();
+        sb.Append($"<hp:{element} id=\"{id}\" zOrder=\"{_zOrder++}\" numberingType=\"NONE\" textWrap=\"TOP_AND_BOTTOM\" textFlow=\"BOTH_SIDES\" lock=\"0\" dropcapstyle=\"None\" href=\"\" groupLevel=\"1\" instid=\"{id}\">");
+        sb.Append($"<hp:offset x=\"{left}\" y=\"{top}\"/>");
+        sb.Append($"<hp:orgSz width=\"{w}\" height=\"{h}\"/><hp:curSz width=\"0\" height=\"0\"/>");
+        sb.Append("<hp:flip horizontal=\"0\" vertical=\"0\"/>");
+        sb.Append($"<hp:rotationInfo angle=\"0\" centerX=\"{w / 2}\" centerY=\"{h / 2}\" rotateimage=\"1\"/>");
+        sb.Append($"<hp:renderingInfo><hc:transMatrix e1=\"1\" e2=\"0\" e3=\"{left}\" e4=\"0\" e5=\"1\" e6=\"{top}\"/>{Scale}{Scale}</hp:renderingInfo>");
+        sb.Append(line).Append(fill);
+        sb.Append("<hp:shadow type=\"NONE\" color=\"#B2B2B2\" offsetX=\"0\" offsetY=\"0\" alpha=\"0\"/>");
+        sb.Append(text);
+        List<HPoint> own = [.. corners.Select(p => new HPoint(p.X - left, p.Y - top))];
+        sb.Append(element == "polygon" ? string.Concat(own.Select(p => $"<hc:pt x=\"{p.X}\" y=\"{p.Y}\"/>")) : Segments(own));
+        return sb.Append($"</hp:{element}>").ToString();
+    }
+
+    /// <summary>
     /// An open path as a 한글 connector: curved (ARC_*) when it is cubics alone joined halfway between their controls
     /// (DrawingML's curved connectors are), which its controls then say; else bent (STROKE_*) through its corners, a
     /// curve in it flattened into straight pieces. ONEWAY / BOTH follow the arrowheads.
@@ -316,15 +409,12 @@ internal sealed partial class HwpxWriter
 
     /// <summary>
     /// The corners (hc:pt) of a closed path as a 한글 polygon in its box, its curves flattened into straight pieces and
-    /// the first corner again at the end, as 한글 writes a polygon that closes.
+    /// the first corner again at the end, as 한글 writes a polygon that closes; several contours in one ring.
     /// </summary>
     private static string PolygonGeometry(HGeometry geometry, int w, int h)
     {
-        var (sx, sy) = (geometry.Width > 0 ? w / (double)geometry.Width : 1, geometry.Height > 0 ? h / (double)geometry.Height : 1);
-        var corners = OpenPaths.Flattened(geometry.Path!);
-        if (corners[^1] != corners[0])
-            corners.Add(corners[0]);
-        return string.Concat(corners.Select(p => $"<hc:pt x=\"{OpenPaths.Round(p.X * sx)}\" y=\"{OpenPaths.Round(p.Y * sy)}\"/>"));
+        var corners = Scaled(OpenPaths.OneRing(OpenPaths.EvenOdd(geometry.Path!)), geometry, w, h);
+        return string.Concat(corners.Select(p => $"<hc:pt x=\"{p.X}\" y=\"{p.Y}\"/>"));
     }
 
     /// <summary>
