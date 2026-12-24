@@ -281,15 +281,8 @@ public sealed class CliTests : IDisposable
     [Fact]
     public async Task Merge_paper_mixed_inputs_keep_the_sum_of_individually_converted_pages()
     {
-        Assert.SkipUnless(new Filee.Engines.Office.LibreOfficeConverter(new EngineEnvironment(_settings)).GetStatus().IsAvailable,
-            "LibreOffice is required for the mixed DOCX/XLSX integration case.");
         var docx = OfficeFile("document.docx", spreadsheet: false);
         var xlsx = OfficeFile("workbook.xlsx", spreadsheet: true);
-        var store = new UserDataStore(_settings);
-        store.Load();
-        store.Settings.LibreOfficeForDocuments = true;
-        store.Settings.LibreOfficeForSheets = true;
-        store.SaveSettings();
         AddPresets(
             new Preset { Id = "merge-paper-individual", TargetFormat = "pdf" },
             new Preset

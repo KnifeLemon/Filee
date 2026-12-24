@@ -193,17 +193,54 @@ public class SpreadsheetPrintStudioTests
         }
     }
 
-    [Theory]
-    [InlineData(true, false, false, SpreadsheetPrintEngine.BuiltIn)]
-    [InlineData(true, true, false, SpreadsheetPrintEngine.BuiltIn)]
-    [InlineData(true, true, true, SpreadsheetPrintEngine.LibreOffice)]
-    [InlineData(true, false, true, SpreadsheetPrintEngine.BuiltIn)]
-    [InlineData(false, true, false, SpreadsheetPrintEngine.LibreOffice)]
-    [InlineData(false, false, true, null)]
-    public void The_studio_prints_with_the_built_in_printer_unless_LibreOffice_is_chosen_and_installed(bool builtIn,
-        bool libreOffice, bool preferLibreOffice, SpreadsheetPrintEngine? expected)
+    [AvaloniaTheory]
+    [InlineData(false, false, SpreadsheetPrintEngine.BuiltIn)]
+    [InlineData(false, true, SpreadsheetPrintEngine.BuiltIn)]
+    [InlineData(true, false, SpreadsheetPrintEngine.BuiltIn)]
+    [InlineData(true, true, SpreadsheetPrintEngine.LibreOffice)]
+    public async Task Only_a_workbook_the_printer_names_something_in_is_printed_by_an_installed_LibreOffice(bool refused, bool installed,
+        SpreadsheetPrintEngine expected)
     {
-        Assert.Equal(expected, SpreadsheetPrintService.Choose(builtIn, libreOffice, preferLibreOffice));
+        TestServices.EnsureInitialized();
+        var folder = Directory.CreateTempSubdirectory("filee-sheet-studio-handover-").FullName;
+        try
+        {
+            // LibreOffice stands in as a PDF with one page of its own size.
+            var printer = new SheetPrintConverter
+            {
+                Fallback = (step, _, _) =>
+                {
+                    if (!installed)
+                        return null;
+                    using var pdf = new PdfSharp.Pdf.PdfDocument();
+                    var page = pdf.AddPage();
+                    (page.Width, page.Height) = (PdfSharp.Drawing.XUnit.FromPoint(123), PdfSharp.Drawing.XUnit.FromPoint(456));
+                    var target = step.Output.Allocate("pdf")!;
+                    pdf.Save(target);
+                    return Task.FromResult<IReadOnlyList<string>>([target]);
+                },
+            };
+            var service = new SpreadsheetPrintService([printer, new PdfSharpConverter()]);
+            var source = Path.Combine(folder, "book.xlsx");
+            WriteWorkbook(source, rows: 10, formControl: refused);
+            var loc = AppHost.Get<ILocalizer>();
+            using var vm = new SpreadsheetPrintStudioViewModel(source, service, loc, AppHost.Get<UserDataStore>());
+            await vm.Initialization;
+            await WaitUntilAsync(() => vm.Pages.Count > 0, TimeSpan.FromSeconds(20));
+
+            var byLibreOffice = expected == SpreadsheetPrintEngine.LibreOffice;
+            Assert.Equal(loc[byLibreOffice ? "sheet_studio.drawn_by_libreoffice" : "sheet_studio.drawn_by_builtin"], vm.PreviewEngine);
+            Assert.Equal(refused && !installed, vm.HasNotice);
+
+            var output = Path.Combine(folder, "book.pdf");
+            await vm.ExportAsync(output);
+            using var exported = PdfSharp.Pdf.IO.PdfReader.Open(output, PdfSharp.Pdf.IO.PdfDocumentOpenMode.Import);
+            Assert.Equal(byLibreOffice, Math.Abs(exported.Pages[0].Width.Point - 123) < 0.5);
+        }
+        finally
+        {
+            try { Directory.Delete(folder, recursive: true); } catch (IOException) { }
+        }
     }
 
     [AvaloniaFact]
@@ -215,7 +252,6 @@ public class SpreadsheetPrintStudioTests
             // LibreOffice is looked for in an empty engine folder: not installed.
             var libreOffice = new LibreOfficeConverter(new EngineEnvironment(Path.Combine(folder, "data")));
             var service = new SpreadsheetPrintService([libreOffice, new SheetPrintConverter(), new PdfSharpConverter()]);
-            Assert.Equal(SpreadsheetPrintEngine.BuiltIn, service.Engine);
             Assert.True(service.Status.IsAvailable);
             var source = Path.Combine(folder, "book.xlsx");
             WriteWorkbook(source, rows: 200);
@@ -271,7 +307,6 @@ public class SpreadsheetPrintStudioTests
         try
         {
             var service = new SpreadsheetPrintService([new PdfSharpConverter()]);
-            Assert.Null(service.Engine);
             Assert.False(service.Status.IsAvailable);
             var source = Path.Combine(folder, "book.xlsx");
             WriteWorkbook(source, rows: 10);
@@ -452,11 +487,8 @@ public class SpreadsheetPrintStudioTests
             await vm.Initialization;
             await WaitUntilAsync(() => vm.Pages.Count > 0, TimeSpan.FromSeconds(20));
             Assert.False(vm.HasNotice);
-            // The caption names the printer that drew it: the built-in one for an XLSB, whichever engine is chosen.
+            // The caption names the printer that drew it: the built-in one for an XLSB, LibreOffice installed or not.
             Assert.Equal(loc["sheet_studio.drawn_by_builtin"], vm.PreviewEngine);
-            var none = new SpreadsheetPrintService([]);
-            Assert.Null(none.Engine);
-            Assert.Equal(SpreadsheetPrintEngine.BuiltIn, none.EngineFor(workbook));
 
             var output = Path.Combine(folder, "book.pdf");
             await vm.ExportAsync(output);

@@ -2,8 +2,7 @@
 // the workbook, so changing a print area, page size or hidden-row option can never touch the user's original file.
 //
 // The copy is printed by the same engine as every other spreadsheet → PDF: Filee's own sheet printer
-// (SheetPrintConverter), or LibreOffice when Settings → Engines → "Use LibreOffice for spreadsheets → PDF" is on and
-// LibreOffice is installed. The printer reads every setting the studio writes into the copy (paper, orientation,
+// (SheetPrintConverter). The printer reads every setting the studio writes into the copy (paper, orientation,
 // margins, scale or fit to pages, page order, print area, hidden rows and columns, manual breaks, the one sheet left
 // visible) and keeps the sheet's own gridlines, headings, centring and headers / footers. A workbook with what the
 // printer doesn't draw yet (charts, text in shapes, form controls: SheetCapabilities) goes to LibreOffice when it is
@@ -11,7 +10,7 @@
 // printer's notice, which the studio shows.
 //
 // An Excel binary workbook (.xlsb) can't be rewritten that way: Filee's own sheet printer prints it from what it reads,
-// with the region's settings put on the sheet (SpreadsheetPrintBinary), whichever engine is chosen.
+// with the region's settings put on the sheet (SpreadsheetPrintBinary), LibreOffice installed or not.
 
 using Filee.Core.Conversion;
 using Filee.Core.Presets;
@@ -22,18 +21,19 @@ using Filee.Engines.Pdf;
 
 namespace Filee.App.Services;
 
+/// <param name="Engine">Which engine drew it.</param>
 /// <param name="Notices">Localization keys of what the printer said about the region (something left out).</param>
 /// <param name="LeftOut">What of the region's cells wasn't drawn, or null.</param>
 public sealed record SpreadsheetRenderedRegion(string PdfPath, PdfPreviewDocument Preview, string TemporaryDirectory,
-    IReadOnlyList<string> Notices, LeftOutNotice? LeftOut = null);
+    SpreadsheetPrintEngine Engine, IReadOnlyList<string> Notices, LeftOutNotice? LeftOut = null);
 
-/// <summary>Which engine prints the studio's pages.</summary>
+/// <summary>Which engine printed the studio's pages.</summary>
 public enum SpreadsheetPrintEngine
 {
     /// <summary>Filee's own sheet printer (SheetPrintConverter): the default.</summary>
     BuiltIn,
 
-    /// <summary>LibreOffice Calc, when chosen for spreadsheets in Settings → Engines and installed.</summary>
+    /// <summary>LibreOffice Calc, when it is installed and the workbook has something the sheet printer doesn't draw.</summary>
     LibreOffice,
 }
 
@@ -45,49 +45,16 @@ public sealed class SpreadsheetPrintService(IReadOnlyList<IConverter> converters
 
     public SpreadsheetWorkbookInfo Inspect(string path) => SpreadsheetPrintInspector.Read(path);
 
-    /// <summary>The engine the next preview or export uses; null when neither is there.</summary>
-    public SpreadsheetPrintEngine? Engine
-    {
-        get
-        {
-            var prefer = EngineEnvironment.LibreOfficeForSheets;
-            // LibreOffice is only looked for when it could be the one.
-            var libreOffice = (prefer || _sheetPrinter is null) && _libreOffice?.GetStatus().IsAvailable == true;
-            return Choose(_sheetPrinter is not null, libreOffice, prefer);
-        }
-    }
-
-    /// <summary>
-    /// The engine that prints <paramref name="workbook"/>'s pages: the built-in printer for an Excel binary workbook
-    /// (SpreadsheetPrintBinary, whichever engine is chosen), else <see cref="Engine"/>.
-    /// </summary>
-    public SpreadsheetPrintEngine? EngineFor(SpreadsheetWorkbookInfo workbook) =>
-        SpreadsheetPrintBinary.Handles(workbook) ? SpreadsheetPrintEngine.BuiltIn : Engine;
-
-    /// <summary>
-    /// The sheet printer, like the spreadsheet → PDF route: LibreOffice only when the user chose it for spreadsheets
-    /// (<paramref name="preferLibreOffice"/>) and it is installed, or when there is no sheet printer at all.
-    /// </summary>
-    internal static SpreadsheetPrintEngine? Choose(bool builtIn, bool libreOffice, bool preferLibreOffice) =>
-        libreOffice && (preferLibreOffice || !builtIn) ? SpreadsheetPrintEngine.LibreOffice
-        : builtIn ? SpreadsheetPrintEngine.BuiltIn
-        : null;
-
-    public EngineStatus Status => Engine switch
-    {
-        SpreadsheetPrintEngine.BuiltIn => _sheetPrinter!.GetStatus(),
-        SpreadsheetPrintEngine.LibreOffice => _libreOffice!.GetStatus(),
-        _ => EngineStatus.Unavailable("engine.reason.not_installed"),
-    };
+    public EngineStatus Status => _sheetPrinter?.GetStatus() ?? _libreOffice?.GetStatus() ?? EngineStatus.Unavailable("engine.reason.not_installed");
 
     public async Task<SpreadsheetRenderedRegion> RenderAsync(SpreadsheetWorkbookInfo workbook,
         SpreadsheetPrintRegion region, CancellationToken cancellationToken = default)
     {
-        var (output, folder, notices, leftOut) = await MakePdfAsync(workbook, region, cancellationToken);
+        var (output, folder, engine, notices, leftOut) = await MakePdfAsync(workbook, region, cancellationToken);
         try
         {
             var preview = await Task.Run(() => PdfPreviewDocument.Open(output), cancellationToken);
-            return new SpreadsheetRenderedRegion(output, preview, folder, notices, leftOut);
+            return new SpreadsheetRenderedRegion(output, preview, folder, engine, notices, leftOut);
         }
         catch
         {
@@ -125,7 +92,7 @@ public sealed class SpreadsheetPrintService(IReadOnlyList<IConverter> converters
                 return [];
         }
         var overwrite = !onePerSheet || conflict == ConflictPolicy.Overwrite;
-        var rendered = new List<(string PdfPath, string TemporaryDirectory, IReadOnlyList<string> Notices, LeftOutNotice? LeftOut)>();
+        var rendered = new List<(string PdfPath, string TemporaryDirectory, SpreadsheetPrintEngine Engine, IReadOnlyList<string> Notices, LeftOutNotice? LeftOut)>();
         var temporaryOutputs = targets.Select(target => target + ".filee-tmp").ToArray();
         try
         {
@@ -219,7 +186,7 @@ public sealed class SpreadsheetPrintService(IReadOnlyList<IConverter> converters
         : new LeftOutNotice(notices[0].Key, [.. notices.SelectMany(notice => notice.Parts).GroupBy(part => part.Key)
             .Select(group => new LeftOutPart(group.Key, group.Sum(part => part.Count)))]);
 
-    private async Task<(string PdfPath, string TemporaryDirectory, IReadOnlyList<string> Notices, LeftOutNotice? LeftOut)> MakePdfAsync(
+    private async Task<(string PdfPath, string TemporaryDirectory, SpreadsheetPrintEngine Engine, IReadOnlyList<string> Notices, LeftOutNotice? LeftOut)> MakePdfAsync(
         SpreadsheetWorkbookInfo workbook, SpreadsheetPrintRegion region, CancellationToken cancellationToken,
         IProgress<double>? progress = null)
     {
@@ -231,7 +198,7 @@ public sealed class SpreadsheetPrintService(IReadOnlyList<IConverter> converters
                 var pdf = Path.Combine(work, "sheet.pdf");
                 LeftOutNotice? undrawn = null;
                 var said = await Task.Run(() => SpreadsheetPrintBinary.Print(workbook, region, pdf, progress, notice => undrawn = notice, cancellationToken), cancellationToken);
-                return (pdf, work, said, undrawn);
+                return (pdf, work, SpreadsheetPrintEngine.BuiltIn, said, undrawn);
             }
             catch
             {
@@ -239,12 +206,8 @@ public sealed class SpreadsheetPrintService(IReadOnlyList<IConverter> converters
                 throw;
             }
         }
-        IConverter engine = Engine switch
-        {
-            SpreadsheetPrintEngine.BuiltIn => _sheetPrinter!,
-            SpreadsheetPrintEngine.LibreOffice => _libreOffice!,
-            _ => throw new InvalidOperationException("No spreadsheet printer is available."),
-        };
+        if (!Status.IsAvailable)
+            throw new InvalidOperationException("No spreadsheet printer is available.");
         var folder = CreateWorkFolder();
         try
         {
@@ -254,13 +217,17 @@ public sealed class SpreadsheetPrintService(IReadOnlyList<IConverter> converters
             var notices = new List<string>();
             LeftOutNotice? leftOut = null;
             // The original's path names the workbook in the &F / &Z header fields and finds the fonts it lacks.
-            var results = await engine.ConvertAsync(new ConversionStep(
+            var step = new ConversionStep(
                 input, "xlsx", "pdf", new Preset { TargetFormat = "pdf" },
                 new ExactOutput(output), folder, Notice: key => { lock (notices) notices.Add(key); },
-                LeftOut: notice => leftOut = notice, OriginalSourcePath: workbook.Path), progress, cancellationToken);
+                LeftOut: notice => leftOut = notice, OriginalSourcePath: workbook.Path);
+            // The sheet printer hands a workbook with something it doesn't draw to LibreOffice itself, as in a conversion.
+            var (results, byLibreOffice) = _sheetPrinter is not null
+                ? await _sheetPrinter.PrintAsync(step, progress, cancellationToken)
+                : (await _libreOffice!.ConvertAsync(step, progress, cancellationToken), true);
             if (results.Count != 1 || !File.Exists(output))
-                throw new InvalidOperationException($"{engine.DisplayName} did not create the requested PDF.");
-            return (output, folder, notices, leftOut);
+                throw new InvalidOperationException($"{(byLibreOffice ? "LibreOffice" : "The sheet printer")} did not create the requested PDF.");
+            return (output, folder, byLibreOffice ? SpreadsheetPrintEngine.LibreOffice : SpreadsheetPrintEngine.BuiltIn, notices, leftOut);
         }
         catch
         {

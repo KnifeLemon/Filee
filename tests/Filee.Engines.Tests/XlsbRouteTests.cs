@@ -229,20 +229,15 @@ public class XlsbRouteTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
-    public void Xlsb_to_pdf_honours_libreoffice_for_sheets_setting()
+    public void Xlsb_to_pdf_is_printed_by_filee_with_libreoffice_installed()
     {
-        RoutePlanner WithLibreOffice(bool sheets)
-        {
-            var lo = new StubLibreOffice(LibreOfficeConverter.BuildEdges(slides: true, documents: false, sheets: sheets));
-            var converters = fx.Converters.Where(c => c.Id is not ("libreoffice" or "weasyprint")).Append(lo).ToList();
-            var priority = new AppSettings().EnginePriority;
-            return new RoutePlanner(converters, c => Math.Min(priority.IndexOf(c.Id) is >= 0 and var i ? i : priority.Count, 9));
-        }
+        var converters = fx.Converters.Where(c => c.Id is not ("libreoffice" or "weasyprint")).Append(new StubLibreOffice(LibreOfficeConverter.BuildEdges())).ToList();
+        var priority = new AppSettings().EnginePriority;
+        var planner = new RoutePlanner(converters, c => Math.Min(priority.IndexOf(c.Id) is >= 0 and var i ? i : priority.Count, 9));
 
-        Assert.Equal(["sheet-print"], WithLibreOffice(sheets: false).Plan("xlsb", "pdf")!.Steps.Select(s => s.Converter.Id));
-        Assert.Equal(["libreoffice"], WithLibreOffice(sheets: true).Plan("xlsb", "pdf")!.Steps.Select(s => s.Converter.Id));
+        Assert.Equal(["sheet-print"], planner.Plan("xlsb", "pdf")!.Steps.Select(s => s.Converter.Id));
         // Text that needs shaping no longer needs LibreOffice: the sheet printer shapes it (2.x's rhwp didn't).
-        Assert.Equal(["sheet-print"], WithLibreOffice(sheets: false).Plan("xlsb", "pdf", shaping: true)!.Steps.Select(s => s.Converter.Id));
+        Assert.Equal(["sheet-print"], planner.Plan("xlsb", "pdf", shaping: true)!.Steps.Select(s => s.Converter.Id));
         Assert.DoesNotContain(fx.Converters.Single(c => c.Id == "sheet-print").Edges, e => e.Unshaped);
     }
 

@@ -1,4 +1,4 @@
-// Engines page: optional downloads (install, use your own copy, LibreOffice settings) and the priority order, changed
+// Engines page: optional downloads (install, use your own copy) and the priority order, changed
 // by dragging a card or with its arrows.
 //
 // Dragging: the list captures the pointer (cards are re-created as they move), the card moves as soon as the pointer
@@ -389,16 +389,6 @@ public partial class EnginesPage : UserControl
             if ((ghost.Child as Image)?.Source is IDisposable bitmap)
                 bitmap.Dispose();
         }
-    }
-
-    /// <summary>The LibreOffice switches, in their own window.</summary>
-    private async void OnPackageSettings(object? sender, RoutedEventArgs e)
-    {
-        if (TopLevel.GetTopLevel(this) is not Window window)
-            return;
-
-        if (DataContext is EnginesPageViewModel vm)
-            await new LibreOfficeOptionsWindow { DataContext = vm }.ShowDialog(window);
     }
 
     /// <summary>Ollama or an OpenAI-compatible server for translation (#1722), in its own window.</summary>

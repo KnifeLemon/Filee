@@ -75,6 +75,10 @@ namespace Filee.Core.Conversion;
 /// route it would have taken without the engine. Only a route's first step, where the file is the one the engine
 /// looked at.
 /// </param>
+/// <param name="HandedOver">
+/// The edge is used only for a file the engine of a <paramref name="Checked"/> edge named something in, at a cost that
+/// wins there: LibreOffice draws such a document or deck, while the cheaper built-in route keeps less of it.
+/// </param>
 /// <param name="Sources">
 /// The edge is used only in routes that start from one of these formats (ids, lower case); null for every source.
 /// WeasyPrint's HTML → PDF serves pages, Markdown and e-mails, which become HTML first, but must not become a hop for
@@ -84,7 +88,7 @@ public readonly record struct ConversionEdge(
     string From, string To, int Cost = 10, bool ImageSourcesOnly = false, bool NotForImageSources = false,
     bool DirectOnly = false, bool FrameSequence = false, bool Unshaped = false, bool MotionPhoto = false, bool LivePhoto = false,
     bool Ocr = false, bool Caption = false, bool Translate = false, bool Metadata = false, bool Upscale = false,
-    bool Checked = false, IReadOnlyList<string>? Sources = null, bool RemovesOnly = false);
+    bool Checked = false, bool HandedOver = false, IReadOnlyList<string>? Sources = null, bool RemovesOnly = false);
 
 /// <summary>
 /// A conversion an engine refuses with a reason the user can act on, shown in their language (the file's

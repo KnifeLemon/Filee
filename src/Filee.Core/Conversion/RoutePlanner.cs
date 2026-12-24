@@ -90,7 +90,7 @@ public sealed class RoutePlanner
     /// <param name="caption">Transcribe speech to SRT subtitles using Whisper (<see cref="Presets.Preset.CaptionsVideo"/>).</param>
     /// <param name="withoutChecked">
     /// The engine of a <see cref="ConversionEdge.Checked"/> edge named something in the file it can't draw: those
-    /// edges are left out.
+    /// edges are left out, and the <see cref="ConversionEdge.HandedOver"/> ones are used.
     /// </param>
     /// <param name="metadata">
     /// Write metadata changes only (<see cref="Presets.Preset.EditsMetadata"/>): the route is one
@@ -226,6 +226,7 @@ public sealed class RoutePlanner
                     || (edge.ImageSourcesOnly && !imageSource) || (edge.NotForImageSources && imageSource)
                     || (edge.Unshaped && shaping)
                     || (edge.Checked && (withoutChecked || node != from))
+                    || (edge.HandedOver && !withoutChecked)
                     || (edge.Sources is { } sources && !sources.Contains(from))
                     || (edge.DirectOnly && (node != from || edge.To != to)))
                     continue;
