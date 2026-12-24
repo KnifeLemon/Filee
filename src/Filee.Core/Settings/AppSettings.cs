@@ -392,7 +392,8 @@ public sealed class AppSettings
     /// <summary>
     /// Filee's own renderer lays HWP, HWPX, documents read into Filee's document model and PowerPoint decks out to PDF
     /// (on by default; schema 202 turned it on once for everyone). Off, they go through the HWPX writer and rhwp. A
-    /// document or deck with what it doesn't draw yet goes to LibreOffice when that is installed, else through those too.
+    /// document or deck with what it doesn't draw yet goes to LibreOffice when that is installed; else the renderer
+    /// converts it and the result says what was left out.
     /// </summary>
     public bool FileeRenderer { get; set; } = true;
 

@@ -109,6 +109,20 @@ public class RoutePlannerTests
     }
 
     [Fact]
+    public void An_engine_that_draws_what_it_names_can_stay_in_the_route_without_checked_ones()
+    {
+        var drawing = new FakeConverter("drawing", new ConversionEdge("pptx", "odg", 1, Checked: true), new ConversionEdge("pdf", "odg", 5));
+        var layout = new FakeConverter("layout", new ConversionEdge("pptx", "pdf", 1, Checked: true, DrawsNamed: true));
+        var office = new FakeConverter("libreoffice", new ConversionEdge("pptx", "pdf", 0, HandedOver: true));
+
+        Assert.Null(new RoutePlanner([drawing, layout]).Plan("pptx", "odg", withoutChecked: true));
+        var drawn = new RoutePlanner([drawing, layout]).Plan("pptx", "odg", withoutChecked: true, drawsNamed: true)!;
+        Assert.Equal(["layout", "drawing"], drawn.Steps.Select(s => s.Converter.Id));
+        Assert.True(drawn.Steps[0].DrawsNamed);
+        Assert.Equal([true], new RoutePlanner([layout, office]).Plan("pptx", "pdf", withoutChecked: true)!.Steps.Select(s => s.HandedOver));
+    }
+
+    [Fact]
     public void An_arabic_docx_takes_the_renderer_and_libreoffice_only_where_the_renderer_steps_aside()
     {
         // JobQueue scans a file for scripts that need shaping only when its route has an unshaped step (rhwp). The

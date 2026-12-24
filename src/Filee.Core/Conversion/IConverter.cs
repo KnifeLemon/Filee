@@ -75,9 +75,16 @@ namespace Filee.Core.Conversion;
 /// route it would have taken without the engine. Only a route's first step, where the file is the one the engine
 /// looked at.
 /// </param>
+/// <param name="DrawsNamed">
+/// With <paramref name="Checked"/>: the engine converts a file it named something in as well, and the result says what
+/// was left out (<see cref="ConversionStep.LeftOut"/>). Such a file goes only to a route with a
+/// <paramref name="HandedOver"/> edge; without one it stays here, rather than taking a route that keeps less of it
+/// without saying so.
+/// </param>
 /// <param name="HandedOver">
 /// The edge is used only for a file the engine of a <paramref name="Checked"/> edge named something in, at a cost that
-/// wins there: LibreOffice draws such a document or deck, while the cheaper built-in route keeps less of it.
+/// wins there: LibreOffice draws such a document or deck, while the cheaper built-in route keeps less of it. When the
+/// engine fails on the file, <see cref="JobQueue"/> goes back to the one that named something.
 /// </param>
 /// <param name="Sources">
 /// The edge is used only in routes that start from one of these formats (ids, lower case); null for every source.
@@ -88,7 +95,8 @@ public readonly record struct ConversionEdge(
     string From, string To, int Cost = 10, bool ImageSourcesOnly = false, bool NotForImageSources = false,
     bool DirectOnly = false, bool FrameSequence = false, bool Unshaped = false, bool MotionPhoto = false, bool LivePhoto = false,
     bool Ocr = false, bool Caption = false, bool Translate = false, bool Metadata = false, bool Upscale = false,
-    bool Checked = false, bool HandedOver = false, IReadOnlyList<string>? Sources = null, bool RemovesOnly = false);
+    bool Checked = false, bool HandedOver = false, IReadOnlyList<string>? Sources = null, bool RemovesOnly = false,
+    bool DrawsNamed = false);
 
 /// <summary>
 /// A conversion an engine refuses with a reason the user can act on, shown in their language (the file's
@@ -311,6 +319,12 @@ public interface ICapabilityCheck
     /// </summary>
     /// <param name="sourceFormat">Format id of the file.</param>
     string? FirstUnsupported(string sourcePath, string sourceFormat);
+
+    /// <summary>
+    /// Whether the engine reads the file at all, though it named something in it: false for one in a format only
+    /// another engine reads (Word 6.0, PowerPoint 95), which doesn't come back when that engine fails on it.
+    /// </summary>
+    bool Reads(string sourcePath, string sourceFormat) => true;
 }
 
 /// <summary>

@@ -48,8 +48,8 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | 3D models (SharpGLTF for glTF) | built in (library) | **GLB, glTF, STL, OBJ (+ MTL), 3MF, PLY ↔ each other**; FBX, 3DS → each of them; → PNG, JPG, … (an isometric preview) |
 | Pictures to 3D relief | built in | **PNG, JPG, WEBP, … (every picture ImageMagick reads) → GLB, glTF, STL, OBJ, 3MF, PLY**: a relief, brighter areas higher |
 | **Geospatial vector data** | built in | **GeoJSON, KML, KMZ, GPX, RTZ, Shapefile ↔ each other and CSV** (longitude / latitude or WKT); Garmin FIT (activities), OpenStreetMap XML (`.osm`) and OGC GeoPackage vector tables (`.gpkg`), all read only, → each of them and CSV; projected Shapefiles and GeoPackages (UTM, Web Mercator, Lambert, Albers) are converted to WGS 84; through CSV to XLSX, JSON, … (see below) |
-| **Filee renderer** | built in, on by default (Settings → Engines → *Use the Filee renderer*) | **HWPX, HWP, Word documents (DOCX and DOC), ODT (+ OTT, FODT), RTF, TXT, Markdown, HTML, e-books, CSV / TSV, UYAP (UDF), the markup languages Filee reads itself (and Pandoc's formats) → PDF** with Filee's own layout engine; **PPTX, PPTM, POTX, POTM, PPSX, PPT ([PPT reader](#ppt-reader)), ODP, OTP, FODP ([ODP / ODG reader](#odp--odg-reader)) → PDF, PNG, JPG** with its slide renderer; files with what it doesn't draw yet go to LibreOffice when it is installed, else through the HWPX writer and rhwp (see [Filee renderer: PDF output](#filee-renderer-pdf-output) and [slides](#filee-renderer-slides)) |
-| rhwp | bundled with the installer (`engines/rhwp`, with the Microsoft C++ runtime, see below) | HWP/HWPX → PDF when the Filee renderer is off or can't draw a file yet, **HWPX → HWP** (HWP → HWPX too, ranked below the built-in HWP reader) |
+| **Filee renderer** | built in, on by default (Settings → Engines → *Use the Filee renderer*) | **HWPX, HWP, Word documents (DOCX and DOC), ODT (+ OTT, FODT), RTF, TXT, Markdown, HTML, e-books, CSV / TSV, UYAP (UDF), the markup languages Filee reads itself (and Pandoc's formats) → PDF** with Filee's own layout engine; **PPTX, PPTM, POTX, POTM, PPSX, PPT ([PPT reader](#ppt-reader)), ODP, OTP, FODP ([ODP / ODG reader](#odp--odg-reader)) → PDF, PNG, JPG** with its slide renderer; files with what it doesn't draw yet go to LibreOffice when it is installed, else it draws them all the same and the result says what was left out (see [Filee renderer: PDF output](#filee-renderer-pdf-output) and [slides](#filee-renderer-slides)) |
+| rhwp | bundled with the installer (`engines/rhwp`, with the Microsoft C++ runtime, see below) | HWP/HWPX → PDF, and the other documents through HWPX, only when the Filee renderer is off; HWP ↔ HWPX too, ranked below the built-in HWP reader and writer |
 | Archives | built in (SharpCompress, DiscUtils, .NET and Filee's own readers and writers); 7-Zip optional (Settings → *Engines*, ~2 MB download) | **in-process**: ZIP (including ANSYS Workbench WBPZ and Adobe ZXP, and Windows app packages MSIX / APPX), Minecraft and Modrinth packs, Garry's Mod addons (GMA), Valve paks (VPK), the files packed into Source maps (BSP), 7Z (solid ones too), RAR, TAR (+ GZ/BZ2/XZ/Z/7Z/LZ/ZST), GZ, BZ2, XZ, LZMA, Z, ZST, lzip, CPIO, DEB, RPM, ISO (UDF discs too), IMG and DMG disk images, split (.001), ALZ, EGG, CAB, LHA, ARJ; **7-Zip, when installed**: the rare variants the in-process readers leave to it (see [Archives](#archives)) **→ folder, ZIP, 7Z, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, BZ2, XZ, the packs, GMA** (in-process); "Compress into one archive" for any files |
 | LibreOffice | **optional download** (~370 MB, 1.1 GB on disk) | older and rare formats: Word 6.0 / 95 and Works documents, PowerPoint 95 and older PPT, binary Visio (`.vsd`), and ODP / ODG with what Filee doesn't draw yet (charts, OLE objects, 3D) → PDF; Word documents, ODT, presentations and workbooks with what the Filee renderer or the sheet printer doesn't draw yet → PDF; PPT, RTF and OpenDocument to each other, output as DOCX/ODT/ODS, and ODP for what the [ODP writer](#odp-writer) doesn't take (Keynote, decks with charts, effects or 3D), PPTX for OpenDocument presentations with what the [PPTX writer](#decks-as-pptx) leaves out (animations, videos, form controls); read-only formats (see below) → PDF and their kind's editable formats; SVG → EMF/WMF and → ODG for what the [drawing engine](#odg-output) checks off, and EMF+ only files |
 | Pandoc | **optional download** (~42 MB, 240 MB on disk) | Markdown ↔ DOCX/ODT, DOCX/ODT/HTML/RTF → Markdown, HTML ↔ DOCX/ODT, markup languages (LaTeX, AsciiDoc, Typst, man; and RTF / EPUB from the built-in ones) ↔ Markdown/HTML/DOCX/ODT and each other (and → RTF, EPUB, TXT); their AST feeds the built-in PPTX writer (Pandoc's own slides only where Filee assumes a Pandoc that isn't installed) |
@@ -68,8 +68,8 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 
 DOCX, DOC, ODT, XLSX, XLSB, XLS, ODS, PPTX, PPT and ODP → PDF need neither Microsoft Office nor LibreOffice: they are read
 in-process (and VSDX and ODG drawings → PDF, SVG and PNG, see [Drawings](#drawings-visio-odg)).
-Documents and slides are laid out by the [Filee renderer](#filee-renderer-pdf-output) (with it off, or for a file with
-what it doesn't draw yet, written as HWPX and rendered by rhwp); spreadsheets are printed by Filee's own print engine
+Documents and slides are laid out by the [Filee renderer](#filee-renderer-pdf-output) (with it off, written as HWPX and
+rendered by rhwp); spreadsheets are printed by Filee's own print engine
 (Excel's page logic, see [Spreadsheet printing](#spreadsheet-printing)). Anything the built-in readers understand
 (including PDF) is written as DOCX by the DOCX writer, as ODT by the ODT writer and as PPTX slides by the PPTX writer
 (PDF has its own slides, see [PDF → PPTX](#pdf--pptx)).
@@ -90,19 +90,18 @@ e-mails go through WeasyPrint instead when it is installed (it shapes text, see 
 file fails with "This script needs
 the Filee renderer or LibreOffice to convert correctly" and the script's name instead of becoming a broken PDF. With the
 Filee renderer on (the default) none of this applies to the files it takes: its edges aren't `Unshaped`, it shapes
-the text itself; only a file it leaves to rhwp (something it doesn't draw yet) goes through this. The same scan also finds
-text rhwp has no widths for: its width tables cover only ASCII and Latin-1, general punctuation, math, the CJK forms
-and Hangul (rhwp#8143), so a letter of any other script — Polish, Turkish, Vietnamese, Greek, Cyrillic, ... — or a
-combining mark is laid out at a fixed half-em. Such a document takes a route without unshaped edges when one exists
-and is never refused when none does: Filee then gives those letters a letter spacing that takes rhwp's half-em to the
-real width in the font rhwp draws them with (LATIN for Latin Extended, HANGUL for other scripts; issue #1262), so
-they don't overlap. Combining marks keep the half-em. Only letters inside words
-count (an extended Latin letter next to any letter, a letter of another script next to one of its own script), so a
-symbol or unit on its own (α, Ω, μm in a Korean report) keeps rhwp, and HWP and HWPX stay with rhwp for this (only
-text that needs shaping sends them elsewhere). Documents in French, German or Spanish (Latin-1 letters only), Chinese,
-Japanese and Korean keep the built-in route. A binary HWP is scanned through the HWPX package its records make
-(`HwpReader.ToHwpx`, written to a temporary file and deleted; a protected or damaged file isn't scanned and is left to
-the conversion, which says what is wrong with it).
+the text itself, and it leaves no file to rhwp. The same scan also finds text rhwp has no widths for: its width tables
+cover only ASCII and Latin-1, general punctuation, math, the CJK forms and Hangul (rhwp#8143), so a letter of any
+other script — Polish, Turkish, Vietnamese, Greek, Cyrillic, ... — or a combining mark is laid out at a fixed half-em.
+Such a document takes a route without unshaped edges when one exists and is never refused when none does: Filee then
+gives those letters a letter spacing that takes rhwp's half-em to the real width in the font rhwp draws them with
+(LATIN for Latin Extended, HANGUL for other scripts; issue #1262), so they don't overlap. Combining marks keep the
+half-em. Only letters inside words count (an extended Latin letter next to any letter, a letter of another script next
+to one of its own script), so a symbol or unit on its own (α, Ω, μm in a Korean report) keeps rhwp, and HWP and HWPX
+stay with rhwp for this (only text that needs shaping sends them elsewhere). Documents in French, German or Spanish
+(Latin-1 letters only), Chinese, Japanese and Korean keep the built-in route. A binary HWP is scanned through the HWPX
+package its records make (`HwpReader.ToHwpx`, written to a temporary file and deleted; a protected or damaged file
+isn't scanned and is left to the conversion, which says what is wrong with it).
 
 All built-in document readers are registered in one place, `Hwp/Hwpx/DocumentReaders.cs` (format id → reader, and
 which formats need Pandoc). The HWPX, DOCX and ODT writers take their input formats from it: adding a reader there is
@@ -1437,6 +1436,11 @@ test turns it on.
   WPS Presentation, StarImpress), drawings ([Drawings](#drawings-visio-odg)) and PDF.
 - **Cost 1:** it wins over rhwp and the HWPX writer whatever their place in the priority list (1 + at most 9 against
   about 31).
+- **What another engine makes a document of first** (`Intermediates`): data files and maps as CSV, e-mails as HTML,
+  TeX, AsciiDoc, Typst and man pages as Pandoc's Markdown, and Word backups (`.wbk`) as DOCX are laid out here too, by
+  edges at cost 10 for those sources only (`ConversionEdge.Sources`), so no other file takes a detour through the
+  renderer. WeasyPrint, when installed, still draws e-mails (cost 1). With the renderer on, no route goes through rhwp:
+  `LibreOfficeHandOverTests` tries every format.
 - **The check before converting** (`ConversionEdge.Checked`, `ICapabilityCheck`): the engine looks through an HWPX, Word
   or ODT package (an HWP as the HWPX package it becomes, a DOC as the DOCX package it becomes) for what it doesn't draw yet — OLE objects (other than Word's embedded equations), charts
   other than the DrawingML ones the [chart drawer](#charts) draws (Word charts, HWPX `hp:chart` parts) and the ODF ones
@@ -1444,10 +1448,26 @@ test turns it on.
   renderer doesn't draw (charts the chart drawer doesn't draw without a stored picture, shadows and other effects, 3D, WordArt warps, presets it lacks, ...) — and `JobQueue` plans again
   without it (logged). With LibreOffice installed, a Word document, ODT or deck then goes to it: its `HandedOver` edges
   exist only for that second plan, at cost 0, because its fallback edge (25 + 9) loses to the HWPX writer and rhwp (about
-  31), which keep less. Without LibreOffice the file takes the HWPX writer and rhwp, or stays with the renderer and its
-  notice where there is no other route (DOC, PPT). HWP and HWPX never go to LibreOffice this way. Tests:
-  `LibreOfficeHandOverTests` (each kind, fine and refused, with and without LibreOffice). The choice is made once, before the conversion. A checked edge is only ever a route's first step, where the
+  31), which keep less (DOC and PPT, which those don't take then, at 24, so a DOC → DOCX still goes to LibreOffice
+  directly and not over a PDF). A checked edge is only ever a route's first step, where the
   file is the one the engine looked at. Text formats hold nothing it can't draw.
+- **Without LibreOffice the renderer keeps the file** (`ConversionEdge.DrawsNamed`): it converts what its check named
+  something in as well, and the result says what was left out or drawn another way (`HDocument.LeftOut`,
+  `SlideDeck.LeftOut` → `notice.renderer_left_out`, with LibreOffice to install where it would draw the file). Only a
+  route with a `HandedOver` edge is worth leaving for; a route through the HWPX writer and rhwp, or through a DOCX of an
+  HWP, would lose more without saying so. Where there is no such route (no LibreOffice; HWP and HWPX, always) the check
+  isn't run at all.
+- **When LibreOffice fails on the file** (it stops, runs out of time, can't open it), `JobQueue` starts over with the
+  renderer, whose result or reason (a password, a damaged file) counts. Not for a Word 6.0 / 95, Works or PowerPoint 95
+  file, which only LibreOffice reads (`ICapabilityCheck.Reads`): there its failure is the reason. A deck → ODG
+  whose check names something is, without LibreOffice, drawn from the renderer's PDF.
+- **What the check names, the note says.** `RendererNoticeTests` has a small file for each thing the check knows and
+  compares the two. Not looked at, since they aren't on the pages: Word's building blocks (`word/glossary`) and comments,
+  the definitions of ODF forms (only `draw:control` shows), objects in tracked deletions. A formula in an ODT's text is
+  an equation, so it isn't named; one that floats is. An HWP's form controls, videos and unknown objects aren't in the
+  HWPX package it becomes: `HwpToHwpx.Write` returns them. Form controls of OpenOffice.org 1.x files are dropped by
+  `StarOfficeXml` and neither named nor counted.
+  Tests: `LibreOfficeHandOverTests` (each kind, fine and refused, with LibreOffice, without it and with it failing).
 - Its edges aren't `Unshaped`: with it on, Arabic, Hebrew, Indic and Thai documents are shaped by it instead of
   going to LibreOffice.
 
@@ -2304,7 +2324,7 @@ inheritance, numbering, fields, notes, sections, tables, drawings). LibreOffice 
   name when asked to) is read by that format's reader.
 
 What Filee doesn't read is refused with a message saying what to do: password-protected documents (fEncrypted, RC4
-CryptoAPI or XOR obfuscation; nothing is decrypted), Word 6.0 / 95 files (a FIB older than Word 97's nFib) and older,
+CryptoAPI or XOR obfuscation; nothing is decrypted), Word 6.0 / 95 files (their own wIdent, or a FIB older than Word 97's nFib) and older,
 and Microsoft Works documents with a `.wps` name. The DOC formats' edges of the HWPX, DOCX, ODT and PPTX writers and
 the Filee renderer are checked (`ConversionEdge.Checked`): `DocReader.Unsupported` names Word 6.0 / 95 and Works files,
 so with LibreOffice installed they take LibreOffice instead (Word 6.0 / 95 read as text was the other choice;
@@ -4937,10 +4957,10 @@ document out (no PARA_LINE_SEG), and HWPX exports of files other programs edited
 stale. `HwpReaderTests` reads HWP files rhwp makes from HWPX written in code into the model of their source;
 `DocumentHostileInputTests` and `DocumentFuzzTests` hold the hostile compound files and records.
 
-Not read yet: charts, video and form objects (as in HWPX), memos, change tracking and the extended master pages
-(last page, any page) at a section's end. With the Filee renderer on (the default), HWP → PDF takes it
-(`HwpReader.ReadForLayout`); with it off, or for a file it can't draw yet, rhwp stays the HWP → PDF engine. Video and form objects are not written into the package, so the renderer's
-check doesn't see them in an HWP.
+Not read yet: charts without an OLE object, video and form objects (counted for the renderer's note), memos, change
+tracking and the extended master pages (last page, any page) at a section's end. With the Filee renderer on (the default), HWP → PDF takes it
+(`HwpReader.ReadForLayout`); with it off, rhwp is the HWP → PDF engine. Video and form objects are not written into the
+package; `HwpToHwpx.Write` returns their number, so the renderer's check and its note have them.
 
 The format document asks that products made with it say so: "본 제품은 한글과컴퓨터의 한/글 문서 파일(.hwp) 공개 문서를
 참고하여 개발하였습니다." (already in `HwpxReader.Header.cs`).
@@ -5667,11 +5687,11 @@ installed). `LibreOfficeTableTests` works this out from the edges of every forma
 | anything → DOC, PPT | none | no writer |
 | pages of documents, sheets, decks, PDFs and pictures → EMF, WMF | none: the metafile writers take a drawing, not the PDF another step made | drawn from the PDF's ODG |
 | PLT, embroidery, palettes, Gerber, Canvas, Excalidraw → EMF, WMF, OTG, FODG; PDF, comics, Canvas → ODP, OTP | none | a step further than the built-in edges lead (they are direct only) |
-| EML, MSG, data files, maps → pictures, SVG, EPS, slides | none (PDF has one) | too many steps through HTML |
+| EML, MSG, data files, maps → slides | none | too many steps through HTML |
 | Word, ODT, RTF, sheets, data and maps → HTML | HWPX writer, then HTML | costs less than the two steps |
 | EMF, WMF → SVG, SVGZ, DXF; PLT, embroidery, palettes, Gerber, Canvas, Excalidraw → ODG | through a PDF | costs less than the way through a PDF, which draws the text as outlines |
 | ODP → PPTX, PPTX and PPT → ODP, drawings and SVG → ODG, EMF, WMF, PDF: only a file the check names something in | yes; it names what it leaves out | content the built-in route would lose |
-| Word documents, ODT, PPTX, ODP and their variants → PDF: only a file the Filee renderer's check names something in | HWPX writer and rhwp | the same |
+| Word documents, ODT, PPTX, ODP and their variants → PDF: only a file the Filee renderer's check names something in, and that LibreOffice doesn't fail on | yes, with a notice | the same |
 | XLSX, XLSB, XLS, ODS → PDF: only a workbook `SheetCapabilities` names something in | yes, with a notice | the same |
 
 Nothing in the settings chooses LibreOffice for a PDF: installed, it gets the files Filee's own check names something in

@@ -5,6 +5,8 @@
 // and fill) with the record of its kind and, for a text box, a paragraph list under it. A group's members are
 // SHAPE_COMPONENTs under the group's one.
 
+using Filee.Engines.Hwp.Hwpx;
+
 namespace Filee.Engines.Hwp.Binary;
 
 internal sealed partial class HwpToHwpx
@@ -256,10 +258,17 @@ internal sealed partial class HwpToHwpx
         var kind = record.Children.FirstOrDefault(c => c.Tag is >= HwpTag.ShapeLine and <= HwpTag.ShapeContainer or HwpTag.ShapeTextArt);
         var name = ShapeName(shape.Kind);
         if (name is null)
-            return; // charts, video and form objects: not written
+        {
+            LeaveOut(record); // a video, or a kind of object the format's description doesn't have
+            return;
+        }
         // A group of nothing Filee writes is left out: 한글 does not open a file with an empty group.
         if (name == "container" && !record.Children.Any(c => c.Tag == HwpTag.ShapeComponent && c.Data.Length >= 4 && ShapeName(ControlId(BitConverter.ToUInt32(c.Data, 0))) is not null))
+        {
+            foreach (var member in record.Children.Where(c => c.Tag == HwpTag.ShapeComponent))
+                LeaveOut(member);
             return;
+        }
 
         Start(Hp, name);
         if (common is not null)
@@ -388,6 +397,12 @@ internal sealed partial class HwpToHwpx
         }
         End();
     }
+
+    /// <summary>Counts a drawing object that isn't written.</summary>
+    private void LeaveOut(HwpRecord component) =>
+        _leftOut.Add(component.Children.Any(c => c.Tag == HwpTag.VideoData) ? HLeftOutKind.Video
+            : component.Children.Any(c => c.Tag == HwpTag.ChartData) ? HLeftOutKind.Chart
+            : HLeftOutKind.ObjectLeftOut);
 
     /// <summary>The OWPML element of a drawing object's kind; null for kinds not written.</summary>
     private static string? ShapeName(string kind) => kind switch

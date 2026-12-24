@@ -141,6 +141,12 @@ zh: 图片预设可以在每张图片上加上你的标志，并按所在位置�
 - **Connectors stay connectors in ODT files**, and those of ODT, HWP and HWPX files in Word, where they were loose lines.
 - **Arrows that a PowerPoint or Word theme gives its lines** come along to other document formats.
 - **Free-form shapes with text keep both**. Word files lost the outline of such a shape and ODT files its text.
+- **Without LibreOffice, Filee says what a PDF is missing.** A document or presentation with something Filee can't draw
+  yet (an embedded object, a form control, a video, …) used to go through an older engine that lost more and said
+  nothing. Filee's own renderer now draws it and the result names what was left out, HWP and HWPX included. The same
+  happens when LibreOffice is installed but can't convert the file.
+- **E-mails, data files and maps** (EML, JSON, vCard, GeoJSON, …) are drawn by Filee's own renderer too, so Arabic,
+  Hindi or Thai text in them no longer needs LibreOffice, and they convert to pictures without it.
 
 ### Spreadsheets
 

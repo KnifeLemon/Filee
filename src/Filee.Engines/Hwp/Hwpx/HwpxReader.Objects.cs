@@ -97,27 +97,52 @@ internal sealed partial class HwpxReader
                 // A chart ChartReader doesn't draw: the OLE object 한글 saved beside it (hp:switch's hp:default).
                 DrawingObject(ole, builder, format);
                 break;
-            case "ole" when _forLayout && OleChart(element) is { } oleChart:
-                // A 한글 chart's DrawingML part, kept in its OLE object (OOXMLChartContents).
-                builder.Add(oleChart);
-                break;
-            case "ole" when _forLayout && OlePicture(element) is { } picture:
-                builder.Add(picture);
-                // A chart whose own data isn't read (한글 Neo's older chart object) is drawn from its picture, and named so.
-                _leftOut.Add(OleContent(element).IsChart ? HLeftOutKind.ChartPictured : HLeftOutKind.ObjectPictured);
+            case "ole":
+                if (OleObject(element, PlacementOf(element)) is { } drawn)
+                    builder.Add(drawn);
                 break;
             default:
-                if (name switch
-                {
-                    "ole" => _forLayout && OleContent(element).IsChart ? HLeftOutKind.Chart : HLeftOutKind.ObjectLeftOut,
-                    "chart" => HLeftOutKind.Chart,
-                    "video" => HLeftOutKind.Video,
-                    _ => (HLeftOutKind?)null,
-                } is { } leftOut)
+                if (Undrawn(name) is { } leftOut)
                     _leftOut.Add(leftOut);
-                Skip(element); // ole, chart, video, form controls, ...
+                Skip(element); // chart, video, list boxes and scroll bars, ...
                 break;
         }
+    }
+
+    /// <summary>What an object the reader has no picture of counts as in the renderer's note; null for what shows nothing.</summary>
+    private static HLeftOutKind? Undrawn(string name) => name switch
+    {
+        "chart" => HLeftOutKind.Chart,
+        "video" => HLeftOutKind.Video,
+        "listBox" or "scrollBar" => HLeftOutKind.FormControl,
+        _ => null,
+    };
+
+    /// <summary>
+    /// An OLE object (read for layout) as the chart or the picture it holds, in the paragraph or in a group; one
+    /// without either is left out. What isn't drawn as itself is counted.
+    /// </summary>
+    private HImage? OleObject(XElement ole, Placement placement)
+    {
+        if (!_forLayout)
+        {
+            _leftOut.Add(HLeftOutKind.ObjectLeftOut);
+            Skip(ole);
+            return null;
+        }
+        // A 한글 chart's DrawingML part, kept in its OLE object (OOXMLChartContents).
+        if (OleChart(ole, placement) is { } chart)
+            return chart;
+        // A chart whose own data isn't read (한글 Neo's older chart object) is drawn from its picture, and named so.
+        var isChart = OleContent(ole).IsChart;
+        if (OlePicture(ole, placement) is { } picture)
+        {
+            _leftOut.Add(isChart ? HLeftOutKind.ChartPictured : HLeftOutKind.ObjectPictured);
+            return picture;
+        }
+        _leftOut.Add(isChart ? HLeftOutKind.Chart : HLeftOutKind.ObjectLeftOut);
+        Skip(ole);
+        return null;
     }
 
     /// <summary>An object's caption (hp:caption): its side, its gap to the object, its width beside it and its paragraphs.</summary>
@@ -201,12 +226,11 @@ internal sealed partial class HwpxReader
     /// An OLE object (read for layout) as the picture its program left of it (Binary/OlePreview.cs), in the object's
     /// place and size; null when it has none.
     /// </summary>
-    private HImage? OlePicture(XElement ole)
+    private HImage? OlePicture(XElement ole, Placement placement)
     {
         if (OleContent(ole).Preview is not { } preview)
             return null;
         _budget.Object();
-        var placement = PlacementOf(ole);
         return new HImage(preview)
         {
             Width = placement.Width > 0 ? placement.Width : null,
@@ -229,7 +253,7 @@ internal sealed partial class HwpxReader
     /// An OLE object that is a 한글 chart with its DrawingML part (OOXMLChartContents) ChartReader draws, as a chart
     /// picture like <see cref="ChartPicture"/>'s; null otherwise. The part is read within the XML limits.
     /// </summary>
-    private HImage? OleChart(XElement ole)
+    private HImage? OleChart(XElement ole, Placement placement)
     {
         if (OleContent(ole).ChartPart is not { } bytes)
             return null;
@@ -242,7 +266,6 @@ internal sealed partial class HwpxReader
         {
             return null;
         }
-        var placement = PlacementOf(ole);
         if (placement.Width <= 0 || placement.Height <= 0 || Charts.ChartReader.Read(root, Slides.DrawingColors.FromTheme(null)).Chart is not { } chart)
             return null;
         return ChartImage(ole, chart, placement);
@@ -640,8 +663,13 @@ internal sealed partial class HwpxReader
         var anchor = placement.Anchor ?? new HAnchor("COLUMN", "LEFT", 0, "PARA", "TOP", 0, "IN_FRONT_OF_TEXT", true);
         foreach (var member in Elements(container))
         {
-            if (!ShapeNames.Contains(member.Name.LocalName))
-                continue; // the group's own size, position and rendering properties
+            var name = member.Name.LocalName;
+            if (!ShapeNames.Contains(name) && name != "ole")
+            {
+                if (Undrawn(name) is { } leftOut)
+                    _leftOut.Add(leftOut);
+                continue; // else the group's own size, position and rendering properties
+            }
             var offset = Child(member, "offset");
             var (x, y) = (Int(offset, "x"), Int(offset, "y"));
             var (width, height) = MemberSize(member);
@@ -651,7 +679,14 @@ internal sealed partial class HwpxReader
                 VerticalOffset = anchor.VerticalOffset + AlignedOffset(anchor.VerticalAlign, y, height, placement.Height),
                 AllowOverlap = true,
             };
-            foreach (var inline in Shapes(member, new Placement(width, height, memberAnchor)))
+            var place = new Placement(width, height, memberAnchor);
+            if (name == "ole")
+            {
+                if (OleObject(member, place) is { } drawn)
+                    yield return drawn;
+                continue;
+            }
+            foreach (var inline in Shapes(member, place))
                 yield return inline;
         }
     }

@@ -589,10 +589,13 @@ internal enum HLeftOutKind
     /// <summary>An embedded (OLE or ODF) object without a saved picture to draw.</summary>
     ObjectLeftOut,
 
-    /// <summary>A form control the reader doesn't draw (ODT draw:control, a DOCX ActiveX control without a picture).</summary>
+    /// <summary>
+    /// A form control the reader doesn't draw (ODT draw:control, a DOCX ActiveX control without a picture, an HWPX list
+    /// box or scroll bar, every form control of an HWP).
+    /// </summary>
     FormControl,
 
-    /// <summary>A video (HWPX hp:video).</summary>
+    /// <summary>A video (HWPX hp:video, an HWP video object).</summary>
     Video,
 
     /// <summary>An embedded object drawn from the picture its program saved with it (an OLE preview, an ODF replacement).</summary>
@@ -628,10 +631,10 @@ internal sealed class HLeftOut
     /// </summary>
     public bool Muted { get; set; }
 
-    public void Add(HLeftOutKind kind)
+    public void Add(HLeftOutKind kind, int count = 1)
     {
         if (!Muted)
-            _counts[kind] = _counts.GetValueOrDefault(kind) + 1;
+            _counts[kind] = _counts.GetValueOrDefault(kind) + count;
     }
 
     public int this[HLeftOutKind kind] => _counts.GetValueOrDefault(kind);

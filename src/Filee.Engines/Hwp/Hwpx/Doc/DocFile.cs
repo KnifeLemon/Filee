@@ -21,8 +21,11 @@ namespace Filee.Engines.Hwp.Hwpx.Doc;
 /// <summary>A Word 97–2003 document's streams, text and formatting runs.</summary>
 internal sealed class DocFile : IDisposable
 {
-    /// <summary>wIdent of a Word 97 and later FIB (also of Word 6.0 / 95, which a smaller nFib tells apart).</summary>
+    /// <summary>wIdent of a Word 97 and later FIB (also of some Word 6.0 / 95 files, which a smaller nFib tells apart).</summary>
     private const ushort WordIdent = 0xA5EC;
+
+    /// <summary>wIdent of a Word 6.0 / 95 FIB.</summary>
+    private const ushort Word6Ident = 0xA5DC;
 
     /// <summary>nFib of Word 97; later versions keep it in FibBase and add their own after the blob.</summary>
     private const ushort Word97 = 0x00C1;
@@ -135,12 +138,15 @@ internal sealed class DocFile : IDisposable
             if (!CompoundFile.HasSignature(path))
                 return null; // RTF, HTML or DOCX with a .doc name: read by their own readers
             using var cfb = CompoundFile.Open(path);
+            if (cfb.Exists("EncryptedPackage") || cfb.Exists("EncryptionInfo"))
+                return null; // the reader says it has a password
             if (!cfb.Exists("WordDocument"))
                 return cfb.Exists("MatOST") || cfb.Exists("CONTENTS") ? "a Microsoft Works document" : "a compound file without a Word document";
             var word = cfb.Read("WordDocument");
-            if (word is null || word.Length < 34 || BinaryPrimitives.ReadUInt16LittleEndian(word) != WordIdent)
+            var ident = word is { Length: >= 34 } ? BinaryPrimitives.ReadUInt16LittleEndian(word) : (ushort)0;
+            if (ident is not (WordIdent or Word6Ident))
                 return "an older Word document";
-            if (BinaryPrimitives.ReadUInt16LittleEndian(word.AsSpan(2)) < Word97)
+            if (ident == Word6Ident || BinaryPrimitives.ReadUInt16LittleEndian(word.AsSpan(2)) < Word97)
                 return "a Word 6.0 / 95 document";
             return null;
         }
@@ -162,10 +168,11 @@ internal sealed class DocFile : IDisposable
             throw new InvalidDataException("The file is not a Word document (it has no WordDocument stream). It may be another program's file with a .doc name.");
         }
         var word = cfb.Read("WordDocument")!;
-        if (word.Length < 34 || BinaryPrimitives.ReadUInt16LittleEndian(word) != WordIdent)
+        var ident = word.Length >= 34 ? BinaryPrimitives.ReadUInt16LittleEndian(word) : (ushort)0;
+        if (ident is not (WordIdent or Word6Ident))
             throw new InvalidDataException("The file is a Word document older than Word 6.0, which Filee does not read. Open it in Word, save it as a Word document and convert it again.");
         var nFib = BinaryPrimitives.ReadUInt16LittleEndian(word.AsSpan(2));
-        if (nFib < Word97)
+        if (ident == Word6Ident || nFib < Word97)
             throw new InvalidDataException("The file is a Word 6.0 / 95 document, which Filee reads only through LibreOffice. Install LibreOffice in Settings → Engines, or open it in Word and save it as a Word document, and convert it again.");
         var flags = BinaryPrimitives.ReadUInt16LittleEndian(word.AsSpan(10));
         if ((flags & 0x0100) != 0)

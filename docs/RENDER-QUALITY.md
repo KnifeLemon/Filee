@@ -2,8 +2,8 @@
 
 How Filee measures a document renderer: the built-in engines board, item *Layout engine: render
 quality harness*. It measures Filee's own layout engine, the Filee renderer (the default document → PDF engine since
-settings schema 202), against rhwp, the renderer it replaced and Filee still bundles for files the renderer leaves to it
-and for users who turn it off. The numbers behind the switch (pages, lines and SSIM on the HWPX and HWP corpora) are in
+settings schema 202), against rhwp, the renderer it replaced and Filee still bundles for users who turn the Filee renderer
+off. The numbers behind the switch (pages, lines and SSIM on the HWPX and HWP corpora) are in
 discussion #891. No input or reference file is in
 the repository: every document is written in code at test time, and real documents stay in a private corpus outside
 it.

@@ -1833,7 +1833,7 @@
   "engines.update_notice_title": "Для встановлених вами рушіїв є нова версія",
   "engines.all_description": "Перетягніть картку (або скористайтеся її стрілками), щоб змінити порядок.",
   "engines.filee_renderer": "Використовувати рендерер Filee",
-  "engines.filee_renderer_hint": "Власний рушій Filee верстає HWP, HWPX, документи Word, текст, Markdown, HTML, електронні книги та слайди PowerPoint у PDF.\nВимкнено: вони проходять через запис HWPX і rhwp, як і файли з тим, чого він поки не малює (діаграми, вертикальний текст…).",
+  "engines.filee_renderer_hint": "Власний рушій Filee верстає HWP, HWPX, документи Word, текст, Markdown, HTML, електронні книги та слайди PowerPoint у PDF.\nВимкнено: вони проходять через запис HWPX і rhwp.",
   "engines.package.libreoffice.name": "LibreOffice (старі й рідкісні формати)",
   "engines.package.libreoffice.description": "Потрібен для старих або рідкісних форматів: DOC·PPT, презентації OpenDocument, WordPerfect, ClarisWorks·MacWrite, Apple Pages·Numbers·Keynote, Publisher·Visio та інших.\nТакож зберігає в DOC·XLS·PPT·ODT·ODP·EMF і робить конвертацію презентацій → PDF точнішою.\nWord, Excel, PowerPoint, PDF і HWP конвертуються й без нього.",
   "engines.package.pandoc.name": "Pandoc (Markdown, LaTeX, Org та інші)",
