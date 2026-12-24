@@ -2,25 +2,27 @@
 // records become, Hwp/Binary) and the documents Filee reads into its document model (Word, ODT, RTF, text, Markdown,
 // HTML, e-books, CSV / TSV tables, and Pandoc's formats when Pandoc is there) → PDF in one step, read, laid out and
 // written in-process. The default document → PDF engine; turned off in Settings → Engines, the engine is unavailable and
-// those files go through the HWPX writer and rhwp again.
+// those files go through the HWPX writer and rhwp.
 // Slide decks (SlideFormats: PPTX, PPTM, POTX, POTM, PPSX, PPT through the PPTX package it translates to, and ODP,
 // OTP, FODP through OdfDrawReader) → PDF, PNG and JPG go through Filee's slide renderer (Slides/): a page or a picture
 // per slide. Spreadsheets (sheet print), other presentations and PDF keep their own routes.
 //
-// Its edges are Checked: before a file is converted, FirstUnsupported looks through it for what the layout engine
-// doesn't draw yet (OLE objects other than a Word equation (MathType, Equation.3) with its picture, an HWP / HWPX object with a picture or a DrawingML chart part ChartReader
-// draws, charts other than the DrawingML ones ChartReader draws, form controls it doesn't draw
-// (ActiveX controls, ODF form controls, 한글's list boxes and scroll bars), SmartArt without the drawing Word saves with
-// it), and such a file goes to LibreOffice when it is installed (ConversionEdge.HandedOver), else the route
-// it would take without the engine (JobQueue). An HWP is looked through as the HWPX package it becomes; a deck by
-// SlideCapabilities (charts, effects, ...). Pictures of document pages go on from the PDF through PDFium, which applies
-// the image options; pictures of slides are drawn directly, with the image options applied here.
+// It converts every file it reads and says what it left out: the readers count what they meet that the engine can't draw
+// (HDocument.LeftOut: charts, embedded objects drawn from their saved pictures or left out, vertical text, ...) and the
+// file's result names each kind once, with LibreOffice to install when it would draw a Word or OpenDocument file
+// faithfully (LeftOutNotice). A deck says the same from what the slide readers met (SlideDeck.LeftOut: charts, objects
+// drawn from their pictures, effects, ...).
 //
-// A document the engine converts anyway (no other route, or the user's choice) says what it left out: the readers count
-// what they meet that the engine can't draw (HDocument.LeftOut: charts, embedded objects drawn from their saved
-// pictures or left out, vertical text, ...) and the file's result names each kind once, with LibreOffice to install
-// when it would draw a Word or OpenDocument file faithfully (LeftOutNotice). A deck says the same from what the slide
-// readers met (SlideDeck.LeftOut: charts, objects drawn from their pictures, effects, ...).
+// With LibreOffice installed, a file with something the engine doesn't draw goes there instead. Its edges are Checked and
+// DrawsNamed: when LibreOffice takes such files of the format over (ConversionEdge.HandedOver), FirstUnsupported looks
+// through the file first for OLE objects (but a Word equation (MathType, Equation.3) with its picture, and an HWP / HWPX
+// object with a picture or a DrawingML chart part ChartReader draws), charts other than the DrawingML ones ChartReader
+// draws, form controls it doesn't draw (ActiveX controls, ODF form controls, 한글's list boxes and scroll bars) and
+// SmartArt without the drawing Word saves with it. A DOC or HWP is looked through as the package it becomes; a deck by
+// SlideCapabilities (charts, effects, ...). Everything it names the reader counts as well (RendererNoticeTests), since
+// the file comes back here when LibreOffice isn't installed or fails on it (JobQueue).
+// Pictures of document pages go on from the PDF through PDFium, which applies the image options; pictures of slides are
+// drawn directly, with the image options applied here.
 
 using System.Text;
 using System.Text.RegularExpressions;
@@ -34,6 +36,7 @@ using Filee.Engines.Magick;
 using Filee.Engines.Office;
 using Filee.Engines.Slides;
 using ImageMagick;
+using OdfNames = Filee.Engines.Hwp.Hwpx.Odt.Odf;
 
 namespace Filee.Engines.Typesetting;
 
@@ -45,6 +48,12 @@ public sealed partial class FileeRendererConverter : IConverter, ICapabilityChec
     /// wherever it is on.
     /// </summary>
     private const int Cost = 1;
+
+    /// <summary>
+    /// Cost of a document another engine made of the file (<see cref="Intermediates"/>): below the HWPX writer and rhwp
+    /// (14 and up), above an engine made for the file (WeasyPrint for a mail's HTML).
+    /// </summary>
+    private const int IntermediateCost = 10;
 
     /// <summary>Package parts read for the check at most, against a file built to make the check slow.</summary>
     private const long MaxScannedBytes = 64 * 1024 * 1024;
@@ -58,6 +67,20 @@ public sealed partial class FileeRendererConverter : IConverter, ICapabilityChec
         "hwpx", "hwp", "docx", "docm", "dotx", "dotm", "doc", "dot", "wps", "odt", "ott", "fodt", "sxw", "rtf", "txt", "md", "html", "mhtml",
         "epub", "kepub", "mobi", "azw3", "azw", "prc", "fb2", "htmlz", "txtz", "chm", "pdb", "pml", "tcr", "rb", "snb", "oeb",
         "ipynb", "opml", "textile", "mediawiki", "rst", "org", "dbk", "csv", "tsv", "udf", "mm", "xmind", "mmap",
+    ];
+
+    /// <summary>
+    /// The files another engine makes a document of on the way to PDF, by that document's format: data and maps a table,
+    /// a mail its HTML, TeX and other markup Markdown (Pandoc), a Word backup its DOCX. Only for these sources, so no other
+    /// file takes a detour through the renderer.
+    /// </summary>
+    private static readonly (string Format, string[] Sources)[] Intermediates =
+    [
+        ("csv", ["har", "ics", "json", "jsonl", "plist", "toml", "vcf", "xml", "yaml",
+            "fit", "geojson", "gpkg", "gpx", "kml", "kmz", "osm", "rtz", "shp"]),
+        ("html", ["eml", "msg"]),
+        ("md", ["adoc", "man", "tex", "typ"]),
+        ("docx", ["wbk"]),
     ];
 
     /// <summary>Decks → PDF and pictures, at cost 0.</summary>
@@ -89,8 +112,9 @@ public sealed partial class FileeRendererConverter : IConverter, ICapabilityChec
                 return [];
             return Documents.Where(DocumentReaders.BuiltInFormats.Contains)
                 .Concat((_pandoc ??= PandocConverter.Locate() is not null) ? DocumentReaders.PandocFormats : [])
-                .Select(from => new ConversionEdge(from, "pdf", Cost, Checked: true))
-                .Concat(Slides.SelectMany(from => SlideFormats.Targets.Select(to => new ConversionEdge(from, to, 0, Checked: true))))
+                .Select(from => new ConversionEdge(from, "pdf", Cost, Checked: true, DrawsNamed: true))
+                .Concat(Slides.SelectMany(from => SlideFormats.Targets.Select(to => new ConversionEdge(from, to, 0, Checked: true, DrawsNamed: true))))
+                .Concat(Intermediates.Select(i => new ConversionEdge(i.Format, "pdf", IntermediateCost, Sources: i.Sources)))
                 .ToList();
         }
     }
@@ -106,6 +130,9 @@ public sealed partial class FileeRendererConverter : IConverter, ICapabilityChec
             ? EngineStatus.Available("HWP, HWPX, Word, ODT, RTF, e-books, PPTX, PPT, ODP → PDF", EngineVersions.BuiltIn)
             : EngineStatus.Unavailable("engine.reason.preview_off");
     }
+
+    /// <summary>False for a Word 6.0 / 95, Works or PowerPoint 95 file, which only LibreOffice reads.</summary>
+    public bool Reads(string sourcePath, string sourceFormat) => DocumentReaders.Unsupported(sourcePath, sourceFormat) is null;
 
     /// <summary>
     /// The first thing in the file the layout engine doesn't draw yet, from the parts of an HWPX, Word or ODT package;
@@ -147,6 +174,9 @@ public sealed partial class FileeRendererConverter : IConverter, ICapabilityChec
                 if (!name.EndsWith(".xml", StringComparison.OrdinalIgnoreCase) || (scanned += entry.Length) > MaxScannedBytes
                     || package.BytesRead > MaxScannedBytes)
                     continue;
+                // Building blocks and comments aren't on the pages, nor what an ODT's embedded objects hold.
+                if (markers == WordMarkers && WordPartNotDrawn().IsMatch(name) || markers == OdtMarkers && name is not ("content.xml" or "styles.xml"))
+                    continue;
                 // A Word chart part: drawn when ChartReader draws it.
                 if (markers == WordMarkers && WordChartPart().IsMatch(name))
                 {
@@ -159,11 +189,14 @@ public sealed partial class FileeRendererConverter : IConverter, ICapabilityChec
                 // An HWPX's OOXML chart parts (c:chart inside) are looked at through the hp:chart that names them.
                 if (markers == HwpxMarkers && ChartSpaceRoot().IsMatch(xml))
                     continue;
+                // What was in deleted text isn't on the page (the reader leaves it out as well).
+                if (markers == WordMarkers)
+                    xml = WithoutElements(WithoutElements(xml, "w:del"), "w:moveFrom");
                 smartArt |= markers == WordMarkers && WordSmartArt().IsMatch(xml);
                 foreach (var (pattern, feature) in markers)
                 {
-                    // ODT objects are drawn when each is a chart OdfChartReader draws, HWPX charts when ChartReader draws their part.
-                    if (pattern.IsMatch(xml) && !(ReferenceEquals(pattern, OdtObject()) && OdtChartsOnly(package, xml))
+                    // ODT objects are looked at one by one, HWPX charts are drawn when ChartReader draws their part.
+                    if (pattern.IsMatch(xml) && !(markers == OdtMarkers && OdtDrawn(package, entry, controls: ReferenceEquals(pattern, OdtFormControl())))
                         && !(ReferenceEquals(pattern, HwpxOle()) && HwpxChartsOnly(package, xml))
                         && !(ReferenceEquals(pattern, WordOle()) && WordEquationsOnly(package, name, xml)))
                         return feature;
@@ -179,6 +212,34 @@ public sealed partial class FileeRendererConverter : IConverter, ICapabilityChec
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// <paramref name="xml"/> without the elements <paramref name="name"/> (with attributes) and what is in them; empty
+    /// ones (the w:del of a deleted paragraph mark) stay. In one pass, whatever the file holds.
+    /// </summary>
+    internal static string WithoutElements(string xml, string name)
+    {
+        var (open, close) = ($"<{name} ", $"</{name}>");
+        var start = xml.IndexOf(open, StringComparison.Ordinal);
+        if (start < 0)
+            return xml;
+        var kept = new StringBuilder(xml.Length);
+        var from = 0;
+        while (start >= 0 && xml.IndexOf('>', start) is >= 0 and var tagEnd)
+        {
+            var next = tagEnd + 1;
+            if (xml[tagEnd - 1] != '/')
+            {
+                var end = xml.IndexOf(close, next, StringComparison.Ordinal);
+                if (end < 0)
+                    break; // not well-formed: the reader refuses it
+                kept.Append(xml, from, start - from);
+                from = next = end + close.Length;
+            }
+            start = xml.IndexOf(open, next, StringComparison.Ordinal);
+        }
+        return kept.Append(xml, from, xml.Length - from).ToString();
     }
 
     /// <summary>
@@ -217,25 +278,39 @@ public sealed partial class FileeRendererConverter : IConverter, ICapabilityChec
     /// <summary>Objects checked in one ODT part at most; a part with more goes to LibreOffice.</summary>
     private const int MaxOdtObjects = 256;
 
-    /// <summary>Whether every embedded object of ODT part <paramref name="xml"/> is a chart OdfChartReader draws.</summary>
-    private static bool OdtChartsOnly(DocumentPackage package, string xml)
+    /// <summary>
+    /// Whether the reader draws every embedded object of ODT part <paramref name="part"/> as what it is: a chart
+    /// OdfChartReader draws, or a formula in the text (an equation). With <paramref name="controls"/>, whether it shows
+    /// no form control instead. What a tracked deletion holds isn't on the pages.
+    /// </summary>
+    private static bool OdtDrawn(DocumentPackage package, System.IO.Compression.ZipArchiveEntry part, bool controls)
     {
-        var objects = OdtObjectHref().Matches(xml);
-        if (objects.Count == 0 || objects.Count != OdtObject().Count(xml) || objects.Count > MaxOdtObjects)
+        if (Loaded(package, part) is not { } root)
+            return true; // the reader refuses the file with its reason
+        var shown = root.Descendants().Where(e => e.Name.Namespace == OdfNames.Draw
+            && (controls ? e.Name.LocalName == "control" : e.Name.LocalName is "object" or "object-ole")
+            && !e.Ancestors(OdfNames.Text + "tracked-changes").Any()).Take(MaxOdtObjects + 1).ToList();
+        return controls ? shown.Count == 0 : shown.Count <= MaxOdtObjects && shown.All(o => OdtObjectDrawn(package, o));
+    }
+
+    private static bool OdtObjectDrawn(DocumentPackage package, System.Xml.Linq.XElement embedded)
+    {
+        if (embedded.Name != OdfNames.Draw + "object")
             return false;
-        foreach (Match match in objects)
-        {
-            var folder = System.Net.WebUtility.HtmlDecode(match.Groups[1].Value).Trim();
-            if (folder.StartsWith("./", StringComparison.Ordinal))
-                folder = folder[2..];
-            folder = folder.TrimEnd('/');
-            if (folder.Length == 0 || folder.Contains("..", StringComparison.Ordinal) || package.GetEntry(folder + "/content.xml") is not { } content)
-                return false;
-            var styles = package.GetEntry(folder + "/styles.xml") is { } entry ? Loaded(package, entry) : null;
-            if (Charts.OdfChartReader.Read(Loaded(package, content), styles).Chart is null)
-                return false;
-        }
-        return true;
+        if (embedded.Element(OdfNames.Office + "document") is { } inline)
+            return Charts.OdfChartReader.Read(inline).Chart is not null;
+        var folder = ((string?)embedded.Attribute(OdfNames.XLink + "href"))?.Trim() ?? "";
+        if (folder.StartsWith("./", StringComparison.Ordinal))
+            folder = folder[2..];
+        folder = folder.TrimEnd('/');
+        if (folder.Length == 0 || folder.Contains("..", StringComparison.Ordinal) || package.GetEntry(folder + "/content.xml") is not { } entry
+            || Loaded(package, entry) is not { } content)
+            return false;
+        // A formula is an equation where it stands in the text; one that floats is its picture (OdtReader.Frame).
+        if (content.Name == OdfNames.MathMl + "math")
+            return (string?)embedded.Parent?.Attribute(OdfNames.Text + "anchor-type") == "as-char" && MathMLReader.Read(content) is not null;
+        var styles = package.GetEntry(folder + "/styles.xml") is { } styleEntry ? Loaded(package, styleEntry) : null;
+        return Charts.OdfChartReader.Read(content, styles).Chart is not null;
     }
 
     /// <summary>
@@ -344,8 +419,15 @@ public sealed partial class FileeRendererConverter : IConverter, ICapabilityChec
         var hwpx = Path.Combine(Path.GetTempPath(), $"filee-check-{Guid.NewGuid():N}.hwpx");
         try
         {
-            HwpReader.ToHwpx(sourcePath, hwpx);
-            return FirstUnsupported(hwpx, "hwpx");
+            var leftOut = HwpReader.ToHwpx(sourcePath, hwpx);
+            // What the package doesn't have, then what is in it.
+            return leftOut.IsEmpty ? FirstUnsupported(hwpx, "hwpx")
+                : leftOut.Kinds.First().Kind switch
+                {
+                    HLeftOutKind.FormControl => "form controls",
+                    HLeftOutKind.Video => "videos",
+                    _ => "OLE objects and charts",
+                };
         }
         catch (Exception ex) when (ex is InvalidDataException or ConversionRefusedException)
         {
@@ -604,6 +686,10 @@ public sealed partial class FileeRendererConverter : IConverter, ICapabilityChec
     [GeneratedRegex(@"^word/charts/chart(?:Ex)?\d*\.xml$", RegexOptions.IgnoreCase)]
     private static partial Regex WordChartPart();
 
+    /// <summary>Parts of a Word package that aren't drawn: the building blocks (word/glossary) and the comments.</summary>
+    [GeneratedRegex(@"^word/(?:glossary/|comments)", RegexOptions.IgnoreCase)]
+    private static partial Regex WordPartNotDrawn();
+
     /// <summary>A SmartArt part of a Word package: a diagram's data (data1.xml) or the drawing Word saves of it (drawing1.xml).</summary>
     [GeneratedRegex(@"^word/diagrams/(data|drawing)\d*\.xml$", RegexOptions.IgnoreCase)]
     private static partial Regex WordDiagramPart();
@@ -618,10 +704,7 @@ public sealed partial class FileeRendererConverter : IConverter, ICapabilityChec
     [GeneratedRegex(@"<draw:object(?:-ole)?\b")]
     private static partial Regex OdtObject();
 
-    /// <summary>A draw:object (not -ole) with its xlink:href; an inline one (no href) doesn't match, and isn't drawn here.</summary>
-    [GeneratedRegex(@"<draw:object\b(?!-)[^>]*?\sxlink:href=""([^""]*)""")]
-    private static partial Regex OdtObjectHref();
-
-    [GeneratedRegex(@"<form:\w")]
+    /// <summary>A form control on a page; the forms' own definitions (form:form) are in nearly every ODT.</summary>
+    [GeneratedRegex(@"<draw:control\b")]
     private static partial Regex OdtFormControl();
 }

@@ -86,6 +86,9 @@ public sealed class LibreOfficeConverter : IConverter
         ("odp", ["odp", "sxi"]), ("otp", ["otp"]), ("fodp", ["fodp"]),
     ];
 
+    /// <summary>Likewise, the binary formats of Word and PowerPoint 97–2003 (and what older versions saved under their names).</summary>
+    private static readonly string[] HandedOverBinary = ["doc", "dot", "wps", "ppt"];
+
     /// <summary>Outputs for which LibreOffice lays out document text rather than preserving it for a later editor.</summary>
     private static readonly HashSet<string> RenderedTargets = ["pdf", "png", "svg", "emf", "wmf"];
 
@@ -453,13 +456,17 @@ public sealed class LibreOfficeConverter : IConverter
         Add(Writer, [.. Writer, "txt", "html", "pdf"], Fallback);
         Add([.. Calc, .. CalcReadOnly], [.. Calc, "html", "pdf"], Fallback);
         Add(Impress, [.. Impress, "pdf"], Fallback);
-        // Only for a document or deck the Filee renderer named something in (FirstUnsupported): below every other route,
+        // Only for a document or deck the Filee renderer named something in (FirstUnsupported): without such an edge, or
+        // without LibreOffice, the renderer converts the file itself and says what it left out. Below every other route,
         // from the file itself (0 + 9) or from the package its variant becomes (17 + 9 against about 31 through the HWPX
         // writer and rhwp). HWP and HWPX are not among the sources: LibreOffice would get a DOCX without the object the
-        // renderer named. DOC and PPT need no such edge: every built-in reader leaves a file the check names to
-        // LibreOffice already. Spreadsheets neither: the sheet printer hands them over itself (SheetPrintConverter).
+        // renderer named. DOC and PPT, which every other built-in reader leaves to LibreOffice too, cost little less than
+        // LibreOffice's own edges, so a DOC to DOCX still goes there directly and not over a PDF. Spreadsheets need none:
+        // the sheet printer hands them over itself (SheetPrintConverter).
         foreach (var (format, sources) in HandedOver)
             edges.Add(new ConversionEdge(format, "pdf", 0, HandedOver: true, Sources: sources));
+        foreach (var format in HandedOverBinary)
+            edges.Add(new ConversionEdge(format, "pdf", Fallback - 1, HandedOver: true, Sources: [format]));
         Add(["txt"], ["docx", "odt", "pdf"], Fallback + 3);
         // HTML never goes to PDF through LibreOffice's own HTML import (#1957): it ignores id and class rules,
         // display:none and transforms, and lets fixed-width tables run off the page. Text that rhwp can't draw goes
