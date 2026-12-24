@@ -3128,7 +3128,13 @@ metadata, compression, password, PDF/A), so all of them work on the gray file, a
   make blue nearly black. CMYK is as light as the inks print: the lightness of the solid SWOP inks and their overprints,
   mixed by coverage; within 7 of 255 levels of PDFium's own CMYK for mixes without black. Black ink keeps its value, so
   100 % black text is black, not a press profile's dark gray. ICC-based colours are read as gray, RGB or CMYK by their
-  number of components, without their profile.
+  number of components, unless their profile has lookup tables (next point).
+- **ICC profiles with a table for each rendering intent** (`PdfIccGray`: press CMYK profiles, scanner RGB ones): the
+  gray is as light as the table for the intent says, that of the content (`ri`, a graphics state's `/RI`) or of the
+  picture (`/Intent`), else relative colorimetric; a missing table is AToB0's. Black point compensation keeps black ink
+  black, and paper is white under the absolute intent too. A separation takes its tint transform's colour through its
+  alternate's profile. Profiles of curves and a matrix (sRGB, Adobe RGB) stay read as sRGB. At most 64 profiles a PDF,
+  32 MB each. shortcut: a form starts with the default intent, and a picture without one has it too.
 - **Content** (`PdfGrayContent`): the colour operators of pages, forms, tiling patterns, Type 3 glyphs, annotation
   appearances and default appearances become `g` / `G`, from device, calibrated, ICC-based, Lab, Indexed, Separation and
   DeviceN spaces; every other byte is copied, so text, tags and layers stay. Damaged content is stepped over.

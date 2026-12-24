@@ -61,10 +61,11 @@ internal sealed class PdfGrayPictures(PdfDocument document, CancellationToken ca
         if (space?.Device == DeviceKind.Gray)
             return true;
         image.Elements.Remove("/Alternates");
+        var intent = PdfIccGray.Intent(PdfObjects.Name(image, "/Intent"));
 
         if (space is PdfColorSpace.Indexed palette)
         {
-            Palette(image, [.. Enumerable.Range(0, palette.High + 1).Select(i => palette.Base.ToGray(palette.Entry(i)))]);
+            Palette(image, [.. Enumerable.Range(0, palette.High + 1).Select(i => palette.Base.ToGray(palette.Entry(i), intent))]);
             return true;
         }
         var bits = (int)PdfObjects.Number(image, "/BitsPerComponent", filters is [.., { Name: "JBIG2Decode" or "CCITTFaxDecode" }] ? 1 : 8);
@@ -75,7 +76,7 @@ internal sealed class PdfGrayPictures(PdfDocument document, CancellationToken ca
                 return false;
             var high = (1 << bits) - 1;
             var (low, top) = decode is { Length: >= 2 } ? (decode[0], decode[1]) : (0, 1);
-            Palette(image, [.. Enumerable.Range(0, high + 1).Select(i => space.ToGray([low + i * (top - low) / high]))]);
+            Palette(image, [.. Enumerable.Range(0, high + 1).Select(i => space.ToGray([low + i * (top - low) / high], intent))]);
             image.Elements.Remove("/Decode");
             return true;
         }
@@ -103,10 +104,10 @@ internal sealed class PdfGrayPictures(PdfDocument document, CancellationToken ca
 
         var key = PdfObjects.Get(image, "/Mask") is PdfArray range ? PdfObjects.Numbers(range) : null;
         var stencil = key is not null && key.Length >= 2 * picture.Components ? Stencil(picture, key) : null;
-        var gray = Gray(picture, space!, decode);
+        var gray = Gray(picture, space!, decode, intent);
 
         if (PdfObjects.Dictionary(image, "/SMask") is { } soft && PdfObjects.Numbers(soft, "/Matte") is { } matte && matte.Length == space!.Components)
-            soft.Elements["/Matte"] = new PdfArray(document, new PdfReal(Math.Round(space.ToGray(matte), 4)));
+            soft.Elements["/Matte"] = new PdfArray(document, new PdfReal(Math.Round(space.ToGray(matte, intent), 4)));
         Write(image, picture.Width, picture.Height, gray, picture.Quality);
         image.Elements.Remove("/Decode");
         if (stencil is not null)
@@ -247,7 +248,7 @@ internal sealed class PdfGrayPictures(PdfDocument document, CancellationToken ca
         return new Decoded(width, height, stored, samples, quality);
     }
 
-    private byte[] Gray(Decoded picture, PdfColorSpace space, double[]? decode)
+    private byte[] Gray(Decoded picture, PdfColorSpace space, double[]? decode, PdfIntent intent)
     {
         var n = picture.Components;
         var samples = picture.Samples;
@@ -264,14 +265,15 @@ internal sealed class PdfGrayPictures(PdfDocument document, CancellationToken ca
             plain &= from == 0 && to == 1;
         }
         var inverted = !plain && low.All(l => l == 1) && span.All(s => s == -1);
-        if (space.Device == DeviceKind.Rgb && (plain || inverted))
+        var byDevice = space.GrayByDevice(intent);
+        if (byDevice && space.Device == DeviceKind.Rgb && (plain || inverted))
         {
             var flip = (byte)(inverted ? 255 : 0);
             for (int i = 0, at = 0; i < gray.Length; i++, at += 3)
                 gray[i] = PdfGray.Of((byte)(samples[at] ^ flip), (byte)(samples[at + 1] ^ flip), (byte)(samples[at + 2] ^ flip));
             return gray;
         }
-        if (space.Device == DeviceKind.Cmyk && (plain || inverted))
+        if (byDevice && space.Device == DeviceKind.Cmyk && (plain || inverted))
         {
             var flip = (byte)(inverted ? 255 : 0);
             for (int i = 0, at = 0; i < gray.Length; i++, at += 4)
@@ -295,7 +297,7 @@ internal sealed class PdfGrayPictures(PdfDocument document, CancellationToken ca
             }
             for (var c = 0; c < n; c++)
                 values[c] = low[c] + samples[at + c] / 255.0 * span[c];
-            gray[i] = value = (byte)Math.Round(Math.Clamp(space.ToGray(values), 0, 1) * 255);
+            gray[i] = value = (byte)Math.Round(Math.Clamp(space.ToGray(values, intent), 0, 1) * 255);
             if (n <= 8 && known.Count < MaxCached)
                 known[key] = value;
         }
@@ -328,13 +330,16 @@ internal sealed class PdfGrayPictures(PdfDocument document, CancellationToken ca
 
     /// <summary>
     /// An inline picture ("BI … EI") in gray; null when it is gray already, a stencil, or can't be read. Its data is
-    /// written deflated and in ASCII 85, so nothing in it can be taken for the end of the picture.
+    /// written deflated and in ASCII 85, so nothing in it can be taken for the end of the picture. Its colours are
+    /// rendered with the graphics state's <paramref name="intent"/>, unless it names one.
     /// </summary>
-    public static byte[]? Inline(Dictionary<string, object?> parameters, byte[] data, PdfDictionary? resources)
+    public static byte[]? Inline(Dictionary<string, object?> parameters, byte[] data, PdfDictionary? resources, PdfIntent intent)
     {
         try
         {
             var image = ImageSource.FromInline(parameters, data, resources);
+            if (parameters.GetValueOrDefault("Intent") is PdfContentLexer.Name named)
+                intent = PdfIccGray.Intent(named.Value);
             if (image.IsMask || image.Space is not { } space || space.Device == DeviceKind.Gray)
                 return null;
             byte[] gray;
@@ -346,13 +351,13 @@ internal sealed class PdfGrayPictures(PdfDocument document, CancellationToken ca
                 var high = (1 << Math.Min(image.Bits, 8)) - 1;
                 var turned = image.Decode is [var first, var last] && first > last;
                 gray = [.. picture.Samples.Select(s => (int)Math.Round(s * high / 255.0)).Select(i => turned ? high - i : i)
-                    .Select(i => (byte)Math.Round(palette.ToGray([i]) * 255))];
+                    .Select(i => (byte)Math.Round(palette.ToGray([i], intent) * 255))];
                 (width, height) = (picture.Width, picture.Height);
             }
             else
             {
                 var picture = Samples(data, image.Filters, width, height, image.Bits, space.Components);
-                gray = new PdfGrayPictures(null!, CancellationToken.None).Gray(picture, space, image.Decode);
+                gray = new PdfGrayPictures(null!, CancellationToken.None).Gray(picture, space, image.Decode, intent);
                 (width, height) = (picture.Width, picture.Height);
             }
             var interpolate = image.Interpolate ? " /I true" : "";

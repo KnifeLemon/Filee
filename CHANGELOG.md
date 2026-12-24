@@ -27,6 +27,8 @@ Rename this heading to the version number when you release it.
   used came out black, and text filled with a gradient or pattern was painted wrong on slides.
 - **PDF → SVG keeps the outline of text that is both filled and outlined**, and PDF → PowerPoint no longer loses the
   outlines of letters a picture or colour shows through.
+- **Grayscale PDFs read press and scanner colour profiles**: colours, spot colours and pictures with one become as light as
+  the profile says for their rendering intent. Black text stays black.
 
 ## 2.8.0
 

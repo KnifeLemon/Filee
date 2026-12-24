@@ -4,6 +4,9 @@
 // Everything between these operators is copied byte for byte: text, positions, marked content and layers stay as they
 // were.
 //
+// An ICC profile's colours are taken with the rendering intent set before them ("ri", or a graphics state's /RI).
+// shortcut: a form starts with the default intent, not with that of the content that draws it.
+//
 // A stream's damage is stepped over the way viewers do: what can't be read is copied and reading goes on behind it. A
 // colour whose space can't be read is taken by the number of its values (1 gray, 3 RGB, 4 CMYK).
 
@@ -25,7 +28,8 @@ internal sealed class PdfGrayContent(PdfDocument document, CancellationToken can
     private sealed class State
     {
         public PdfColorSpace? Fill = PdfColorSpace.Gray, Stroke = PdfColorSpace.Gray;
-        public readonly Stack<(PdfColorSpace?, PdfColorSpace?)> Saved = [];
+        public PdfIntent Intent;
+        public readonly Stack<(PdfColorSpace?, PdfColorSpace?, PdfIntent)> Saved = [];
     }
 
     /// <summary>A page's resources, its own or its parents'.</summary>
@@ -169,11 +173,18 @@ internal sealed class PdfGrayContent(PdfDocument document, CancellationToken can
             {
                 case "q":
                     if (state.Saved.Count < 100_000)
-                        state.Saved.Push((state.Fill, state.Stroke));
+                        state.Saved.Push((state.Fill, state.Stroke, state.Intent));
                     break;
                 case "Q":
                     if (state.Saved.TryPop(out var saved))
-                        (state.Fill, state.Stroke) = saved;
+                        (state.Fill, state.Stroke, state.Intent) = saved;
+                    break;
+                case "ri" when operands is [.., { Value: PdfContentLexer.Name intent }]:
+                    state.Intent = PdfIccGray.Intent(intent.Value);
+                    break;
+                case "gs" when operands is [.., { Value: PdfContentLexer.Name named }]:
+                    if (PdfObjects.Name(PdfObjects.Dictionary(PdfObjects.Dictionary(resources, "/ExtGState"), "/" + named.Value), "/RI") is { } asked)
+                        state.Intent = PdfIccGray.Intent(asked);
                     break;
                 case "g" or "G":
                     Set(state, stroking, PdfColorSpace.Gray);
@@ -192,7 +203,7 @@ internal sealed class PdfGrayContent(PdfDocument document, CancellationToken can
                     // A pattern space stays (PdfGrayscale makes an uncoloured one's colours gray); any other space is
                     // its first colour, which it sets.
                     if (space is not (null or PdfColorSpace.PatternSpace))
-                        Replace(from, Code(space.ToGray(space.Initial), stroking));
+                        Replace(from, Code(space.ToGray(space.Initial, state.Intent), stroking));
                     break;
                 case "sc" or "scn" or "SC" or "SCN" when operands.Count > 0:
                     var current = stroking ? state.Stroke : state.Fill;
@@ -201,20 +212,20 @@ internal sealed class PdfGrayContent(PdfDocument document, CancellationToken can
                         // An uncoloured pattern's colour goes before its name.
                         if (Values(operands[..^1], operands.Count - 1) is { Length: > 0 } tint)
                         {
-                            var gray = Gray((current as PdfColorSpace.PatternSpace)?.Underlying, tint);
+                            var gray = Gray((current as PdfColorSpace.PatternSpace)?.Underlying, tint, state.Intent);
                             var kept = Encoding.Latin1.GetString(data, pattern.Start, lexer.End - pattern.Start);
                             Replace(from, $"{Number(gray)} {kept}");
                         }
                         break;
                     }
                     if (Values(operands, operands.Count) is { } values)
-                        Replace(from, Code(Gray(current, values), stroking));
+                        Replace(from, Code(Gray(current, values, state.Intent), stroking));
                     break;
                 case "BI":
                     try
                     {
                         var (parameters, picture) = lexer.ReadInlineImage(ImageSource.InlineLength);
-                        if (PdfGrayPictures.Inline(parameters, picture, resources) is { } inline)
+                        if (PdfGrayPictures.Inline(parameters, picture, resources, state.Intent) is { } inline)
                             ReplaceBytes(from, inline);
                     }
                     catch (InvalidDataException)
@@ -240,7 +251,7 @@ internal sealed class PdfGrayContent(PdfDocument document, CancellationToken can
     }
 
     /// <summary>The gray of a colour in <paramref name="space"/>, or in the space its number of values suggests.</summary>
-    private static double Gray(PdfColorSpace? space, double[] values)
+    private static double Gray(PdfColorSpace? space, double[] values, PdfIntent intent)
     {
         if (space is null or PdfColorSpace.PatternSpace || space.Components != values.Length)
         {
@@ -252,7 +263,7 @@ internal sealed class PdfGrayContent(PdfDocument document, CancellationToken can
                 _ => space is null or PdfColorSpace.PatternSpace ? PdfColorSpace.Gray : space,
             };
         }
-        return space.ToGray(values);
+        return space.ToGray(values, intent);
     }
 
     private PdfColorSpace? Space(string name, PdfDictionary? resources)
