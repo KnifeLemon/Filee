@@ -514,6 +514,7 @@ public static class FormatRegistry
         new("ply", "PLY", FormatCategory.Model3D, ["ply"]),
         new("fbx", "FBX", FormatCategory.Model3D, ["fbx"], Writable: false),
         new("3ds", "3DS", FormatCategory.Model3D, ["3ds"], Writable: false),
+        new("step", "STEP", FormatCategory.Model3D, ["step", "stp"], Writable: false),
         // Source engine models (Garry's Mod and other Source games), read with the .vvd and .vtx beside them and their
         // textures from the "materials" folder above them.
         new("mdl", "Source model (MDL)", FormatCategory.Model3D, ["mdl"], Writable: false),

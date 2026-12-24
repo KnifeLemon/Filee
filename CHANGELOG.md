@@ -61,6 +61,13 @@ zh: 在 Linux 的 Hyprland 上，启动 Filee 后第一次打开的圆环会出�
 - **Patches (`.patch`, `.diff`) and VBScript (`.vbs`) convert like text** (#2500, #2510): to TXT, PDF, Word and the
   other text targets. Scripts are read as their source and never run.
 
+### New tools and features
+
+- **Convert STEP models (.step, .stp)** (by @thegr8dooma, #793) to STL, 3MF, OBJ, PLY, GLB, glTF, SMD, a picture or
+  PDF. This needs Mayo, a free program: on Windows x64 or Windows 11 on ARM, install it under Settings → Engines;
+  elsewhere, choose your own copy there with **Use my copy…**. A preset's new **Mesh quality** sets how closely curves
+  are followed. A STEP file that refers to other files is refused.
+
 ### Fixes
 
 - **The shortcut takes every selected file** (#2509). In File Explorer, **Ctrl + Alt + Space** also deselected the

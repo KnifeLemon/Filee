@@ -1597,6 +1597,9 @@ internal static class SettingsMigrations
         // v153: VBScript files (#2510) and patches (#2500) learn the text donut; custom claims stay put.
         if (from < 153)
             changed |= LearnExtensions(profiles, out _, ["vbs", "patch", "diff"]);
+        // v154: STEP models (#793) learn the 3D models donut; custom claims stay put.
+        if (from < 154)
+            changed |= LearnExtensions(profiles, out _, ["step", "stp"]);
         return changed;
     }
 

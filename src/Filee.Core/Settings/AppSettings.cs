@@ -214,7 +214,7 @@ public sealed class DonutSettings
 public sealed class AppSettings
 {
     /// <summary>Current schema version. Increase when the format changes and add a migration.</summary>
-    public const int CurrentSchemaVersion = 153;
+    public const int CurrentSchemaVersion = 154;
 
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
 

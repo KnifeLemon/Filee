@@ -129,6 +129,9 @@ public sealed class Preset
     /// <summary>Options used when a G-code toolpath becomes a PDF, SVG or picture.</summary>
     public GcodeOptions Gcode { get; set; } = new();
 
+    /// <summary>Mesh options for importing solid models from STEP.</summary>
+    public ModelOptions Model { get; set; } = new();
+
     /// <summary>Options used for offline AI translation.</summary>
     public TranslateOptions Translate { get; set; } = new();
 
@@ -545,6 +548,7 @@ public sealed class Preset
         Trace = Trace.Clone(),
         Cad = Cad.Clone(),
         Gcode = Gcode.Clone(),
+        Model = Model.Clone(),
         Translate = Translate.Clone(),
         Upscale = Upscale.Clone(),
         Clean = Clean?.Clone(),
