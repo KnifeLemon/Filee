@@ -45,7 +45,8 @@ internal sealed record ExcalidrawElement(
     string Text = "", double FontSize = 20, string FontFamily = "5", string TextAlign = "left", string VerticalAlign = "top",
     double LineHeight = 1.25, IReadOnlyList<ExcalidrawPoint>? Points = null, bool Polygon = false,
     string? StartArrowhead = null, string? EndArrowhead = null, string? FileId = null, double ScaleX = 1, double ScaleY = 1,
-    ExcalidrawCrop? Crop = null, ExcalidrawArc? Arc = null, string? FrameId = null, string? ContainerId = null);
+    ExcalidrawCrop? Crop = null, ExcalidrawArc? Arc = null, string? FrameId = null, string? ContainerId = null,
+    bool ConstantWidth = false);
 
 /// <summary>A parsed Excalidraw scene: its background, drawable elements in z-order, embedded files and skipped elements.</summary>
 internal sealed record ExcalidrawScene(
@@ -262,12 +263,16 @@ internal sealed record ExcalidrawScene(
             var polygon = false;
             string? startArrowhead = null;
             string? endArrowhead = null;
+            var constantWidth = false;
             if (isLinear)
             {
                 points = ReadPoints(element, type, index, id, ref pointCount, ct);
                 polygon = element.TryGetProperty("polygon", out var p) && p.ValueKind == JsonValueKind.True;
                 startArrowhead = Arrowhead(element, "startArrowhead");
                 endArrowhead = Arrowhead(element, "endArrowhead");
+                constantWidth = type == "freedraw"
+                    && element.TryGetProperty("strokeOptions", out var strokeOptions) && strokeOptions.ValueKind == JsonValueKind.Object
+                    && OptionalString(strokeOptions, "variability") == "constant";
             }
 
             var frameId = OptionalString(element, "frameId");
@@ -282,7 +287,8 @@ internal sealed record ExcalidrawScene(
                 ExcalidrawElementKind.Ellipse => new ExcalidrawElement(id, kind.Value, x, y, width, height, angle, stroke, background,
                     strokeStyle, strokeWidth, opacity, rounded, Arc: ReadArc(element)),
                 _ => new ExcalidrawElement(id, kind.Value, x, y, width, height, angle, stroke, background, strokeStyle, strokeWidth,
-                    opacity, rounded, Points: points, Polygon: polygon, StartArrowhead: startArrowhead, EndArrowhead: endArrowhead),
+                    opacity, rounded, Points: points, Polygon: polygon, StartArrowhead: startArrowhead, EndArrowhead: endArrowhead,
+                    ConstantWidth: constantWidth),
             };
             elements.Add(kindElement with { FrameId = frameId });
         }

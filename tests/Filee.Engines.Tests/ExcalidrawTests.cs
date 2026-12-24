@@ -203,6 +203,51 @@ public class ExcalidrawTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public async Task Freedraw_strokes_use_the_pen_width_factors()
+    {
+        var variable = Write(Scene([
+            Shape("free-variable", "freedraw", 0, 0, 0, 0,
+                ("points", PointList((100, 100), (200, 100))), ("strokeWidth", 4.0), ("strokeColor", "#000000")),
+        ]), "free-variable.excalidraw");
+        var constant = Write(Scene([
+            Shape("free-constant", "freedraw", 0, 0, 0, 0,
+                ("points", PointList((100, 100), (200, 100))), ("strokeWidth", 4.0), ("strokeColor", "#000000"),
+                ("strokeOptions", new JsonObject { ["variability"] = "constant" })),
+        ]), "free-constant.excalidraw");
+
+        var variableText = File.ReadAllText((await ConvertAsync(variable, "svg")).Path);
+        var constantText = File.ReadAllText((await ConvertAsync(constant, "svg")).Path);
+
+        Assert.Contains("stroke-width=\"17\"", variableText);
+        Assert.Contains("stroke-width=\"5.6\"", constantText);
+        // The wider variable pen also grows the drawing's bounds by its stroke radius.
+        Assert.Equal(75.5, ViewBox(XDocument.Parse(variableText))[0], 2);
+        Assert.Equal(81.2, ViewBox(XDocument.Parse(constantText))[0], 2);
+    }
+
+    [Fact]
+    public async Task Closed_freedraw_and_line_strokes_keep_their_background_fill()
+    {
+        var input = Write(Scene([
+            Shape("line-loop", "line", 0, 0, 0, 0,
+                ("points", PointList((0, 0), (60, 0), (60, 40), (2, 2))),
+                ("backgroundColor", "#ff0000"), ("strokeColor", "#000000")),
+            Shape("free-loop", "freedraw", 0, 0, 0, 0,
+                ("points", PointList((100, 0), (160, 0), (160, 40), (102, 2))),
+                ("backgroundColor", "#00ff00"), ("strokeColor", "#000000")),
+            Shape("line-open", "line", 0, 0, 0, 0,
+                ("points", PointList((200, 0), (260, 0), (260, 40))),
+                ("backgroundColor", "#0000ff"), ("strokeColor", "#000000")),
+        ]), "closed-fills.excalidraw");
+
+        var text = File.ReadAllText((await ConvertAsync(input, "svg")).Path);
+
+        Assert.Contains("fill=\"#FF0000\"", text);
+        Assert.Contains("fill=\"#00FF00\"", text);
+        Assert.DoesNotContain("fill=\"#0000FF\"", text);
+    }
+
+    [Fact]
     public async Task Input_order_controls_the_drawing_order_without_duplicating_or_losing_clips()
     {
         var red = Shape("red", "rectangle", 0, 0, 100, 100, ("backgroundColor", "#ff0000"), ("strokeColor", "transparent"));

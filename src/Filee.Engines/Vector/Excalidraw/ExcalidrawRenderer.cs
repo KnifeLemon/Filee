@@ -2,7 +2,8 @@
 // arrows, freehand strokes, text and embedded pictures are drawn as clean vector graphics in their saved z-order:
 // rotation, strokes, fills, opacity, dashes, arrow heads, text alignment and picture crops are kept. Excalidraw's
 // rough.js hand-drawn stroke jitter and hachure texture aren't reproduced (fills are flat and strokes are clean);
-// frames are containers and aren't drawn, and elements the reader doesn't know are left out with a notice.
+// frames aren't drawn themselves: their children are clipped to them and take their opacity, while arrows and arrow
+// labels keep their path out. Elements the reader doesn't know are left out with a notice.
 
 using System.Globalization;
 using System.Text;
@@ -352,6 +353,27 @@ internal static class ExcalidrawRenderer
 
     // ───────────────────────── Lines and arrows ─────────────────────────
 
+    private const double LoopConfirmDistance = 8;
+    private const double VariablePenWidthFactor = 4.25;
+    private const double ConstantPenWidthFactor = 1.4;
+
+    /// <summary>Freedraw strokes are outlines sized from the pen width, not a stroke of the saved width.</summary>
+    private static double StrokeWidth(ExcalidrawElement e) =>
+        e.Kind == ExcalidrawElementKind.Freedraw
+            ? e.StrokeWidth * (e.ConstantWidth ? ConstantPenWidthFactor : VariablePenWidthFactor)
+            : e.StrokeWidth;
+
+    private static bool IsClosedPath(ExcalidrawElement e, IReadOnlyList<(double X, double Y)> points) =>
+        e.Polygon || (e.Kind is ExcalidrawElementKind.Line or ExcalidrawElementKind.Freedraw
+            && points.Count >= 3 && Distance(points[0], points[^1]) <= LoopConfirmDistance);
+
+    private static double Distance((double X, double Y) a, (double X, double Y) b)
+    {
+        var dx = a.X - b.X;
+        var dy = a.Y - b.Y;
+        return Math.Sqrt(dx * dx + dy * dy);
+    }
+
     private static void Stroke(CanvasSvg svg, ExcalidrawElement e, double opacity)
     {
         var points = WorldPoints(e);
@@ -360,28 +382,29 @@ internal static class ExcalidrawRenderer
         var (cx, cy) = PointsCenter(points);
         var stroke = ParsePaint(e.StrokeColor, Paint.DefaultStroke);
         var fill = ParsePaint(e.BackgroundColor, Paint.None);
-        var hasStroke = stroke.Visible && e.StrokeWidth > 0;
+        var width = StrokeWidth(e);
+        var hasStroke = stroke.Visible && width > 0;
         if (points.Count == 1)
         {
             if (!hasStroke)
                 return;
             var wrappedDot = BeginGroup(svg, cx, cy, e.Angle, opacity);
-            svg.Raw($"""<circle cx="{CanvasSvg.N(points[0].X)}" cy="{CanvasSvg.N(points[0].Y)}" r="{CanvasSvg.N(Math.Max(0.5, e.StrokeWidth / 2))}" fill="{stroke.Color}"/>""");
+            svg.Raw($"""<circle cx="{CanvasSvg.N(points[0].X)}" cy="{CanvasSvg.N(points[0].Y)}" r="{CanvasSvg.N(Math.Max(0.5, width / 2))}" fill="{stroke.Color}"/>""");
             EndGroup(svg, wrappedDot);
             return;
         }
         var smooth = e.Rounded;
         var data = PathData(points, smooth, e.Polygon);
-        var extra = ShapeExtra(fill, stroke, e.StrokeStyle, e.StrokeWidth);
+        var extra = ShapeExtra(fill, stroke, e.StrokeStyle, width);
         var wrapped = BeginGroup(svg, cx, cy, e.Angle, opacity);
-        var fillPath = e.Polygon && fill.Visible;
-        svg.Path(data, fillPath ? fill.Color : null, hasStroke ? stroke.Color : null, e.StrokeWidth, extra);
+        var fillPath = IsClosedPath(e, points) && fill.Visible;
+        svg.Path(data, fillPath ? fill.Color : null, hasStroke ? stroke.Color : null, width, extra);
         if ((e.Kind is ExcalidrawElementKind.Line or ExcalidrawElementKind.Arrow) && hasStroke)
         {
             if (e.StartArrowhead is { } start)
-                Arrowhead(svg, points[0], Direction(points[1], points[0]), start, stroke, e.StrokeWidth);
+                Arrowhead(svg, points[0], Direction(points[1], points[0]), start, stroke, width, Distance(points[0], points[1]));
             if (e.EndArrowhead is { } end)
-                Arrowhead(svg, points[^1], Direction(points[^2], points[^1]), end, stroke, e.StrokeWidth);
+                Arrowhead(svg, points[^1], Direction(points[^2], points[^1]), end, stroke, width, Distance(points[^2], points[^1]));
         }
         EndGroup(svg, wrapped);
     }
@@ -417,12 +440,12 @@ internal static class ExcalidrawRenderer
     }
 
     private static void Arrowhead(CanvasSvg svg, (double X, double Y) tip, (double X, double Y) direction, string type,
-        Paint stroke, double strokeWidth)
+        Paint stroke, double strokeWidth, double segmentLength)
     {
         if (direction.X == 0 && direction.Y == 0)
             return;
         var kind = type.Trim().ToLowerInvariant();
-        var length = ArrowheadLength(strokeWidth);
+        var length = ArrowheadLength(type, segmentLength);
         var baseX = tip.X - direction.X * length;
         var baseY = tip.Y - direction.Y * length;
         var sideX = -direction.Y;
@@ -470,7 +493,19 @@ internal static class ExcalidrawRenderer
         }
     }
 
-    private static double ArrowheadLength(double strokeWidth) => Math.Max(12, strokeWidth * 5);
+    /// <summary>Arrowhead length from Excalidraw's size table, shortened on very short final segments.</summary>
+    private static double ArrowheadLength(string type, double segmentLength)
+    {
+        var kind = type.Trim().ToLowerInvariant();
+        var size = kind switch
+        {
+            "arrow" => 25.0,
+            "diamond" or "diamond_outline" => 12.0,
+            _ => 15.0,
+        };
+        var multiplier = kind is "diamond" or "diamond_outline" ? 0.25 : 0.5;
+        return Math.Min(size, Math.Max(0, segmentLength) * multiplier);
+    }
 
     private static (double X, double Y) Direction((double X, double Y) from, (double X, double Y) to)
     {
@@ -596,16 +631,16 @@ internal static class ExcalidrawRenderer
                             break;
                         var (cx, cy) = PointsCenter(points);
                         var stroke = ParsePaint(e.StrokeColor, Paint.DefaultStroke);
-                        var half = stroke.Visible ? e.StrokeWidth / 2 : 0;
+                        var half = stroke.Visible ? Math.Max(0, StrokeWidth(e)) / 2 : 0;
                         for (var i = 0; i < points.Count; i++)
                         {
                             var padding = half;
-                            if (e.Kind is ExcalidrawElementKind.Line or ExcalidrawElementKind.Arrow)
+                            if (e.Kind is ExcalidrawElementKind.Line or ExcalidrawElementKind.Arrow && points.Count > 1)
                             {
-                                if (i == 0 && e.StartArrowhead is not null)
-                                    padding = Math.Max(padding, ArrowheadLength(e.StrokeWidth) + half);
-                                if (i == points.Count - 1 && e.EndArrowhead is not null)
-                                    padding = Math.Max(padding, ArrowheadLength(e.StrokeWidth) + half);
+                                if (i == 0 && e.StartArrowhead is { } start)
+                                    padding = Math.Max(padding, ArrowheadLength(start, Distance(points[0], points[1])) + half);
+                                if (i == points.Count - 1 && e.EndArrowhead is { } end)
+                                    padding = Math.Max(padding, ArrowheadLength(end, Distance(points[^2], points[^1])) + half);
                             }
                             var (x, y) = Rotate(points[i].X, points[i].Y, cx, cy, e.Angle);
                             Include(x, y, padding);
