@@ -1,10 +1,10 @@
 // The Metadata tool's changes in Filee's own code. "Remove location" and "Remove everything" are its work with or without
 // ExifTool, for the formats it cleans (MetadataCleaner): those edges take only a conversion that asks for nothing else
 // (ConversionEdge.RemovesOnly). One that changes a field goes to ExifTool, which knows far more of them and takes the
-// location out as well; without it the common fields of a JPEG, PNG or WebP are changed here (MetadataWriter), by edges
-// that cost more. A file Filee refuses (its EXIF, segments or boxes don't add up) goes to ExifTool, when there is one, and
-// so does a file with values of its own ("Shift dates"): they were worked out from fields as ExifTool prints them, which
-// only ExifTool can read again to see that the file still holds them.
+// location out as well; without it the common fields of a JPEG, PNG, WebP or PDF are changed here (MetadataWriter), by
+// edges that cost more. A file Filee refuses (its EXIF, segments or boxes don't add up, a signed PDF) goes to ExifTool,
+// when there is one, and so does a file with values of its own ("Shift dates"): they were worked out from fields as
+// ExifTool prints them, which only ExifTool can read again to see that the file still holds them.
 
 using Filee.Core.Conversion;
 using Filee.Core.Presets;
@@ -35,7 +35,7 @@ public sealed class MetadataCleanerConverter : IConverter
         .. MetadataWriter.Formats.Select(f => new ConversionEdge(f, f, FieldsCost, Metadata: true)),
     ];
 
-    public EngineStatus GetStatus() => EngineStatus.Available("JPG, PNG, APNG, WEBP, GIF, HEIC, AVIF", EngineVersions.BuiltIn);
+    public EngineStatus GetStatus() => EngineStatus.Available("JPG, PNG, APNG, WEBP, GIF, HEIC, AVIF, PDF", EngineVersions.BuiltIn);
 
     public async Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken)
     {
@@ -54,7 +54,7 @@ public sealed class MetadataCleanerConverter : IConverter
         {
             if (edits.ReadFields is not null)
                 throw new MetadataRefusedException("Values worked out from the file's fields are written by ExifTool.");
-            var left = edits.RemovesOnly ? await MetadataCleaner.CleanAsync(step.InputPath, output, edits.RemoveAll, cancellationToken, progress)
+            var left = edits.RemovesOnly && MetadataCleaner.Handles(step.To) ? await MetadataCleaner.CleanAsync(step.InputPath, output, edits.RemoveAll, cancellationToken, progress)
                 : await MetadataWriter.WriteAsync(step.InputPath, output, edits, cancellationToken, progress);
             // The window says it beforehand, but a preset can start the conversion without it.
             if (left is { HoldsMore: true })

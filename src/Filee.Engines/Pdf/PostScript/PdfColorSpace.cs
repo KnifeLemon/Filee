@@ -1,9 +1,10 @@
 // PDF colour spaces (PDF 32000 8.6) as the PostScript writer needs them: every colour becomes a device colour (gray,
 // RGB or CMYK) that PostScript sets with setgray, setrgbcolor or setcmykcolor. ICC-based spaces are drawn in the
-// device space of their number of components, as PDF viewers do without colour management; CalGray and CalRGB as
-// gray and RGB; Lab is converted to sRGB; Indexed looks its colours up; Separation and DeviceN run their tint
-// transform (a PDF function) into the alternate space. Pictures keep device and Indexed spaces in PostScript, and a
-// one-component Separation picture becomes an Indexed one whose table holds the converted tints.
+// device space of their number of components, as PDF viewers do without colour management (only how light a colour is,
+// ToGray, comes from the profile when it has tables: PdfIccGray); CalGray and CalRGB as gray and RGB; Lab is converted
+// to sRGB; Indexed looks its colours up; Separation and DeviceN run their tint transform (a PDF function) into the
+// alternate space. Pictures keep device and Indexed spaces in PostScript, and a one-component Separation picture
+// becomes an Indexed one whose table holds the converted tints.
 
 using PdfSharp.Pdf;
 
@@ -76,7 +77,10 @@ internal abstract class PdfColorSpace
     public abstract DeviceColor ToDevice(ReadOnlySpan<double> components);
 
     /// <summary>The gray (0 black, 1 white) as light as the colour (<see cref="PdfGray"/>).</summary>
-    public virtual double ToGray(ReadOnlySpan<double> components) => PdfGray.Of(ToDevice(components));
+    public virtual double ToGray(ReadOnlySpan<double> components, PdfIntent intent = default) => PdfGray.Of(ToDevice(components));
+
+    /// <summary>Whether <see cref="ToGray"/> is that of <see cref="Device"/>'s colours, not a profile's.</summary>
+    public virtual bool GrayByDevice(PdfIntent intent) => true;
 
     public static readonly PdfColorSpace Gray = new DeviceSpace(DeviceKind.Gray);
     public static readonly PdfColorSpace Rgb = new DeviceSpace(DeviceKind.Rgb);
@@ -150,6 +154,7 @@ internal abstract class PdfColorSpace
                     return n switch
                     {
                         1 => Gray,
+                        3 or 4 when stream is not null => new IccSpace(stream, n == 3 ? DeviceKind.Rgb : DeviceKind.Cmyk),
                         3 => Rgb,
                         4 => Cmyk,
                         _ => throw new InvalidDataException($"An ICC profile has {n} components."),
@@ -204,7 +209,7 @@ internal abstract class PdfColorSpace
         throw new InvalidDataException("An inline image has a colour space Filee can't read.");
     }
 
-    private sealed class DeviceSpace(DeviceKind kind) : PdfColorSpace
+    private class DeviceSpace(DeviceKind kind) : PdfColorSpace
     {
         public override int Components => kind switch { DeviceKind.Gray => 1, DeviceKind.Rgb => 3, _ => 4 };
 
@@ -218,6 +223,15 @@ internal abstract class PdfColorSpace
             DeviceKind.Rgb => new(kind, At(c, 0), At(c, 1), At(c, 2)),
             _ => new(kind, At(c, 0), At(c, 1), At(c, 2), At(c, 3)),
         };
+    }
+
+    /// <summary>An ICC-based space: a device space whose colours are as light as the profile says.</summary>
+    private sealed class IccSpace(PdfDictionary profile, DeviceKind kind) : DeviceSpace(kind)
+    {
+        public override double ToGray(ReadOnlySpan<double> c, PdfIntent intent = default) =>
+            PdfIccGray.Of(profile, Components, intent)?.Gray(c) ?? base.ToGray(c, intent);
+
+        public override bool GrayByDevice(PdfIntent intent) => PdfIccGray.Of(profile, Components, intent) is null;
     }
 
     private static double At(ReadOnlySpan<double> c, int i) => i < c.Length ? Math.Clamp(c[i], 0, 1) : 0;
@@ -258,7 +272,7 @@ internal abstract class PdfColorSpace
         }
 
         /// <summary>L* says how light a colour is, whatever its hue and the white point.</summary>
-        public override double ToGray(ReadOnlySpan<double> c)
+        public override double ToGray(ReadOnlySpan<double> c, PdfIntent intent = default)
         {
             var l = Math.Clamp(c.Length > 0 ? c[0] : 0, 0, 100);
             return PdfGray.Encode(l > 8 ? Math.Pow((l + 16) / 116, 3) : l * 27 / 24389);
@@ -302,8 +316,8 @@ internal abstract class PdfColorSpace
             return Base.ToDevice(Entry(index));
         }
 
-        public override double ToGray(ReadOnlySpan<double> c) =>
-            Base.ToGray(Entry(Math.Clamp((int)Math.Round(c.Length > 0 ? c[0] : 0), 0, High)));
+        public override double ToGray(ReadOnlySpan<double> c, PdfIntent intent = default) =>
+            Base.ToGray(Entry(Math.Clamp((int)Math.Round(c.Length > 0 ? c[0] : 0), 0, High)), intent);
 
         /// <summary>The base-space components of entry <paramref name="index"/>.</summary>
         public double[] Entry(int index)
@@ -338,13 +352,13 @@ internal abstract class PdfColorSpace
             return alternate.ToDevice(output[..alternate.Components]);
         }
 
-        public override double ToGray(ReadOnlySpan<double> c)
+        public override double ToGray(ReadOnlySpan<double> c, PdfIntent intent = default)
         {
             if (tint is null)
                 return none ? 1 : 1 - At(c, 0);
             Span<double> output = stackalloc double[Math.Max(alternate.Components, tint.Outputs)];
             tint.Evaluate(c, output);
-            return alternate.ToGray(output[..alternate.Components]);
+            return alternate.ToGray(output[..alternate.Components], intent);
         }
     }
 
@@ -357,6 +371,6 @@ internal abstract class PdfColorSpace
 
         public override DeviceColor ToDevice(ReadOnlySpan<double> c) => Underlying?.ToDevice(c) ?? DeviceColor.Black;
 
-        public override double ToGray(ReadOnlySpan<double> c) => Underlying?.ToGray(c) ?? 0;
+        public override double ToGray(ReadOnlySpan<double> c, PdfIntent intent = default) => Underlying?.ToGray(c, intent) ?? 0;
     }
 }

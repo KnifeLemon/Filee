@@ -61,8 +61,8 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | Calibre | **optional download** (~297 MB on Windows, 660 MB on disk) | rare e-book formats: LIT, LRF → EPUB (CHM, PDB, PML, RB, SNB, TCR, OEB too, below the built-in readers); EPUB → LIT, LRF (MOBI, AZW3, PDB, PML, RB, SNB, TCR too, below the built-in writers); e-books → PDF (ranked above the HWPX writer with the Filee renderer off, see below) |
 | WeasyPrint | **optional download** (Windows only for now; ~32 MB, 65 MB on disk) | **HTML, Markdown, EML, MSG, MHTML → PDF** laid out as a browser prints them (headings, tables, bold, Arabic and Indic shaping), instead of the built-in route; nothing changes without it (see below) |
 | Whisper | **optional download** on Windows (~157 MB with model, ~160 MB on disk); on Linux and macOS your own `whisper-cli` and model | **Speech-to-text transcription**: video and audio → SRT subtitles or plain TXT in ~100 languages using OpenAI Whisper (whisper.cpp); runs locally and offline; needs FFmpeg |
-| ExifTool | **optional download** (~11 MB on Windows, ~8 MB elsewhere; 30 MB on disk) | **the Metadata tool**: reads every metadata field of pictures, PDFs, video and sound, and writes changes into a copy in the file's own format without re-encoding it (JPG, PNG, TIFF, WEBP, HEIC, AVIF, JPEG XL, GIF, PSD, camera RAW, PDF, MP4, MOV, M4A, 3GP, …; not MP3, FLAC, WAV, MKV, AVI or BMP, which it shows read-only). Without it the Metadata tool shows the common fields of pictures and offers it **Shift dates** reads and writes the dates of photos through it too (100 files to a read, a run that fails read again a file at a time; EXIF, XMP and IPTC dates and their zones, years 1 to 9999; never GPS dates, maker notes or videos; the dates on disk only with *Replace the original*; see ARCHITECTURE.md, *Shift dates tool*); without it that window offers it the same way. |
-| **Metadata** | built in | **Remove location** and **Remove everything** of the Metadata tool for **JPG, PNG, APNG, WEBP, GIF, HEIC and AVIF**, with or without ExifTool, the picture's bytes unchanged (see [Removing the location or all metadata](#removing-the-location-or-all-metadata)); without ExifTool also the **common fields** of these and TIFF, which it changes in **JPG, PNG, APNG and WEBP** (see [The common fields without ExifTool](#the-common-fields-without-exiftool)) |
+| ExifTool | **optional download** (~11 MB on Windows, ~8 MB elsewhere; 30 MB on disk) | **the Metadata tool**: reads every metadata field of pictures, PDFs, video and sound, and writes changes into a copy in the file's own format without re-encoding it (JPG, PNG, TIFF, WEBP, HEIC, AVIF, JPEG XL, GIF, PSD, camera RAW, PDF, MP4, MOV, M4A, 3GP, …; not MP3, FLAC, WAV, MKV, AVI or BMP, which it shows read-only). Without it the Metadata tool shows the common fields of pictures and PDFs and offers it **Shift dates** reads and writes the dates of photos through it too (100 files to a read, a run that fails read again a file at a time; EXIF, XMP and IPTC dates and their zones, years 1 to 9999; never GPS dates, maker notes or videos; the dates on disk only with *Replace the original*; see ARCHITECTURE.md, *Shift dates tool*); without it that window offers it the same way. |
+| **Metadata** | built in | **Remove location** and **Remove everything** of the Metadata tool for **JPG, PNG, APNG, WEBP, GIF, HEIC and AVIF**, with or without ExifTool, the picture's bytes unchanged (see [Removing the location or all metadata](#removing-the-location-or-all-metadata)); without ExifTool also the **common fields** of these, TIFF and PDF, which it changes in **JPG, PNG, APNG, WEBP and PDF** (see [The common fields without ExifTool](#the-common-fields-without-exiftool)) |
 | 7-Zip | **optional download** (~2 MB; ~2.5 MB on disk on Windows, ~6.5 MB elsewhere; not suggested) | **rare archive variants** the archive engine's own readers leave out: 7Z with PPMd and other uncommon methods, Quantum CABs, LHA methods other than -lh0-/-lz4-/-lh4- to -lh7-, multi-volume ARJ, classic HFS and sealed APFS volumes in disk images, damaged archives it can read past (see [Archives](#archives)). Without it these are refused with "Install 7-Zip in Settings → Engines"; every common archive works without it |
 
 DOCX, DOC, ODT, XLSX, XLSB, XLS, ODS, PPTX, PPT and ODP → PDF need neither Microsoft Office nor LibreOffice: they are read
@@ -2964,7 +2964,7 @@ each paragraph keeps its place on the page instead of joining a document's flow.
 - **Fills** (`PdfSlideDrawing`, `PdfShadingPictures`): axial and radial shadings become gradient fills;
   function-based and mesh shadings are drawn into pictures and become gradient fills where they look like a linear or
   radial gradient over the whole shape; tiling patterns repeating upright become tiled picture fills (`a:tile`, the
-  cell's PNG at 96 dpi). Soft masks of one colour or one shading are alphas and alpha gradients; other mask groups are
+  cell's PNG at 96 dpi), an uncoloured one (PaintType 2) once for each colour the content gives it. Soft masks of one colour or one shading are alphas and alpha gradients; other mask groups are
   drawn into a picture of their alpha or luminosity (through the transfer function TR, a light backdrop BC outside the
   group's box too), which pictures take into their own alpha. Multiply / Darken over text put the shape under that
   text; other blend modes, blended pictures and Multiply / Darken over pictures are drawn over their backdrop: the
@@ -2983,7 +2983,13 @@ each paragraph keeps its place on the page instead of joining a document's flow.
   (`error.document_too_complex`); in a PDF at most `MaxGraphicsPixels` (25 million) pixels a picture. Code-blocks
   and wavelet lines are decoded on all cores; a 2400 × 1800 RGB picture takes 2–5 s (lossy or lossless, measured on
   a machine busy with other builds), slower than OpenJPEG.
-- **Not rebuilt yet**: form fields and annotations, text inside pattern cells, vertical CJK writing. PDF → DOCX stays the route for a document that
+- **Annotations and form fields** (`PdfSlideDrawingProcessor.DrawAnnotations`, PDF → SVG too): their appearances
+  (`/AP /N`, the state `/AS` picks) lie on top of the page as a viewer shows them, stretched onto their rectangles:
+  rectangles and lines as shapes, their text and pictures drawn. Not hidden and no-view ones, popups, those on a layer
+  that is off, or ones without an appearance (`/NeedAppearances` forms filled in by a program that wrote none).
+- **Text rendering modes** (`Tr`, PDF → SVG too): text that clips (4 to 7) is drawn, and what is painted after it shows
+  through its letters; filled and stroked text (2, 6) has both in an SVG, on a slide a text box of mode 2 has the fill only.
+- **Not rebuilt yet**: form values as text boxes, text inside pattern cells, vertical CJK writing. PDF → DOCX stays the route for a document that
   should flow.
 
 **Pictures of the pages** (the preset option *Editable slides* turned off, `PdfOptions.EditableSlides`) makes the earlier
@@ -3135,7 +3141,13 @@ metadata, compression, password, PDF/A), so all of them work on the gray file, a
   make blue nearly black. CMYK is as light as the inks print: the lightness of the solid SWOP inks and their overprints,
   mixed by coverage; within 7 of 255 levels of PDFium's own CMYK for mixes without black. Black ink keeps its value, so
   100 % black text is black, not a press profile's dark gray. ICC-based colours are read as gray, RGB or CMYK by their
-  number of components, without their profile.
+  number of components, unless their profile has lookup tables (next point).
+- **ICC profiles with a table for each rendering intent** (`PdfIccGray`: press CMYK profiles, scanner RGB ones): the
+  gray is as light as the table for the intent says, that of the content (`ri`, a graphics state's `/RI`) or of the
+  picture (`/Intent`), else relative colorimetric; a missing table is AToB0's. Black point compensation keeps black ink
+  black, and paper is white under the absolute intent too. A separation takes its tint transform's colour through its
+  alternate's profile. Profiles of curves and a matrix (sRGB, Adobe RGB) stay read as sRGB. At most 64 profiles a PDF,
+  32 MB each. shortcut: a form starts with the default intent, and a picture without one has it too.
 - **Content** (`PdfGrayContent`): the colour operators of pages, forms, tiling patterns, Type 3 glyphs, annotation
   appearances and default appearances become `g` / `G`, from device, calibrated, ICC-based, Lab, Indexed, Separation and
   DeviceN spaces; every other byte is copied, so text, tags and layers stay. Damaged content is stepped over.
@@ -3382,6 +3394,29 @@ is there (CI's metadata job).
   (`error.metadata_refused`).
 - Differences from ExifTool's writing: a new EXIF gets only the field and the version numbers the standard asks for, not a
   resolution; a value must be one of the printed words, whole; `XMP-exif` coordinates keep eight decimals of a minute.
+
+### The document information of a PDF
+
+`Metadata/PdfFields` on `Pdf/PdfRevision`, a strict reader of a PDF's cross-reference tables and streams (hybrid files
+too) that writes incremental updates: the file stays byte for byte and the changed objects, a table or stream of the same
+kind as its last one and a trailer go behind it. So earlier values can still be found in the file, as with ExifTool and as
+the window says; the *Remove metadata* preset writes the PDF anew.
+
+- **Shown**: title, author, subject, keywords, creator, producer, the two dates and trapped (`PDF:Title` …), other text
+  entries of the document information (locked), version and page count, and the XMP packet by the rules above.
+- **Changed**: those nine and the packet's properties. The information and the packet say the same thing twice, so a
+  change of one goes into the other: title, author, subject and keywords (`dc:title`, `dc:creator`, `dc:description`,
+  `pdf:Keywords`, and `dc:subject` where it held the same words), creator, producer, dates and trapped. A packet is made
+  only when an XMP field is asked for, and then says all the information does. When both are asked for with different
+  values, each is written as asked.
+- **PDF/A-1, -2, -3** stay what they are: the identification is locked, the packet is written unpacked, values that would
+  differ between the two are refused, and *Remove everything* leaves only the identification. **PDF/UA and PDF/X** keep a
+  title: taking it out is refused.
+- **Shown only**, and refused by a preset (it goes to ExifTool when there is one, otherwise
+  `error.metadata_refused`): a signed PDF (a `/ByteRange` anywhere, `/SigFlags`, `/Perms`), an encrypted one, one whose
+  cross-reference table is damaged (both read by PdfPig; none without its password), PDF/A-4, one that says an entry twice.
+- **Checked**: the copy starts with the file's own bytes, every change and its twin read as asked, every other field as
+  before.
 
 ## Page range words
 

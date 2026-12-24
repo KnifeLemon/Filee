@@ -20,14 +20,16 @@
 //   an alpha gradient (from its luminosity); any other group, or one with a transfer function (TR) or a backdrop (BC)
 //   other than black, is drawn (its paths, shadings and pictures) into a picture of its alpha or luminosity over its
 //   box (over the drawing's area when the mask isn't 0 outside the box), at most MaskSide pixels a side and
-//   MaxMaskPixels a page.
+//   MaxMaskPixels a page;
+// - after the page's content the appearance of its annotations and form fields (/AP /N, the state /AS picks), as a
+//   viewer shows them: not hidden or no-view ones, nor popups. One without an appearance isn't drawn.
 //
 // Function-based and mesh shadings are drawn into pictures when they are met (PdfShadingPictures), with the gradient
 // they look like when they are close to one.
 //
 // Tiling patterns are drawn here, while the pattern's resources can be looked up: the content of one cell into a
-// picture that the fill repeats. Text in a pattern cell, pictures in it and patterns more than MaxDepth deep are left
-// out of it.
+// picture that the fill repeats, an uncoloured pattern's (PaintType 2) once for each colour "scn" gives it. Text in a
+// pattern cell and patterns more than MaxDepth deep are left out of it.
 //
 // Limits: at most PdfDocumentReader.MaxGraphicsSegments path segments and MaxPaints paints a page (the rest keep their
 // place in the order but aren't recorded), MaxGlyphs glyph positions, clipping paths of more than MaxClipCommands
@@ -179,7 +181,7 @@ internal sealed record PdfPaintedShading(int Order, PdfClip? Clip, PdfMask? Mask
 /// </summary>
 /// <param name="Code">The character code in <paramref name="Font"/>, whose outline is drawn when the font has one.</param>
 /// <param name="Unicode">The character, drawn with an installed font when <paramref name="Font"/> has no outline.</param>
-/// <param name="Stroked">Painted as an outline (text rendering modes 1 and 5) rather than filled.</param>
+/// <param name="Stroked">Painted as an outline (text rendering modes 1 and 5; 2 and 6 paint the glyph twice) rather than filled.</param>
 internal sealed record PdfPaintedGlyph(int Order, PdfClip? Clip, PdfMask? Mask, IFont Font, int Code, string Unicode, SKMatrix Matrix,
     PdfPaintColor Color, bool Stroked, float LineWidth) : PdfPaint(Order, Clip, Mask)
 {
@@ -254,7 +256,11 @@ internal sealed record PdfLayer(UglyToad.PdfPig.Tokens.DictionaryToken Propertie
 /// A glyph's text (painted or not) and where it starts and ends on its baseline, in slide coordinates, with its size in
 /// points (<see cref="PdfSlideDrawingProcessor.RecordsText"/>: PDF → SVG's text layer).
 /// </summary>
-internal readonly record struct PdfGlyphText(string Unicode, SKPoint Start, SKPoint End, double Size);
+internal readonly record struct PdfGlyphText(string Unicode, SKPoint Start, SKPoint End, double Size)
+{
+    /// <summary>When the glyph is drawn (<see cref="PdfPaint.Order"/>).</summary>
+    public int Order { get; init; }
+}
 
 /// <summary>What a page's drawing may still take, shared with the pattern cells and soft mask groups drawn for it.</summary>
 internal sealed class PdfDrawingBudget
@@ -289,6 +295,9 @@ internal sealed class PdfSlideDrawing : IDisposable
 
     /// <summary>The glyphs as painted (at most <see cref="PdfSlideDrawingProcessor.MaxLetters"/>), for the backdrop of blends.</summary>
     public List<PdfPaintedGlyph> Letters { get; } = [];
+
+    /// <summary>The paint order the appearances of the page's annotations and form fields start at (their glyphs aren't in <see cref="Glyphs"/>).</summary>
+    public int AnnotationsFrom { get; set; } = int.MaxValue;
 
     /// <summary>The page's glyphs as text, when the processor records it (at most <see cref="PdfSlideDrawingProcessor.MaxGlyphs"/>).</summary>
     public List<PdfGlyphText> Texts { get; } = [];
@@ -349,7 +358,9 @@ internal sealed class PdfSlideDrawingFactory(IPdfTokenScanner pdfScanner, IResou
         var width = (float)cropBox.GetVisibleBounds(rotation).Width;
         var processor = new PdfSlideDrawingProcessor(pageNumber, ResourceStore, PdfScanner, PageContentParser, FilterProvider, cropBox, userSpaceUnit,
             rotation, initialMatrix, ParsingOptions, toSlide, 0, new PdfDrawingBudget(), new SKRect(0, 0, width, height));
-        return processor.Process(pageNumber, operations);
+        var drawing = processor.Process(pageNumber, operations);
+        processor.DrawAnnotations(dictionary);
+        return drawing;
     }
 }
 
@@ -386,12 +397,18 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
 
     private const int MaxTileSide = 1024;
 
-    private readonly PdfSlideDrawing _drawing = new();
+    /// <summary>Annotations of one page looked at, at most.</summary>
+    internal const int MaxAnnotations = 10_000;
+
+    private PdfSlideDrawing _drawing = new();
     private readonly SKMatrix _toSlide;
     private readonly int _depth;
 
     /// <summary>The drawing is a Type 3 glyph's procedure: the text it shows is drawn among its paints.</summary>
     private readonly bool _glyphProcedure;
+
+    /// <summary>The drawing is an annotation's appearance, into the page's own drawing.</summary>
+    private bool _annotation;
 
     /// <summary>The page's glyphs are kept as text too (<see cref="PdfSlideDrawing.Texts"/>), invisible ones included.</summary>
     internal bool RecordsText { get; init; }
@@ -412,11 +429,22 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
     private PdfClip? _clip;
     private readonly Stack<PdfClip?> _clips = new();
 
+    /// <summary>The page's default space.</summary>
+    private readonly TransformationMatrix _initial;
+
     /// <summary>The space patterns are defined in: the page's default space, or that of the form being drawn.</summary>
     private TransformationMatrix _patternSpace;
 
     private readonly Stack<TransformationMatrix> _patternSpaces = new();
-    private readonly Dictionary<StreamToken, PdfTile?> _tiles = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<(StreamToken Cell, SKColor? Ink), PdfTile?> _tiles = new(new TileKeys());
+
+    private sealed class TileKeys : IEqualityComparer<(StreamToken Cell, SKColor? Ink)>
+    {
+        public bool Equals((StreamToken Cell, SKColor? Ink) x, (StreamToken Cell, SKColor? Ink) y) => ReferenceEquals(x.Cell, y.Cell) && x.Ink == y.Ink;
+
+        public int GetHashCode((StreamToken Cell, SKColor? Ink) key) => HashCode.Combine(RuntimeHelpers.GetHashCode(key.Cell), key.Ink);
+    }
+
     private readonly Dictionary<(SoftMask Mask, TransformationMatrix Space), PdfMask?> _masks = new(new MaskKeys());
 
     /// <summary>The transformation each soft mask was set under ("gs"): its group is drawn in that space.</summary>
@@ -466,7 +494,7 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
         _cropBox = cropBox;
         _userSpaceUnit = userSpaceUnit;
         _rotation = rotation;
-        _patternSpace = initialMatrix;
+        _patternSpace = _initial = initialMatrix;
     }
 
     public override PdfSlideDrawing Process(int pageNumberCurrent, IReadOnlyList<IGraphicsStateOperation> operations)
@@ -476,6 +504,149 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
         _path?.Dispose();
         _path = null;
         return _drawing;
+    }
+
+    /// <summary>The colour each use of an uncoloured tiling pattern was given, by the pattern object made for that use.</summary>
+    private static readonly ConditionalWeakTable<TilingPatternColor, StrongBox<SKColor>> Inks = [];
+
+    protected override void ProcessOperations(IReadOnlyList<IGraphicsStateOperation> operations)
+    {
+        foreach (var operation in operations)
+        {
+            operation.Run(this);
+            var state = GetCurrentState();
+            switch (operation)
+            {
+                case SetNonStrokeColorAdvanced { PatternName: not null, Operands.Length: > 0 } fill when state.CurrentNonStrokingColor is TilingPatternColor pattern:
+                    state.CurrentNonStrokingColor = Inked(pattern, state.ColorSpaceContext?.CurrentNonStrokingColorSpace, fill.Operands);
+                    break;
+                case SetStrokeColorAdvanced { PatternName: not null, Operands.Length: > 0 } stroke when state.CurrentStrokingColor is TilingPatternColor pattern:
+                    state.CurrentStrokingColor = Inked(pattern, state.ColorSpaceContext?.CurrentStrokingColorSpace, stroke.Operands);
+                    break;
+            }
+        }
+    }
+
+    /// <summary>
+    /// An uncoloured pattern with the colour "scn" gives it, which PdfPig leaves out: a pattern object of its own, so the
+    /// graphics state saves and brings back the two together.
+    /// </summary>
+    private static TilingPatternColor Inked(TilingPatternColor pattern, ColorSpaceDetails? space, ReadOnlySpan<double> values)
+    {
+        if (pattern.PaintType != PatternPaintType.Uncoloured)
+            return pattern;
+        SKColor color;
+        try
+        {
+            var underlying = (space as PatternColorSpaceDetails)?.UnderlyingColourSpace;
+            color = underlying is not null && underlying.NumberOfColorComponents == values.Length ? Rgb(underlying.GetColor(values)) : DeviceColor([.. values]);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+        {
+            color = SKColors.Black;
+        }
+        var inked = new TilingPatternColor(pattern.Matrix, pattern.ExtGState, pattern.PatternStream, pattern.PaintType, pattern.TilingType, pattern.BBox,
+            pattern.XStep, pattern.YStep, pattern.Resources, pattern.Data);
+        Inks.Add(inked, new StrongBox<SKColor>(color));
+        return inked;
+    }
+
+    /// <summary>The colour an uncoloured pattern paints in (black where the content gave none); null for any other colour.</summary>
+    private static SKColor? Ink(IColor? color) =>
+        color is not TilingPatternColor { PaintType: PatternPaintType.Uncoloured } pattern ? null : Inks.TryGetValue(pattern, out var ink) ? ink.Value : SKColors.Black;
+
+    // ───────────────────────── Annotations and form fields ─────────────────────────
+
+    /// <summary>Draws the appearances of the annotations and form fields of <paramref name="page"/> over its content, which has been processed.</summary>
+    public void DrawAnnotations(DictionaryToken page)
+    {
+        _marked.Clear(); // marked content the page left open doesn't go on in them
+        NoteLayer();
+        _drawing.AnnotationsFrom = _order;
+        if (Resolved(page, "Annots") is not ArrayToken annotations)
+            return;
+        foreach (var item in annotations.Data.Take(MaxAnnotations))
+        {
+            try
+            {
+                if (Resolved(item) is DictionaryToken annotation && Appearance(annotation) is { } appearance)
+                    DrawAppearance(annotation, appearance);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+            {
+                // A broken one is left out, not the page.
+            }
+            NoteLayer();
+        }
+    }
+
+    /// <summary>The appearance a viewer shows of an annotation; null when it shows none.</summary>
+    private StreamToken? Appearance(DictionaryToken annotation)
+    {
+        const int Hidden = 1 << 1, NoView = 1 << 5;
+        var flags = Resolved(annotation, "F") is NumericToken number ? number.Int : 0;
+        if ((flags & (Hidden | NoView)) != 0 || Resolved(annotation, "Subtype") is NameToken { Data: "Popup" } || Resolved(annotation, "AP") is not DictionaryToken appearances)
+            return null;
+        return Resolved(appearances, "N") switch
+        {
+            StreamToken stream => stream,
+            DictionaryToken states => Resolved(states, (Resolved(annotation, "AS") as NameToken)?.Data ?? "Off") as StreamToken,
+            _ => null,
+        };
+    }
+
+    /// <summary>
+    /// An appearance on its annotation's rectangle (ISO 32000-1 12.5.5): its box as its matrix turns it, stretched onto
+    /// the rectangle. shortcut: NoZoom and NoRotate (a note's icon upright on a turned page) aren't followed.
+    /// </summary>
+    private void DrawAppearance(DictionaryToken annotation, StreamToken appearance)
+    {
+        if (Box(annotation, "Rect") is not { } rect || Box(appearance.StreamDictionary, "BBox") is not { Width: > 0, Height: > 0 } box)
+            return;
+        var shown = Matrix(appearance.StreamDictionary, NameToken.Matrix) is var m
+            ? new SKMatrix((float)m.A, (float)m.C, (float)m.E, (float)m.B, (float)m.D, (float)m.F, 0, 0, 1).MapRect(box) : box;
+        if (shown.Width < 1e-6f || shown.Height < 1e-6f)
+            return;
+        double sx = rect.Width / shown.Width, sy = rect.Height / shown.Height;
+        var place = TransformationMatrix.FromValues(sx, 0, 0, sy, rect.Left - shown.Left * sx, rect.Top - shown.Top * sy);
+        // A state of its own: the page may have left some open, or a clip.
+        var drawn = new PdfSlideDrawingProcessor(PageNumber, ResourceStore, PdfScanner, PageContentParser, FilterProvider, _cropBox, _userSpaceUnit,
+            _rotation, place.Multiply(_initial), ParsingOptions, _toSlide, 0, _budget, _area)
+        {
+            _drawing = _drawing,
+            _order = _order,
+            _annotation = true,
+            RecordsText = RecordsText,
+        };
+        try
+        {
+            if (Resolved(annotation, "OC") is DictionaryToken layer)
+                drawn.BeginMarkedContent(NameToken.Create("OC"), null, layer);
+            drawn.ProcessFormXObject(appearance, NameToken.Create("FileeAppearance"));
+        }
+        finally
+        {
+            drawn._path?.Dispose();
+            _order = drawn._order;
+        }
+    }
+
+    private IToken? Resolved(DictionaryToken dictionary, string key) => dictionary.TryGet(NameToken.Create(key), out var token) ? Resolved(token) : null;
+
+    private IToken? Resolved(IToken token) => token is IndirectReferenceToken reference ? PdfScanner.Get(reference.Data)?.Data : token;
+
+    /// <summary>A rectangle of the PDF (y up: Top is its lower edge), its corners in order.</summary>
+    private SKRect? Box(DictionaryToken dictionary, string key)
+    {
+        if (Resolved(dictionary, key) is not ArrayToken { Length: 4 } array)
+            return null;
+        Span<float> v = stackalloc float[4];
+        for (var i = 0; i < 4; i++)
+        {
+            if (Resolved(array.Data[i]) is not NumericToken number || !float.IsFinite(v[i] = (float)number.Double))
+                return null;
+        }
+        return new SKRect(Math.Min(v[0], v[2]), Math.Min(v[1], v[3]), Math.Max(v[0], v[2]), Math.Max(v[1], v[3]));
     }
 
     // ───────────────────────── State ─────────────────────────
@@ -682,13 +853,15 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
 
     public override void ModifyClippingIntersect(FillingRule clippingRule) => _clipping = clippingRule;
 
+    /// <summary>Clips by a form's box, which PdfPig gives in the form's own space.</summary>
     protected override void ClipToRectangle(PdfRectangle rectangle, FillingRule clippingRule)
     {
+        var space = ToSlide(CurrentTransformationMatrix);
         using var path = new SKPath();
-        path.MoveTo(_toSlide.MapPoint((float)rectangle.TopLeft.X, (float)rectangle.TopLeft.Y));
-        path.LineTo(_toSlide.MapPoint((float)rectangle.TopRight.X, (float)rectangle.TopRight.Y));
-        path.LineTo(_toSlide.MapPoint((float)rectangle.BottomRight.X, (float)rectangle.BottomRight.Y));
-        path.LineTo(_toSlide.MapPoint((float)rectangle.BottomLeft.X, (float)rectangle.BottomLeft.Y));
+        path.MoveTo(space.MapPoint((float)rectangle.TopLeft.X, (float)rectangle.TopLeft.Y));
+        path.LineTo(space.MapPoint((float)rectangle.TopRight.X, (float)rectangle.TopRight.Y));
+        path.LineTo(space.MapPoint((float)rectangle.BottomRight.X, (float)rectangle.BottomRight.Y));
+        path.LineTo(space.MapPoint((float)rectangle.BottomLeft.X, (float)rectangle.BottomLeft.Y));
         path.Close();
         Intersect(path, SKPathFillType.Winding, 4);
     }
@@ -756,7 +929,7 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
                 var fill = Fill(shading.Shading, PatternSpace(shading.Matrix));
                 return new PdfPaintColor(fill.Middle.WithAlpha(a), alpha, fill);
             case TilingPatternColor tiling:
-                return Tile(tiling) is { } tile ? new PdfPaintColor(SKColors.Gray.WithAlpha(a), alpha, Tile: tile) : null;
+                return Tile(tiling, Ink(tiling)) is { } tile ? new PdfPaintColor((Ink(tiling) ?? SKColors.Gray).WithAlpha(a), alpha, Tile: tile) : null;
             case PatternColor:
                 return null;
         }
@@ -825,9 +998,10 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
     private SKMatrix PatternSpace(TransformationMatrix pattern) => ToSlide(pattern.Multiply(_patternSpace));
 
     /// <summary>The picture of a tiling pattern's cell (null when it can't be drawn) and where it repeats on the slide.</summary>
-    private PdfTile? Tile(TilingPatternColor pattern)
+    private PdfTile? Tile(TilingPatternColor pattern, SKColor? ink)
     {
-        if (_tiles.TryGetValue(pattern.PatternStream, out var cached))
+        var key = (pattern.PatternStream, ink);
+        if (_tiles.TryGetValue(key, out var cached))
             return cached;
         PdfTile? tile = null;
         var (stepX, stepY) = (Math.Abs(pattern.XStep), Math.Abs(pattern.YStep));
@@ -849,7 +1023,7 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
                     using (var canvas = new SKCanvas(bitmap))
                     {
                         canvas.Clear(SKColors.Transparent);
-                        PdfSlideRaster.Draw(canvas, drawing.Paints, uncolored: pattern.PaintType == PatternPaintType.Uncoloured);
+                        PdfSlideRaster.Draw(canvas, drawing.Paints, uncolored: ink, pictures: true);
                     }
                     _budget.Tiles++;
                     var image = SKImage.FromBitmap(bitmap);
@@ -859,7 +1033,7 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
                 }
             }
         }
-        return _tiles[pattern.PatternStream] = tile;
+        return _tiles[key] = tile;
     }
 
     private static double Length(SKPoint vector) => Math.Sqrt(vector.X * vector.X + vector.Y * vector.Y);
@@ -932,7 +1106,7 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
                 var luminosity = mask.Subtype == SoftMaskType.Luminosity;
                 var transfer = Transfer(mask);
                 // A transfer function or a backdrop other than black: the mask is drawn, outside the group's box too.
-                var plain = transfer is null && (!luminosity || Backdrop(mask.BC) == SKColors.Black);
+                var plain = transfer is null && (!luminosity || DeviceColor(mask.BC) == SKColors.Black);
                 result = drawing.Paints switch
                 {
                     [PdfPaintedShading { Fill: { Picture: null } fill, Clip: null, Mask: null } shading] when luminosity && plain => new PdfMask(shading.Alpha, fill),
@@ -942,7 +1116,7 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
                         new PdfMask(paint.Alpha * (luminosity ? PdfShadings.Luminosity(paint.Color) : 1)),
                     [] when plain => null,
                     // Nothing painted: what the backdrop (or no alpha) gives, through the transfer function.
-                    [] => new PdfMask(Transferred(transfer, luminosity ? PdfShadings.Luminosity(Backdrop(mask.BC)) : 0) / 255.0),
+                    [] => new PdfMask(Transferred(transfer, luminosity ? PdfShadings.Luminosity(DeviceColor(mask.BC)) : 0) / 255.0),
                     _ => Drawn(drawing, group, initial, luminosity, mask.BC, transfer),
                 };
             }
@@ -971,7 +1145,7 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
             box = groupSpace.MapRect(corners);
             box.Intersect(_area);
         }
-        var outside = Transferred(transfer, luminosity ? PdfShadings.Luminosity(Backdrop(backdrop)) : 0);
+        var outside = Transferred(transfer, luminosity ? PdfShadings.Luminosity(DeviceColor(backdrop)) : 0);
         if (outside > 0 && !groupArea.IsEmpty)
             box = _area;
         else
@@ -987,7 +1161,7 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
         using var bitmap = new SKBitmap(new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Premul));
         using (var canvas = new SKCanvas(bitmap))
         {
-            canvas.Clear(luminosity ? Backdrop(backdrop) : SKColors.Transparent);
+            canvas.Clear(luminosity ? DeviceColor(backdrop) : SKColors.Transparent);
             canvas.SetMatrix(toPixels);
             if (!groupArea.IsEmpty)
                 canvas.ClipPath(groupArea, SKClipOperation.Intersect, true);
@@ -1047,8 +1221,8 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
         return transfer is null ? level : transfer[level];
     }
 
-    /// <summary>A luminosity mask's backdrop colour (BC, grey, RGB or CMYK numbers), opaque; black without one.</summary>
-    private static SKColor Backdrop(double[]? values) => values switch
+    /// <summary>A colour given as grey, RGB or CMYK numbers (a luminosity mask's backdrop, BC), opaque; black for any other count.</summary>
+    private static SKColor DeviceColor(double[]? values) => values switch
     {
         [var g] => new SKColor(PdfShadings.Byte(g), PdfShadings.Byte(g), PdfShadings.Byte(g)),
         [var r, var g, var b] => new SKColor(PdfShadings.Byte(r), PdfShadings.Byte(g), PdfShadings.Byte(b)),
@@ -1243,31 +1417,41 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
         var mode = currentState.FontState.TextRenderingMode;
         if (mode is TextRenderingMode.FillClip or TextRenderingMode.StrokeClip or TextRenderingMode.FillThenStrokeClip or TextRenderingMode.NeitherClip)
             AddToTextClip(font, code, unicode, ToSlide(renderingMatrix.Multiply(textMatrix).Multiply(transformationMatrix)), characterBoundingBox);
-        if (_depth == 0 && _drawing.Glyphs.Count < MaxGlyphs)
+        if (_depth == 0 && (_annotation ? _drawing.Texts.Count : _drawing.Glyphs.Count) < MaxGlyphs)
         {
             var origin = transformationMatrix.Transform(textMatrix.Transform(renderingMatrix.Transform(new PdfPoint(0, 0))));
             var along = transformationMatrix.Transform(textMatrix.Transform(renderingMatrix.Transform(new PdfPoint(1, 0))));
             var (dx, dy) = (along.X - origin.X, along.Y - origin.Y);
             var glyphAdvance = characterBoundingBox.Width is var advanceWidth && double.IsFinite(advanceWidth) && Math.Abs(advanceWidth) < 100 ? (float)advanceWidth : 0;
             var center = ToSlide(renderingMatrix.Multiply(textMatrix).Multiply(transformationMatrix)).MapPoint(glyphAdvance / 2, 0.3f);
-            _drawing.Glyphs.Add(new PdfGlyphOrder(origin.X, origin.Y, _order, dx <= 0 || Math.Abs(dy) > 0.02 * dx)
+            if (!_annotation)
             {
-                Fate = Fate(currentState, center),
-                Center = center,
-                Layer = Layer,
-                NoCharacter = NoCharacter(font, code),
-            });
+                _drawing.Glyphs.Add(new PdfGlyphOrder(origin.X, origin.Y, _order, dx <= 0 || Math.Abs(dy) > 0.02 * dx)
+                {
+                    Fate = Fate(currentState, center),
+                    Center = center,
+                    Layer = Layer,
+                    NoCharacter = NoCharacter(font, code),
+                });
+            }
             if (RecordsText)
             {
                 // Invisible text too (an OCR layer): where it starts and ends on its baseline, as PdfPig's letters.
                 var width = double.IsFinite(characterBoundingBox.Width) ? characterBoundingBox.Width : 0;
                 var end = transformationMatrix.Transform(textMatrix.Transform(renderingMatrix.Transform(new PdfPoint(width, 0))));
                 _drawing.Texts.Add(new PdfGlyphText(unicode, _toSlide.MapPoint((float)origin.X, (float)origin.Y), _toSlide.MapPoint((float)end.X, (float)end.Y),
-                    pointSize));
+                    pointSize)
+                {
+                    Order = _order,
+                });
             }
             if (_drawing.Letters.Count < MaxLetters
                 && Letter(font, currentState, code, unicode, renderingMatrix, textMatrix, transformationMatrix, characterBoundingBox) is { } letter)
+            {
                 _drawing.Letters.Add(letter);
+                if (Outline(letter, currentState) is { } outline)
+                    _drawing.Letters.Add(outline);
+            }
         }
         else if (_glyphProcedure && _budget.Type3Letters < MaxType3Letters && _budget.Paints < MaxPaints
                  && Letter(font, currentState, code, unicode, renderingMatrix, textMatrix, transformationMatrix, characterBoundingBox) is { } letter)
@@ -1276,9 +1460,17 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
             _budget.Type3Letters++;
             _budget.Paints++;
             _drawing.Paints.Add(letter);
+            if (Outline(letter, currentState) is { } outline)
+                _drawing.Paints.Add(outline);
         }
         _order++;
     }
+
+    /// <summary>The outline drawn over a filled glyph (text rendering modes 2 and 6); null when there is none.</summary>
+    private PdfPaintedGlyph? Outline(PdfPaintedGlyph filled, CurrentGraphicsState state) =>
+        state.FontState.TextRenderingMode is TextRenderingMode.FillThenStroke or TextRenderingMode.FillThenStrokeClip && filled.Procedure is null
+        && PaintOf(state.CurrentStrokingColor, state.AlphaConstantStroking) is { } color
+            ? filled with { Color = color, Stroked = true } : null;
 
     /// <summary>A glyph as painted, or null when it paints nothing (invisible text, as OCR layers have).</summary>
     private PdfPaintedGlyph? Letter(IFont font, CurrentGraphicsState state, int code, string unicode, in TransformationMatrix rendering,
@@ -1338,7 +1530,7 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
     private PdfType3Glyph? Procedure(IType3Font font, int code, CurrentGraphicsState state)
     {
         var (fill, stroke) = (state.CurrentNonStrokingColor, state.CurrentStrokingColor);
-        var key = ((IFont)font, code, Rgb(fill), Rgb(stroke));
+        var key = ((IFont)font, code, Ink(fill) ?? Rgb(fill), Ink(stroke) ?? Rgb(stroke));
         if (_type3.TryGetValue(key, out var known))
             return known;
         PdfType3Glyph? glyph = null;
@@ -1623,12 +1815,12 @@ internal static class PdfSlideRaster
     /// <summary>
     /// Draws <paramref name="paints"/> through their clipping paths, alpha, soft masks and blend modes; pictures only
     /// when <paramref name="pictures"/> (a soft mask group: on slides they are pictures of their own).
-    /// <paramref name="uncolored"/>: a pattern cell that gets its colour from the fill (black here).
+    /// <paramref name="uncolored"/>: the one colour an uncoloured pattern's cell is painted in, whatever its content sets.
     /// <paramref name="cache"/> keeps decoded pictures and glyph outlines for the page; <paramref name="backdrops"/>
     /// false leaves out the backdrops of blended paints (they are being drawn as one). <paramref name="ink"/>: everything
     /// painted in that colour (a "d1" Type 3 glyph's procedure).
     /// </summary>
-    public static void Draw(SKCanvas canvas, IEnumerable<PdfPaint> paints, bool uncolored = false, CancellationToken cancellationToken = default,
+    public static void Draw(SKCanvas canvas, IEnumerable<PdfPaint> paints, SKColor? uncolored = null, CancellationToken cancellationToken = default,
         bool pictures = false, PdfRasterCache? cache = null, bool backdrops = true, PdfPaintColor? ink = null)
     {
         // What this canvas has drawn so far: a backdrop leaves it out, since it is on the canvas already.
@@ -1676,7 +1868,7 @@ internal static class PdfSlideRaster
             switch (paint)
             {
                 case PdfPaintedImage image:
-                    Picture(canvas, ink is not null && image.IsMask ? image with { MaskColor = ink.Color } : image, cache);
+                    Picture(canvas, image.IsMask && (ink?.Color ?? uncolored) is { } stencil ? image with { MaskColor = stencil } : image, cache);
                     break;
                 case PdfPaintedGlyph glyph:
                     // Text inside a "d1" Type 3 glyph is inked too.
@@ -1830,7 +2022,7 @@ internal static class PdfSlideRaster
     /// A glyph's outline filled (or stroked) in its colour; a Type 3 glyph's procedure drawn; one with no outline in the
     /// font is drawn with an installed font.
     /// </summary>
-    private static void Glyph(SKCanvas canvas, PdfPaintedGlyph glyph, bool uncolored, PdfRasterCache? cache, CancellationToken cancellationToken)
+    private static void Glyph(SKCanvas canvas, PdfPaintedGlyph glyph, SKColor? uncolored, PdfRasterCache? cache, CancellationToken cancellationToken)
     {
         if (glyph.Procedure is { } procedure && (cache?.DrawsProcedure(procedure) ?? true))
         {
@@ -1846,6 +2038,19 @@ internal static class PdfSlideRaster
         try
         {
             using var paint = Paint(glyph.Color, uncolored);
+            if (paint.Shader is not null)
+            {
+                // A shading or pattern lies on the slide, not in the glyph's space: the outline goes there.
+                using var placed = new SKPath(outline);
+                placed.Transform(glyph.Matrix);
+                if (glyph.Stroked)
+                {
+                    paint.Style = SKPaintStyle.Stroke;
+                    paint.StrokeWidth = Math.Max(glyph.LineWidth, 0.25f);
+                }
+                canvas.DrawPath(placed, paint);
+                return;
+            }
             canvas.Save();
             canvas.Concat(glyph.Matrix);
             if (glyph.Stroked)
@@ -2001,9 +2206,11 @@ internal static class PdfSlideRaster
         paint.ColorFilter?.Dispose();
     }
 
-    private static SKPaint Paint(PdfPaintColor color, bool uncolored)
+    private static SKPaint Paint(PdfPaintColor color, SKColor? uncolored)
     {
-        var paint = new SKPaint { IsAntialias = true, Color = uncolored ? SKColors.Black.WithAlpha(color.Color.Alpha) : color.Color };
+        var paint = new SKPaint { IsAntialias = true, Color = uncolored?.WithAlpha(color.Color.Alpha) ?? color.Color };
+        if (uncolored is not null)
+            return paint;
         if (color.Shading is { } shading && PdfShadings.Shader(shading) is { } shader)
         {
             paint.Shader = shader;

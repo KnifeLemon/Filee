@@ -4,7 +4,8 @@
 //
 // - N-channel: the AToB1 tag (relative colorimetric, else AToB0) of type lut8 ('mft1'), lut16 ('mft2') or lutAtoB
 //   ('mAB '): input curves, the colour lookup table (multilinear between its grid points), output curves (and for
-//   lutAtoB the M curves, the matrix and the B curves), into the PCS (Lab or XYZ, D50).
+//   lutAtoB the M curves, the matrix and the B curves), into the PCS (Lab or XYZ, D50). Table reads such a tag of an
+//   RGB or CMYK profile too, for each rendering intent (PdfIccGray).
 // - Named colours: the namedColor2Tag's PCS value of each colour. A tint dilutes its colour towards the paper's white
 //   (in Lab), and the colours of one ContextColor (a duotone, …) print over each other: their sRGB reflectances multiply.
 //   ECMA-388 lets a consumer approximate named colours from these PCS values.
@@ -69,6 +70,27 @@ internal sealed class XpsIccTransform
                 return null;
             var function = Lut(icc, t.Offset, t.Size, channels, lab, version);
             return function is null ? null : new XpsIccTransform(channels, function, null);
+        }
+        catch (Exception ex) when (ex is ArgumentException or IndexOutOfRangeException or InvalidDataException or OverflowException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// The lookup table <paramref name="tag"/> ("A2B0" … "A2B2", else "A2B0") of a profile whose data colour space is
+    /// <paramref name="space"/>, as a function from its channels to Lab; null when it has none or can't be read.
+    /// </summary>
+    internal static Func<ReadOnlySpan<float>, (double L, double A, double B)>? Table(byte[] icc, string space, int channels, string tag)
+    {
+        try
+        {
+            if (icc.Length < 132 || !Is(icc, 16, System.Text.Encoding.ASCII.GetBytes(space)))
+                return null;
+            var lab = Is(icc, 20, "Lab "u8);
+            if (!lab && !Is(icc, 20, "XYZ "u8))
+                return null;
+            return (Tag(icc, tag) ?? Tag(icc, "A2B0")) is { } table ? Lut(icc, table.Offset, table.Size, channels, lab, icc[8]) : null;
         }
         catch (Exception ex) when (ex is ArgumentException or IndexOutOfRangeException or InvalidDataException or OverflowException)
         {

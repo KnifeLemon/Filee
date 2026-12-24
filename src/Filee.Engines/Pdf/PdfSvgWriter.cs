@@ -26,10 +26,11 @@
 //   narrower than the PDF's. The text itself lies on top as transparent SVG text, a line at a time, each character
 //   where the PDF puts it (an OCR text layer too), so it can be selected, copied and searched.
 //
-// Not drawn, as for PDF → PPTX: the appearance of annotations and form fields, text clipping modes, text in pattern
-// cells. Limits: the recorder's (PdfSlideDrawingProcessor), PdfRasterCache's glyph outlines and Type 3 paints, at most
-// MaxPicturePixels of pictures decoded a page and DocumentLimits.MaxPdfStreamBytes of SVG a page, DocumentLimits.MaxPages
-// pages; a PDF past these is refused with error.document_too_large.
+// Annotations and form fields are drawn as their appearances have them, over the page; layers that are off where the
+// PDF opens aren't drawn. Not drawn, as for PDF → PPTX: text in pattern cells. Limits: the recorder's
+// (PdfSlideDrawingProcessor), PdfRasterCache's glyph outlines and Type 3 paints, at most MaxPicturePixels of pictures
+// decoded a page and DocumentLimits.MaxPdfStreamBytes of SVG a page, DocumentLimits.MaxPages pages; a PDF past these is
+// refused with error.document_too_large.
 
 using System.Globalization;
 using System.IO.Hashing;
@@ -89,7 +90,9 @@ internal sealed class PdfSvgPageFactory(IPdfTokenScanner pdfScanner, IResourceSt
         {
             RecordsText = true,
         };
-        return new PdfSvgPage(processor.Process(pageNumber, operations), width, height) { XObjectReads = xObjects.Reads };
+        var drawing = processor.Process(pageNumber, operations);
+        processor.DrawAnnotations(dictionary);
+        return new PdfSvgPage(drawing, width, height) { XObjectReads = xObjects.Reads };
     }
 }
 
@@ -175,6 +178,7 @@ internal static class PdfSvgWriter
         using (var pdf = PdfDocumentReader.Open(path))
         {
             pdf.AddPageFactory<PdfSvgPage, PdfSvgPageFactory>();
+            var layers = PdfLayerDefaults.Read(pdf);
             var pages = pagesOf(pdf.NumberOfPages);
             if (pages.Count > limits.MaxPages)
                 throw DocumentLimits.TooLarge($"The PDF has more than {DocumentLimits.Count(limits.MaxPages)} pages to write as SVG.");
@@ -194,6 +198,12 @@ internal static class PdfSvgWriter
                 }
                 using (page)
                 {
+                    if (page.Drawing.Layers.Count > 0 && layers?.Hidden(page.Drawing) is { } hidden)
+                    {
+                        page.Drawing.Paints.RemoveAll(p => hidden(p.Order));
+                        page.Drawing.Letters.RemoveAll(l => hidden(l.Order));
+                        page.Drawing.Texts.RemoveAll(t => hidden(t.Order));
+                    }
                     try
                     {
                         using var stream = new FileStream(output, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16);
