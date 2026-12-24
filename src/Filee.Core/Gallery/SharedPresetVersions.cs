@@ -143,7 +143,10 @@ internal static class SharedPresetVersions
         ["aseprite"] = "2.8.0",
         ["dwfx"] = "2.8.0",
         ["ttc"] = "2.8.0",
-        ["dpx"] = "2.8.0",
+        ["dpx"] = Next,
+        ["y4m"] = Next,
+        ["ivf"] = Next,
+        ["nut"] = Next,
     };
 
     /// <summary>

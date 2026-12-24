@@ -1526,6 +1526,9 @@ internal static class SettingsMigrations
         // v150: DPX film frames (.dpx, #2057) learn the images donut; custom claims stay put.
         if (from < 150)
             changed |= LearnExtensions(profiles, out _, ["dpx"]);
+        // v151: Y4M, IVF and NUT video production formats (#2057) learn the video donut; custom claims stay put.
+        if (from < 151)
+            changed |= LearnExtensions(profiles, out _, ["y4m", "ivf", "nut"]);
         return changed;
     }
 
