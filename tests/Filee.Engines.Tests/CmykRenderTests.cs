@@ -89,6 +89,27 @@ public class CmykRenderTests(EngineFixture fx) : IClassFixture<EngineFixture>
         return path;
     }
 
+    /// <summary>An ICCBased CMYK PDF whose embedded profile stream cannot be decoded (unknown filter).</summary>
+    private static string MakeUndecodableIccPdf(string folder, string name)
+    {
+        using var document = new PdfDocument();
+        var page = document.AddPage();
+        page.Width = XUnit.FromPoint(200);
+        page.Height = XUnit.FromPoint(100);
+        var spaces = new PdfDictionary(document);
+        var icc = new PdfDictionary(document);
+        icc.CreateStream([0, 255, 0, 255, 0, 255]);
+        icc.Elements.SetName("/Filter", "/UnknownFilter");
+        icc.Elements.SetInteger("/N", 4);
+        document.Internals.AddObject(icc);
+        spaces.Elements["/CS0"] = new PdfArray(document, new PdfName("/ICCBased"), icc.Reference!);
+        page.Resources.Elements["/ColorSpace"] = spaces;
+        page.Contents.AppendContent().CreateStream(System.Text.Encoding.ASCII.GetBytes("/CS0 cs 0 1 1 0 scn 0 0 100 100 re f 0 0 0 1 scn 100 0 100 100 re f"));
+        var path = Path.Combine(folder, name);
+        document.Save(path);
+        return path;
+    }
+
     /// <summary>A PDF/X-style output intent naming the printing condition by its ICC profile.</summary>
     private static void AddOutputIntent(PdfDocument document, byte[] profile)
     {
@@ -189,6 +210,19 @@ public class CmykRenderTests(EngineFixture fx) : IClassFixture<EngineFixture>
 
         Assert.True(found.UsesCmyk);
         Assert.Null(found.EmbeddedProfile);
+    }
+
+    [Fact]
+    public void Undecodable_embedded_cmyk_profile_keeps_the_page_cmyk()
+    {
+        var dir = fx.NewFolder();
+        var pdf = MakeUndecodableIccPdf(dir, "broken-icc.pdf");
+
+        var found = PdfCmykContent.Inspect(pdf, [0]);
+
+        Assert.True(found.UsesCmyk);
+        Assert.Null(found.EmbeddedProfile);
+        Assert.Null(found.OutputProfile);
     }
 
     [Fact]

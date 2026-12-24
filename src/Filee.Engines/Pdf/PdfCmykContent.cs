@@ -144,9 +144,16 @@ internal static class PdfCmykContent
             return false;
         if (profiles is not null && profiles.Count < 2 && Resolve(pdf, array[1]) is StreamToken stream)
         {
-            var bytes = stream.Decode(pdf.Structure.FilterProvider, pdf.Structure.TokenScanner).ToArray();
-            if (IsCmykProfile(bytes) && !profiles.Any(profile => profile.AsSpan().SequenceEqual(bytes)))
-                profiles.Add(bytes);
+            // A damaged profile must not hide the CMYK colour space: render with Ghostscript's default profile instead.
+            try
+            {
+                var bytes = stream.Decode(pdf.Structure.FilterProvider, pdf.Structure.TokenScanner).ToArray();
+                if (IsCmykProfile(bytes) && !profiles.Any(profile => profile.AsSpan().SequenceEqual(bytes)))
+                    profiles.Add(bytes);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+            }
         }
         return true;
     }
