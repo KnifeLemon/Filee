@@ -98,6 +98,10 @@ zh: 图片预设可以在每张图片上加上你的标志，并按所在位置�
   file with the focus, the first one after **Ctrl + A**, so the donut opened with one file fewer: merging four PDFs
   gave a PDF of three.
 
+- **The log says what the selection shortcut read** (by @cre8ive-marketing, #2432). After each press it notes how many
+  selected items Explorer gave, how many were files, and whether they came from the active tab, the window or the
+  desktop, without paths. When the shortcut picks up fewer files than were selected, the log now shows why.
+
 - **The donut opens over Arke with a version in its name** (#2394). Arke started from its download is called `arke-0.13.2`, and Filee only
   knew `arke`. File managers with a version in their file name now count under **File managers and desktop**.
 
