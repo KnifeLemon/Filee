@@ -975,7 +975,7 @@ public class GeoPackageTests(EngineFixture fx) : IClassFixture<EngineFixture>
 
     // ---- Minimal test-only SQLite 3 writer ----
 
-    private sealed class TestSqliteBuilder(int pageSize = 4096, int textEncoding = 1)
+    internal sealed class TestSqliteBuilder(int pageSize = 4096, int textEncoding = 1)
     {
         private readonly List<byte[]> _pages = [new byte[pageSize]]; // page 1 reserved for sqlite_schema
         private readonly List<(string Type, string Name, uint RootPage, string Sql)> _schemaEntries = [];

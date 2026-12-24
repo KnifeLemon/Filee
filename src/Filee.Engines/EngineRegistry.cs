@@ -80,6 +80,7 @@ public static class EngineRegistry
         new FcpXmlConverter(),
         new SubtitleConverter(),
         new Music.MidiConverter(),
+        new Media.Audacity.AudacityConverter(),
         new WicImageConverter(),
         new WhisperConverter(loggers?.CreateLogger<WhisperConverter>()),
         new ExifToolConverter(),

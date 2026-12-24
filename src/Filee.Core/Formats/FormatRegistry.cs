@@ -404,6 +404,9 @@ public static class FormatRegistry
         new("mid", "MIDI", FormatCategory.Audio, ["mid", "midi"], Writable: false, Sound: false),
         // MusicXML 4.0 partwise sheet music (#382), written from MIDI by Filee itself.
         new("musicxml", "MusicXML", FormatCategory.Audio, ["musicxml"], Sound: false),
+        // Audacity 3 and 4 projects (#1767): SQLite databases that Filee reads itself and mixes down to WAV. Not a sound
+        // stream, so FFmpeg and the other audio tools never open one.
+        new("aup4", "Audacity project", FormatCategory.Audio, ["aup4", "aup3"], Writable: false, Sound: false),
 
         // Archives
         // ANSYS Workbench project archives (#294) and AI agent skill packages (#2014) use the ZIP container.
