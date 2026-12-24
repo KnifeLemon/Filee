@@ -33,7 +33,7 @@ public class FormatFieldsTests
         "lzma", "m3u8", "m4s", "man", "mcaddon", "mcpack", "mctemplate", "mcw", "mcworld", "mdb", "mdl", "mediawiki", "mid", "miff", "mng", "mobi",
         "mod", "mol", "mp2", "mpc", "mrpack", "msi", "msix", "musicxml", "mxf", "nex", "nov", "nupkg", "nut", "obj", "oeb", "omv", "ora",
         "org", "osm", "otf", "pal", "pam", "pcd", "pcx", "pdb", "pdn", "pes", "pfm", "phy", "plist", "plt", "ply", "pml", "ppm", "prc", "ps", "psb", "psd",
-        "psw", "qoi", "ras", "raw", "rb", "rm", "rpm", "rst", "rtz", "s3m", "scc", "scel", "sda", "sdc", "sdw", "sgi", "shp", "smd", "snb", "spx",
+        "psw", "qoi", "ras", "raw", "rb", "ris", "rm", "rpm", "rst", "rtz", "s3m", "scc", "scel", "sda", "sdc", "sdw", "sgi", "shp", "smd", "snb", "spx",
         "ssa", "step", "stl", "sub", "sup", "swf", "tak", "tar", "tar7z", "tbz2", "tcr", "tex", "textile", "tgz", "tlz", "toml",
         "tta", "ttc", "ttf", "ttml", "txtz", "txz", "typ", "tz", "tzst", "usm", "vob", "voc", "vpk", "vtf", "w64", "wbmp", "wmf", "woff", "woff2",
         "wpd", "wtv", "wv", "xbm", "xcf", "xlt", "xm", "xpm", "xz", "y4m", "yaml", "z", "zst", "zxp"
@@ -74,13 +74,13 @@ public class FormatFieldsTests
         { "font", ["eot", "fon", "otf", "ttc", "ttf", "woff", "woff2"] },
         { "game", ["aseprite", "bik", "blp", "bsp", "cue", "dds", "flc", "gma", "ilbm", "it", "mcaddon", "mcpack", "mctemplate", "mcworld", "mdl", "mrpack", "pal", "smd", "tga", "usm", "vpk", "vtf", "xm"] },
         { "design", ["act", "ai", "aseprite", "cdr", "dpx", "dst", "eps", "exr", "gpl", "hdr", "jef", "jp2", "kra", "ora", "pal", "pcd", "pdn", "pes", "plt", "ps", "psb", "psd", "raw", "xcf"] },
-        { "science", ["dcm", "dna", "fasta", "fits", "gb", "ipynb", "jp2", "mol", "nex", "omv", "phy"] },
+        { "science", ["dcm", "dna", "fasta", "fits", "gb", "ipynb", "jp2", "mol", "nex", "omv", "phy", "ris"] },
         { "developer", [
                 "aab", "ani", "apks", "bz2", "cab", "caf", "chm", "cpio", "cur", "deb", "fodg", "fodp", "fods", "fodt",
                 "gz", "har", "icns", "ipynb", "jar", "jsonl", "lz", "lzma", "m3u8", "m4s", "man", "mdb", "miff", "msi", "msix", "nupkg", "pam", "pfm",
                 "plist", "ppm", "qoi", "rpm", "tar", "tar7z", "tbz2", "tgz", "tlz", "toml", "txz", "tzst", "xbm", "xpm", "xz", "yaml", "zst", "zxp"
             ] },
-        { "writing", ["adoc", "cgm", "chm", "dbk", "htmlz", "mediawiki", "org", "rst", "scel", "tex", "textile", "txtz", "typ"] },
+        { "writing", ["adoc", "cgm", "chm", "dbk", "htmlz", "mediawiki", "org", "ris", "rst", "scel", "tex", "textile", "txtz", "typ"] },
         { "video-pro", [
                 "ac3", "ass", "cavs", "dav", "dts", "dv", "eac3", "fcp7xml", "fcpxml", "h264", "h265", "ivf", "mp2", "mxf", "nov", "nut", "scc", "ssa", "sup", "ttml", "y4m"
             ] },
@@ -145,7 +145,7 @@ public class FormatFieldsTests
             {
                 [FormatGrade.Everyday] = 19,
                 [FormatGrade.General] = 109,
-                [FormatGrade.Specialist] = 171,
+                [FormatGrade.Specialist] = 172,
                 [FormatGrade.Legacy] = 55,
             },
             counts);

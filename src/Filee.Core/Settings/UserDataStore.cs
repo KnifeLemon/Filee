@@ -1640,6 +1640,9 @@ internal static class SettingsMigrations
         // v155: Excalidraw drawings (.excalidraw, #2480) learn the vector donut; custom claims stay put.
         if (from < 155)
             changed |= LearnExtensions(profiles, out _, ["excalidraw"]);
+        // v156: RIS references (.ris, #2386) learn the data donut; custom claims stay put.
+        if (from < 156)
+            changed |= LearnExtensions(profiles, out _, ["ris"]);
         return changed;
     }
 

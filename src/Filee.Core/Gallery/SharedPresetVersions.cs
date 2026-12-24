@@ -161,6 +161,7 @@ internal static class SharedPresetVersions
         ["nut"] = Next,
         ["ora"] = Next,
         ["excalidraw"] = Next,
+        ["ris"] = Next,
     };
 
     /// <summary>

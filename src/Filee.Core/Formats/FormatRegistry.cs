@@ -264,6 +264,8 @@ public static class FormatRegistry
         new("mdb", "Access database (Jet 4)", FormatCategory.Data, ["mdb"], Writable: false),
         // Sogou Pinyin input-method cell dictionaries, read into a word list (issue #2211).
         new("scel", "Sogou dictionary", FormatCategory.Data, ["scel"], Writable: false),
+        // Reference lists of Zotero, EndNote and journal sites, read into a table (issue #2386).
+        new("ris", "RIS references", FormatCategory.Data, ["ris"], Writable: false),
         // Sequence alignments for phylogenetics and bioinformatics (issue #1798).
         new("nex", "NEXUS", FormatCategory.Data, ["nex", "nxs", "nexus"]),
         new("fasta", "FASTA", FormatCategory.Data, ["fasta", "fa", "fas", "fna", "faa"]),
