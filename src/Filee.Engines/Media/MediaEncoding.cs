@@ -11,8 +11,8 @@ namespace Filee.Engines.Media;
 /// <summary>How one target format is written.</summary>
 /// <param name="Muxer">FFmpeg container name (<c>-f</c>), always given explicitly: some extensions are ambiguous.</param>
 /// <param name="VideoCodec">FFmpeg video encoder, null for audio-only formats.</param>
-/// <param name="AudioCodec">FFmpeg audio encoder.</param>
-internal sealed record MediaTarget(string Muxer, string? VideoCodec, string AudioCodec);
+/// <param name="AudioCodec">FFmpeg audio encoder, null for video-only formats.</param>
+internal sealed record MediaTarget(string Muxer, string? VideoCodec, string? AudioCodec);
 
 /// <summary>One run of ffmpeg.</summary>
 /// <param name="Arguments">Command line after the executable.</param>
@@ -52,6 +52,12 @@ internal static partial class MediaEncoding
         ["dv"] = new("dv", "dvvideo", "pcm_s16le"),
         // MXF OP1a with long-GOP MPEG-2 (XDCAM style) and 48 kHz PCM: what broadcast and editing tools import.
         ["mxf"] = new("mxf", "mpeg2video", "pcm_s16le"),
+        // YUV4MPEG2 raw 8-bit 4:2:0 frames (video only): uncompressed interchange for encoders and video pipelines.
+        ["y4m"] = new("yuv4mpegpipe", "rawvideo", null),
+        // On2 IVF container with VP9 (video only): lightweight container for VP8/VP9/AV1 bitstreams.
+        ["ivf"] = new("ivf", "libvpx-vp9", null),
+        // FFmpeg's own NUT container with lossless FFV1 video and 16-bit PCM audio.
+        ["nut"] = new("nut", "ffv1", "pcm_s16le"),
     };
 
     /// <summary>Audio formats Filee writes (also the targets of audio extraction from video).</summary>
@@ -314,7 +320,7 @@ internal static partial class MediaEncoding
         // An input without sound is fine: the output simply has no audio track. Every track is kept (languages,
         // commentary, issue #396), except in containers that hold one and in a clip, which keeps the first one as a
         // copied or edited clip does. MediaInfo has already left out tracks FFmpeg cannot decode.
-        IReadOnlyList<AudioStreamInfo> tracks = options.RemoveAudio ? []
+        IReadOnlyList<AudioStreamInfo> tracks = options.RemoveAudio || spec.AudioCodec is null ? []
             : clip is not null || SingleAudioTargets.Contains(target) ? [.. info.AudioTracks.Take(1)]
             : info.AudioTracks;
 
@@ -399,7 +405,7 @@ internal static partial class MediaEncoding
             // HAP writes 16-bit PCM (what VJ software expects) instead of AAC.
             var trackArgs = clip is null && CanCopyAudio(target, tracks[i], options)
                 ? ["-c:a", "copy"]
-                : AudioCodecArguments(target, hap ? "pcm_s16le" : spec.AudioCodec, options, tracks[i], inVideo: true);
+                : AudioCodecArguments(target, hap ? "pcm_s16le" : spec.AudioCodec!, options, tracks[i], inVideo: true);
             args.AddRange(tracks.Count == 1 ? trackArgs : ForAudioTrack(trackArgs, i));
         }
         for (var i = 0; i < subtitles.Count; i++)
@@ -600,7 +606,7 @@ internal static partial class MediaEncoding
         var video = info.Video ?? throw new InvalidOperationException("The file has no video stream.");
         if (!VideoTargets.TryGetValue(target, out var spec))
             throw new NotSupportedException($"FFmpeg cannot write '{target}'.");
-        var audio = !options.RemoveAudio && info.Audio is not null;
+        var audio = !options.RemoveAudio && spec.AudioCodec is not null && info.Audio is not null;
 
         List<string> args = [.. Common, .. inputOptions, "-i", input, "-map", "0:V:0"];
         if (audio)
@@ -824,12 +830,12 @@ internal static partial class MediaEncoding
     /// unknown or nothing fits): the video is never copied as it is (<see cref="CanCopyVideo"/>), the sound is at most
     /// 96 kbit/s a track, and no graphics chip encodes, since software rate control keeps to the cap.
     /// </summary>
-    internal static (MediaOptions Options, int Kbps) ForSizeLimit(MediaOptions media, MediaInfo info, long limitBytes)
+    internal static (MediaOptions Options, int Kbps) ForSizeLimit(MediaOptions media, MediaInfo info, long limitBytes, bool hasAudio = true)
     {
         var fitting = new Preset { Media = media }.Clone().Media;
         fitting.HardwareEncoding = false;
         fitting.AudioBitrateKbps = fitting.AudioBitrateKbps is > 0 and < 96 ? fitting.AudioBitrateKbps : 96;
-        var audio = fitting.RemoveAudio ? 0 : fitting.AudioBitrateKbps * info.AudioTracks.Count;
+        var audio = !hasAudio || fitting.RemoveAudio ? 0 : fitting.AudioBitrateKbps * info.AudioTracks.Count;
         var kbps = info.Duration is { TotalSeconds: > 0 } length ? FitBitrateKbps(limitBytes, length.TotalSeconds, audio) : 0;
         return (fitting, kbps);
     }
@@ -936,10 +942,12 @@ internal static partial class MediaEncoding
             case "libvpx-vp9":
                 // Constant quality mode (-b:v 0 + CRF). Row multithreading and speed 4 keep VP9 usable on a desktop:
                 // the slower speeds gain little size for several times the encoding time. A transparent source keeps
-                // its alpha (yuva420p); older libvpx builds refuse alpha with alt-ref frames on.
+                // its alpha (yuva420p) in WebM; IVF has no alpha side-data, and older libvpx builds refuse alpha with
+                // alt-ref frames on.
+                var keepAlpha = alpha && target != "ivf";
                 return ["-c:v", "libvpx-vp9", "-b:v", "0", "-crf", Text(Choose(quality, 24, 32, 38)), "-row-mt", "1",
-                        "-deadline", "good", "-cpu-used", "4", "-pix_fmt", alpha ? "yuva420p" : "yuv420p",
-                        .. alpha ? ["-auto-alt-ref", "0"] : Array.Empty<string>()];
+                        "-deadline", "good", "-cpu-used", "4", "-pix_fmt", keepAlpha ? "yuva420p" : "yuv420p",
+                        .. keepAlpha ? ["-auto-alt-ref", "0"] : Array.Empty<string>()];
             case "mpeg4":
                 // GOP 250 because the encoder's default of 12 bloats files. The frame rate is fixed because MPEG-4
                 // part 2 cannot store the fine time bases of phone videos.
@@ -964,6 +972,12 @@ internal static partial class MediaEncoding
             case "dvvideo":
                 // DV is fixed at 25 Mbit/s: NTSC samples colour 4:1:1, PAL 4:2:0.
                 return ["-c:v", "dvvideo", "-pix_fmt", pal ? "yuv420p" : "yuv411p", "-r", pal ? "25" : "30000/1001"];
+            case "rawvideo":
+                // YUV4MPEG2 (y4m): uncompressed 8-bit 4:2:0 frames accepted by every yuv4mpegpipe muxer and reader.
+                return ["-c:v", "rawvideo", "-pix_fmt", "yuv420p"];
+            case "ffv1":
+                // Lossless archival video in NUT.
+                return ["-c:v", "ffv1", "-pix_fmt", "yuv420p"];
             default:
                 throw new NotSupportedException(codec);
         }
@@ -1125,7 +1139,7 @@ internal static partial class MediaEncoding
         }
         else
         {
-            var codec = AudioEncoder(target, spec.AudioCodec, options);
+            var codec = AudioEncoder(target, spec.AudioCodec!, options);
             args.AddRange(AudioCodecArguments(target, codec, options, audio, inVideo: false));
             args.AddRange(ChannelAndRateArguments(target, codec, options, audio.SampleRate));
         }
@@ -1260,7 +1274,9 @@ internal static partial class MediaEncoding
             args.AddRange(["-map", "0:v?"]);
         else if (info.CoverStreamIndex is { } cover)
             args.AddRange(["-map", $"0:{cover}"]);
-        args.AddRange(["-map", "0:a?", "-map", "0:s?", "-c", "copy"]);
+        if (spec.AudioCodec is not null)
+            args.AddRange(["-map", "0:a?"]);
+        args.AddRange(["-map", "0:s?", "-c", "copy"]);
         if (info.Video?.Codec == "hevc" && target is "mp4" or "m4v" or "mov")
             args.AddRange(["-tag:v", "hvc1"]);
         args.AddRange(["-map_metadata", "-1", "-map_metadata:s", "-1", "-map_chapters", "-1", "-fflags", "+bitexact"]);

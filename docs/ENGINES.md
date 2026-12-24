@@ -5,7 +5,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 
 | Engine | How it gets there | Handles |
 |---|---|---|
-| ImageMagick (Magick.NET) | built in (library) | JPG, PNG, WEBP, TIFF, BMP, GIF, ICO, AVIF, JPEG XL, JPEG 2000, PSD/PSB, TGA, PPM, MNG, QOI, DDS, PCX, CUR, XPM, XBM, WBMP, PAM, PFM, SGI, Sun Raster, MIFF ↔ each other, and **APNG** (Filee's own reader and writer); HEIC (written with FFmpeg), camera RAW (LibRaw), DICOM (uncompressed ones by Filee's own reader), **FITS** (Filee's own reader; TIFF at the file's own depth by Filee's own writer), **SRTM elevation tiles (`.hgt`)** (Filee's own reader; signed 16-bit GeoTIFF by Filee's own writer), **CALS raster (`.cal`, `.cals`)** (Filee's own Type 1 reader wrapping CCITT Group 4 into TIFF), Photo CD, OpenEXR, Radiance HDR, EMF/WMF (Windows), the photo of an iPhone LIVP, the merged picture of a Krita KRA, a **Paint.NET PDN** (Filee's own reader and writer: layers merged as Paint.NET shows them, or kept between PDN and PSD/PSB), a **GIMP XCF** (Filee's own reader and writer: layers merged as GIMP shows them, or kept between XCF, PDN and PSD/PSB), a **Valve Texture VTF** (Filee's own reader and writer, for the Source engine and Garry's Mod), a **Blizzard Texture BLP** (Filee's own reader, for Warcraft III and World of Warcraft), **IFF ILBM / PBM** (`.lbm`, `.ilbm`, `.iff`; Filee's own reader, for Deluxe Paint on Amiga and MS-DOS), **Aseprite sprites (`.aseprite`)** (Filee's own reader: RGBA, grayscale or indexed pixels; layers and groups with their blend modes and opacity; cels clipped to the canvas; frame durations kept for GIF and other animated formats), the icon of a Windows program or library (EXE, DLL) and a Windows **animated cursor** (ANI, Filee's own reader) read |
+| ImageMagick (Magick.NET) | built in (library) | JPG, PNG, WEBP, TIFF, BMP, GIF, ICO, AVIF, JPEG XL, JPEG 2000, PSD/PSB, TGA, PPM, MNG, QOI, DDS, PCX, CUR, XPM, XBM, WBMP, PAM, PFM, SGI, Sun Raster, MIFF, DPX ↔ each other, and **APNG** (Filee's own reader and writer); HEIC (written with FFmpeg), camera RAW (LibRaw), DICOM (uncompressed ones by Filee's own reader), **FITS** (Filee's own reader; TIFF at the file's own depth by Filee's own writer), **SRTM elevation tiles (`.hgt`)** (Filee's own reader; signed 16-bit GeoTIFF by Filee's own writer), **CALS raster (`.cal`, `.cals`)** (Filee's own Type 1 reader wrapping CCITT Group 4 into TIFF), Photo CD, OpenEXR, Radiance HDR, EMF/WMF (Windows), the photo of an iPhone LIVP, the merged picture of a Krita KRA or an OpenRaster ORA, a **Paint.NET PDN** (Filee's own reader and writer: layers merged as Paint.NET shows them, or kept between PDN and PSD/PSB), a **GIMP XCF** (Filee's own reader and writer: layers merged as GIMP shows them, or kept between XCF, PDN and PSD/PSB), a **Valve Texture VTF** (Filee's own reader and writer, for the Source engine and Garry's Mod), a **Blizzard Texture BLP** (Filee's own reader, for Warcraft III and World of Warcraft), **IFF ILBM / PBM** (`.lbm`, `.ilbm`, `.iff`; Filee's own reader, for Deluxe Paint on Amiga and MS-DOS), **Aseprite sprites (`.aseprite`)** (Filee's own reader: RGBA, grayscale or indexed pixels; layers and groups with their blend modes and opacity; cels clipped to the canvas; frame durations kept for GIF and other animated formats), the icon of a Windows program or library (EXE, DLL) and a Windows **animated cursor** (ANI, Filee's own reader) read |
 | Windows Imaging Component | part of Windows (Windows only) | **JPEG XR** (JXR, WDP, HDP; HDR screenshots of Windows) → the images ImageMagick writes, and PDF, ICNS, HEIC and SVG through PNG; HDR tone-mapped to SDR |
 | Vector graphics | built in (Svg.Skia, SkiaSharp, ACadSharp) | **SVG/SVGZ → PDF (vector) and images**, SVG ↔ SVGZ, **SVG → DXF** (→ DWG with the CAD engine), **raster images → SVG (tracing)**, PDF-compatible AI/AIT → PDF, **HP-GL / HP-GL/2 plot files (PLT) → SVG**, PDF and images (pen moves, packed PE polylines, arcs and filled polygons; text labels are not drawn), **Tajima DST, Janome JEF and Brother PES embroidery → SVG** (stitches shaded like thread and DST sequins as discs, or plain lines above 5,000 stitches, a sequin counting as 8, and for DXF / DWG; DST has no thread colours, so a palette colour per thread, JEF and PES in their threads' Janome and Brother chart colours; → PNG, JPG, PDF from there) **and into each other** (Filee's own writers: each thread in the nearest chart colour, a JEF centred in its hoop; DST loses the colours, and its sequins aren't written to JEF or PES), **Obsidian boards (JSON Canvas `.canvas`) → SVG** (→ PDF, PNG, … from there) **and Markdown** (→ DOCX, HTML, TXT, … from there), **XMind mind maps (`.xmind`) → SVG** (laid out by Filee itself, sheets stacked; → PNG, JPG, DXF, … from there) **and multi-page PDF** (one sheet per page), **draw.io diagrams (`.drawio`, `.dio`) → SVG** (the first page with something on it; → PNG, JPG, DXF, … from there) **and multi-page PDF**, **MOL chemical structures (V2000 `.mol`) → PNG, SVG** (→ PDF, JPG, … from there), **Gerber PCB layers → SVG** (RS-274X / X2, see [below](#gerber-pcb-layers); → PDF, PNG, DXF from there) |
 | ICNS | built in | images → ICNS (16–1024 px), ICNS → images |
@@ -13,7 +13,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | PDFsharp | built in (library) | images → PDF (CMYK pictures stay CMYK; CALS raster embeds its CCITT Group 4 stream directly), merge, split, page ranges, page organising, lossless rotate and crop-box edits, pages per sheet (N-up), spreadsheet print-studio assembly, **compression** (smaller PDFs, see below), PDFs without their metadata |
 | PDFium | built in (library) | PDF → images (multi-page TIFF/GIF supported); CMYK pages → CMYK JPG/TIFF through Ghostscript when it is installed |
 | Unhwp | built in (library) | HWP/HWPX → TXT, Markdown, HTML (pictures in a `<name>_files` folder next to the Markdown, embedded in the HTML) |
-| Text & Markdown (Markdig) | built in (library) | **Markdown → HTML, TXT**; **TXT, LOG, CXLOG, PY, PAC, BAT, CMD, COMMAND, LUA, CSS, PS1, SQL, AHK, INI, RSC, C, H, CPP, CC, CXX, HPP, HH, HXX, CS, DART, HQL, DBML, JAVA, INO, PDE, JSP, JSX, TSX → UTF-8 TXT**, preserving source text without running scripts (and → PDF / DOCX through the HWPX writer, rhwp or LibreOffice) |
+| Text & Markdown (Markdig) | built in (library) | **Markdown → HTML, TXT**; **TXT, LOG, CXLOG, PY, PAC, BAT, CMD, COMMAND, LUA, CSS, PS1, SQL, AHK, INI, RSC, C, H, CPP, CC, CXX, HPP, HH, HXX, CS, DART, HQL, DBML, JAVA, INO, PDE, JSP, JSX, TSX, VBS, PATCH, DIFF → UTF-8 TXT**, preserving source text without running scripts (and → PDF / DOCX through the HWPX writer, rhwp or LibreOffice) |
 | Spreadsheets (ExcelDataReader for XLS and XLSB) | built in (library) | **XLSX, XLS, XLSB, ODS, CSV, TSV, OMV (jamovi, read only) → XLSX, ODS, CSV, TSV** (one CSV / TSV per sheet) |
 | Office Open XML | built in | **DOCM / DOTX / DOTM ↔ DOCX, XLSM / XLTX ↔ XLSX, PPTM / POTX / POTM / PPSX / PPSM ↔ PPTX** (macros removed for macro-free types) |
 | Fonts | built in | **TTF, OTF, WOFF, WOFF2, EOT ↔ each other**; **FON (NE monochrome FNT v2/v3, supported single-byte charsets) and TTC / OTC collections → TTF, OTF, WOFF, WOFF2, EOT only**; CFF (PostScript) outlines become TrueType for TTF and EOT |
@@ -344,7 +344,7 @@ so a separate ARM64 one would break their updates.
   real cursor, type 2, clicking at the top left corner, or, from a CUR or ANI, where the source's hotspot is once the
   picture is resized, turned or mirrored), XPM,
   XBM and WBMP (1-bit), PAM, PFM, SGI (`.sgi`, `.rgb`, `.rgba`, `.bw`, always read as SGI; ImageMagick would take
-  `.rgb` for headerless pixels), Sun Raster (`.ras`, `.sun`) and MIFF. XBM, WBMP, PFM, PCX and Sun Raster are written
+  `.rgb` for headerless pixels), Sun Raster (`.ras`, `.sun`), MIFF and DPX. XBM, WBMP, PFM, PCX and Sun Raster are written
   without transparency (flattened onto the preset's background): PFM has none, and the alpha planes ImageMagick can
   put into PCX and Sun Raster are read by hardly any other program. Not offered: PICT, because ImageMagick can't read
   back direct-colour PICTs wider than about 130 pixels that it wrote itself.
@@ -457,6 +457,10 @@ so a separate ARM64 one would break their updates.
   without one gives a clear error. Krita's backup of the previous save, `name.kra~`, is the same file and is read the
   same way; its output is named `name.png`. Watch folders skip it (and any name ending in `~`), as it is written next
   to the drawing on every save.
+- **ORA** (OpenRaster layered art, written by Krita, MyPaint and GIMP: a ZIP of the layers and the stack's XML) is read
+  as the merged picture its editor stores at its top for other programs (`mergedimage.png`, `OpenRaster.ReadMerged`, at
+  most 256 MB, in memory), the same way as a Krita file, so it looks as it does in its editor. A file without one gives
+  a clear error. Exporting it as PNG from Krita, MyPaint or GIMP is the fallback.
 - **PDN** (Paint.NET's own file) is read by Filee itself (`PaintNet`): an XML header, the document in .NET binary
   serialization, read as plain data with System.Formats.Nrbf (no type it names is ever created), then each layer's BGRA
   pixels in gzip-compressed chunks. For PNG, JPG and every other target the visible layers are merged with Paint.NET's
@@ -661,11 +665,14 @@ so a separate ARM64 one would break their updates.
   multi-page TIFF, long images, size limits). `Pdf/PdfCmykContent.cs` decides per document with PdfPig, from the
   first 20 selected pages: DeviceCMYK colours (`k` / `K`, also inside forms), four-channel ICC colour spaces,
   Separation / DeviceN (spot colours), CMYK pictures and gradients. DeviceCMYK values come out as the document gives
-  them (Ghostscript's default CMYK profile is both their source and the output). When the PDF has an output intent
-  with a CMYK profile (PDF/X), Ghostscript renders into that profile and the picture carries it; otherwise the picture
-  is untagged CMYK, which keeps the numbers and leaves the profile to the print shop (Ghostscript's own default
-  profile is removed). RGB documents, a grayscale preset, other targets (PNG, WebP, …), a PDF PdfPig can't read and
-  PCs without Ghostscript keep PDFium's RGB rendering. When a CMYK file comes out in RGB only because Ghostscript is
+  them (Ghostscript's default CMYK profile is both their source and the output). When the colour spaces embed one CMYK
+  ICC profile (Illustrator print files often do, such as Japan Color 2001 Coated) and there is no output intent,
+  Ghostscript uses that profile at both ends too, so its ink values stay as written; several different embedded
+  profiles are not guessed. When the PDF has an output intent with a CMYK profile (PDF/X), Ghostscript renders into
+  that profile and the picture carries it; otherwise the picture is untagged CMYK, which keeps the numbers and leaves
+  the profile to the print shop (Ghostscript's own default profile is removed). RGB documents, a grayscale preset,
+  other targets (PNG, WebP, …), a PDF PdfPig can't read and PCs without Ghostscript keep PDFium's RGB rendering.
+  When a CMYK file comes out in RGB only because Ghostscript is
   missing or failed on it, the result says so (`notice.cmyk_needs_ghostscript`, `notice.cmyk_render_failed`): print
   work shouldn't change colour unseen.
 - EPS and PS → PNG go straight through Ghostscript's `pngalpha` device, so the background stays transparent;
@@ -2838,6 +2845,9 @@ an extension of TS, so it goes to every target a `.ts` goes to, with no renaming
   | OGV | Theora + Vorbis |
   | DV | DV25 with the same NTSC/PAL frames as VOB, 48 kHz stereo PCM |
   | MXF | OP1a with long-GOP MPEG-2 + 48 kHz PCM |
+  | Y4M | YUV4MPEG2 raw 8-bit 4:2:0 frames (`rawvideo`, `yuv420p`), video only |
+  | IVF | VP9 (constant quality, speed 4, row multithreading), video only |
+  | NUT | FFV1 lossless video + 16-bit PCM audio |
   | GIF | two passes: palettegen over the whole clip, then paletteuse; 15/12/10 fps and at most 640/480/320 px wide (High/Balanced/Small); *Playback speed* adds `setpts=PTS/<speed>` before the frame rate |
   | APNG | one pass with the `apng` encoder (24-bit RGB, mixed prediction) and muxer, looping; the same frame rates, widths and playback speed as GIF |
   | MP4, M4V, MKV with *Video codec* HEVC · MOV with HEVC | x265 (preset medium, `hvc1` tag in MP4/M4V/MOV) + AAC |
@@ -2973,7 +2983,7 @@ an extension of TS, so it goes to every target a `.ts` goes to, with no renaming
   output FFmpeg can't write (a full disk, no permission) is not retried.
 - The first video stream (cover pictures excluded) is converted. Video to video keeps every audio track (languages,
   commentary), each copied where the target takes its codec or encoded on its own, with its language tag; FLV and DV
-  hold one and keep the first. Video to audio takes the first. Tracks FFmpeg can't decode (no decoder, like the spatial
+  hold one and keep the first, while Y4M and IVF carry video only (audio is dropped). Video to audio takes the first. Tracks FFmpeg can't decode (no decoder, like the spatial
   APAC track of iPhone recordings, or a codec ffprobe can't name) are skipped, unless the file has no other sound; the
   clip window's waveform, *Remove silence* and clip music take the same track. Files without sound still convert to video. Title, artist
   and other tags and chapters are kept, album art too for MP3, M4A, M4B and FLAC. Raw AAC gets a text

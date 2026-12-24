@@ -11,6 +11,7 @@
 // page of a TIFF.
 
 using Filee.Core.Conversion;
+using Filee.Engines.Magick;
 using Filee.Engines.Media;
 using Filee.Engines.Pdf;
 using ImageMagick;
@@ -240,7 +241,7 @@ public sealed class VisionConverter : IConverter
             }
         }
         using var frames = new MagickImageCollection();
-        frames.Read(path, new MagickReadSettings { FrameIndex = format == "tiff" ? null : 0u });
+        frames.Read(path, ImageReader.WithoutTiffLayers(new MagickReadSettings { FrameIndex = format == "tiff" ? null : 0u }));
         var index = 0;
         foreach (var frame in frames)
         {

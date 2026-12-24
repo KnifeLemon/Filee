@@ -16,8 +16,10 @@
 // detected; a table running over several pages becomes one table per page.
 
 using Filee.Engines.Hwp.Hwpx;
+using UglyToad.PdfPig.Content;
 using UglyToad.PdfPig.Core;
 using UglyToad.PdfPig.Graphics;
+using UglyToad.PdfPig.Graphics.Operations;
 
 namespace Filee.Engines.Pdf;
 
@@ -42,7 +44,7 @@ internal sealed partial class PdfDocumentReader
     private const int MaxSegments = 5000;
 
     /// <summary>A straight rule: horizontal (Position is y, Start..End is x) or vertical (Position is x, Start..End is y).</summary>
-    private sealed record Rule(bool Horizontal, double Position, double Start, double End, double Thickness, string Color, bool Dashed)
+    internal sealed record Rule(bool Horizontal, double Position, double Start, double End, double Thickness, string Color, bool Dashed)
     {
         public double Length => End - Start;
     }
@@ -164,6 +166,28 @@ internal sealed partial class PdfDocumentReader
         return (JoinRules(rules), shades);
     }
 
+    /// <summary>
+    /// What light text of a page can lie on: its pictures and its filled shapes of any form that aren't light
+    /// themselves. The whole page when it paints a gradient, which has no bounds of its own.
+    /// </summary>
+    private static List<PdfRectangle> Backgrounds(Page page)
+    {
+        if (page.Operations.OfType<PaintShading>().Any())
+            return [new PdfRectangle(double.MinValue, double.MinValue, double.MaxValue, double.MaxValue)];
+        var backgrounds = page.GetImages().Select(i => i.BoundingBox).ToList();
+        foreach (var path in page.Paths)
+        {
+            if (path.IsClipping || !path.IsFilled || (Color(path.FillColor) is { } fill && Luminance(fill) >= LightText))
+                continue;
+            foreach (var subpath in path)
+            {
+                if (subpath.GetBoundingRectangle() is { } box && box.Height > MaxRuleThickness && box.Width > MaxRuleThickness)
+                    backgrounds.Add(box);
+            }
+        }
+        return backgrounds;
+    }
+
     private static bool IsWhite(string color) =>
         Convert.ToInt32(color[1..3], 16) >= 242 && Convert.ToInt32(color[3..5], 16) >= 242 && Convert.ToInt32(color[5..7], 16) >= 242;
 
@@ -211,12 +235,12 @@ internal sealed partial class PdfDocumentReader
     // ───────────────────────── Grids ─────────────────────────
 
     /// <summary>
-    /// Ruled tables of a page; the words in them are taken out of <paramref name="words"/>. Grids are tried largest
+    /// Ruled tables of a page, from the <paramref name="rules"/> and <paramref name="shades"/> of
+    /// <see cref="PageRules"/>; the words in them are taken out of <paramref name="words"/>. Grids are tried largest
     /// first, and a grid inside a table already found (a table in a cell) stays part of that cell.
     /// </summary>
-    private static List<RuledTable> RuledTables(IEnumerable<PdfPath> paths, List<TextWord> words)
+    private static List<RuledTable> RuledTables(List<Rule> rules, List<(PdfRectangle Bounds, string Color)> shades, List<TextWord> words)
     {
-        var (rules, shades) = PageRules(paths);
         var tables = new List<RuledTable>();
         foreach (var group in Grids(rules).OrderByDescending(g => Area(Extent(g))))
         {
