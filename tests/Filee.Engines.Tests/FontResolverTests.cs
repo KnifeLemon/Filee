@@ -323,11 +323,13 @@ public class FontResolverTests
     [Fact]
     public void The_installed_fonts_are_asked_a_bounded_number_of_times_for_characters_none_has()
     {
-        // Plane 15 is private use: no font on a test machine is expected to have it.
+        // Plane 15 is private use: no font on a test machine is expected to have it. Fonts of its own: a test running at the
+        // same time may empty the shared ones' cache.
+        var fonts = new SystemFonts(SkiaSharp.SKFontManager.Default);
         SystemFonts.CharacterQuestions = 0;
         var found = 0;
         for (var codePoint = 0xF4000; codePoint < 0xF4000 + 10_000; codePoint++)
-            found += SystemFonts.Instance.ForCharacter(codePoint, FontStyle.Regular, "ko") is null ? 0 : 1;
+            found += fonts.ForCharacter(codePoint, FontStyle.Regular, "ko") is null ? 0 : 1;
         Assert.SkipWhen(found > 0, "An installed font has plane 15 characters.");
         Assert.InRange(SystemFonts.CharacterQuestions, 0, ((10_000 / 128) + 2) * CharacterFallbacks.MissesPerBlock);
     }
