@@ -4,7 +4,9 @@ using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
+using Filee.App.Services;
 using Filee.Core.Formats;
+using Filee.Core.Localization;
 using Filee.Core.Presets;
 using Filee.Core.Settings;
 using Filee.Engines.Magick;
@@ -13,7 +15,7 @@ using SkiaSharp;
 namespace Filee.App.Views;
 
 /// <summary>
-/// Standalone "Watermark" tool window with live preview, matching the two-tab layout (基礎參數 / 文字浮水印).
+/// Standalone "Watermark" tool window with live preview, matching the two-tab layout (Basic / Text Watermark).
 /// </summary>
 public partial class WatermarkWindow : Window
 {
@@ -22,6 +24,7 @@ public partial class WatermarkWindow : Window
     private readonly UserDataStore _store;
     private readonly Action<string, Preset> _export;
     private readonly Func<string, string> _targetFor;
+    private readonly ILocalizer _loc;
     private bool _loading;
     private bool _watermarkCleared;
     private int _previewIndex;
@@ -38,6 +41,7 @@ public partial class WatermarkWindow : Window
         _store = store;
         _export = export;
         _targetFor = targetFor;
+        _loc = AppHost.Get<ILocalizer>();
 
         InitializeComponent();
         _files.AddRange(files);
@@ -47,13 +51,24 @@ public partial class WatermarkWindow : Window
         WireEvents();
         UpdateCount();
         RenderPreview();
+        _loc.LanguageChanged += OnLanguageChanged;
 
         Closed += (_, _) =>
         {
+            _loc.LanguageChanged -= OnLanguageChanged;
             SaveOptions();
             _previewBitmap?.Dispose();
             _previewBitmap = null;
         };
+    }
+
+    private void OnLanguageChanged(object? sender, EventArgs e)
+    {
+        UpdateCount();
+        if (_files.Count == 0)
+            StatusText.Text = _loc["watermark.status_empty"];
+        else
+            RenderPreview();
     }
 
     private void SaveOptions()
@@ -69,7 +84,7 @@ public partial class WatermarkWindow : Window
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                StatusText.Text = $"儲存設定失敗：{ex.Message}";
+                StatusText.Text = _loc.Format("watermark.status_save_failed", ex.Message);
             }
         }
     }
@@ -219,7 +234,7 @@ public partial class WatermarkWindow : Window
 
     private void UpdateCount()
     {
-        CountText.Text = $"已選 {_files.Count} 張";
+        CountText.Text = _loc.Format("watermark.selected_count", _files.Count);
         var multi = _files.Count > 1;
         PrevImageButton.IsVisible = multi;
         NextImageButton.IsVisible = multi;
@@ -235,7 +250,7 @@ public partial class WatermarkWindow : Window
             _previewBitmap?.Dispose();
             _previewBitmap = null;
             PreviewImage.Source = null;
-            StatusText.Text = "尚未載入圖片";
+            StatusText.Text = _loc["watermark.status_empty"];
             return;
         }
 
@@ -248,7 +263,7 @@ public partial class WatermarkWindow : Window
             using var src = SKBitmap.Decode(stream);
             if (src is null)
             {
-                StatusText.Text = $"無法讀取預覽：{Path.GetFileName(path)}";
+                StatusText.Text = _loc.Format("watermark.status_preview_unreadable", Path.GetFileName(path));
                 return;
             }
 
@@ -274,7 +289,7 @@ public partial class WatermarkWindow : Window
         }
         catch (Exception ex)
         {
-            StatusText.Text = $"預覽失敗：{ex.Message}";
+            StatusText.Text = _loc.Format("watermark.status_preview_failed", ex.Message);
         }
     }
 
@@ -282,11 +297,11 @@ public partial class WatermarkWindow : Window
     {
         var picked = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "選擇圖片",
+            Title = _loc["watermark.picker_title"],
             AllowMultiple = true,
             FileTypeFilter =
             [
-                new FilePickerFileType("圖片") { Patterns = ["*.png", "*.jpg", "*.jpeg", "*.webp", "*.bmp", "*.tif", "*.tiff"] },
+                new FilePickerFileType(_loc["watermark.picker_images"]) { Patterns = ["*.png", "*.jpg", "*.jpeg", "*.webp", "*.bmp", "*.tif", "*.tiff"] },
             ],
         });
         if (picked.Count == 0)
@@ -326,15 +341,15 @@ public partial class WatermarkWindow : Window
         _watermarkCleared = true;
         RenderPreview();
         StatusText.Text = _files.Count == 0
-            ? "已清空浮水印圖層"
-            : $"已清空浮水印圖層（保留 {_files.Count} 張來源圖片）";
+            ? _loc["watermark.status_cleared"]
+            : _loc.Format("watermark.status_cleared_kept", _files.Count);
     }
 
     private void OnApplyOverwriteClick(object? sender, RoutedEventArgs e)
     {
         if (_files.Count == 0)
         {
-            StatusText.Text = "請先載入圖片";
+            StatusText.Text = _loc["watermark.status_no_files"];
             return;
         }
 
@@ -395,8 +410,8 @@ public partial class WatermarkWindow : Window
         }
 
         StatusText.Text = fail == 0
-            ? $"已直接套用並覆蓋 {ok} 張原圖"
-            : $"已覆蓋 {ok} 張，失敗 {fail} 張";
+            ? _loc.Format("watermark.status_applied", ok)
+            : _loc.Format("watermark.status_applied_partial", ok, fail);
         RenderPreview();
     }
 
@@ -404,7 +419,7 @@ public partial class WatermarkWindow : Window
     {
         if (_files.Count == 0)
         {
-            StatusText.Text = "請先載入圖片";
+            StatusText.Text = _loc["watermark.status_no_files"];
             return;
         }
 
@@ -419,6 +434,6 @@ public partial class WatermarkWindow : Window
         foreach (var path in _files)
             _export(path, WatermarkTool.ConversionOf(_preset, _targetFor(path), opts));
 
-        StatusText.Text = $"已送出 {_files.Count} 張浮水印任務";
+        StatusText.Text = _loc.Format("watermark.status_queued", _files.Count);
     }
 }
