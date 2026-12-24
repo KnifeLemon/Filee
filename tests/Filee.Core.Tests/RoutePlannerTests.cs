@@ -18,10 +18,10 @@ public class RoutePlannerTests
     [Fact]
     public void Two_step_route_is_found()
     {
-        var rhwp = new FakeConverter("rhwp", new ConversionEdge("hwpx", "pdf"));
+        var layout = new FakeConverter("layout", new ConversionEdge("hwpx", "pdf"));
         var pdfium = new FakeConverter("pdfium", new ConversionEdge("pdf", "png"));
 
-        var route = new RoutePlanner([rhwp, pdfium]).Plan("hwpx", "png");
+        var route = new RoutePlanner([layout, pdfium]).Plan("hwpx", "png");
 
         Assert.NotNull(route);
         Assert.Equal(["hwpx→pdf", "pdf→png"], route.Steps.Select(s => $"{s.From}→{s.To}"));

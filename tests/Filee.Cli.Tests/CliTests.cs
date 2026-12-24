@@ -2030,10 +2030,10 @@ public sealed class CliTests : IDisposable
     {
         var catalog = new ConverterCatalog([
             new ControlledConverter("built-in", true, [new("md", "html")]),
-            new ControlledConverter("rhwp", false, [new("md", "pptx", 1), new("md", "png")]),
+            new ControlledConverter("wic", false, [new("md", "pptx", 1), new("md", "png")]),
             Package("pandoc", false, new ConversionEdge("md", "pptx", 30)),
         ])
-        { Priority = ["rhwp", "pandoc", "built-in"] };
+        { Priority = ["wic", "pandoc", "built-in"] };
         var (_, output, _) = await RunWith(catalog, "formats", "md", "--json");
         var formats = Result(output);
         Assert.Equal(["html"], Strings(formats.GetProperty("targets")));
@@ -2204,7 +2204,7 @@ public sealed class CliTests : IDisposable
             Assert.Equal(key, FileResultOf(output).GetProperty("errorKey").GetString());
             Assert.False(FileResultOf(output).TryGetProperty("needsEngines", out _));
         }
-        var unshaped = new ControlledConverter("rhwp", true, [new("md", "pptx", Unshaped: true)]) { NeedsShaping = true };
+        var unshaped = new ControlledConverter("built-in", true, [new("md", "pptx", Unshaped: true)]) { NeedsShaping = true };
         (_, output, _) = await RunWith(new([unshaped]), "convert", Input("md"), "--to", "pptx", "--json");
         Assert.Equal("error.needs_shaping", FileResultOf(output).GetProperty("errorKey").GetString());
         Assert.False(FileResultOf(output).TryGetProperty("needsEngines", out _));

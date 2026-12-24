@@ -36,7 +36,7 @@ public class PdfFinishingQueueTests
     {
         using var dir = new TempDir();
         var finisher = new FakeFinisher(new ConversionEdge("jpg", "pdf"));
-        var office = new FakeConverter("rhwp", new ConversionEdge("docx", "pdf"));
+        var office = new FakeConverter("libreoffice", new ConversionEdge("docx", "pdf"));
         await using var queue = new JobQueue(new ConverterCatalog([finisher, office]));
 
         var job = new ConversionJob([dir.File("scan.jpg"), dir.File("report.docx")],
