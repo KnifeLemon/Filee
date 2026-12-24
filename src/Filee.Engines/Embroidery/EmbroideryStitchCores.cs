@@ -113,7 +113,6 @@ internal static class DstStitches
                 // Trim emits a zigzag jump pair; colour change emits 0x00 0x00 0xC3.
                 case EmbroideryCommand.Trim:
                     SetSequinMode(false);
-                    buf.WriteBytes([0x00, 0x00, 0x43]);
                     var (a0, a1, a2) = EncodeRecord(2, 2, true);
                     var (b0, b1, b2) = EncodeRecord(-4, -4, true);
                     var (c0, c1, c2) = EncodeRecord(2, 2, true);

@@ -1,6 +1,7 @@
 // Registry mapping embroidery format ids to their ported readers and writers.
 
 using Filee.Engines.Embroidery.Formats;
+using static Filee.Engines.Embroidery.EmbroideryStitchTools;
 
 namespace Filee.Engines.Embroidery;
 
@@ -12,7 +13,7 @@ internal sealed record EmbroideryCodec(
     Func<byte[], EmbroideryPattern> Read,
     Func<EmbroideryPattern, string?, byte[]> Write);
 
-/// <summary>Catalogue of the 49 embroidery formats added alongside DST, JEF and PES.</summary>
+/// <summary>Catalogue of all 52 embroidery formats on one shared stitch pipeline.</summary>
 internal static class EmbroideryCatalog
 {
     private static EmbroideryCodec Codec(
@@ -23,6 +24,9 @@ internal static class EmbroideryCatalog
 
     public static readonly IReadOnlyList<EmbroideryCodec> Formats =
     [
+        Codec("dst", "Tajima DST", "dst", DstFormat.Read, DstFormat.Write),
+        Codec("jef", "Janome JEF", "jef", JefFormat.Read, JefFormat.Write),
+        Codec("pes", "Brother PES", "pes", PesFormat.Read, PesFormat.Write),
         Codec("10o", "Toyota 10o", "10o", A10oFormat.Read, A10oFormat.Write),
         Codec("101", "Mitsubishi HD", "101", Mitsubishi101Format.Read, Mitsubishi101Format.Write),
         Codec("a100", "Toyota A100", "a100", A100Format.Read, A100Format.Write),
@@ -79,13 +83,35 @@ internal static class EmbroideryCatalog
     private static readonly Dictionary<string, EmbroideryCodec> ById =
         Formats.ToDictionary(f => f.Id, StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Every embroidery format id, including the three existing built-in codecs.</summary>
-    public static readonly IReadOnlyList<string> AllIds =
-    [
-        "dst", "jef", "pes", .. Formats.Select(f => f.Id),
-    ];
+    /// <summary>Every embroidery format id, including DST, JEF and PES.</summary>
+    public static readonly IReadOnlyList<string> AllIds = Formats.Select(f => f.Id).ToArray();
 
     public static bool TryGet(string id, out EmbroideryCodec codec) => ById.TryGetValue(id, out codec!);
+
+    /// <summary>Per-extension single-record delta cap for readers that split long stitches via jumps.</summary>
+    private static int SplitMaxDelta(string extension) => extension.ToLowerInvariant() switch
+    {
+        "exp" or "stx" or "tbf" or "u01" or "dsb" or "emd" or "jpx" or "a100" or "bro" or
+        "sew" or "dat" or "hus" or "vip" or "csd" or "stc" or "shv" or "zhs" or "101" => 127,
+        "10o" or "dsz" or "fxy" or "gt" or "inb" or "ksm" or "new" or "sst" or "z01" or "zxy" => 255,
+        "mit" => 62,
+        _ => 0,
+    };
+
+    /// <summary>Reads a design, merging split long stitches as Embrocad's parseDesign does.</summary>
+    public static EmbroideryPattern Read(string id, byte[] data)
+    {
+        if (!ById.TryGetValue(id, out var codec))
+            throw new InvalidDataException($"Can't read {id} as an embroidery design.");
+        var pattern = codec.Read(data);
+        var maxSplitDelta = SplitMaxDelta(codec.Extension);
+        if (maxSplitDelta == 0)
+            return pattern;
+        var (stitches, count) = CoalesceSplitLongStitches(pattern.Stitches, pattern.StitchCount, maxSplitDelta);
+        return ReferenceEquals(stitches, pattern.Stitches) && count == pattern.StitchCount
+            ? pattern
+            : new EmbroideryPattern(stitches, count, pattern.Threads, pattern.Metadata);
+    }
 
     public static byte[] Write(string id, EmbroideryPattern pattern)
     {

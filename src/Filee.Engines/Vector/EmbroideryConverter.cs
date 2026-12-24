@@ -1,4 +1,4 @@
-// Converts between the embroidery formats Filee reads and writes: DST, JEF and PES.
+// Converts between every embroidery format Filee reads and writes on one shared stitch pipeline.
 
 using Filee.Core.Conversion;
 using Filee.Engines.Embroidery;
@@ -26,57 +26,33 @@ public sealed class EmbroideryConverter : IConverter
         Task.Run<IReadOnlyList<string>>(() =>
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var (source, hasSequins) = Read(step.From, File.ReadAllBytes(step.InputPath));
-            source.Name = Path.GetFileName(step.InputPath);
-            var bytes = Write(step.To, source);
+            var pattern = Read(step.From, File.ReadAllBytes(step.InputPath));
+            pattern.Name = Path.GetFileName(step.InputPath);
+            var bytes = Write(step.To, pattern);
             var output = step.Output.Allocate(step.To);
             if (output is null)
                 return [];
             File.WriteAllBytes(output, bytes);
             if (step.From == "dst" && step.To is "jef" or "pes")
-                step.Notice?.Invoke(hasSequins ? "notice.dst_no_colors_or_sequins" : "notice.dst_no_colors");
+                step.Notice?.Invoke(HasSequins(pattern) ? "notice.dst_no_colors_or_sequins" : "notice.dst_no_colors");
             else if (step.To == "dst" && step.From is "jef" or "pes")
                 step.Notice?.Invoke("notice.dst_drops_colors");
             progress?.Report(1);
             return [output];
         }, cancellationToken);
 
-    private static (EmbroideryPattern Pattern, bool HasSequins) Read(string format, byte[] data)
+    private static bool HasSequins(EmbroideryPattern pattern)
     {
-        switch (format)
+        for (var i = 0; i < pattern.StitchCount; i++)
         {
-            case "dst":
-                {
-                    var (threads, sequins) = DstEmbroidery.ReadDesign(data);
-                    var colors = threads.Select((_, t) => EmbroiderySvg.Fallback(t)).ToList();
-                    return (EmbroideryBridge.FromSource(new EmbroiderySource(threads, colors, "")), sequins.Count > 0);
-                }
-            case "jef":
-                {
-                    var (threads, numbers) = JefEmbroidery.Read(data);
-                    var colors = Enumerable.Range(0, threads.Count)
-                        .Select(t => JefEmbroidery.ColorOf(t < numbers.Count ? numbers[t] : 0, t)).ToList();
-                    return (EmbroideryBridge.FromSource(new EmbroiderySource(threads, colors, "")), false);
-                }
-            case "pes":
-                {
-                    var (threads, numbers) = PesEmbroidery.Read(data);
-                    var colors = Enumerable.Range(0, threads.Count)
-                        .Select(t => PesEmbroidery.ColorOf(t < numbers.Count ? numbers[t] : 0, t)).ToList();
-                    return (EmbroideryBridge.FromSource(new EmbroiderySource(threads, colors, "")), false);
-                }
-            default:
-                if (EmbroideryCatalog.TryGet(format, out var codec))
-                    return (codec.Read(data), false);
-                throw new InvalidDataException($"Can't read {format} as an embroidery design.");
+            var command = (EmbroideryCommand)pattern.Stitches[i * 3 + 2];
+            if (command is EmbroideryCommand.SequinEject or EmbroideryCommand.SequinMode)
+                return true;
         }
+        return false;
     }
 
-    private static byte[] Write(string format, EmbroideryPattern pattern) => format switch
-    {
-        "dst" => DstWriter.Write(EmbroideryBridge.ToSource(pattern)),
-        "jef" => JefWriter.Write(EmbroideryBridge.ToSource(pattern)),
-        "pes" => PesWriter.Write(EmbroideryBridge.ToSource(pattern)),
-        _ => EmbroideryCatalog.Write(format, pattern),
-    };
+    private static EmbroideryPattern Read(string format, byte[] data) => EmbroideryCatalog.Read(format, data);
+
+    private static byte[] Write(string format, EmbroideryPattern pattern) => EmbroideryCatalog.Write(format, pattern);
 }
