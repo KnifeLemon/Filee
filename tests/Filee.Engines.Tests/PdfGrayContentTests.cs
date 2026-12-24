@@ -352,7 +352,9 @@ public class PdfGrayContentTests(EngineFixture fx) : IClassFixture<EngineFixture
         Assert.Equal(0, one.Gray([0, 0, 0, 7]), 0.001);
 
         Assert.Null(PdfIccGray.Create(profile, 3, default)); // of another colour space than the PDF says
-        Assert.Null(PdfIccGray.Create(SrgbBytes(), 3, default)); // curves and a matrix
+        Assert.Null(PdfIccGray.Create(SrgbBytes(), 3, default)); // the device's colours
+        // Curves and a matrix: as light as the profile's 0.2 0.6 0.4 is (Y = 0.2209), which isn't sRGB's.
+        Assert.Equal(PdfGray.Encode(0.2209), PdfIccGray.Create(PdfPageDrawingTests.WideProfile(), 3, default)!.Gray([0.2, 0.6, 0.4]), 0.002);
         Assert.Null(PdfIccGray.Create([], 4, default));
         profile = IntentProfile(cmyk: false, tables: 1);
         for (var length = 0; length < profile.Length; length += 7)

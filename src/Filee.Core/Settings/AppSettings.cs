@@ -347,13 +347,6 @@ public sealed class AppSettings
     /// <summary>Extra arguments for whisper-cli, such as <c>--vad</c> (Settings → Engines → Whisper).</summary>
     public string WhisperExtraArguments { get; set; } = "";
 
-    /// <summary>
-    /// With LibreOffice installed, presentations (PPTX, PPT, ODP) → PDF go through it instead of Filee's slide renderer.
-    /// Off by default since schema 152, which turned it off once for everyone: the slide renderer keeps backgrounds and
-    /// shape positions, which the route it used to replace (HWPX writer and rhwp) lost.
-    /// </summary>
-    public bool LibreOfficeForSlides { get; set; }
-
     /// <summary>Active local model for offline translation (e.g. "llama3.2", "qwen2.5").</summary>
     public string? PreferredOllamaModel { get; set; }
 
@@ -398,22 +391,10 @@ public sealed class AppSettings
 
     /// <summary>
     /// Filee's own renderer lays HWP, HWPX, documents read into Filee's document model and PowerPoint decks out to PDF
-    /// (on by default; schema 152 turned it on once for everyone). Off, they go through the HWPX writer and rhwp. Files
-    /// with what it doesn't draw yet keep that route either way.
+    /// (on by default; schema 152 turned it on once for everyone). Off, they go through the HWPX writer and rhwp. A
+    /// document or deck with what it doesn't draw yet goes to LibreOffice when that is installed, else through those too.
     /// </summary>
     public bool FileeRenderer { get; set; } = true;
-
-    /// <summary>
-    /// With LibreOffice installed, Word documents (DOCX, DOC, ODT, RTF) → PDF go through it instead of the built-in
-    /// route: Chinese punctuation and line-start rules, fonts the built-in route lacks.
-    /// </summary>
-    public bool LibreOfficeForDocuments { get; set; }
-
-    /// <summary>
-    /// With LibreOffice installed, spreadsheets (XLSX, XLS, ODS, CSV) → PDF go through it: print areas, page setup and
-    /// page breaks as Excel prints them.
-    /// </summary>
-    public bool LibreOfficeForSheets { get; set; }
 
     /// <summary>Every conversion keeps the created and modified dates of the original, whatever the preset says.</summary>
     public bool KeepFileDates { get; set; }

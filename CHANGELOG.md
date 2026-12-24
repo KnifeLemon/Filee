@@ -22,6 +22,9 @@ Rename this heading to the version number when you release it.
 
 - **UYAP documents (`.udf`) print closer to the UYAP editor**: line height, merged cells, cell margins and the page
   number in the footer follow a PDF the editor made. (#1338)
+- **LibreOffice steps in by itself, only where it is needed.** With it installed, a Word document, ODT file or
+  presentation with something Filee can't draw yet becomes a PDF through LibreOffice, as spreadsheets already did. The
+  three "Use LibreOffice for …" switches in Settings → Engines are gone; every other file is drawn by Filee.
 
 ### Spreadsheets
 
@@ -46,6 +49,14 @@ Rename this heading to the version number when you release it.
   are where the PDF has them. Forms placed at another size are no longer cut away, and an SVG leaves out layers that are off.
 - **Hatches and other patterns keep their colour in PDF → SVG and PDF → PowerPoint**: patterns coloured where they are
   used came out black, and text filled with a gradient or pattern was painted wrong on slides.
+- **PDF → SVG and PDF → PowerPoint draw the text inside patterns and masks**, and a mask of one shape, such as a round
+  photo frame, cuts to that shape again.
+- **PDF → PowerPoint keeps slanted text at any angle**. Text that didn't run at a whole degree was lost. Coloured glyphs
+  of fonts drawn by the PDF itself (Type 3) are on the slide too, and text seen through larger letters is cut by them.
+- **PDF → SVG, PDF → PowerPoint and grayscale PDFs follow RGB colour profiles** such as Adobe RGB and Display P3: colours,
+  gradients and photos in one look as they should instead of duller.
+- **PDF → SVG and PDF → PowerPoint show form fields that only have a value**, as forms filled in by a script do: text,
+  choices, check boxes and radio buttons used to be missing. Notes that stay upright on a turned page do so there too.
 - **PDF → SVG keeps the outline of text that is both filled and outlined**, and PDF → PowerPoint no longer loses the
   outlines of letters a picture or colour shows through.
 - **Grayscale PDFs read press and scanner colour profiles**: colours, spot colours and pictures with one become as light as

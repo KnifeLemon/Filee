@@ -45,9 +45,6 @@ internal sealed class CliHost : IAsyncDisposable
         ProxySetting.Use(() => store.Settings.Proxy);
         EngineEnvironment.OwnCopies = new Dictionary<string, string>(store.Settings.EngineOwnCopies);
         EngineEnvironment.WhisperExtraArguments = store.Settings.WhisperExtraArguments;
-        EngineEnvironment.LibreOfficeForSlides = store.Settings.LibreOfficeForSlides;
-        EngineEnvironment.LibreOfficeForDocuments = store.Settings.LibreOfficeForDocuments;
-        EngineEnvironment.LibreOfficeForSheets = store.Settings.LibreOfficeForSheets;
         EngineEnvironment.FileeRenderer = store.Settings.FileeRenderer;
         Filee.Engines.Translation.AiServer.Kind = store.Settings.AiServer;
         Filee.Engines.Translation.AiServer.OpenAiUrl = store.Settings.OpenAiServerUrl;

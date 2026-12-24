@@ -1,5 +1,5 @@
 // Filee's renderer as an engine: on (the settings' default), documents and decks → PDF take it, a file with what it
-// doesn't draw yet keeps its usual route, and LibreOffice keeps what Settings → Engines chooses it for; off, every route
+// doesn't draw yet takes another route (LibreOfficeHandOverTests); off, every route
 // is the HWPX writer and rhwp's again. The engine tests read no settings, so it is off here until a test turns it on.
 // The sample files are written here.
 
@@ -15,21 +15,16 @@ using PigDocument = UglyToad.PdfPig.PdfDocument;
 
 namespace Filee.Engines.Tests;
 
-[Collection("EngineEnvironment")] // FileeRenderer and the LibreOffice switches are process-wide
+[Collection("EngineEnvironment")] // FileeRenderer is process-wide
 public sealed class FileeRendererConverterTests(EngineFixture fx) : IClassFixture<EngineFixture>, IDisposable
 {
     private static readonly string[] Documents = ["hwpx", "hwp", "docx", "doc", "txt", "md", "html", "epub"];
-
-    private static readonly string[] WordProcessor = ["docx", "doc", "odt", "rtf"];
 
     private static readonly string[] Decks = ["pptx", "pptm", "potx", "potm", "ppsx"];
 
     public void Dispose()
     {
         EngineEnvironment.FileeRenderer = false;
-        EngineEnvironment.LibreOfficeForSlides = false;
-        EngineEnvironment.LibreOfficeForDocuments = false;
-        EngineEnvironment.LibreOfficeForSheets = false;
         fx.Catalog.Refresh();
     }
 
@@ -40,22 +35,17 @@ public sealed class FileeRendererConverterTests(EngineFixture fx) : IClassFixtur
     }
 
     /// <summary>
-    /// The engines with the renderer on and a LibreOffice that is installed (or not), with the switches of Settings →
-    /// Engines → "When LibreOffice is installed", in the default engine order (or with LibreOffice moved to its top, or
-    /// to <paramref name="libreOfficeAt"/>).
+    /// The engines with the renderer on and a LibreOffice that is installed (or not), in the default engine order (or
+    /// with LibreOffice moved to its top, or to <paramref name="libreOfficeAt"/>).
     /// </summary>
-    private RoutePlanner WithLibreOffice(bool slides = false, bool documents = false, bool sheets = false, bool installed = true,
-        bool libreOfficeFirst = false, int? libreOfficeAt = null)
+    private RoutePlanner WithLibreOffice(bool installed = true, bool libreOfficeFirst = false, int? libreOfficeAt = null)
     {
         EngineEnvironment.FileeRenderer = true;
-        EngineEnvironment.LibreOfficeForSlides = slides;
-        EngineEnvironment.LibreOfficeForDocuments = documents;
-        EngineEnvironment.LibreOfficeForSheets = sheets;
         var renderer = new FileeRendererConverter(() => installed);
         Assert.True(renderer.GetStatus().IsAvailable);
         var converters = fx.Converters.Where(c => c.Id != "libreoffice").Select(c => c.Id == "layout" ? renderer : c).ToList();
         if (installed)
-            converters.Add(new InstalledLibreOffice(LibreOfficeConverter.BuildEdges(slides, documents, sheets)));
+            converters.Add(new InstalledLibreOffice(LibreOfficeConverter.BuildEdges()));
         var priority = new AppSettings().EnginePriority;
         if (libreOfficeFirst)
             libreOfficeAt = 0;
@@ -139,7 +129,6 @@ public sealed class FileeRendererConverterTests(EngineFixture fx) : IClassFixtur
         // LibreOffice installed the built-in reader keeps it too: it writes the text line for line as LibreOffice does.
         Assert.Equal(["hwp-text"], Engines(WithLibreOffice(installed: false).Plan("rtf", "txt")));
         Assert.Equal(["hwp-text"], Engines(WithLibreOffice().Plan("rtf", "txt")));
-        Assert.Equal(["hwp-text"], Engines(WithLibreOffice(documents: true).Plan("rtf", "txt")));
         Assert.Equal(["hwp-text"], Engines(WithLibreOffice(libreOfficeFirst: true).Plan("rtf", "txt")));
     }
 
@@ -155,9 +144,8 @@ public sealed class FileeRendererConverterTests(EngineFixture fx) : IClassFixtur
     public void On_word_and_odt_to_txt_read_the_document_not_the_text_of_its_pdf(string format)
     {
         // As RTF (#1204): through the PDF every long line was wrapped and the indentation and the empty lines were lost.
-        // LibreOffice installed, wherever it stands in the engine list, and chosen for Word → PDF, which is about PDF
-        // only, leave it to the built-in text too.
-        foreach (var planner in new[] { WithLibreOffice(installed: false), WithLibreOffice(), WithLibreOffice(documents: true), WithLibreOffice(libreOfficeFirst: true) })
+        // LibreOffice installed, wherever it stands in the engine list, leaves it to the built-in text too.
+        foreach (var planner in new[] { WithLibreOffice(installed: false), WithLibreOffice(), WithLibreOffice(libreOfficeFirst: true) })
         {
             var step = Assert.Single(planner.Plan(format, "txt")!.Steps);
             Assert.Equal("hwp-text", step.Converter.Id);
@@ -184,7 +172,7 @@ public sealed class FileeRendererConverterTests(EngineFixture fx) : IClassFixtur
             {
                 var route = planner.Plan(format, "txt")!;
                 Assert.Equal("hwp-text", Assert.Single(route.Steps).Converter.Id);
-                Assert.True(route.Cost < LibreOfficeConverter.BuildEdges(false).Where(e => e.From == format && e.To == "txt").Select(e => e.Cost).DefaultIfEmpty(25).Min(),
+                Assert.True(route.Cost < LibreOfficeConverter.BuildEdges().Where(e => e.From == format && e.To == "txt").Select(e => e.Cost).DefaultIfEmpty(25).Min(),
                     $"{format} with LibreOffice at {at}");
             }
         }
@@ -193,7 +181,7 @@ public sealed class FileeRendererConverterTests(EngineFixture fx) : IClassFixtur
     [Fact]
     public void On_slide_decks_go_to_pdf_and_pictures_through_it()
     {
-        // LibreOffice installed but not chosen for presentations (the default): the slide renderer draws the decks.
+        // With LibreOffice installed too.
         var planner = WithLibreOffice();
         foreach (var format in Decks)
         {
@@ -209,53 +197,6 @@ public sealed class FileeRendererConverterTests(EngineFixture fx) : IClassFixtur
 
         Use(false);
         Assert.DoesNotContain(fx.Catalog.CreatePlanner(["libreoffice"]).Plan("pptx", "pdf")!.Steps, s => s.Converter.Id == "layout");
-    }
-
-    [Fact]
-    public void Libreoffice_chosen_for_word_documents_still_takes_them()
-    {
-        // Settings → Engines → "Use LibreOffice for Word documents → PDF": on cost alone the renderer (1 + 9) would win
-        // over the choice (10 + 9), so it leaves the word processor files to LibreOffice.
-        var planner = WithLibreOffice(documents: true);
-        foreach (var format in WordProcessor)
-        {
-            Assert.Equal(["libreoffice"], Engines(planner.Plan(format, "pdf")));
-            Assert.DoesNotContain("layout", Engines(planner.Plan(format, "png")));
-        }
-        // Everything else stays with the renderer: the Word variants too, which LibreOffice takes only at its fallback
-        // cost (left out, they would go to the HWPX writer and rhwp, as they did before the renderer).
-        foreach (var format in new[] { "docm", "dotx", "dotm", "dot", "wps", "hwpx", "hwp", "md", "html", "epub", "csv", "pptx" })
-            Assert.Equal(["layout"], Engines(planner.Plan(format, "pdf")));
-
-        // The switch changes nothing without LibreOffice.
-        Assert.Equal(["layout"], Engines(WithLibreOffice(documents: true, installed: false).Plan("docx", "pdf")));
-    }
-
-    [Fact]
-    public void Libreoffice_chosen_for_presentations_still_takes_the_decks()
-    {
-        var planner = WithLibreOffice(slides: true);
-        Assert.Equal(["libreoffice"], Engines(planner.Plan("pptx", "pdf")));
-        foreach (var format in Decks)
-        {
-            Assert.Contains("libreoffice", Engines(planner.Plan(format, "pdf")));
-            Assert.DoesNotContain("layout", Engines(planner.Plan(format, "png")));
-        }
-        Assert.Equal(["layout"], Engines(planner.Plan("docx", "pdf")));
-
-        Assert.Equal(["layout"], Engines(WithLibreOffice(slides: true, installed: false).Plan("pptx", "pdf")));
-    }
-
-    [Fact]
-    public void Libreoffice_chosen_for_spreadsheets_still_takes_csv()
-    {
-        var planner = WithLibreOffice(sheets: true);
-        Assert.Equal(["libreoffice"], Engines(planner.Plan("xlsx", "pdf")));
-        Assert.Equal(["libreoffice"], Engines(planner.Plan("csv", "pdf")));
-        Assert.Equal(["layout"], Engines(planner.Plan("tsv", "pdf"))); // LibreOffice doesn't read TSV
-        Assert.Equal(["layout"], Engines(planner.Plan("docx", "pdf")));
-
-        Assert.Equal(["layout"], Engines(WithLibreOffice(sheets: true, installed: false).Plan("csv", "pdf")));
     }
 
     [Fact]
@@ -428,16 +369,11 @@ public sealed class FileeRendererConverterTests(EngineFixture fx) : IClassFixtur
         // renderer on, an Arabic DOCX is laid out by it (HarfBuzz shaping, UAX #9 order), LibreOffice or not.
         var planner = WithLibreOffice();
         Assert.Equal(["layout"], Engines(planner.Plan("docx", "pdf", shaping: true)));
-        // LibreOffice still takes it where the user chose LibreOffice, or where the renderer can't draw the file.
-        Assert.Equal(["libreoffice"], Engines(WithLibreOffice(documents: true).Plan("docx", "pdf", shaping: true)));
+        // LibreOffice still takes it where the renderer can't draw the file.
         Assert.Equal(["libreoffice"], Engines(planner.Plan("docx", "pdf", shaping: true, withoutChecked: true)));
 
-        // The conversion with the switches as they are by default (WithLibreOffice above turned one on), so it is the
-        // renderer's whether this PC has LibreOffice or not. Without LibreOffice, before, the file was refused ("needs
-        // LibreOffice") rather than drawn unshaped by rhwp.
-        EngineEnvironment.LibreOfficeForSlides = false;
-        EngineEnvironment.LibreOfficeForDocuments = false;
-        EngineEnvironment.LibreOfficeForSheets = false;
+        // The conversion is the renderer's whether this PC has LibreOffice or not. Without LibreOffice, before, the file
+        // was refused ("needs LibreOffice") rather than drawn unshaped by rhwp.
         Use(true);
         var builder = new DocxBuilder();
         builder.Paragraph(DocxBuilder.P(DocxBuilder.R("Report: مرحبا بالعالم"), "<w:bidi/>"));
@@ -506,7 +442,7 @@ public sealed class FileeRendererConverterTests(EngineFixture fx) : IClassFixtur
         Assert.Contains("A template deck", pdf.GetPage(1).Text);
     }
 
-    /// <summary>LibreOffice with the edges its switches give it, as if it were installed (never converts here).</summary>
+    /// <summary>LibreOffice with its edges, as if it were installed (never converts here).</summary>
     private sealed class InstalledLibreOffice(IReadOnlyList<ConversionEdge> edges) : IConverter
     {
         public string Id => "libreoffice";

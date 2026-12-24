@@ -612,16 +612,13 @@ internal static class SettingsMigrations
 
         // v152: Filee's renderer is the default document → PDF engine, and its slide renderer draws presentations. The
         //       renderer is turned on for everyone (it was a preview of unreleased builds, so an "off" there was no
-        //       choice against a default), and "Use LibreOffice for presentations", on by default since it beat the
-        //       HWPX writer and rhwp, is turned off once so decks reach the slide renderer; whoever turns it back on
-        //       keeps it. The other LibreOffice switches were off by default and stay as the user set them.
+        //       choice against a default). It also turned "Use LibreOffice for presentations" off; that switch and the ones
+        //       for Word documents and spreadsheets are gone since (LibreOffice gets the files the renderer can't draw by
+        //       itself), and what a settings file still says of them is ignored.
         //       (Built-in engines branch; was schema 91, then 97, then 102, then 104, then 149, there. May be renumbered if
         //       another change takes it first.)
         if (from < 152)
-        {
             settings.FileeRenderer = true;
-            settings.LibreOfficeForSlides = false;
-        }
 
         if (settings.Triggers.Count == 0)
             settings.Triggers = TriggerGesture.Defaults();

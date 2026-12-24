@@ -13,8 +13,10 @@
 // - where each glyph starts and when it is drawn, so text boxes take their place among the rest, and the glyphs as
 //   painted (font, code, matrix, colour, advance: Letters, at most MaxLetters), drawn only as the backdrop of a blend;
 //   a Type 3 glyph's procedure is drawn once for each colour it is shown in (in text space, at most MaxType3Glyphs a
-//   page, the font's resources), so its glyphs are drawn as the PDF draws them, not from their text; the text a
-//   procedure shows is among its paints (at most MaxType3Letters glyphs a page), procedures in it MaxDepth deep;
+//   page, the font's resources), so its glyphs are drawn as the PDF draws them, not from their text; procedures in
+//   procedures go MaxDepth deep;
+// - the text of a pattern cell, a soft mask group or a Type 3 procedure among that drawing's paints (at most
+//   MaxNestedLetters glyphs a page);
 // - the clipping path everything is painted through (an intersection of the page's W / W* paths and the boxes of
 //   form XObjects), and the soft mask: a group that paints one colour is a constant alpha, one that paints one shading
 //   an alpha gradient (from its luminosity); any other group, or one with a transfer function (TR) or a backdrop (BC)
@@ -24,12 +26,15 @@
 // - after the page's content the appearance of its annotations and form fields (/AP /N, the state /AS picks), as a
 //   viewer shows them: not hidden or no-view ones, nor popups. One without an appearance isn't drawn.
 //
+// Colours, shadings and pictures in an RGB ICC profile other than sRGB (Adobe RGB, Display P3) are turned into sRGB
+// here (PdfIccRgb), since PdfPig takes the profile's numbers as they are.
+//
 // Function-based and mesh shadings are drawn into pictures when they are met (PdfShadingPictures), with the gradient
 // they look like when they are close to one.
 //
 // Tiling patterns are drawn here, while the pattern's resources can be looked up: the content of one cell into a
-// picture that the fill repeats, an uncoloured pattern's (PaintType 2) once for each colour "scn" gives it. Text in a
-// pattern cell and patterns more than MaxDepth deep are left out of it.
+// picture that the fill repeats, an uncoloured pattern's (PaintType 2) once for each colour "scn" gives it. Patterns
+// more than MaxDepth deep are left out of it.
 //
 // Limits: at most PdfDocumentReader.MaxGraphicsSegments path segments and MaxPaints paints a page (the rest keep their
 // place in the order but aren't recorded), MaxGlyphs glyph positions, clipping paths of more than MaxClipCommands
@@ -107,7 +112,13 @@ internal sealed record PdfPaintColor(SKColor Color, double Alpha, PdfShadingFill
 /// </summary>
 internal sealed record PdfMask(double Alpha, PdfShadingFill? Shading = null, PdfShadingPicture? Picture = null)
 {
-    /// <summary>The same alpha everywhere.</summary>
+    /// <summary>
+    /// Where the group paints when it is one shape: nothing shows outside it. The recorder has cut what is painted under
+    /// the mask to it (its clipping path), so drawing the mask doesn't need it. Null: everywhere.
+    /// </summary>
+    public PdfClip? Area { get; init; }
+
+    /// <summary>The same alpha everywhere (in its <see cref="Area"/>).</summary>
     public bool IsConstant => Shading is null && Picture is null;
 }
 
@@ -143,6 +154,9 @@ internal sealed record PdfPaintedImage(int Order, PdfClip? Clip, PdfMask? Mask, 
 {
     /// <summary>The picture as Filee's own decoders read it, where PdfPig can't (see <see cref="PdfOwnPicture"/>).</summary>
     public PdfOwnPicture? Own { get; init; }
+
+    /// <summary>The profile the picture's colours are in, when they aren't sRGB; drawing it (PdfRasterCache.Read) turns them into sRGB.</summary>
+    public PdfIccRgb? Profile { get; init; }
 
     /// <summary>A stencil mask: it paints <see cref="MaskColor"/> where its samples say.</summary>
     public bool IsMask => Image?.IsImageMask ?? Own?.IsMask ?? false;
@@ -205,7 +219,11 @@ internal sealed record PdfPaintedGlyph(int Order, PdfClip? Clip, PdfMask? Mask, 
 /// A Type 3 glyph's procedure (CharProc) drawn: its paints in text space (an em of 1, y up). <paramref name="Inked"/>:
 /// a "d1" glyph, a shape only, every paint in the colour the text is painted with.
 /// </summary>
-internal sealed record PdfType3Glyph(IReadOnlyList<PdfPaint> Paints, bool Inked);
+internal sealed record PdfType3Glyph(IReadOnlyList<PdfPaint> Paints, bool Inked)
+{
+    /// <summary>It paints in colours of its own (a logo, a badge), which the text of a text box can't show.</summary>
+    public bool Coloured { get; init; }
+}
 
 /// <summary>
 /// Where a glyph starts (PdfPig's coordinates: y up, as its letters' StartBaseLine) and when it is drawn;
@@ -241,7 +259,7 @@ internal enum PdfGlyphFate
     /// <summary>
     /// Painted in a way a text box can't show: drawn into the slide's picture of the graphics where the PDF has it (a
     /// faint watermark, text filled with a pattern or under a soft mask, text that also clips, a glyph without a
-    /// character).
+    /// character, a Type 3 glyph in colours of its own).
     /// </summary>
     Drawn,
 }
@@ -263,8 +281,15 @@ internal readonly record struct PdfGlyphText(string Unicode, SKPoint Start, SKPo
 }
 
 /// <summary>What a page's drawing may still take, shared with the pattern cells and soft mask groups drawn for it.</summary>
-internal sealed class PdfDrawingBudget
+internal sealed class PdfDrawingBudget : IDisposable
 {
+    private PdfRasterCache? _glyphs;
+
+    /// <summary>The glyph outlines pattern cells and soft mask groups are drawn with, each made once for the page.</summary>
+    public PdfRasterCache Glyphs => _glyphs ??= new PdfRasterCache { KeepsPictures = false };
+
+    public void Dispose() => _glyphs?.Dispose();
+
     public int Segments { get; set; }
     public int Paints { get; set; }
     public int Tiles { get; set; }
@@ -280,10 +305,11 @@ internal sealed class PdfDrawingBudget
     public int Triangles { get; set; }
     public long Samples { get; set; }
 
-    /// <summary>Type 3 glyph procedures drawn (PdfSlideDrawingProcessor.MaxType3Glyphs), and the glyphs their text shows.</summary>
+    /// <summary>Type 3 glyph procedures drawn (PdfSlideDrawingProcessor.MaxType3Glyphs).</summary>
     public int Type3Glyphs { get; set; }
 
-    public int Type3Letters { get; set; }
+    /// <summary>Glyphs shown in pattern cells, soft mask groups and Type 3 procedures (PdfSlideDrawingProcessor.MaxNestedLetters).</summary>
+    public int NestedLetters { get; set; }
 }
 
 /// <summary>A page's paints in order; owns their outlines, clipping paths and tile pictures.</summary>
@@ -310,6 +336,12 @@ internal sealed class PdfSlideDrawing : IDisposable
     /// last run starting at or before it.
     /// </summary>
     public List<(int From, int Layer)> LayerRuns { get; } = [];
+
+    /// <summary>
+    /// The colours the page's content set in an RGB profile, as PdfPig gives them (the profile's numbers taken as sRGB),
+    /// and what they are in sRGB: PdfPig's own page has only the first.
+    /// </summary>
+    public Dictionary<SKColor, SKColor> Profiled { get; } = [];
 
     /// <summary>
     /// The page shows text in a font PdfPig can't load: those glyphs are neither text nor drawn, so the page is shown
@@ -356,8 +388,9 @@ internal sealed class PdfSlideDrawingFactory(IPdfTokenScanner pdfScanner, IResou
         var height = (float)cropBox.GetVisibleBounds(rotation).Height;
         var toSlide = new SKMatrix(1, 0, 0, 0, -1, height, 0, 0, 1);
         var width = (float)cropBox.GetVisibleBounds(rotation).Width;
+        using var budget = new PdfDrawingBudget();
         var processor = new PdfSlideDrawingProcessor(pageNumber, ResourceStore, PdfScanner, PageContentParser, FilterProvider, cropBox, userSpaceUnit,
-            rotation, initialMatrix, ParsingOptions, toSlide, 0, new PdfDrawingBudget(), new SKRect(0, 0, width, height));
+            rotation, initialMatrix, ParsingOptions, toSlide, 0, budget, new SKRect(0, 0, width, height));
         var drawing = processor.Process(pageNumber, operations);
         processor.DrawAnnotations(dictionary);
         return drawing;
@@ -403,9 +436,6 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
     private PdfSlideDrawing _drawing = new();
     private readonly SKMatrix _toSlide;
     private readonly int _depth;
-
-    /// <summary>The drawing is a Type 3 glyph's procedure: the text it shows is drawn among its paints.</summary>
-    private readonly bool _glyphProcedure;
 
     /// <summary>The drawing is an annotation's appearance, into the page's own drawing.</summary>
     private bool _annotation;
@@ -482,11 +512,9 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
 
     public PdfSlideDrawingProcessor(int pageNumber, IResourceStore resourceStore, IPdfTokenScanner pdfScanner, IPageContentParser pageContentParser,
         ILookupFilterProvider filterProvider, CropBox cropBox, UserSpaceUnit userSpaceUnit, PageRotationDegrees rotation,
-        TransformationMatrix initialMatrix, ParsingOptions parsingOptions, SKMatrix toSlide, int depth, PdfDrawingBudget budget, SKRect area,
-        bool glyphProcedure = false)
+        TransformationMatrix initialMatrix, ParsingOptions parsingOptions, SKMatrix toSlide, int depth, PdfDrawingBudget budget, SKRect area)
         : base(pageNumber, resourceStore, pdfScanner, pageContentParser, filterProvider, cropBox, userSpaceUnit, rotation, in initialMatrix, parsingOptions)
     {
-        _glyphProcedure = glyphProcedure;
         _area = area;
         _toSlide = toSlide;
         _depth = depth;
@@ -523,9 +551,49 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
                 case SetStrokeColorAdvanced { PatternName: not null, Operands.Length: > 0 } stroke when state.CurrentStrokingColor is TilingPatternColor pattern:
                     state.CurrentStrokingColor = Inked(pattern, state.ColorSpaceContext?.CurrentStrokingColorSpace, stroke.Operands);
                     break;
+                case SetNonStrokeColorSpace { Name: var name }:
+                    NoteProfile(state.ColorSpaceContext?.CurrentNonStrokingColorSpace, name);
+                    break;
+                case SetStrokeColorSpace { Name: var name }:
+                    NoteProfile(state.ColorSpaceContext?.CurrentStrokingColorSpace, name);
+                    break;
+                case SetNonStrokeColor or SetNonStrokeColorAdvanced when _profiles && PdfIccRgb.Of(state.ColorSpaceContext?.CurrentNonStrokingColorSpace) is { } profile:
+                    state.CurrentNonStrokingColor = InSrgb(state.CurrentNonStrokingColor, profile);
+                    break;
+                case SetStrokeColor or SetStrokeColorAdvanced when _profiles && PdfIccRgb.Of(state.ColorSpaceContext?.CurrentStrokingColorSpace) is { } profile:
+                    state.CurrentStrokingColor = InSrgb(state.CurrentStrokingColor, profile);
+                    break;
             }
         }
     }
+
+    /// <summary>Whether a colour space with a profile was met: other content needn't look for one at each colour.</summary>
+    private bool _profiles;
+
+    private void NoteProfile(ColorSpaceDetails? space, IToken? token) =>
+        _profiles |= PdfIccRgb.Attach(space, token, PdfScanner, FilterProvider, ResourceStore) is not null;
+
+    private IColor? InSrgb(IColor? color, PdfIccRgb profile)
+    {
+        if (color is null or PatternColor)
+            return color;
+        double r, g, b;
+        try
+        {
+            (r, g, b) = color.ToRGBValues();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or ArgumentException or IndexOutOfRangeException)
+        {
+            return color;
+        }
+        var srgb = profile.Convert(r, g, b);
+        if (_depth == 0 && _drawing.Profiled.Count < MaxProfiled)
+            _drawing.Profiled[new SKColor(PdfShadings.Byte(r), PdfShadings.Byte(g), PdfShadings.Byte(b))] = new SKColor(PdfShadings.Byte(srgb.R), PdfShadings.Byte(srgb.G), PdfShadings.Byte(srgb.B));
+        return new RGBColor(srgb.R, srgb.G, srgb.B);
+    }
+
+    /// <summary>Colours kept in <see cref="PdfSlideDrawing.Profiled"/> at most.</summary>
+    private const int MaxProfiled = 10_000;
 
     /// <summary>
     /// An uncoloured pattern with the colour "scn" gives it, which PdfPig leaves out: a pattern object of its own, so the
@@ -540,6 +608,7 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
         {
             var underlying = (space as PatternColorSpaceDetails)?.UnderlyingColourSpace;
             color = underlying is not null && underlying.NumberOfColorComponents == values.Length ? Rgb(underlying.GetColor(values)) : DeviceColor([.. values]);
+            color = PdfIccRgb.Of(space)?.Convert(color) ?? color;
         }
         catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
         {
@@ -597,7 +666,8 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
 
     /// <summary>
     /// An appearance on its annotation's rectangle (ISO 32000-1 12.5.5): its box as its matrix turns it, stretched onto
-    /// the rectangle. shortcut: NoZoom and NoRotate (a note's icon upright on a turned page) aren't followed.
+    /// the rectangle. With NoRotate (a note's icon) it stands upright on a turned page, about the rectangle's upper left
+    /// corner; NoZoom changes nothing here, as the page is drawn at its own size.
     /// </summary>
     private void DrawAppearance(DictionaryToken annotation, StreamToken appearance)
     {
@@ -609,6 +679,13 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
             return;
         double sx = rect.Width / shown.Width, sy = rect.Height / shown.Height;
         var place = TransformationMatrix.FromValues(sx, 0, 0, sy, rect.Left - shown.Left * sx, rect.Top - shown.Top * sy);
+        const int NoRotate = 1 << 4;
+        if (_rotation.Value % 360 != 0 && Resolved(annotation, "F") is NumericToken flags && (flags.Int & NoRotate) != 0)
+        {
+            var (sin, cos) = ((_rotation.Value % 360 + 360) % 360) switch { 90 => (1, 0), 180 => (0, -1), _ => (-1, 0) };
+            var (x, y) = (rect.Left, rect.Bottom);
+            place = place.Multiply(TransformationMatrix.FromValues(cos, sin, -sin, cos, x - (cos * x - sin * y), y - (sin * x + cos * y)));
+        }
         // A state of its own: the page may have left some open, or a clip.
         var drawn = new PdfSlideDrawingProcessor(PageNumber, ResourceStore, PdfScanner, PageContentParser, FilterProvider, _cropBox, _userSpaceUnit,
             _rotation, place.Multiply(_initial), ParsingOptions, _toSlide, 0, _budget, _area)
@@ -824,7 +901,9 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
                     dash = [.. dash, .. dash]; // "[3] 0 d": 3 on, 3 off
                 phase = (float)(pattern.Phase * scale);
             }
-            _drawing.Paints.Add(new PdfPaintedPath(_order, _clip, Mask(state), outline, _curved,
+            var reach = stroke ? (float)(state.LineWidth * scale * Math.Clamp(state.MiterLimit, 1, 100)) : 0;
+            var (clip, mask) = Through(state, SKRect.Inflate(outline.Bounds, reach, reach));
+            _drawing.Paints.Add(new PdfPaintedPath(_order, clip, mask, outline, _curved,
                 fill ? PaintOf(state.CurrentNonStrokingColor, state.AlphaConstantNonStroking) : null,
                 stroke ? PaintOf(state.CurrentStrokingColor, state.AlphaConstantStroking) : null,
                 (float)(state.LineWidth * scale), dash, phase,
@@ -866,7 +945,10 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
         Intersect(path, SKPathFillType.Winding, 4);
     }
 
-    private void Intersect(SKPath path, SKPathFillType fillType, int segments, bool text = false)
+    private void Intersect(SKPath path, SKPathFillType fillType, int segments, bool text = false) => _clip = Intersected(_clip, path, fillType, segments, text);
+
+    /// <summary>The part of <paramref name="outer"/> inside <paramref name="path"/>.</summary>
+    private PdfClip Intersected(PdfClip? outer, SKPath path, SKPathFillType fillType, int segments, bool text = false)
     {
         SKPath next;
         bool rectangular;
@@ -881,7 +963,7 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
             next = new SKPath(path) { FillType = fillType };
             rectangular = path.IsRect;
         }
-        if (_clip is { } clip)
+        if (outer is { } clip)
         {
             if (clip.Rectangular && rectangular)
             {
@@ -914,7 +996,7 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
             }
         }
         _drawing.Owned.Add(next);
-        _clip = new PdfClip(next, rectangular) { Text = text || (_clip?.Text ?? false) };
+        return new PdfClip(next, rectangular) { Text = text || (outer?.Text ?? false) };
     }
 
     // ───────────────────────── Colours, patterns, masks ─────────────────────────
@@ -961,6 +1043,8 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
             _fills[shading] = fills = [];
         if (fills.Find(f => f.Space == space) is { } known)
             return known;
+        if (shading.ShadingDictionary.TryGet(NameToken.ColorSpace, out var token))
+            PdfIccRgb.Attach(shading.ColorSpace, token, PdfScanner, FilterProvider, ResourceStore);
         var fill = new PdfShadingFill(shading, space);
         if (fills.Count < 8)
         {
@@ -1023,7 +1107,7 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
                     using (var canvas = new SKCanvas(bitmap))
                     {
                         canvas.Clear(SKColors.Transparent);
-                        PdfSlideRaster.Draw(canvas, drawing.Paints, uncolored: ink, pictures: true);
+                        PdfSlideRaster.Draw(canvas, drawing.Paints, uncolored: ink, pictures: true, cache: _budget.Glyphs);
                     }
                     _budget.Tiles++;
                     var image = SKImage.FromBitmap(bitmap);
@@ -1063,10 +1147,10 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
     /// draws them; <paramref name="setup"/> sets up the graphics state they start from.
     /// </summary>
     private PdfSlideDrawing Nested(IReadOnlyList<IGraphicsStateOperation> operations, DictionaryToken? resources, TransformationMatrix initial, SKMatrix toSlide,
-        SKRect area, Action<CurrentGraphicsState>? setup = null, bool glyphProcedure = false)
+        SKRect area, Action<CurrentGraphicsState>? setup = null)
     {
         var nested = new PdfSlideDrawingProcessor(PageNumber, ResourceStore, PdfScanner, PageContentParser, FilterProvider, _cropBox, _userSpaceUnit,
-            _rotation, initial, ParsingOptions, toSlide, _depth + 1, _budget, area, glyphProcedure);
+            _rotation, initial, ParsingOptions, toSlide, _depth + 1, _budget, area);
         setup?.Invoke(nested.GetCurrentState());
         if (resources is not null)
             ResourceStore.LoadResourceDictionary(resources);
@@ -1079,6 +1163,37 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
             if (resources is not null)
                 ResourceStore.UnloadResourceDictionary();
         }
+    }
+
+    /// <summary>
+    /// The clipping path and the soft mask something painted now over <paramref name="bounds"/> (null: unknown) goes
+    /// through: a mask group of one shape cuts it to that shape.
+    /// </summary>
+    private (PdfClip? Clip, PdfMask? Mask) Through(CurrentGraphicsState state, SKRect? bounds)
+    {
+        var mask = Mask(state);
+        if (mask?.Area is not { } area || (area.Rectangular && bounds is { } painted && SKRect.Inflate(area.Bounds, 0.5f, 0.5f).Contains(painted)))
+            return (_clip, mask);
+        if (!ReferenceEquals(_maskedClip.Outer, _clip) || !ReferenceEquals(_maskedClip.Area, area))
+            _maskedClip = (_clip, area, Intersected(_clip, area.Path, area.Path.FillType, area.Path.PointCount));
+        return (_maskedClip.Clip, mask);
+    }
+
+    /// <summary>The last clipping path cut to a mask's area: paints under one mask come in a row.</summary>
+    private (PdfClip? Outer, PdfClip? Area, PdfClip? Clip) _maskedClip;
+
+    /// <summary>What a mask group's one <paramref name="shape"/> (null: all of it) covers inside the group's box.</summary>
+    private PdfClip? MaskArea(StreamToken group, TransformationMatrix initial, SKPath? shape)
+    {
+        PdfClip? area = null;
+        if (Box(group.StreamDictionary, "BBox") is { } box)
+        {
+            using var corners = new SKPath();
+            corners.AddRect(box);
+            corners.Transform(ToSlide(initial));
+            area = Intersected(null, corners, SKPathFillType.Winding, 4);
+        }
+        return shape is null ? area : Intersected(area, shape, shape.FillType, shape.PointCount);
     }
 
     /// <summary>
@@ -1109,11 +1224,12 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
                 var plain = transfer is null && (!luminosity || DeviceColor(mask.BC) == SKColors.Black);
                 result = drawing.Paints switch
                 {
-                    [PdfPaintedShading { Fill: { Picture: null } fill, Clip: null, Mask: null } shading] when luminosity && plain => new PdfMask(shading.Alpha, fill),
-                    [PdfPaintedPath { Fill: { Shading: { Picture: null } fill } paint, Stroke: null, Clip: null, Mask: null, Blend: SKBlendMode.SrcOver }]
-                        when luminosity && plain => new PdfMask(paint.Alpha, fill),
-                    [PdfPaintedPath { Fill: { IsSolid: true } paint, Stroke: null, Mask: null, Blend: SKBlendMode.SrcOver }] when plain =>
-                        new PdfMask(paint.Alpha * (luminosity ? PdfShadings.Luminosity(paint.Color) : 1)),
+                    [PdfPaintedShading { Fill: { Picture: null } fill, Clip: null, Mask: null } shading] when luminosity && plain =>
+                        new PdfMask(shading.Alpha, fill) { Area = MaskArea(group, initial, null) },
+                    [PdfPaintedPath { Fill: { Shading: { Picture: null } fill } paint, Stroke: null, Clip: null, Mask: null, Blend: SKBlendMode.SrcOver } path]
+                        when luminosity && plain => new PdfMask(paint.Alpha, fill) { Area = MaskArea(group, initial, path.Outline) },
+                    [PdfPaintedPath { Fill: { IsSolid: true } paint, Stroke: null, Clip: null, Mask: null, Blend: SKBlendMode.SrcOver } path] when plain =>
+                        new PdfMask(paint.Alpha * (luminosity ? PdfShadings.Luminosity(paint.Color) : 1)) { Area = MaskArea(group, initial, path.Outline) },
                     [] when plain => null,
                     // Nothing painted: what the backdrop (or no alpha) gives, through the transfer function.
                     [] => new PdfMask(Transferred(transfer, luminosity ? PdfShadings.Luminosity(DeviceColor(mask.BC)) : 0) / 255.0),
@@ -1165,7 +1281,7 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
             canvas.SetMatrix(toPixels);
             if (!groupArea.IsEmpty)
                 canvas.ClipPath(groupArea, SKClipOperation.Intersect, true);
-            PdfSlideRaster.Draw(canvas, drawing.Paints, pictures: true);
+            PdfSlideRaster.Draw(canvas, drawing.Paints, pictures: true, cache: _budget.Glyphs);
         }
         // The mask's alpha in the alpha channel, nothing else.
         using var alpha = new SKBitmap(new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Premul));
@@ -1244,23 +1360,30 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
             // An image PdfPig can't read: PdfDocumentReader's picture of it (cut from the rendered page) keeps its place
             // on the slide; a backdrop draws it with Filee's own decoders where they read it.
         }
-        AddImage(image, xObjectContentRecord.AppliedTransformation, _budget.Paints < MaxPaints ? Own(xObjectContentRecord.Stream, image) : null);
+        AddImage(image, xObjectContentRecord.Stream.StreamDictionary, xObjectContentRecord.AppliedTransformation,
+            _budget.Paints < MaxPaints ? Own(xObjectContentRecord.Stream, image) : null);
     }
 
-    protected override void RenderInlineImage(InlineImage inlineImage) => AddImage(inlineImage, CurrentTransformationMatrix);
+    protected override void RenderInlineImage(InlineImage inlineImage) => AddImage(inlineImage, inlineImage.ImageDictionary, CurrentTransformationMatrix);
 
-    private void AddImage(IPdfImage? image, TransformationMatrix matrix, PdfOwnPicture? own = null)
+    /// <param name="dictionary">The picture's as the PDF has it: in the one PdfPig gives, a profile is no longer an object of its own.</param>
+    private void AddImage(IPdfImage? image, DictionaryToken dictionary, TransformationMatrix matrix, PdfOwnPicture? own = null)
     {
         if (_budget.Paints < MaxPaints)
         {
             _budget.Paints++;
             var state = GetCurrentState();
             var alpha = Math.Clamp(double.IsFinite(state.AlphaConstantNonStroking) ? state.AlphaConstantNonStroking : 1, 0, 1);
-            _drawing.Paints.Add(new PdfPaintedImage(_order, _clip, Mask(state), ToSlide(matrix), image,
+            var place = ToSlide(matrix);
+            var profile = image is { IsImageMask: false } && (dictionary.TryGet(NameToken.ColorSpace, out var space) || dictionary.TryGet(NameToken.Create("CS"), out space))
+                ? PdfIccRgb.Attach(image.ColorSpaceDetails, space, PdfScanner, FilterProvider, ResourceStore) : null;
+            var (clip, mask) = Through(state, place.MapRect(SKRect.Create(0, 0, 1, 1)));
+            _drawing.Paints.Add(new PdfPaintedImage(_order, clip, mask, place, image,
                 Rgb(state.CurrentNonStrokingColor).WithAlpha((byte)Math.Round(alpha * 255)), alpha)
             {
                 Blend = Blend(state),
                 Own = own,
+                Profile = profile,
             });
         }
         _order++;
@@ -1405,7 +1528,8 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
             _budget.Paints++;
             var state = GetCurrentState();
             var alpha = Math.Clamp(double.IsFinite(state.AlphaConstantNonStroking) ? state.AlphaConstantNonStroking : 1, 0, 1);
-            _drawing.Paints.Add(new PdfPaintedShading(_order, _clip, Mask(state), Fill(shading, ToSlide(CurrentTransformationMatrix)), alpha) { Blend = Blend(state) });
+            var (clip, mask) = Through(state, _clip?.Bounds);
+            _drawing.Paints.Add(new PdfPaintedShading(_order, clip, mask, Fill(shading, ToSlide(CurrentTransformationMatrix)), alpha) { Blend = Blend(state) });
         }
         _order++;
     }
@@ -1424,11 +1548,14 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
             var (dx, dy) = (along.X - origin.X, along.Y - origin.Y);
             var glyphAdvance = characterBoundingBox.Width is var advanceWidth && double.IsFinite(advanceWidth) && Math.Abs(advanceWidth) < 100 ? (float)advanceWidth : 0;
             var center = ToSlide(renderingMatrix.Multiply(textMatrix).Multiply(transformationMatrix)).MapPoint(glyphAdvance / 2, 0.3f);
+            var letter = _drawing.Letters.Count < MaxLetters
+                ? Letter(font, currentState, code, unicode, renderingMatrix, textMatrix, transformationMatrix, characterBoundingBox) : null;
             if (!_annotation)
             {
                 _drawing.Glyphs.Add(new PdfGlyphOrder(origin.X, origin.Y, _order, dx <= 0 || Math.Abs(dy) > 0.02 * dx)
                 {
-                    Fate = Fate(currentState, center),
+                    Fate = Fate(currentState, center) is var fate && fate == PdfGlyphFate.Shown && letter?.Procedure is { Coloured: true } && !Pictograph(unicode)
+                        ? PdfGlyphFate.Drawn : fate,
                     Center = center,
                     Layer = Layer,
                     NoCharacter = NoCharacter(font, code),
@@ -1445,26 +1572,29 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
                     Order = _order,
                 });
             }
-            if (_drawing.Letters.Count < MaxLetters
-                && Letter(font, currentState, code, unicode, renderingMatrix, textMatrix, transformationMatrix, characterBoundingBox) is { } letter)
+            if (letter is not null)
             {
                 _drawing.Letters.Add(letter);
                 if (Outline(letter, currentState) is { } outline)
                     _drawing.Letters.Add(outline);
             }
         }
-        else if (_glyphProcedure && _budget.Type3Letters < MaxType3Letters && _budget.Paints < MaxPaints
-                 && Letter(font, currentState, code, unicode, renderingMatrix, textMatrix, transformationMatrix, characterBoundingBox) is { } letter)
+        else if (_depth > 0 && _budget.NestedLetters < MaxNestedLetters && _budget.Paints < MaxPaints
+                 && Letter(font, currentState, code, unicode, renderingMatrix, textMatrix, transformationMatrix, characterBoundingBox) is { } nested)
         {
-            // Text a Type 3 glyph's procedure shows: one of its paints, in the glyph's text space.
-            _budget.Type3Letters++;
+            _budget.NestedLetters++;
             _budget.Paints++;
-            _drawing.Paints.Add(letter);
-            if (Outline(letter, currentState) is { } outline)
+            _drawing.Paints.Add(nested);
+            if (Outline(nested, currentState) is { } outline)
                 _drawing.Paints.Add(outline);
         }
         _order++;
     }
+
+    /// <summary>An emoji or another symbol installed fonts have: it stays text, though its Type 3 glyph is coloured.</summary>
+    private static bool Pictograph(string unicode) =>
+        System.Text.Rune.DecodeFromUtf16(unicode, out var rune, out _) == System.Buffers.OperationStatus.Done
+        && System.Text.Rune.GetUnicodeCategory(rune) is System.Globalization.UnicodeCategory.OtherSymbol or System.Globalization.UnicodeCategory.ModifierSymbol;
 
     /// <summary>The outline drawn over a filled glyph (text rendering modes 2 and 6); null when there is none.</summary>
     private PdfPaintedGlyph? Outline(PdfPaintedGlyph filled, CurrentGraphicsState state) =>
@@ -1496,7 +1626,8 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
             var glyphBox = SKRect.Union(PdfPaintedGlyph.EmBox, new SKRect((float)b.Left, (float)b.Bottom, (float)b.Right, (float)b.Top));
             bounds = SKRect.Intersect(glyphBox, new SKRect(-10, -10, 10, 10));
         }
-        return new PdfPaintedGlyph(_order, _clip, Mask(state), font, code, unicode, matrix, color, stroked, width)
+        var (clip, mask) = Through(state, matrix.MapRect(bounds ?? PdfPaintedGlyph.EmBox));
+        return new PdfPaintedGlyph(_order, clip, mask, font, code, unicode, matrix, color, stroked, width)
         {
             Blend = Blend(state),
             Advance = advance,
@@ -1508,8 +1639,8 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
     /// <summary>Type 3 glyph procedures drawn on one page at most (each once for each colour it is shown in), procedures in procedures included.</summary>
     internal const int MaxType3Glyphs = 1024;
 
-    /// <summary>Glyphs the text of Type 3 glyph procedures shows on one page at most; past that their text is left out.</summary>
-    internal const int MaxType3Letters = 20_000;
+    /// <summary>Glyphs shown in pattern cells, soft mask groups and Type 3 procedures on one page at most; the rest are left out.</summary>
+    internal const int MaxNestedLetters = 20_000;
 
     private readonly Dictionary<(IFont Font, int Code, SKColor Fill, SKColor Stroke), PdfType3Glyph?> _type3 = new(new Type3Keys());
 
@@ -1553,18 +1684,33 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
             {
                 start.CurrentNonStrokingColor = fill;
                 start.CurrentStrokingColor = stroke;
-            }, glyphProcedure: true);
+            });
             _drawing.Owned.Add(drawing);
             if (drawing.Paints.Count > 0)
-                glyph = new PdfType3Glyph(drawing.Paints, inked);
+                glyph = new PdfType3Glyph(drawing.Paints, inked) { Coloured = !inked && drawing.Paints.Any(p => OwnColours(p, key.Item3, key.Item4)) };
         }
         return _type3[key] = glyph;
+    }
+
+    /// <summary>Whether <paramref name="paint"/> of a glyph's procedure shows another colour than the text's <paramref name="fill"/> and <paramref name="stroke"/>.</summary>
+    private static bool OwnColours(PdfPaint paint, SKColor fill, SKColor stroke)
+    {
+        bool Own(PdfPaintColor? color) => color is not null && (!color.IsSolid || (color.Color.WithAlpha(255) != fill && color.Color.WithAlpha(255) != stroke));
+        return paint switch
+        {
+            PdfPaintedPath path => Own(path.Fill) || Own(path.Stroke),
+            PdfPaintedGlyph { Procedure: { Inked: false } procedure } => procedure.Coloured,
+            PdfPaintedGlyph glyph => Own(glyph.Color),
+            PdfPaintedImage image => !image.IsMask || Own(new PdfPaintColor(image.MaskColor, 1)),
+            _ => true,
+        };
     }
 
     /// <summary>
     /// Whether a text box can show a glyph painted now with its middle at <paramref name="center"/> (slide
     /// coordinates): not when the clipping path leaves it out or it only clips, nor when it is faint (a watermark),
-    /// filled with a pattern, under a soft mask other than a constant alpha, or also clips (a picture seen through it).
+    /// seen through other letters, filled with a pattern, under a soft mask other than a constant alpha, or also clips
+    /// (a picture seen through it).
     /// Invisible text (an OCR layer) is left to the reader, which reads it only when asked.
     /// </summary>
     private PdfGlyphFate Fate(CurrentGraphicsState state, SKPoint center)
@@ -1574,7 +1720,10 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
             return PdfGlyphFate.Hidden;
         if (mode == TextRenderingMode.Neither)
             return PdfGlyphFate.Shown;
-        if (_clip is { } clip && !clip.Contains(center.X, center.Y))
+        if (_clip is { Text: true })
+            return PdfGlyphFate.Drawn; // seen through other letters: pieces of it
+        var (clip, mask) = Through(state, null);
+        if (clip?.Contains(center.X, center.Y) == false)
             return PdfGlyphFate.Hidden;
         if (mode is TextRenderingMode.FillClip or TextRenderingMode.StrokeClip or TextRenderingMode.FillThenStrokeClip)
             return PdfGlyphFate.Drawn;
@@ -1583,7 +1732,7 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
             return PdfGlyphFate.Drawn;
         var alpha = stroked ? state.AlphaConstantStroking : state.AlphaConstantNonStroking;
         alpha = Math.Clamp(double.IsFinite(alpha) ? alpha : 1, 0, 1);
-        if (Mask(state) is { } mask)
+        if (mask is not null)
         {
             if (!mask.IsConstant)
                 return PdfGlyphFate.Drawn;
@@ -1649,7 +1798,7 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
     public override void SetFontAndSize(NameToken font, double size)
     {
         base.SetFontAndSize(font, size);
-        if (_depth != 0 || _glyphProcedure || _drawing.UnreadText)
+        if (_depth != 0 || _drawing.UnreadText)
             return;
         IFont? loaded;
         try
@@ -1722,6 +1871,15 @@ internal static class PdfShadings
 
     internal static byte Byte(double value) => (byte)Math.Round(Math.Clamp(double.IsFinite(value) ? value : 0, 0, 1) * 255);
 
+    /// <summary>A colour of a shading's space as sRGB.</summary>
+    internal static SKColor Rgb(ColorSpaceDetails space, ReadOnlySpan<double> components)
+    {
+        space.GetRgb(components, out var r, out var g, out var b);
+        if (PdfIccRgb.Of(space) is { } profile)
+            (r, g, b) = profile.Convert(r, g, b);
+        return new SKColor(Byte(r), Byte(g), Byte(b));
+    }
+
     /// <summary>The share of white in a colour (a luminosity soft mask's alpha).</summary>
     internal static double Luminosity(SKColor color) => (0.3 * color.Red + 0.59 * color.Green + 0.11 * color.Blue) / 255;
 
@@ -1756,8 +1914,7 @@ internal static class PdfShadings
         try
         {
             var components = shading.Eval([start + Math.Clamp(t, 0, 1) * (end - start)]);
-            shading.ColorSpace.GetRgb(components, out var r, out var g, out var b);
-            return new SKColor(Byte(r), Byte(g), Byte(b));
+            return Rgb(shading.ColorSpace, components);
         }
         catch (Exception ex) when (ex is ArgumentException or IndexOutOfRangeException or InvalidOperationException or NotSupportedException
                                        or InvalidCastException or NullReferenceException)
@@ -2123,7 +2280,8 @@ internal static class PdfSlideRaster
     {
         if (image.Image is null && image.Own is null)
             return;
-        var bitmap = cache is null ? PdfRasterCache.Read(image) : cache.Decode(image);
+        var kept = cache is { KeepsPictures: true };
+        var bitmap = kept ? cache!.Decode(image) : PdfRasterCache.Read(image);
         if (bitmap is null)
             return;
         try
@@ -2140,7 +2298,7 @@ internal static class PdfSlideRaster
         }
         finally
         {
-            if (cache is null)
+            if (!kept)
                 bitmap.Dispose();
         }
     }

@@ -87,9 +87,6 @@ public sealed partial class EnginesPageViewModel : ObservableObject, IDisposable
         _catalog = catalog;
         _loc = loc;
         _downloads = downloads;
-        _libreOfficeForSlides = store.Settings.LibreOfficeForSlides;
-        _libreOfficeForDocuments = store.Settings.LibreOfficeForDocuments;
-        _libreOfficeForSheets = store.Settings.LibreOfficeForSheets;
         _useFileeRenderer = store.Settings.FileeRenderer;
         _useOpenAiServer = store.Settings.AiServer == AiServerKind.OpenAiCompatible;
         _openAiServerUrl = store.Settings.OpenAiServerUrl;
@@ -99,42 +96,12 @@ public sealed partial class EnginesPageViewModel : ObservableObject, IDisposable
         Reload();
     }
 
-    /// <summary>
-    /// Presentations → PDF through LibreOffice instead of the slide renderer when it is installed (App.ApplySettings
-    /// re-checks the engines).
-    /// </summary>
-    [ObservableProperty] private bool _libreOfficeForSlides;
-
-    /// <summary>Word documents → PDF through LibreOffice instead of the built-in route.</summary>
-    [ObservableProperty] private bool _libreOfficeForDocuments;
-
-    /// <summary>Spreadsheets → PDF through LibreOffice instead of the built-in route.</summary>
-    [ObservableProperty] private bool _libreOfficeForSheets;
-
-    /// <summary>Filee's own renderer lays documents and decks out to PDF (on by default).</summary>
+    /// <summary>Filee's own renderer lays documents and decks out to PDF (on by default; App.ApplySettings re-checks the engines).</summary>
     [ObservableProperty] private bool _useFileeRenderer;
 
     partial void OnUseFileeRendererChanged(bool value)
     {
         _store.Settings.FileeRenderer = value;
-        _store.SaveSettings();
-    }
-
-    partial void OnLibreOfficeForSlidesChanged(bool value)
-    {
-        _store.Settings.LibreOfficeForSlides = value;
-        _store.SaveSettings();
-    }
-
-    partial void OnLibreOfficeForDocumentsChanged(bool value)
-    {
-        _store.Settings.LibreOfficeForDocuments = value;
-        _store.SaveSettings();
-    }
-
-    partial void OnLibreOfficeForSheetsChanged(bool value)
-    {
-        _store.Settings.LibreOfficeForSheets = value;
         _store.SaveSettings();
     }
 

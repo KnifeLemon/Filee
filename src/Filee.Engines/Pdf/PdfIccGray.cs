@@ -7,8 +7,9 @@
 // compensation: a CMYK profile's black ink alone becomes 0, so black text stays black and isn't a press's dark gray,
 // and bare paper is white. That holds for the absolute intent too: the paper's tint would gray the page.
 //
-// A profile of curves and a matrix (sRGB, Adobe RGB) has one look for every intent; its colours are taken as sRGB, as
-// before. So are the colours of one that is damaged or whose colour space isn't the one the PDF gives.
+// A profile of curves and a matrix (Adobe RGB, Display P3) has one look for every intent, its luminance through the two
+// (PdfIccRgb). The colours of sRGB itself, and of a profile that is damaged or whose colour space isn't the one the PDF
+// gives, are taken as device colours.
 
 using System.Runtime.CompilerServices;
 using Filee.Engines.Pdf.PostScript;
@@ -35,7 +36,7 @@ internal sealed class PdfIccGray
     /// <summary>Lattice points per channel.</summary>
     private const int RgbSteps = 33, CmykSteps = 17;
 
-    /// <summary>What was read for each document: a null for a profile without tables or one that can't be read.</summary>
+    /// <summary>What was read for each document: a null for sRGB or a profile that can't be read.</summary>
     private static readonly ConditionalWeakTable<PdfDocument, Dictionary<(PdfDictionary Profile, PdfIntent Intent), PdfIccGray?>> Known = [];
 
     private readonly int _channels, _steps;
@@ -91,14 +92,20 @@ internal sealed class PdfIccGray
         return Create(icc, channels, intent);
     }
 
-    /// <summary>The grays of a profile with tables of 3 (RGB) or 4 (CMYK) channels; null for any other.</summary>
+    /// <summary>The grays of a profile of 3 (RGB) or 4 (CMYK) channels; null for sRGB and any other.</summary>
     internal static PdfIccGray? Create(byte[] icc, int channels, PdfIntent intent)
     {
         var tag = intent switch { PdfIntent.Perceptual => "A2B0", PdfIntent.Saturation => "A2B2", _ => "A2B1" };
-        if (channels is not (3 or 4) || XpsIccTransform.Table(icc, channels == 3 ? "RGB " : "CMYK", channels, tag) is not { } lab)
+        if (channels is not (3 or 4))
+            return null;
+        var lab = XpsIccTransform.Table(icc, channels == 3 ? "RGB " : "CMYK", channels, tag);
+        var matrix = lab is null && channels == 3 ? PdfIccRgb.Create(icc) : null;
+        if (lab is null && matrix is null)
             return null;
         double Luminance(ReadOnlySpan<float> values)
         {
+            if (lab is null)
+                return matrix!.Luminance(values[0], values[1], values[2]);
             var l = lab(values).L;
             return !double.IsFinite(l) ? 0 : l > 8 ? Math.Pow((l + 16) / 116, 3) : l * 27 / 24389;
         }

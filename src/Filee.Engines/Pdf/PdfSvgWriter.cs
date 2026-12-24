@@ -3,7 +3,8 @@
 //
 // - Paths keep their outline (curves stay curves), their fill rule, and the stroke as it is drawn under the
 //   transformation: width, dashes, caps, joins and miter limit; a line width of 0 is one device pixel
-//   (non-scaling-stroke). Colours are sRGB as PdfPig turns them (CMYK, ICC, spot colours); the constant alpha (ca, CA)
+//   (non-scaling-stroke). Colours are sRGB as PdfPig turns them (CMYK, spot colours) and PdfIccRgb those of an RGB
+//   profile; the constant alpha (ca, CA)
 //   is the fill and stroke opacity.
 // - Clipping paths are clipPath elements (the recorder has intersected them already); what is painted through the
 //   same one shares a group.
@@ -27,7 +28,7 @@
 //   where the PDF puts it (an OCR text layer too), so it can be selected, copied and searched.
 //
 // Annotations and form fields are drawn as their appearances have them, over the page; layers that are off where the
-// PDF opens aren't drawn. Not drawn, as for PDF → PPTX: text in pattern cells. Limits: the recorder's
+// PDF opens aren't drawn. Limits: the recorder's
 // (PdfSlideDrawingProcessor), PdfRasterCache's glyph outlines and Type 3 paints, at most MaxPicturePixels of pictures
 // decoded a page and DocumentLimits.MaxPdfStreamBytes of SVG a page, DocumentLimits.MaxPages pages; a PDF past these is
 // refused with error.document_too_large.
@@ -85,8 +86,9 @@ internal sealed class PdfSvgPageFactory(IPdfTokenScanner pdfScanner, IResourceSt
         var (width, height) = ((float)visible.Width, (float)visible.Height);
         var toSlide = new SKMatrix(1, 0, 0, 0, -1, height, 0, 0, 1);
         var xObjects = new PdfXObjectCache(ResourceStore);
+        using var budget = new PdfDrawingBudget();
         var processor = new PdfSlideDrawingProcessor(pageNumber, xObjects, PdfScanner, PageContentParser, FilterProvider, cropBox,
-            userSpaceUnit, rotation, initialMatrix, ParsingOptions, toSlide, 0, new PdfDrawingBudget(), new SKRect(0, 0, width, height))
+            userSpaceUnit, rotation, initialMatrix, ParsingOptions, toSlide, 0, budget, new SKRect(0, 0, width, height))
         {
             RecordsText = true,
         };
@@ -175,7 +177,7 @@ internal static class PdfSvgWriter
         PdfPreflight.Check(path, cancellationToken, forPdfPig: true);
         var written = new List<string>();
         // Without PdfPig's clipping of paths (as ReadSlides): the recorder clips, and keeps curves curves.
-        using (var pdf = PdfDocumentReader.Open(path))
+        using (var pdf = PdfDocumentReader.OpenDrawn(path, cancellationToken))
         {
             pdf.AddPageFactory<PdfSvgPage, PdfSvgPageFactory>();
             var layers = PdfLayerDefaults.Read(pdf);
@@ -906,7 +908,8 @@ internal sealed class PdfSvgPageWriter
         if (_images.TryGetValue(key, out var known))
             return known;
         (string Id, int Width, int Height)? result = null;
-        if (Jpeg(image) is { } jpeg && image.Image is { } plain)
+        var stored = Jpeg(image);
+        if (stored is { } jpeg && image.Profile is null && image.Image is { } plain)
         {
             Count(plain.WidthInSamples, plain.HeightInSamples);
             var id = NewId("i");
@@ -926,9 +929,10 @@ internal sealed class PdfSvgPageWriter
                 if (image.Image is null)
                     Count(bitmap.Width, bitmap.Height);
                 var id = NewId("i");
+                // A photo in a profile of its own was turned into sRGB: a JPEG again, as a PNG would be many times its size.
                 Raw($"<defs><image id=\"{id}\" width=\"{bitmap.Width}\" height=\"{bitmap.Height}\" preserveAspectRatio=\"none\" " +
-                    "xlink:href=\"data:image/png;base64,");
-                Base64(Png(bitmap));
+                    $"xlink:href=\"data:image/{(stored is null ? "png" : "jpeg")};base64,");
+                Base64(stored is null ? Png(bitmap) : Encoded(bitmap, SKEncodedImageFormat.Jpeg, PdfIccRgb.JpegQuality));
                 Raw("\"/></defs>\n");
                 result = (id, bitmap.Width, bitmap.Height);
             }
@@ -946,7 +950,7 @@ internal sealed class PdfSvgPageWriter
             return image.Own;
         var mask = source.MaskImage is { } soft ? Hash(soft.RawMemory) : default;
         return (Hash(source.RawMemory), mask, source.WidthInSamples, source.HeightInSamples, source.ImageDictionary?.ToString(),
-            image.IsMask ? image.MaskColor : SKColors.Empty, image.Own is null);
+            image.IsMask ? image.MaskColor : SKColors.Empty, image.Own is null, image.Profile);
     }
 
     private UInt128 Hash(ReadOnlyMemory<byte> data)
@@ -1002,10 +1006,12 @@ internal sealed class PdfSvgPageWriter
             throw DocumentLimits.TooLarge($"The pictures of a page hold more than {DocumentLimits.Count(PdfSvgWriter.MaxPicturePixels)} pixels.");
     }
 
-    private static byte[] Png(SKBitmap bitmap)
+    private static byte[] Png(SKBitmap bitmap) => Encoded(bitmap, SKEncodedImageFormat.Png, 100);
+
+    private static byte[] Encoded(SKBitmap bitmap, SKEncodedImageFormat format, int quality)
     {
         using var image = SKImage.FromBitmap(bitmap);
-        using var data = image.Encode(SKEncodedImageFormat.Png, 100);
+        using var data = image.Encode(format, quality);
         return data.ToArray();
     }
 

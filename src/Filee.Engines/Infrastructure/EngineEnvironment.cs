@@ -68,21 +68,12 @@ public sealed class EngineEnvironment(string dataDirectory)
     /// <summary>Extra whisper-cli arguments the user typed (Settings → Engines), added after Filee's own.</summary>
     public static string WhisperExtraArguments { get; set; } = "";
 
-    /// <summary>LibreOffice converts presentations to PDF (Settings → Engines). Re-check the engines after a change.</summary>
-    public static bool LibreOfficeForSlides { get; set; }
-
     /// <summary>
-    /// Filee's own renderer lays documents out to PDF (Settings → Engines). Re-check after a change. The app and the
-    /// command line set it from the settings, where it is on by default; off here for a host that reads no settings
-    /// (the engine tests, which turn it on where they test it).
+    /// Filee's own renderer lays documents out to PDF (Settings → Engines). Re-check the engines after a change.
+    /// The app and the command line set it from the settings, where it is on by default; off here for a host that reads
+    /// no settings (the engine tests, which turn it on where they test it).
     /// </summary>
     public static bool FileeRenderer { get; set; }
-
-    /// <summary>LibreOffice converts Word documents to PDF (Settings → Engines). Re-check after a change.</summary>
-    public static bool LibreOfficeForDocuments { get; set; }
-
-    /// <summary>LibreOffice converts spreadsheets to PDF (Settings → Engines). Re-check after a change.</summary>
-    public static bool LibreOfficeForSheets { get; set; }
 
     /// <summary>Programs required by each engine package on the current operating system.</summary>
     public static IReadOnlyDictionary<string, string[]> OwnCopyPrograms { get; } = Programs(OperatingSystem.IsWindows());

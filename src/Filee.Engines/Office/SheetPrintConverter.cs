@@ -5,9 +5,8 @@
 //
 // What the printer doesn't draw yet (some charts, SmartArt, form controls, the drawings of XLS and ODS files, a few
 // conditional formats and sparklines: SheetCapabilities) is looked for first. A workbook with any of it is handed to
-// LibreOffice when it is installed, inside this step: a planned route without this engine (ConversionEdge.Checked) would take the HWPX writer
-// and rhwp instead, which cost less than LibreOffice's fallback edge and keep less than this printer. Without
-// LibreOffice the workbook is printed all the same, with a notice that something was left out; conditional formats and
+// LibreOffice when it is installed, inside this step rather than by a planned route (ConversionEdge.Checked): some of
+// it only shows once the workbook is read or printed. Without LibreOffice the workbook is printed all the same, with a notice that something was left out; conditional formats and
 // sparklines are named with their number.
 
 using Filee.Core.Conversion;
@@ -22,8 +21,7 @@ public sealed class SheetPrintConverter : IConverter
 {
     /// <summary>
     /// With the most an engine left out of the priority list adds (9): 21, below the HWPX writer and rhwp (about 31)
-    /// and LibreOffice's fallback (25 + 9), and above LibreOffice when Settings → Engines chooses it for spreadsheets
-    /// (10 + 9), so that choice still holds.
+    /// and LibreOffice's fallback (25 + 9).
     /// </summary>
     internal const int Cost = 12;
 
@@ -58,16 +56,20 @@ public sealed class SheetPrintConverter : IConverter
         return converters;
     }
 
-    public async Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken) =>
+        (await PrintAsync(step, progress, cancellationToken)).Outputs;
+
+    /// <summary><see cref="ConvertAsync"/>, and whether the workbook was handed over (<see cref="Fallback"/>).</summary>
+    internal async Task<(IReadOnlyList<string> Outputs, bool HandedOver)> PrintAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken)
     {
         var leftOut = await Task.Run(() => SheetCapabilities.FirstUnsupported(step.InputPath, step.From), cancellationToken);
         if (leftOut is not null && Fallback?.Invoke(step, progress, cancellationToken) is { } handedOver)
-            return await handedOver;
+            return (await handedOver, true);
         progress?.Report(0.05);
         // Conditional formats and sparklines are looked for in the workbook as read, before it is printed.
         var book = await Task.Run(() => SpreadsheetConverter.Read(step.InputPath, step.From), cancellationToken);
         if (SheetCapabilities.LeftOut(book).Any && Fallback?.Invoke(step, progress, cancellationToken) is { } handed)
-            return await handed;
+            return (await handed, true);
         var undrawn = default(SheetLeftOut);
         var pdf = await Task.Run(() =>
         {
@@ -81,15 +83,15 @@ public sealed class SheetPrintConverter : IConverter
         }, cancellationToken);
         // A rule can also turn out not to be workable on the way (its formula asks for something Filee doesn't know).
         if (undrawn.Any && Fallback?.Invoke(step, progress, cancellationToken) is { } late)
-            return await late;
+            return (await late, true);
         if (step.Output.Allocate("pdf") is not { } target)
-            return [];
+            return ([], false);
         await File.WriteAllBytesAsync(target, pdf, cancellationToken);
         progress?.Report(1);
         if (SpreadsheetConverter.LeftOut(book.CellPicturesLeftOut, undrawn, hint: true) is { } notice)
             step.LeftOut?.Invoke(notice);
         if (leftOut is not null)
             step.Notice?.Invoke(LeftOutNotice);
-        return [target];
+        return ([target], false);
     }
 }

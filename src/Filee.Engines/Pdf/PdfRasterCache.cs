@@ -33,6 +33,9 @@ internal sealed class PdfRasterCache : IDisposable
     /// <summary>Paints of Type 3 glyph procedures drawn at most; past that their glyphs are drawn from their text.</summary>
     internal const long MaxType3Paints = 100_000;
 
+    /// <summary>False: only glyph outlines are kept, a picture is decoded each time it is drawn.</summary>
+    public bool KeepsPictures { get; init; } = true;
+
     private readonly Dictionary<(object Image, SKColor Color), SKBitmap?> _pictures = [];
     private long _type3Paints;
     private readonly Dictionary<(IFont Font, int Code, string Unicode), SKPath?> _outlines = [];
@@ -82,6 +85,15 @@ internal sealed class PdfRasterCache : IDisposable
 
     /// <summary>The picture's pixels (the caller disposes them); a stencil mask in its colour; null when it can't be decoded.</summary>
     internal static SKBitmap? Read(PdfPaintedImage image)
+    {
+        var bitmap = Samples(image);
+        if (bitmap is null || image.Profile is not { } profile)
+            return bitmap;
+        using (bitmap)
+            return profile.Convert(bitmap);
+    }
+
+    private static SKBitmap? Samples(PdfPaintedImage image)
     {
         if (image.Own is { } own)
             return own.Decode(image.MaskColor);

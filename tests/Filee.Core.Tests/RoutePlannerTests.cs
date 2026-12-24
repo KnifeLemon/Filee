@@ -86,29 +86,26 @@ public class RoutePlannerTests
     }
 
     [Fact]
-    public void A_cheap_checked_engine_outside_the_priority_list_beats_an_engine_chosen_in_settings()
+    public void A_file_the_checked_engine_named_something_in_takes_the_hand_over_edge()
     {
         // The costs of the default engine order: Filee's renderer is not in the list (penalty 9 at most), LibreOffice is
-        // last, and a kind of file chosen for it in Settings → Engines costs 10. On cost alone the renderer (1 + 9) wins
-        // over the choice (10 + 9), which is why the renderer leaves a chosen kind of file out of its edges instead.
-        var writer = new FakeConverter("hwpx-writer", new ConversionEdge("docx", "hwpx", 10));
+        // last. Its fallback edge (25 + 9) loses to the HWPX writer and rhwp (31), the hand-over edge (0 + 9) doesn't.
+        var writer = new FakeConverter("hwpx-writer", new ConversionEdge("docx", "hwpx", 10), new ConversionEdge("md", "docx", 1), new ConversionEdge("md", "hwpx", 10));
         var rhwp = new FakeConverter("rhwp", new ConversionEdge("hwpx", "pdf", 10));
-        var office = new FakeConverter("libreoffice", new ConversionEdge("docx", "pdf", 10));
         var layout = new FakeConverter("layout", new ConversionEdge("docx", "pdf", 1, Checked: true));
-        var withoutDocx = new FakeConverter("layout", new ConversionEdge("md", "pdf", 1, Checked: true));
-        // Their places in the default order (ConverterCatalog.CreatePlanner adds the index, 9 at most).
+        var office = new FakeConverter("libreoffice", new ConversionEdge("docx", "pdf", 25), new ConversionEdge("docx", "pdf", 0, HandedOver: true, Sources: ["docx"]));
         static int Penalty(IConverter c) => c.Id switch { "rhwp" => 3, "hwpx-writer" => 8, _ => 9 };
+        string[] Engines(RoutePlanner planner, string from, bool withoutChecked) =>
+            [.. planner.Plan(from, "pdf", withoutChecked: withoutChecked)!.Steps.Select(s => s.Converter.Id)];
 
-        var both = new RoutePlanner([writer, rhwp, layout, office], Penalty).Plan("docx", "pdf")!;
-        Assert.Equal(["layout"], both.Steps.Select(s => s.Converter.Id));
-        Assert.Equal(10, both.Cost);
+        var installed = new RoutePlanner([writer, rhwp, layout, office], Penalty);
+        Assert.Equal(["layout"], Engines(installed, "docx", withoutChecked: false));
+        Assert.Equal(["libreoffice"], Engines(installed, "docx", withoutChecked: true));
+        // Not a hop for other formats, and never without the check: with the renderer off the built-in route stays first.
+        Assert.Equal(["hwpx-writer", "rhwp"], Engines(installed, "md", withoutChecked: true));
+        Assert.Equal(["hwpx-writer", "rhwp"], Engines(new RoutePlanner([writer, rhwp, office], Penalty), "docx", withoutChecked: false));
 
-        var left = new RoutePlanner([writer, rhwp, withoutDocx, office], Penalty).Plan("docx", "pdf")!;
-        Assert.Equal(["libreoffice"], left.Steps.Select(s => s.Converter.Id));
-        Assert.Equal(19, left.Cost);
-        // Not chosen (LibreOffice's fallback 25), the built-in route stays below it.
-        var fallback = new FakeConverter("libreoffice", new ConversionEdge("docx", "pdf", 25));
-        Assert.Equal(["hwpx-writer", "rhwp"], new RoutePlanner([writer, rhwp, withoutDocx, fallback], Penalty).Plan("docx", "pdf")!.Steps.Select(s => s.Converter.Id));
+        Assert.Equal(["hwpx-writer", "rhwp"], Engines(new RoutePlanner([writer, rhwp, layout], Penalty), "docx", withoutChecked: true));
     }
 
     [Fact]
@@ -117,7 +114,7 @@ public class RoutePlannerTests
         // JobQueue scans a file for scripts that need shaping only when its route has an unshaped step (rhwp). The
         // renderer's edge isn't unshaped (it shapes with HarfBuzz and lays right-to-left text out by UAX #9), so an
         // Arabic, Hebrew or Indic DOCX goes to it like any other; LibreOffice only takes such a file when the renderer
-        // named something it can't draw (the route without it would be rhwp's), or when LibreOffice is chosen.
+        // named something it can't draw (the route without it would be rhwp's).
         var writer = new FakeConverter("hwpx-writer", new ConversionEdge("docx", "hwpx", 10));
         var rhwp = new FakeConverter("rhwp", new ConversionEdge("hwpx", "pdf", 10, Unshaped: true));
         var office = new FakeConverter("libreoffice", new ConversionEdge("docx", "pdf", 25));
