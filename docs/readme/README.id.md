@@ -198,7 +198,7 @@ Bangun (*build*) proyek menggunakan .NET 10 SDK pada Windows, macOS, atau Linux:
 ```bash
 git clone https://github.com/KnifeLemon/Filee.git
 cd Filee
-pwsh build/fetch-engines.ps1 -Only rhwp,pandoc   # mengunduh engine opsional
+pwsh build/fetch-engines.ps1 -Only pandoc   # mengunduh engine opsional
 dotnet run --project src/Filee.App
 dotnet test
 ```
@@ -217,7 +217,7 @@ Filee dikembangkan dan dipublikasikan oleh **Myeonggu Kim** ([KnifeLemon](https:
   - Windows SmartScreen mungkin masih menampilkan peringatan pada rilis baru sampai aplikasi mencapai batas reputasi unduhan tertentu ("More info" → "Run anyway").
 - Paket macOS ditandatangani secara *ad-hoc* dan belum dinotarisasi (*notarized*).
 - Hanya biner yang dihasilkan oleh workflow rilis GitHub Actions di repositori resmi ini yang ditandatangani, dan setiap rilis ditandatangani serta disetujui secara manual.
-  - Pustaka pihak ketiga yang sudah ditandatangani oleh pembuatnya (.NET, SkiaSharp, ImageMagick, Microsoft C++ Runtime, dll.) tetap mempertahankan tanda tangan aslinya; komponen tanpa tanda tangan bawaan (seperti rhwp dan pustaka pendukung lainnya) ditandatangani dengan sertifikat resmi Filee sebagai satu kesatuan paket.
+  - Pustaka pihak ketiga yang sudah ditandatangani oleh pembuatnya (.NET, SkiaSharp, ImageMagick, dll.) tetap mempertahankan tanda tangan aslinya; komponen tanpa tanda tangan bawaan (sebagian besar pustaka) ditandatangani dengan sertifikat resmi Filee sebagai satu kesatuan paket.
 
 ### Kebijakan Privasi
 

@@ -206,7 +206,7 @@ Windows, macOS, Linux에서 .NET 10 SDK로 빌드해요.
 ```bash
 git clone https://github.com/KnifeLemon/Filee.git
 cd Filee
-pwsh build/fetch-engines.ps1 -Only rhwp,pandoc   # optional engines
+pwsh build/fetch-engines.ps1 -Only pandoc   # optional engines
 dotnet run --project src/Filee.App
 dotnet test
 ```

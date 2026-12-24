@@ -210,7 +210,7 @@ filee watch D:\Inbox --to pdf --move-originals
 ```bash
 git clone https://github.com/KnifeLemon/Filee.git
 cd Filee
-pwsh build/fetch-engines.ps1 -Only rhwp,pandoc   # موتورهای اختیاری
+pwsh build/fetch-engines.ps1 -Only pandoc   # موتورهای اختیاری
 dotnet run --project src/Filee.App
 dotnet test
 ```
@@ -229,7 +229,7 @@ Filee توسط **Myeonggu Kim** ([KnifeLemon](https://github.com/KnifeLemon)) ت
   - اسمارت‌اسکرین ویندوز ممکن است تا زمان دانلود کافی به نسخه جدید هشدار دهد ("More info" → "Run anyway").
 - بسته‌های macOS به صورت موقت (ad-hoc) امضا شده و هنوز ثبت رسمی نشده‌اند.
 - تنها فایل‌های ساخته‌شده توسط گردش کار انتشار GitHub Actions این مخزن امضا می‌شوند، و هر انتشار به صورت دستی بررسی و امضا می‌گردد.
-  - کتابخانه‌ها و برنامه‌هایی که سازندگانشان آن‌ها را امضا کرده‌اند (.NET، SkiaSharp، ImageMagick، C++ runtime مایکروسافت…) امضای خود را حفظ می‌کنند؛ موارد بدون امضا (مانند rhwp و بیشتر کتابخانه‌ها) با گواهی Filee امضا می‌شوند.
+  - کتابخانه‌ها و برنامه‌هایی که سازندگانشان آن‌ها را امضا کرده‌اند (.NET، SkiaSharp، ImageMagick…) امضای خود را حفظ می‌کنند؛ موارد بدون امضا (بیشتر کتابخانه‌ها) با گواهی Filee امضا می‌شوند.
 
 ### خط‌مشی حفظ حریم خصوصی
 

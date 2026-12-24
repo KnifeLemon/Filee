@@ -6,9 +6,8 @@ Thanks for helping! Filee is built to be easy to extend: most contributions touc
 
 1. Install the .NET 10 SDK (the exact feature band is pinned in `global.json`, newer patches roll forward).
 2. `pwsh build/fetch-fonts.ps1` (optional, for the Noto Sans UI fonts).
-3. `pwsh build/fetch-engines.ps1 -Only rhwp,pandoc` (optional: rhwp renders HWP/HWPX, and everything converted
-   through HWPX — DOCX, XLSX, CSV, PPTX, Markdown — to PDF, and converts HWP ↔ HWPX; Pandoc adds HTML / Markdown ↔
-   DOCX. XLSX ↔ CSV and anything → HWPX work without either). Without `-Only` it also downloads LibreOffice
+3. `pwsh build/fetch-engines.ps1 -Only pandoc` (optional: Pandoc adds LaTeX, AsciiDoc, Typst and other markup;
+   documents, spreadsheets, slides, HWP and PDF work without any engine). Without `-Only` it also downloads LibreOffice
    (~370 MB), which only older formats such as DOC, XLS and PPT need. Engines in the
    repository's `engines/` folder are picked up by debug builds; users download the large ones from the app.
    Filee can also discover supported engines on `PATH` and in their standard installation folders. Settings >
@@ -48,14 +47,12 @@ python3 -m pip install -r installer/macos/dmg/requirements.txt
 Magick.NET has no ImageMagick library for Intel Macs: there,
 put Filee's own next to each build after building, e.g.
 `pwsh build/fetch-magick-native.ps1 -Runtime osx-x64 -Destination src/Filee.App/bin/Debug/net10.0`. Packaging runs on Linux/macOS so archives retain
-executable permissions. Each archive contains the app, CLI, rhwp, installation instructions and per-user
+executable permissions. Each archive contains the app, CLI, installation instructions and per-user
 install/uninstall scripts. `Filee-<version>-<rid>-SHA256SUMS.txt` verifies the archive. macOS bundles use
 `com.filee.app` and a development ad-hoc signature by default; public distribution still needs Developer ID signing
 and notarization. `-SigningIdentity` can supply a signing identity, but does not perform notarization.
 
-Linux release packages must run on Ubuntu 22.04 (glibc 2.35). CI builds rhwp from source on Ubuntu 22.04
-(`build/build-native.py`) and passes it with `-RhwpOverride`; a local package without it needs the glibc of the
-machine that built it. Check a package with
+Linux release packages must run on Ubuntu 22.04 (glibc 2.35). Check a package with
 `python3 build/check-elf-glibc.py --max 2.35 <unpacked package>`. See [docs/ENGINES.md](docs/ENGINES.md#linux-builds-for-older-glibc).
 
 - **Linux:** drag gestures require X11 by default. Install the Avalonia desktop dependencies (fontconfig, FreeType, X11,
@@ -75,7 +72,7 @@ machine that built it. Check a package with
   Action under Services; auto-start uses a per-user LaunchAgent.
 - **Engines:** packages are selected by OS and architecture. Linux LibreOffice/Ghostscript and macOS
   FFmpeg/Ghostscript currently use system or user-selected installations. HWP / HWPX → TXT, Markdown and HTML are
-  built in on every platform, and LibreOffice never opens HWP; native rhwp provides the HWP → PDF route.
+  built in on every platform, HWP → PDF too, and LibreOffice never opens HWP.
   Use Settings > Engines to inspect actual availability before comparing formats.
 
 The reusable `portable.yml` workflow builds and tests all four targets and starts the Linux packages on Ubuntu 22.04.
@@ -131,7 +128,7 @@ Write the PR title and description in English so reviewers and future contributo
 
 Bump `<Version>` in `Directory.Build.props`, merge, then push a tag `vX.Y.Z`. `.github/workflows/release.yml` runs the
 tests and `build/build-installer.ps1 -Portable`: it publishes the app (`-p:FileeRelease=true`, which lets it register
-Explorer and startup entries), adds the Explorer menu extension and the bundled rhwp, compiles
+Explorer and startup entries), adds the Explorer menu extension, compiles
 `src/Filee.Setup` (Filee's own installer) and appends the app to it, for x64 and, on a Windows 11 ARM64 runner, for
 Windows on ARM64 (`-Runtime win-arm64`). It keeps both tested Windows builds unsigned (the artifacts
 `windows-unsigned` and `windows-arm64-unsigned`) and then drafts the release with the Linux and macOS packages and

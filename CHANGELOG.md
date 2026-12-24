@@ -152,6 +152,9 @@ zh: 图片预设可以在每张图片上加上你的标志，并按所在位置�
 - **덧말, 글자 겹치기 and 글맵시 are drawn** (HWP and HWPX): the small text above or below, characters over each other or in
   their circle or square, and text art in its size, font and colour. Text art along a wave or another shape is drawn
   straight, and the result says so.
+- **HWP needs no extra program any more.** Filee opens, writes and draws HWP and HWPX itself. The program that did part of
+  it (rhwp) no longer comes with Filee, which makes the download smaller, and the switch **Use the Filee renderer** in
+  Settings → Engines is gone: Filee's own renderer is always used.
 - **Ruby text in Word files is no longer lost.** The base text was missing from every conversion; it is kept now, and the
   PDF has the small text over it too.
 

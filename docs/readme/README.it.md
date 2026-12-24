@@ -205,7 +205,7 @@ Compila con .NET 10 SDK su Windows, macOS o Linux:
 ```bash
 git clone https://github.com/KnifeLemon/Filee.git
 cd Filee
-pwsh build/fetch-engines.ps1 -Only rhwp,pandoc   # engine opzionali
+pwsh build/fetch-engines.ps1 -Only pandoc   # engine opzionali
 dotnet run --project src/Filee.App
 dotnet test
 ```
@@ -224,7 +224,7 @@ Filee è sviluppato e pubblicato da **Myeonggu Kim** ([KnifeLemon](https://githu
   - SmartScreen può comunque avvisare su una nuova release finché non è stata scaricata abbastanza volte ("Altre informazioni" → "Esegui comunque").
 - I pacchetti macOS sono firmati ad hoc e non notarizzati.
 - Solo i file compilati dal workflow di release di GitHub Actions di questo repository sono firmati, e ogni release è firmata e approvata manualmente.
-  - Le librerie e i programmi firmati dai rispettivi autori (.NET, SkiaSharp, ImageMagick, il runtime C++ di Microsoft …) mantengono la propria firma; quelli inclusi che arrivano non firmati (rhwp e la maggior parte delle librerie) vengono firmati con il certificato di Filee, come parte di Filee.
+  - Le librerie e i programmi firmati dai rispettivi autori (.NET, SkiaSharp, ImageMagick …) mantengono la propria firma; quelli inclusi che arrivano non firmati (la maggior parte delle librerie) vengono firmati con il certificato di Filee, come parte di Filee.
 
 ### Informativa sulla privacy
 

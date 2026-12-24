@@ -31,7 +31,7 @@ In scope:
 
 Out of scope:
 
-- Bugs in the engines (FFmpeg, LibreOffice, Ghostscript, Pandoc, rhwp, 7-Zip and others). Report those to their
+- Bugs in the engines (FFmpeg, LibreOffice, Ghostscript, Pandoc, 7-Zip and others). Report those to their
   projects. Tell us too if Filee should update the pinned version.
 - SmartScreen or Gatekeeper warnings: releases up to 2.0.0 aren't code-signed, SmartScreen can still warn about a new
   signed release for a while, and macOS builds are ad-hoc signed and not notarized (see

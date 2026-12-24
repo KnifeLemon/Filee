@@ -1,10 +1,10 @@
 # Render quality harness
 
 How Filee measures a document renderer: the built-in engines board, item *Layout engine: render
-quality harness*. It measures Filee's own layout engine, the Filee renderer (the default document → PDF engine since
-settings schema 202), against rhwp, the renderer it replaced and Filee still bundles for users who turn the Filee renderer
-off. The numbers behind the switch (pages, lines and SSIM on the HWPX and HWP corpora) are in
-discussion #891. No input or reference file is in
+quality harness*. It measures Filee's own layout engine, the Filee renderer, against rhwp, an independent HWP renderer that is
+used by the tests only: it isn't part of Filee, and `pwsh build/fetch-engines.ps1 -Only rhwp` puts it into the
+repository's `engines/` folder. Without it the tests that need it are skipped. The numbers of the renderer's first
+comparison (pages, lines and SSIM on the HWPX and HWP corpora) are in discussion #891. No input or reference file is in
 the repository: every document is written in code at test time, and real documents stay in a private corpus outside
 it.
 
@@ -20,9 +20,8 @@ internal sealed record DocumentRenderer(string Name, IReadOnlySet<string> Format
 ```
 
 `RenderInput` has the file (HWPX, or a binary HWP), a work folder, and the layout model (`HDocument`, read with
-`HwpxReader.ReadForLayout` or `HwpReader.ReadForLayout` when first asked for). `DocumentRenderers.Reference` is rhwp as Filee runs it
-(`RhwpInput`'s fixes, then `rhwp export-pdf` with Filee's fallback fonts). rhwp is only the yardstick here; nothing in
-the harness adds a conversion path through it.
+`HwpxReader.ReadForLayout` or `HwpReader.ReadForLayout` when first asked for). `DocumentRenderers.Reference` is
+`rhwp export-pdf` on the file as it is (`Rhwp.cs`, null when rhwp isn't there).
 
 `DocumentRenderers.Candidate` is Filee's layout engine (`Typesetting/FileeRenderer.cs`), from an HWPX or a binary
 HWP. Its PDFs get the same read-back checks and are
@@ -47,8 +46,8 @@ Word document reaches the renderer. Every document is A4 with 한글's default m
 | `equations` | DOCX | an inline equation, a fraction and a sum |
 | `script-ko`, `-zh`, `-ja`, `-ar`, `-he`, `-hi`, `-gu`, `-th` | model | Korean, Chinese, Japanese, Arabic, Hebrew, Devanagari, Gujarati and Thai paragraphs |
 
-`line-spacing-percent`, `tables` and `script-ko` are also rendered from a binary HWP made with `rhwp convert` while
-rhwp is bundled (`*.hwp` rows below), and compared with the rendering of their HWPX.
+`line-spacing-percent`, `tables` and `script-ko` are also rendered from a binary HWP made with `rhwp convert`
+(`*.hwp` rows below), and compared with the rendering of their HWPX.
 
 ## Read-back checks
 
@@ -102,7 +101,7 @@ shaping. A feature's entry also covers its rendering from the binary HWP.
 
 ## Running it
 
-- **CI**: the Windows build job runs the harness in its normal `dotnet test` step (rhwp is fetched there). The
+- **CI**: the Windows build job runs the harness in its normal `dotnet test` step (x64 only: rhwp is fetched there). The
   metrics table of each run is added to the job summary (`GITHUB_STEP_SUMMARY`) and to the test output.
   rhwp's results depend on the installed fonts, so the thresholds are those of Windows and the rhwp tests are skipped
   on Linux and macOS. The building blocks run everywhere.
@@ -171,13 +170,15 @@ overlapping beyond their font's kerning.
 
 rhwp 0.8.7 on Windows, the CI matrix. Every feature not listed meets the ideal in every check. That covers the
 three line-spacing rules (lines exactly one pitch apart), tabs, lists, tables, headers and footers, notes, columns,
-Korean, Chinese and Japanese, every font embedded and subset, and the HWP renderings of `line-spacing-percent`,
+Korean, every font embedded and subset, and the HWP renderings of `line-spacing-percent`,
 `tables` and `script-ko` identical to their HWPX.
 
 | Feature | Measured |
 |---|---|
 | `floating` | overlaps 0.1265: square wrap isn't kept, and the two paragraphs after the floating objects are drawn on one line |
 | `equations` | overlaps 0.0303: *m* and *c* of the inline E = mc² overlap |
+| `script-zh` | overlaps 0.132 |
+| `script-ja` | overlaps 0.0703 |
 | `script-ar` | overlaps 0.4867 (unshaped, #202) |
 | `script-he` | overlaps 0.6 (fixed half-em widths, rhwp#8143) |
 | `script-hi` | overlaps 0.6724 (unshaped, #185) |
