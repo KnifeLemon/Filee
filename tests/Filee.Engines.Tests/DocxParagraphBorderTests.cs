@@ -95,10 +95,8 @@ public class DocxParagraphBorderTests(EngineFixture fx) : IClassFixture<EngineFi
         Assert.Equal("NONE", (string)Fill(plain).Element(Hh + "bottomBorder")!.Attribute("type")!);
     }
 
-    [Theory]
-    [InlineData("hwpx", null)]
-    [InlineData("pdf", "libreoffice")]
-    public async Task Header_rules_stay_editable_paragraph_borders_when_rhwp_is_not_next(string target, string? nextConverter)
+    [Fact]
+    public async Task Header_rules_stay_editable_paragraph_borders()
     {
         var docx = new DocxBuilder().Paragraph(P(R("Body")));
         var header = docx.Header(P(R("Contact"), Rule));
@@ -106,10 +104,7 @@ public class DocxParagraphBorderTests(EngineFixture fx) : IClassFixture<EngineFi
         var dir = fx.NewFolder();
         var source = docx.Save(Path.Combine(dir, "header.docx"));
         var output = Path.Combine(dir, "header.hwpx");
-        var step = new ConversionStep(source, "docx", "hwpx", new Preset { TargetFormat = target }, new FixedPath(output), dir)
-        {
-            NextConverterId = nextConverter,
-        };
+        var step = new ConversionStep(source, "docx", "hwpx", new Preset { TargetFormat = "hwpx" }, new FixedPath(output), dir);
 
         await new HwpxConverter().ConvertAsync(step, null, TestContext.Current.CancellationToken);
         var headerXml = Assert.Single(Xml(output).Descendants(Hp + "header"));

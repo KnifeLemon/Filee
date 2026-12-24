@@ -17,6 +17,8 @@ internal static class FailureText
     {
         var resolvedKey = key ?? "error.conversion_failed";
         var text = loc[resolvedKey];
+        if (text == resolvedKey) // a reason of an older Filee, kept in the history, that this one no longer has
+            text = loc[resolvedKey = "error.conversion_failed"];
         if (string.IsNullOrWhiteSpace(detail))
             return text;
         return text.Contains("{0}", StringComparison.Ordinal)

@@ -734,8 +734,6 @@ public sealed class EngineInstallerTests : IDisposable
             }
             Assert.True(EngineDownloads.DownloadSize(package) > 0);
         }
-        // rhwp is bundled with the installer, but its download is pinned in the same list.
-        Assert.Contains("rhwp", EngineDownloads.Components.Keys);
     }
 
     /// <summary>IProgress that reports synchronously (Progress&lt;T&gt; would post to the thread pool).</summary>

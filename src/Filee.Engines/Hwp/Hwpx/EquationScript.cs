@@ -3,15 +3,15 @@
 // ("(a)/(b)", "√(x)") for formats without equations, as plain text ("x²", "20 이상") for spreadsheet cells, and measured
 // for the equation's box.
 //
-// The box: 한글 stores the size an equation was laid out at (hp:sz), and rhwp stretches the drawing to that width when
-// it renders the document (to PDF), so a box that is too wide or too narrow distorts the equation. Measure follows
-// rhwp's own equation layout (rhwp 0.8.7, src/renderer/equation/layout.rs, MIT): its estimated character widths,
-// script scale 0.7, fraction, root, bracket and matrix spacing. rhwp then draws the equation at its natural width.
-// 한글 lays the script out again when the equation is edited.
+// The box: 한글 stores the size an equation was laid out at (hp:sz), and a reader may fit the drawing to it, so a box
+// that is too wide or too narrow distorts the equation. Measure estimates it from character widths, a script scale of
+// 0.7 and the spacing of fractions, roots, brackets and matrices; these numbers are those of rhwp 0.8.7
+// (src/renderer/equation/layout.rs, MIT, see THIRD-PARTY-NOTICES.md). 한글 lays the script out again when the equation
+// is edited.
 //
-// The script is written so that 한글 and rhwp read the same tree from it: every token is separated by a space,
+// The script is written so that every reader takes the same tree from it: every token is separated by a space,
 // variables are written one letter at a time (so "in", "ln" or "max" in a subscript never become commands), groups
-// are braced, and only commands that both know are used.
+// are braced, and only widely known commands are used.
 
 using System.Text;
 
@@ -114,7 +114,7 @@ internal readonly record struct MathBox(double Width, double Height, double Base
 
 internal static class EquationScript
 {
-    // rhwp's layout constants (fractions of the font size).
+    // Layout constants (fractions of the font size).
     private const double ScriptScale = 0.7;
     private const double FractionPad = 0.2;
     private const double FractionLine = 0.04;
@@ -173,13 +173,13 @@ internal static class EquationScript
 
     /// <summary>
     /// An equation wider than <paramref name="width"/> cut into lines before its binary and relation operators (not
-    /// before a sign), as Word breaks a long one (rhwp draws an equation on one line, past the margin). What doesn't
+    /// before a sign), as Word breaks a long one (an equation of 한글 is drawn on one line, past the margin). What doesn't
     /// fit or has no such operator stays as it is.
     /// </summary>
     /// <param name="width">Width of a line, 0 when it isn't known.</param>
     /// <param name="drawn">
     /// The width another renderer draws an item at (Filee's own, MathLayout), in the same units: lines then fit both it
-    /// and rhwp.
+    /// and the estimate.
     /// </param>
     public static IReadOnlyList<MathNode> BreakLines(MathNode equation, double width, double size, Func<MathNode, double>? drawn = null)
     {
@@ -712,7 +712,7 @@ internal static class EquationScript
     /// <summary>Room above the content for an accent mark.</summary>
     private static MathBox Raise(MathBox body, double room) => new(body.Width, body.Height + room, body.Baseline + room);
 
-    /// <summary>A group as rhwp parses it: an empty group is nothing, a group of one item is that item.</summary>
+    /// <summary>A group as the script's readers take it: an empty group is nothing, a group of one item is that item.</summary>
     private static MathBox MeasureRow(IReadOnlyList<MathNode> items, double size)
     {
         var parts = items.Where(i => i is not MathAlign).ToList();
@@ -728,7 +728,7 @@ internal static class EquationScript
         return new MathBox(boxes.Sum(b => b.Width), ascent + descent, ascent);
     }
 
-    /// <summary>REL and BUILDREL as rhwp lays them out: over, the arrow as wide as the widest, under; the baseline at the arrow's middle.</summary>
+    /// <summary>REL and BUILDREL: over, the arrow as wide as the widest, under; the baseline at the arrow's middle.</summary>
     private static MathBox MeasureRelation(MathStack stack, double size)
     {
         var gap = size * 0.1;
@@ -808,7 +808,7 @@ internal static class EquationScript
     }
 
     /// <summary>
-    /// An integral is a large symbol (INT) whose limits are ordinary scripts: rhwp places both limits next to the drawn
+    /// An integral is a large symbol (INT) whose limits are ordinary scripts: both limits go next to the drawn
     /// sign, one limit as a sub- or superscript of the sign.
     /// </summary>
     private static MathBox MeasureIntegral(MathBigOperator integral, double size)
@@ -869,7 +869,7 @@ internal static class EquationScript
         return new MathBox(width + size * 0.3, height, height / 2);
     }
 
-    /// <summary>A row of cases as rhwp reads it: the cells with a tab (&amp;) between them.</summary>
+    /// <summary>A row of cases as the script has it: the cells with a tab (&amp;) between them.</summary>
     private static List<MathNode> CaseRow(IReadOnlyList<MathNode> cells)
     {
         var items = new List<MathNode>();
@@ -882,7 +882,7 @@ internal static class EquationScript
         return items;
     }
 
-    /// <summary>The tab rhwp makes of &amp; in cases: one font size wide.</summary>
+    /// <summary>The tab that &amp; in cases stands for: one font size wide.</summary>
     private sealed record MathTab : MathNode;
 
     private static MathBox MeasurePile(MathPile pile, double size)
@@ -906,7 +906,7 @@ internal static class EquationScript
     private static bool IsCjk(string text) =>
         text.Any(c => c is >= '\u3000' and <= '\u9FFF' or >= '\uF900' and <= '\uFAFF' or >= '\uAC00' and <= '\uD7AF');
 
-    /// <summary>rhwp's estimate of a text's width.</summary>
+    /// <summary>Estimated width of a text.</summary>
     internal static double TextWidth(string text, double size, bool italic)
     {
         var width = 0.0;

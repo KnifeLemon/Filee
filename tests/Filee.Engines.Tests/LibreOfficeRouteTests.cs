@@ -1,6 +1,5 @@
-// Routes with LibreOffice installed: the built-in route keeps what it can do, and HWP and HWPX never need it. With the
-// Filee renderer off, text rhwp can't shape goes to LibreOffice. Files the renderer names something in:
-// LibreOfficeHandOverTests.
+// Routes with LibreOffice installed: the built-in route keeps what it can do, and HWP and HWPX never need it. Files the
+// renderer names something in: LibreOfficeHandOverTests.
 
 using Filee.Core.Conversion;
 using Filee.Core.Settings;
@@ -64,44 +63,6 @@ public class LibreOfficeRouteTests(EngineFixture fx) : IClassFixture<EngineFixtu
         // RTF → Markdown is built in too: one step through the document model, which keeps equations as math.
         Assert.Equal("hwp-text", Assert.Single(planner.Plan("rtf", "md")!.Steps).Converter.Id);
         Assert.DoesNotContain(planner.Plan("rtf", "epub")!.Steps, s => s.From == "rtf" && s.To == "txt"); // not a hop
-    }
-
-    [Theory]
-    [InlineData("docx")]
-    [InlineData("txt")]
-    [InlineData("md")]
-    [InlineData("html")]
-    [InlineData("pptx")]
-    [InlineData("hwpx")]
-    public void With_the_renderer_off_text_that_needs_shaping_goes_to_libreoffice(string from)
-    {
-        // Issues #185 and #202: rhwp draws Gujarati and Arabic unshaped, so such a document never takes a route through it.
-        var planner = Planner(without: "layout");
-        var route = planner.Plan(from, "pdf", shaping: true);
-
-        Assert.NotNull(route);
-        Assert.DoesNotContain(route.Steps, s => s.Converter.Id == "rhwp");
-        Assert.Contains(route.Steps, s => s.Converter.Id == "libreoffice");
-        Assert.DoesNotContain(planner.Plan(from, "png", shaping: true)!.Steps, s => s.Converter.Id == "rhwp");
-    }
-
-    [Theory]
-    [InlineData("xlsx")]
-    [InlineData("xls")]
-    [InlineData("ods")]
-    public void Sheets_with_text_that_needs_shaping_are_printed_by_filee(string from)
-    {
-        // The print engine shapes text with HarfBuzz: Arabic or Gujarati in a sheet needs no LibreOffice.
-        Assert.Equal("sheet-print", Assert.Single(Planner().Plan(from, "pdf", shaping: true)!.Steps).Converter.Id);
-    }
-
-    [Fact]
-    public void With_the_renderer_off_html_that_needs_shaping_reaches_libreoffice_as_docx()
-    {
-        // Issue #1957: LibreOffice's own HTML import printed hidden text and cut tables off at the page edge.
-        var route = Planner(without: "layout").Plan("html", "pdf", shaping: true)!;
-        Assert.Equal(["docx-writer", "libreoffice"], route.Steps.Select(s => s.Converter.Id));
-        Assert.DoesNotContain(LibreOfficeConverter.BuildEdges(), e => e.From == "html" && e.To == "pdf");
     }
 
     private sealed class InstalledLibreOffice(IReadOnlyList<ConversionEdge> edges) : IConverter

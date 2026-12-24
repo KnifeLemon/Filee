@@ -20,7 +20,6 @@ public sealed class PortableEngineTests : IDisposable
     public void Unix_downloads_are_pinned_for_the_requested_runtime(string runtime)
     {
         var components = EngineDownloads.ComponentsForRuntime(runtime);
-        Assert.Contains("rhwp", components.Keys);
         Assert.Contains("7zip", components.Keys);
         Assert.Contains("pandoc", components.Keys);
         Assert.Contains("calibre", components.Keys);
@@ -34,8 +33,8 @@ public sealed class PortableEngineTests : IDisposable
             Assert.Matches("^[0-9A-F]{64}$", component.Sha256);
             Assert.True(component.Size > 0);
         }
-        var arch = runtime.EndsWith("arm64", StringComparison.Ordinal) ? "aarch64" : "x86_64";
-        Assert.Contains(arch, components["rhwp"].Url);
+        var arch = runtime switch { "linux-x64" => "amd64", "osx-x64" => "x86_64", _ => "arm64" };
+        Assert.Contains(arch, components["pandoc"].Url);
     }
 
     [Theory]

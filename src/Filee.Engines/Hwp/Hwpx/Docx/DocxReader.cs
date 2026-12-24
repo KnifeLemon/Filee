@@ -1482,15 +1482,16 @@ internal sealed partial class DocxReader
     }
 
     /// <summary>
-    /// The number of a centred equation as a box at the right margin, level with the middle of the equation: rhwp's tabs
-    /// don't count an equation's width, and it clips a tall equation in a table cell.
+    /// The number of a centred equation as a box at the right margin, level with the middle of the equation: a tab after an
+    /// equation may not count the equation's width, and a table cell may clip a tall one. The layout engine draws the
+    /// number with the equation instead (HTextBox.EquationNumber).
     /// </summary>
     private static HTextBox NumberBox(HEquation equation, HText number, int width)
     {
         var size = number.Format.Size ?? 1000;
         var boxWidth = Math.Min(width, (int)HwpxWriter.TextWidth(number.Text, size) + 400);
         var boxHeight = size * 3 / 2;
-        // rhwp starts the paragraph a third of a tall equation's height above the equation.
+        // The paragraph is taken to start a third of a tall equation's height above the equation.
         var middle = (int)EquationScript.Measure(equation.Math, equation.Format.Size ?? size).Height * 5 / 6;
         var box = new HTextBox
         {
@@ -1659,7 +1660,7 @@ internal sealed partial class DocxReader
         {
             case "PAGE" or "NUMPAGES" or "SECTIONPAGES" when _inFirstPageHeader && _tableDepth > 0:
                 {
-                    // rhwp leaves a page number in a table in a text box blank: the HWPX writer writes Word's result,
+                    // A page number in a table in a text box isn't filled in everywhere: the HWPX writer writes Word's result,
                     // which comes next, as text. The layout engine counts the pages, as for any other page number.
                     var number = new HField(words[0].Equals("PAGE", StringComparison.OrdinalIgnoreCase) ? HFieldKind.PageNumber : HFieldKind.TotalPages, format) { Stored = "" };
                     builder.Add(number);

@@ -3,7 +3,7 @@
 // engines (FFmpeg, calibre, Pandoc, Ghostscript, LibreOffice, Tesseract …) are looked up in this order: a copy the
 // user chose in Settings → Engines (OwnCopies), Filee's own copy (installer or download, the tested version), then one
 // already on the PC (on the PATH or where its installer puts it), so nobody has to download a second FFmpeg they
-// already have. WeasyPrint, rhwp and 7-Zip skip the last step (UsesSystemCopy).
+// already have. WeasyPrint, Mayo and 7-Zip skip the last step (UsesSystemCopy).
 
 using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
@@ -68,13 +68,6 @@ public sealed class EngineEnvironment(string dataDirectory)
     /// <summary>Extra whisper-cli arguments the user typed (Settings → Engines), added after Filee's own.</summary>
     public static string WhisperExtraArguments { get; set; } = "";
 
-    /// <summary>
-    /// Filee's own renderer lays documents out to PDF (Settings → Engines). Re-check the engines after a change.
-    /// The app and the command line set it from the settings, where it is on by default; off here for a host that reads
-    /// no settings. The engine tests turn it on for the whole run (FileeRendererOn).
-    /// </summary>
-    public static bool FileeRenderer { get; set; }
-
     /// <summary>Programs required by each engine package on the current operating system.</summary>
     public static IReadOnlyDictionary<string, string[]> OwnCopyPrograms { get; } = Programs(OperatingSystem.IsWindows());
 
@@ -87,7 +80,6 @@ public sealed class EngineEnvironment(string dataDirectory)
         ["calibre"] = [windows ? "ebook-convert.exe" : "ebook-convert"],
         ["mayo"] = [windows ? "mayo-conv.exe" : "mayo-conv"],
         ["weasyprint"] = [windows ? "weasyprint.exe" : "weasyprint"],
-        ["rhwp"] = [windows ? "rhwp.exe" : "rhwp"],
         ["7zip"] = [windows ? "7z.exe" : "7zz"],
         ["tesseract"] = [windows ? "tesseract.exe" : "tesseract"],
         ["whisper"] = [windows ? "whisper-cli.exe" : "whisper-cli"],
@@ -164,11 +156,10 @@ public sealed class EngineEnvironment(string dataDirectory)
     /// <summary>
     /// Engines never taken from the PC: WeasyPrint, used only as Filee's copy or one the user picked (an old copy on
     /// the PATH may not know --allowed-protocols, #1403), Mayo, for the same reason (its settings are known from 0.10),
-    /// rhwp, used only as Filee's bundled copy, and 7-Zip (see
-    /// <see cref="UsesSystemCopy"/>). Settings → Engines doesn't report a copy of these found on the PC either, since it
+    /// and 7-Zip (see <see cref="UsesSystemCopy"/>). Settings → Engines doesn't report a copy of these found on the PC either, since it
     /// would never be used.
     /// </summary>
-    private static readonly HashSet<string> NeverFromSystem = ["weasyprint", "mayo", "rhwp", "7zip"];
+    private static readonly HashSet<string> NeverFromSystem = ["weasyprint", "mayo", "7zip"];
 
     /// <summary>A program of the copy of package <paramref name="id"/> on the PC, or null.</summary>
     public static string? SystemProgram(string id, string program) =>

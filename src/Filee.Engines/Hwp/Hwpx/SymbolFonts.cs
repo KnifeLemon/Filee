@@ -6,8 +6,8 @@
 // hands, phone and mail signs, circled numbers, and Symbol's Greek letters and math signs. Codes the tables do not
 // know keep the readers' old handling.
 //
-// Every character here is in the Basic Multilingual Plane and in Segoe UI Symbol, which every Windows has: rhwp
-// draws a character its font lacks with the first installed font that has it, so these always come out.
+// Every character here is in the Basic Multilingual Plane and in Segoe UI Symbol, which every Windows has, so a
+// renderer that looks for another font for them always finds one.
 //
 // The run keeps the symbol font and the codes as well (HCharLayout.Symbol, see Drawn): where the font is installed,
 // Filee's layout draws and measures the codes in it, Word's own glyph at Word's width and line height; elsewhere it

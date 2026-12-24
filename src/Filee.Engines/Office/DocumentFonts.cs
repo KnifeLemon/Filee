@@ -4,7 +4,7 @@
 
 using System.IO.Compression;
 using System.Xml;
-using Filee.Engines.Hwp;
+using Filee.Engines.Typesetting;
 
 namespace Filee.Engines.Office;
 
@@ -47,7 +47,7 @@ internal static class DocumentFonts
             ["Times"] = ["Times New Roman", "Liberation Serif"],
         };
 
-    public static IReadOnlyList<string> Missing(string path) => Missing(path, Installed, () => RhwpFonts.Refresh());
+    public static IReadOnlyList<string> Missing(string path) => Missing(path, Installed, () => InstalledFonts.Refresh());
 
     /// <param name="refresh">
     /// Reads the installed fonts again; called once when a font is missing, since the user may have installed it after
@@ -110,8 +110,8 @@ internal static class DocumentFonts
     private static bool Installed(string face)
     {
         // The user may have installed a font since an earlier conversion in this Filee session.
-        RhwpFonts.Forget(face);
-        return RhwpFonts.Find(face) is { Usable: true };
+        InstalledFonts.Forget(face);
+        return InstalledFonts.Find(face) is { Usable: true };
     }
 
     internal static IReadOnlyList<string> Referenced(string path)

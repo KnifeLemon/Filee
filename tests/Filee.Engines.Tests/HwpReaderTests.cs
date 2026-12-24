@@ -82,11 +82,12 @@ public class HwpReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [Fact]
     public async Task Hwp_files_made_by_rhwp_read_into_the_model_of_their_hwpx_source()
     {
-        Assert.SkipUnless(DocumentRenderers.RhwpExecutable() is not null, "rhwp not available");
+        Rhwp.SkipUnlessThere();
         var folder = fx.NewFolder();
         foreach (var hwpx in HwpxSources(folder))
         {
-            var hwp = await DocumentRenderers.ConvertToHwpAsync(hwpx, TestContext.Current.CancellationToken);
+            var hwp = Path.ChangeExtension(hwpx, ".hwp");
+            await Rhwp.ToHwpAsync(hwpx, hwp, TestContext.Current.CancellationToken);
             var media = Path.Combine(folder, Path.GetFileNameWithoutExtension(hwpx));
             var skippedInHwpx = new Dictionary<string, int>();
             var expected = HwpxReader.Read(hwpx, media + "-hwpx", skippedInHwpx);
@@ -200,14 +201,14 @@ public class HwpReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
     public void Hwp_routes_take_the_built_in_reader_in_the_default_engine_order()
     {
         var catalog = new ConverterCatalog(fx.Converters) { Priority = new Filee.Core.Settings.AppSettings().EnginePriority };
-        var planner = catalog.CreatePlanner(["rhwp", "libreoffice", "pandoc"]);
+        var planner = catalog.CreatePlanner(["libreoffice", "pandoc"]);
         Assert.Equal(["hwpx-writer"], planner.Plan("hwp", "hwpx")!.Steps.Select(s => s.Converter.Id));
         Assert.Equal(["docx-writer"], planner.Plan("hwp", "docx")!.Steps.Select(s => s.Converter.Id));
         Assert.Equal(["layout"], planner.Plan("hwp", "pdf")!.Steps.Select(s => s.Converter.Id));
     }
 
     [Fact]
-    public async Task Hwp_becomes_an_hwpx_package_without_rhwp()
+    public async Task Hwp_becomes_an_hwpx_package()
     {
         var folder = fx.NewFolder();
         var hwp = Write(new HwpBuilder { Flags = 1 }.PlainDocInfo().SectionStart().Paragraph("변환"));

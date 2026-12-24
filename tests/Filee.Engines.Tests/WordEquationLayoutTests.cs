@@ -261,7 +261,7 @@ public sealed class WordEquationLayoutTests : IDisposable
     [Fact]
     public void An_equation_number_is_at_the_right_margin_centred_on_the_fraction_bar()
     {
-        // 11 pt text: the number DocxReader places for rhwp (NumberBox) was 7 pt below the bar on this route.
+        // 11 pt text: the number DocxReader places for HWPX (NumberBox) was 7 pt below the bar on this route.
         var docx = new DocxBuilder().Paragraph(P(Display(EqArr(Frac(MR("a"), MR("b")) + MR("=c#(1)"))), "<w:jc w:val=\"center\"/>"));
         var page = Render(docx)[0];
 

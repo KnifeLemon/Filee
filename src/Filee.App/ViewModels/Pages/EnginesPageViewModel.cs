@@ -87,22 +87,12 @@ public sealed partial class EnginesPageViewModel : ObservableObject, IDisposable
         _catalog = catalog;
         _loc = loc;
         _downloads = downloads;
-        _useFileeRenderer = store.Settings.FileeRenderer;
         _useOpenAiServer = store.Settings.AiServer == AiServerKind.OpenAiCompatible;
         _openAiServerUrl = store.Settings.OpenAiServerUrl;
         _aiServerTimeoutMinutes = Math.Clamp(store.Settings.AiServerTimeoutMinutes, AppSettings.MinAiServerTimeoutMinutes, AppSettings.MaxAiServerTimeoutMinutes);
         _whisperExtraArguments = store.Settings.WhisperExtraArguments;
         _catalog.Changed += OnCatalogChanged;
         Reload();
-    }
-
-    /// <summary>Filee's own renderer lays documents and decks out to PDF (on by default; App.ApplySettings re-checks the engines).</summary>
-    [ObservableProperty] private bool _useFileeRenderer;
-
-    partial void OnUseFileeRendererChanged(bool value)
-    {
-        _store.Settings.FileeRenderer = value;
-        _store.SaveSettings();
     }
 
     /// <summary>Extra whisper-cli arguments, e.g. <c>--vad</c>; the next transcription uses them (App.ApplySettings).</summary>

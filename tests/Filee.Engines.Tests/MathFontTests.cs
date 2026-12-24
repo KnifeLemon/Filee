@@ -141,7 +141,7 @@ public sealed class MathFontTests(EngineFixture fx) : IClassFixture<EngineFixtur
     [Fact]
     public void Word_s_reader_breaks_before_relations_and_not_after_them()
     {
-        // DocxReader's lines (for 한글 and rhwp): before ≤ too, and "= −x" keeps its sign with the =.
+        // DocxReader's lines (for 한글): before ≤ too, and "= −x" keeps its sign with the =.
         var tree = LatexMath.Parse(@"x_1+x_2+x_3+x_4=-y_1-y_2\le z")!;
         var width = EquationScript.Measure(tree, 1000).Width;
         var lines = EquationScript.BreakLines(tree, width / 3, 1000);
@@ -195,7 +195,7 @@ public sealed class MathFontTests(EngineFixture fx) : IClassFixture<EngineFixtur
     }
 
     [Fact]
-    public void Rel_is_read_as_a_stack_and_measured_as_rhwp_lays_it_out()
+    public void Rel_is_read_as_a_stack_and_measured_with_its_rows()
     {
         var stack = Assert.IsType<MathStack>(Atom(EquationParser.Parse("REL -> {abc} {d}")));
         Assert.Equal("→", Assert.IsType<MathCommand>(stack.Base).Glyph);

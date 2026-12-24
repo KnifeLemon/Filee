@@ -1320,52 +1320,27 @@ public sealed partial class JobQueue : IAsyncDisposable
         // a file all the same and says what it left out (DrawsNamed) gives it only to an engine that takes these files
         // over (HandedOver), so without LibreOffice the file stays, and there is nothing to look for.
         // Decided before converting; the only way back is the other engine failing on the file (below).
-        var withoutChecked = false;
         var comesBack = false;
         if (handOver
             && route.Steps.FirstOrDefault(s => s.Checked) is { Converter: ICapabilityCheck capability } checkedStep
             && checkedStep.From == source.Id
-            && planner.Plan(source.Id, target, frames, ocr: ocr, withoutChecked: true) is { } alternative
+            && WithoutChecked(checkedStep) is { } alternative
             && (!checkedStep.DrawsNamed || alternative.Steps.Any(s => s.HandedOver))
             && FirstUnsupported(capability, file.SourcePath, source.Id) is { } feature)
         {
-            // An engine that doesn't draw such a file itself (a deck as a drawing) leaves it to one that does and says
-            // what is missing, rather than to a renderer without shaping.
-            if (!checkedStep.DrawsNamed && alternative.Steps.Any(s => s.Unshaped)
-                && planner.Plan(source.Id, target, frames, ocr: ocr, withoutChecked: true, drawsNamed: true) is { } drawn)
-                alternative = drawn;
             _log.LogInformation("{File} has {Feature}, which {Engine} can't draw yet: planning a route without it",
                 file.SourcePath, feature, checkedStep.Converter.DisplayName);
             route = alternative;
-            withoutChecked = true;
             comesBack = checkedStep.DrawsNamed && capability.Reads(file.SourcePath, source.Id);
         }
 
-        // A step that draws text without shaping (rhwp) would break Arabic, Hebrew, Indic or Thai text: such a file
-        // takes a route without it (LibreOffice), or is refused with the reason rather than written broken. One
-        // scan of the file's text answers this and the widths question below. Not for an envelope, whose own bytes
-        // aren't the document's.
-        var scripts = opener is null && route.Steps.FirstOrDefault(s => s.Unshaped)?.Converter is ITextShapingCheck check
-            ? ScanScripts(check, file.SourcePath, source.Id)
-            : null;
-        if (scripts?.NeedsShaping is { } script)
-        {
-            _log.LogInformation("{File} has {Script} text, which {Engine} can't draw: planning a route without it",
-                file.SourcePath, script, route.Steps.First(s => s.Unshaped).Converter.DisplayName);
-            route = planner.Plan(source.Id, target, frames, shaping: true, ocr: ocr, withoutChecked: withoutChecked);
-            if (route is null)
-                return Fail(file, "error.needs_shaping", script);
-        }
-        // Letters the engine has no widths for — anything outside ASCII and Latin-1 but the full-width CJK it
-        // estimates at an em (Polish, Turkish, Vietnamese, Greek, Cyrillic, ... — rhwp#8143) — overlap at a fixed
-        // half-em: still readable, so the file is never refused, it only takes a route without the unshaped step
-        // when there is one.
-        else if (scripts?.WithoutWidths is { } unmeasured)
-        {
-            _log.LogInformation("{File} has {Script} text, which {Engine} can't measure: planning a route without it",
-                file.SourcePath, unmeasured, route.Steps.First(s => s.Unshaped).Converter.DisplayName);
-            route = planner.Plan(source.Id, target, frames, shaping: true, withoutChecked: withoutChecked) ?? route;
-        }
+        // An engine that doesn't draw such a file itself (a deck as a drawing) leaves it to one that reads it, draws it and
+        // says what is missing, when no engine takes the file over.
+        Route? WithoutChecked(RouteStep checkedStep) =>
+            planner.Plan(source.Id, target, frames, ocr: ocr, withoutChecked: true)
+            ?? (!checkedStep.DrawsNamed
+                && planner.Plan(source.Id, target, frames, ocr: ocr, withoutChecked: true, drawsNamed: true) is { } drawn
+                && drawn.Steps[0].Converter is ICapabilityCheck drawer && drawer.Reads(file.SourcePath, source.Id) ? drawn : null);
 
         // Rotate / flip: only an engine that turns images does it. Without one the file would come out unturned
         // (a PDF or a video re-encoded "as rotated"); with two in the route (EPS → PNG → JPG) it would turn twice.
@@ -1817,20 +1792,6 @@ public sealed partial class JobQueue : IAsyncDisposable
         catch (Exception ex)
         {
             _log.LogWarning(ex, "Could not check what {File} holds", path);
-            return null;
-        }
-    }
-
-    /// <summary>The engine's scan; one that fails (an unreadable file) finds nothing, and the conversion reports the file.</summary>
-    private TextScripts? ScanScripts(ITextShapingCheck check, string path, string format)
-    {
-        try
-        {
-            return check.ScanScripts(path, format);
-        }
-        catch (Exception ex)
-        {
-            _log.LogWarning(ex, "Could not check the scripts of {File}", path);
             return null;
         }
     }

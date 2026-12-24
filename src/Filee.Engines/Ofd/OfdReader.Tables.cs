@@ -475,7 +475,7 @@ internal sealed partial class OfdReader
                 var (left, right) = (cell.Left + Padding, cell.Right - Padding);
                 // Only lines at about single spacing are one paragraph: widely spaced lines in a cell are rows (小计,
                 // 折扣, 总计 under each other) that must stay level with the rows of the cells beside them, and renderers
-                // place text differently inside a tall exact line (Word at its foot, 한글 and rhwp at its head).
+                // place text differently inside a tall exact line (Word at its foot, 한글 at its head).
                 var paragraphs = FitLineHeights(Paragraphs(Lines(cell.Fragments), left, right, maxPitch: 1.6));
 
                 // One paragraph about as far from the top as from the bottom is centred. Anything else keeps its distance

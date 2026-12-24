@@ -1,4 +1,4 @@
-// A section that restarts its page numbers (w:pgNumType w:start): rhwp went on counting from the section before (issue #280).
+// A section that restarts its page numbers (w:pgNumType w:start): they went on counting from the section before (issue #280).
 
 using Filee.Engines.Hwp.Hwpx;
 using Filee.Engines.Hwp.Hwpx.Docx;

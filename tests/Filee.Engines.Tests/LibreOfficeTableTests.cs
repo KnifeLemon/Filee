@@ -33,8 +33,7 @@ public sealed class LibreOfficeTableTests(EngineFixture fx) : IClassFixture<Engi
     /// <param name="Picked">The route every file takes with LibreOffice installed.</param>
     /// <param name="BuiltIn">The route without it; null when there is none.</param>
     /// <param name="Handed">The route of a file whose check names something; null when the built-in engine keeps every file.</param>
-    /// <param name="Shaped">The route of a file with text that needs shaping.</param>
-    private sealed record Row(string From, string To, Route Picked, Route? BuiltIn, Route? Handed, Route? Shaped)
+    private sealed record Row(string From, string To, Route Picked, Route? BuiltIn, Route? Handed)
     {
         public bool Always => Uses(Picked);
     }
@@ -55,16 +54,15 @@ public sealed class LibreOfficeTableTests(EngineFixture fx) : IClassFixture<Engi
                 if (with.Plan(from.Id, to.Id) is not { } picked)
                     continue;
                 var handed = picked.Steps[0].Checked ? with.Plan(from.Id, to.Id, withoutChecked: true) : null;
-                var shaped = with.Plan(from.Id, to.Id, shaping: true);
-                if (Uses(picked) || Uses(handed) || Uses(shaped))
-                    rows.Add(new Row(from.Id, to.Id, picked, without.Plan(from.Id, to.Id), handed, shaped));
+                if (Uses(picked) || Uses(handed))
+                    rows.Add(new Row(from.Id, to.Id, picked, without.Plan(from.Id, to.Id), handed));
             }
         }
         if (Environment.GetEnvironmentVariable("FILEE_LIBREOFFICE_TABLE") is { Length: > 0 } file)
         {
-            var text = new StringBuilder("from\tto\talways LibreOffice\tpicked\tbuilt-in\tfiles the check names\ttext that needs shaping\n");
+            var text = new StringBuilder("from\tto\talways LibreOffice\tpicked\tbuilt-in\tfiles the check names\n");
             foreach (var row in rows)
-                text.AppendLine($"{row.From}\t{row.To}\t{(row.Always ? "yes" : "no")}\t{Text(row.Picked)}\t{Text(row.BuiltIn)}\t{Text(row.Handed)}\t{Text(row.Shaped)}");
+                text.AppendLine($"{row.From}\t{row.To}\t{(row.Always ? "yes" : "no")}\t{Text(row.Picked)}\t{Text(row.BuiltIn)}\t{Text(row.Handed)}");
             File.WriteAllText(file, text.ToString());
         }
         return rows;
@@ -127,8 +125,8 @@ public sealed class LibreOfficeTableTests(EngineFixture fx) : IClassFixture<Engi
         foreach (var from in new[] { "docx", "odt", "ott", "fodt", "pptx", "odp", "otp", "fodp" })
         {
             Assert.Equal(["libreoffice"], Engines(with.Plan(from, "pdf", withoutChecked: true)));
-            // The route left (the HWPX writer and rhwp) takes no file over: the renderer keeps it.
-            Assert.DoesNotContain(without.Plan(from, "pdf", withoutChecked: true)!.Steps, s => s.HandedOver);
+            // No route left takes the file over: the renderer keeps it.
+            Assert.DoesNotContain(without.Plan(from, "pdf", withoutChecked: true)?.Steps ?? [], s => s.HandedOver);
         }
         // The variants as the plain package.
         foreach (var from in new[] { "docm", "dotx", "dotm", "pptm", "potx", "potm", "ppsx", "ppsm" })

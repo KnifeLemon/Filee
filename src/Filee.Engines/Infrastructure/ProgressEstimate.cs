@@ -1,4 +1,4 @@
-// Estimated progress for engines that report nothing while they work (LibreOffice, Pandoc, rhwp, Word): the value
+// Estimated progress for engines that report nothing while they work (LibreOffice, Pandoc, Ghostscript): the value
 // rises quickly at first and ever slower towards an upper bound, so the progress ring never sits still at 0 %.
 
 using System.Diagnostics;

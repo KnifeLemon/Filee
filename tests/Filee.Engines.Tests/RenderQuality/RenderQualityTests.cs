@@ -1,7 +1,7 @@
 // The render quality harness on the feature matrix (RenderFeatures): every document rendered by rhwp, the reference,
 // goes through the read-back checks, its binary HWP twin is compared with it, and every measurement is held to
-// render-thresholds.json. Once Filee's layout engine registers a renderer (DocumentRenderers.Candidate), its PDFs
-// get the same checks and are compared with rhwp's. The metrics are printed per feature (and added to the job
+// render-thresholds.json. The PDFs of Filee's layout engine (DocumentRenderers.Candidate) get the same checks and are
+// compared with rhwp's. The metrics are printed per feature (and added to the job
 // summary on GitHub Actions).
 //
 // rhwp's results depend on the fonts installed, so the thresholds are those of the Windows CI runner and the
@@ -20,18 +20,18 @@ namespace Filee.Engines.Tests.RenderQuality;
 [Trait("Category", "Render")]
 public class RenderQualityTests(EngineFixture fx) : IClassFixture<EngineFixture>
 {
-    private static DocumentRenderer Rhwp()
+    private static DocumentRenderer Reference()
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "rhwp's thresholds are measured with the fonts of Windows");
         var rhwp = DocumentRenderers.Reference;
-        Assert.SkipUnless(rhwp is not null, "rhwp not found (pwsh build/fetch-engines.ps1 -Only rhwp)");
+        Assert.SkipUnless(rhwp is not null, Tests.Rhwp.Missing);
         return rhwp;
     }
 
     [Fact]
     public async Task Feature_matrix_rendered_by_rhwp_holds_its_thresholds()
     {
-        var rhwp = Rhwp();
+        var rhwp = Reference();
         var thresholds = RenderThresholds.Load();
         var ct = TestContext.Current.CancellationToken;
 
@@ -59,7 +59,7 @@ public class RenderQualityTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [Fact]
     public async Task Feature_matrix_rendered_by_filee_holds_its_thresholds_against_rhwp()
     {
-        var rhwp = Rhwp();
+        var rhwp = Reference();
         var filee = DocumentRenderers.Candidate;
         Assert.SkipWhen(filee is null, DocumentRenderers.NoCandidate);
         var thresholds = RenderThresholds.Load();
@@ -87,7 +87,7 @@ public class RenderQualityTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [Fact]
     public async Task Rhwp_compared_with_itself_is_identical()
     {
-        var rhwp = Rhwp();
+        var rhwp = Reference();
         var ct = TestContext.Current.CancellationToken;
         var features = RenderFeatures.All.Where(f => f.Name is "tables" or "script-ko").ToList();
 
@@ -105,7 +105,7 @@ public class RenderQualityTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [Fact]
     public async Task Perturbed_renderings_are_caught()
     {
-        var rhwp = Rhwp();
+        var rhwp = Reference();
         var ct = TestContext.Current.CancellationToken;
         var feature = RenderFeatures.All.Single(f => f.Name == "line-spacing-percent");
         var original = Assert.Single(await RenderHarness.RenderAsync(rhwp, [feature], fx.NewFolder(), withHwp: false, ct));

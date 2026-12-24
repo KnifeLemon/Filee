@@ -24,7 +24,7 @@ namespace Filee.Engines.Tests;
 public sealed partial class WeasyPrintTests(EngineFixture fx) : IClassFixture<EngineFixture>
 {
     /// <summary>The engines the route tests count as installed besides WeasyPrint, so routes don't depend on this PC.</summary>
-    private static readonly string[] Others = ["rhwp", "pandoc", "libreoffice", "calibre"];
+    private static readonly string[] Others = ["pandoc", "libreoffice", "calibre"];
 
     private bool HasWeasyPrint => fx.Catalog.StatusOf(fx.Converters.Single(c => c.Id == "weasyprint")).IsAvailable;
 
@@ -47,9 +47,6 @@ public sealed partial class WeasyPrintTests(EngineFixture fx) : IClassFixture<En
         foreach (var from in new[] { "eml", "msg", "mhtml" })
             Assert.Equal(["email", "weasyprint"], Ids(planner.Plan(from, "pdf")));
         Assert.Equal(["weasyprint", "pdfium"], Ids(planner.Plan("html", "png")));
-        // It shapes text, so a page in Arabic or Hindi takes it too.
-        Assert.Equal(["weasyprint"], Ids(planner.Plan("html", "pdf", shaping: true)));
-        Assert.Equal(["markdown", "weasyprint"], Ids(planner.Plan("md", "pdf", shaping: true)));
     }
 
     [Fact]

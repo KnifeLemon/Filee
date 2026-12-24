@@ -1,7 +1,7 @@
 // Which engine makes the PDF of a document, a deck or a workbook, converted through the job queue with LibreOffice
 // installed or not: only a file the built-in engine's own check names something in goes to LibreOffice; without it, or
-// when it fails, Filee's renderer converts the file and says what it left out, and rhwp gets none of them. LibreOffice
-// and rhwp are stand-ins with their real edges that write their name, so the tests need neither.
+// when it fails, Filee's renderer converts the file and says what it left out. LibreOffice is a
+// stand-in with its real edges that writes its name, so the tests don't need it.
 
 using Filee.Core.Conversion;
 using Filee.Core.Presets;
@@ -75,17 +75,15 @@ public sealed class LibreOfficeHandOverTests(EngineFixture fx) : IClassFixture<E
         }
     }
 
-    private ConverterCatalog Catalog(bool installed, bool rhwp = true, Exception? failure = null)
+    private ConverterCatalog Catalog(bool installed, Exception? failure = null)
     {
         var office = new StandIn("libreoffice", LibreOfficeConverter.BuildEdges(), failure);
-        var converters = fx.Converters.Where(c => c.Id is not ("libreoffice" or "rhwp" or "pandoc" or "weasyprint" or "calibre")).Select(c => c.Id switch
+        var converters = fx.Converters.Where(c => c.Id is not ("libreoffice" or "pandoc" or "weasyprint" or "calibre")).Select(c => c.Id switch
         {
             "layout" => new FileeRendererConverter(() => installed),
             "sheet-print" => new SheetPrintConverter { Fallback = (step, progress, token) => installed ? office.ConvertAsync(step, progress, token) : null },
             _ => c,
         }).ToList();
-        if (rhwp)
-            converters.Add(new StandIn("rhwp", new Hwp.RhwpConverter().Edges));
         if (installed)
             converters.Add(office);
         return new ConverterCatalog(converters) { Priority = new AppSettings().EnginePriority };
@@ -133,14 +131,11 @@ public sealed class LibreOfficeHandOverTests(EngineFixture fx) : IClassFixture<E
     [InlineData("hwpx", "pdf")]
     public async Task Without_libreoffice_the_renderer_draws_the_file_and_says_what_it_left_out(string format, string target)
     {
-        foreach (var rhwp in new[] { true, false })
-        {
-            var (engine, file) = await ConvertAsync(Make(format, refused: true), Catalog(installed: false, rhwp), target);
+        var (engine, file) = await ConvertAsync(Make(format, refused: true), Catalog(installed: false), target);
 
-            Assert.Equal("Filee", engine);
-            // Nothing to install for HWP and HWPX, which LibreOffice doesn't read.
-            Assert.Equal(format.StartsWith("hwp", StringComparison.Ordinal) ? "notice.renderer_left_out" : "notice.renderer_left_out_libreoffice", file.LeftOut?.Key);
-        }
+        Assert.Equal("Filee", engine);
+        // Nothing to install for HWP and HWPX, which LibreOffice doesn't read.
+        Assert.Equal(format.StartsWith("hwp", StringComparison.Ordinal) ? "notice.renderer_left_out" : "notice.renderer_left_out_libreoffice", file.LeftOut?.Key);
     }
 
     [Theory]
@@ -214,41 +209,17 @@ public sealed class LibreOfficeHandOverTests(EngineFixture fx) : IClassFixture<E
         Assert.Equal("Filee", (await ConvertAsync(path, Catalog(installed: false))).Engine);
     }
 
-    [Fact]
-    public void With_the_renderer_on_no_file_reaches_rhwp()
-    {
-        // Every engine Filee knows, there or not: a new format that is made a document on its way to PDF joins
-        // FileeRendererConverter.Intermediates.
-        HashSet<string> optional = ["pandoc", "calibre", "weasyprint"];
-        var priority = new AppSettings().EnginePriority;
-        foreach (var office in new[] { false, true })
-        {
-            foreach (var others in new[] { false, true })
-            {
-                var engines = fx.Converters.Where(c => c.Id is not ("libreoffice" or "rhwp") && (others || !optional.Contains(c.Id))).ToList();
-                engines.Add(new StandIn("rhwp", new Hwp.RhwpConverter().Edges));
-                if (office)
-                    engines.Add(new StandIn("libreoffice", LibreOfficeConverter.BuildEdges()));
-                var planner = new RoutePlanner(engines, c => Math.Min(priority.IndexOf(c.Id) is >= 0 and var i ? i : priority.Count, 9));
-                Assert.Empty(from source in Core.Formats.FormatRegistry.Known
-                             from target in new[] { "pdf", "png", "hwp", "hwpx", "odg", "docx" }
-                             where source.Id != target && planner.Plan(source.Id, target)?.Steps.Any(s => s.Converter.Id == "rhwp") == true
-                             select $"{source.Id} to {target}");
-            }
-        }
-    }
-
     [Theory]
     [InlineData("hwpx")]
     [InlineData("hwp")]
     public void Hwp_files_are_handed_to_no_engine_wherever_the_engines_stand_in_the_list(string format)
     {
         // Through DOCX LibreOffice would get the document without the object the renderer named, so the renderer keeps it.
-        foreach (var priority in new[] { new AppSettings().EnginePriority, ["libreoffice", "docx-writer", "ooxml", .. new AppSettings().EnginePriority.Where(id => id is not ("rhwp" or "libreoffice" or "docx-writer" or "ooxml")), "rhwp"] })
+        foreach (var priority in new[] { new AppSettings().EnginePriority, ["libreoffice", "docx-writer", "ooxml", .. new AppSettings().EnginePriority.Where(id => id is not ("libreoffice" or "docx-writer" or "ooxml"))] })
         {
             var catalog = Catalog(installed: true);
             catalog.Priority = priority;
-            Assert.DoesNotContain(catalog.CreatePlanner().Plan(format, "pdf", withoutChecked: true)!.Steps, s => s.HandedOver);
+            Assert.DoesNotContain(catalog.CreatePlanner().Plan(format, "pdf", withoutChecked: true)?.Steps ?? [], s => s.HandedOver);
         }
     }
 

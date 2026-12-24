@@ -1,9 +1,9 @@
 // Display equations too wide for their column, broken into lines for 한글: a 한글 equation is one object that never
 // wraps, so a Word or TeX display formula wider than the column (which Filee's layout and Word break by themselves) is
 // written as one equation per line, each in a centred paragraph of its own, broken before binary and relation
-// operators (EquationScript.BreakLines, Word's rule) where both rhwp's estimate and Filee's drawing fit the column.
-// Paragraphs of their own rather than lines of one: rhwp draws the first equation of a paragraph split by a page again
-// on the next page.
+// operators (EquationScript.BreakLines, Word's rule) where both the estimated size of the box and Filee's drawing fit the
+// column. Paragraphs of their own rather than lines of one: a paragraph that a page splits may be drawn with its first
+// equation on both pages.
 
 using Filee.Engines.Typesetting;
 
@@ -37,7 +37,7 @@ internal sealed partial class HwpxWriter
             IReadOnlyList<MathNode> lines = [equation.Math];
             if (EquationScript.Measure(equation.Math, size).Width > width / 2)
             {
-                // Lines that fit Filee's own drawing too, which is wider than rhwp's estimate (#355).
+                // Lines that fit Filee's own drawing too, which is wider than the estimate (#355).
                 if (_equationLayout is null)
                 {
                     var (fonts, shaper) = (new FontResolver(), new Shaper());

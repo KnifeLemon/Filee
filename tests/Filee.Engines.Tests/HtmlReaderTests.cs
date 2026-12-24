@@ -550,9 +550,7 @@ public class HtmlReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
         }
         Assert.Single(Xml(hwpx).Descendants(Hp + "tbl"));
 
-        var pages = RenderWithRhwp(fx, hwpx, "hwpx-from-html");
-        if (pages is not null)
-            Assert.Equal(2, pages);
+        Assert.Equal(2, Render(fx, hwpx, "hwpx-from-html"));
     }
 
     [Fact]

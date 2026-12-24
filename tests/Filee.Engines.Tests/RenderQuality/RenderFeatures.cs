@@ -1,8 +1,8 @@
 // The feature matrix of the render quality harness: small documents written in code at test time, one per feature,
 // so no input or reference file is kept in the repository. Most are built as a document model (HDocument) and written
 // by Filee's HWPX writer; floating objects and equations go through DocxBuilder and the DOCX reader, the way a Word
-// document reaches the renderer. Some are also made binary HWP files with `rhwp convert` (DocumentRenderers) while
-// rhwp is bundled.
+// document reaches the renderer. Some are also made binary HWP files with `rhwp convert` (DocumentRenderers)
+// where rhwp is there.
 //
 // Each document stays under a page or two and a few hundred characters: rhwp needs some 3.5 ms per character, and the
 // whole matrix has to fit in a minute of the Windows CI job. FILEE_RENDER_FULL=1 adds the longer variants.

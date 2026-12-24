@@ -147,7 +147,10 @@ internal sealed class HwpFile : IDisposable
         }
     }
 
-    /// <summary>rhwp wrote the file (it adds a stream with the HWPX it converted): its line layout is rhwp's own estimate.</summary>
+    /// <summary>
+    /// rhwp wrote the file, for an older version of Filee say (it adds a stream with the HWPX it converted): its line
+    /// layout is rhwp's own estimate.
+    /// </summary>
     public bool MadeByRhwp => _cfb.Exists("RhwpHwpxOrigin");
 
     /// <summary>The document has summary information (its title may still be empty).</summary>

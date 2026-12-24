@@ -954,8 +954,8 @@ internal sealed class HField(HFieldKind kind, HCharFormat format) : HInline
     public string? NumberFormat { get; init; }
 
     /// <summary>
-    /// The number Word last saved for the field, which the HWPX writer writes as text instead of the field (rhwp leaves
-    /// a page number in a table in a text box blank); null when it writes the field. The layout engine always counts.
+    /// The number Word last saved for the field, which the HWPX writer writes as text instead of the field (a page number
+    /// in a table in a text box isn't filled in everywhere); null when it writes the field. The layout engine always counts.
     /// </summary>
     public string? Stored { get; set; }
 
@@ -1071,7 +1071,7 @@ internal sealed class HTextBox : HObject
     public HTextArt? TextArt { get; set; }
 
     /// <summary>
-    /// The box holds the number of the Word equation after it (DocxReader), placed for rhwp; Filee's own layout draws
+    /// The box holds the number of the Word equation after it (DocxReader), placed for HWPX; Filee's own layout draws
     /// the number with the equation instead. Read for layout only.
     /// </summary>
     public bool EquationNumber { get; set; }

@@ -606,6 +606,8 @@ internal static class SettingsMigrations
     /// <summary>The schema <paramref name="schema"/> is by today's numbers.</summary>
     private static int Renumbered(int schema) => HasEarlierNumbers(schema) ? schema + 53 : HasBranchNumbers(schema) ? schema + 50 : schema;
 
+    private static bool IsRhwp(string engine) => engine.Equals("rhwp", StringComparison.OrdinalIgnoreCase);
+
     public static void Apply(AppSettings settings)
     {
         // v2: engines "pandoc-hwpx" (HWPX without Hancom Office, placed before "hancom" so HWPX saving needs
@@ -616,7 +618,7 @@ internal static class SettingsMigrations
             InsertBefore(settings.EnginePriority, "pandoc", "libreoffice");
         }
 
-        // v3: the Hancom Office engine was removed (rhwp converts HWP <-> HWPX without the approval dialog of 한글)
+        // v3: the Hancom Office engine was removed (HWP <-> HWPX needs no approval dialog of 한글 any more)
         //     and "pandoc-hwpx" became "hwpx-writer" (DOCX is read without Pandoc).
         if (settings.SchemaVersion < 3)
         {
@@ -711,23 +713,20 @@ internal static class SettingsMigrations
         if (from < 200)
             ReplaceEngine(settings.EnginePriority, "unhwp", "hwp-text");
 
-        // v201: LibreOffice no longer opens HWP / HWPX (no H2Orestart, no Java). Whoever sent HWP → PDF through it to get
-        //       around rhwp gets the other way around rhwp, Filee's renderer. (Built-in engines branch; was schema 59,
-        //       then 90, then 96, then 101, then 103, then 148, then 151, there. May be renumbered again if another change takes it
-        //       first.)
-        if (from < 201 && settings.LibreOfficeForHwp == true)
-            settings.FileeRenderer = true;
-        settings.LibreOfficeForHwp = null;
+        // v201 and v202 set the switch for Filee's renderer, which is always on since v219.
 
-        // v202: Filee's renderer is the default document → PDF engine, and its slide renderer draws presentations. The
-        //       renderer is turned on for everyone (it was a preview of unreleased builds, so an "off" there was no
-        //       choice against a default). It also turned "Use LibreOffice for presentations" off; that switch and the ones
-        //       for Word documents and spreadsheets are gone since (LibreOffice gets the files the renderer can't draw by
-        //       itself), and what a settings file still says of them is ignored.
-        //       (Built-in engines branch; was schema 91, then 97, then 102, then 104, then 149, then 152, there. May be renumbered if
-        //       another change takes it first.)
-        if (from < 202)
-            settings.FileeRenderer = true;
+        // v219: rhwp is gone: Filee reads, writes and draws HWP and HWPX itself. Its id leaves the engine order (the
+        //       others keep theirs), the user's own copies and the update notices already shown. Its two switches ("Use
+        //       the Filee renderer", and LibreOffice for HWP before it) are no settings any more: what a file still says
+        //       of them is ignored and not written back.
+        if (from < 219)
+        {
+            settings.EnginePriority.RemoveAll(IsRhwp);
+            foreach (var id in settings.EngineOwnCopies.Keys.Where(IsRhwp).ToList())
+                settings.EngineOwnCopies.Remove(id);
+            foreach (var id in settings.NotifiedEngineVersions.Keys.Where(IsRhwp).ToList())
+                settings.NotifiedEngineVersions.Remove(id);
+        }
 
         if (settings.Triggers.Count == 0)
             settings.Triggers = TriggerGesture.Defaults();

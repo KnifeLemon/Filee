@@ -218,39 +218,6 @@ public class JobQueueTests
     }
 
     [Fact]
-    public async Task Text_that_needs_shaping_avoids_an_unshaped_engine_or_is_refused_without_another()
-    {
-        // Issues #185 and #202: Gujarati or Arabic DOCX → PDF through rhwp came out broken.
-        using var dir = new TempDir();
-        var arabic = dir.File("arabic.docx");
-        var english = dir.File("english.docx");
-        var writer = new FakeConverter("hwpx-writer", new ConversionEdge("docx", "hwpx"));
-        var rhwp = new ShapingCheck("rhwp", path => Path.GetFileName(path).StartsWith("arabic", StringComparison.Ordinal) ? "Arabic" : null,
-            new ConversionEdge("hwpx", "pdf", Unshaped: true));
-        var office = new FakeConverter("libreoffice", new ConversionEdge("docx", "pdf", 25));
-        var preset = new Preset { TargetFormat = "pdf" };
-
-        await using (var queue = new JobQueue(new ConverterCatalog([writer, rhwp, office])))
-        {
-            var job = await Run(queue, [arabic, english], preset);
-            Assert.Equal(JobState.Completed, job.State);
-            Assert.Equal(1, rhwp.Converted); // English only
-            Assert.Equal(["arabic.docx", "english.docx"], rhwp.Checked.Order().Select(Path.GetFileName));
-        }
-
-        office.Available = false;
-        await using (var queue = new JobQueue(new ConverterCatalog([writer, rhwp, office])))
-        {
-            var job = await Run(queue, [dir.File("arabic-2.docx")], preset);
-            var file = Assert.Single(job.Files);
-            Assert.Equal(FileState.Failed, file.State);
-            Assert.Equal("error.needs_shaping", file.ErrorKey);
-            Assert.Equal("Arabic", file.ErrorDetail);
-            Assert.False(File.Exists(Path.Combine(dir.Path, "arabic-2.pdf")));
-        }
-    }
-
-    [Fact]
     public async Task A_file_with_what_a_checked_engine_cant_draw_takes_the_route_without_it()
     {
         // An engine that writes most decks; one with a chart takes the route the other engines have.
@@ -258,16 +225,16 @@ public class JobQueueTests
         var chart = dir.File("chart.docx");
         var plain = dir.File("plain.docx");
         var writer = new FakeConverter("hwpx-writer", new ConversionEdge("docx", "hwpx"));
-        var rhwp = new FakeConverter("rhwp", new ConversionEdge("hwpx", "pdf"));
+        var printer = new FakeConverter("printer", new ConversionEdge("hwpx", "pdf"));
         var layout = new CapabilityCheck("layout", path => Path.GetFileName(path).StartsWith("chart", StringComparison.Ordinal) ? "charts" : null,
             new ConversionEdge("docx", "pdf", 5, Checked: true));
 
-        await using var queue = new JobQueue(new ConverterCatalog([writer, rhwp, layout]));
+        await using var queue = new JobQueue(new ConverterCatalog([writer, printer, layout]));
         var job = await Run(queue, [chart, plain], new Preset { TargetFormat = "pdf" });
 
         Assert.Equal(JobState.Completed, job.State);
         Assert.Equal("plain.docx→pdf by layout", File.ReadAllText(Path.Combine(dir.Path, "plain.pdf")));
-        Assert.EndsWith("→pdf by rhwp", File.ReadAllText(Path.Combine(dir.Path, "chart.pdf")));
+        Assert.EndsWith("→pdf by printer", File.ReadAllText(Path.Combine(dir.Path, "chart.pdf")));
         Assert.Equal(["chart.docx", "plain.docx"], layout.Checked.Order().Select(Path.GetFileName));
     }
 
@@ -287,14 +254,14 @@ public class JobQueueTests
     [Fact]
     public async Task An_engine_that_draws_what_it_names_keeps_the_file_without_an_engine_that_takes_it_over()
     {
-        // Filee's renderer without LibreOffice: the HWPX writer and rhwp would keep less of the file and not say so.
+        // Filee's renderer without LibreOffice: a longer route would keep less of the file and not say so.
         using var dir = new TempDir();
         var writer = new FakeConverter("hwpx-writer", new ConversionEdge("docx", "hwpx", 1));
-        var rhwp = new FakeConverter("rhwp", new ConversionEdge("hwpx", "pdf", 1, Unshaped: true));
+        var printer = new FakeConverter("printer", new ConversionEdge("hwpx", "pdf", 1));
         var left = new LeftOutNotice("notice.renderer_left_out", [new LeftOutPart("notice.renderer_left_out.charts", 1)]);
         var layout = new CapabilityCheck("layout", _ => "charts", new ConversionEdge("docx", "pdf", 1, Checked: true, DrawsNamed: true)) { Inner = { LeftOut = left } };
 
-        await using var queue = new JobQueue(new ConverterCatalog([writer, rhwp, layout]));
+        await using var queue = new JobQueue(new ConverterCatalog([writer, printer, layout]));
         var job = await Run(queue, [dir.File("chart.docx")], new Preset { TargetFormat = "pdf" });
 
         Assert.Equal(JobState.Completed, job.State);
@@ -310,8 +277,8 @@ public class JobQueueTests
             new ConversionEdge("docx", "pdf", 1, Checked: true, DrawsNamed: true));
         var office = new FakeConverter("libreoffice", new ConversionEdge("docx", "pdf", 0, HandedOver: true)) { Failure = failure, Notice = "notice.office" };
         var writer = new FakeConverter("hwpx-writer", new ConversionEdge("docx", "hwpx"));
-        var rhwp = new FakeConverter("rhwp", new ConversionEdge("hwpx", "pdf"));
-        return (layout, office, new JobQueue(new ConverterCatalog([writer, rhwp, layout, office])));
+        var printer = new FakeConverter("printer", new ConversionEdge("hwpx", "pdf"));
+        return (layout, office, new JobQueue(new ConverterCatalog([writer, printer, layout, office])));
     }
 
     [Fact]
@@ -386,23 +353,37 @@ public class JobQueueTests
     }
 
     [Fact]
-    public async Task A_deck_another_engine_leaves_goes_over_the_renderers_pdf_rather_than_the_unshaped_one()
+    public async Task A_deck_another_engine_leaves_goes_over_the_renderers_pdf()
     {
-        // A deck as a drawing: the ODG writer names a chart, and the PDF the drawing is made from is the renderer's.
+        // A deck as a drawing: the ODG writer names a chart, and no engine takes such decks over. The PDF the drawing is
+        // then made from is the renderer's.
         using var dir = new TempDir();
         var drawing = new CapabilityCheck("drawing", _ => "charts", new ConversionEdge("pptx", "odg", 1, DirectOnly: true, Checked: true), new ConversionEdge("pdf", "odg", 5));
         var layout = new CapabilityCheck("layout", _ => "charts", new ConversionEdge("pptx", "pdf", 0, Checked: true, DrawsNamed: true));
-        var writer = new FakeConverter("hwpx-writer", new ConversionEdge("pptx", "hwpx", 1));
-        var rhwp = new FakeConverter("rhwp", new ConversionEdge("hwpx", "pdf", 1, Unshaped: true));
         var left = new LeftOutNotice("notice.renderer_left_out", [new LeftOutPart("notice.renderer_left_out.charts", 1)]);
         layout.Inner.LeftOut = left;
 
-        await using var queue = new JobQueue(new ConverterCatalog([drawing, layout, writer, rhwp]));
+        await using var queue = new JobQueue(new ConverterCatalog([drawing, layout]));
         var job = await Run(queue, [dir.File("deck.pptx")], new Preset { TargetFormat = "odg" });
 
         Assert.Equal(JobState.Completed, job.State);
         Assert.EndsWith(".pdf→odg by drawing", File.ReadAllText(Assert.Single(job.Outputs)));
         Assert.Same(left, job.Files.Single().LeftOut);
+    }
+
+    [Fact]
+    public async Task A_file_the_renderer_doesnt_read_stays_with_the_engine_that_named_something()
+    {
+        // A PowerPoint 95 deck: the renderer's PDF would fail too, and with a reason about a format nobody asked for.
+        using var dir = new TempDir();
+        var drawing = new CapabilityCheck("drawing", _ => "PowerPoint 95", new ConversionEdge("ppt", "odg", 1, DirectOnly: true, Checked: true), new ConversionEdge("pdf", "odg", 5));
+        drawing.Inner.Failure = new ConversionRefusedException("error.old_format");
+        var layout = new CapabilityCheck("layout", _ => "PowerPoint 95", new ConversionEdge("ppt", "pdf", 0, Checked: true, DrawsNamed: true)) { ReadsFile = false };
+
+        await using var queue = new JobQueue(new ConverterCatalog([drawing, layout]));
+        var job = await Run(queue, [dir.File("old.ppt")], new Preset { TargetFormat = "odg" });
+
+        Assert.Equal("error.old_format", Assert.Single(job.Files).ErrorKey);
     }
 
     /// <summary>An engine with checked edges that can't draw the files <paramref name="unsupported"/> names something for.</summary>
@@ -431,94 +412,6 @@ public class JobQueueTests
 
         public Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken) =>
             Inner.ConvertAsync(step, progress, cancellationToken);
-    }
-
-    /// <summary>An engine with unshaped edges that finds a script in the files <paramref name="script"/> names one for.</summary>
-    private sealed class ShapingCheck(string id, Func<string, string?> script, params ConversionEdge[] edges) : IConverter, ITextShapingCheck
-    {
-        private readonly FakeConverter _inner = new(id, edges);
-        public string Id => id;
-        public string DisplayName => id;
-        public IReadOnlyList<ConversionEdge> Edges => edges;
-        public int MaxParallelism => 0;
-        /// <summary>Files <see cref="ScanScripts"/> was called for.</summary>
-        public List<string> Checked { get; } = [];
-        /// <summary>The <see cref="TextScripts.WithoutWidths"/> answer for a file (default: everything is measured).</summary>
-        public Func<string, string?> WithoutWidths { get; set; } = _ => null;
-        private int _converted;
-        public int Converted => _converted;
-        public EngineStatus GetStatus() => EngineStatus.Available();
-
-        public TextScripts ScanScripts(string sourcePath, string sourceFormat)
-        {
-            lock (Checked)
-                Checked.Add(sourcePath);
-            return new TextScripts(script(sourcePath), WithoutWidths(sourcePath));
-        }
-
-        public Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken)
-        {
-            Interlocked.Increment(ref _converted);
-            return _inner.ConvertAsync(step, progress, cancellationToken);
-        }
-    }
-
-    [Fact]
-    public async Task Text_the_engine_cannot_measure_takes_another_route_but_is_never_refused()
-    {
-        // rhwp#8143: rhwp's width tables don't cover Cyrillic, so its letters overlap — ugly but readable. Such a
-        // file takes a route around the unshaped engine when there is one, and still converts when there isn't.
-        using var dir = new TempDir();
-        var russian = dir.File("russian.docx");
-        var english = dir.File("english.docx");
-        var writer = new FakeConverter("hwpx-writer", new ConversionEdge("docx", "hwpx"));
-        var rhwp = new ShapingCheck("rhwp", _ => null, new ConversionEdge("hwpx", "pdf", Unshaped: true))
-        {
-            WithoutWidths = path => Path.GetFileName(path).StartsWith("russian", StringComparison.Ordinal) ? "Cyrillic" : null,
-        };
-        var office = new FakeConverter("libreoffice", new ConversionEdge("docx", "pdf", 25));
-        var preset = new Preset { TargetFormat = "pdf" };
-
-        await using (var queue = new JobQueue(new ConverterCatalog([writer, rhwp, office])))
-        {
-            var job = await Run(queue, [russian, english], preset);
-            Assert.Equal(JobState.Completed, job.State);
-            Assert.Equal(1, rhwp.Converted); // English only
-            Assert.Equal("russian.docx→pdf by libreoffice", File.ReadAllText(Path.Combine(dir.Path, "russian.pdf")));
-            Assert.Equal(["english.docx", "russian.docx"], rhwp.Checked.Order().Select(Path.GetFileName));
-        }
-
-        office.Available = false;
-        await using (var queue = new JobQueue(new ConverterCatalog([writer, rhwp, office])))
-        {
-            var job = await Run(queue, [dir.File("russian-2.docx")], preset);
-            var file = Assert.Single(job.Files);
-            Assert.Equal(FileState.Done, file.State);
-            Assert.EndsWith("→pdf by rhwp", File.ReadAllText(Path.Combine(dir.Path, "russian-2.pdf")));
-        }
-    }
-
-    [Fact]
-    public async Task Text_with_shaping_and_unmeasured_scripts_is_refused_for_shaping()
-    {
-        // A scan finding both (Arabic + Cyrillic): shaping takes precedence, the file fails with its reason and is
-        // never converted through the widths escape (a route kept only because the overlap stays readable).
-        using var dir = new TempDir();
-        var arabic = dir.File("arabic.docx");
-        var writer = new FakeConverter("hwpx-writer", new ConversionEdge("docx", "hwpx"));
-        var rhwp = new ShapingCheck("rhwp", _ => "Arabic", new ConversionEdge("hwpx", "pdf", Unshaped: true))
-        {
-            WithoutWidths = _ => "Cyrillic",
-        };
-        await using var queue = new JobQueue(new ConverterCatalog([writer, rhwp]));
-
-        var job = await Run(queue, [arabic], new Preset { TargetFormat = "pdf" });
-
-        var file = Assert.Single(job.Files);
-        Assert.Equal(FileState.Failed, file.State);
-        Assert.Equal("error.needs_shaping", file.ErrorKey);
-        Assert.Equal("Arabic", file.ErrorDetail);
-        Assert.Equal(0, rhwp.Converted);
     }
 
     [Fact]

@@ -1,5 +1,4 @@
-// Document-wide font replacements, shared by the layout engine's FontResolver and by RhwpFonts (which writes them into
-// the HWPX copy rhwp draws). The rules came from RhwpFonts:
+// Document-wide font replacements of the layout engine (FontResolver.Plan):
 //
 // - Language: documents Filee writes (Markdown, text, HTML → HWPX) name Korean fonts in every slot. In a Chinese or
 //   Japanese document those draw Korean-style Hanja and, for characters they lack, a different fallback font per
@@ -9,8 +8,8 @@
 //   font). In text without Hangul, Han or kana, a slot's font is swapped for an installed one of the same style that
 //   has every character of the text the old one had, and more of the rest: Russian, Greek, Thai or Arabic text gets
 //   one consistent font.
-// - Unusable fonts: a font the consumer can't use (rhwp: CFF2 variable fonts, issue #61, whose pages came out blank)
-//   is swapped for one of its script and style when one is installed.
+// - Unusable fonts: a font the PDF writer can't subset (CFF2 variable fonts, issue #61) is swapped for one of its script
+//   and style when one is installed.
 
 using System.Globalization;
 using System.Text;
@@ -18,9 +17,9 @@ using System.Text;
 namespace Filee.Engines.Typesetting;
 
 /// <summary>What the substitution rules need to know about an installed font.</summary>
-/// <param name="Usable">False when the consumer can't use the font (rhwp: CFF2 outlines) and wants another.</param>
+/// <param name="Usable">False when another font should be used where there is one (CFF2 outlines, which the PDF writer can't subset).</param>
 /// <param name="Has">Whether the font has a glyph for a code point.</param>
-internal record FontCoverage(bool Usable, Func<int, bool> Has);
+internal sealed record FontCoverage(bool Usable, Func<int, bool> Has);
 
 /// <summary>Language and coverage rules for replacing fonts, and what a font's name says about it.</summary>
 internal static class FontSubstitution
@@ -71,13 +70,8 @@ internal static class FontSubstitution
     /// <param name="slots">The fonts a document names, with the slot (language) each is used for.</param>
     /// <param name="text">The document's text.</param>
     /// <param name="lookup">An installed font by name, or null when it is not installed.</param>
-    /// <param name="measuredLatin">
-    /// Latin fonts the consumer measures itself (rhwp's width tables): a Korean font in the LATIN slot of a Chinese or
-    /// Japanese text becomes the first installed one of them in its style before the language font (issue #1207).
-    /// </param>
     public static Dictionary<(string Slot, string Face), string> Plan(
-        IReadOnlyList<(string Slot, string Face)> slots, string text, Func<string, FontCoverage?> lookup,
-        IReadOnlySet<string>? measuredLatin = null)
+        IReadOnlyList<(string Slot, string Face)> slots, string text, Func<string, FontCoverage?> lookup)
     {
         var characters = Characters(text);
         var language = Language(text);
@@ -95,10 +89,7 @@ internal static class FontSubstitution
             if (korean || current is { Usable: false })
             {
                 var script = current is { Usable: false } && Script(face) is { Length: > 0 } own ? own : language;
-                var latin = korean && slot == "LATIN" && measuredLatin is not null
-                    ? (serif ? Candidates[""].Serif : Candidates[""].Sans).Where(measuredLatin.Contains)
-                    : [];
-                if (latin.Concat(Preferred(script, serif)).FirstOrDefault(name => lookup(name) is { Usable: true }) is { } replacement)
+                if (Preferred(script, serif).FirstOrDefault(name => lookup(name) is { Usable: true }) is { } replacement)
                     chosen = replacement;
             }
 

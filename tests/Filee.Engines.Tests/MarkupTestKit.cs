@@ -1,6 +1,6 @@
 // What the tests of the built-in markup readers and writers (Hwp/Hwpx/Markup) share: conversions with every engine
 // but Pandoc, the text of the model, and the check that a markup file reaches DOCX, HWPX, PDF, HTML and Markdown
-// without Pandoc (PDF through the Filee renderer, so neither rhwp nor LibreOffice is needed either).
+// without Pandoc (PDF through the Filee renderer, so LibreOffice isn't needed either).
 
 using Filee.Core.Conversion;
 using Filee.Core.Presets;

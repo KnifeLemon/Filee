@@ -1,6 +1,6 @@
 // Word equations (Office Math) in DOCX → HWPX, HWP and PDF (#143): every equation becomes a 한글 equation object
-// with an equation script instead of its characters run together ("Jdωg-ωrefdt=..."), sized so that rhwp draws it
-// unstretched, and the text after it still arrives. Formats without equations get a linear form ("(a+b)/(2c)").
+// with an equation script instead of its characters run together ("Jdωg-ωrefdt=..."), sized as it is laid
+// out, and the text after it still arrives. Formats without equations get a linear form ("(a+b)/(2c)").
 
 using System.Text;
 using System.Xml.Linq;
@@ -95,8 +95,6 @@ public class DocxEquationTests(EngineFixture fx) : IClassFixture<EngineFixture>
             var math = OmmlReader.Read(XElement.Parse($"<m:oMath {Namespaces}>{omml}</m:oMath>"));
             Assert.Equal(script, EquationScript.Script(math));
             Assert.Equal(linear.Normalize(), EquationScript.Linear(math).Normalize()); // â is a + combining circumflex
-            // Filee's own fixes before rhwp renders (RhwpInput) leave the script alone.
-            Assert.Equal(script, RhwpInput.NormaliseEquation(script));
         }
     }
 
@@ -113,7 +111,7 @@ public class DocxEquationTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [Fact]
     public void The_number_after_a_hash_goes_to_the_right_margin()
     {
-        // "E#(1)" in Word (issue #355): rhwp drew "#(1)" as part of the equation.
+        // "E#(1)" in Word (issue #355), not "#(1)" as part of the equation.
         var paragraph = Assert.Single(ReadParagraphs(new DocxBuilder().Paragraph(
             P(Display(NumberedArray(MR("a=b"), Delimited(MR("1")))), "<w:jc w:val=\"center\"/>"))));
 
@@ -187,7 +185,7 @@ public class DocxEquationTests(EngineFixture fx) : IClassFixture<EngineFixture>
         static MathBox Box(string omml) => EquationScript.Measure(OmmlReader.Read(XElement.Parse($"<m:oMath {Namespaces}>{omml}</m:oMath>")), 1000);
 
         var letter = Box(MR("x"));
-        Assert.Equal(577.5, letter.Width, 6); // rhwp: 0.55 em, italic 5 % wider
+        Assert.Equal(577.5, letter.Width, 6); // 0.55 em, italic 5 % wider
         Assert.Equal((1000, 800), (letter.Height, letter.Baseline));
         var fraction = Box(Frac(MR("a"), MR("b")));
         Assert.True(fraction.Height > 2 * letter.Height && fraction.Width > letter.Width);
@@ -222,7 +220,7 @@ public class DocxEquationTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var paraPr = HeadItem(hwpx, "paraPr", (string)display.Attribute("paraPrIDRef")!);
         Assert.Equal("CENTER", (string?)paraPr.Element(Hh + "align")!.Attribute("horizontal"));
 
-        RenderWithRhwp(fx, hwpx, "docx-equations");
+        Render(fx, hwpx, "docx-equations");
     }
 
     [Fact]
@@ -239,55 +237,11 @@ public class DocxEquationTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
-    public async Task Rhwp_draws_the_equations_unstretched()
-    {
-        var rhwp = fx.Converters.Single(c => c.Id == "rhwp");
-        Assert.SkipUnless(fx.Catalog.StatusOf(rhwp).IsAvailable, "rhwp not found (pwsh build/fetch-engines.ps1 -Only rhwp)");
-
-        // rhwp stretches an equation whose stored width differs from its own layout by more than 1 %.
-        var hwpx = await ConvertAsync(SampleDocument(), "equations-svg", "hwpx");
-        var exe = Path.Combine(EngineEnvironment.FindBundled("rhwp")!, OperatingSystem.IsWindows() ? "rhwp.exe" : "rhwp");
-        var folder = Path.Combine(Path.GetDirectoryName(hwpx)!, "svg");
-        await ProcessRunner.RunAsync(exe, ["export-svg", hwpx, "-o", folder], TimeSpan.FromMinutes(2), TestContext.Current.CancellationToken);
-        var svg = string.Concat(Directory.GetFiles(folder, "*.svg").Select(File.ReadAllText));
-        Assert.Contains("∑", svg);
-        Assert.DoesNotContain("scale(", svg);
-    }
-
-    [Fact]
-    public async Task Rhwp_gets_room_below_equations_that_reach_under_their_line()
-    {
-        var hwpx = await ConvertAsync(SampleDocument(), "equations-room", "hwpx");
-        var copy = RhwpInput.Prepare(hwpx, Path.GetDirectoryName(hwpx)!, _ => new InstalledFont(true, _ => true));
-        Assert.NotNull(copy);
-        ValidPackage(copy);
-        var section = Xml(copy);
-        var head = Xml(copy, "Contents/header.xml");
-        int After(XElement paragraph) =>
-            (int)head.Descendants(Hh + "paraPr").Single(p => (string?)p.Attribute("id") == (string?)paragraph.Attribute("paraPrIDRef"))
-                .Descendants(Hc + "next").First().Attribute("value")!;
-
-        // rhwp puts a line's baseline at 85 % of its height; a matrix has its own baseline in the middle, so 35 % of
-        // it hangs below the line.
-        var matrix = section.Descendants(Hp + "equation").Single(e => e.Element(Hp + "script")!.Value.Contains("pmatrix"));
-        var height = (int)matrix.Element(Hp + "sz")!.Attribute("height")!;
-        Assert.Equal("50", (string?)matrix.Attribute("baseLine"));
-        Assert.Equal((int)System.Math.Ceiling(height * 0.35), After(matrix.Ancestors(Hp + "p").First()));
-        Assert.Equal(0, After(ParagraphWith(section, "Text after")));
-        Assert.Equal(0, After(ParagraphWith(section, "Inline"))); // a text line holds E = mc^2
-    }
-
-    [Fact]
     public async Task Hwp_keeps_the_equations()
     {
-        var rhwp = fx.Converters.Single(c => c.Id == "rhwp");
-        Assert.SkipUnless(fx.Catalog.StatusOf(rhwp).IsAvailable, "rhwp not found (pwsh build/fetch-engines.ps1 -Only rhwp)");
-
         var hwp = await ConvertAsync(SampleDocument(), "equations-hwp", "hwp");
-        var back = Path.Combine(Path.GetDirectoryName(hwp)!, "back.hwpx");
-        await rhwp.ConvertAsync(new ConversionStep(hwp, "hwp", "hwpx", new Preset(), new FixedPath(back), Path.GetDirectoryName(hwp)!),
-            null, TestContext.Current.CancellationToken);
-        var scripts = Xml(back).Descendants(Hp + "equation").Select(e => e.Element(Hp + "script")!.Value).ToList();
+        var back = await fx.ConvertAsync([hwp], new Preset { TargetFormat = "hwpx" });
+        var scripts = Xml(Assert.Single(back.Outputs)).Descendants(Hp + "equation").Select(e => e.Element(Hp + "script")!.Value).ToList();
         Assert.Contains("{{a + b} over {2 c}}", scripts);
         Assert.Contains("A = pmatrix {1 & 2 # 3 & 4}", scripts);
     }

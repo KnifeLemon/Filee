@@ -169,7 +169,7 @@ internal sealed partial class OfdReader
         }
 
         // The first block's distance from the top margin becomes the height of an empty line: space before the first
-        // paragraph of a page is not drawn by every renderer (rhwp leaves it out, and the page came out 3 mm high).
+        // paragraph of a page is not drawn by every renderer (the page came out 3 mm high).
         if (blocks.Count > 0 && blocks[0] is HParagraph first && first.Format.Before is > 0 and var top && top > Hwp(0.5))
         {
             var spacer = Spacer();

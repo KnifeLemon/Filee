@@ -1,5 +1,5 @@
 // HWPX from Markdown (Markdig), HTML (AngleSharp) and plain text, all built in, plus the writer's small helpers.
-// Output is checked structurally, read back with Filee's HWPX reader and rendered with rhwp. DOCX has its own tests
+// Output is checked structurally, read back with Filee's HWPX reader and rendered by Filee. DOCX has its own tests
 // (DocxToHwpxTests) because it is read without Pandoc.
 
 using System.IO.Compression;
@@ -150,13 +150,13 @@ public class HwpxWriterTests(EngineFixture fx) : IClassFixture<EngineFixture>
         // The footnote is in the section XML.
         var footnote = Xml(hwpx).Descendants(Hp + "footNote").Single();
         Assert.Contains("각주 내용입니다", footnote.Value);
-        RenderWithRhwp(fx, hwpx, "hwpx-from-markdown");
+        Render(fx, hwpx, "hwpx-from-markdown");
     }
 
     [Fact]
     public async Task Spaces_are_as_wide_as_the_font_makes_them()
     {
-        // 한글's default (and rhwp's) is half a character, twice Calibri's space: lines wrapped early (issue #510).
+        // 한글's default is half a character, twice Calibri's space: lines wrapped early (issue #510).
         var dir = fx.NewFolder();
         var txt = Path.Combine(dir, "spaces.txt");
         await File.WriteAllTextAsync(txt, "two words", TestContext.Current.CancellationToken);
@@ -195,7 +195,7 @@ public class HwpxWriterTests(EngineFixture fx) : IClassFixture<EngineFixture>
         // Merged cells are as tall as the rows they span (as 한글 writes them).
         var rowHeight = (int row) => cells.First(c => c.Row == row && c.RowSpan == 1).Height;
         Assert.Equal(rowHeight(0) + rowHeight(1), cells.Single(c => c.RowSpan == 2).Height);
-        RenderWithRhwp(fx, hwpx, "hwpx-merged-table");
+        Render(fx, hwpx, "hwpx-merged-table");
     }
 
     [Fact]

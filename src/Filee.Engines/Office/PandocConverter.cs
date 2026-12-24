@@ -74,7 +74,7 @@ public sealed class PandocConverter : IConverter
 
     /// <summary>
     /// Markup languages Pandoc reads and writes well: to and from Markdown, HTML, DOCX and ODT, and into each other.
-    /// No PDF, which would need a TeX or Typst engine (PDF comes from the HWPX writer and rhwp instead).
+    /// No PDF, which would need a TeX or Typst engine (PDF comes from the Filee renderer instead).
     /// </summary>
     internal static readonly string[] Markup = ["rst", "tex", "org", "adoc", "typ", "mediawiki", "dbk", "ipynb", "textile", "man", "opml"];
 

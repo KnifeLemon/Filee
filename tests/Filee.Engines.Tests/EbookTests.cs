@@ -86,41 +86,12 @@ public class EbookTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
-    public void With_the_renderer_off_calibre_makes_e_book_pdfs_only_when_ranked_above_the_hwpx_writer()
-    {
-        string[] installed = ["calibre", "rhwp", "pandoc", "libreoffice"];
-        var writer = fx.Catalog.Priority.ToList().IndexOf("hwpx-writer");
-        RoutePlanner Planner(IReadOnlyList<string> priority) =>
-            new ConverterCatalog(fx.Converters.Where(c => c.Id != "layout")) { Priority = priority }.CreatePlanner(installed);
-        var byDefault = fx.RhwpCatalog.CreatePlanner(installed);
-        var belowWriter = Planner(CalibreAt(writer + 1));
-        var aboveWriter = Planner(CalibreAt(writer));
-        var first = Planner(CalibreAt(0));
-
-        // Books the built-in engines read: the default stays HWPX writer → rhwp (#127 moved calibre to the top).
-        foreach (var from in CalibreConverter.PdfInputs.Except(CalibreConverter.Inputs))
-        {
-            Assert.Equal(["hwpx-writer", "rhwp"], byDefault.Plan(from, "pdf")!.Steps.Select(s => s.Converter.Id));
-            Assert.Equal(["hwpx-writer", "rhwp"], belowWriter.Plan(from, "pdf")!.Steps.Select(s => s.Converter.Id));
-            Assert.Equal("calibre", Assert.Single(aboveWriter.Plan(from, "pdf")!.Steps).Converter.Id);
-            Assert.Equal("calibre", Assert.Single(first.Plan(from, "pdf")!.Steps).Converter.Id);
-        }
-        Assert.Equal(["hwpx-writer", "rhwp", "pdfium"], byDefault.Plan("epub", "png")!.Steps.Select(s => s.Converter.Id));
-        Assert.Equal(["calibre", "pdfium"], first.Plan("epub", "png")!.Steps.Select(s => s.Converter.Id));
-
-        // Formats only calibre reads: one calibre run instead of calibre → EPUB → HWPX writer → rhwp.
-        Assert.Equal("calibre", Assert.Single(byDefault.Plan("lit", "pdf")!.Steps).Converter.Id);
-        // Other documents keep their engines.
-        Assert.DoesNotContain("calibre", first.Plan("docx", "pdf")!.Steps.Select(s => s.Converter.Id));
-    }
-
-    [Fact]
     public void The_renderer_makes_e_book_pdfs_wherever_calibre_is_ranked()
     {
         foreach (var at in new[] { 0, fx.Catalog.Priority.Count - 1 })
         {
             var planner = new ConverterCatalog(fx.Converters) { Priority = CalibreAt(at) }.CreatePlanner(["calibre"]);
-            foreach (var from in CalibreConverter.PdfInputs.Except(CalibreConverter.OnlyCalibreReads))
+            foreach (var from in new[] { "epub", "mobi", "azw3", "azw", "prc", "fb2", "htmlz", "txtz" })
                 Assert.Equal("layout", Assert.Single(planner.Plan(from, "pdf")!.Steps).Converter.Id);
             foreach (var from in CalibreConverter.OnlyCalibreReads)
                 Assert.Equal("calibre", Assert.Single(planner.Plan(from, "pdf")!.Steps).Converter.Id);
@@ -685,19 +656,12 @@ public class EbookTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
-    public async Task Calibre_ranked_first_makes_a4_pdfs_of_e_books()
+    public async Task Calibre_makes_a4_pdfs_of_the_formats_only_it_reads()
     {
         Assert.SkipUnless(HasCalibre, "calibre not found (pwsh build/fetch-engines.ps1 -Only calibre)");
-        var epub = EbookBuilders.Epub(fx.NewFolder());
-        // Without the renderer, which would make the PDF itself.
-        var catalog = new ConverterCatalog(fx.Converters.Where(c => c.Id != "layout")) { Priority = CalibreAt(0) };
-        await using var queue = new JobQueue(catalog);
-        var job = new ConversionJob([epub], new Preset { TargetFormat = "pdf" }, "pdf");
+        var lit = await ConvertAsync(EbookBuilders.Epub(fx.NewFolder()), "lit");
 
-        await queue.RunAsync(job);
-
-        Assert.True(job.State == JobState.Completed, string.Join("; ", job.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
-        using var pdf = UglyToad.PdfPig.PdfDocument.Open(job.Outputs.Single());
+        using var pdf = UglyToad.PdfPig.PdfDocument.Open(await ConvertAsync(lit, "pdf"));
         Assert.Contains("calibre", pdf.Information.Producer, StringComparison.OrdinalIgnoreCase);
         var page = pdf.GetPage(pdf.NumberOfPages);
         Assert.Equal(595, page.Width, 2.0);  // A4 in points (calibre: 594.96 × 840.96)

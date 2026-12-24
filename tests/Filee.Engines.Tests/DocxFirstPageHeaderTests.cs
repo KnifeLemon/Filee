@@ -82,8 +82,8 @@ public class DocxFirstPageHeaderTests(EngineFixture fx) : IClassFixture<EngineFi
     [Fact]
     public async Task Page_numbers_are_live_in_a_paragraph_and_in_a_table()
     {
-        // Not the numbers Word stored when it saved: 77, 88 and 99. (rhwp leaves a page number in a table in a text box
-        // blank, so an HWPX still gets Word's: ReportedCasesTests.Issue1152_page_x_of_y_in_a_first_page_header_table_...)
+        // Not the numbers Word stored when it saved: 77, 88 and 99. (A page number in a table in a text box isn't filled in
+        // everywhere, so an HWPX still gets Word's: ReportedCasesTests.Issue1152_page_x_of_y_in_a_first_page_header_table_...)
         var docx = new DocxBuilder();
         var first = docx.Header(P(R("Live ") + Field("PAGE", "77")) + Table(P(R("Table ") + Field("PAGE", "88") + R(" of ") + Field("NUMPAGES", "99"))) + P(""));
         docx.Paragraph(Body());

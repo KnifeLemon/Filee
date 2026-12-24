@@ -1,6 +1,6 @@
 // Built-in e-book conversions, no external program: EPUB, MOBI / AZW / AZW3 / PRC, FB2, HTMLZ and TXTZ, and the
 // older formats CHM, PDB (PalmDOC, zTXT), PML, TCR, RB, SNB and OEB (Ebooks/Legacy, Ebooks/Chm) are read into
-// the HWPX document model and written as EPUB, HWPX (→ PDF / images through rhwp and PDFium), TXT, HTML, Markdown,
+// the HWPX document model and written as EPUB, HWPX, TXT, HTML, Markdown,
 // FB2, HTMLZ, TXTZ, AZW3 (KF8), MOBI (MOBI 6 + KF8) or the older PDB (PalmDOC), PML, TCR, RB and SNB (Ebooks/Legacy);
 // HTML, Markdown, TXT and DOCX become e-books too. Comics (CBZ / CBR / CB7 / CBT / CBC) become PDF, fixed-layout EPUB
 // or CBZ, PDF becomes CBZ, and AZW4 (Print Replica) gives back its PDF. A ZIP or RAR of pictures is copied as it is

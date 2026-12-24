@@ -14,7 +14,7 @@
 //   lists the fonts once per process, so a font installed while Filee runs is not in it (#2041). Hold starts a
 //   conversion: it reads the fonts again when the font folders changed (FontFolders; otherwise it costs a few folder
 //   dates), and everything the conversion draws keeps that reading, also when another conversion reads the fonts again
-//   meanwhile. RhwpFonts.Refresh, which runs when a document names a missing font, hands its manager over too.
+//   meanwhile. InstalledFonts.Refresh, which runs when a document names a missing font, hands its manager over too.
 // - A fallback font must have the character, and outlines Filee can embed: fontconfig names X11 bitmap fonts such as Misc
 //   Fixed Wide for characters they lack (#2412). Linux then looks through the installed fonts itself.
 // - Per-character fallback goes through CharacterFallbacks, which keeps answers and stops asking about blocks that have
@@ -23,7 +23,7 @@
 //   manager reports: DirectWrite lists the named instances of a variable font as faces of their own, but their data
 //   is the whole font, which shapes and draws at its default instance.
 // - Typefaces are never disposed: SkiaSharp hands out one wrapper per native typeface, so it may be the very object
-//   the UI, Svg.Skia or the CAD fonts still draw with (see RhwpFonts.Find).
+//   the UI, Svg.Skia or the CAD fonts still draw with (see InstalledFonts.Find).
 
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
@@ -82,7 +82,7 @@ internal sealed class SystemFonts : IFontCollection
         if (Held.Value is not null)
             return new Holding(false);
         // Not remembered when the fonts were read a moment ago: the next conversion looks again.
-        if (Folders.Changed() is { } stamp && RhwpFonts.Refresh())
+        if (Folders.Changed() is { } stamp && InstalledFonts.Refresh())
             Folders.Remember(stamp);
         Held.Value = Volatile.Read(ref _latest);
         return new Holding(true);
@@ -200,7 +200,7 @@ internal sealed class SystemFonts : IFontCollection
             if (!faces.Any(f => f.Weight == face.Weight && f.Italic == face.Italic))
                 faces.Add(face);
         }
-        // SkiaSharp passes only the manager's handle to native code (see RhwpFonts.Lookup).
+        // SkiaSharp passes only the manager's handle to native code (see InstalledFonts.Lookup).
         GC.KeepAlive(_manager);
         return faces;
     });

@@ -133,7 +133,7 @@ internal static class LatexMath
     internal static (string Command, char Letter)? AlphabetLetter(string glyph) =>
         Reader.AlphabetLetters.TryGetValue(glyph, out var letter) ? letter : null;
 
-    /// <summary>Function names 한글 and rhwp know (written upright by themselves).</summary>
+    /// <summary>Function names a 한글 equation knows (written upright by themselves).</summary>
     private static readonly HashSet<string> Functions = new(StringComparer.Ordinal)
     {
         "sin", "cos", "tan", "cot", "sec", "csc", "arcsin", "arccos", "arctan", "sinh", "cosh", "tanh", "coth", "log",

@@ -54,7 +54,6 @@ public static class EngineRegistry
         new FolderIsoConverter(),
         new PdfSharpConverter(),
         new PdfiumConverter(),
-        new RhwpConverter(),
         new HwpTextConverter(),
         new MarkdownConverter(),
         new SpreadsheetConverter(),
