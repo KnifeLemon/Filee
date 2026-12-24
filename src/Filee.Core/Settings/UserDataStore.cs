@@ -19,6 +19,7 @@ public sealed class UserDataStore
 {
     private readonly ILogger _log;
     private readonly object _saveLock = new();
+    private int _batchHistoryGeneration;
 
     public UserDataStore(string directory, ILogger<UserDataStore>? log = null)
     {
@@ -68,8 +69,41 @@ public sealed class UserDataStore
     private string HistoryPath => Path.Combine(Directory, "history.json");
 
     /// <summary>Starts a recovery journal beside history.json, only while recent conversions are enabled.</summary>
-    public BatchProgressJournal? StartBatchProgress(Preset preset, IReadOnlyList<BatchProgressSource> sources) =>
-        BatchProgressJournal.Start(Directory, preset, sources, () => Settings.KeepHistory);
+    public BatchProgressJournal? StartBatchProgress(Preset preset, IReadOnlyList<BatchProgressSource> sources)
+        => StartBatchProgress(preset, sources, default, null);
+
+    internal BatchProgressJournal? StartBatchProgress(Preset preset, IReadOnlyList<BatchProgressSource> sources,
+        DateTime createdAt, string? presetDisplayName)
+    {
+        lock (_saveLock)
+            return BatchProgressJournal.Start(Directory, preset, sources, BatchHistoryAllowed(), createdAt, presetDisplayName);
+    }
+
+    internal BatchProgressJournal? ReopenBatchProgress(Guid id, out SavedBatchProgress? saved)
+    {
+        lock (_saveLock)
+            return BatchProgressJournal.Reopen(BatchProgressPath(id), BatchHistoryAllowed(), out saved);
+    }
+
+    internal string BatchProgressPath(Guid id) => Path.Combine(Directory, $"batch-progress-{id:N}.journal");
+
+    internal IEnumerable<Guid> BatchProgressIds()
+    {
+        if (!System.IO.Directory.Exists(Directory))
+            yield break;
+        foreach (var path in System.IO.Directory.EnumerateFiles(Directory, "batch-progress-*.journal"))
+        {
+            var name = Path.GetFileNameWithoutExtension(path);
+            if (Guid.TryParseExact(name["batch-progress-".Length..], "N", out var id))
+                yield return id;
+        }
+    }
+
+    private Func<bool> BatchHistoryAllowed()
+    {
+        var generation = _batchHistoryGeneration;
+        return () => Settings.KeepHistory && Volatile.Read(ref _batchHistoryGeneration) == generation;
+    }
 
     /// <summary>Loads everything from disk, falling back to defaults for missing or corrupt files.</summary>
     public void Load()
@@ -107,6 +141,11 @@ public sealed class UserDataStore
     {
         if (PortableMode.IsEnabled)
             PortableMode.DisableIntegration(Settings);
+        if (!Settings.KeepHistory)
+        {
+            lock (_saveLock)
+                ClearBatchProgress();
+        }
         Write(SettingsPath, Settings, FileeJsonContext.Default.AppSettings);
         SettingsChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -223,9 +262,32 @@ public sealed class UserDataStore
     public void ClearHistory()
     {
         lock (_saveLock)
+        {
             History.Clear();
+            ClearBatchProgress();
+        }
         Write(HistoryPath, History, FileeJsonContext.Default.ListHistoryEntry);
         HistoryChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void ClearBatchProgress()
+    {
+        Interlocked.Increment(ref _batchHistoryGeneration);
+        try
+        {
+            foreach (var id in BatchProgressIds())
+            {
+                try { File.Delete(BatchProgressPath(id)); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    _log.LogWarning(ex, "Could not remove batch progress from history");
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _log.LogWarning(ex, "Could not list batch progress to clear history");
+        }
     }
 
     /// <summary>
