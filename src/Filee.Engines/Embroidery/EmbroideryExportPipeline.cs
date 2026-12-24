@@ -1,4 +1,4 @@
-// Shared export preparation matching Embrocad's exportDesign pipeline.
+// Shared export preparation before encoding a design.
 
 using static Filee.Engines.Embroidery.EmbroideryHelpers;
 

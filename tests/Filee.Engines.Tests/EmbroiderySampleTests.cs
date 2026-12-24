@@ -1,4 +1,4 @@
-// Integration tests over real embroidery designs adapted from Embrocad's Samples/ suite.
+// Integration tests over real embroidery designs.
 
 using Filee.Engines.Embroidery;
 using Filee.Engines.Vector;
@@ -9,7 +9,7 @@ namespace Filee.Engines.Tests;
 public class EmbroiderySampleTests
 {
 
-    // Sample fixtures are copied from Embrocad's Samples/ directory to the test output.
+    // Sample fixtures are copied to the test output.
     private static string SamplesDir(params string[] parts) =>
         Path.Combine([AppContext.BaseDirectory, "EmbroiderySamples", .. parts]);
 
@@ -52,7 +52,7 @@ public class EmbroiderySampleTests
         switch (ext)
         {
 
-            // DST, JEF and PES keep Filee's original readers to match Embrocad's parse results.
+            // DST, JEF and PES keep Filee's original readers for these sample comparisons.
             case "dst":
                 var buf = new EmbroideryStitchBuffer(Math.Max(10000, bytes.Length / 3));
                 DstStitches.ParseStitches(bytes, buf);
@@ -110,16 +110,16 @@ public class EmbroiderySampleTests
         return max;
     }
 
-    // All TrueSizer exports encode the same three-colour motif with upright bounds.
+    // All Reference exports encode the same three-colour motif with upright bounds.
     [Fact]
-    public void TrueSizer_Samples_Parse_With_Upright_Bounds_And_Stitches()
+    public void Reference_Samples_Parse_With_Upright_Bounds_And_Stitches()
     {
-        var files = Directory.GetFiles(SamplesDir("TrueSizer"))
+        var files = Directory.GetFiles(SamplesDir("Reference"))
             .Where(f => !f.EndsWith(".00o", StringComparison.OrdinalIgnoreCase))
             .OrderBy(f => f).ToArray();
         Assert.True(files.Length >= 23);
 
-        // Every TrueSizer export encodes the same three-colour motif (~77 x ~98 mm).
+        // Every Reference export encodes the same three-colour motif (~77 x ~98 mm).
         foreach (var file in files)
         {
             var pattern = ParseSample(file);
@@ -133,9 +133,9 @@ public class EmbroiderySampleTests
     }
 
     [Fact]
-    public void TrueSizer_Samples_Round_Trip_Through_Their_Own_Codecs()
+    public void Reference_Samples_Round_Trip_Through_Their_Own_Codecs()
     {
-        var files = Directory.GetFiles(SamplesDir("TrueSizer"))
+        var files = Directory.GetFiles(SamplesDir("Reference"))
             .Where(f => !f.EndsWith(".00o", StringComparison.OrdinalIgnoreCase))
             .OrderBy(f => f).ToArray();
         foreach (var file in files)

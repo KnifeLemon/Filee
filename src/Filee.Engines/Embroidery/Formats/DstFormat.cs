@@ -1,4 +1,4 @@
-// Tajima DST reader and writer matching Embrocad's reference codec.
+// Tajima DST reader and writer.
 
 using static Filee.Engines.Embroidery.EmbroideryHelpers;
 

@@ -108,7 +108,7 @@ public static class FormatRegistry
         new("jef", "JEF (Janome embroidery)", FormatCategory.Vector, ["jef"]),
         // Brother embroidery designs, read and written in their PEC thread colours (issue #2116).
         new("pes", "PES (Brother embroidery)", FormatCategory.Vector, ["pes"]),
-        // Machine embroidery formats ported from Embrocad's stitch codecs.
+        // Machine embroidery formats shared by the built-in stitch codecs.
         new("10o", "Toyota 10o", FormatCategory.Vector, ["10o"]),
         new("101", "Mitsubishi HD", FormatCategory.Vector, ["101"]),
         new("a100", "Toyota A100", FormatCategory.Vector, ["a100", "100"]),

@@ -1,4 +1,4 @@
-// Janome JEF reader and writer matching Embrocad's reference codec.
+// Janome JEF reader and writer.
 
 using static Filee.Engines.Embroidery.EmbroideryHelpers;
 using static Filee.Engines.Embroidery.EmbroideryStitchTools;

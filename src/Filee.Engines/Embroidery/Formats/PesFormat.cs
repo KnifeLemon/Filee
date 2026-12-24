@@ -1,4 +1,4 @@
-// Brother PES/PEC reader and writer matching Embrocad's reference codec.
+// Brother PES/PEC reader and writer.
 
 using static Filee.Engines.Embroidery.EmbroideryHelpers;
 

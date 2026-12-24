@@ -95,7 +95,7 @@ public class EmbroideryCodecTests
         }
     }
 
-    // Trim interpolation ported from Embrocad's helpers.test.ts.
+    // Trim interpolation regressions.
     [Fact]
     public void InterpolateTrims_Promotes_Jump_Run_At_Needle_Position()
     {

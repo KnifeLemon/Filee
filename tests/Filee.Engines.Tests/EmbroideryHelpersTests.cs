@@ -1,4 +1,4 @@
-// Strict trim and split-stitch helper tests adapted from Embrocad's src/parser/helpers.test.ts.
+// Strict trim and split-stitch helper tests.
 
 using Filee.Engines.Embroidery;
 using static Filee.Engines.Embroidery.EmbroideryHelpers;

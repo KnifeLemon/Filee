@@ -98,7 +98,7 @@ internal static class EmbroideryCatalog
         _ => 0,
     };
 
-    /// <summary>Reads a design, merging split long stitches as Embrocad's parseDesign does.</summary>
+    /// <summary>Reads a design, merging split long stitches from delta-limited encoders.</summary>
     public static EmbroideryPattern Read(string id, byte[] data)
     {
         if (!ById.TryGetValue(id, out var codec))

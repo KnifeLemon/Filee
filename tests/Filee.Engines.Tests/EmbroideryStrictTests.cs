@@ -1,4 +1,4 @@
-// Strict DST-anchored conversion suite adapted from Embrocad's src/parser/dstConversion.test.ts.
+// Strict DST-anchored conversion suite across every embroidery codec.
 
 using Filee.Engines.Embroidery;
 using Filee.Engines.Embroidery.Formats;
@@ -381,9 +381,9 @@ public class EmbroideryStrictTests
     }
 
     [Fact]
-    public void TrueSizer_Samples_Preserve_Three_Color_Segments()
+    public void Reference_Samples_Preserve_Three_Color_Segments()
     {
-        var files = Directory.GetFiles(Samples("TrueSizer"))
+        var files = Directory.GetFiles(Samples("Reference"))
             .Where(f => !f.EndsWith(".00o", StringComparison.OrdinalIgnoreCase) &&
                         !f.EndsWith(".tbf", StringComparison.OrdinalIgnoreCase))
             .OrderBy(f => f).ToArray();
@@ -413,9 +413,9 @@ public class EmbroideryStrictTests
     }
 
     [Fact]
-    public void Converted_TrueSizer_Design_Stays_Upright_In_Every_Format()
+    public void Converted_Reference_Design_Stays_Upright_In_Every_Format()
     {
-        var source = EmbroideryCatalog.Read("dst", File.ReadAllBytes(Samples("TrueSizer", "dst.dst")));
+        var source = EmbroideryCatalog.Read("dst", File.ReadAllBytes(Samples("Reference", "dst.dst")));
         source.Name = "dst.dst";
         var ids = new[] { "10o", "bro", "csd", "dsb", "dsz", "emb-dat", "exp", "exy", "fxy", "gt",
             "hus", "inb", "iqp", "emb-jefplus", "emb-jpx", "ksm", "m3", "max", "mit", "new",
