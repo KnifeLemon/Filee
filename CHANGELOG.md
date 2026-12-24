@@ -23,6 +23,8 @@ Rename this heading to the version number when you release it.
 - **Pictures inside shapes print as Excel shows them**. A picture that fills an oval, a star or any other preset shape
   is cut to that shape, and a picture set to tile repeats, turned with the shape or not as the file says. Pictures
   inside a group now come along to Word, HWPX and ODT too, at their size. Freeform shapes are still left out. (#2461)
+- **XLS files keep their own theme colours**. Cells and conditional formats in a colour of the workbook's theme take
+  that colour, not the nearest of the 56 old ones or Office's default.
 
 ## 2.8.0
 

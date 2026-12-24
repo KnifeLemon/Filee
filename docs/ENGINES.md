@@ -1250,7 +1250,10 @@ services (FontResolver with font fallback, the HarfBuzz shaper, the UAX #14 line
   PivotStyle* of presetTableStyles.xml or the workbook's own, on the page fields, header rows, row labels, stripes,
   subtotal and blank rows and columns, subheadings and grand totals their location and items place
   (`SheetPivots`). Theme colours with a tint come out as Excel shows them (whole-number HLS out of 240,
-  `OoxmlColors.SpreadsheetTint`). Text in XLSX shapes and text boxes prints with its paragraphs, fonts, bullets and
+  `OoxmlColors.SpreadsheetTint`). XLS files have the theme as a package in the Theme record and the colours a cell
+  format can't hold in XFEXT records (`XlsColors.cs`): the text, fill, gradient and border colours of cells and the
+  colours of conditional formats are the workbook's own; formats a program without XFEXT added or removed (XFCRC's
+  count) keep their palette colours. Text in XLSX shapes and text boxes prints with its paragraphs, fonts, bullets and
   numbers, indents and line spacing, inside the preset's text rectangle, with the body's anchor, insets, vertical
   text (vert, vert270, eaVert with CJK upright, stacked) and the shrink "shrink text on overflow" saved; text linked
   to a cell (textlink) shows that cell's text.

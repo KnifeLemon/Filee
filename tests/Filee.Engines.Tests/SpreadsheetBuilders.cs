@@ -32,6 +32,12 @@ internal sealed class XlsBuilder
     /// <summary>Built-in names (Print_Area 0x06, Print_Titles 0x07) of a sheet (1-based) and their formula.</summary>
     public List<(int Sheet, byte Kind, byte[] Formula)> Names { get; } = [];
 
+    /// <summary>Records written before the end of the workbook globals (Theme, XFCRC, XFEXT, NAME, ...).</summary>
+    public List<(int Id, byte[] Data)> Globals { get; } = [];
+
+    /// <summary>How many XF records the workbook has.</summary>
+    public static int FormatCount => Xfs.Length;
+
     /// <summary>A ptgArea3d formula for 0-based rows and columns (BIFF8: rows to 65535, columns to 255).</summary>
     public static byte[] Area(int top, int left, int bottom, int right) =>
         [0x3B, .. U16(0), .. U16(top), .. U16(bottom), .. U16(left | 0xC000), .. U16(right | 0xC000)];
@@ -119,6 +125,8 @@ internal sealed class XlsBuilder
         Record(stream, 0x00FC, [.. sst]);
         foreach (var (sheet, kind, formula) in Names)
             Record(stream, 0x0018, [0x20, 0, 0, 1, .. U16(formula.Length), 0, 0, .. U16(sheet), 0, 0, 0, 0, 0, kind, .. formula]);
+        foreach (var (id, data) in Globals)
+            Record(stream, id, data);
         Record(stream, 0x000A, []);
 
         foreach (var (field, write) in entries)

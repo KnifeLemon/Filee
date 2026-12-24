@@ -1,6 +1,6 @@
 // An Excel workbook of the BIFF kind (.xls, .xlt) read from its records in one walk through the stream: XlsCells takes
 // the cells, and the rest is read here: column widths (COLINFO) and row heights with their "custom" flag (ROW), the cell
-// formats (FONT, XF and PALETTE in the workbook globals) and printing (SETUP, the margin records, HCENTER / VCENTER,
+// formats (FONT, XF with XFEXT, PALETTE and Theme in the workbook globals: XlsColors) and printing (SETUP, the margin records, HCENTER / VCENTER,
 // PRINTGRIDLINES / PRINTHEADERS, HEADER / FOOTER, page breaks, WSBOOL's fit to page, the Print_Area and Print_Titles
 // names, DEFCOLWIDTH / STANDARDWIDTH / DEFAULTROWHEIGHT, WINDOW2's right-to-left flag and frozen panes with PANE).
 // Fonts, fills, borders, headers and names are read from BIFF8 (Excel 97–2003); older files get alignment, widths,
@@ -80,6 +80,9 @@ internal static class XlsLayout
 
     private const int MaxColumn = 16_383;
 
+    /// <summary>Records one theme runs over at most (each holds up to 8 KB; Office's own themes take one or two).</summary>
+    private const int MaxThemeRecords = 1000;
+
     /// <summary>
     /// The first object of a visible sheet the sheet printer doesn't draw (pictures, text boxes, shapes, form controls,
     /// charts BiffChartReader doesn't read; comments aside, which print only when the page setup says so), or a visible
@@ -123,11 +126,23 @@ internal static class XlsLayout
         var visible = new List<bool>();
         var worksheetNames = new List<string>();
         var date1904 = false;
+        uint? themeVersion = null;
+        var theme = new List<byte[]>();
+        var themeContinues = false;
+        int? extendedXfs = null;
+        var extensions = new List<byte[]>();
         var biff8 = file.Version == 8;
         var position = 0;
         foreach (var record in file.Records(0))
         {
             cells?.Global(record);
+            if (themeContinues && record.Id is XlsFile.Continue or 0x087F) // CONTINUEFRT12
+            {
+                if (theme.Count < MaxThemeRecords)
+                    theme.Add(record.Data[(record.Id == 0x087F ? Math.Min(12, record.Data.Length) : 0)..].ToArray());
+                continue;
+            }
+            themeContinues = false;
             if (record.Id is 0x00FC or XlsFile.Continue)
                 continue; // the shared strings, by far the most of the globals: XlsCells' alone
             var data = record.Data.ToArray();
@@ -162,6 +177,17 @@ internal static class XlsLayout
                 case 0x00E0 when biff8 && data.Length >= 20: // XF
                     xfs.Add(data);
                     break;
+                case 0x0896 when biff8 && data.Length >= 16: // Theme: an FrtHeader, the version, the package
+                    themeVersion = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(12));
+                    theme = [data[16..]];
+                    themeContinues = true;
+                    break;
+                case 0x087C when data.Length >= 20: // XFCRC
+                    extendedXfs = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(14));
+                    break;
+                case 0x087D when biff8 && data.Length >= 20: // XFEXT
+                    extensions.Add(data);
+                    break;
                 case 0x0092 when data.Length >= 2: // PALETTE
                     var count = Math.Min(BinaryPrimitives.ReadUInt16LittleEndian(data), (data.Length - 2) / 4);
                     for (var i = 0; i < count && i < palette.Length; i++)
@@ -188,6 +214,7 @@ internal static class XlsLayout
             < 64 => palette[index - 8],
             _ => null, // system colours and "automatic"
         };
+        var colors = new XlsColors(Color, themeVersion, [.. theme.SelectMany(part => part)]);
         // Font 4 doesn't exist in BIFF: indexes above it are one lower in the list.
         FontRecord? Font(int index) => (index >= 4 ? index - 1 : index) is var i && i >= 0 && i < fonts.Count ? fonts[i] : null;
         if (Font(0) is { } normal)
@@ -197,6 +224,17 @@ internal static class XlsLayout
         }
         foreach (var xf in xfs)
             book.Styles.Add(Style(xf, Font(BinaryPrimitives.ReadUInt16LittleEndian(xf)), Color));
+        // A program that doesn't know XFEXT keeps the records but not their formats: XFCRC tells. shortcut: by the
+        // number of XF records; its checksum of them would also tell formats changed in place.
+        if (extendedXfs is null || extendedXfs == xfs.Count)
+        {
+            foreach (var extension in extensions)
+            {
+                var xf = BinaryPrimitives.ReadUInt16LittleEndian(extension.AsSpan(14));
+                if (xf < book.Styles.Count)
+                    book.Styles[xf] = colors.Extended(book.Styles[xf], extension.AsSpan(20), BinaryPrimitives.ReadUInt16LittleEndian(extension.AsSpan(18)));
+            }
+        }
         if (!biff8 && cells is not null)
             book.Styles.AddRange(cells.AlignmentStyles);
 
@@ -232,7 +270,7 @@ internal static class XlsLayout
             sheet.Content = content;
             if (biff8 && visible[i])
             {
-                sheet.ConditionalFormats.AddRange(new BiffConditionalFormats(Color, Format).Read(
+                sheet.ConditionalFormats.AddRange(new BiffConditionalFormats(colors, Format).Read(
                     file.Records(offsets[i]).Where(r => BiffConditionalFormats.Takes(r.Id)).Select(r => (r.Id, r.Data.ToArray()))));
             }
             book.Sheets.Add(sheet);
