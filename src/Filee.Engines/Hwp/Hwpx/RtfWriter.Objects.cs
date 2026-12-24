@@ -243,7 +243,7 @@ internal sealed partial class RtfWriter
         if (type < 0)
             return;
         var o = _out;
-        var open = shape.Kind is HShapeKind.Line || shape is { Kind: HShapeKind.Path, Geometry.Path.Closed: false };
+        var open = shape.Kind is HShapeKind.Line || shape is { Kind: HShapeKind.Path, Geometry.Path.Filled: false };
         var w = Math.Max(1, shape.Width);
         var h = Math.Max(open || shape.Kind == HShapeKind.Path ? 0 : 1, shape.Height);
         o.Open();
@@ -276,28 +276,33 @@ internal sealed partial class RtfWriter
 
     /// <summary>
     /// A path as Word's free-form shape properties ([MS-ODRAW] 2.3.6): the geometry space (geoRight / geoBottom, the
-    /// path's own box), the points (pVerticies, an array of x, y pairs) and the segments (pSegmentInfo: a move, runs of
-    /// lines or cubic Béziers of three points each, the close of a closed one, the end), in a complex path (shapePath 4).
+    /// path's own box), the points (pVerticies, an array of x, y pairs) and the segments (pSegmentInfo: for each contour a
+    /// move, runs of lines or cubic Béziers of three points each and the close of a closed one; then the end), in a complex
+    /// path (shapePath 4), which Word fills even-odd.
     /// </summary>
     private void FreeForm(HGeometry geometry)
     {
-        var path = geometry.Path!;
+        var path = OpenPaths.EvenOdd(geometry.Path!);
         Property("geoRight", Number(Math.Max(1, geometry.Width)));
         Property("geoBottom", Number(Math.Max(1, geometry.Height)));
         Property("shapePath", "4");
-        var points = OpenPaths.Points(path).ToList();
+        var points = path.Contours.SelectMany(OpenPaths.Points).ToList();
         Property("pVerticies", $"8;{Number(points.Count)};" + string.Join(";", points.Select(p => $"({Number(p.X)},{Number(p.Y)})")));
-        var segments = new List<int> { 0x4000 };
-        foreach (var segment in path.Segments)
+        var segments = new List<int>();
+        foreach (var contour in path.Contours)
         {
-            var kind = segment.Curved ? 0x2000 : 0;
-            if (segments.Count > 1 && (segments[^1] & 0xE000) == kind && (segments[^1] & 0x1FFF) < 0x1FFF)
-                segments[^1]++;
-            else
-                segments.Add(kind | 1);
+            segments.Add(0x4000);
+            foreach (var segment in contour.Segments)
+            {
+                var kind = segment.Curved ? 0x2000 : 0;
+                if (segments[^1] != 0x4000 && (segments[^1] & 0xE000) == kind && (segments[^1] & 0x1FFF) < 0x1FFF)
+                    segments[^1]++;
+                else
+                    segments.Add(kind | 1);
+            }
+            if (contour.Closed)
+                segments.Add(0x6001);
         }
-        if (path.Closed)
-            segments.Add(0x6001);
         segments.Add(0x8000);
         Property("pSegmentInfo", $"2;{Number(segments.Count)};" + string.Join(";", segments.Select(Number)));
     }

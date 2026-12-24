@@ -5,8 +5,11 @@
 //   are drawn by the slide renderer's preset definitions (Slides.PresetShapes) at the shape's size with its adjust
 //   values, and the outline read back from the path they give; the preset's name, adjust values and flips go with it
 //   (HConnector), so DOCX can write the connector back as itself.
-// - A Skia path becomes an HPath when it is one contour (open, or closed when the reader takes closed ones);
-//   quadratic pieces and conics (Skia's arcs) become cubics.
+// - A Skia path becomes an HPath: one open contour for a line, any contours, open or closed, for a shape (holes, several
+//   parts); quadratic pieces and conics (Skia's arcs) become cubics.
+// - Contours fill even-odd, as DrawingML, Word's shapes and LibreOffice do, unless the path says non-zero (HPath.NonZero):
+//   EvenOdd gives such a path's outline for formats without a fill rule. OneRing joins contours into the one ring 한글's
+//   polygon has, by lines there and back that enclose nothing.
 // - Writers that only have polylines flatten the curves; 한글's curved connector stores two controls per cubic and
 //   takes the joint between two cubics halfway between their neighbouring controls (Smooth tells when a path is so).
 
@@ -70,11 +73,11 @@ internal static class OpenPaths
     }
 
     /// <summary>
-    /// The one open contour of <paramref name="path"/>, each point through <paramref name="map"/> (rounded to model
-    /// units without it); null when the path is empty, has more than one contour or more than
-    /// <see cref="MaxSegments"/> pieces, or is closed unless <paramref name="closed"/> takes closed ones too.
+    /// The one open contour of <paramref name="path"/>, or with <paramref name="shape"/> all its contours, open and
+    /// closed; each point through <paramref name="map"/> (rounded to model units without it). Null when the path is empty
+    /// or has more than <see cref="MaxSegments"/> pieces, and for a line when it is closed or has more than one contour.
     /// </summary>
-    public static HPath? FromSkia(SKPath path, Func<SKPoint, HPoint>? map = null, bool closed = false)
+    public static HPath? FromSkia(SKPath path, Func<SKPoint, HPoint>? map = null, bool shape = false)
     {
         map ??= p => new HPoint(Round(p.X), Round(p.Y));
         using var iterator = path.CreateRawIterator();
@@ -82,25 +85,33 @@ internal static class OpenPaths
         HPoint? start = null;
         var current = default(SKPoint);
         var segments = new List<HPathSegment>();
+        var contours = new List<HPath>();
+        var pieces = 0;
         void Cubic(SKPoint c1, SKPoint c2, SKPoint end)
         {
             segments.Add(new HPathSegment(map(end), map(c1), map(c2)));
             current = end;
         }
+        void End(bool shut)
+        {
+            if (start is { } first && Contour(first, segments, shut) is { } contour)
+            {
+                contours.Add(contour);
+                pieces += contour.Segments.Count;
+            }
+            segments = [];
+        }
         SKPathVerb verb;
-        var shut = false;
         while ((verb = iterator.Next(points)) != SKPathVerb.Done)
         {
-            if (segments.Count > MaxSegments)
-                return null;
-            // Something after the close: a second contour.
-            if (shut && verb != SKPathVerb.Close)
+            if (pieces + segments.Count > MaxSegments)
                 return null;
             switch (verb)
             {
                 case SKPathVerb.Move:
-                    // A second contour (a move after something was drawn) is not one open line.
-                    if (segments.Count > 0)
+                    End(shut: false);
+                    // A second contour is not one open line.
+                    if (!shape && contours.Count > 0)
                         return null;
                     start = map(points[0]);
                     current = points[0];
@@ -123,34 +134,63 @@ internal static class OpenPaths
                     Cubic(points[1], points[2], points[3]);
                     break;
                 case SKPathVerb.Close:
-                    if (!closed)
+                    if (!shape)
                         return null;
-                    shut = true;
+                    End(shut: true);
                     break;
             }
         }
-        if (shut && segments.Count > 1 && start is { } from && segments[^1] is { Curved: false } last && last.End == from)
-            segments.RemoveAt(segments.Count - 1); // the straight piece back to the start: the close draws it
-        // A closed path of one straight piece has no inside: a line drawn there and back.
-        if (shut && segments is [{ Curved: false }])
-            return null;
-        return start is { } first && segments.Count is > 0 and <= MaxSegments ? new HPath(first, segments, shut) : null;
+        End(shut: false);
+        return pieces <= MaxSegments ? Joined(contours) : null;
     }
+
+    /// <summary>
+    /// A contour from its pieces; null for one that draws nothing: no pieces, or closed round a single straight one (a line
+    /// there and back, without an inside).
+    /// </summary>
+    public static HPath? Contour(HPoint start, List<HPathSegment> segments, bool closed)
+    {
+        if (closed && segments.Count > 1 && segments[^1] is { Curved: false } last && last.End == start)
+            segments.RemoveAt(segments.Count - 1); // the straight piece back to the start: the close draws it
+        return segments.Count == 0 || closed && segments is [{ Curved: false }] ? null : new HPath(start, segments, closed);
+    }
+
+    /// <summary>Contours as one path; null for none.</summary>
+    public static HPath? Joined(IReadOnlyList<HPath> contours, bool nonZero = false) => contours.Count switch
+    {
+        0 => null,
+        1 => contours[0] with { More = null, NonZero = nonZero },
+        _ => contours[0] with { More = [.. contours.Skip(1).Select(c => c with { More = null, NonZero = false })], NonZero = nonZero },
+    };
+
+    /// <summary>The path with its open contours closed; null when none of them has an inside.</summary>
+    public static HPath? Shut(HPath path)
+    {
+        var closed = path.Contours.Select(c => c.Closed ? c : Contour(c.Start, [.. c.Segments], closed: true)).OfType<HPath>().ToList();
+        return Joined(closed, path.NonZero);
+    }
+
+    /// <summary>The same path with each contour through <paramref name="change"/>.</summary>
+    private static HPath Each(HPath path, Func<HPath, HPath> change) =>
+        change(path) with { More = path.More is null ? null : [.. path.More.Select(change)], NonZero = path.NonZero };
 
     /// <summary>The path as a Skia path, each point through <paramref name="map"/>.</summary>
     public static SKPath ToSkia(HPath path, Func<HPoint, SKPoint> map)
     {
-        var result = new SKPath();
-        result.MoveTo(map(path.Start));
-        foreach (var segment in path.Segments)
+        var result = new SKPath { FillType = path.NonZero ? SKPathFillType.Winding : SKPathFillType.EvenOdd };
+        foreach (var contour in path.Contours)
         {
-            if (segment is { Control1: { } c1, Control2: { } c2 })
-                result.CubicTo(map(c1), map(c2), map(segment.End));
-            else
-                result.LineTo(map(segment.End));
+            result.MoveTo(map(contour.Start));
+            foreach (var segment in contour.Segments)
+            {
+                if (segment is { Control1: { } c1, Control2: { } c2 })
+                    result.CubicTo(map(c1), map(c2), map(segment.End));
+                else
+                    result.LineTo(map(segment.End));
+            }
+            if (contour.Closed)
+                result.Close();
         }
-        if (path.Closed)
-            result.Close();
         return result;
     }
 
@@ -161,7 +201,7 @@ internal static class OpenPaths
             return path;
         HPoint Flip(HPoint p) => new(horizontal ? width - p.X : p.X, vertical ? height - p.Y : p.Y);
         HPoint? FlipOptional(HPoint? p) => p is { } point ? Flip(point) : null;
-        return new HPath(Flip(path.Start), [.. path.Segments.Select(s => new HPathSegment(Flip(s.End), FlipOptional(s.Control1), FlipOptional(s.Control2)))], path.Closed);
+        return Each(path, c => new HPath(Flip(c.Start), [.. c.Segments.Select(s => new HPathSegment(Flip(s.End), FlipOptional(s.Control1), FlipOptional(s.Control2)))], c.Closed));
     }
 
     /// <summary>The path moved by (<paramref name="dx"/>, <paramref name="dy"/>).</summary>
@@ -171,17 +211,17 @@ internal static class OpenPaths
             return path;
         HPoint Move(HPoint p) => new(p.X + dx, p.Y + dy);
         HPoint? MoveOptional(HPoint? p) => p is { } point ? Move(point) : null;
-        return new HPath(Move(path.Start), [.. path.Segments.Select(s => new HPathSegment(Move(s.End), MoveOptional(s.Control1), MoveOptional(s.Control2)))], path.Closed);
+        return Each(path, c => new HPath(Move(c.Start), [.. c.Segments.Select(s => new HPathSegment(Move(s.End), MoveOptional(s.Control1), MoveOptional(s.Control2)))], c.Closed));
     }
 
     /// <summary>The smallest box around the path's points and controls (a Bézier stays inside its controls' hull).</summary>
     public static (int Left, int Top, int Right, int Bottom) Bounds(HPath path)
     {
-        var points = Points(path).ToList();
+        var points = path.Contours.SelectMany(Points).ToList();
         return (points.Min(p => p.X), points.Min(p => p.Y), points.Max(p => p.X), points.Max(p => p.Y));
     }
 
-    /// <summary>The corners of the path with each curve flattened into <see cref="FlattenSteps"/> straight pieces.</summary>
+    /// <summary>The corners of the path (its first contour) with each curve flattened into <see cref="FlattenSteps"/> straight pieces.</summary>
     public static List<HPoint> Flattened(HPath path)
     {
         var result = new List<HPoint> { path.Start };
@@ -255,7 +295,7 @@ internal static class OpenPaths
         return new HPath(start, segments);
     }
 
-    /// <summary>All the points of the path in order: the start, then each piece's controls (of a curve) and end.</summary>
+    /// <summary>All the points of the path (its first contour) in order: the start, then each piece's controls (of a curve) and end.</summary>
     public static IEnumerable<HPoint> Points(HPath path)
     {
         yield return path.Start;
@@ -268,6 +308,89 @@ internal static class OpenPaths
             }
             yield return segment.End;
         }
+    }
+
+    /// <summary>Pieces a non-zero path is worked out from at most; a longer one keeps its contours as they are.</summary>
+    private const int MaxOutlinePieces = 512;
+
+    /// <summary>
+    /// The path for a format that fills even-odd: itself, or, when it fills non-zero and that covers more (overlapping parts,
+    /// contours in each other turning the same way), the outline of what it fills.
+    /// </summary>
+    public static HPath EvenOdd(HPath path)
+    {
+        if (!path.NonZero)
+            return path;
+        var same = path with { NonZero = false };
+        if (path.Contours.Any(c => !c.Closed) || path.Contours.Sum(c => c.Segments.Count) > MaxOutlinePieces)
+            return same;
+        using var filled = ToSkia(path, p => new SKPoint(p.X, p.Y));
+        using var alternate = ToSkia(same, p => new SKPoint(p.X, p.Y));
+        using var missing = filled.Op(alternate, SKPathOp.Difference);
+        // Slivers along the edges are rounding, not parts the other rule leaves empty.
+        if (missing is null || missing.TightBounds is { Width: < 2 } or { Height: < 2 })
+            return same;
+        using var outline = filled.Simplify();
+        return outline is not null && FromSkia(outline, shape: true) is { } simple ? simple : same;
+    }
+
+    /// <summary>Contours whose nesting <see cref="OneRing"/> works out; with more, they keep the way they turn.</summary>
+    private const int MaxNested = 256;
+
+    /// <summary>
+    /// All the contours as one ring of corners that fills what they fill together even-odd, its curves flattened: from the
+    /// first contour's start a line to each further contour, around it and back the same way, which encloses nothing. A
+    /// contour inside another turns against it, so the ring fills alike by either rule.
+    /// </summary>
+    public static List<HPoint> OneRing(HPath path)
+    {
+        var rings = new List<List<HPoint>>();
+        foreach (var contour in path.Contours)
+        {
+            var corners = Flattened(contour);
+            if (corners[^1] != corners[0])
+                corners.Add(corners[0]);
+            rings.Add(corners);
+        }
+        if (rings.Count is > 1 and <= MaxNested)
+        {
+            for (var i = 0; i < rings.Count; i++)
+            {
+                var depth = rings.Where((ring, j) => j != i && Inside(ring, rings[i][0])).Count();
+                if (Area(rings[i]) > 0 != (depth % 2 == 0))
+                    rings[i].Reverse();
+            }
+        }
+        var result = rings[0];
+        var home = result[0];
+        foreach (var ring in rings.Skip(1))
+        {
+            result.AddRange(ring);
+            result.Add(home);
+        }
+        return result;
+    }
+
+    /// <summary>Twice the area of a closed ring, negative when it turns the other way.</summary>
+    private static double Area(List<HPoint> ring)
+    {
+        double area = 0;
+        for (var i = 0; i + 1 < ring.Count; i++)
+            area += (double)ring[i].X * ring[i + 1].Y - (double)ring[i + 1].X * ring[i].Y;
+        return area;
+    }
+
+    /// <summary>Whether a point lies inside a closed ring (an odd number of its edges to the right of it).</summary>
+    private static bool Inside(List<HPoint> ring, HPoint point)
+    {
+        var inside = false;
+        for (var i = 0; i + 1 < ring.Count; i++)
+        {
+            var (a, b) = (ring[i], ring[i + 1]);
+            if (a.Y > point.Y != b.Y > point.Y && point.X < ((double)b.X - a.X) * ((double)point.Y - a.Y) / ((double)b.Y - a.Y) + a.X)
+                inside = !inside;
+        }
+        return inside;
     }
 
     private static HPoint Middle(HPoint a, HPoint b) => new(Round((a.X + (double)b.X) / 2), Round((a.Y + (double)b.Y) / 2));

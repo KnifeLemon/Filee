@@ -607,6 +607,8 @@ internal sealed partial class OdtReader
         {
             if (PathOf(element) is not var (drawn, left, top))
                 return null;
+            if (Inherited(props, Svg + "fill-rule") == "nonzero")
+                drawn = drawn with { NonZero = true };
             var (minX, minY, maxX, maxY) = OpenPaths.Bounds(drawn);
             var (pathWidth, pathHeight) = (Size(maxX - minX), Size(maxY - minY));
             return new HShape(HShapeKind.Path)
@@ -617,11 +619,11 @@ internal sealed partial class OdtReader
                 ZOrder = zOrder,
                 OuterMargin = Margins(props),
                 Geometry = new HGeometry(pathWidth, pathHeight, Path: OpenPaths.Moved(drawn, -minX, -minY)),
-                // A closed path (draw:polygon, draw:path ending in Z) is filled; an open one has ends for markers.
-                Fill = drawn.Closed ? Fill(props, shape: true) : null,
+                // A path with closed contours (draw:polygon, draw:path with a Z) is filled; an open one has ends for markers.
+                Fill = drawn.Filled ? Fill(props, shape: true) : null,
                 Line = Stroke(props),
-                Head = drawn.Closed ? null : Marker(props, "start"),
-                Tail = drawn.Closed ? null : Marker(props, "end"),
+                Head = drawn.Filled ? null : Marker(props, "start"),
+                Tail = drawn.Filled ? null : Marker(props, "end"),
             };
         }
 
@@ -678,9 +680,9 @@ internal sealed partial class OdtReader
     }
 
     /// <summary>
-    /// The path of a bent or curved draw:connector (OdfConnectors), a draw:path or a draw:polyline (open) or draw:polygon
-    /// (closed), in model units from (<c>Left</c>, <c>Top</c>), where the element's own coordinates start; null when it
-    /// isn't one contour.
+    /// The path of a bent or curved draw:connector (OdfConnectors), a draw:path (any contours) or a draw:polyline (open) or
+    /// draw:polygon (closed), in model units from (<c>Left</c>, <c>Top</c>), where the element's own coordinates start; null
+    /// when it draws nothing or is too long.
     /// </summary>
     private static (HPath Path, int Left, int Top)? PathOf(XElement element)
     {
@@ -725,7 +727,7 @@ internal sealed partial class OdtReader
         if (Attr(element, Svg + "d") is not { Length: > 0 and <= OdfConnectors.MaxPathChars } data)
             return null;
         using var path = OdfPathData.Parse(data, (x, y) => new SKPoint((float)x, (float)y), 1, 1, maxNumbers, out _);
-        return OpenPaths.FromSkia(path, p => Map(p.X, p.Y), closed: true) is { } read ? (read, left, top) : null;
+        return OpenPaths.FromSkia(path, p => Map(p.X, p.Y), shape: true) is { } read ? (read, left, top) : null;
     }
 
     /// <summary>The translation of a draw:transform ("rotate (0.5) translate (2cm 3cm)"), where shapes without svg:x / svg:y keep their place.</summary>

@@ -533,7 +533,7 @@ public class ConnectorTests(EngineFixture fx) : IClassFixture<EngineFixture>
                        "<a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l=\"l\" t=\"t\" r=\"r\" b=\"b\"/><a:pathLst><a:path w=\"100\" h=\"100\">" +
                        "<a:moveTo><a:pt x=\"0\" y=\"100\"/></a:moveTo><a:lnTo><a:pt x=\"50\" y=\"0\"/></a:lnTo><a:lnTo><a:pt x=\"100\" y=\"100\"/></a:lnTo><a:close/></a:path></a:pathLst></a:custGeom>" +
                        "<a:solidFill><a:srgbClr val=\"2E75B6\"/></a:solidFill><a:ln w=\"12700\"><a:solidFill><a:srgbClr val=\"000000\"/></a:solidFill><a:tailEnd type=\"triangle\"/></a:ln></wps:spPr><wps:bodyPr/></wps:wsp>";
-        // Two contours (a ring): not one path, left out.
+        // Two contours: a square corner with a hole in it.
         var ring = "<wps:wsp><wps:cNvSpPr/><wps:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"914400\" cy=\"914400\"/></a:xfrm>" +
                    "<a:custGeom><a:pathLst><a:path w=\"100\" h=\"100\"><a:moveTo><a:pt x=\"0\" y=\"0\"/></a:moveTo><a:lnTo><a:pt x=\"100\" y=\"0\"/></a:lnTo><a:lnTo><a:pt x=\"100\" y=\"100\"/></a:lnTo><a:close/>" +
                    "<a:moveTo><a:pt x=\"25\" y=\"25\"/></a:moveTo><a:lnTo><a:pt x=\"75\" y=\"25\"/></a:lnTo><a:lnTo><a:pt x=\"75\" y=\"75\"/></a:lnTo><a:close/></a:path></a:pathLst></a:custGeom>" +
@@ -542,7 +542,12 @@ public class ConnectorTests(EngineFixture fx) : IClassFixture<EngineFixture>
         builder.Paragraph(P(Anchor(ShapeUri, triangle, 1828800, 914400, Horizontal, Vertical) + Anchor(ShapeUri, ring, 914400, 914400, Horizontal, Vertical) + R("text")));
         var path = builder.Save(Path.Combine(fx.NewFolder(), "closed.docx"));
 
-        var shape = Assert.Single(Shapes(DocxReader.Read(path, Path.Combine(Path.GetDirectoryName(path)!, "media"))));
+        var shapes = Shapes(DocxReader.Read(path, Path.Combine(Path.GetDirectoryName(path)!, "media")));
+        Assert.Equal(2, shapes.Count);
+        var hole = Assert.Single(shapes[1].Geometry!.Path!.More!);
+        Assert.True(hole.Closed);
+        Assert.Equal((1800, 1800), (hole.Start.X, hole.Start.Y));
+        var shape = shapes[0];
 
         Assert.Equal(HShapeKind.Path, shape.Kind);
         Assert.True(shape.Geometry!.Path!.Closed);

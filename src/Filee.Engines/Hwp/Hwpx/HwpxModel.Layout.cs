@@ -486,6 +486,26 @@ internal sealed record HGeometry(int Width, int Height, IReadOnlyList<HPoint>? P
 /// </param>
 internal sealed record HPath(HPoint Start, IReadOnlyList<HPathSegment> Segments, bool Closed = false)
 {
+    /// <summary>
+    /// The contours after the first, of a shape with holes or several parts (each a path without further contours of its
+    /// own); null for one contour. Start, Segments and Closed are the first contour's.
+    /// </summary>
+    public IReadOnlyList<HPath>? More { get; init; }
+
+    /// <summary>
+    /// The fill covers everything the contours wind around (ODF svg:fill-rule="nonzero"); else, as DrawingML, Word and ODF
+    /// fill, what lies inside an odd number of them (a contour in another is a hole).
+    /// </summary>
+    public bool NonZero { get; init; }
+
+    /// <summary>The first contour and those after it.</summary>
+    public IEnumerable<HPath> Contours => More is null ? [this] : More.Prepend(this);
+
+    /// <summary>
+    /// The path has an inside for the shape's fill: a contour of it is closed. Such a shape has no ends for arrowheads.
+    /// </summary>
+    public bool Filled => Closed || More is not null && More.Any(c => c.Closed);
+
     /// <summary>The point the path ends at.</summary>
     public HPoint End => Segments.Count > 0 ? Segments[^1].End : Start;
 

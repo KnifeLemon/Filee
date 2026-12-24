@@ -341,6 +341,11 @@ internal sealed partial class PptxReader
             AddLine(shape, bounds, line, output);
             return;
         }
+        if (blocks.Count == 0 && properties?.Element(A + "custGeom") is { } custom)
+        {
+            AddFreeForm(properties, custom, (x, y, w, h), fill, gradient, line, output);
+            return;
+        }
         var kind = geometry == "ellipse" ? HShapeKind.Ellipse : HShapeKind.Rectangle;
         var corners = geometry == "roundRect" ? CornerRatio(properties) : 0;
         if (blocks.Count > 0)
@@ -380,6 +385,44 @@ internal sealed partial class PptxReader
             Line = line,
             CornerRatio = corners,
         });
+    }
+
+    /// <summary>
+    /// A free-form shape without text (a:custGeom): its path or, drawn in layers, one for each (see FreeForms), turned and
+    /// mirrored, with the arrowheads of open lines.
+    /// </summary>
+    private static void AddFreeForm(XElement properties, XElement custom, (int X, int Y, int W, int H) box, string? fill, HGradient? gradient, HBorder line, List<HInline> output)
+    {
+        var (flipH, flipV, rotation) = Turn(properties);
+        var (layers, _) = FreeForms.Read(custom, box.W, box.H, (fill ?? gradient?.Colors[0]) is not null, line.Style != HBorderStyle.None, layered: true);
+        var ln = properties.Element(A + "ln");
+        foreach (var layer in layers)
+        {
+            var (inside, shaded, outline) = (layer.Fill(fill), layer.Fill(gradient), layer.Stroked ? line : HBorder.None);
+            if (inside is null && shaded is null && outline.Style == HBorderStyle.None)
+                continue;
+            output.Add(new HShape(HShapeKind.Path)
+            {
+                Width = box.W,
+                Height = box.H,
+                Anchor = Anchor(box.X, box.Y),
+                Geometry = new HGeometry(box.W, box.H, Path: OpenPaths.Mirrored(layer.Path, box.W, box.H, flipH, flipV)),
+                Transform = rotation,
+                Fill = inside,
+                Gradient = shaded,
+                Line = outline,
+                Head = layer.Path.Filled ? null : Docx.DocxReader.LineEnd(ln?.Element(A + "headEnd")),
+                Tail = layer.Path.Filled ? null : Docx.DocxReader.LineEnd(ln?.Element(A + "tailEnd")),
+            });
+        }
+    }
+
+    /// <summary>A shape's mirroring and its rotation (a:xfrm flipH, flipV and rot in 1/60000 degree; null for none).</summary>
+    private static (bool FlipHorizontal, bool FlipVertical, HTransform? Rotation) Turn(XElement properties)
+    {
+        var xfrm = properties.Element(A + "xfrm");
+        var rotation = new HTransform(Emu(xfrm?.Attribute("rot")) / 60000.0);
+        return ((string?)xfrm?.Attribute("flipH") is "1" or "true", (string?)xfrm?.Attribute("flipV") is "1" or "true", rotation.IsIdentity ? null : rotation);
     }
 
     /// <summary>

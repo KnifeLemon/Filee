@@ -203,7 +203,7 @@ internal sealed partial class DocxWriter
             if (shape.Geometry?.Path is not { } path)
                 return "";
             string drawn;
-            if (shape.Geometry.Connector is { } connector && !path.Closed && OpenPaths.IsConnectorPreset(connector.Preset))
+            if (shape.Geometry.Connector is { } connector && !path.Filled && OpenPaths.IsConnectorPreset(connector.Preset))
             {
                 // A connector read from a DrawingML preset: the preset again with its adjust values and flips, as Word
                 // writes a connector (wps:cNvCnPr), so it stays one.
@@ -218,7 +218,7 @@ internal sealed partial class DocxWriter
                 // a closed one filled.
                 var custom = CustomGeometry(path, shape.Geometry, w, h);
                 drawn = "<wps:wsp><wps:cNvSpPr/>" +
-                        (path.Closed
+                        (path.Filled
                             ? ShapeProperties(w, h, "rect", 0, shape.Fill, shape.Gradient, shape.Line, false, false, custom: custom)
                             : ShapeProperties(w, h, "line", 0, null, null, shape.Line, false, false, shape.Head, shape.Tail, custom)) +
                         "<wps:bodyPr/></wps:wsp>";
@@ -244,8 +244,8 @@ internal sealed partial class DocxWriter
     }
 
     /// <summary>
-    /// a:custGeom of a path: one stroked a:path in the shape's EMU box (points may lie outside it), unfilled when open,
-    /// closed (a:close) and filled with the shape's fill when closed.
+    /// a:custGeom of a path: one stroked a:path in the shape's EMU box (points may lie outside it), each contour from its
+    /// own a:moveTo, closed ones with a:close; unfilled when all are open, else filled even-odd with the shape's fill.
     /// </summary>
     private static string CustomGeometry(HPath path, HGeometry geometry, int width, int height)
     {
@@ -253,16 +253,20 @@ internal sealed partial class DocxWriter
         string Point(HPoint p) =>
             $"<a:pt x=\"{Number((long)Math.Round(p.X * sx * 127))}\" y=\"{Number((long)Math.Round(p.Y * sy * 127))}\"/>";
         var sb = new StringBuilder("<a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l=\"l\" t=\"t\" r=\"r\" b=\"b\"/><a:pathLst>");
-        sb.Append($"<a:path w=\"{Number(Emu(width))}\" h=\"{Number(Emu(height))}\"{(path.Closed ? "" : " fill=\"none\"")}><a:moveTo>{Point(path.Start)}</a:moveTo>");
-        foreach (var segment in path.Segments)
+        sb.Append($"<a:path w=\"{Number(Emu(width))}\" h=\"{Number(Emu(height))}\"{(path.Filled ? "" : " fill=\"none\"")}>");
+        foreach (var contour in OpenPaths.EvenOdd(path).Contours)
         {
-            if (segment is { Control1: { } c1, Control2: { } c2 })
-                sb.Append($"<a:cubicBezTo>{Point(c1)}{Point(c2)}{Point(segment.End)}</a:cubicBezTo>");
-            else
-                sb.Append($"<a:lnTo>{Point(segment.End)}</a:lnTo>");
+            sb.Append($"<a:moveTo>{Point(contour.Start)}</a:moveTo>");
+            foreach (var segment in contour.Segments)
+            {
+                if (segment is { Control1: { } c1, Control2: { } c2 })
+                    sb.Append($"<a:cubicBezTo>{Point(c1)}{Point(c2)}{Point(segment.End)}</a:cubicBezTo>");
+                else
+                    sb.Append($"<a:lnTo>{Point(segment.End)}</a:lnTo>");
+            }
+            if (contour.Closed)
+                sb.Append("<a:close/>");
         }
-        if (path.Closed)
-            sb.Append("<a:close/>");
         return sb.Append("</a:path></a:pathLst></a:custGeom>").ToString();
     }
 

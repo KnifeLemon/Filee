@@ -155,7 +155,7 @@ internal sealed partial class OdtWriter
     {
         var w = Math.Max(0, shape.Width);
         var h = Math.Max(0, shape.Height);
-        var open = shape.Kind is HShapeKind.Line || shape is { Kind: HShapeKind.Path, Geometry.Path.Closed: false };
+        var open = shape.Kind is HShapeKind.Line || shape is { Kind: HShapeKind.Path, Geometry.Path.Filled: false };
         var props = new StringBuilder(open ? " draw:fill=\"none\"" : Fill(shape.Fill ?? shape.Gradient?.Colors.FirstOrDefault()))
             .Append(Stroke(shape.Line));
         if (open && shape.Line.Style != HBorderStyle.None)
@@ -165,20 +165,27 @@ internal sealed partial class OdtWriter
             case HShapeKind.Path when shape.Geometry is { Path: { } path } geometry:
                 {
                     // A path (bent or curved connector, free-form line or shape): a draw:path whose view box is its box in
-                    // model units (points may lie outside it), with the line's markers when open, closed (Z) and filled
-                    // when closed.
+                    // model units (points may lie outside it), each contour from its own M, closed ones with Z; with the
+                    // line's markers when all are open, else filled.
                     var (sx, sy) = (geometry.Width > 0 ? w / (double)geometry.Width : 1, geometry.Height > 0 ? h / (double)geometry.Height : 1);
                     string Point(HPoint p) => $"{Number(OpenPaths.Round(p.X * sx))} {Number(OpenPaths.Round(p.Y * sy))}";
-                    var d = new StringBuilder($"M {Point(path.Start)}");
-                    foreach (var segment in path.Segments)
+                    var d = new StringBuilder();
+                    foreach (var contour in path.Contours)
                     {
-                        if (segment is { Control1: { } c1, Control2: { } c2 })
-                            d.Append($" C {Point(c1)} {Point(c2)} {Point(segment.End)}");
-                        else
-                            d.Append($" L {Point(segment.End)}");
+                        d.Append($"{(d.Length > 0 ? " " : "")}M {Point(contour.Start)}");
+                        foreach (var segment in contour.Segments)
+                        {
+                            if (segment is { Control1: { } c1, Control2: { } c2 })
+                                d.Append($" C {Point(c1)} {Point(c2)} {Point(segment.End)}");
+                            else
+                                d.Append($" L {Point(segment.End)}");
+                        }
+                        if (contour.Closed)
+                            d.Append(" Z");
                     }
-                    if (path.Closed)
-                        d.Append(" Z");
+                    // Which parts the contours leave empty.
+                    if (path.Filled && (path.More is not null || path.NonZero))
+                        props.Append($" svg:fill-rule=\"{(path.NonZero ? "nonzero" : "evenodd")}\"");
                     var viewBox = $" svg:viewBox=\"0 0 {Number(Math.Max(1, w))} {Number(Math.Max(1, h))}\" svg:d=\"{d}\"";
                     return ShapeElement("path", "Shape", shape.Anchor, shape.OuterMargin, shape.ZOrder, props.ToString(), Math.Max(1, w), Math.Max(1, h), viewBox, "");
                 }

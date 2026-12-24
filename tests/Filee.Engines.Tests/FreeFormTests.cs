@@ -1,0 +1,338 @@
+// Free-form shapes in the document model (HShapeKind.Path, HPath.More): shapes with holes and of several parts from Word's
+// and PowerPoint's a:custGeom, ODF draw:path and RTF pSegmentInfo, read, drawn and written to DOCX, ODT, RTF, HWPX and HWP
+// and read back. All files are built in code.
+
+using System.IO.Compression;
+using System.Text;
+using System.Xml.Linq;
+using Filee.Engines.Documents;
+using Filee.Engines.Hwp.Binary;
+using Filee.Engines.Hwp.Hwpx;
+using Filee.Engines.Hwp.Hwpx.Docx;
+using Filee.Engines.Hwp.Hwpx.Odt;
+using Filee.Engines.Hwp.Hwpx.Pptx;
+using Filee.Engines.Typesetting;
+using SkiaSharp;
+using static Filee.Engines.Tests.DocxBuilder;
+
+namespace Filee.Engines.Tests;
+
+public class FreeFormTests(EngineFixture fx) : IClassFixture<EngineFixture>
+{
+    private static readonly HAnchor OnPaper = new("PAPER", "LEFT", 10000, "PAPER", "TOP", 10000, "IN_FRONT_OF_TEXT", true);
+
+    private static HPoint Pt(int x, int y) => new(x, y);
+
+    private static HPath Box(int left, int top, int right, int bottom) =>
+        new(Pt(left, top), [new(Pt(right, top)), new(Pt(right, bottom)), new(Pt(left, bottom))], Closed: true);
+
+    /// <summary>A frame 20000 × 10000 with a hole from (4000, 2500) to (12000, 7500); both contours turn the same way.</summary>
+    private static readonly HPath Frame = Box(0, 0, 20000, 10000) with { More = [Box(4000, 2500, 12000, 7500)] };
+
+    private static HShape Shape(HPath path, string? fill = "#C00000", HBorder? line = null) => new(HShapeKind.Path)
+    {
+        Width = 20000,
+        Height = 10000,
+        Anchor = OnPaper,
+        Geometry = new HGeometry(20000, 10000, Path: path),
+        Fill = fill,
+        Line = line ?? new HBorder(HBorderStyle.Solid, 0.5, "#000000"),
+    };
+
+    private static HDocument Model(params HInline[] inlines)
+    {
+        var document = new HDocument();
+        var section = new HSection();
+        var paragraph = new HParagraph();
+        paragraph.Inlines.AddRange(inlines);
+        paragraph.Inlines.Add(new HText("text", default));
+        section.Blocks.Add(paragraph);
+        document.Sections.Add(section);
+        return document;
+    }
+
+    private static List<T> All<T>(HDocument document) where T : HInline =>
+        [.. document.Sections.SelectMany(s => s.Blocks).OfType<HParagraph>().SelectMany(p => p.Inlines).OfType<T>()];
+
+    private static List<HShape> Paths(HDocument document) => [.. All<HShape>(document).Where(s => s.Kind == HShapeKind.Path)];
+
+    private const int Scale = 2;
+
+    private static SKBitmap Page(HDocument document) =>
+        SKBitmap.Decode(FileeRenderer.ToImages(document, 72 * Scale, cancellationToken: TestContext.Current.CancellationToken).First());
+
+    /// <summary>The colour at a point of the shape (model units from its corner on the paper).</summary>
+    private static SKColor At(SKBitmap page, int x, int y) => page.GetPixel((10000 + x) * Scale / 100, (10000 + y) * Scale / 100);
+
+    /// <summary>The frame's colour round the hole and paper white in it.</summary>
+    private static void AssertFrame(HDocument document, SKColor? fill = null)
+    {
+        using var page = Page(document);
+        var color = fill ?? new SKColor(0xC0, 0, 0);
+        foreach (var (x, y) in new[] { (2000, 5000), (16000, 5000), (8000, 1200), (8000, 8800) })
+            Assert.Equal(color, At(page, x, y));
+        Assert.Equal(SKColors.White, At(page, 8000, 5000));
+        Assert.Equal(SKColors.White, At(page, 5000, 3500));
+    }
+
+    /// <summary>Two contours with four corners each, of the frame's size.</summary>
+    private static void AssertFramePath(HShape shape)
+    {
+        var path = shape.Geometry!.Path!;
+        Assert.Equal([true, true], path.Contours.Select(c => c.Closed));
+        Assert.Equal([3, 3], path.Contours.Select(c => c.Segments.Count));
+        Assert.Equal("#C00000", shape.Fill, StringComparer.OrdinalIgnoreCase);
+        Assert.InRange(shape.Width, 19980, 20020);
+        var hole = OpenPaths.Bounds(path.More![0]);
+        var scale = shape.Width / (double)shape.Geometry.Width;
+        Assert.InRange(hole.Left * scale, 3980, 4020);
+        Assert.InRange(hole.Right * scale, 11980, 12020);
+        Assert.Null(shape.Head);
+    }
+
+    [Fact]
+    public void A_frame_with_a_hole_goes_through_the_docx_odt_and_rtf_writers_and_back()
+    {
+        var folder = fx.NewFolder();
+        var model = Model(Shape(Frame));
+        AssertFrame(model);
+
+        var docx = Path.Combine(folder, "frame.docx");
+        DocxWriter.Write(model, docx);
+        DocxAssert.ValidPackage(docx);
+        XNamespace a = "http://schemas.openxmlformats.org/drawingml/2006/main";
+        var drawn = Assert.Single(DocxAssert.Body(docx).Descendants(a + "path"));
+        Assert.Equal((2, 2), (drawn.Elements(a + "moveTo").Count(), drawn.Elements(a + "close").Count()));
+        var fromDocx = DocxAssert.ReadBack(docx);
+        AssertFramePath(Assert.Single(Paths(fromDocx)));
+        AssertFrame(fromDocx);
+
+        var odt = Path.Combine(folder, "frame.odt");
+        OdtWriter.Write(model, odt, TestContext.Current.CancellationToken);
+        using (var zip = ZipFile.OpenRead(odt))
+        {
+            using var reader = new StreamReader(zip.GetEntry("content.xml")!.Open());
+            var xml = reader.ReadToEnd();
+            Assert.Contains("svg:fill-rule=\"evenodd\"", xml, StringComparison.Ordinal);
+            Assert.Contains(" Z M 4000 2500 ", xml, StringComparison.Ordinal);
+        }
+        var fromOdt = OdtReader.Read(odt, Path.Combine(folder, "media"));
+        AssertFramePath(Assert.Single(Paths(fromOdt)));
+        AssertFrame(fromOdt);
+
+        var rtf = Path.Combine(folder, "frame.rtf");
+        RtfWriter.Write(model, rtf, TestContext.Current.CancellationToken);
+        Assert.Contains("{\\sn pSegmentInfo}{\\sv 2;7;16384;3;24577;16384;3;24577;32768}", File.ReadAllText(rtf), StringComparison.Ordinal);
+        var fromRtf = RtfReader.Read(File.ReadAllBytes(rtf), Path.Combine(folder, "media2"), DocumentLimits.Default);
+        AssertFramePath(Assert.Single(Paths(fromRtf)));
+        AssertFrame(fromRtf);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Hwpx_and_hwp_write_a_frame_as_one_ring_with_its_outlines_in_a_group(bool outlined)
+    {
+        var folder = fx.NewFolder();
+        var hwpx = Path.Combine(folder, "frame.hwpx");
+        HwpxWriter.Write(Model(Shape(Frame, line: outlined ? null : HBorder.None)), hwpx, cancellationToken: TestContext.Current.CancellationToken);
+        XNamespace hp = "http://www.hancom.co.kr/hwpml/2011/paragraph";
+        XNamespace hc = "http://www.hancom.co.kr/hwpml/2011/core";
+        using (var zip = ZipFile.OpenRead(hwpx))
+        {
+            using var stream = zip.GetEntry("Contents/section0.xml")!.Open();
+            var section = XDocument.Load(stream);
+            Assert.Equal(outlined ? 1 : 0, section.Descendants(hp + "container").Count());
+            var polygons = section.Descendants(hp + "polygon").ToList();
+            Assert.Equal(outlined ? 3 : 1, polygons.Count);
+            // The ring: round the frame, over to the hole, round it and back.
+            Assert.Equal(5 + 5 + 1, polygons[0].Elements(hc + "pt").Count());
+            Assert.Single(section.Descendants(hc + "winBrush"), b => (string?)b.Attribute("faceColor") == "#C00000");
+            if (outlined)
+            {
+                var offset = polygons[2].Element(hp + "offset")!;
+                Assert.Equal(("4000", "2500"), ((string?)offset.Attribute("x"), (string?)offset.Attribute("y")));
+            }
+        }
+        void Check(HDocument read, HDocument forLayout)
+        {
+            Assert.Equal(outlined ? 3 : 1, Paths(read).Count);
+            AssertFrame(read);
+            AssertFrame(forLayout);
+            using var page = Page(read);
+            // The outlines of the frame and of the hole, and no line between them.
+            Assert.Equal(outlined, At(page, 8000, 0).Red < 128);
+            Assert.Equal(outlined, At(page, 4000, 5000).Red < 128);
+            Assert.Equal(new SKColor(0xC0, 0, 0), At(page, 2000, 1250));
+        }
+        Check(HwpxReader.Read(hwpx, Path.Combine(folder, "a")), HwpxReader.ReadForLayout(hwpx, Path.Combine(folder, "b")));
+        var hwp = Path.ChangeExtension(hwpx, ".hwp");
+        HwpxToHwp.Write(hwpx, hwp);
+        Check(HwpReader.Read(hwp, Path.Combine(folder, "c")), HwpReader.ReadForLayout(hwp, Path.Combine(folder, "d")));
+    }
+
+    [Fact]
+    public void A_non_zero_path_keeps_its_rule_in_odt_and_its_look_in_the_others()
+    {
+        // Both contours turn the same way: non-zero, the inner one is no hole.
+        var folder = fx.NewFolder();
+        var model = Model(Shape(Frame with { NonZero = true }, line: HBorder.None));
+        void Full(HDocument document)
+        {
+            using var page = Page(document);
+            Assert.Equal(new SKColor(0xC0, 0, 0), At(page, 8000, 5000));
+            Assert.Equal(new SKColor(0xC0, 0, 0), At(page, 2000, 5000));
+        }
+        Full(model);
+
+        var odt = Path.Combine(folder, "full.odt");
+        OdtWriter.Write(model, odt, TestContext.Current.CancellationToken);
+        var fromOdt = OdtReader.Read(odt, Path.Combine(folder, "media"));
+        Assert.True(Assert.Single(Paths(fromOdt)).Geometry!.Path!.NonZero);
+        Full(fromOdt);
+
+        var docx = Path.Combine(folder, "full.docx");
+        DocxWriter.Write(model, docx);
+        Full(DocxAssert.ReadBack(docx));
+        var hwpx = Path.Combine(folder, "full.hwpx");
+        HwpxWriter.Write(model, hwpx, cancellationToken: TestContext.Current.CancellationToken);
+        Full(HwpxReader.Read(hwpx, Path.Combine(folder, "a")));
+        var rtf = Path.Combine(folder, "full.rtf");
+        RtfWriter.Write(model, rtf, TestContext.Current.CancellationToken);
+        Full(RtfReader.Read(File.ReadAllBytes(rtf), Path.Combine(folder, "media2"), DocumentLimits.Default));
+    }
+
+    // ───────────────────────── Files from the applications ─────────────────────────
+
+    private const string Horizontal = "<wp:positionH relativeFrom=\"page\"><wp:posOffset>1270000</wp:posOffset></wp:positionH>";
+    private const string Vertical = "<wp:positionV relativeFrom=\"page\"><wp:posOffset>1270000</wp:posOffset></wp:positionV>";
+
+    /// <summary>A closed box as path commands, its corners in turn.</summary>
+    private static string Rect(int left, int top, int right, int bottom) =>
+        $"<a:moveTo><a:pt x=\"{left}\" y=\"{top}\"/></a:moveTo><a:lnTo><a:pt x=\"{right}\" y=\"{top}\"/></a:lnTo><a:lnTo><a:pt x=\"{right}\" y=\"{bottom}\"/></a:lnTo><a:lnTo><a:pt x=\"{left}\" y=\"{bottom}\"/></a:lnTo><a:close/>";
+
+    /// <summary>The frame in a path space of 200 × 100.</summary>
+    private static readonly string FrameCommands = Rect(0, 0, 200, 100) + Rect(40, 25, 120, 75);
+
+    private const string RedFill = "<a:solidFill><a:srgbClr val=\"C00000\"/></a:solidFill>";
+    private const string BlackLine = "<a:ln w=\"12700\"><a:solidFill><a:srgbClr val=\"000000\"/></a:solidFill></a:ln>";
+
+    private static string WordShape(string paths, string rest = RedFill + BlackLine, string flip = "") =>
+        $"<wps:wsp><wps:cNvSpPr/><wps:spPr><a:xfrm{flip}><a:off x=\"0\" y=\"0\"/><a:ext cx=\"2540000\" cy=\"1270000\"/></a:xfrm>" +
+        $"<a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l=\"l\" t=\"t\" r=\"r\" b=\"b\"/><a:pathLst>{paths}</a:pathLst></a:custGeom>{rest}</wps:spPr><wps:bodyPr/></wps:wsp>";
+
+    private HDocument Word(params string[] shapes)
+    {
+        var builder = new DocxBuilder();
+        builder.Paragraph(P(string.Concat(shapes.Select(s => Anchor(ShapeUri, s, 2540000, 1270000, Horizontal, Vertical, "<wp:wrapNone/>"))) + R("text")));
+        var path = builder.Save(Path.Combine(fx.NewFolder(), "free.docx"));
+        return DocxReader.Read(path, Path.Combine(Path.GetDirectoryName(path)!, "media"));
+    }
+
+    [Fact]
+    public void Word_draws_the_paths_of_a_free_form_each_with_its_own_fill_and_outline()
+    {
+        // The inside and the outline as two paths, as converters write one shape: one path in the model.
+        var paired = Word(WordShape($"<a:path w=\"200\" h=\"100\" stroke=\"0\">{FrameCommands}</a:path><a:path w=\"200\" h=\"100\" fill=\"none\">{FrameCommands}</a:path>"));
+        AssertFramePath(Assert.Single(Paths(paired)));
+        AssertFrame(paired);
+
+        // Two paths apart: one with both contours. Over each other: the hole of one is not cut by the other, so both stay.
+        var apart = Assert.Single(Paths(Word(WordShape($"<a:path w=\"200\" h=\"100\">{Rect(0, 0, 50, 100)}</a:path><a:path w=\"200\" h=\"100\">{Rect(100, 0, 200, 100)}</a:path>"))));
+        Assert.Equal(2, apart.Geometry!.Path!.Contours.Count());
+        var over = Word(WordShape($"<a:path w=\"200\" h=\"100\">{Rect(0, 0, 200, 100)}</a:path><a:path w=\"200\" h=\"100\" fill=\"darken\">{Rect(40, 25, 120, 75)}</a:path>"));
+        var layers = Paths(over);
+        Assert.Equal(["#C00000", "#730000"], layers.Select(l => l.Fill));
+        using var page = Page(over);
+        Assert.Equal(new SKColor(0x73, 0, 0), At(page, 8000, 5000));
+        Assert.Equal(new SKColor(0xC0, 0, 0), At(page, 2000, 5000));
+    }
+
+    [Fact]
+    public void An_open_free_form_with_a_fill_is_its_inside_and_its_line()
+    {
+        const string Vee = "<a:moveTo><a:pt x=\"0\" y=\"0\"/></a:moveTo><a:lnTo><a:pt x=\"100\" y=\"100\"/></a:lnTo><a:lnTo><a:pt x=\"200\" y=\"0\"/></a:lnTo>";
+        var document = Word(WordShape($"<a:path w=\"200\" h=\"100\">{Vee}</a:path>"));
+
+        var layers = Paths(document);
+        Assert.Equal([true, false], layers.Select(l => l.Geometry!.Path!.Closed));
+        Assert.Equal([false, true], layers.Select(l => l.Line.Style != HBorderStyle.None));
+        using var page = Page(document);
+        Assert.Equal(new SKColor(0xC0, 0, 0), At(page, 10000, 3000));
+        // Filled up to the side between its ends, which has no line.
+        Assert.Equal(new SKColor(0xC0, 0, 0), At(page, 10000, 100));
+        // Without a fill it stays one line.
+        Assert.False(Assert.Single(Paths(Word(WordShape($"<a:path w=\"200\" h=\"100\">{Vee}</a:path>", BlackLine)))).Geometry!.Path!.Closed);
+    }
+
+    [Fact]
+    public void A_slides_free_form_is_its_path_not_a_rectangle()
+    {
+        var pptx = new PptxBuilder();
+        pptx.Slide("<p:sp><p:nvSpPr><p:cNvPr id=\"6\" name=\"Frame\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>" +
+                   "<a:xfrm flipH=\"1\"><a:off x=\"1270000\" y=\"1270000\"/><a:ext cx=\"2540000\" cy=\"1270000\"/></a:xfrm>" +
+                   $"<a:custGeom><a:pathLst><a:path w=\"200\" h=\"100\">{Rect(0, 0, 200, 100)}{Rect(80, 25, 160, 75)}</a:path></a:pathLst></a:custGeom>{RedFill}{BlackLine}</p:spPr></p:sp>");
+        var folder = fx.NewFolder();
+
+        var read = PptxReader.Read(pptx.Save(Path.Combine(folder, "frame.pptx")), Path.Combine(folder, "media"));
+
+        // Mirrored: the hole where the frame has it.
+        AssertFramePath(Assert.Single(Paths(read)));
+        AssertFrame(read);
+    }
+
+    [Fact]
+    public void Odt_reads_paths_of_several_contours_by_their_fill_rule()
+    {
+        static string Style(string name, string more) =>
+            $"<style:style style:name=\"{name}\" style:family=\"graphic\"><style:graphic-properties draw:stroke=\"none\" draw:fill=\"solid\" draw:fill-color=\"#c00000\"{more} style:horizontal-rel=\"page\" style:vertical-rel=\"page\" style:wrap=\"run-through\"/></style:style>";
+        const string Box = "text:anchor-type=\"paragraph\" svg:x=\"100pt\" svg:y=\"100pt\" svg:width=\"200pt\" svg:height=\"100pt\" svg:viewBox=\"0 0 200 100\" svg:d=\"M0 0H200V100H0Z M40 25H120V75H40Z\"/>";
+        HDocument Read(string style) => OdtReader.Read(new OdtBuilder
+        {
+            ContentStyles = Style("gr1", "") + Style("gr2", " svg:fill-rule=\"nonzero\""),
+            Body = $"<text:p><draw:path draw:style-name=\"{style}\" {Box}</text:p>",
+        }.Save(Path.Combine(fx.NewFolder(), "paths.odt")), fx.NewFolder());
+
+        var hole = Read("gr1");
+        AssertFramePath(Assert.Single(Paths(hole)));
+        AssertFrame(hole);
+        var full = Read("gr2");
+        Assert.True(Assert.Single(Paths(full)).Geometry!.Path!.NonZero);
+        using var page = Page(full);
+        Assert.Equal(new SKColor(0xC0, 0, 0), At(page, 8000, 5000));
+    }
+
+    [Fact]
+    public void Rtf_reads_free_forms_with_several_moves()
+    {
+        static string Property(string name, string value) => $"{{\\sp{{\\sn {name}}}{{\\sv {value}}}}}";
+        HDocument Read(string segments, int count = 8) => RtfReader.Read(Encoding.ASCII.GetBytes(
+            "{\\rtf1\\ansi\\pard\\plain {\\shp{\\*\\shpinst\\shpleft2000\\shptop2000\\shpright6000\\shpbottom4000\\shpbxpage\\shpbypage\\shpwr3" +
+            Property("shapeType", "0") + Property("geoRight", "200") + Property("geoBottom", "100") + Property("fillColor", "192") +
+            Property("pVerticies", $"8;{count};(0,0);(200,0);(200,100);(0,100);(40,25);(120,25);(120,75);(40,75)") + Property("pSegmentInfo", segments) +
+            "}}after\\par}"), fx.NewFolder(), DocumentLimits.Default);
+
+        var frame = Read("2;8;16384;3;24577;32768;16384;3;24577;32768");
+        AssertFramePath(Assert.Single(Paths(frame)));
+        AssertFrame(frame);
+        // A move without its point: the shape is damaged and left out.
+        Assert.Empty(Paths(Read("2;9;16384;3;24577;16384;3;24577;16384;1;32768")));
+    }
+
+    [Fact]
+    public void Free_forms_with_too_many_contours_are_left_out_quickly()
+    {
+        var many = string.Concat(Enumerable.Range(0, 3000).Select(i => Rect(i % 200, i % 90, i % 200 + 5, i % 90 + 5)));
+        Assert.Empty(Paths(Word(WordShape($"<a:path w=\"200\" h=\"100\">{many}</a:path>"))));
+        // As many separate paths: also counted together.
+        var paths = string.Concat(Enumerable.Repeat($"<a:path w=\"200\" h=\"100\">{Rect(0, 0, 200, 100)}</a:path>", 3000));
+        Assert.Empty(Paths(Word(WordShape(paths))));
+
+        // As many as are read go through the writers.
+        var kept = Model(Shape(Box(0, 0, 20000, 10000) with { More = [.. Enumerable.Range(0, 1300).Select(i => Box(i * 10, i * 5, i * 10 + 500, i * 5 + 500))] }));
+        var folder = fx.NewFolder();
+        HwpxWriter.Write(kept, Path.Combine(folder, "many.hwpx"), cancellationToken: TestContext.Current.CancellationToken);
+        DocxWriter.Write(kept, Path.Combine(folder, "many.docx"));
+        Assert.Equal(1301, Assert.Single(Paths(DocxAssert.ReadBack(Path.Combine(folder, "many.docx")))).Geometry!.Path!.Contours.Count());
+    }
+}

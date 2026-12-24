@@ -989,7 +989,10 @@ four run fonts, paragraph borders and line breaking, stored line layouts, crops,
 polygons, curves and arcs (`HwpxReader.ReadForLayout` also keeps runs apart by that detail and reads master pages and
 those shapes, which `Read` leaves out as before; it also takes an OLE object as the picture its program left in it,
 `Hwp/Binary/OlePreview.cs`: the WMF or DIB of its presentation stream, or a Paint object's BMP). `StyleResolver` turns what a document leaves to the
-한글 style into concrete values. What the readers take over:
+한글 style into concrete values. A free-form path is written as `hp:polygon` (closed) or `hp:connectLine` (open), its
+curves flattened. 한글's polygon is a single ring, so a path of several contours is a group (`hp:container`): its inside as
+one polygon without an outline, which goes from contour to contour and back along the same line, and each contour's
+outline as a polygon of its own; without an outline the one polygon is enough. What the readers take over:
 
 - **DOCX** is read directly (`Hwp/Hwpx/Docx/DocxReader*.cs`) so the layout survives:
   - page size, orientation and margins per section; columns, also when they change mid-page;
@@ -1003,6 +1006,9 @@ those shapes, which `Read` leaves out as before; it also takes an OLE object as 
     text too). Codes without a table entry stay as before (an unknown bullet is "●");
   - tables with merged cells, column widths, borders and shading from the table style and cells, repeated header rows;
   - pictures inline and floating, text boxes, rectangles/ellipses/lines with solid or gradient fills, groups;
+  - free-form shapes (`a:custGeom`, `Hwp/Hwpx/FreeForms.cs`) with any number of contours, filled even-odd, so a contour
+    in another is a hole; several `a:path` elements, each with its own fill (lighter or darker) and outline, become one
+    path where that says the same, else shapes over each other. Up to 4,096 pieces, a longer one is left out;
   - footnotes, endnotes, bookmarks, hyperlinks (web and within the document, e.g. a table of contents);
   - equations (Word's equation editor, Office Math) as 한글 equations, see *Equations* below;
   - Word's document grid ("lines"), which 한글 does not have, as an "at least" line spacing.
@@ -1085,7 +1091,8 @@ Every generated file is checked in the tests with rhwp, an independent reader (r
 with Filee's HWPX reader, see `tests/Filee.Engines.Tests/DocxToHwpxTests.cs` and
 `OfficeTests.cs`.
 
-Not converted: Word charts, SmartArt, free-form shapes, tracked changes and comments.
+Not converted: Word charts, SmartArt, preset shapes other than rectangles, ellipses, lines and connectors, tracked
+changes and comments.
 
 ### Equations
 
@@ -1797,7 +1804,8 @@ in `src/Filee.Engines/Typesetting`. No converter uses it yet; the render quality
     never above it).
   - Drawing: pictures with their crop inside their inner margin (`hp:inMargin`) under their outline; rectangles
     (rounded), ellipses, lines, polygons, curves (smooth through their points, as 한글 draws them) and arcs
-    (counterclockwise from the first axis point) with a colour or gradient fill and their outline style; rotation and
+    (counterclockwise from the first axis point) with a colour or gradient fill and their outline style; free-form
+    paths with holes and several parts, filled even-odd or, where an ODF file says so, non-zero; rotation and
     mirroring about the centre; text boxes as their shape with their paragraphs and tables inside their padding, at
     the top, middle or bottom. Objects behind the text are drawn under the page's text, the others over it, by z-order.
   - Where: objects of body paragraphs on their page; of table cells, headers, footers and text boxes in their list
@@ -2087,8 +2095,8 @@ Pandoc. It writes:
 - tables with column widths, horizontal and vertical merges, borders, fills, cell alignment, row heights and
   repeated header rows;
 - pictures inline and floating (anchored to page, margin, column or paragraph, with wrapping), text boxes and
-  rectangles / rounded rectangles / ellipses / lines as Word 2010 shapes (wps) with solid or gradient fills and
-  outlines, hyperlinks (web and to bookmarks), bookmarks, footnotes and endnotes.
+  rectangles / rounded rectangles / ellipses / lines / free-form paths (`a:custGeom`, each contour from its own
+  `a:moveTo`) as Word 2010 shapes (wps) with solid or gradient fills and outlines, hyperlinks (web and to bookmarks), bookmarks, footnotes and endnotes.
 
 Parts, relationships and content types are written per part (pictures and links in headers and notes are related
 from their own part), children in schema order. The tests validate every file with the Open XML SDK schema
@@ -2131,7 +2139,8 @@ specification, so ODT → DOCX / HWPX / PDF / Markdown / HTML and anything → O
   (`text:section`) change the columns for their content; indexes (tables of contents) keep their text;
 - frames: pictures (from `Pictures/` or inline base64, never a file outside the package; SVG / WMF / EMF too) and
   text boxes, as characters or floating with position, relation, wrap, outer margins, border and padding; rectangles,
-  rounded rectangles, ellipses (also LibreOffice's custom shapes of those kinds) and lines, with fill and stroke;
+  rounded rectangles, ellipses (also LibreOffice's custom shapes of those kinds), lines, polygons, polylines and paths
+  of any number of contours (by `svg:fill-rule`, even-odd without one, as LibreOffice fills), with fill and stroke;
   shapes with text become text boxes; formulas (embedded Math objects) become their StarMath text;
 - footnotes and endnotes with their numbering (`text:notes-configuration`);
 - default tab stops as LibreOffice sets them: every `style:tab-stop-distance` of the default paragraph style, else
@@ -2207,7 +2216,8 @@ Pandoc (Markdown and the markup languages → RTF) and LibreOffice (Word, ODT, H
   `\*\picprop`. A floating picture is a drawing object (`\shp`, shape type 75) placed by its anchor (`posrelh` /
   `posrelv`, `posh` / `posv`, wrap, distance from the text, rotation) with the picture in its pib property, as
   Word writes it; it has no `\shprslt` copy. **Text boxes and shapes** are Word drawing objects (`\shp` with their
-  placement, wrap, fill and outline); a text box's paragraphs are in `\shptxt`, and its text in `\shprslt` too,
+  placement, wrap, fill and outline), a free-form one with a move, its pieces and a close for each contour
+  (`pSegmentInfo`), which the reader takes back; a text box's paragraphs are in `\shptxt`, and its text in `\shprslt` too,
   for programs (Filee's reader among them) that don't draw shapes.
 - **Sections:** `\sectd` with the paper, margins (the model's Top / Header become `\margtsxn` and `\headery`),
   gutter, orientation, columns (own widths, separator, right to left), page number restarts, headers and footers

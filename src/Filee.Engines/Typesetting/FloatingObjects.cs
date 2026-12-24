@@ -614,7 +614,7 @@ internal static class FloatingObjects
     {
         using var path = Outline(kind, geometry, cornerRatio, area, flipHorizontal, flipVertical);
         // Lines and open paths have no inside; a closed free-form (Word custGeom with a close, ODF polygon, 한글 polygon) is filled.
-        var filled = kind != HShapeKind.Line && (kind != HShapeKind.Path || geometry?.Path is { Closed: true });
+        var filled = kind != HShapeKind.Line && (kind != HShapeKind.Path || geometry?.Path is { Filled: true });
         if (filled && (gradient is not null || ParagraphText.Color(fill) is not null))
         {
             using var paint = new SKPaint { Style = SKPaintStyle.Fill, IsAntialias = true };
@@ -625,7 +625,13 @@ internal static class FloatingObjects
                 paint.Color = ParagraphText.Color(fill)!.Value;
             canvas.DrawPath(path, paint);
         }
-        if ((head ?? tail) is not null && line.Style != HBorderStyle.None && LineArrows.Open(path))
+        if ((head ?? tail) is not null && line.Style != HBorderStyle.None && kind == HShapeKind.Path && geometry?.Path is { More: not null, Filled: false } lines)
+        {
+            // Several open lines: each has its ends.
+            foreach (var contour in lines.Contours)
+                Shape(canvas, kind, geometry with { Path = contour with { More = null } }, 0, null, null, line, area, flipHorizontal, flipVertical, head, tail);
+        }
+        else if ((head ?? tail) is not null && line.Style != HBorderStyle.None && LineArrows.Open(path))
         {
             // A line, open path, curve or arc with arrowheads (closed outlines have no ends to put them on).
             LineArrows.Draw(canvas, line, path, head, tail, part => Stroke(canvas, line, part));
@@ -657,6 +663,7 @@ internal static class FloatingObjects
             case HShapeKind.Path when geometry?.Path is { } open:
                 {
                     using var drawn = OpenPaths.ToSkia(open, Point);
+                    path.FillType = drawn.FillType;
                     path.AddPath(drawn);
                     break;
                 }
