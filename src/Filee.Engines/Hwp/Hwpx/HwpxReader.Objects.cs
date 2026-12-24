@@ -96,8 +96,8 @@ internal sealed partial class HwpxReader
                 else
                     builder.AddText(main, format);
                 break;
-            case "btn" or "checkBtn" or "radioBtn" or "edit" or "comboBox" when _forLayout:
-                builder.Add(FormControl(element));
+            case var control when _forLayout && FormControls.Contains(control):
+                builder.Add(FormControl(element, Anchor(element)));
                 break;
             case "chart" when ChartPicture(element) is { } chart:
                 builder.Add(chart);
@@ -113,7 +113,7 @@ internal sealed partial class HwpxReader
             default:
                 if (Undrawn(name) is { } leftOut)
                     _leftOut.Add(leftOut);
-                Skip(element); // chart, video, list boxes and scroll bars, ...
+                Skip(element); // chart, video, ...
                 break;
         }
     }
@@ -123,7 +123,6 @@ internal sealed partial class HwpxReader
     {
         "chart" => HLeftOutKind.Chart,
         "video" => HLeftOutKind.Video,
-        "listBox" or "scrollBar" => HLeftOutKind.FormControl,
         _ => null,
     };
 
@@ -168,82 +167,6 @@ internal sealed partial class HwpxReader
         }, Math.Max(0, Int(element, "gap")), Math.Max(0, Int(element, "width")));
         caption.Blocks.AddRange(ReadSubList(subList));
         return caption.Blocks.Count > 0 ? caption : null;
-    }
-
-    /// <summary>
-    /// A form control (read for layout) as 한글 prints it: a box of the control's size and background with its text in
-    /// the control's character format and colour, a button's caption centred in a framed box, a check box's or radio
-    /// button's caption after a small square or circle (with a check or a dot in it when it is on: value CHECKED), an
-    /// edit box's text (masked by its password character) or a
-    /// combo box's text in a frame.
-    /// </summary>
-    private HTextBox FormControl(XElement control)
-    {
-        var name = control.Name.LocalName;
-        var size = Child(control, "sz");
-        var anchor = Anchor(control);
-        var format = CharFormat(Attr(Child(control, "formCharPr"), "charPrIDRef"));
-        if (Color(Attr(control, "foreColor")) is { } color)
-            format = format with { Color = color };
-        var framed = name is "btn" or "edit" or "comboBox" && Attr(control, "drawFrame") != "0";
-        var box = new HTextBox
-        {
-            Width = Int(size, "width"),
-            Height = Int(size, "height"),
-            Anchor = anchor,
-            BaseLine = anchor is null ? 85 : null,
-            Fill = name is "checkBtn" or "radioBtn" && Attr(control, "backStyle") == "TRANSPARENT" ? null : Color(Attr(control, "backColor")),
-            Line = framed ? new HBorder(HBorderStyle.Solid, 0.12, "#808080") : HBorder.None,
-            Padding = new HInsets(141, 141, 0, 0),
-            VerticalAlign = HVerticalAlign.Center,
-            OuterMargin = Child(control, "outMargin") is { } outMargin
-                ? new HInsets(Int(outMargin, "left"), Int(outMargin, "right"), Int(outMargin, "top"), Int(outMargin, "bottom"))
-                : default,
-        };
-        var paragraph = new HParagraph { Format = new HParaFormat(Align: name == "btn" ? HAlign.Center : HAlign.Left, Left: 0, Right: 0, FirstLine: 0) };
-        if (name is "checkBtn" or "radioBtn")
-        {
-            // The mark is drawn, not written: a square or a circle as high as the text.
-            var mark = Math.Max(500, (format.Size ?? 1000) * 9 / 10);
-            var kind = name == "checkBtn" ? HShapeKind.Rectangle : HShapeKind.Ellipse;
-            var frame = new HBorder(HBorderStyle.Solid, 0.12, "#808080");
-            if (Attr(control, "value") == "CHECKED")
-            {
-                // On: the same square or circle with a check or a dot in it, as the control shows its value.
-                var on = new HTextBox { Width = mark, Height = mark, Shape = kind, Fill = "#FFFFFF", Line = frame, BaseLine = 85, Padding = default, VerticalAlign = HVerticalAlign.Center };
-                var inside = new HParagraph { Format = new HParaFormat(Align: HAlign.Center, Left: 0, Right: 0, FirstLine: 0) };
-                inside.Inlines.Add(new HText(kind == HShapeKind.Rectangle ? "✓" : "●", format with { Size = mark * 3 / 4 }));
-                on.Blocks.Add(inside);
-                paragraph.Inlines.Add(on);
-            }
-            else
-            {
-                paragraph.Inlines.Add(new HShape(kind) { Width = mark, Height = mark, Fill = "#FFFFFF", Line = frame, BaseLine = 85 });
-            }
-            paragraph.Inlines.Add(new HText(" ", format));
-        }
-        var text = name switch
-        {
-            "edit" => Child(control, "text")?.Value ?? "",
-            "comboBox" => ComboBoxText(control),
-            _ => Attr(control, "caption") ?? "",
-        };
-        if (name == "edit" && Attr(control, "passwordChar") is { Length: > 0 } password && text.Length > 0)
-            text = new string(password[0], text.Length);
-        if (text.Length > 0)
-            paragraph.Inlines.Add(new HText(text, format));
-        box.Blocks.Add(paragraph);
-        return box;
-    }
-
-    /// <summary>What a combo box shows: its text, or the chosen value (selectedValue) as its list words it.</summary>
-    internal static string ComboBoxText(XElement combo)
-    {
-        if (Child(combo, "text")?.Value is { Length: > 0 } text)
-            return text;
-        var value = Attr(combo, "selectedValue") ?? "";
-        var item = value.Length == 0 ? null : combo.Elements().FirstOrDefault(e => e.Name.LocalName == "listItem" && Attr(e, "value") == value);
-        return Attr(item, "displayText") is { Length: > 0 } shown ? shown : value;
     }
 
     /// <summary>
@@ -733,7 +656,8 @@ internal sealed partial class HwpxReader
         foreach (var member in Elements(container))
         {
             var name = member.Name.LocalName;
-            if (!ShapeNames.Contains(name) && name != "ole")
+            var control = _forLayout && FormControls.Contains(name);
+            if (!ShapeNames.Contains(name) && name != "ole" && !control)
             {
                 if (Undrawn(name) is { } leftOut)
                     _leftOut.Add(leftOut);
@@ -748,6 +672,11 @@ internal sealed partial class HwpxReader
                 VerticalOffset = anchor.VerticalOffset + AlignedOffset(anchor.VerticalAlign, y, height, placement.Height),
                 AllowOverlap = true,
             };
+            if (control)
+            {
+                yield return FormControl(member, memberAnchor);
+                continue;
+            }
             var place = new Placement(width, height, memberAnchor);
             if (name == "ole")
             {

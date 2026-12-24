@@ -80,6 +80,7 @@ public sealed class HwpFormControlTests(EngineFixture fx) : IClassFixture<Engine
         var (control, drawn, leftOut) = Read(Hwp(kind, Properties(Set(set, items))));
 
         Assert.Equal((element, text), (control.Name.LocalName, Text(drawn)));
+        Assert.Equal(HLineWrap.Keep, ((HParagraph)drawn.Blocks[0]).Format.Layout?.Breaking?.LineWrap); // one line, unless it says otherwise
         Assert.True(leftOut.IsEmpty);
     }
 
@@ -146,6 +147,76 @@ public sealed class HwpFormControlTests(EngineFixture fx) : IClassFixture<Engine
         Assert.Equal(5, after.Count);
         foreach (var (one, other) in before.Zip(after))
             Assert.True(XNode.DeepEquals(Plain(one), Plain(other)), $"{one}\n{other}");
+    }
+
+    /// <summary>A list box or scroll bar of a <paramref name="width"/> × <paramref name="height"/> box, as the reader draws it.</summary>
+    private HTextBox Drawn(string name, string own, string inner, int width, int height, bool grouped = false)
+    {
+        var path = Path.Combine(fx.NewFolder(), "a.hwpx");
+        var size = $"<hp:sz width=\"{width}\" widthRelTo=\"ABSOLUTE\" height=\"{height}\" heightRelTo=\"ABSOLUTE\" protect=\"0\"/>";
+        var control = $"<hp:{name} id=\"77\" {own} backColor=\"#F0E0D0\" drawFrame=\"1\"><hp:formCharPr charPrIDRef=\"0\"/>{inner}{size}<hp:pos treatAsChar=\"1\"/></hp:{name}>";
+        HangulCharacterTests.Package(path, grouped ? $"<hp:container id=\"78\"><hp:sz width=\"20000\" height=\"20000\"/><hp:pos treatAsChar=\"1\"/>{control}</hp:container>" : control);
+        var document = HwpxReader.ReadForLayout(path, Path.Combine(fx.NewFolder(), "media"));
+        Assert.True(document.LeftOut.IsEmpty);
+        return Assert.Single(document.Sections[0].Blocks.OfType<HParagraph>().SelectMany(p => p.Inlines).OfType<HTextBox>());
+    }
+
+    [Theory]
+    [InlineData("topIdx=\"0\" selectedValue=\"v1\"", 1)]
+    [InlineData("topIdx=\"0\" selectedValue=\"항목 1\"", 1)] // its wording, not its value
+    [InlineData("topIdx=\"3\" selectedValue=\"v1\"", -1)]
+    [InlineData("topIdx=\"3\" selectedValue=\"\"", -1)]
+    [InlineData("topIdx=\"-5\"", -1)]
+    public void A_list_box_shows_the_rows_its_height_has_from_its_first_one_on(string own, int chosen)
+    {
+        var items = string.Concat(Enumerable.Range(0, 10).Select(i => $"<hp:listItem displayText=\"항목 {i}\" value=\"v{i}\"/>"));
+        foreach (var grouped in new[] { false, true })
+        {
+            var box = Drawn("listBox", $"itemHeight=\"1500\" {own}", items, 9000, 6200, grouped);
+
+            var first = own.Contains("\"3\"", StringComparison.Ordinal) ? 3 : 0;
+            Assert.Equal((9000, 6200, "#F0E0D0", grouped), (box.Width, box.Height, box.Fill, box.Anchor is not null));
+            Assert.Equal(Enumerable.Range(first, 4).Select(i => $"항목 {i}"), box.Blocks.Cast<HParagraph>().Select(p => HDocumentWalker.Text(p.Inlines)));
+            Assert.Equal(chosen, box.Blocks.FindIndex(b => ((HParagraph)b).Format.Layout?.Border?.Fill is not null));
+        }
+    }
+
+    [Fact]
+    public void A_list_box_that_claims_too_much_draws_no_more_than_it_shows()
+    {
+        var items = string.Concat(Enumerable.Range(0, 300).Select(i => $"<hp:listItem displayText=\"{new string('가', 40)}{i}\" value=\"{i * 7919}\"/>"));
+        var box = Drawn("listBox", "itemHeight=\"1\" topIdx=\"2147483647\"", items, 9000, int.MaxValue);
+        Assert.Equal("가가가가가가가가", HDocumentWalker.Text(Assert.IsType<HParagraph>(Assert.Single(box.Blocks)).Inlines));
+
+        Assert.Equal(200, Drawn("listBox", "itemHeight=\"-1\" topIdx=\"0\"", items, 9000, int.MaxValue).Blocks.Count);
+        Assert.Empty(Drawn("listBox", "", "", 0, 0).Blocks);
+    }
+
+    [Theory]
+    [InlineData("HORIZONTAL", 12000, 1000, 0, 1000)]
+    [InlineData("HORIZONTAL", 12000, 1000, 45, 5500)]
+    [InlineData("HORIZONTAL", 12000, 1000, 900, 10000)] // past the end
+    [InlineData("VERTICAL", 1000, 12000, 45, 5500)]
+    [InlineData("", 1000, 12000, 45, 5500)]
+    public void A_scroll_bar_has_a_button_at_each_end_and_its_thumb_where_its_value_is(string type, int width, int height, int value, int at)
+    {
+        var box = Drawn("scrollBar", $"min=\"0\" max=\"90\" page=\"10\" value=\"{value}\" type=\"{type}\"", "", width, height);
+
+        var parts = Assert.IsType<HParagraph>(Assert.Single(box.Blocks)).Inlines.Cast<HShape>().ToList();
+        var across = width > height;
+        Assert.Equal([HShapeKind.Rectangle, HShapeKind.Polygon, HShapeKind.Rectangle, HShapeKind.Polygon, HShapeKind.Rectangle], parts.Select(p => p.Kind));
+        Assert.Equal([0, 11000], new[] { parts[0], parts[2] }.Select(p => across ? p.Anchor!.HorizontalOffset : p.Anchor!.VerticalOffset));
+        var thumb = parts[4];
+        Assert.Equal((1000, 1000), (thumb.Width, thumb.Height)); // a tenth of what is between the buttons
+        Assert.InRange(across ? thumb.Anchor!.HorizontalOffset : thumb.Anchor!.VerticalOffset, at - 1, at + 1);
+    }
+
+    [Fact]
+    public void A_scroll_bar_without_a_range_or_a_size_has_no_thumb()
+    {
+        Assert.Equal(4, ((HParagraph)Drawn("scrollBar", "min=\"5\" max=\"5\" value=\"5\"", "", 9000, 1000).Blocks[0]).Inlines.Count);
+        Assert.Equal(5, ((HParagraph)Drawn("scrollBar", "min=\"-2147483648\" max=\"2147483647\" page=\"2147483647\" value=\"2147483647\"", "", int.MaxValue, 1).Blocks[0]).Inlines.Count);
+        Assert.Empty(Drawn("scrollBar", "min=\"0\" max=\"5\"", "", 0, 1000).Blocks);
     }
 
     /// <summary>The element without namespace declarations, its attributes in one order.</summary>

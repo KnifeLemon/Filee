@@ -590,8 +590,8 @@ internal enum HLeftOutKind
     ObjectLeftOut,
 
     /// <summary>
-    /// A form control the reader doesn't draw (ODT draw:control, a DOCX ActiveX control without a picture, an HWPX list
-    /// box or scroll bar, an HWP control of a kind that isn't known).
+    /// A form control the reader doesn't draw (ODT draw:control, a DOCX ActiveX control without a picture, an HWP control
+    /// of a kind that isn't known).
     /// </summary>
     FormControl,
 

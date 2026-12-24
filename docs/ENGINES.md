@@ -1390,7 +1390,7 @@ lays it out and writes the PDF in one step, in-process. It is always there and h
 - **The check before converting** (`ConversionEdge.Checked`, `ICapabilityCheck`): the engine looks through an HWPX, Word
   or ODT package (an HWP as the HWPX package it becomes, a DOC as the DOCX package it becomes) for what it doesn't draw yet — OLE objects (other than Word's embedded equations), charts
   other than the DrawingML ones the [chart drawer](#charts) draws (Word charts, HWPX `hp:chart` parts) and the ODF ones
-  `OdfChartReader` reads (ODT chart objects), form controls it doesn't draw (ActiveX, ODF controls, 한글 list boxes and scroll bars), videos, SmartArt without Word's drawing of it — and a deck for what the slide
+  `OdfChartReader` reads (ODT chart objects), form controls it doesn't draw (ActiveX, ODF controls), videos, SmartArt without Word's drawing of it — and a deck for what the slide
   renderer doesn't draw (charts the chart drawer doesn't draw without a stored picture, shadows and other effects, 3D, WordArt warps, presets it lacks, ...) — and `JobQueue` plans again
   without it (logged). With LibreOffice installed, a Word document, ODT or deck then goes to it: its `HandedOver` edges
   exist only for that second plan, at cost 0 (DOC and PPT at 24, so a DOC → DOCX still goes to LibreOffice
@@ -4840,6 +4840,10 @@ OLE objects, charts the chart drawer doesn't draw, video, form controls, text ar
 master pages, memos, character ratio, relative size and offset, paragraph borders, picture cropping and rotation.
 Password-protected (encrypted) HWPX and DRM-wrapped files stop with a clear error.
 
+Read for layout (the PDF), form controls are boxes with what they hold (`HwpxReader.Forms.cs`), in a group too: a list
+box the rows its height shows, from `topIdx` on, the chosen one on grey; a scroll bar its two buttons and a thumb after
+`min`, `max`, `page` and `value`. How 한글 prints these two wasn't compared.
+
 **Limits.** Untrusted documents must not hang, exhaust the memory or crash Filee. The HWPX, DOCX, ODT, OFD and
 HWP 5.0 readers and the layout engine share `Documents/DocumentLimits.cs`; a document that passes one stops with
 `error.document_too_complex` and says which:
@@ -4896,7 +4900,9 @@ through the document model like any other format; HWP → PDF takes the Filee re
 - `HwpToHwpx.Forms.cs`: form controls (push button, check box, radio button, combo box, edit box). The record under the
   control (tag 91) isn't in Hancom's document: the kind (`+pbt`, `+cbt`, `+rbt`, `+cob`, `+edt`) twice, the length of a text
   and the text, items like `TabOrder:int:1 ` in sets that say their length (`FormProperties.cs`). The layout was read off
-  files another program wrote, not 한글's own. A combo box's list isn't in the record.
+  files another program wrote and agrees with the form templates 한글 comes with (nearly 900 controls of these five
+  kinds). None of them has a list box or a scroll bar, and none of their combo boxes a list, so how HWP stores those is
+  not known here: a control of another kind is counted as left out.
 - `HwpToHwpx.Objects.cs`: tables (cells with spans, sizes, margins and borders, captions), drawing objects (lines,
   rectangles, ellipses, arcs, polygons, curves, text boxes, groups, 글맵시) with outline, fill and transformation
   matrices, pictures from `BinData` (crop against their original size), equations (script, size, colour, baseline)
@@ -4957,7 +4963,7 @@ direction, in `HwpToHwpx`, and an HWPX that 한글 saved goes to HWP without los
 - `HwpxToHwp.Objects.cs`: tables, drawing objects (lines, rectangles, ellipses, arcs, polygons, curves, connectors,
   text boxes, groups, 글맵시, OLE objects), pictures and equations.
 - `HwpxToHwp.Forms.cs`: form controls, the inverse of the above; list boxes, scroll bars and a combo box's list are not
-  written.
+  written (see there).
 
 Values 한글 writes and the HWPX doesn't hold come from the HWP 한글 saves for the same HWPX: the last paragraph of a list
 is marked in its character count, a paragraph of nothing but its end has no text record, a tab control is filled with

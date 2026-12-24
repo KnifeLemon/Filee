@@ -149,6 +149,7 @@ zh: 图片预设可以在每张图片上加上你的标志，并按所在位置�
   Hindi or Thai text in them no longer needs LibreOffice, and they convert to pictures without it.
 - **Form controls of HWP files show in the PDF.** Check boxes, radio buttons, buttons, combo boxes and edit boxes are
   drawn with their state, text and colours, as those of HWPX files already were, and stay controls between HWP and HWPX.
+  The list boxes and scroll bars of HWPX files are drawn too.
 - **덧말, 글자 겹치기 and 글맵시 are drawn** (HWP and HWPX): the small text above or below, characters over each other or in
   their circle or square, and text art in its size, font and colour. Text art along a wave or another shape is drawn
   straight, and the result says so.

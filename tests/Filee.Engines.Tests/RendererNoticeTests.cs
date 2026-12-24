@@ -71,8 +71,8 @@ public sealed class RendererNoticeTests(EngineFixture fx) : IClassFixture<Engine
     private static string Group(string members) => $"<hp:container id=\"80\" zOrder=\"1\" textWrap=\"TOP_AND_BOTTOM\">{Size}{members}</hp:container>";
 
     [Theory]
-    [InlineData("listBox", Controls, "form_controls 1")]
-    [InlineData("scrollBar", Controls, "form_controls 1")]
+    [InlineData("listBox", null, "")]
+    [InlineData("scrollBar", null, "")]
     [InlineData("video", "videos", "videos 1")]
     [InlineData("chart", Objects, "charts 1")]
     [InlineData("ole", Objects, "objects 1")]
@@ -84,7 +84,7 @@ public sealed class RendererNoticeTests(EngineFixture fx) : IClassFixture<Engine
         var xml = $"<hp:{element} id=\"70\" zOrder=\"2\">{shape}{Size}</hp:{element.Split(' ')[0]}>";
 
         Assert.Equal((named, note), await LookAsync(Hwpx(xml)));
-        // In a group too; list boxes and scroll bars don't stand in one, but are named and counted all the same.
+        // In a group too.
         Assert.Equal((named, note), await LookAsync(Hwpx(Group(xml))));
     }
 

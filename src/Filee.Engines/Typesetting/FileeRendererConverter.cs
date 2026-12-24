@@ -480,7 +480,6 @@ public sealed partial class FileeRendererConverter : IConverter, ICapabilityChec
     private static readonly (Regex Pattern, string Feature)[] HwpxMarkers =
     [
         (HwpxOle(), "OLE objects and charts"),
-        (HwpxFormControl(), "form controls"),
         (HwpxVideo(), "videos"),
     ];
 
@@ -637,13 +636,6 @@ public sealed partial class FileeRendererConverter : IConverter, ICapabilityChec
     /// <summary>An hp:default branch of an hp:switch (what a reader without the case's namespace takes).</summary>
     [GeneratedRegex(@"<(\w+):default\b.*?</\1:default>", RegexOptions.Singleline)]
     private static partial Regex HwpxDefaultBranch();
-
-    /// <summary>
-    /// A form control the renderer doesn't draw: a list box or a scroll bar (buttons, check boxes, radio buttons, edit
-    /// and combo boxes are drawn as 한글 prints them, HwpxReader.FormControl).
-    /// </summary>
-    [GeneratedRegex(@"<\w+:(?:listBox|scrollBar)\b")]
-    private static partial Regex HwpxFormControl();
 
     [GeneratedRegex(@"<\w+:video\b")]
     private static partial Regex HwpxVideo();
