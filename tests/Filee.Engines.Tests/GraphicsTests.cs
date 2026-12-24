@@ -125,6 +125,35 @@ public class GraphicsTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public async Task Tiff_with_photoshop_layers_becomes_one_jpg_of_the_flattened_picture()
+    {
+        // #2508: Photoshop keeps a TIFF's layers in tag 37724 beside the flattened picture; they aren't pages.
+        var dir = fx.NewFolder();
+        var path = Path.Combine(dir, "layers.tif");
+        using (var layers = new MagickImageCollection())
+        {
+            var background = new MagickImage(MagickColors.Red, 120, 80);
+            var box = new MagickImage(MagickColors.Blue, 40, 30) { Page = new MagickGeometry(60, 20, 40, 30) };
+            using var flattened = background.Clone();
+            flattened.Composite(box, 60, 20, CompositeOperator.Over);
+            layers.Add(flattened.Clone());
+            layers.Add(background);
+            layers.Add(box);
+            layers[0].Settings.SetDefine(MagickFormat.Tiff, "write-layers", "true");
+            layers.Write(path, MagickFormat.Tiff);
+        }
+        using (var check = new MagickImageCollection(path))
+            Assert.True(check.Count >= 3, "the test file should hold the picture and two layers");
+
+        var job = await fx.ConvertAsync([path], new Preset { TargetFormat = "jpg" });
+
+        AssertDone(job);
+        using var result = new MagickImage(job.Outputs.Single());
+        Assert.Equal((120u, 80u), (result.Width, result.Height));
+        Assert.True(Pixel(result, 80, 35).B > 200 && Pixel(result, 80, 35).R < 50, "the flattened picture, not a layer");
+    }
+
+    [Fact]
     public async Task Gimp_layers_are_flattened_at_their_offsets_and_hidden_layers_are_left_out()
     {
         var dir = fx.NewFolder();

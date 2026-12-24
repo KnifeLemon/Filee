@@ -14,6 +14,16 @@ change, a language may repeat; a language without lines shows the English ones):
 - `recommended`: bug fixes. The card shows once per version.
 - `optional`: new features only. No card, the sidebar button only.
 
+## Unreleased
+
+Rename this heading to the version number when you release it.
+
+### Fixes
+
+- **A layered TIFF from Photoshop becomes one picture** (by @cre8ive-marketing, #2508). A TIFF saved with its layers
+  became one JPG (or PNG, …) per layer. It now becomes one picture of the whole image, as Photoshop shows it; the pages
+  of a multi-page TIFF are still converted one by one.
+
 ## 2.8.0
 
 <!-- update

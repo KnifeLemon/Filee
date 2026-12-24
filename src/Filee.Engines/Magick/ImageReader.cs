@@ -236,6 +236,11 @@ internal static class ImageReader
                 settings.FrameIndex = 0;
                 settings.FrameCount = 1;
                 break;
+            case "tiff":
+                // Photoshop keeps a TIFF's layers in tag 37724 beside the flattened picture; read as frames they'd
+                // each become a file (#2508). Pages stay.
+                settings.SetDefine(MagickFormat.Tiff, "ignore-layers", "true");
+                break;
             case "emf":
             case "wmf":
                 var dpi = Math.Max(MinimumMetafileDpi, Math.Clamp(preset.Pdf.RenderDpi, 36, 1200));
