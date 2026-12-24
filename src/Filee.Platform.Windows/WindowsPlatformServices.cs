@@ -56,6 +56,12 @@ public sealed class WindowsPlatformServices : IPlatformServices
 
     public TrashRefusal? MoveToTrash(string path) => RecycleBin.Move(path);
 
+    public bool SupportsClipboard => true;
+
+    public ClipboardContent? ReadClipboard() => WindowsClipboard.Read();
+
+    public bool CopyToClipboard(IReadOnlyList<string> paths) => WindowsClipboard.Write(paths);
+
     public bool IsFileManagerAt(int x, int y)
     {
         // Over a window the desktop owns (a desktop icon layer), a gesture is in the desktop's scope. Only here: the
