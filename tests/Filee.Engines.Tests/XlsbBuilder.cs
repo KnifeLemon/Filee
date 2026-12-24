@@ -603,6 +603,9 @@ internal sealed class XlsbSheet(XlsbBuilder book, string name, int state)
     private enum Kind { Blank, Rk, Real, Shared, Inline, Bool, Error, FormulaNumber, FormulaText, FormulaBool, FormulaError }
 
     private readonly SortedDictionary<(int Row, int Column), (Kind Kind, int Xf, object Value)> _cells = [];
+
+    /// <summary>The value metadata block (from 1) of cells; the metadata part is one of the book's <see cref="XlsbBuilder.Media"/>.</summary>
+    public Dictionary<(int Row, int Column), int> ValueMetadata { get; } = [];
     private readonly SortedDictionary<int, (double Height, bool Custom, bool Hidden)> _rows = [];
     private readonly List<(int First, int Last, double Width, bool Hidden)> _columns = [];
     private readonly List<(int Top, int Left, int Bottom, int Right)> _merges = [];
@@ -911,6 +914,8 @@ internal sealed class XlsbSheet(XlsbBuilder book, string name, int state)
             foreach (var ((_, column), (kind, xf, value)) in _cells.Where(c => c.Key.Row == row))
             {
                 List<byte> data = [.. XlsbBuilder.U32((uint)column), .. XlsbBuilder.U32((uint)xf)];
+                if (ValueMetadata.TryGetValue((row, column), out var metadata))
+                    w.Record(50, XlsbBuilder.U32((uint)metadata)); // BrtValueMeta
                 var type = kind switch
                 {
                     Kind.Blank => 1,

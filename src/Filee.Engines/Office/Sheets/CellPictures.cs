@@ -1,11 +1,12 @@
-// Pictures placed in cells rather than over them (#2408), read from an XLSX package:
+// Pictures placed in cells rather than over them (#2408), read from an XLSX or XLSB package:
 //
 // - Excel's "Place in Cell" and the IMAGE() function ([MS-XLSX] rich values): the cell holds #VALUE! for older readers and
 //   a vm attribute, the 1-based index of a valueMetadata record in the metadata part. Its record of type XLRICHVALUE
 //   names a rich value (xlrd:rvb i), whose structure says what it is: "_localImage" has the index of a relationship in
 //   the rich value rels part, "_webimage" the index of a web image, with the copy of it Excel saved (blip) and how
 //   IMAGE() sizes it. Other rich values (stocks, #SPILL! and the like) keep the text the cell holds.
-// - WPS: the cell's formula is DISPIMG("ID_…",1), which names a picture of the cellimages part.
+//   XLSB has the metadata as records (XlsbReader.ValueMetadata) and the rich value parts as the same XML.
+// - WPS: the cell's formula is DISPIMG("ID_…",1), which names a picture of the cellimages part; its a:srcRect is cut off.
 //
 // The cell then has a CellPicture and no text. A picture the package doesn't hold, or in a format that isn't drawn (EMF,
 // WMF, TIFF, SVG), leaves the cell empty and is counted (Workbook.CellPicturesLeftOut).
@@ -122,8 +123,9 @@ internal sealed record CellPicture(byte[] Data, int Width, int Height)
     }
 }
 
-/// <summary>The pictures in cells of one XLSX package, read when a cell first asks for one.</summary>
-internal sealed partial class CellPictures(OpcPackage package, string workbookPath)
+/// <summary>The pictures in cells of one XLSX or XLSB package, read when a cell first asks for one.</summary>
+/// <param name="valueMetadata">The rich value each value metadata record of a metadata part names (-1 for none), where the part isn't XML.</param>
+internal sealed partial class CellPictures(OpcPackage package, string workbookPath, Func<string, List<int>>? valueMetadata = null)
 {
     private static readonly XNamespace R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
     private static readonly XNamespace A = "http://schemas.openxmlformats.org/drawingml/2006/main";
@@ -138,7 +140,8 @@ internal sealed partial class CellPictures(OpcPackage package, string workbookPa
     private readonly Dictionary<string, CellPicture?> _pictures = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<int, CellPicture?> _byMetadata = [];
     private List<RichPicture?>? _rich;
-    private Dictionary<string, string?>? _wps;
+    private Dictionary<string, (string? Part, (double Left, double Top, double Right, double Bottom) Crop)>? _wps;
+    private readonly Dictionary<string, CellPicture?> _byName = new(StringComparer.Ordinal);
 
     /// <summary>Cells whose picture isn't there or can't be drawn.</summary>
     public int LeftOut { get; private set; }
@@ -146,19 +149,25 @@ internal sealed partial class CellPictures(OpcPackage package, string workbookPa
     /// <summary>
     /// <paramref name="cell"/> with its picture instead of its text when the XLSX cell <paramref name="xml"/> holds one; else as it is.
     /// </summary>
-    public SheetCell Apply(XElement xml, SheetCell cell)
+    public SheetCell Apply(XElement xml, SheetCell cell) => Apply(
+        int.TryParse((string?)xml.Attribute("vm"), NumberStyles.None, CultureInfo.InvariantCulture, out var metadata) ? metadata : 0,
+        Named(xml, "f").FirstOrDefault()?.Value, cell);
+
+    /// <param name="metadata">The cell's value metadata record, from 1; 0 for none.</param>
+    /// <param name="formula">The cell's formula, where it is known.</param>
+    public SheetCell Apply(int metadata, string? formula, SheetCell cell)
     {
         CellPicture? picture;
-        if (int.TryParse((string?)xml.Attribute("vm"), NumberStyles.None, CultureInfo.InvariantCulture, out var metadata) && metadata > 0
-            && metadata <= (_rich ??= Guarded(RichPictures, [])).Count && _rich[metadata - 1] is { } rich)
+        if (metadata > 0 && metadata <= (_rich ??= Guarded(RichPictures, [])).Count && _rich[metadata - 1] is { } rich)
         {
             if (!_byMetadata.TryGetValue(metadata, out picture))
                 _byMetadata[metadata] = picture = rich.Part is null || Picture(rich.Part) is not { } data ? null : data with { Sizing = rich.Sizing, Custom = rich.Custom };
         }
-        else if (WpsId(xml, cell.Text) is { } id)
+        else if (WpsId(formula, cell.Text) is { } id)
         {
             _wps ??= Guarded(WpsPictures, new(StringComparer.Ordinal));
-            picture = _wps.TryGetValue(id, out var part) && part is not null ? Picture(part) : null;
+            if (!_byName.TryGetValue(id, out picture))
+                _byName[id] = picture = _wps.TryGetValue(id, out var named) && named.Part is not null && Picture(named.Part) is { } whole ? Cropped(whole, named.Crop) : null;
         }
         else
         {
@@ -203,12 +212,39 @@ internal sealed partial class CellPictures(OpcPackage package, string workbookPa
         return _pictures[part] = picture;
     }
 
+    /// <summary>
+    /// The picture with these parts of its width and height cut off, as a file of its own (a JPEG stays one, the rest are
+    /// PNG): whatever shows it then needs to know nothing of the crop. As it is when nothing would be left of it.
+    /// </summary>
+    private static CellPicture Cropped(CellPicture picture, (double Left, double Top, double Right, double Bottom) crop)
+    {
+        // A negative edge would add space around the picture: not done.
+        var (left, top, right, bottom) = (Math.Max(0, crop.Left), Math.Max(0, crop.Top), Math.Max(0, crop.Right), Math.Max(0, crop.Bottom));
+        if (left + top + right + bottom == 0 || left + right >= 1 || top + bottom >= 1)
+            return picture;
+        using var encoded = SKData.CreateCopy(picture.Data);
+        using var image = SKImage.FromEncodedData(encoded);
+        if (image is null)
+            return picture;
+        var (x, y) = ((int)Math.Round(image.Width * left), (int)Math.Round(image.Height * top));
+        var width = Math.Clamp((int)Math.Round(image.Width * (1 - left - right)), 1, Math.Max(1, image.Width - x));
+        var height = Math.Clamp((int)Math.Round(image.Height * (1 - top - bottom)), 1, Math.Max(1, image.Height - y));
+        using var rest = new SKBitmap(new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Premul));
+        using (var canvas = new SKCanvas(rest))
+        {
+            canvas.Clear(SKColors.Transparent);
+            canvas.DrawImage(image, -x, -y);
+        }
+        using var file = picture.Extension == "jpg" ? rest.Encode(SKEncodedImageFormat.Jpeg, 95) : rest.Encode(SKEncodedImageFormat.Png, 100);
+        return file is null ? picture : new CellPicture(file.ToArray(), width, height);
+    }
+
     // ───────────────────────── Excel ─────────────────────────
 
     /// <summary>What each valueMetadata record is as a picture, null for the records that aren't one.</summary>
     private List<RichPicture?> RichPictures()
     {
-        if (package.TargetOfType(workbookPath, "/sheetMetadata") is not { } metadataPath || package.Part(metadataPath)?.Root is not { } metadata
+        if (package.TargetOfType(workbookPath, "/sheetMetadata") is not { } metadataPath
             || package.TargetOfType(workbookPath, "/rdRichValue") is not { } dataPath || package.Part(dataPath)?.Root is not { } data
             || package.TargetOfType(workbookPath, "/rdRichValueStructure") is not { } structurePath || package.Part(structurePath)?.Root is not { } structures)
             return [];
@@ -220,13 +256,7 @@ internal sealed partial class CellPictures(OpcPackage package, string workbookPa
             .Select(w => package.Target(webPath, (string?)Named(w, "blip").FirstOrDefault()?.Attribute(R + "id"))).ToList();
         var values = Named(data, "rv").Select(Value).ToList();
 
-        // The records of type XLRICHVALUE point into the future metadata of that name, which points to the rich value.
-        var type = Named(Named(metadata, "metadataTypes").FirstOrDefault(), "metadataType").Select(t => (string?)t.Attribute("name")).ToList().IndexOf("XLRICHVALUE") + 1;
-        var blocks = Named(Named(metadata, "futureMetadata").FirstOrDefault(f => (string?)f.Attribute("name") == "XLRICHVALUE"), "bk")
-            .Select(b => Index(b.Descendants().FirstOrDefault(e => e.Name.LocalName == "rvb")?.Attribute("i"))).ToList();
-        return [.. Named(Named(metadata, "valueMetadata").FirstOrDefault(), "bk")
-            .Select(b => Named(b, "rc").FirstOrDefault(rc => Index(rc.Attribute("t")) == type) is { } record
-                && Index(record.Attribute("v")) is >= 0 and var block && block < blocks.Count ? At(values, blocks[block]) : null)];
+        return [.. (valueMetadata?.Invoke(metadataPath) ?? ValueMetadata(package.Part(metadataPath)?.Root)).Select(value => At(values, value))];
 
         RichPicture? Value(XElement value)
         {
@@ -245,6 +275,18 @@ internal sealed partial class CellPictures(OpcPackage package, string workbookPa
         }
     }
 
+    /// <summary>The rich value each valueMetadata record of an XML metadata part names, -1 for the records that name none.</summary>
+    private static List<int> ValueMetadata(XElement? metadata)
+    {
+        // The records of type XLRICHVALUE point into the future metadata of that name, which points to the rich value.
+        var type = Named(Named(metadata, "metadataTypes").FirstOrDefault(), "metadataType").Select(t => (string?)t.Attribute("name")).ToList().IndexOf("XLRICHVALUE") + 1;
+        var blocks = Named(Named(metadata, "futureMetadata").FirstOrDefault(f => (string?)f.Attribute("name") == "XLRICHVALUE"), "bk")
+            .Select(b => Index(b.Descendants().FirstOrDefault(e => e.Name.LocalName == "rvb")?.Attribute("i"))).ToList();
+        return [.. Named(Named(metadata, "valueMetadata").FirstOrDefault(), "bk")
+            .Select(b => Named(b, "rc").FirstOrDefault(rc => Index(rc.Attribute("t")) == type) is { } record
+                && Index(record.Attribute("v")) is >= 0 and var block && block < blocks.Count ? blocks[block] : -1)];
+    }
+
     /// <summary>Child elements by local name: the parts' namespaces carry the year they were added in.</summary>
     private static IEnumerable<XElement> Named(XElement? parent, string name) => parent?.Elements().Where(e => e.Name.LocalName == name) ?? [];
 
@@ -257,9 +299,8 @@ internal sealed partial class CellPictures(OpcPackage package, string workbookPa
     // ───────────────────────── WPS ─────────────────────────
 
     /// <summary>The picture a cell's DISPIMG names, from its formula or the text WPS saved for it; null for other cells.</summary>
-    private static string? WpsId(XElement xml, string text)
+    private static string? WpsId(string? formula, string text)
     {
-        var formula = Named(xml, "f").FirstOrDefault()?.Value;
         if (formula?.Contains("DISPIMG", StringComparison.OrdinalIgnoreCase) == true && DispImg().Match(formula) is { Success: true } inFormula)
             return inFormula.Groups[1].Value;
         return text.StartsWith("=DISPIMG(", StringComparison.OrdinalIgnoreCase) && DispImg().Match(text) is { Success: true } inText ? inText.Groups[1].Value : null;
@@ -268,15 +309,18 @@ internal sealed partial class CellPictures(OpcPackage package, string workbookPa
     [GeneratedRegex("""^\s*=?\s*(?:_xlfn\.)?DISPIMG\(\s*"([^"]{1,255})"\s*(?:,[^()"]{0,20})?\)\s*$""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex DispImg();
 
-    /// <summary>The pictures of the cellimages part by name; null for one whose file isn't in the package.</summary>
-    private Dictionary<string, string?> WpsPictures()
+    /// <summary>The pictures of the cellimages part by name, with what is cut off their edges; the part is null for one whose file isn't in the package.</summary>
+    private Dictionary<string, (string? Part, (double, double, double, double) Crop)> WpsPictures()
     {
-        var pictures = new Dictionary<string, string?>(StringComparer.Ordinal);
+        var pictures = new Dictionary<string, (string?, (double, double, double, double))>(StringComparer.Ordinal);
         var path = package.TargetOfType(workbookPath, "/cellImage") ?? "xl/cellimages.xml";
         foreach (var picture in Named(package.Part(path)?.Root, "cellImage").Select(c => c.Element(Xdr + "pic")))
         {
-            if ((string?)picture?.Element(Xdr + "nvPicPr")?.Element(Xdr + "cNvPr")?.Attribute("name") is { } name)
-                pictures.TryAdd(name, package.Target(path, (string?)picture.Element(Xdr + "blipFill")?.Element(A + "blip")?.Attribute(R + "embed")));
+            if ((string?)picture?.Element(Xdr + "nvPicPr")?.Element(Xdr + "cNvPr")?.Attribute("name") is not { } name)
+                continue;
+            var fill = picture.Element(Xdr + "blipFill");
+            double Edge(string edge) => XlsxDrawing.Fraction(fill?.Element(A + "srcRect")?.Attribute(edge));
+            pictures.TryAdd(name, (package.Target(path, (string?)fill?.Element(A + "blip")?.Attribute(R + "embed")), (Edge("l"), Edge("t"), Edge("r"), Edge("b"))));
         }
         return pictures;
     }

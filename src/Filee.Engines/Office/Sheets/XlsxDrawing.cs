@@ -453,7 +453,7 @@ internal sealed class XlsxDrawing
     }
 
     /// <summary>A crop edge (1/1000 of a percent of the picture) as a fraction, within what can be drawn.</summary>
-    private static double Fraction(XAttribute? value) =>
+    internal static double Fraction(XAttribute? value) =>
         int.TryParse((string?)value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var amount) ? Math.Clamp(amount / 100_000.0, -10, 1) : 0;
 
     // ───────────────────────── Shapes ─────────────────────────

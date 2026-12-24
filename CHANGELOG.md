@@ -29,6 +29,8 @@ Rename this heading to the version number when you release it.
   rotation print too, and a shadow or outline Filee can't draw is named in the file's notice.
 - **More conditional formats and sparklines print**. Rules may look values up with VLOOKUP, HLOOKUP, INDEX and MATCH,
   rules in XLS files may use the workbook's names, and sparklines with a date axis have their points where the days are.
+- **Pictures placed in cells of XLSB files show**, as they do for XLSX (#2408), and a picture cropped in WPS is cut the
+  same way.
 
 ## 2.8.0
 

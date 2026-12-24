@@ -88,14 +88,14 @@ public sealed class CellPictureTests(EngineFixture fx) : IClassFixture<EngineFix
     private static string Web(int image, int sizing = 0, int height = 0, int width = 0) => $"<rv s=\"1\"><v>{image}</v><v>1</v><v>{sizing}</v><v>{height}</v><v>{width}</v></rv>";
 
     /// <summary>A workbook as WPS writes it: the pictures of cells in the cellimages part, by name.</summary>
-    private static XlsxBuilder WpsBook(string rows, bool related = true)
+    private static XlsxBuilder WpsBook(string rows, bool related = true, string crop = "")
     {
         var book = new XlsxBuilder();
         book.Sheet("Data", rows, "<cols><col min=\"1\" max=\"2\" width=\"20\" customWidth=\"1\"/></cols>");
         book.Parts["xl/_rels/workbook.xml.rels"] = related
             ? WorkbookRelationships(("rIdC", "http://www.wps.cn/officeDocument/2020/cellImage", "cellimages.xml"))
             : WorkbookRelationships();
-        string Picture(string id, string embed) => $"<etc:cellImage><xdr:pic><xdr:nvPicPr><xdr:cNvPr id=\"2\" name=\"{id}\"/><xdr:cNvPicPr/></xdr:nvPicPr><xdr:blipFill><a:blip r:embed=\"{embed}\"/></xdr:blipFill><xdr:spPr/></xdr:pic></etc:cellImage>";
+        string Picture(string id, string embed) => $"<etc:cellImage><xdr:pic><xdr:nvPicPr><xdr:cNvPr id=\"2\" name=\"{id}\"/><xdr:cNvPicPr/></xdr:nvPicPr><xdr:blipFill><a:blip r:embed=\"{embed}\"/>{crop}</xdr:blipFill><xdr:spPr/></xdr:pic></etc:cellImage>";
         book.Parts["xl/cellimages.xml"] = "<etc:cellImages xmlns:etc=\"http://www.wps.cn/officeDocument/2017/etCustomData\" xmlns:xdr=\"http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing\" " +
             "xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">" +
             Picture("ID_0A", "rId1") + Picture("ID_0B", "rId2") + Picture("ID_0C", "rId9") + "</etc:cellImages>";
@@ -209,6 +209,110 @@ public sealed class CellPictureTests(EngineFixture fx) : IClassFixture<EngineFix
         var width = ColumnWidth(book);
         Near(SKRect.Create(Left + (width - 77) / 2, Top + 0.75f, 77, 38.5f), Bounds(page, SKColors.Red));
         Near(SKRect.Create(Left + width + (width - 38.5f) / 2, Top + 0.75f, 38.5f, 38.5f), Bounds(page, SKColors.Blue));
+    }
+
+    [Fact]
+    public void The_crop_of_a_picture_WPS_keeps_in_a_cell_is_cut_off()
+    {
+        // Red 40 x 20, of which the left half and the lower quarter go: 20 x 15; the blue one gets 10 x 15.
+        var file = WpsBook(TallRow(1, 40, WpsCell("A1", "ID_0A"), WpsCell("B1", "ID_0B")), crop: "<a:srcRect l=\"50000\" b=\"25000\"/>");
+        var (book, page, _) = Print(Save(file));
+        using var _ = page;
+        var picture = book.Sheets[0].Get(0, 0)!.Picture!;
+        Assert.Equal((20, 15), (picture.Width, picture.Height));
+        var width = ColumnWidth(book);
+        Near(SKRect.Create(Left + (width - 51.33f) / 2, Top + 0.75f, 51.33f, 38.5f), Bounds(page, SKColors.Red));
+
+        // The part that is left, not just its size.
+        using var halves = new SKBitmap(40, 20);
+        halves.Erase(SKColors.Red);
+        for (var x = 20; x < 40; x++)
+        {
+            for (var y = 0; y < 20; y++)
+                halves.SetPixel(x, y, SKColors.Lime);
+        }
+        using (var data = halves.Encode(SKEncodedImageFormat.Png, 100))
+            file.Media["xl/media/image1.png"] = data.ToArray();
+        using var cut = SKBitmap.Decode(XlsxReader.Read(Save(file)).Sheets[0].Get(0, 0)!.Picture!.Data);
+        Assert.Equal((SKColors.Lime, SKColors.Lime), (cut.GetPixel(1, 1), cut.GetPixel(18, 13)));
+
+        // Nothing would be left: the whole picture.
+        var gone = XlsxReader.Read(Save(WpsBook(Row(1, WpsCell("A1", "ID_0A")), crop: "<a:srcRect l=\"60000\" r=\"60000\"/>")));
+        Assert.Equal((40, 20), (gone.Sheets[0].Get(0, 0)!.Picture!.Width, gone.Sheets[0].Get(0, 0)!.Picture!.Height));
+    }
+
+    /// <summary>The metadata part of an XLSB workbook ([MS-XLSB] 2.1.7.34): <see cref="RichBook"/>'s, as records.</summary>
+    private static byte[] BinaryMetadata(int values)
+    {
+        static byte[] U32(int value) => BitConverter.GetBytes(value);
+        static byte[] Text(string text) => [.. U32(text.Length), .. Encoding.Unicode.GetBytes(text)];
+        var w = new RecordWriter().Record(332, []).Record(334, U32(2)); // BrtBeginMetadata, BrtBeginEsmdtinfo
+        foreach (var type in new[] { "XLDAPR", "XLRICHVALUE" })
+            w.Record(335, [.. U32(0), .. U32(120000), .. Text(type)]); // BrtMdtinfo
+        w.Record(336, []);
+        w.Record(339, [.. U32(1), .. Text("XLDAPR")]).Record(52, []).Record(53, []).Record(340, []); // BrtBeginEsfmd, BrtBeginFmd
+        w.Record(339, [.. U32(values + 1), .. Text("XLRICHVALUE")]);
+        for (var i = -1; i < values; i++)
+        {
+            w.Record(52, []).Record(35, [.. U32(0x0E01)]); // BrtBeginFmd, BrtFRTBegin
+            w.Record(5002, [.. U32(0), .. U32(i < 0 ? 999 : i)]).Record(5003, []).Record(36, []).Record(53, []); // BrtBeginRichValueBlock
+        }
+        w.Record(340, []);
+        // The cell metadata's blocks aren't the value metadata's.
+        w.Record(337, [.. U32(1), .. U32(1)]).Record(51, [.. U32(1), .. U32(1), .. U32(0)]).Record(338, []); // BrtBeginEsmdb, BrtMdb
+        w.Record(337, [.. U32(values), .. U32(0)]);
+        for (var i = 0; i < values; i++)
+            w.Record(51, [.. U32(1), .. U32(2), .. U32(i + 1)]);
+        return w.Record(338, []).Record(333, []).ToArray();
+    }
+
+    /// <summary>The workbook of <see cref="RichBook"/> as XLSB: #VALUE! cells side by side in row 1, a value metadata block each.</summary>
+    private static XlsbBuilder BinaryRichBook(params string[] values)
+    {
+        var xml = RichBook("", values);
+        var book = new XlsbBuilder();
+        foreach (var (name, part) in xml.Parts.Where(p => p.Key.StartsWith("xl/richData/", StringComparison.Ordinal)))
+            book.Parts[name] = part;
+        foreach (var (name, bytes) in xml.Media)
+            book.Media[name] = bytes;
+        book.Parts["xl/_rels/workbook.bin.rels"] = xml.Parts["xl/_rels/workbook.xml.rels"].Replace("sheet1.xml", "sheet1.bin", StringComparison.Ordinal)
+            .Replace("sharedStrings.xml", "sharedStrings.bin", StringComparison.Ordinal).Replace("styles.xml", "styles.bin", StringComparison.Ordinal)
+            .Replace("metadata.xml", "metadata.bin", StringComparison.Ordinal);
+        book.Media["xl/metadata.bin"] = BinaryMetadata(values.Length);
+        var sheet = book.Sheet("Data");
+        for (var i = 0; i < values.Length; i++)
+        {
+            sheet.Error(0, i, 0x0F);
+            sheet.ValueMetadata[(0, i)] = i + 1;
+        }
+        return book;
+    }
+
+    [Fact]
+    public void Pictures_in_the_cells_of_a_binary_workbook_are_read()
+    {
+        var file = BinaryRichBook(Local(0), Web(0, sizing: 1), "<rv s=\"2\"><v>8</v></rv>", Local(77));
+        file.Sheets[0].Error(0, 5, 0x0F); // no metadata of its own
+        var book = XlsbReader.Read(file.SaveXlsb(Path.Combine(fx.NewFolder(), "book.xlsb")));
+        var sheet = Assert.Single(book.Sheets);
+        Assert.Equal((40, 20, ""), (sheet.Get(0, 0)!.Picture!.Width, sheet.Get(0, 0)!.Picture!.Height, sheet.Get(0, 0)!.Text));
+        Assert.Equal((20, CellPictureSizing.Fill), (sheet.Get(0, 1)!.Picture!.Width, sheet.Get(0, 1)!.Picture!.Sizing));
+        Assert.Equal("#VALUE!", sheet.Get(0, 2)!.Text);
+        Assert.Null(sheet.Get(0, 3));
+        Assert.Equal((1, "#VALUE!"), (book.CellPicturesLeftOut, sheet.Get(0, 5)!.Text));
+    }
+
+    [Fact]
+    public void A_damaged_metadata_part_leaves_a_binary_workbook_readable()
+    {
+        var file = BinaryRichBook(Local(0));
+        var whole = file.Media["xl/metadata.bin"];
+        for (var length = 0; length < whole.Length; length += 7)
+        {
+            file.Media["xl/metadata.bin"] = whole[..length];
+            var cell = XlsbReader.Read(file.SaveXlsb(Path.Combine(fx.NewFolder(), "cut.xlsb"))).Sheets[0].Get(0, 0);
+            Assert.True(cell is { Text: "#VALUE!" } or { Picture: not null });
+        }
     }
 
     [Fact]
