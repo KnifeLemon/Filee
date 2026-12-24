@@ -395,7 +395,7 @@ if ('exiftool' -in $selected) {
     if (-not (Test-Path (Join-Path $target 'exiftool.exe'))) { throw 'exiftool.exe not found in the archive.' }
 }
 
-if ('mayo' -in $selected -and $Runtime -eq 'win-x64') {
+if ('mayo' -in $selected) {
     Expand-Flat (Get-Engine 'mayo') (Join-Path $Destination 'mayo')
 }
 

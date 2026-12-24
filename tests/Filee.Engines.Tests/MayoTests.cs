@@ -75,7 +75,7 @@ public sealed class MayoTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
-    public void The_download_is_pinned_optional_and_win_x64_only()
+    public void The_download_is_pinned_optional_and_Windows_only()
     {
         var component = EngineDownloads.ComponentsForRuntime("win-x64")["mayo"];
         Assert.Equal("0.10.0", component.Version);
@@ -86,7 +86,7 @@ public sealed class MayoTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var package = EngineDownloads.PackagesFor(Architecture.X64).Single(p => p.Id == "mayo");
         Assert.False(EngineDownloads.IsSuggested(package));
         Assert.Equal(115_000_000, package.InstalledSize);
-        Assert.Empty(EngineDownloads.PackagesFor(Architecture.Arm64).Single(p => p.Id == "mayo").Components);
+        Assert.Equal(OperatingSystem.IsWindows() ? ["mayo"] : [], EngineDownloads.PackagesFor(Architecture.Arm64).Single(p => p.Id == "mayo").Components);
         Assert.Null(EngineEnvironment.SystemCopyFolder("mayo"));
     }
 

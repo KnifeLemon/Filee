@@ -39,7 +39,7 @@ public sealed class MayoConverter : IConverter
         var own = EngineEnvironment.OwnProgram(Id, Program);
         if (own is not null)
             return EngineStatus.Available(own);
-        var bundled = DownloadedProgram();
+        var bundled = EngineEnvironment.BundledProgram(Id, Program);
         return bundled is not null
             ? EngineStatus.Available(bundled, EngineVersions.Component(Id))
             : EngineStatus.Unavailable(OperatingSystem.IsWindows() ? "engine.reason.not_installed" : "engine.reason.unsupported_platform");
@@ -54,7 +54,7 @@ public sealed class MayoConverter : IConverter
         var own = EngineEnvironment.OwnProgram(Id, Program);
         if (own is not null && CopyVersions.Installed(Id, Path.GetDirectoryName(own)!) is { } version && version < MinimumVersion)
             throw new ConversionRefusedException("error.mayo_version");
-        var executable = own ?? DownloadedProgram()
+        var executable = own ?? EngineEnvironment.BundledProgram(Id, Program)
             ?? throw new InvalidOperationException("Mayo is not installed.");
 
         var temp = Path.Combine(work, "output.glb");
@@ -109,9 +109,6 @@ public sealed class MayoConverter : IConverter
     internal static string[] Arguments(string work) =>
         ["--no-progress", "--log-file", Path.Combine(work, "log.txt"), "-u", Path.Combine(work, "settings.ini"),
             "-e", Path.Combine(work, "output.glb"), Path.Combine(work, InputName)];
-
-    private string? DownloadedProgram() => EngineDownloads.RuntimeIdentifier == "win-x64"
-        ? EngineEnvironment.BundledProgram(Id, Program) : null;
 
     private static async Task CopyStepAsync(string input, string copy, CancellationToken cancellationToken)
     {

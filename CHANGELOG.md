@@ -34,8 +34,8 @@ zh: 在 Linux 的 Hyprland 上，启动 Filee 后第一次打开的圆环会出�
 ### New tools and features
 
 - **Convert STEP models (.step, .stp)** (by @thegr8dooma, #793) to STL, 3MF, OBJ, PLY, GLB, glTF, SMD, a picture or PDF.
-  This needs Mayo, a free program: on Windows x64, install it under Settings → Engines; elsewhere, choose your own copy
-  there with **Use my copy…**. A preset's new **Mesh quality** sets how closely curves are followed. A STEP file that
+  This needs Mayo, a free program: on Windows, install it under Settings → Engines; elsewhere, choose your own copy there
+  with **Use my copy…**. A preset's new **Mesh quality** sets how closely curves are followed. A STEP file that
   refers to other files is refused.
 
 ### Fixes
