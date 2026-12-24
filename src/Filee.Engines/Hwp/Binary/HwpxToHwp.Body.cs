@@ -218,8 +218,10 @@ internal sealed partial class HwpxToHwp
                     default:
                         if (ShapeKinds.ContainsKey(item.Name.LocalName))
                             Extended(11, "gso ", records => writer.DrawingObject(item, level + 1, records));
+                        else if (FormKind(item) is { } kind)
+                            Extended(11, "form", records => writer.FormControl(item, kind, level + 1, records));
                         else
-                            Shift(8, 0); // charts, video, form objects: not written
+                            Shift(8, 0); // charts, video, list boxes, scroll bars: not written
                         break;
                 }
             }

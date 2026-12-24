@@ -213,13 +213,28 @@ internal sealed partial class HwpxReader
             }
             paragraph.Inlines.Add(new HText(" ", format));
         }
-        var text = name is "edit" or "comboBox" ? Child(control, "text")?.Value ?? "" : Attr(control, "caption") ?? "";
+        var text = name switch
+        {
+            "edit" => Child(control, "text")?.Value ?? "",
+            "comboBox" => ComboBoxText(control),
+            _ => Attr(control, "caption") ?? "",
+        };
         if (name == "edit" && Attr(control, "passwordChar") is { Length: > 0 } password && text.Length > 0)
             text = new string(password[0], text.Length);
         if (text.Length > 0)
             paragraph.Inlines.Add(new HText(text, format));
         box.Blocks.Add(paragraph);
         return box;
+    }
+
+    /// <summary>What a combo box shows: its text, or the chosen value (selectedValue) as its list words it.</summary>
+    internal static string ComboBoxText(XElement combo)
+    {
+        if (Child(combo, "text")?.Value is { Length: > 0 } text)
+            return text;
+        var value = Attr(combo, "selectedValue") ?? "";
+        var item = value.Length == 0 ? null : combo.Elements().FirstOrDefault(e => e.Name.LocalName == "listItem" && Attr(e, "value") == value);
+        return Attr(item, "displayText") is { Length: > 0 } shown ? shown : value;
     }
 
     /// <summary>
