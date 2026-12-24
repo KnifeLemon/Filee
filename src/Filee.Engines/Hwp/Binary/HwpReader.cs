@@ -25,15 +25,16 @@ internal static class HwpReader
         Read(path, mediaFolder, skipped, forLayout: true, limits ?? DocumentLimits.Default);
 
     /// <summary>Writes the HWPX package of the HWP document at <paramref name="path"/> to <paramref name="output"/>.</summary>
-    public static void ToHwpx(string path, string output, DocumentLimits? limits = null)
+    /// <returns>What of the document isn't in the package (<see cref="HwpToHwpx.Write"/>).</returns>
+    public static HLeftOut ToHwpx(string path, string output, DocumentLimits? limits = null)
     {
         if (HwpFile.IsZip(path))
         {
             File.Copy(path, output, overwrite: true); // already HWPX
-            return;
+            return new HLeftOut();
         }
         using var file = HwpFile.Open(path, limits ?? DocumentLimits.Default);
-        HwpToHwpx.Write(file, output);
+        return HwpToHwpx.Write(file, output);
     }
 
     private static HDocument Read(string path, string mediaFolder, IDictionary<string, int>? skipped, bool forLayout, DocumentLimits limits)
@@ -47,8 +48,11 @@ internal static class HwpReader
         var hwpx = Path.Combine(folder, $"hwp-{Guid.NewGuid():N}.hwpx");
         try
         {
-            ToHwpx(path, hwpx, limits);
-            return forLayout ? HwpxReader.ReadForLayout(hwpx, mediaFolder, skipped, limits) : HwpxReader.Read(hwpx, mediaFolder, skipped, limits);
+            var leftOut = ToHwpx(path, hwpx, limits);
+            var document = forLayout ? HwpxReader.ReadForLayout(hwpx, mediaFolder, skipped, limits) : HwpxReader.Read(hwpx, mediaFolder, skipped, limits);
+            foreach (var (kind, count) in leftOut.Kinds)
+                document.LeftOut.Add(kind, count);
+            return document;
         }
         finally
         {

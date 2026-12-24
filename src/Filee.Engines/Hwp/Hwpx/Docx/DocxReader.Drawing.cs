@@ -98,6 +98,12 @@ internal sealed partial class DocxReader
                 foreach (var inline in Group(obj, width, height, anchor, groupTransform))
                     yield return inline;
             }
+            // A chart or SmartArt that is a member of a group or canvas.
+            else if (obj.Name == Wpg + "graphicFrame")
+            {
+                foreach (var inline in GraphicObjects(obj.Element(A + "graphic")?.Element(A + "graphicData")?.Elements() ?? [], width, height, anchor, groupTransform))
+                    yield return inline;
+            }
             // Charts ChartReader doesn't draw and SmartArt without the drawing Word saves with it have no picture in the
             // document part to fall back on: the renderer says so.
             else if (obj.Name == Chart + "chart" || obj.Name == ChartReader.Cx + "chart")
@@ -132,7 +138,7 @@ internal sealed partial class DocxReader
 
         foreach (var child in group.Elements())
         {
-            var childXfrm = child.Descendants(A + "xfrm").FirstOrDefault();
+            var childXfrm = child.Element(Wpg + "xfrm") ?? child.Descendants(A + "xfrm").FirstOrDefault();
             var off = childXfrm?.Element(A + "off");
             var childExt = childXfrm?.Element(A + "ext");
             var x = (int)(((Long(off, "x") ?? 0) - originX) * scaleX);
