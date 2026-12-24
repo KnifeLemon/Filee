@@ -67,6 +67,10 @@ public sealed class UserDataStore
     private string ProfilesPath => Path.Combine(Directory, "profiles.json");
     private string HistoryPath => Path.Combine(Directory, "history.json");
 
+    /// <summary>Starts a recovery journal beside history.json, only while recent conversions are enabled.</summary>
+    public BatchProgressJournal? StartBatchProgress(Preset preset, IReadOnlyList<BatchProgressSource> sources) =>
+        BatchProgressJournal.Start(Directory, preset, sources, () => Settings.KeepHistory);
+
     /// <summary>Loads everything from disk, falling back to defaults for missing or corrupt files.</summary>
     public void Load()
     {

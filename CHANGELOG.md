@@ -18,6 +18,33 @@ change, a language may repeat; a language without lines shows the English ones):
 
 Rename this heading to the version number when you release it.
 
+<!-- update
+level: recommended
+ko: PDF 압축이 도면과 벡터 그림이 많은 PDF도 더 작게 줄여요
+ko: 셀을 넘치는 긴 글이나 이모지가 있어도 PDF의 표가 워드에서 표로 남아요
+ko: 리눅스 Hyprland에서 Filee를 켠 뒤 처음 여는 도넛이 화면 구석이 아니라 커서 위치에 열려요
+en: Compress PDF makes PDFs full of vector drawings smaller
+en: Tables in a PDF stay tables in Word when a cell holds emoji or text too long for it
+en: On Linux with Hyprland, the first donut after Filee starts opens at the cursor, not in the corner of the screen
+zh: “压缩 PDF”能把含大量矢量图形的 PDF 压得更小
+zh: 单元格里有表情符号或过长文字时，PDF 中的表格转换到 Word 后仍是表格
+zh: 在 Linux 的 Hyprland 上，启动 Filee 后第一次打开的圆环会出现在光标处，而不是屏幕角落
+-->
+
+### Fixes
+
+- **Compress PDF makes drawings smaller** (by @cre8ive-marketing, #2405). Design programs write the curves of a
+  drawing with up to 6 decimals, which is most of the size of a brochure of vector art, and Compress PDF left them as
+  they were. They now keep 2 decimals of a point (3 at High quality, more where a drawing is shown enlarged), far
+  below what a printer can show: a 12.4 MB brochure became 8.9 MB with no visible change. Text, matrices and pictures
+  keep their numbers.
+
+- **PDF tables with emoji or long text stay tables** (by @HarryHeYu, #1311). Text running over the edge of its cell
+  made Filee drop the whole table and write its words as paragraphs. It now stays in the cell it starts in.
+
+- **Linux: the first donut opens at the cursor** (by @hemanthexe, #1905). On Hyprland, the
+  first donut after Filee started could open in the top left corner of the screen.
+
 ## 2.8.0
 
 <!-- update
