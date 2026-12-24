@@ -66,7 +66,7 @@ public static class FormatFields
         ]),
         (FormatGrade.General,
         [
-            "tiff", "bmp", "ico", "avif", "jxl", "tga", "apng", "jxr", "livp", "exe", "svg", "svgz", "emf", "vsd", "odg", "canvas", "xmind", "drawio",
+            "tiff", "bmp", "ico", "avif", "jxl", "tga", "apng", "jxr", "livp", "exe", "svg", "svgz", "emf", "vsd", "odg", "canvas", "excalidraw", "xmind", "drawio",
             "docm", "dotx", "dotm", "doc", "wbk", "odt", "ott", "rtf", "wps", "ofd", "xps", "oxps", "abw", "pages", "pub", "eml", "msg", "pst",
             "p7m", "bak", "xlsm", "xltx", "xls", "xlsb", "ods", "ots", "tsv", "et", "numbers", "pptm", "potx", "potm", "ppsx", "ppsm", "ppt",
             "odp", "otp", "key", "dps", "md", "html", "mhtml", "opml", "json", "xml", "vcf", "ics", "epub", "kepub",
@@ -85,7 +85,7 @@ public static class FormatFields
             "dts", "tar", "tgz", "tbz2", "txz", "tar7z", "tlz", "tzst", "gz", "bz2", "xz", "lz", "lzma", "zst", "jar", "zxp", "nupkg", "apks",
             "aab", "msix", "msi", "mcpack", "mcaddon", "mcworld", "mctemplate", "mrpack", "cab", "gerber",
             "cpio", "deb", "rpm", "dwg", "dwfx", "ttf", "otf", "ttc", "woff", "woff2", "ass", "ssa", "ttml", "scc", "sup", "glb", "gltf",
-            "stl", "obj", "3mf", "ply", "fbx", "3ds", "gcode", "geojson", "kml", "kmz", "gpx", "shp", "fit", "osm", "gpkg", "rtz", "xm", "it", "mid", "musicxml", "ani", "vtf", "blp", "gma", "vpk", "bsp", "mdl", "smd", "cue"
+            "stl", "obj", "3mf", "ply", "fbx", "3ds", "step", "gcode", "geojson", "kml", "kmz", "gpx", "shp", "fit", "osm", "gpkg", "rtz", "xm", "it", "mid", "musicxml", "ani", "vtf", "blp", "gma", "vpk", "bsp", "mdl", "smd", "cue"
         ]),
         (FormatGrade.Legacy,
         [
@@ -139,7 +139,7 @@ public static class FormatFields
         // 3D printing exports from CAD designs (STL, 3MF) and CAD models handed to renderers (OBJ).
         (["stl", "obj", "3mf"], ["model3d", "cad"]),
         // G-code: what slicers make for 3D printers and CAM programs for CNC machines.
-        (["gcode"], ["model3d", "cad"]),
+        (["gcode", "step"], ["model3d", "cad"]),
         // JPEG 2000: digital cinema, archives and medical imaging.
         (["jp2"], ["design", "science"]),
         // Jupyter notebooks: development and data science.

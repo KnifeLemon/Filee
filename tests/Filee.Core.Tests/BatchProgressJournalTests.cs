@@ -115,6 +115,66 @@ public sealed class BatchProgressJournalTests
     }
 
     [Fact]
+    public async Task A_zero_filled_tail_preserves_earlier_records_when_read_and_reopened()
+    {
+        using var dir = new TempDir();
+        var store = new UserDataStore(dir.Path);
+        var source = Source(Path.Combine(dir.Path, "input.png"));
+        var first = new BatchProgressRecord(0, BatchProgressStage.Temporary, Path.Combine(dir.Path, "output.part.webp"));
+        var journal = Assert.IsType<BatchProgressJournal>(store.StartBatchProgress(new Preset(), [source]));
+        await using (journal)
+            await journal.RecordAsync(first);
+        var intactLength = new FileInfo(journal.Path).Length;
+        using (var stream = File.OpenWrite(journal.Path))
+            stream.SetLength(intactLength + 4096);
+
+        Assert.Equal(first, Assert.Single(Assert.IsType<SavedBatchProgress>(BatchProgressJournal.Read(journal.Path)).Records));
+        await using (var resumed = Assert.IsType<BatchProgressJournal>(BatchProgressJournal.Reopen(journal.Path, () => true, out var saved)))
+        {
+            Assert.Equal(first, Assert.Single(Assert.IsType<SavedBatchProgress>(saved).Records));
+            await resumed.RecordAsync(first with { Stage = BatchProgressStage.Published });
+        }
+        Assert.Equal(new[] { BatchProgressStage.Temporary, BatchProgressStage.Published },
+            Assert.IsType<SavedBatchProgress>(BatchProgressJournal.Read(journal.Path)).Records.Select(record => record.Stage));
+    }
+
+    [Fact]
+    public async Task Completion_removes_the_journal_even_if_its_writer_failed()
+    {
+        using var dir = new TempDir();
+        var source = Source(Path.Combine(dir.Path, "input.png"));
+        var diskFull = false;
+        var journal = Assert.IsType<BatchProgressJournal>(BatchProgressJournal.Start(dir.Path, new Preset(), [source],
+            () => diskFull ? throw new IOException("Simulated disk failure") : true));
+        diskFull = true;
+
+        await Assert.ThrowsAsync<IOException>(() => journal.RecordAsync(new(0, BatchProgressStage.Temporary, "output.part.webp")));
+        Assert.True(File.Exists(journal.Path));
+        await Assert.ThrowsAsync<IOException>(() => journal.CompleteAsync());
+        Assert.False(File.Exists(journal.Path));
+    }
+
+    [Fact]
+    public async Task Clear_history_removes_closed_and_active_journals()
+    {
+        using var dir = new TempDir();
+        var store = new UserDataStore(dir.Path);
+        var source = Source(Path.Combine(dir.Path, "input.png"));
+        var closed = Assert.IsType<BatchProgressJournal>(store.StartBatchProgress(new Preset(), [source]));
+        await closed.DisposeAsync();
+        await using var active = Assert.IsType<BatchProgressJournal>(store.StartBatchProgress(new Preset(), [source]));
+        var unrelated = dir.File("preferences.txt");
+
+        store.ClearHistory();
+
+        Assert.False(File.Exists(closed.Path));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            active.RecordAsync(new(0, BatchProgressStage.Temporary, "output.part.webp")));
+        Assert.False(File.Exists(active.Path));
+        Assert.True(File.Exists(unrelated));
+    }
+
+    [Fact]
     public async Task Normal_completion_removes_the_journal()
     {
         using var dir = new TempDir();

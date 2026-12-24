@@ -118,6 +118,8 @@ public static class FormatRegistry
         // Obsidian's visual boards (JSON Canvas 1.0): cards, groups and the lines between them, read by Filee itself and
         // drawn as SVG (then PDF and pictures), or their text as Markdown. A .canvas that isn't one is refused.
         new("canvas", "Obsidian Canvas", FormatCategory.Vector, ["canvas"], Writable: false),
+        // Excalidraw drawings (.excalidraw, #2480): read by Filee itself and drawn as SVG (then PDF, PNG and other images).
+        new("excalidraw", "Excalidraw", FormatCategory.Vector, ["excalidraw"], Writable: false),
         // MDL MOL V2000 chemical structures (#954): 2D connection tables read by Filee itself and drawn as PNG / SVG.
         new("mol", "MOL", FormatCategory.Vector, ["mol"], Writable: false),
         // XMind mind maps (.xmind, #1004), both XMind Zen/2020+ (content.json) and XMind 8 (content.xml): read and
@@ -514,6 +516,7 @@ public static class FormatRegistry
         new("ply", "PLY", FormatCategory.Model3D, ["ply"]),
         new("fbx", "FBX", FormatCategory.Model3D, ["fbx"], Writable: false),
         new("3ds", "3DS", FormatCategory.Model3D, ["3ds"], Writable: false),
+        new("step", "STEP", FormatCategory.Model3D, ["step", "stp"], Writable: false),
         // Source engine models (Garry's Mod and other Source games), read with the .vvd and .vtx beside them and their
         // textures from the "materials" folder above them.
         new("mdl", "Source model (MDL)", FormatCategory.Model3D, ["mdl"], Writable: false),

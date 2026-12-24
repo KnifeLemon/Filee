@@ -124,6 +124,15 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     /// <summary>"From the preset gallery (…)" for a preset installed from there (#1530); null for every other.</summary>
     public string? GalleryNote { get; }
 
+    /// <summary>The Watermark card (#2093): a logo on every picture the preset writes.</summary>
+    public WatermarkCardViewModel LogoWatermark { get; }
+
+    /// <summary>
+    /// With a watermark, a preset that replaces the originals or puts them in the Trash leaves only the watermarked
+    /// pictures where they were: the card says so.
+    /// </summary>
+    public bool ShowWatermarkOriginalsHint => LogoWatermark.IsOn && ShowReplaceOriginal && (ReplaceOriginal || TrashOriginal);
+
     public PresetEditorViewModel(Preset preset, ILocalizer loc, IReadOnlySet<string>? turnedOff = null, bool folderInput = false)
         : this(preset, loc, turnedOff, null, folderInput)
     {
@@ -138,6 +147,12 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         _loc = loc;
         FolderInput = folderInput || preset.TargetFormat == "iso";
         Labels = new SliceLabelFields(preset, loc);
+        LogoWatermark = new WatermarkCardViewModel(_edit.Image.Watermark, loc);
+        LogoWatermark.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(WatermarkCardViewModel.IsOn))
+                OnPropertyChanged(nameof(ShowWatermarkOriginalsHint));
+        };
         GalleryNote = preset.Gallery is { } gallery ? loc.Format("presets.from_gallery", gallery) : null;
 
         // ~150 formats in registry order, which groups them by category; the category is shown next to each name
@@ -230,6 +245,9 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         CadVersions = Enum.GetValues<CadVersion>().Select(v => new Choice<CadVersion>(v,
             v == Core.Presets.CadVersion.SameAsSource ? loc["presets.cad_version.same"] : "AutoCAD " + v.ToString()["AutoCad".Length..])).ToList();
         CadColorChoices = Enum.GetValues<CadColors>().Select(v => new Choice<CadColors>(v, loc[$"presets.cad_colors.{v}"])).ToList();
+        ModelMeshQualities = new[] { MeshQuality.Coarse, MeshQuality.Normal, MeshQuality.Fine }
+            .Select(v => new Choice<MeshQuality>(v, loc[$"presets.model_mesh_quality.{v}"])).ToList();
+        _stepShown = turnedOff is null || FormatFields.IsShown("step", turnedOff);
         GcodeViews = Enum.GetValues<GcodeView>().Select(v => new Choice<GcodeView>(v, loc[$"presets.gcode_view.{v}"])).ToList();
         // G-code belongs to the 3D and CAD fields only: with both off, its card is left out like its files' slots.
         _gcodeShown = turnedOff is null || FormatFields.IsShown("gcode", turnedOff);
@@ -395,6 +413,8 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         _traceMode = TraceModes.First(m => m.Value == _edit.Trace.Mode);
         _cadVersion = CadVersions.First(v => v.Value == _edit.Cad.Version);
         _cadColors = CadColorChoices.FirstOrDefault(c => c.Value == _edit.Cad.Colors) ?? CadColorChoices[0];
+        _modelMeshQuality = ModelMeshQualities.FirstOrDefault(v => v.Value == _edit.Model.MeshQuality)
+            ?? ModelMeshQualities.Single(v => v.Value == MeshQuality.Normal);
         _gcodeView = GcodeViews.FirstOrDefault(v => v.Value == _edit.Gcode.View) ?? GcodeViews[0];
         _animationSpeed = AnimationSpeeds.First(s => s.Value == _edit.Image.PlaybackSpeed);
         _traceColors = Math.Clamp(_edit.Trace.Colors, TracingOptions.MinColors, TracingOptions.MaxColors);
@@ -615,6 +635,10 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     public IReadOnlyList<Choice<GcodeView>> GcodeViews { get; }
 
     private readonly bool _gcodeShown;
+    private readonly bool _stepShown;
+
+    /// <summary>How finely the STEP importer meshes a solid.</summary>
+    public IReadOnlyList<Choice<MeshQuality>> ModelMeshQualities { get; }
     private readonly bool _geoShown;
 
     /// <summary>Playback speeds of animations, 0.25× to 4× (ImageOptions.AnimationSpeed).</summary>
@@ -642,7 +666,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         nameof(ShowAudioChannels), nameof(ShowWav), nameof(VideoCodecs), nameof(VideoCodecChoice), nameof(ShowVideoCodec), nameof(ShowHapHint), nameof(ShowHardwareEncoding), nameof(ShowTurnUpright), nameof(ShowReadPictureSubtitles), nameof(ShowCaption),
         nameof(AudioCodecs), nameof(AudioCodecChoice), nameof(ShowAudioCodec), nameof(ShowRingtone),
         nameof(ShowIso), nameof(IsoLabelError), nameof(ShowArchive), nameof(ShowArchiveOptions), nameof(ShowExtractNote),
-        nameof(ShowSaveEveryFrame), nameof(ShowAnimationSpeed), nameof(ShowTrace), nameof(ShowCad), nameof(ShowCadColors), nameof(ShowGcode), nameof(ShowExtractMotionPhoto), nameof(ShowSlideshow), nameof(ShowFrameSequence),
+        nameof(ShowSaveEveryFrame), nameof(ShowAnimationSpeed), nameof(ShowTrace), nameof(ShowCad), nameof(ShowCadColors), nameof(ShowGcode), nameof(ShowStep), nameof(ShowExtractMotionPhoto), nameof(ShowSlideshow), nameof(ShowFrameSequence),
         nameof(ShowLivePhotoChoice), nameof(LivePhotoKinds), nameof(LivePhotoChoice), nameof(IsLivePhoto), nameof(LivePhotoHint),
         nameof(ShowImageSize), nameof(SizeRangeError), nameof(CustomSizeError), nameof(CustomMaxHeightError), nameof(IsValid))]
     private Choice<string> _target;
@@ -1177,9 +1201,9 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     /// <summary>Geospatial targets: the result is saved as one ZIP (OutputRule.ZipResult).</summary>
     [ObservableProperty] private bool _zipResult;
     /// <summary>The result takes the original's place, which goes to the Recycle Bin / Trash (OutputRule.ReplaceOriginal).</summary>
-    [ObservableProperty] private bool _replaceOriginal;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowWatermarkOriginalsHint))] private bool _replaceOriginal;
     /// <summary>The original goes to the Recycle Bin / Trash after a conversion to another format (OutputRule.TrashOriginalAfterConvert, #1387).</summary>
-    [ObservableProperty] private bool _trashOriginal;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowWatermarkOriginalsHint))] private bool _trashOriginal;
     /// <summary>Copy to folder: the files are moved instead of copied (OutputRule.MoveInsteadOfCopy, #856).</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CopyHint), nameof(CopyAction))]
     private bool _moveInsteadOfCopy;
@@ -1314,6 +1338,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     [ObservableProperty] private Choice<CadVersion> _cadVersion;
     [ObservableProperty] private Choice<CadColors> _cadColors;
     [ObservableProperty] private Choice<GcodeView> _gcodeView;
+    [ObservableProperty] private Choice<MeshQuality> _modelMeshQuality;
     [ObservableProperty] private int _traceDetail;
     [ObservableProperty] private bool _limitPathCommands;
     [ObservableProperty] private Choice<double> _animationSpeed;
@@ -1401,6 +1426,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     partial void OnTraceModeChanged(Choice<TracingMode>? oldValue, Choice<TracingMode> newValue) => Choices.Restore(oldValue, newValue, v => TraceMode = v);
     partial void OnCadVersionChanged(Choice<CadVersion>? oldValue, Choice<CadVersion> newValue) => Choices.Restore(oldValue, newValue, v => CadVersion = v);
     partial void OnCadColorsChanged(Choice<CadColors>? oldValue, Choice<CadColors> newValue) => Choices.Restore(oldValue, newValue, v => CadColors = v);
+    partial void OnModelMeshQualityChanged(Choice<MeshQuality>? oldValue, Choice<MeshQuality> newValue) => Choices.Restore(oldValue, newValue, v => ModelMeshQuality = v);
     partial void OnGcodeViewChanged(Choice<GcodeView>? oldValue, Choice<GcodeView> newValue) => Choices.Restore(oldValue, newValue, v => GcodeView = v);
     partial void OnCompressionLevelChanged(Choice<PdfCompression>? oldValue, Choice<PdfCompression> newValue) =>
         Choices.Restore(oldValue, newValue, v => CompressionLevel = v);
@@ -1636,6 +1662,12 @@ public sealed partial class PresetEditorViewModel : ObservableObject
 
     /// <summary>The G-code view, for the targets a toolpath is drawn into, while the 3D or CAD field is on.</summary>
     public bool ShowGcode => _gcodeShown && ShowCadColors;
+
+    /// <summary>Targets for which a STEP model can be meshed, while the 3D or CAD field is on.</summary>
+    public bool ShowStep => _stepShown && CanMeshStep;
+
+    private bool CanMeshStep => !IsTool && !IsRasterBands
+        && (TargetId == "pdf" || TargetCategory is FormatCategory.Model3D or FormatCategory.Image);
     public bool ShowTraceColors => TraceMode.Value == TracingMode.Color;
     public bool ShowPercent => Resize.Value == ResizeMode.Percent;
     public bool ShowLongEdge => Resize.Value == ResizeMode.LongEdge;
@@ -1730,6 +1762,8 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         image.KeepMetadata = KeepMetadata;
         image.KeepColorProfile = KeepColorProfile;
         image.Grayscale = Grayscale;
+        // Only for pictures: on another target the files would fail ("works on images only") with the card hidden.
+        image.Watermark = ShowImage ? LogoWatermark.ToOptions() : null;
         image.CleanScan = CleanScan.Value;
         image.RemoveBackground = RemoveBackground;
         image.BackgroundTolerance = Math.Clamp(BackgroundTolerance, 0, 100);
@@ -1908,6 +1942,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         _original.Cad.Colors = ShowCadColors ? CadColors.Value : default;
         // A view kept while the card is hidden by the field switches: turning them on again shows it unchanged.
         _original.Gcode.View = ShowCadColors ? GcodeView.Value : default;
+        _original.Model.MeshQuality = CanMeshStep ? ModelMeshQuality.Value : default;
         _original.Translate.TargetLanguage = TargetLanguage.Value;
         _original.Translate.Enabled = ShowTranslate;
         if (ShowUpscale)

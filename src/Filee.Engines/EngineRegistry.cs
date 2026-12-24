@@ -89,6 +89,7 @@ public static class EngineRegistry
         new Xps.XpsConverter(loggers?.CreateLogger<Xps.XpsConverter>()),
         new Gcode.GcodeConverter(loggers?.CreateLogger<Gcode.GcodeConverter>()),
         new ModelConverter(),
+        new MayoConverter(),
         new ImageTo3DConverter(),
         new GeoConverter(),
         new EbookConverter(),

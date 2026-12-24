@@ -7,7 +7,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 |---|---|---|
 | ImageMagick (Magick.NET) | built in (library) | JPG, PNG, WEBP, TIFF, BMP, GIF, ICO, AVIF, JPEG XL, JPEG 2000, PSD/PSB, TGA, PPM, MNG, QOI, DDS, PCX, CUR, XPM, XBM, WBMP, PAM, PFM, SGI, Sun Raster, MIFF, DPX ↔ each other, and **APNG** (Filee's own reader and writer); HEIC (written with FFmpeg), camera RAW (LibRaw), DICOM (uncompressed ones by Filee's own reader), **FITS** (Filee's own reader; TIFF at the file's own depth by Filee's own writer), **SRTM elevation tiles (`.hgt`)** (Filee's own reader; signed 16-bit GeoTIFF by Filee's own writer), **CALS raster (`.cal`, `.cals`)** (Filee's own Type 1 reader wrapping CCITT Group 4 into TIFF), Photo CD, OpenEXR, Radiance HDR, EMF/WMF (Windows), the photo of an iPhone LIVP, the merged picture of a Krita KRA or an OpenRaster ORA, a **Paint.NET PDN** (Filee's own reader and writer: layers merged as Paint.NET shows them, or kept between PDN and PSD/PSB), a **GIMP XCF** (Filee's own reader and writer: layers merged as GIMP shows them, or kept between XCF, PDN and PSD/PSB), a **Valve Texture VTF** (Filee's own reader and writer, for the Source engine and Garry's Mod), a **Blizzard Texture BLP** (Filee's own reader, for Warcraft III and World of Warcraft), **IFF ILBM / PBM** (`.lbm`, `.ilbm`, `.iff`; Filee's own reader, for Deluxe Paint on Amiga and MS-DOS), **Aseprite sprites (`.aseprite`)** (Filee's own reader: RGBA, grayscale or indexed pixels; layers and groups with their blend modes and opacity; cels clipped to the canvas; frame durations kept for GIF and other animated formats), the icon of a Windows program or library (EXE, DLL) and a Windows **animated cursor** (ANI, Filee's own reader) read |
 | Windows Imaging Component | part of Windows (Windows only) | **JPEG XR** (JXR, WDP, HDP; HDR screenshots of Windows) → the images ImageMagick writes, and PDF, ICNS, HEIC and SVG through PNG; HDR tone-mapped to SDR |
-| Vector graphics | built in (Svg.Skia, SkiaSharp, ACadSharp) | **SVG/SVGZ → PDF (vector) and images**, SVG ↔ SVGZ, **SVG → DXF** (→ DWG with the CAD engine), **raster images → SVG (tracing)**, PDF-compatible AI/AIT → PDF, **HP-GL / HP-GL/2 plot files (PLT) → SVG**, PDF and images (pen moves, packed PE polylines, arcs and filled polygons; text labels are not drawn), **Tajima DST, Janome JEF and Brother PES embroidery → SVG** (stitches shaded like thread and DST sequins as discs, or plain lines above 5,000 stitches, a sequin counting as 8, and for DXF / DWG; DST has no thread colours, so a palette colour per thread, JEF and PES in their threads' Janome and Brother chart colours; → PNG, JPG, PDF from there) **and into each other** (Filee's own writers: each thread in the nearest chart colour, a JEF centred in its hoop; DST loses the colours, and its sequins aren't written to JEF or PES), **Obsidian boards (JSON Canvas `.canvas`) → SVG** (→ PDF, PNG, … from there) **and Markdown** (→ DOCX, HTML, TXT, … from there), **XMind mind maps (`.xmind`) → SVG** (laid out by Filee itself, sheets stacked; → PNG, JPG, DXF, … from there) **and multi-page PDF** (one sheet per page), **draw.io diagrams (`.drawio`, `.dio`) → SVG** (the first page with something on it; → PNG, JPG, DXF, … from there) **and multi-page PDF**, **MOL chemical structures (V2000 `.mol`) → PNG, SVG** (→ PDF, JPG, … from there), **Gerber PCB layers → SVG** (RS-274X / X2, see [below](#gerber-pcb-layers); → PDF, PNG, DXF from there) |
+| Vector graphics | built in (Svg.Skia, SkiaSharp, ACadSharp) | **SVG/SVGZ → PDF (vector) and images**, SVG ↔ SVGZ, **SVG → DXF** (→ DWG with the CAD engine), **raster images → SVG (tracing)**, PDF-compatible AI/AIT → PDF, **HP-GL / HP-GL/2 plot files (PLT) → SVG**, PDF and images (pen moves, packed PE polylines, arcs and filled polygons; text labels are not drawn), **Tajima DST, Janome JEF and Brother PES embroidery → SVG** (stitches shaded like thread and DST sequins as discs, or plain lines above 5,000 stitches, a sequin counting as 8, and for DXF / DWG; DST has no thread colours, so a palette colour per thread, JEF and PES in their threads' Janome and Brother chart colours; → PNG, JPG, PDF from there) **and into each other** (Filee's own writers: each thread in the nearest chart colour, a JEF centred in its hoop; DST loses the colours, and its sequins aren't written to JEF or PES), **Obsidian boards (JSON Canvas `.canvas`) → SVG** (→ PDF, PNG, … from there) **and Markdown** (→ DOCX, HTML, TXT, … from there), **Excalidraw drawings (`.excalidraw`) → SVG** (→ PDF, PNG, … from there), **XMind mind maps (`.xmind`) → SVG** (laid out by Filee itself, sheets stacked; → PNG, JPG, DXF, … from there) **and multi-page PDF** (one sheet per page), **draw.io diagrams (`.drawio`, `.dio`) → SVG** (the first page with something on it; → PNG, JPG, DXF, … from there) **and multi-page PDF**, **MOL chemical structures (V2000 `.mol`) → PNG, SVG** (→ PDF, JPG, … from there), **Gerber PCB layers → SVG** (RS-274X / X2, see [below](#gerber-pcb-layers); → PDF, PNG, DXF from there) |
 | ICNS | built in | images → ICNS (16–1024 px), ICNS → images |
 | XPS reader | built in (SkiaSharp) | **XPS and OpenXPS → PDF** (vector, text kept as text; → images through PDFium), see [below](#xps-reader) |
 | PDFsharp | built in (library) | images → PDF (CMYK pictures stay CMYK; CALS raster embeds its CCITT Group 4 stream directly), merge, split, page ranges, page organising, lossless rotate and crop-box edits, pages per sheet (N-up), spreadsheet print-studio assembly, **compression** (smaller PDFs, see below), PDFs without their metadata |
@@ -47,6 +47,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | Apple Vision | part of macOS (Mac only) | **text recognition (OCR) on a Mac**, the same step as Tesseract without a download (scans, pictures, Blu-ray `.sup` and DVD subtitles); Tesseract reads the languages Vision doesn't (see "Apple Vision on macOS") |
 | FFmpeg | **optional download** (~100 MB, 272 MB on disk) | **all video and audio**: video ↔ video (H.264, HEVC, AV1), video → animated GIF / APNG / WebP, a still frame or every frame, audio and subtitle extraction, audio ↔ audio (also APE, WavPack, TTA, DSD, DTS, ALAC, …), GIF, APNG and photos → MP4/WEBM/MOV, Live / Motion Photos → their video, a clip of a video → an iPhone Live Photo or Android Motion Photo (experimental), images → HEIC, clips or audio files joined into one, pictures → a slideshow MP4, numbered image sequences → video (MP4/MOV/MKV/WebM), a video split into parts every so often or into equal parts (copied, not encoded), copies without metadata (see "Media tools") |
 | Calibre | **optional download** (~297 MB on Windows, 660 MB on disk) | rare e-book formats: LIT, LRF, CHM, PDB, PML, RB, SNB, TCR, OEB → EPUB; EPUB → MOBI, AZW3, LIT, LRF, PDB, PML, RB, SNB, TCR; e-books → PDF (ranked above the HWPX writer, see below) |
+| Mayo | **optional download** (Windows, also Windows 11 on ARM; ~46 MB download, ~115 MB on disk) | **STEP (.step, .stp) → GLB**. The built-in 3D engine converts that GLB to other meshes and pictures, with a picture route to PDF. |
 | WeasyPrint | **optional download** (Windows only for now; ~32 MB, 65 MB on disk) | **HTML, Markdown, EML, MSG, MHTML → PDF** laid out as a browser prints them (headings, tables, bold, Arabic and Indic shaping), instead of the built-in route; nothing changes without it (see below) |
 | Whisper | **optional download** on Windows (~157 MB with model, ~160 MB on disk); on Linux and macOS your own `whisper-cli` and model | **Speech-to-text transcription**: video and audio → SRT subtitles or plain TXT in ~100 languages using OpenAI Whisper (whisper.cpp); runs locally and offline; needs FFmpeg |
 | ExifTool | **optional download** (~11 MB on Windows, ~8 MB elsewhere; 30 MB on disk) | **the Metadata tool**: reads every metadata field of pictures, PDFs, video and sound, and writes changes into a copy in the file's own format without re-encoding it (JPG, PNG, TIFF, WEBP, HEIC, AVIF, JPEG XL, GIF, PSD, camera RAW, PDF, MP4, MOV, M4A, 3GP, …; not MP3, FLAC, WAV, MKV, AVI or BMP, which it shows read-only). Without it the Metadata tool shows nothing and offers it. **Shift dates** reads and writes the dates of photos through it too (100 files to a read, a run that fails read again a file at a time; EXIF, XMP and IPTC dates and their zones, years 1 to 9999; never GPS dates, maker notes or videos; the dates on disk only with *Replace the original*; see ARCHITECTURE.md, *Shift dates tool*); without it that window offers it the same way. Also copies **a camera RAW file's EXIF** into the pictures converted from it, and reads whether its camera's JPEG is Adobe RGB, see *Camera RAW* below |
@@ -88,7 +89,7 @@ the same on every PC. An external engine is looked for in this order:
 1. a copy the user picked in Settings → *Engines*;
 2. Filee's own copy (bundled or downloaded);
 3. a copy already on the computer: on `PATH`, in Homebrew's and the usual Unix folders, or where the LibreOffice,
-   calibre, Ghostscript and Tesseract installers put it (not for WeasyPrint — see *WeasyPrint* — rhwp or 7-Zip). On
+   calibre, Ghostscript and Tesseract installers put it (not for WeasyPrint — see *WeasyPrint* — Mayo, rhwp or 7-Zip). On
    Windows, FFmpeg, Tesseract and Whisper are also looked for last in the native environments (`ucrt64`, `clang64`,
    `mingw64`, with `clangarm64` first on ARM64) of an MSYS2 installed with its installer, found from its Windows
    uninstall record. An MSYS2 unpacked from the self-extracting archive leaves no uninstall record, so put its
@@ -171,6 +172,7 @@ the runtime next to every program that needs it and does not ship it (`Infrastru
 | Ghostscript (download) | `vcruntime` component copied next to `gswin64c.exe` (`EngineInstaller`, `fetch-engines.ps1`) |
 | LibreOffice (download) | its own copy, which the administrative install leaves in `System64`, copied into `program/` (`EngineInstaller`, `fetch-engines.ps1`; `LibreOfficeConverter` also repairs a copy installed by an earlier Filee) |
 | calibre, Java (downloads) | ship their own next to their programs (`app/bin`, `bin`) |
+| Mayo (download) | ships its own Microsoft Visual C++ runtime DLLs next to mayo-conv.exe |
 | WeasyPrint (download) | ships its own (the MinGW / UCRT runtime and `VCRUNTIME140.dll` of its Python) in `_internal` |
 | 7-Zip, FFmpeg (GyanD), Tesseract (UB Mannheim, MinGW), Pandoc, PDFium, SkiaSharp / HarfBuzz, Magick.Native, the Explorer menu DLL, .NET | import neither (static runtime or MinGW / GHC builds) |
 
@@ -436,6 +438,41 @@ so a separate ARM64 one would break their updates.
 - **Rotate and flip** happen after the EXIF orientation is applied, in the one step of a route that turns images
   (`IImageTransformer`). There is no lossless JPEG rotation: a turned JPEG is re-encoded, at its own estimated quality
   when that is lower than the preset's, so a phone photo saved at 75 doesn't come back bigger at 95.
+- **Logo watermark** (preset card *Watermark*, `ImageOptions.Watermark`, #2093; `Magick/Watermarker.cs`) puts a logo on
+  every picture a preset writes, in the same step of the route as rotate and flip, after the picture is upright, resized
+  and made black and white, before a background or frame is added. The card is offered where the editor shows the image
+  options (a picture target, not a tool, GeoTIFF bands split or Live Photo), and a shared preset of another kind comes
+  in without it. A file whose route has no step that changes pictures fails rather than being written without the logo
+  ("works on images only"). PDFs keep their own text watermark.
+  - **The logo** is a PNG, WebP or SVG file of at most 32 MB and 3000 × 3000 pixels (an SVG is drawn at 3000 pixels
+    on its longer side when it is chosen, and kept as that picture; an animated WebP is refused). When it is chosen,
+    Filee copies it into the `watermarks` folder of its data folder, named by its content (the first 16 bytes of its
+    SHA-256), and the preset names only that copy: moving or deleting the original doesn't break the preset, and the
+    preset says nothing about where one's files are. When the app starts it removes copies that no preset and no
+    history entry names and that no conversion has used for 30 days, and removes none while the presets or history
+    can't be read. A preset shared, exported or installed from the gallery keeps its watermark settings but not the
+    logo; its pictures fail ("the watermark logo is missing") until a logo is chosen. A logo that can't be read also
+    fails the picture rather than writing it without the watermark. A portable Filee's first start copies the logos
+    with the presets or history; the command line reads the logos of the data folder it uses.
+  - **Place and size** are parts of each picture's shorter side, so a logo looks the same on tall, wide and panorama
+    pictures: its longer side is 2–60 % of the shorter side (25 % by default), placed at one of nine places with a
+    margin of 0–20 % (4 %), and always kept inside the picture. Opacity is 5–100 % (85 %).
+  - **Colour.** *Automatic* (the default) turns a white, grey or black logo into whichever of white and black stands
+    out against the part of the picture under it: black when that part's mean relative luminance is above
+    √(1.05 × 0.05) − 0.05 ≈ 0.18, where the two have the same WCAG contrast. Transparent parts count as the preset's
+    background colour, or as Add background's colour (the middle of its gradient) when the picture is set on one; a
+    picture behind isn't read for this. A logo in colour (more than 1 in 20 of its visible pixels with channels more
+    than 24 apart) keeps its colours, also on a black-and-white preset; so does one with both light and dark parts
+    (more than 1 in 20 of its visible pixels each in the top and bottom thirds of brightness), such as a mark on white
+    saved without transparency, which one colour would make a solid block. *White* and *Black* make any logo that
+    colour. An animation gets one colour, judged on its first frame, so the logo doesn't flicker; the pages of a
+    document each get their own.
+  - **Colours of the picture.** The logo's sRGB colours are brought into a picture's own colour profile (Adobe RGB, a
+    CMYK print profile such as FOGRA39) before it is laid on, so a brand colour stays that colour; a CMYK picture
+    without a profile gets ImageMagick's plain conversion.
+  - **One watermark per picture written:** each page of a PDF or multi-page TIFF turned into pictures, each frame of an
+    animation, one on a picture merged from several. "Only if smaller" never keeps the original in place of a
+    watermarked result, since the original has no watermark; the compression window's estimate says so too.
 - **Layered files.** PSD/PSB convert from Photoshop's composite (ImageMagick merges the layers when a file was saved
   without "maximize compatibility"). GIMP's XCF and Paint.NET's PDN are read by Filee itself (below).
 - **LIVP** (an iPhone Live Photo as iCloud downloads it: a ZIP of the photo, HEIC or JPEG, and its MOV) is read as its
@@ -621,6 +658,21 @@ so a separate ARM64 one would break their updates.
   px a side, 100,000 characters a card, an SVG of at most 96 MB): a `.canvas` without a `nodes` or `edges` array is
   refused as not a canvas, one without cards as empty, a damaged one with a clear error. Cards of an unknown type and
   lines to a missing card are left out, as Obsidian does.
+- **Excalidraw drawings** (`.excalidraw`, #2480, read only; `Vector/Excalidraw/`) are read by Filee itself and drawn as
+  SVG (then PDF, PNG and the other pictures through the vector engine). The JSON scene's elements are drawn in their
+  saved z-order: rectangles, ellipses (whole or wedges), diamonds, sticky notes, lines, arrows, freehand strokes,
+  text and embedded pictures. Position, rotation, stroke and fill colours, opacity, dashes, arrow heads (other
+  arrow-head kinds fall back to a plain arrow), text alignment (left to right) and picture crops, flips and
+  transparency are kept; clean vector strokes and flat fills replace
+  rough.js's hand-drawn jitter and hachure texture, and the Excalidraw fonts fall back to Filee's installed sans-serif
+  and CJK fonts. Sticky notes keep their box and text, without the fold, shadow or date footer. Frames are containers:
+  their outlines and names aren't drawn, their children are clipped to the frame and take its opacity, and arrows and
+  arrow labels aren't clipped. Element types Filee doesn't know yet and missing or damaged embedded pictures are left
+  out with a notice (a supported element left in the output is never silently dropped). Files are checked before
+  drawing (32 MB, 10,000 elements, 1,000,000 path points, coordinates within ±1,000,000, 200,000 px extent, 100,000
+  characters of text, an SVG of at most 96 MB); embedded PNG, JPEG, WebP and GIF data URLs are checked before
+  decoding (16,384 px a side and 100 megapixels all pictures together, 64 MB stored together), other URLs are never
+  read or fetched, and the output is written through a sibling temp file.
 - **MOL chemical structures** (`.mol`, MDL CTfile V2000, #954, read only; `Vector/Chemistry/`) are read by Filee itself
   and rendered directly to **PNG** and **SVG** with SkiaSharp (PDF and other picture formats follow from there). The
   file's 2D coordinates (Z ignored) are scaled so the median bond length is 60 px on a white background with black
@@ -1932,7 +1984,22 @@ to draw). G-code is a read-only CAD format (fields: 3D models and CAD).
 fills one in-memory model (`Model3D`: parts with positions, normals, UVs, vertex colours and triangles; materials
 with a base colour and a base colour texture) and every writer takes it, so each pair is one step. glTF and GLB are
 read and written with [SharpGLTF](https://github.com/vpenades/SharpGLTF) (MIT); STL, OBJ/MTL, PLY, 3MF and the FBX and
-3DS readers are Filee's own code. No native library (Assimp, the FBX SDK) and no download.
+3DS readers are Filee's own code.
+
+**STEP (.step, .stp)** is read by Mayo's command-line program, `mayo-conv`. Filee offers a Mayo download in
+**Settings → Engines** on Windows; Windows 11 on ARM runs the same x64 build under emulation. To use an existing
+installation, go to **Settings → Engines**, choose
+**Use my copy…** and select the `mayo-conv` program (`mayo-conv.exe` on Windows, version 0.10 or later).
+Mayo meshes the solid and writes a GLB in metres,
+with the model standing upright and assembly placements kept. That GLB can be saved directly or converted to STL,
+glTF, OBJ, 3MF, PLY, SMD, a picture, or PDF.
+
+A preset's **Mesh quality** can be Coarse, Normal (default) or Fine. Fine follows curves more closely and produces
+more triangles. Before launching Mayo, Filee checks that the file starts with `ISO-10303-21;` followed by
+`HEADER` within the first 2,048 bytes. It accepts ASCII whitespace around these markers and refuses a file with
+a comment before `HEADER`. Filee also refuses STEP files with external document references. Export these as a
+single STEP file. STEP files without surfaces or solids to convert are refused too. A conversion can run for up
+to 15 minutes with 4 GB of memory and a 512 MB GLB limit.
 
 - **Units**: STL, OBJ, PLY and 3DS have none; they are read and written as **millimetres**, as slicers and CAD programs
   treat them (3DS's `0x0100` master scale has no unit tag and is skipped). 3MF has a `unit` attribute (micron to metre)

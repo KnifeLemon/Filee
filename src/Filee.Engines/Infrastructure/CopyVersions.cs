@@ -91,6 +91,7 @@ public static partial class CopyVersions
             "ffmpeg" => FfmpegVersion().Match(text),
             "pandoc" => PandocVersion().Match(text),
             "calibre" => CalibreVersion().Match(text),
+            "mayo" => MayoVersion().Match(text.Replace("\0", "", StringComparison.Ordinal)),
             "weasyprint" => WeasyPrintVersion().Match(text),
             "libreoffice" => LibreOfficeVersion().Match(text),
             "tesseract" => TesseractVersion().Match(text),
@@ -168,6 +169,9 @@ public static partial class CopyVersions
 
     [GeneratedRegex(@"calibre (\d+)\.(\d+)")]
     private static partial Regex CalibreVersion();
+
+    [GeneratedRegex(@"MayoConv\s+(\d+)\.(\d+)")]
+    private static partial Regex MayoVersion();
 
     [GeneratedRegex(@"WeasyPrint version (\d+)\.(\d+)")]
     private static partial Regex WeasyPrintVersion();

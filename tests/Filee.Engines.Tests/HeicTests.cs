@@ -118,6 +118,43 @@ public class HeicTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public async Task Each_page_gets_the_watermark_colour_that_stands_out_on_it()
+    {
+        // Pages aren't an animation (#2093): a white page takes a black logo, the dark page after it a white one.
+        SkipUnlessInstalled();
+        var folder = fx.NewFolder();
+        var tiff = Path.Combine(folder, "pages.tiff");
+        using (var pages = new MagickImageCollection())
+        {
+            pages.Add(new MagickImage(MagickColors.White, 400, 200));
+            pages.Add(new MagickImage(new MagickColor("#101010"), 400, 200));
+            await pages.WriteAsync(tiff, MagickFormat.Tiff, TestContext.Current.CancellationToken);
+        }
+        var logoFile = Path.Combine(folder, "logo.png");
+        using (var logo = new MagickImage(MagickColors.White, 100, 100))
+        {
+            logo.Alpha(AlphaAction.Set);
+            await logo.WriteAsync(logoFile, MagickFormat.Png, TestContext.Current.CancellationToken);
+        }
+        var preset = new Preset
+        {
+            TargetFormat = "heic",
+            Image = { Quality = 90, Watermark = new WatermarkOptions { Logo = WatermarkLogos.Import(logoFile, WatermarkLogos.Folder) } },
+        };
+
+        var job = await fx.ConvertAsync([tiff], preset);
+
+        Assert.True(job.State == JobState.Completed, string.Join("; ", job.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
+        var written = job.Outputs.Order().ToList();
+        Assert.Equal(2, written.Count);
+        // 200 is the shorter side: a 50 px logo, 8 px from the bottom-right corner; its middle is 33 px in.
+        using var first = new MagickImage(written[0]);
+        using var second = new MagickImage(written[1]);
+        Assert.InRange(first.GetPixels().GetPixel(400 - 33, 200 - 33).ToColor()!.R, 0, 40);
+        Assert.InRange(second.GetPixels().GetPixel(400 - 33, 200 - 33).ToColor()!.R, 215, 255);
+    }
+
+    [Fact]
     public async Task A_small_odd_sized_png_keeps_its_size_and_colours()
     {
         SkipUnlessInstalled();

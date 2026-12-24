@@ -18,6 +18,8 @@ public sealed record BatchProgressSource(string Path, long Length, DateTime Writ
 public sealed record BatchProgressHeader(Preset Preset, BatchProgressSource[] Sources)
 {
     public int Version { get; init; } = 1;
+    public DateTime CreatedAt { get; init; }
+    public string? PresetDisplayName { get; init; }
 }
 
 /// <summary>The progress recorded for one input, in order from allocating a temporary path to publishing its output.</summary>
@@ -67,18 +69,22 @@ public sealed class BatchProgressJournal : IAsyncDisposable
     public string Path { get; }
 
     internal static BatchProgressJournal? Start(string directory, Preset preset, IReadOnlyList<BatchProgressSource> sources,
-        Func<bool> keepHistory)
+        Func<bool> keepHistory, DateTime createdAt = default, string? presetDisplayName = null)
     {
         if (!keepHistory())
             return null;
         ArgumentOutOfRangeException.ThrowIfZero(sources.Count);
 
         // Only the preset snapshot and source metadata are saved. Job state can hold callbacks and prompted passwords.
-        var header = new BatchProgressHeader(preset.Clone().WithoutPassword(mark: true), [.. sources]);
+        var header = new BatchProgressHeader(preset.Clone().WithoutPassword(mark: true), [.. sources])
+        {
+            CreatedAt = createdAt,
+            PresetDisplayName = presetDisplayName,
+        };
         var frame = Frame(header, Json.BatchProgressHeader);
         Directory.CreateDirectory(directory);
         var path = System.IO.Path.Combine(directory, $"batch-progress-{Guid.NewGuid():N}.journal");
-        var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
+        var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read | FileShare.Delete);
         try
         {
             stream.Write(frame);
@@ -87,8 +93,8 @@ public sealed class BatchProgressJournal : IAsyncDisposable
         }
         catch
         {
-            stream.Dispose();
-            File.Delete(path);
+            try { stream.Dispose(); }
+            finally { File.Delete(path); }
             throw;
         }
     }
@@ -106,8 +112,8 @@ public sealed class BatchProgressJournal : IAsyncDisposable
     /// <summary>Drains the writer and removes the journal after normal batch completion.</summary>
     public async Task CompleteAsync()
     {
-        await DisposeAsync().ConfigureAwait(false);
-        File.Delete(Path);
+        try { await DisposeAsync().ConfigureAwait(false); }
+        finally { File.Delete(Path); }
     }
 
     /// <summary>Drains and closes the writer while leaving the batch available for recovery.</summary>
@@ -167,8 +173,46 @@ public sealed class BatchProgressJournal : IAsyncDisposable
     /// <summary>Reads the intact prefix. An incomplete header has no recoverable batch.</summary>
     public static SavedBatchProgress? Read(string path)
     {
-        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        return Read(stream, out _);
+    }
+
+    // A reader that doesn't share write access also excludes journals owned by running conversions.
+    internal static SavedBatchProgress? ReadInterrupted(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        return Read(stream, out _);
+    }
+
+    internal static BatchProgressJournal? Reopen(string path, Func<bool> keepHistory, out SavedBatchProgress? saved)
+    {
+        saved = null;
+        if (!keepHistory())
+            return null;
+        var stream = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.Read | FileShare.Delete);
+        try
+        {
+            saved = Read(stream, out var intactLength);
+            if (saved is not null)
+            {
+                stream.SetLength(intactLength);
+                stream.Position = intactLength;
+                return new BatchProgressJournal(path, stream, saved.Header.Sources.Length, keepHistory);
+            }
+            stream.Dispose();
+            return null;
+        }
+        catch
+        {
+            stream.Dispose();
+            throw;
+        }
+    }
+
+    private static SavedBatchProgress? Read(FileStream stream, out long intactLength)
+    {
         var header = ReadFrame(stream, Json.BatchProgressHeader);
+        intactLength = stream.Position;
         if (header is not { Version: 1, Sources.Length: > 0 } || header.Preset is null)
             return null;
         List<BatchProgressRecord> records = [];
@@ -177,6 +221,7 @@ public sealed class BatchProgressJournal : IAsyncDisposable
             if (record.SourceIndex < 0 || record.SourceIndex >= header.Sources.Length)
                 throw new InvalidDataException("Batch progress refers to an unknown input.");
             records.Add(record);
+            intactLength = stream.Position;
         }
         return new SavedBatchProgress(header, records);
     }
@@ -203,7 +248,8 @@ public sealed class BatchProgressJournal : IAsyncDisposable
         if (prefix[8] != (byte)' ' ||
             !int.TryParse(Encoding.ASCII.GetString(prefix[..8]), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var length) ||
             length is <= 0 or > MaxFrameLength)
-            throw new InvalidDataException("Invalid batch progress frame length.");
+            // A crash can zero the final sector, including the frame prefix. Keep the valid records before it.
+            return null;
         if (stream.Length - stream.Position <= length)
             return null;
 

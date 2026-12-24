@@ -6,6 +6,7 @@ using Filee.Engines.Ebooks;
 using Filee.Engines.Infrastructure;
 using Filee.Engines.Media;
 using Filee.Engines.Metadata;
+using Filee.Engines.Models3D;
 using Filee.Engines.Office;
 
 namespace Filee.Engines.Tests;
@@ -37,17 +38,20 @@ public sealed class OwnCopyTests : IDisposable
         var pandoc = Program(Path.Combine("pandoc", EngineEnvironment.ProgramName("pandoc.exe")));
         var calibre = Program(Path.Combine("Calibre2", EngineEnvironment.ProgramName("calibre.exe")));
         var convert = Program(Path.Combine("Calibre2", EngineEnvironment.ProgramName("ebook-convert.exe")));
+        var mayo = Program(Path.Combine("Mayo", EngineEnvironment.ProgramName("mayo-conv.exe")));
 
         EngineEnvironment.OwnCopies = new Dictionary<string, string>
         {
             ["ffmpeg"] = Path.Combine(_folder, "ffmpeg"), // the folder of an FFmpeg build: its bin\ is found
             ["pandoc"] = pandoc,
             ["calibre"] = calibre, // calibre.exe picked: ebook-convert.exe next to it is used
+            ["mayo"] = mayo,
         };
 
         Assert.Equal((ffmpeg, ffprobe), FfmpegConverter.Locate());
         Assert.Equal(pandoc, PandocConverter.Locate());
         Assert.Equal(convert, CalibreConverter.Locate());
+        Assert.Equal(mayo, new MayoConverter().GetStatus().Detail);
     }
 
     [Fact]
@@ -100,6 +104,17 @@ public sealed class SystemCopyTests : IDisposable
 
         Assert.Equal(_folder, EngineEnvironment.SystemCopyFolder("ffmpeg"));
         Assert.Equal(Path.Combine(_folder, EngineEnvironment.ProgramName("ffmpeg.exe")), EngineEnvironment.SystemProgram("ffmpeg", "ffmpeg.exe"));
+    }
+
+    [Fact]
+    public void Mayo_is_never_taken_from_the_path()
+    {
+        var program = EngineEnvironment.ProgramName("mayo-conv.exe");
+        File.WriteAllBytes(Path.Combine(_folder, program), [0x4D, 0x5A]);
+        Environment.SetEnvironmentVariable("PATH", _folder + Path.PathSeparator + _path);
+        EngineEnvironment.ForgetSystemCopies();
+
+        Assert.Null(EngineEnvironment.SystemProgram("mayo", "mayo-conv.exe"));
     }
 
     [Fact]
