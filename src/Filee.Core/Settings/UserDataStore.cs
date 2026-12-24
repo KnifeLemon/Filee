@@ -1506,6 +1506,23 @@ internal static class SettingsMigrations
                 }
             }
         }
+        // v144: the embroidery donut's DST / JEF / PES slices become the "Embroidery Formats" folder, and EXP, VP3,
+        //       HUS plus the folder join the palette; a donut the user rearranged keeps its own slices.
+        if (from < 144)
+        {
+            foreach (var preset in BuiltInData.EmbroideryPresets().Where(p => presets.All(existing => existing.Id != p.Id)))
+                changed |= AddLikeNewLibrary(presets, preset.Id);
+            var shipped = new[] { "to-dst", "to-jef", "to-pes", "to-png", "to-pdf", "to-svg" };
+            var fresh = BuiltInData.CreateProfiles().Single(p => p.Id == "embroidery").PresetIds;
+            foreach (var embroidery in profiles.Where(p => p.Id == "embroidery"))
+            {
+                var front = storedFronts.GetValueOrDefault(embroidery.Id) ?? embroidery.PresetIds;
+                if (!front.SequenceEqual(shipped))
+                    continue;
+                embroidery.PresetIds = [.. fresh];
+                changed = true;
+            }
+        }
         return changed;
     }
 

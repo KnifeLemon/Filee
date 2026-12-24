@@ -39,6 +39,40 @@ public class DstFormatTests
     }
 
     [Fact]
+    public void Version_144_adds_the_embroidery_formats_folder_to_existing_libraries()
+    {
+        var presets = BuiltInData.CreatePresets();
+        var profiles = BuiltInData.CreateProfiles();
+        presets.RemoveAll(p => p.Id is "to-exp" or "to-vp3" or "to-hus" or "embroidery-formats");
+        var embroidery = profiles.Single(p => p.Id == "embroidery");
+        embroidery.PresetIds = ["to-dst", "to-jef", "to-pes", "to-png", "to-pdf", "to-svg"];
+
+        Assert.True(SettingsMigrations.ApplyToLibrary(143, presets, profiles));
+
+        foreach (var id in new[] { "to-exp", "to-vp3", "to-hus", "embroidery-formats" })
+            Assert.Contains(id, presets.Select(p => p.Id));
+        Assert.Equal(BuiltInData.CreateProfiles().Single(p => p.Id == "embroidery").PresetIds, embroidery.PresetIds);
+        var group = presets.Single(p => p.Id == BuiltInData.EmbroideryGroupId);
+        Assert.Equal(6, group.SubPresetIds.Count);
+    }
+
+    [Fact]
+    public void Version_144_keeps_a_custom_embroidery_donut()
+    {
+        var presets = BuiltInData.CreatePresets();
+        var profiles = BuiltInData.CreateProfiles();
+        presets.RemoveAll(p => p.Id is "to-exp" or "to-vp3" or "to-hus" or "embroidery-formats");
+        string[] front = ["to-dst", "to-dxf", "to-png"];
+        var embroidery = profiles.Single(p => p.Id == "embroidery");
+        embroidery.PresetIds = [.. front];
+
+        SettingsMigrations.ApplyToLibrary(143, presets, profiles);
+
+        Assert.Equal(front, embroidery.PresetIds);
+        Assert.Contains("to-exp", presets.Select(p => p.Id));
+    }
+
+    [Fact]
     public void Version_37_vector_donuts_learn_it_without_taking_a_custom_claim()
     {
         var presets = BuiltInData.CreatePresets();
