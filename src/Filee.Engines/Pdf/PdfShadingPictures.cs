@@ -121,8 +121,7 @@ internal static class PdfShadingPictures
     private static SKColor Rgb(Shading shading, ReadOnlySpan<double> values)
     {
         double[] components = shading.Functions is { Length: > 0 } ? shading.Eval([.. values]) : [.. values];
-        shading.ColorSpace.GetRgb(components, out var r, out var g, out var b);
-        return new SKColor(PdfShadings.Byte(r), PdfShadings.Byte(g), PdfShadings.Byte(b));
+        return PdfShadings.Rgb(shading.ColorSpace, components);
     }
 
     // ───────────────────────── Function-based ─────────────────────────

@@ -593,7 +593,7 @@ internal sealed partial class PdfDocumentReader
             Italic: italic,
             Size: (int)(Math.Round(size * 2) * 50),
             Font: FontFamily(name),
-            Color: Color(letter.Color));
+            Color: InSrgb(Color(letter.Color)));
     }
 
     /// <summary>"ABCDEF+TimesNewRomanPS-BoldMT" → "Times New Roman"; null for names that are no family (F1, T3Font_0).</summary>

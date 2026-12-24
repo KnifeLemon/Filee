@@ -86,6 +86,15 @@ internal sealed class PdfRasterCache : IDisposable
     /// <summary>The picture's pixels (the caller disposes them); a stencil mask in its colour; null when it can't be decoded.</summary>
     internal static SKBitmap? Read(PdfPaintedImage image)
     {
+        var bitmap = Samples(image);
+        if (bitmap is null || image.Profile is not { } profile)
+            return bitmap;
+        using (bitmap)
+            return profile.Convert(bitmap);
+    }
+
+    private static SKBitmap? Samples(PdfPaintedImage image)
+    {
         if (image.Own is { } own)
             return own.Decode(image.MaskColor);
         if (image.Image is not { } source || source.WidthInSamples <= 0 || source.HeightInSamples <= 0

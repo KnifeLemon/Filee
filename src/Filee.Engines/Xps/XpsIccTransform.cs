@@ -6,6 +6,7 @@
 //   ('mAB '): input curves, the colour lookup table (multilinear between its grid points), output curves (and for
 //   lutAtoB the M curves, the matrix and the B curves), into the PCS (Lab or XYZ, D50). Table reads such a tag of an
 //   RGB or CMYK profile too, for each rendering intent (PdfIccGray).
+// - Matrix gives an RGB profile's three curves (rTRC, gTRC, bTRC) and its matrix to XYZ (rXYZ, gXYZ, bXYZ), for PdfIccRgb.
 // - Named colours: the namedColor2Tag's PCS value of each colour. A tint dilutes its colour towards the paper's white
 //   (in Lab), and the colours of one ContextColor (a duotone, …) print over each other: their sRGB reflectances multiply.
 //   ECMA-388 lets a consumer approximate named colours from these PCS values.
@@ -91,6 +92,35 @@ internal sealed class XpsIccTransform
             if (!lab && !Is(icc, 20, "XYZ "u8))
                 return null;
             return (Tag(icc, tag) ?? Tag(icc, "A2B0")) is { } table ? Lut(icc, table.Offset, table.Size, channels, lab, icc[8]) : null;
+        }
+        catch (Exception ex) when (ex is ArgumentException or IndexOutOfRangeException or InvalidDataException or OverflowException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// The curves (to linear light) of an RGB profile of curves and a matrix and the matrix from there to D50 XYZ, row
+    /// by row; null for any other profile or a damaged one.
+    /// </summary>
+    internal static (Func<double, double>[] Curves, double[] ToXyz)? Matrix(byte[] icc)
+    {
+        try
+        {
+            if (icc.Length < 132 || !Is(icc, 16, "RGB "u8) || !Is(icc, 20, "XYZ "u8))
+                return null;
+            var curves = new Func<double, double>[3];
+            var toXyz = new double[9];
+            for (var c = 0; c < 3; c++)
+            {
+                if (Tag(icc, "rgb"[c] + "TRC") is not { } curve || Tag(icc, "rgb"[c] + "XYZ") is not { Size: >= 20 } colorant || !Is(icc, colorant.Offset, "XYZ "u8)
+                    || Curves(icc, curve.Offset, 1, curve.Offset + curve.Size) is not { } read)
+                    return null;
+                curves[c] = read[0];
+                for (var i = 0; i < 3; i++)
+                    toXyz[i * 3 + c] = S15(icc, colorant.Offset + 8 + 4 * i);
+            }
+            return (curves, toXyz);
         }
         catch (Exception ex) when (ex is ArgumentException or IndexOutOfRangeException or InvalidDataException or OverflowException)
         {

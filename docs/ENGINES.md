@@ -2994,6 +2994,12 @@ each paragraph keeps its place on the page instead of joining a document's flow.
 - **Type 3 glyphs** on the page stay text in a substitute font when they have a character, so it can be edited; one painted in
   colours of its own (a badge, a logo) is drawn, unless its character is an emoji or another symbol. A line with drawn
   glyphs in it is split around them, so the text after one keeps its place.
+- **RGB profiles of curves and a matrix** (Adobe RGB, Display P3, ProPhoto RGB; PDF → SVG too): colours, spot colours and
+  palettes over one, gradients and pictures become sRGB (`PdfIccRgb`), as PDFium shows them; colours outside sRGB are cut
+  off. A JPEG in such a profile is written again at quality 95; one in sRGB is kept as it is. At most 64 profiles a PDF,
+  4 MB each. RGB profiles of lookup tables, and CMYK ones, are still read without the profile, `/DefaultRGB` isn't
+  applied, and PDF → Word and HWP take the numbers as sRGB. shortcut: on a slide, text and table colours are matched by
+  number, so a device colour with exactly the numbers of a profiled one on the page gets that one's look.
 - **Turned text** becomes text boxes turned by its own angle; letters within half a degree of each other are read together.
 - **Not rebuilt yet**: form values as text boxes, vertical CJK writing. PDF → DOCX stays the route for a document that
   should flow.
@@ -3152,7 +3158,8 @@ metadata, compression, password, PDF/A), so all of them work on the gray file, a
   gray is as light as the table for the intent says, that of the content (`ri`, a graphics state's `/RI`) or of the
   picture (`/Intent`), else relative colorimetric; a missing table is AToB0's. Black point compensation keeps black ink
   black, and paper is white under the absolute intent too. A separation takes its tint transform's colour through its
-  alternate's profile. Profiles of curves and a matrix (sRGB, Adobe RGB) stay read as sRGB. At most 64 profiles a PDF,
+  alternate's profile. An RGB profile of curves and a matrix (Adobe RGB, Display P3) gives its luminance
+  (`PdfIccRgb`); sRGB itself is read as a device colour. At most 64 profiles a PDF,
   32 MB each. shortcut: a form starts with the default intent, and a picture without one has it too.
 - **Content** (`PdfGrayContent`): the colour operators of pages, forms, tiling patterns, Type 3 glyphs, annotation
   appearances and default appearances become `g` / `G`, from device, calibrated, ICC-based, Lab, Indexed, Separation and

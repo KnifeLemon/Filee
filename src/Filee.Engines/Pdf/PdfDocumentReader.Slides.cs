@@ -290,6 +290,7 @@ internal sealed partial class PdfDocumentReader
         var (leftOut, drawnGlyphs) = GlyphFates(page, drawing, hidden);
         drawnGlyphs.UnionWith(drawing.Letters.Where(l => l.Order >= drawing.AnnotationsFrom).Select(l => l.Order));
         _leftOut = leftOut;
+        _profiled = drawing.Profiled;
         PageContent content;
         try
         {
@@ -359,6 +360,17 @@ internal sealed partial class PdfDocumentReader
     }
 
     // ───────────────────────── Text the PDF hides or a text box can't show ─────────────────────────
+
+    /// <summary>The page's colours in an RGB profile and what they are in sRGB (PdfSlideDrawing.Profiled); PDF → PPTX only.</summary>
+    private Dictionary<SKColor, SKColor> _profiled = [];
+
+    /// <summary>
+    /// A colour of PdfPig's page ("#RRGGBB") in sRGB. shortcut: a page that also has the very same numbers as a device
+    /// colour gets the profile's look for both, as PdfPig's page doesn't say which is which.
+    /// </summary>
+    private string? InSrgb(string? color) =>
+        _profiled.Count > 0 && color is not null && SKColor.TryParse(color, out var raw) && _profiled.TryGetValue(raw, out var srgb)
+            ? $"#{srgb.Red:X2}{srgb.Green:X2}{srgb.Blue:X2}" : color;
 
     /// <summary>Which layers of the PDF are off where it opens (PdfLayerDefaults); null when it has none.</summary>
     private PdfLayerDefaults? _layers;
@@ -1244,7 +1256,7 @@ internal sealed partial class PdfDocumentReader
             var path = pictures[match].PicturePath!;
             var natural = image.Image is { } source && PictureSize(path) is { } size && size == (source.WidthInSamples, source.HeightInSamples);
             // A picture cut out of the rendered page is the part of the page it shows, upright.
-            var picture = natural ? Placed(Masked(path, image), image, false) : new PdfSlidePicture(Box(pictures[match].PictureBounds!.Value, height), path);
+            var picture = natural ? Placed(Masked(InSrgb(path, image), image), image, false) : new PdfSlidePicture(Box(pictures[match].PictureBounds!.Value, height), path);
             if (picture is not null)
             {
                 budget.Object();
@@ -1286,6 +1298,24 @@ internal sealed partial class PdfDocumentReader
         }
         var file = NewMediaPath("png");
         using (var encoded = bitmap.Encode(SKEncodedImageFormat.Png, 100))
+        using (var output = File.Create(file))
+            encoded.SaveTo(output);
+        return file;
+    }
+
+    /// <summary>The picture file <paramref name="path"/> with its colours turned from their profile into sRGB (a file of its own); itself when it has none.</summary>
+    private string InSrgb(string path, PdfPaintedImage image)
+    {
+        // One PdfPig can't decode (Own) was cut out of the rendered page, which is sRGB.
+        if (image is not { Profile: { } profile, Own: null })
+            return path;
+        using var source = SKBitmap.Decode(path);
+        if (source is null || (long)source.Width * source.Height > MaxGraphicsPixels)
+            return path;
+        using var bitmap = profile.Convert(source);
+        var jpeg = path.EndsWith(".jpg", StringComparison.Ordinal);
+        var file = NewMediaPath(jpeg ? "jpg" : "png");
+        using (var encoded = bitmap.Encode(jpeg ? SKEncodedImageFormat.Jpeg : SKEncodedImageFormat.Png, PdfIccRgb.JpegQuality))
         using (var output = File.Create(file))
             encoded.SaveTo(output);
         return file;

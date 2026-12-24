@@ -91,7 +91,7 @@ internal sealed partial class PdfDocumentReader
     /// thick as the page draws it: its width scaled by the transformation it was painted under
     /// (<paramref name="scales"/>, from <see cref="StrokeScales"/>), as the slides' shapes are.
     /// </summary>
-    private static (List<Rule> Rules, List<(PdfRectangle Bounds, string Color)> Shades) PageRules(IEnumerable<PdfPath> paths,
+    private (List<Rule> Rules, List<(PdfRectangle Bounds, string Color)> Shades) PageRules(IEnumerable<PdfPath> paths,
         Dictionary<PdfPath, double>? scales)
     {
         var rules = new List<Rule>();
@@ -101,8 +101,8 @@ internal sealed partial class PdfDocumentReader
         {
             if (path.IsClipping || (!path.IsFilled && !path.IsStroked))
                 continue;
-            var stroke = path.IsStroked ? Color(path.StrokeColor) ?? "#000000" : null;
-            var fill = path.IsFilled ? Color(path.FillColor) ?? "#000000" : null;
+            var stroke = path.IsStroked ? InSrgb(Color(path.StrokeColor)) ?? "#000000" : null;
+            var fill = path.IsFilled ? InSrgb(Color(path.FillColor)) ?? "#000000" : null;
             var dashed = path.LineDashPattern is { Array.Count: > 0 };
             foreach (var subpath in path)
             {
@@ -217,7 +217,7 @@ internal sealed partial class PdfDocumentReader
     /// Ruled tables of a page; the words in them are taken out of <paramref name="words"/>. Grids are tried largest
     /// first, and a grid inside a table already found (a table in a cell) stays part of that cell.
     /// </summary>
-    private static List<RuledTable> RuledTables(Page page, List<TextWord> words)
+    private List<RuledTable> RuledTables(Page page, List<TextWord> words)
     {
         var (rules, shades) = PageRules(page.Paths, StrokeScales(page.Operations, page.Paths));
         var tables = new List<RuledTable>();

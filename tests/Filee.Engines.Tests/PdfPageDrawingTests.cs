@@ -4,6 +4,7 @@
 
 using Filee.Core.Conversion;
 using Filee.Core.Presets;
+using Filee.Engines.Pdf;
 using Filee.Engines.Slides;
 using SkiaSharp;
 
@@ -74,6 +75,93 @@ public class PdfPageDrawingTests(EngineFixture fx) : IClassFixture<EngineFixture
             }
         }
         return count;
+    }
+
+    // ───────── Colour profiles ─────────
+
+    /// <summary>An RGB profile of a gamma of 2.2 and Adobe RGB's primaries (D50).</summary>
+    internal static byte[] WideProfile()
+    {
+        static byte[] Xyz(params double[] values) =>
+            [.. "XYZ "u8, 0, 0, 0, 0, .. values.SelectMany(v => { var i = (int)Math.Round(v * 65536); return new[] { (byte)(i >> 24), (byte)(i >> 16), (byte)(i >> 8), (byte)i }; })];
+        byte[] gamma = [.. "curv"u8, 0, 0, 0, 0, 0, 0, 0, 1, 2, 51];
+        return XpsTests.Icc("mntr", "RGB ", "XYZ ", 2, ("rXYZ", Xyz(0.60974, 0.31111, 0.01947)), ("gXYZ", Xyz(0.20528, 0.62567, 0.06087)),
+            ("bXYZ", Xyz(0.14919, 0.06322, 0.74457)), ("rTRC", gamma), ("gTRC", gamma), ("bTRC", gamma));
+    }
+
+    /// <summary>What <see cref="WideProfile"/>'s 0.2 0.6 0.4 is in sRGB (0.2 0.6 0.4 itself there is 51, 153, 102).</summary>
+    private static readonly SKColor Wide = new(0, 154, 99);
+
+    private static void IsClose(SKBitmap page, double x, double y, SKColor expected)
+    {
+        var actual = At(page, x, y);
+        Assert.True(Math.Abs(actual.Red - expected.Red) <= 4 && Math.Abs(actual.Green - expected.Green) <= 4 && Math.Abs(actual.Blue - expected.Blue) <= 4,
+            $"{actual} at {x}, {y}, not {expected}");
+    }
+
+    [Theory]
+    [InlineData("svg")]
+    [InlineData("pptx")]
+    public async Task Colours_in_a_wide_RGB_profile_are_turned_into_sRGB(string format)
+    {
+        var picture = string.Concat(Enumerable.Repeat("339966", 16)) + ">";
+        using var photo = new SKBitmap(16, 16);
+        photo.Erase(new SKColor(0x33, 0x99, 0x66));
+        using var jpeg = photo.Encode(SKEncodedImageFormat.Jpeg, 100);
+        var pdf = Page("/W cs 0.2 0.6 0.4 sc 10 210 40 40 re f 0.2 0.6 0.4 rg 60 210 40 40 re f /W CS 0.2 0.6 0.4 SC 20 w 110 230 m 150 230 l S "
+                + "/Spot cs 0.5 scn 160 210 40 40 re f /Tile cs 0.2 0.6 0.4 /P scn 210 210 40 40 re f /W cs 0.2 0.6 0.4 sc BT /F1 100 Tf 10 120 Td (I) Tj ET "
+                + "q 40 0 0 40 60 130 cm /Raw Do Q q 40 0 0 40 110 130 cm /Photo Do Q q 40 0 0 40 160 130 cm /Palette Do Q q 210 130 40 40 re W n /Sh sh Q "
+                + "q 40 0 0 40 10 60 cm BI /W 1 /H 1 /BPC 8 /CS /W /F /AHx ID 339966> EI Q",
+            "/ColorSpace<</W[/ICCBased 6 0 R]/Spot[/Separation/Leaf 7 0 R<</FunctionType 2/Domain[0 1]/N 1/C0[1 1 1]/C1[0.2 0.6 0.4]>>]/Tile[/Pattern 7 0 R]>>"
+                + "/Pattern<</P 8 0 R>>/XObject<</Raw 9 0 R/Photo 10 0 R/Palette 11 0 R>>"
+                + "/Shading<</Sh<</ShadingType 2/ColorSpace/W/Coords[210 0 250 0]/Function<</FunctionType 2/Domain[0 1]/N 1/C0[0.2 0.6 0.4]/C1[0.2 0.6 0.4]>>>>>>",
+            more:
+            [
+                RawPdf.Stream("/N 3", System.Text.Encoding.Latin1.GetString(WideProfile())), "[/ICCBased 6 0 R]",
+                RawPdf.Stream("/Type/Pattern/PatternType 1/PaintType 2/TilingType 1/BBox[0 0 40 40]/XStep 40/YStep 40/Resources<<>>", "0 0 40 40 re f"),
+                RawPdf.Stream("/Type/XObject/Subtype/Image/Width 4/Height 4/BitsPerComponent 8/ColorSpace 7 0 R/Filter/ASCIIHexDecode", picture),
+                RawPdf.Stream("/Type/XObject/Subtype/Image/Width 16/Height 16/BitsPerComponent 8/ColorSpace[/ICCBased 6 0 R]/Filter/DCTDecode", System.Text.Encoding.Latin1.GetString(jpeg.ToArray())),
+                RawPdf.Stream("/Type/XObject/Subtype/Image/Width 1/Height 1/BitsPerComponent 8/ColorSpace[/Indexed 7 0 R 1<000000339966>]/Filter/ASCIIHexDecode", "01>"),
+            ]);
+
+        using var page = await DrawnAsync(pdf, format);
+
+        IsClose(page, 80, 230, new SKColor(51, 153, 102)); // device RGB beside it
+        IsClose(page, 180, 230, new SKColor(127, 205, 179)); // half of the spot colour
+        foreach (var (x, y) in new[] { (30, 230), (130, 230), (230, 230), (24, 155), (80, 150), (130, 150), (180, 150), (230, 150), (30, 80) })
+            IsClose(page, x, y, Wide);
+    }
+
+    [Fact]
+    public void An_RGB_profile_that_is_sRGB_or_damaged_leaves_its_colours_as_they_are()
+    {
+        Assert.Null(PdfIccRgb.Create(SrgbProfile.Bytes));
+        var profile = WideProfile();
+        Assert.Equal((1, 1, 1), PdfIccRgb.Create(profile)!.Convert(1, 1, 1) is var (r, g, b) ? (Math.Round(r, 1), Math.Round(g, 1), Math.Round(b, 1)) : default);
+        PdfIccRgb.Create(profile)!.Convert(double.NaN, double.PositiveInfinity, -4);
+        for (var length = 0; length < profile.Length; length++)
+            PdfIccRgb.Create(profile[..length]);
+        for (var i = 0; i < profile.Length; i++)
+        {
+            var damaged = (byte[])profile.Clone();
+            damaged[i] ^= 0xFF;
+            var (x, y, z) = PdfIccRgb.Create(damaged)?.Convert(0.2, 0.6, 0.4) ?? default;
+            Assert.True(x is >= 0 and <= 1 && y is >= 0 and <= 1 && z is >= 0 and <= 1);
+        }
+    }
+
+    [Theory]
+    [InlineData("svg")]
+    [InlineData("pptx")]
+    public async Task Colour_spaces_that_name_each_other_and_damaged_profiles_end(string format)
+    {
+        var pdf = Page("/A cs 0 1 0 sc 10 210 40 40 re f /B cs 1 scn 60 210 40 40 re f /C cs 1 0 0 sc 110 210 40 40 re f 0 0 1 rg 160 210 40 40 re f",
+            "/ColorSpace<</A 6 0 R/B[/Indexed/B 0<00>]/C[/ICCBased 7 0 R]>>",
+            more: ["[/Indexed 6 0 R 0<00>]", RawPdf.Stream("/N 3/Filter/FlateDecode", "not deflated")]);
+
+        using var page = await DrawnAsync(pdf, format);
+
+        Shows(page, 180, 230, Blue);
     }
 
     // ───────── Annotations and form fields ─────────

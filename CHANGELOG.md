@@ -50,6 +50,8 @@ Rename this heading to the version number when you release it.
   photo frame, cuts to that shape again.
 - **PDF → PowerPoint keeps slanted text at any angle**. Text that didn't run at a whole degree was lost. Coloured glyphs
   of fonts drawn by the PDF itself (Type 3) are on the slide too.
+- **PDF → SVG, PDF → PowerPoint and grayscale PDFs follow RGB colour profiles** such as Adobe RGB and Display P3: colours,
+  gradients and photos in one look as they should instead of duller.
 - **PDF → SVG keeps the outline of text that is both filled and outlined**, and PDF → PowerPoint no longer loses the
   outlines of letters a picture or colour shows through.
 - **Grayscale PDFs read press and scanner colour profiles**: colours, spot colours and pictures with one become as light as

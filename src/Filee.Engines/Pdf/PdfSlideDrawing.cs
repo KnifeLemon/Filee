@@ -26,6 +26,9 @@
 // - after the page's content the appearance of its annotations and form fields (/AP /N, the state /AS picks), as a
 //   viewer shows them: not hidden or no-view ones, nor popups. One without an appearance isn't drawn.
 //
+// Colours, shadings and pictures in an RGB ICC profile other than sRGB (Adobe RGB, Display P3) are turned into sRGB
+// here (PdfIccRgb), since PdfPig takes the profile's numbers as they are.
+//
 // Function-based and mesh shadings are drawn into pictures when they are met (PdfShadingPictures), with the gradient
 // they look like when they are close to one.
 //
@@ -151,6 +154,9 @@ internal sealed record PdfPaintedImage(int Order, PdfClip? Clip, PdfMask? Mask, 
 {
     /// <summary>The picture as Filee's own decoders read it, where PdfPig can't (see <see cref="PdfOwnPicture"/>).</summary>
     public PdfOwnPicture? Own { get; init; }
+
+    /// <summary>The profile the picture's colours are in, when they aren't sRGB; drawing it (PdfRasterCache.Read) turns them into sRGB.</summary>
+    public PdfIccRgb? Profile { get; init; }
 
     /// <summary>A stencil mask: it paints <see cref="MaskColor"/> where its samples say.</summary>
     public bool IsMask => Image?.IsImageMask ?? Own?.IsMask ?? false;
@@ -330,6 +336,12 @@ internal sealed class PdfSlideDrawing : IDisposable
     /// last run starting at or before it.
     /// </summary>
     public List<(int From, int Layer)> LayerRuns { get; } = [];
+
+    /// <summary>
+    /// The colours the page's content set in an RGB profile, as PdfPig gives them (the profile's numbers taken as sRGB),
+    /// and what they are in sRGB: PdfPig's own page has only the first.
+    /// </summary>
+    public Dictionary<SKColor, SKColor> Profiled { get; } = [];
 
     /// <summary>
     /// The page shows text in a font PdfPig can't load: those glyphs are neither text nor drawn, so the page is shown
@@ -539,9 +551,49 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
                 case SetStrokeColorAdvanced { PatternName: not null, Operands.Length: > 0 } stroke when state.CurrentStrokingColor is TilingPatternColor pattern:
                     state.CurrentStrokingColor = Inked(pattern, state.ColorSpaceContext?.CurrentStrokingColorSpace, stroke.Operands);
                     break;
+                case SetNonStrokeColorSpace { Name: var name }:
+                    NoteProfile(state.ColorSpaceContext?.CurrentNonStrokingColorSpace, name);
+                    break;
+                case SetStrokeColorSpace { Name: var name }:
+                    NoteProfile(state.ColorSpaceContext?.CurrentStrokingColorSpace, name);
+                    break;
+                case SetNonStrokeColor or SetNonStrokeColorAdvanced when _profiles && PdfIccRgb.Of(state.ColorSpaceContext?.CurrentNonStrokingColorSpace) is { } profile:
+                    state.CurrentNonStrokingColor = InSrgb(state.CurrentNonStrokingColor, profile);
+                    break;
+                case SetStrokeColor or SetStrokeColorAdvanced when _profiles && PdfIccRgb.Of(state.ColorSpaceContext?.CurrentStrokingColorSpace) is { } profile:
+                    state.CurrentStrokingColor = InSrgb(state.CurrentStrokingColor, profile);
+                    break;
             }
         }
     }
+
+    /// <summary>Whether a colour space with a profile was met: other content needn't look for one at each colour.</summary>
+    private bool _profiles;
+
+    private void NoteProfile(ColorSpaceDetails? space, IToken? token) =>
+        _profiles |= PdfIccRgb.Attach(space, token, PdfScanner, FilterProvider, ResourceStore) is not null;
+
+    private IColor? InSrgb(IColor? color, PdfIccRgb profile)
+    {
+        if (color is null or PatternColor)
+            return color;
+        double r, g, b;
+        try
+        {
+            (r, g, b) = color.ToRGBValues();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or ArgumentException or IndexOutOfRangeException)
+        {
+            return color;
+        }
+        var srgb = profile.Convert(r, g, b);
+        if (_depth == 0 && _drawing.Profiled.Count < MaxProfiled)
+            _drawing.Profiled[new SKColor(PdfShadings.Byte(r), PdfShadings.Byte(g), PdfShadings.Byte(b))] = new SKColor(PdfShadings.Byte(srgb.R), PdfShadings.Byte(srgb.G), PdfShadings.Byte(srgb.B));
+        return new RGBColor(srgb.R, srgb.G, srgb.B);
+    }
+
+    /// <summary>Colours kept in <see cref="PdfSlideDrawing.Profiled"/> at most.</summary>
+    private const int MaxProfiled = 10_000;
 
     /// <summary>
     /// An uncoloured pattern with the colour "scn" gives it, which PdfPig leaves out: a pattern object of its own, so the
@@ -556,6 +608,7 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
         {
             var underlying = (space as PatternColorSpaceDetails)?.UnderlyingColourSpace;
             color = underlying is not null && underlying.NumberOfColorComponents == values.Length ? Rgb(underlying.GetColor(values)) : DeviceColor([.. values]);
+            color = PdfIccRgb.Of(space)?.Convert(color) ?? color;
         }
         catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
         {
@@ -982,6 +1035,8 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
             _fills[shading] = fills = [];
         if (fills.Find(f => f.Space == space) is { } known)
             return known;
+        if (shading.ShadingDictionary.TryGet(NameToken.ColorSpace, out var token))
+            PdfIccRgb.Attach(shading.ColorSpace, token, PdfScanner, FilterProvider, ResourceStore);
         var fill = new PdfShadingFill(shading, space);
         if (fills.Count < 8)
         {
@@ -1297,12 +1352,14 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
             // An image PdfPig can't read: PdfDocumentReader's picture of it (cut from the rendered page) keeps its place
             // on the slide; a backdrop draws it with Filee's own decoders where they read it.
         }
-        AddImage(image, xObjectContentRecord.AppliedTransformation, _budget.Paints < MaxPaints ? Own(xObjectContentRecord.Stream, image) : null);
+        AddImage(image, xObjectContentRecord.Stream.StreamDictionary, xObjectContentRecord.AppliedTransformation,
+            _budget.Paints < MaxPaints ? Own(xObjectContentRecord.Stream, image) : null);
     }
 
-    protected override void RenderInlineImage(InlineImage inlineImage) => AddImage(inlineImage, CurrentTransformationMatrix);
+    protected override void RenderInlineImage(InlineImage inlineImage) => AddImage(inlineImage, inlineImage.ImageDictionary, CurrentTransformationMatrix);
 
-    private void AddImage(IPdfImage? image, TransformationMatrix matrix, PdfOwnPicture? own = null)
+    /// <param name="dictionary">The picture's as the PDF has it: in the one PdfPig gives, a profile is no longer an object of its own.</param>
+    private void AddImage(IPdfImage? image, DictionaryToken dictionary, TransformationMatrix matrix, PdfOwnPicture? own = null)
     {
         if (_budget.Paints < MaxPaints)
         {
@@ -1310,12 +1367,15 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
             var state = GetCurrentState();
             var alpha = Math.Clamp(double.IsFinite(state.AlphaConstantNonStroking) ? state.AlphaConstantNonStroking : 1, 0, 1);
             var place = ToSlide(matrix);
+            var profile = image is { IsImageMask: false } && (dictionary.TryGet(NameToken.ColorSpace, out var space) || dictionary.TryGet(NameToken.Create("CS"), out space))
+                ? PdfIccRgb.Attach(image.ColorSpaceDetails, space, PdfScanner, FilterProvider, ResourceStore) : null;
             var (clip, mask) = Through(state, place.MapRect(SKRect.Create(0, 0, 1, 1)));
             _drawing.Paints.Add(new PdfPaintedImage(_order, clip, mask, place, image,
                 Rgb(state.CurrentNonStrokingColor).WithAlpha((byte)Math.Round(alpha * 255)), alpha)
             {
                 Blend = Blend(state),
                 Own = own,
+                Profile = profile,
             });
         }
         _order++;
@@ -1803,6 +1863,15 @@ internal static class PdfShadings
 
     internal static byte Byte(double value) => (byte)Math.Round(Math.Clamp(double.IsFinite(value) ? value : 0, 0, 1) * 255);
 
+    /// <summary>A colour of a shading's space as sRGB.</summary>
+    internal static SKColor Rgb(ColorSpaceDetails space, ReadOnlySpan<double> components)
+    {
+        space.GetRgb(components, out var r, out var g, out var b);
+        if (PdfIccRgb.Of(space) is { } profile)
+            (r, g, b) = profile.Convert(r, g, b);
+        return new SKColor(Byte(r), Byte(g), Byte(b));
+    }
+
     /// <summary>The share of white in a colour (a luminosity soft mask's alpha).</summary>
     internal static double Luminosity(SKColor color) => (0.3 * color.Red + 0.59 * color.Green + 0.11 * color.Blue) / 255;
 
@@ -1837,8 +1906,7 @@ internal static class PdfShadings
         try
         {
             var components = shading.Eval([start + Math.Clamp(t, 0, 1) * (end - start)]);
-            shading.ColorSpace.GetRgb(components, out var r, out var g, out var b);
-            return new SKColor(Byte(r), Byte(g), Byte(b));
+            return Rgb(shading.ColorSpace, components);
         }
         catch (Exception ex) when (ex is ArgumentException or IndexOutOfRangeException or InvalidOperationException or NotSupportedException
                                        or InvalidCastException or NullReferenceException)
