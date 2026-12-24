@@ -1171,7 +1171,10 @@ services (FontResolver with font fallback, the HarfBuzz shaper, the UAX #14 line
   and 2010, custom ones too, reversed or without the value, in Filee's own drawings (`ConditionalIcons.cs`).
   XLSX (conditionalFormatting and the x14 list), XLSB (`XlsbReader.ConditionalFormats.cs`), XLS (CONDFMT / CF, and
   CFEX, CONDFMT12 and CF12 of Excel 2007 and later: `BiffConditionalFormats.cs`) and ODS (style:map conditions and
-  LibreOffice's calcext list: `OdsConditionalFormats.cs`).
+  LibreOffice's calcext list: `OdsConditionalFormats.cs`). An ODS rule gives its cells a whole cell style, so it also
+  changes font, size, super- and subscript, alignment, indent, wrapping, rotation and diagonals. What the printer has
+  no drawing for (text shadow, outline, overline, relief, letter spacing and scale, content not to print) is named as
+  left out, the rest of such a rule is still applied.
 - **Formulas of rules** (`CellFormula.cs` parses, `CellFormulaEvaluator.cs` works them out; cells' own formulas are not
   recalculated, their saved values count). References (relative and absolute, other sheets, names of cells), the
   comparison, arithmetic and & operators and about fifty functions of the kind rules use (AND, OR, NOT, IF, IS...,

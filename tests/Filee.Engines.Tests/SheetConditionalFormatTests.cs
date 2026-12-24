@@ -526,6 +526,43 @@ public sealed class SheetConditionalFormatTests(EngineFixture fx) : IClassFixtur
         Assert.All(look.Styles.Values, s => Assert.True(s.Bold));
     }
 
+    /// <summary>A style with <paramref name="cell"/> and <paramref name="text"/> properties and alignment, given to A4 and A5 by a map.</summary>
+    private static string Restyled(string cell, string text, string paragraph = "") =>
+        $"<style:style style:name=\"Big\" style:family=\"table-cell\"><style:table-cell-properties {cell}/><style:paragraph-properties {paragraph}/><style:text-properties {text}/></style:style>" +
+        "<style:style style:name=\"ce1\" style:family=\"table-cell\"><style:table-cell-properties style:vertical-align=\"top\"/><style:paragraph-properties fo:text-align=\"center\"/>" +
+        $"<style:text-properties fo:font-size=\"9pt\" style:font-name=\"Arial\"/>{Map("cell-content()>3", "Big")}</style:style>";
+
+    [Fact]
+    public void Open_document_conditions_change_font_size_and_alignment_too()
+    {
+        var look = OdsLook(Restyled("style:text-align-source=\"fix\" fo:wrap-option=\"wrap\" style:rotation-angle=\"45\" style:diagonal-bl-tr=\"0.5pt solid #ff0000\"",
+            "fo:font-size=\"18pt\" style:font-name=\"Georgia\" style:text-underline-style=\"solid\" style:text-underline-type=\"double\" style:text-position=\"super 58%\"",
+            "fo:text-align=\"end\" fo:margin-left=\"15pt\""));
+
+        Assert.Equal(("A4 A5", 0), (Rows(look), look.LeftOut));
+        var style = look.Styles[(3, 0)];
+        Assert.Equal(("Georgia", 18, true, true, 1), (style.FontName, style.FontSize, style.Underline, style.DoubleUnderline, style.Script));
+        Assert.Equal((CellAlign.Right, true, 2, 45), (style.Align, style.Wrap, style.Indent, style.Rotation));
+        Assert.Equal("#FF0000", style.DiagonalUp.Color);
+        Assert.Equal(CellVerticalAlign.Top, style.VerticalAlign); // the cell's own: the rule's style has none
+
+        var others = OdsLook(Restyled("style:repeat-content=\"true\" style:vertical-align=\"middle\" style:shrink-to-fit=\"true\"", "")).Styles[(4, 0)];
+        Assert.Equal((CellSpecialAlign.Fill, CellVerticalAlign.Center, true, CellAlign.Center, 9), (others.SpecialAlign, others.VerticalAlign, others.Shrink, others.Align, others.FontSize));
+    }
+
+    [Theory]
+    [InlineData("", "fo:text-shadow=\"1pt 1pt\"", 1)]
+    [InlineData("", "style:text-outline=\"true\" fo:letter-spacing=\"2pt\"", 1)]
+    [InlineData("style:print-content=\"false\"", "", 1)]
+    [InlineData("style:print-content=\"true\"", "fo:text-shadow=\"none\" style:text-outline=\"false\" fo:letter-spacing=\"normal\" style:text-scale=\"100%\"", 0)]
+    public void What_an_open_document_condition_changes_and_the_printer_does_not_draw_is_named(string cell, string text, int leftOut)
+    {
+        var styles = Restyled(cell, text + " fo:font-size=\"18pt\"");
+        var look = OdsLook(styles);
+        Assert.Equal(("A4 A5", leftOut), (Rows(look), look.LeftOut)); // the rest of it is applied
+        Assert.Equal(new SheetLeftOut(leftOut, 0), Check(Ods(styles)));
+    }
+
     private static string Entry(string type, string value) => $"<calcext:formatting-entry calcext:value=\"{value}\" calcext:type=\"{type}\"/>";
 
     /// <summary>A colour scale, a data bar, an icon set and a rule about days, as Calc writes them.</summary>

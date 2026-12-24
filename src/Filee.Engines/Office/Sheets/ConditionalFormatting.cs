@@ -120,10 +120,10 @@ internal sealed class ConditionalFormatting(Worksheet sheet, Workbook? book, Dat
         : ConditionalIcons.Count(icons.Name) == icons.Thresholds.Count;
 
     /// <summary>
-    /// The rules whose ranges reach the cells of <paramref name="area"/> and that can't be applied. A rule without a
+    /// The rules whose ranges reach the cells of <paramref name="area"/> and that can't be applied, or not all of. A rule without a
     /// look of its own that doesn't keep others from its cells changes nothing and isn't counted.
     /// </summary>
-    public int CountLeftOut(CellRange area) => sheet.ConditionalFormats.Count(rule => Counts(rule, area) && !CanApply(rule));
+    public int CountLeftOut(CellRange area) => sheet.ConditionalFormats.Count(rule => Counts(rule, area) && (!CanApply(rule) || rule.Style is { Incomplete: true }));
 
     private static bool Counts(ConditionalFormat rule, CellRange area) =>
         (rule.Type is "dataBar" or "iconSet" or "colorScale" or ConditionalFormat.Unread || rule.StopIfTrue || rule.Style is not null && rule.Style != new DifferentialStyle())
@@ -184,7 +184,7 @@ internal sealed class ConditionalFormatting(Worksheet sheet, Workbook? book, Dat
             {
                 // Left out as a whole: nothing of it was applied yet.
             }
-            if (!applied)
+            if (!applied || rule.Style is { Incomplete: true })
                 look.LeftOut++;
         }
         foreach (var (position, state) in decided)
@@ -666,6 +666,9 @@ internal sealed class ConditionalFormatting(Worksheet sheet, Workbook? book, Dat
         private bool? _bold, _italic, _underline, _strike;
         private CellBorder? _left, _right, _top, _bottom;
 
+        /// <summary>The look with the font and alignment only OpenDocument's rules change; null without one.</summary>
+        private DifferentialStyle? _text;
+
         public void Apply(DifferentialStyle? style, string? scaleColor)
         {
             if (_fill is null)
@@ -685,10 +688,54 @@ internal sealed class ConditionalFormatting(Worksheet sheet, Workbook? book, Dat
             _right ??= style.Right;
             _top ??= style.Top;
             _bottom ??= style.Bottom;
+            if (HasText(style))
+            {
+                _text = _text is not { } first ? style : first with
+                {
+                    FontName = first.FontName ?? style.FontName,
+                    FontSize = first.FontSize ?? style.FontSize,
+                    DoubleUnderline = first.DoubleUnderline ?? style.DoubleUnderline,
+                    Script = first.Script ?? style.Script,
+                    Align = first.Align ?? style.Align,
+                    SpecialAlign = first.SpecialAlign ?? style.SpecialAlign,
+                    VerticalAlign = first.VerticalAlign ?? style.VerticalAlign,
+                    Wrap = first.Wrap ?? style.Wrap,
+                    Shrink = first.Shrink ?? style.Shrink,
+                    Indent = first.Indent ?? style.Indent,
+                    Rotation = first.Rotation ?? style.Rotation,
+                    DiagonalUp = first.DiagonalUp ?? style.DiagonalUp,
+                    DiagonalDown = first.DiagonalDown ?? style.DiagonalDown,
+                };
+            }
         }
+
+        private static bool HasText(DifferentialStyle style) => style is not
+        {
+            FontName: null, FontSize: null, DoubleUnderline: null, Script: null, Align: null, SpecialAlign: null, VerticalAlign: null,
+            Wrap: null, Shrink: null, Indent: null, Rotation: null, DiagonalUp: null, DiagonalDown: null,
+        };
 
         public readonly CellStyle On(CellStyle style)
         {
+            if (_text is { } text)
+            {
+                style = style with
+                {
+                    FontName = text.FontName ?? style.FontName,
+                    FontSize = text.FontSize ?? style.FontSize,
+                    DoubleUnderline = text.DoubleUnderline ?? style.DoubleUnderline,
+                    Script = text.Script ?? style.Script,
+                    Align = text.Align ?? style.Align,
+                    SpecialAlign = text.SpecialAlign ?? style.SpecialAlign,
+                    VerticalAlign = text.VerticalAlign ?? style.VerticalAlign,
+                    Wrap = text.Wrap ?? style.Wrap,
+                    Shrink = text.Shrink ?? style.Shrink,
+                    Indent = text.Indent ?? style.Indent,
+                    Rotation = text.Rotation ?? style.Rotation,
+                    DiagonalUp = text.DiagonalUp ?? style.DiagonalUp,
+                    DiagonalDown = text.DiagonalDown ?? style.DiagonalDown,
+                };
+            }
             if (_fill is null && _color is null && _bold is null && _italic is null && _underline is null && _strike is null
                 && _left is null && _right is null && _top is null && _bottom is null)
                 return style;

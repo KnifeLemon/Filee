@@ -25,6 +25,8 @@ Rename this heading to the version number when you release it.
   inside a group now come along to Word, HWPX and ODT too, at their size. Freeform shapes are still left out. (#2461)
 - **XLS files keep their own theme colours**. Cells and conditional formats in a colour of the workbook's theme take
   that colour, not the nearest of the 56 old ones or Office's default.
+- **Conditional formats in ODS files change more than colours**. A rule's font, text size, alignment, wrapping and
+  rotation print too, and a shadow or outline Filee can't draw is named in the file's notice.
 
 ## 2.8.0
 
