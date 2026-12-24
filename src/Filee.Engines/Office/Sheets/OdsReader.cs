@@ -117,7 +117,7 @@ internal sealed class OdsReader
     public static Workbook Read(string path) => Read(path, whole: false);
 
     /// <summary>Reads <paramref name="path"/> as far as its output needs it.</summary>
-    /// <param name="whole">For another spreadsheet: also what only spreadsheets keep (hyperlinks).</param>
+    /// <param name="whole">For another spreadsheet: also what only spreadsheets keep (hidden sheets, hyperlinks).</param>
     internal static Workbook Read(string path, bool whole)
     {
         using var zip = DocumentPackage.Open(path, DocumentLimits.Default,
@@ -151,13 +151,19 @@ internal sealed class OdsReader
         var hidden = new List<XElement>();
         foreach (var table in spreadsheet.Elements(Table + "table"))
         {
+            var hides = false;
             var tableStyle = reader.Find("table", (string?)table.Attribute(Table + "style-name"));
             if ((string?)tableStyle?.Element(Style + "table-properties")?.Attribute(Table + "display") == "false")
             {
-                hidden.Add(table);
-                continue;
+                if (!whole)
+                {
+                    hidden.Add(table);
+                    continue;
+                }
+                hides = true;
             }
             var sheet = reader.ReadTable(table);
+            sheet.Visibility = hides ? SheetVisibility.Hidden : SheetVisibility.Visible;
             sheet.PageSetup = reader.PageSetup((string?)tableStyle?.Attribute(Style + "master-page-name") ?? "Default");
             sheet.PrintArea.AddRange(PrintRanges((string?)table.Attribute(Table + "print-ranges")));
             book.Sheets.Add(sheet);

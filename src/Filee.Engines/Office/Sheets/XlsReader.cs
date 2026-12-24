@@ -24,12 +24,12 @@ internal static class XlsReader
     public static Workbook Read(string path, CancellationToken cancellationToken = default) => Read(path, MaxCells, MaxTextCharacters, cancellationToken);
 
     /// <summary>Reads <paramref name="path"/> as far as its output needs it.</summary>
-    /// <param name="whole">For another spreadsheet: also what only spreadsheets keep (hyperlinks).</param>
+    /// <param name="whole">For another spreadsheet: also what only spreadsheets keep (hidden sheets, hyperlinks).</param>
     internal static Workbook Read(string path, bool whole, CancellationToken cancellationToken = default) =>
         Read(path, MaxCells, MaxTextCharacters, cancellationToken, whole);
 
     /// <summary>Reads every visible sheet of <paramref name="path"/> with explicit cell and text budgets.</summary>
-    /// <param name="whole">For another spreadsheet: also what only spreadsheets keep (hyperlinks).</param>
+    /// <param name="whole">For another spreadsheet: also what only spreadsheets keep (hidden sheets, hyperlinks).</param>
     internal static Workbook Read(string path, long maxCells, long maxTextCharacters, CancellationToken cancellationToken = default, bool whole = false)
     {
         // Web apps often save XLSX with an .xls name.
@@ -44,7 +44,7 @@ internal static class XlsReader
         }
 
         var file = XlsFile.Open(path, cancellationToken);
-        var layout = XlsLayout.Read(file, new XlsCells(file, maxCells, maxTextCharacters));
+        var layout = XlsLayout.Read(file, new XlsCells(file, maxCells, maxTextCharacters), whole);
         var book = new Workbook();
         if (layout.DefaultFontName is { } fontName)
             book.DefaultFontName = fontName;
@@ -56,7 +56,8 @@ internal static class XlsReader
             shown.Add(book.Sheets.Count);
             if (sheet.Content is { } content)
             {
-                book.Sheets.Add(Arrange(content, sheet));
+                book.Sheets.Add(Arrange(content, sheet, whole));
+                content.Visibility = sheet.Visible ? SheetVisibility.Visible : sheet.VeryHidden ? SheetVisibility.VeryHidden : SheetVisibility.Hidden;
                 foreach (var (range, address, location, tooltip) in whole ? sheet.Links : [])
                     SheetLinks.Add(book, content, range, address, location, tooltip);
             }
@@ -106,7 +107,8 @@ internal static class XlsReader
     }
 
     /// <summary>Gives a sheet its widths, heights, page setup and charts.</summary>
-    private static Worksheet Arrange(Worksheet sheet, XlsLayout.Sheet layout)
+    /// <param name="whole">Hidden columns and rows keep the size they have when they are shown again.</param>
+    private static Worksheet Arrange(Worksheet sheet, XlsLayout.Sheet layout, bool whole)
     {
         sheet.PageSetup = layout.PageSetup;
         sheet.Drawings.AddRange(layout.Charts);
@@ -129,14 +131,16 @@ internal static class XlsReader
         {
             if (hidden)
                 sheet.HiddenColumns.Add(c);
-            else
+            if (!hidden || whole && width > 0)
                 sheet.ColumnWidths[c] = width;
         }
         foreach (var (r, (points, custom, hidden)) in layout.Rows)
         {
             if (hidden)
                 sheet.HiddenRows.Add(r);
-            else if (custom)
+            if (hidden && !(whole && custom && points > 0))
+                continue;
+            if (custom)
                 sheet.RowHeights[r] = points;
             else if (points > 0)
                 sheet.AutoRowHeights[r] = points;

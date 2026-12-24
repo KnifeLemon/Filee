@@ -91,7 +91,7 @@ internal sealed class XlsxReader
     public static Workbook Read(string path) => Read(path, DocumentLimits.Default);
 
     /// <summary>Reads every visible sheet of <paramref name="path"/> within <paramref name="limits"/>.</summary>
-    /// <param name="whole">For another spreadsheet: also what only spreadsheets keep (hyperlinks).</param>
+    /// <param name="whole">For another spreadsheet: also what only spreadsheets keep (hidden sheets, hyperlinks).</param>
     internal static Workbook Read(string path, DocumentLimits limits, bool whole = false)
     {
         using var package = new OpcPackage(path, limits);
@@ -147,7 +147,13 @@ internal sealed class XlsxReader
         foreach (var sheet in workbook.Element(S + "sheets")?.Elements(S + "sheet") ?? [])
         {
             index++;
-            if ((string?)sheet.Attribute("state") is "hidden" or "veryHidden")
+            var state = (string?)sheet.Attribute("state") switch
+            {
+                "hidden" => SheetVisibility.Hidden,
+                "veryHidden" => SheetVisibility.VeryHidden,
+                _ => SheetVisibility.Visible,
+            };
+            if (state != SheetVisibility.Visible && !_whole)
             {
                 hidden.Add(sheet);
                 continue;
@@ -164,6 +170,7 @@ internal sealed class XlsxReader
             if (xml.Name != S + "worksheet")
                 continue; // dialog sheets and macro sheets have no cells the printer prints
             var read = ReadSheet((string?)sheet.Attribute("name") ?? "Sheet", xml, target);
+            read.Visibility = state;
             if (titles.TryGetValue(index, out var title))
             {
                 read.TitleRows = PrintTitleRows(title);

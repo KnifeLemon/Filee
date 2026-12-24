@@ -58,8 +58,9 @@ internal static class OdsWriter
             digit = fonts.Pixels(book.DefaultFontName, book.DefaultFontSize).DigitWidth;
         }
         var written = SheetLinks.Names(sheets, names);
+        var active = Worksheet.Active(sheets);
         for (var i = 0; i < sheets.Count; i++)
-            Table(body, sheets[i], names[i], styles, pictures, digit, Links(book, sheets[i], written));
+            Table(body, sheets[i], names[i], styles, pictures, digit, Links(book, sheets[i], written), hidden: i != active && sheets[i].Visibility != SheetVisibility.Visible);
 
         var content = Declaration +
                       $"<office:document-content {Namespaces} office:version=\"{Version}\"><office:automatic-styles>{styles.Xml()}</office:automatic-styles>" +
@@ -71,8 +72,9 @@ internal static class OdsWriter
         Add(zip, "mimetype", MimeType, CompressionLevel.NoCompression);
         Add(zip, "content.xml", content);
         Add(zip, "styles.xml", StylesXml(book));
-        if (frozen.Count > 0)
-            Add(zip, "settings.xml", Settings(frozen));
+        var settings = frozen.Count > 0 || active > 0;
+        if (settings)
+            Add(zip, "settings.xml", Settings(frozen, active > 0 ? names[active] : null));
         foreach (var (name, data) in pictures.Files)
         {
             using var stream = zip.CreateEntry("Pictures/" + name, CompressionLevel.NoCompression).Open();
@@ -83,7 +85,7 @@ internal static class OdsWriter
             $"<manifest:file-entry manifest:full-path=\"/\" manifest:version=\"{Version}\" manifest:media-type=\"{MimeType}\"/>" +
             "<manifest:file-entry manifest:full-path=\"content.xml\" manifest:media-type=\"text/xml\"/>" +
             "<manifest:file-entry manifest:full-path=\"styles.xml\" manifest:media-type=\"text/xml\"/>" +
-            (frozen.Count > 0 ? "<manifest:file-entry manifest:full-path=\"settings.xml\" manifest:media-type=\"text/xml\"/>" : "") +
+            (settings ? "<manifest:file-entry manifest:full-path=\"settings.xml\" manifest:media-type=\"text/xml\"/>" : "") +
             string.Concat(pictures.Files.Select(f => $"<manifest:file-entry manifest:full-path=\"Pictures/{f.Name}\" manifest:media-type=\"{CellPictureFiles.MediaType(f.Name)}\"/>")) +
             "</manifest:manifest>");
     }
@@ -122,23 +124,23 @@ internal static class OdsWriter
 
     /// <param name="digit">The width of the default font's digits in pixels: Excel counts column widths in them.</param>
     private static void Table(StringBuilder sb, Worksheet sheet, string name, AutomaticStyles styles, CellPictureFiles pictures, int digit,
-        Dictionary<(int Row, int Column), Link> links)
+        Dictionary<(int Row, int Column), Link> links, bool hidden)
     {
         var standard = SheetPagination.StandardWidth(sheet, digit);
         double Points(int column) => sheet.ColumnWidths.TryGetValue(column, out var own) ? SheetPagination.WidthPoints(sheet, own, digit) : standard;
         var range = sheet.UsedRange();
         var right = range?.Right ?? 0;
         var bottom = range?.Bottom ?? 0;
-        sb.Append(CultureInfo.InvariantCulture, $"<table:table table:name=\"{Escape(name)}\" table:style-name=\"{styles.Table()}\">");
+        sb.Append(CultureInfo.InvariantCulture, $"<table:table table:name=\"{Escape(name)}\" table:style-name=\"{AutomaticStyles.Table(hidden)}\">");
 
         for (var c = 0; c <= right;)
         {
             var width = Points(c);
-            var hidden = sheet.HiddenColumns.Contains(c);
+            var collapsed = sheet.HiddenColumns.Contains(c);
             var count = 1;
-            while (c + count <= right && Points(c + count) == width && sheet.HiddenColumns.Contains(c + count) == hidden)
+            while (c + count <= right && Points(c + count) == width && sheet.HiddenColumns.Contains(c + count) == collapsed)
                 count++;
-            sb.Append(CultureInfo.InvariantCulture, $"<table:table-column table:style-name=\"{styles.Column(width)}\"{Repeated("columns", count)}{(hidden ? " table:visibility=\"collapse\"" : "")}/>");
+            sb.Append(CultureInfo.InvariantCulture, $"<table:table-column table:style-name=\"{styles.Column(width)}\"{Repeated("columns", count)}{(collapsed ? " table:visibility=\"collapse\"" : "")}/>");
             c += count;
         }
         // The rest of the sheet gets the workbook's default width (LibreOffice's own default is wider than Excel's).
@@ -162,13 +164,13 @@ internal static class OdsWriter
         for (var r = 0; r <= bottom;)
         {
             var height = sheet.RowHeights.TryGetValue(r, out var points) ? points : (double?)null;
-            var hidden = sheet.HiddenRows.Contains(r);
-            var visibility = hidden ? " table:visibility=\"collapse\"" : "";
+            var collapsed = sheet.HiddenRows.Contains(r);
+            var visibility = collapsed ? " table:visibility=\"collapse\"" : "";
             if (IsEmptyRow(sheet, r, right, covered))
             {
                 // Runs of empty rows alike become one repeated row.
                 var count = 1;
-                while (r + count <= bottom && IsEmptyRow(sheet, r + count, right, covered) && sheet.HiddenRows.Contains(r + count) == hidden &&
+                while (r + count <= bottom && IsEmptyRow(sheet, r + count, right, covered) && sheet.HiddenRows.Contains(r + count) == collapsed &&
                        (sheet.RowHeights.TryGetValue(r + count, out var next) ? next : (double?)null) == height)
                     count++;
                 sb.Append(CultureInfo.InvariantCulture, $"<table:table-row table:style-name=\"{styles.Row(height)}\"{Repeated("rows", count)}{visibility}><table:table-cell{Repeated("columns", right + 1)}/></table:table-row>");
@@ -320,12 +322,16 @@ internal static class OdsWriter
     private static string Repeated(string what, int count) =>
         count > 1 ? string.Create(CultureInfo.InvariantCulture, $" table:number-{what}-repeated=\"{count}\"") : "";
 
-    private static string Settings(List<(string Name, int FrozenRows)> frozen)
+    /// <param name="active">The sheet to open with, when it isn't the first one.</param>
+    private static string Settings(List<(string Name, int FrozenRows)> frozen, string? active)
     {
         var sb = new StringBuilder(Declaration);
         sb.Append(CultureInfo.InvariantCulture, $"<office:document-settings xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:config=\"urn:oasis:names:tc:opendocument:xmlns:config:1.0\" office:version=\"{Version}\">");
         sb.Append("<office:settings><config:config-item-set config:name=\"ooo:view-settings\"><config:config-item-map-indexed config:name=\"Views\"><config:config-item-map-entry>");
-        sb.Append("<config:config-item config:name=\"ViewId\" config:type=\"string\">view1</config:config-item><config:config-item-map-named config:name=\"Tables\">");
+        sb.Append("<config:config-item config:name=\"ViewId\" config:type=\"string\">view1</config:config-item>");
+        if (active is not null)
+            sb.Append(CultureInfo.InvariantCulture, $"<config:config-item config:name=\"ActiveTable\" config:type=\"string\">{Escape(active)}</config:config-item>");
+        sb.Append("<config:config-item-map-named config:name=\"Tables\">");
         foreach (var (name, rows) in frozen)
         {
             sb.Append(CultureInfo.InvariantCulture, $"<config:config-item-map-entry config:name=\"{Escape(name)}\">");
@@ -367,7 +373,7 @@ internal static class OdsWriter
         private readonly Dictionary<string, (string? Name, string ValueType)> _dataNames = [];
         private readonly Dictionary<(CellStyle, string?), string?> _cellNames = [];
 
-        public string Table() => "ta1";
+        public static string Table(bool hidden) => hidden ? "ta2" : "ta1";
 
         /// <param name="width">In points.</param>
         public string Column(double width)
@@ -479,6 +485,7 @@ internal static class OdsWriter
         public string Xml() =>
             _columns.ToString() + _rows +
             "<style:style style:name=\"ta1\" style:family=\"table\"><style:table-properties table:display=\"true\" style:writing-mode=\"lr-tb\"/></style:style>" +
+            "<style:style style:name=\"ta2\" style:family=\"table\"><style:table-properties table:display=\"false\" style:writing-mode=\"lr-tb\"/></style:style>" +
             _data + _cells;
 
         /// <summary>An Excel border as an ODF border: widths LibreOffice uses when it imports the same Excel style.</summary>

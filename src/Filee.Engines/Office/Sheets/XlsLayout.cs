@@ -75,6 +75,9 @@ internal static class XlsLayout
         /// <summary>The sheet shows (BOUNDSHEET hsState visible).</summary>
         public bool Visible { get; set; } = true;
 
+        /// <summary>BOUNDSHEET hsState 2: hidden from Excel's menus too.</summary>
+        public bool VeryHidden { get; set; }
+
         /// <summary>The name and place of a hidden sheet, for <see cref="Book.ReadHidden"/>.</summary>
         public (string Name, int Offset)? Hidden { get; set; }
 
@@ -124,8 +127,9 @@ internal static class XlsLayout
 
     /// <summary>Reads the workbook's layout and, into <paramref name="cells"/>, the cells of its visible sheets.</summary>
     /// <param name="cells">Takes the cells; null to read the layout only.</param>
+    /// <param name="whole">Hidden sheets are read like the others, not only named in <see cref="Sheet.Hidden"/>.</param>
     /// <exception cref="Core.Conversion.ConversionRefusedException">The workbook has more cells, text or chart points than Filee reads.</exception>
-    public static Book Read(XlsFile file, XlsCells? cells)
+    public static Book Read(XlsFile file, XlsCells? cells, bool whole = false)
     {
         var book = new Book();
         var offsets = new List<int>();
@@ -137,6 +141,7 @@ internal static class XlsLayout
         var formats = new Dictionary<int, string>();
         var chartSheets = new List<(int Offset, int WorksheetsBefore, bool Visible, string Name)>();
         var visible = new List<bool>();
+        var veryHidden = new HashSet<int>();
         var worksheetNames = new List<string>();
         var date1904 = false;
         uint? themeVersion = null;
@@ -168,6 +173,8 @@ internal static class XlsLayout
                     if (data[5] == 0)
                     {
                         sheetIndexes[position] = offsets.Count;
+                        if ((data[4] & 0x03) == 2)
+                            veryHidden.Add(offsets.Count);
                         offsets.Add(BinaryPrimitives.ReadInt32LittleEndian(data));
                         visible.Add((data[4] & 0x03) is 0 or 3);
                         worksheetNames.Add(cells?.Name(record, 6) ?? "");
@@ -289,15 +296,17 @@ internal static class XlsLayout
         {
             if (visible[i] && (offsets[i] < 0 || offsets[i] >= file.Stream.Length))
                 throw new InvalidDataException("The Excel 97–2003 workbook could not be read: it ends before its sheets.");
-            var content = visible[i] && cells is not null ? new Worksheet(worksheetNames[i].Length > 0 ? worksheetNames[i] : "Sheet") : null;
+            var reads = visible[i] || whole && offsets[i] >= 0 && offsets[i] < file.Stream.Length;
+            var content = reads && cells is not null ? new Worksheet(worksheetNames[i].Length > 0 ? worksheetNames[i] : "Sheet") : null;
             if (content is not null)
                 cells!.Begin(content, book.Styles);
-            var sheet = visible[i] ? ReadSheet(file, offsets[i], charts, content is null ? null : cells) : new Sheet();
-            if (!visible[i] && cells is not null && offsets[i] >= 0 && offsets[i] < file.Stream.Length)
+            var sheet = reads ? ReadSheet(file, offsets[i], charts, content is null ? null : cells) : new Sheet();
+            if (!reads && cells is not null && offsets[i] >= 0 && offsets[i] < file.Stream.Length)
                 sheet.Hidden = (worksheetNames[i], offsets[i]);
             sheet.Visible = visible[i];
+            sheet.VeryHidden = veryHidden.Contains(i);
             sheet.Content = content;
-            if (biff8 && visible[i])
+            if (biff8 && reads)
             {
                 sheet.ConditionalFormats.AddRange(new BiffConditionalFormats(colors, Format, number => number >= 1 && number <= defined.Count && defined[(int)number - 1].Name is { Length: > 0 } name ? name : null).Read(
                     file.Records(offsets[i]).Where(r => BiffConditionalFormats.Takes(r.Id)).Select(r => (r.Id, r.Data.ToArray()))));

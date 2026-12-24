@@ -91,7 +91,7 @@ internal static class XlsWriter
             if (offset > int.MaxValue)
                 throw new InvalidDataException("The workbook is too large for an Excel 97–2003 file.");
             BinaryPrimitives.WriteInt32LittleEndian(globals.AsSpan(sheetOffsets[i]), (int)offset);
-            var part = SheetStream(book, sheets[i], links, context, (int)offset, selected: i == 0, fonts, cancellationToken);
+            var part = SheetStream(book, sheets[i], links, context, (int)offset, selected: i == Worksheet.Active(sheets), fonts, cancellationToken);
             parts.Add(part);
             offset += part.Length;
         }
@@ -223,8 +223,9 @@ internal static class XlsWriter
         w.Record(0x0013, U16(0)); // PASSWORD
         w.Record(0x01AF, U16(0)); // PROT4REV
         w.Record(0x01BC, U16(0)); // PROT4REVPASS
-        // WINDOW1: position and size in twips, scroll bars and sheet tabs shown, the first sheet active and selected.
-        w.Record(0x003D, [.. U16(360), .. U16(270), .. U16(14_940), .. U16(9_150), .. U16(0x0038), .. U16(0), .. U16(0), .. U16(1), .. U16(600)]);
+        // WINDOW1: position and size in twips, scroll bars and sheet tabs shown, the active sheet the first one that shows, selected.
+        var active = Worksheet.Active(sheets);
+        w.Record(0x003D, [.. U16(360), .. U16(270), .. U16(14_940), .. U16(9_150), .. U16(0x0038), .. U16(active), .. U16(0), .. U16(1), .. U16(600)]);
         w.Record(0x0040, U16(0)); // BACKUP
         w.Record(0x008D, U16(0)); // HIDEOBJ: objects shown
         w.Record(0x0022, U16(0)); // DATE1904: dates count from 1900
@@ -244,10 +245,11 @@ internal static class XlsWriter
         w.Record(0x0160, U16(0)); // USESELFS
 
         var sheetOffsets = new List<int>();
-        foreach (var name in names)
+        for (var i = 0; i < names.Count; i++)
         {
             sheetOffsets.Add(w.Position + 4);
-            w.Record(0x0085, [0, 0, 0, 0, 0, 0, .. ShortString(name)]); // BOUNDSHEET: offset (set later), visible worksheet
+            var state = i == active ? SheetVisibility.Visible : sheets[i].Visibility;
+            w.Record(0x0085, [0, 0, 0, 0, (byte)state, 0, .. ShortString(names[i])]); // BOUNDSHEET: offset (set later), shown or hidden, a worksheet
         }
         w.Record(0x008C, [.. U16(1), .. U16(1)]); // COUNTRY
 

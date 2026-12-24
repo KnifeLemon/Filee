@@ -64,12 +64,26 @@ internal sealed class Workbook
     }
 }
 
+/// <summary>Whether a sheet's tab shows. A very hidden one can't be shown from Excel's menus, only by a macro.</summary>
+internal enum SheetVisibility
+{
+    Visible,
+    Hidden,
+    VeryHidden,
+}
+
 internal sealed class Worksheet(string name)
 {
     /// <summary>Excel's default column width, in characters of the default font.</summary>
     public const double StandardColumnWidth = 8.43;
 
     public string Name { get; } = name;
+
+    /// <summary>Hidden sheets are in <see cref="Workbook.Sheets"/> only when the workbook is read for another spreadsheet.</summary>
+    public SheetVisibility Visibility { get; set; }
+
+    /// <summary>The sheet of an output that is open first: the first one that shows. Without any (a workbook must have one) the first sheet is shown.</summary>
+    public static int Active(IEnumerable<Worksheet> sheets) => Math.Max(0, sheets.ToList().FindIndex(sheet => sheet.Visibility == SheetVisibility.Visible));
 
     /// <summary>Cells by 0-based row, then 0-based column. Only cells with a value or visible formatting.</summary>
     public SortedDictionary<int, SortedDictionary<int, SheetCell>> Rows { get; } = [];

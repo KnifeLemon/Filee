@@ -200,7 +200,7 @@ internal sealed partial class XlsbReader
     /// <summary>Reads every visible sheet of <paramref name="path"/>.</summary>
     public static Workbook Read(string path) => Read(path, DocumentLimits.Default);
 
-    /// <param name="whole">For another spreadsheet: also what only spreadsheets keep (hyperlinks).</param>
+    /// <param name="whole">For another spreadsheet: also what only spreadsheets keep (hidden sheets, hyperlinks).</param>
     internal static Workbook Read(string path, DocumentLimits limits, bool whole = false)
     {
         // An encrypted workbook is a compound file holding the encrypted package; an Excel 97–2003 workbook may also
@@ -421,9 +421,10 @@ internal sealed partial class XlsbReader
         for (var index = 0; index < part.Sheets.Count; index++)
         {
             var entry = part.Sheets[index];
-            if (entry.State != 0 && _all is null)
+            var leave = entry.State != 0 && _all is null && !_whole;
+            if (leave)
                 hidden.Add(entry);
-            if (entry.State != 0 && _all is null || entry.RelationshipId is null || !relationships.TryGetValue(entry.RelationshipId, out var relationship)
+            if (leave || entry.RelationshipId is null || !relationships.TryGetValue(entry.RelationshipId, out var relationship)
                 || relationship.External)
                 continue; // hidden sheets
             if (relationship.Type.EndsWith("/chartsheet", StringComparison.Ordinal))
@@ -437,6 +438,7 @@ internal sealed partial class XlsbReader
             if (!relationship.Type.EndsWith("/worksheet", StringComparison.Ordinal))
                 continue; // dialog and macro sheets
             var sheet = ReadSheet(entry.Name.Length > 0 ? entry.Name : "Sheet", relationship.Target);
+            sheet.Visibility = entry.State switch { 0 => SheetVisibility.Visible, 2 => SheetVisibility.VeryHidden, _ => SheetVisibility.Hidden };
             if (part.Titles.TryGetValue(index, out var titles))
             {
                 // Whole rows repeat at the top, whole columns at the left.

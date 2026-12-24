@@ -59,9 +59,10 @@ internal static class XlsxWriter
             using var fonts = new SheetFonts();
             digit = fonts.Pixels(book.DefaultFontName, book.DefaultFontSize).DigitWidth;
         }
+        var active = Worksheet.Active(sheets);
         var links = SheetLinks.Names(sheets, names);
         var external = sheets.Select(_ => new List<string>()).ToList(); // each sheet's addresses: relationships of its part
-        var sheetXml = sheets.Select((s, i) => SheetXml(s, styles, digit, selected: i == 0, Links(book, s, links, external[i]))).ToList();
+        var sheetXml = sheets.Select((s, i) => SheetXml(s, styles, digit, selected: i == active, Links(book, s, links, external[i]))).ToList();
         var pictures = new CellPictureFiles();
         var drawings = sheets.Select(s => Drawing(s, pictures)).ToList();
         var extensions = pictures.Files.Select(f => Path.GetExtension(f.Name)).Distinct();
@@ -81,10 +82,16 @@ internal static class XlsxWriter
             string.Concat(sheets.Select((_, i) => $"""<Relationship Id="rId{i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet{i + 1}.xml"/>""")) +
             """<Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>""");
         Add(zip, "xl/workbook.xml",
-            $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="{Main}" xmlns:r="{RelationshipsNs}"><sheets>""" +
-            string.Concat(names.Select((name, i) => $"""<sheet name="{Escape(name)}" sheetId="{i + 1}" r:id="rId{i + 1}"/>""")) +
+            $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="{Main}" xmlns:r="{RelationshipsNs}"><bookViews><workbookView activeTab="{active}"/></bookViews><sheets>""" +
+            string.Concat(names.Select((name, i) => $"""<sheet name="{Escape(name)}" sheetId="{i + 1}"{State(i)} r:id="rId{i + 1}"/>""")) +
             "</sheets></workbook>");
         Add(zip, "xl/styles.xml", styles.Xml());
+        string State(int i) => i == active ? "" : sheets[i].Visibility switch
+        {
+            SheetVisibility.Hidden => " state=\"hidden\"",
+            SheetVisibility.VeryHidden => " state=\"veryHidden\"",
+            _ => "",
+        };
         for (var i = 0; i < sheets.Count; i++)
         {
             Add(zip, $"xl/worksheets/sheet{i + 1}.xml", sheetXml[i]);

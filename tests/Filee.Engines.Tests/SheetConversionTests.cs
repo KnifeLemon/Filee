@@ -12,6 +12,8 @@ using DocumentFormat.OpenXml.Validation;
 using Filee.Engines.Office;
 using Filee.Engines.Office.Sheets;
 
+using XlsbRecords = Filee.Engines.Tests.RecordWriter;
+
 namespace Filee.Engines.Tests;
 
 public class SheetConversionTests(EngineFixture fx) : IClassFixture<EngineFixture>
@@ -228,6 +230,92 @@ public class SheetConversionTests(EngineFixture fx) : IClassFixture<EngineFixtur
                 copy[random.Next(24, copy.Length)] = (byte)random.Next(256);
             XlsLinks.Read(copy);
         }
+    }
+
+    // ───────────────────────── Hidden sheets, rows and columns ─────────────────────────
+
+    [Theory]
+    [InlineData("xlsx")]
+    [InlineData("xls")]
+    [InlineData("ods")]
+    public void Hidden_sheets_rows_and_columns_stay_hidden(string format)
+    {
+        var book = new Workbook();
+        foreach (var (name, visibility) in new[] { ("Lists", SheetVisibility.Hidden), ("Data", SheetVisibility.Visible), ("Secret", SheetVisibility.VeryHidden), ("More", SheetVisibility.Visible) })
+        {
+            var sheet = new Worksheet(name) { Visibility = visibility };
+            for (var i = 0; i < 4; i++)
+                sheet.Set(i, i, new SheetCell(name + i, CellStyle.Default));
+            sheet.HiddenRows.Add(1);
+            sheet.RowHeights[1] = 30;
+            sheet.HiddenColumns.Add(2);
+            sheet.ColumnWidths[2] = 20;
+            book.Sheets.Add(sheet);
+        }
+
+        var path = Save(book, format);
+        var back = ReadWhole(path);
+
+        Assert.Equal([("Lists", SheetVisibility.Hidden), ("Data", SheetVisibility.Visible),
+            ("Secret", format == "ods" ? SheetVisibility.Hidden : SheetVisibility.VeryHidden), ("More", SheetVisibility.Visible)],
+            back.Sheets.Select(s => (s.Name, s.Visibility)));
+        Assert.All(back.Sheets, s =>
+        {
+            Assert.Equal((s.Name + "1", s.Name + "2"), (s.Get(1, 1)!.Text, s.Get(2, 2)!.Text));
+            Assert.Equal([1], s.HiddenRows);
+            Assert.Equal([2], s.HiddenColumns);
+            // The sizes they have when they are shown again.
+            Assert.Equal(30, s.RowHeights[1]);
+            Assert.Equal(105, SheetPagination.WidthPoints(s, s.ColumnWidths[2], 7), 0.1);
+        });
+        // What shows a workbook has the visible sheets only, as ever.
+        Assert.Equal(["Data", "More"], Read(path).Sheets.Select(s => s.Name));
+        // The first sheet that shows is the open one.
+        using var zip = format == "xls" ? null : ZipFile.OpenRead(path);
+        if (format == "xlsx")
+            Assert.Contains("activeTab=\"1\"", Part(zip!, "xl/workbook.xml"));
+        if (format == "ods")
+            Assert.Contains("config:name=\"ActiveTable\" config:type=\"string\">Data<", Part(zip!, "settings.xml"));
+    }
+
+    private static string Part(ZipArchive zip, string name)
+    {
+        using var reader = new StreamReader(zip.GetEntry(name)!.Open());
+        return reader.ReadToEnd();
+    }
+
+    [Theory]
+    [InlineData("xlsx")]
+    [InlineData("xls")]
+    [InlineData("ods")]
+    public void A_workbook_of_hidden_sheets_shows_the_first(string format)
+    {
+        // What is left of a workbook whose only visible sheet is a chart sheet.
+        var book = new Workbook { Sheets = { new Worksheet("A") { Visibility = SheetVisibility.VeryHidden }, new Worksheet("B") { Visibility = SheetVisibility.Hidden } } };
+        Assert.Equal([SheetVisibility.Visible, SheetVisibility.Hidden], ReadWhole(Save(book, format)).Sheets.Select(s => s.Visibility));
+    }
+
+    [Fact]
+    public void Xlsb_keeps_hidden_sheets_and_links()
+    {
+        var xlsb = new XlsbBuilder();
+        var sheet = xlsb.Sheet("Shown");
+        xlsb.Sheet("Hidden", state: 1);
+        xlsb.Sheet("Very", state: 2);
+        sheet.Relationships.Add(("rId9", "hyperlink", "https://filee.sh/a#b"));
+        static byte[] Link(int row, string? id, string place, string tip) => XlsbRecords.Encode(494,
+            [.. XlsbBuilder.U32((uint)row), .. XlsbBuilder.U32((uint)row), .. XlsbBuilder.U32(0), .. XlsbBuilder.U32(1),
+                .. id is null ? XlsbBuilder.NullString() : XlsbBuilder.WideString(id), .. XlsbBuilder.WideString(place), .. XlsbBuilder.WideString(tip), .. XlsbBuilder.WideString("")]);
+        sheet.ExtraRecords.Add(Link(0, null, "Hidden!B2", "Tip"));
+        sheet.ExtraRecords.Add(Link(1, "rId77", "", ""));
+        var path = xlsb.SaveXlsb(Path.Combine(fx.NewFolder(), "book.xlsb"));
+
+        var book = ReadWhole(path);
+
+        Assert.Equal([SheetVisibility.Visible, SheetVisibility.Hidden, SheetVisibility.VeryHidden], book.Sheets.Select(s => s.Visibility));
+        Assert.Equal(new SheetLink(new CellRange(0, 0, 0, 1), null, "Hidden!B2") { Tooltip = "Tip" }, Assert.Single(book.Sheets[0].Links));
+        Assert.Equal(1, book.LeftOut["links"]); // a relationship that isn't there
+        Assert.Equal(["Shown"], XlsbReader.Read(path).Sheets.Select(s => s.Name));
     }
 
     [Fact]
