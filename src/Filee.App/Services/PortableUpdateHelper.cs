@@ -8,6 +8,9 @@ namespace Filee.App.Services;
 
 internal static class PortableUpdateHelper
 {
+    /// <summary>Programs in "engines" that older packages bundled and new ones don't; they go with the update.</summary>
+    private static readonly string[] RetiredEngines = ["rhwp"];
+
     internal static Func<ProcessStartInfo, Process?> StartProcess { get; set; } = psi => Process.Start(psi);
 
     public static int Run(
@@ -123,6 +126,9 @@ internal static class PortableUpdateHelper
                 }
             }
 
+            //    A new package without an "engines" folder leaves the old one, so what was bundled in it goes one by one.
+            MoveRetiredEngines(targetDir, backupDir, movedDirs, logFile);
+
             // 3. Copy new files from stagingDir to targetDir
             CopyDirectory(stagingDir, targetDir, copiedFiles, copiedDirs, linux, linux);
 
@@ -232,6 +238,40 @@ internal static class PortableUpdateHelper
             }
 
             return 1;
+        }
+    }
+
+    /// <summary>
+    /// Moves the engines older packages bundled into the backup; the "engines" folder goes too when nothing else is in it.
+    /// Best effort: a folder that stays does no harm, so it doesn't fail the update.
+    /// </summary>
+    private static void MoveRetiredEngines(string targetDir, string backupDir, List<(string OriginalPath, string BackupPath)> movedDirs, string logFile)
+    {
+        var engines = new DirectoryInfo(Path.Combine(targetDir, "engines"));
+        if (!engines.Exists || engines.LinkTarget is not null)
+            return;
+        try
+        {
+            if (engines.EnumerateFileSystemInfos().All(e => RetiredEngines.Contains(e.Name, StringComparer.OrdinalIgnoreCase)))
+            {
+                var backupPath = Path.Combine(backupDir, engines.Name);
+                Directory.Move(engines.FullName, backupPath);
+                movedDirs.Add((engines.FullName, backupPath));
+                return;
+            }
+            foreach (var name in RetiredEngines)
+            {
+                var folder = Path.Combine(engines.FullName, name);
+                if (!Directory.Exists(folder))
+                    continue;
+                var backupPath = Path.Combine(backupDir, "engines-" + name);
+                Directory.Move(folder, backupPath);
+                movedDirs.Add((folder, backupPath));
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            AppendLog(logFile, $"Could not remove an engine Filee no longer uses: {ex.Message}");
         }
     }
 

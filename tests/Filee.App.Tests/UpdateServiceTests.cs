@@ -1397,6 +1397,48 @@ public class UpdateServiceTests
         Assert.Equal(["--background"], restartedPsi.ArgumentList);
     }
 
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    public void PortableUpdateHelper_Run_removes_the_engine_filee_no_longer_bundles(bool otherEngine, bool starts)
+    {
+        var (targetDir, stagingDir) = (TempFolder(), TempFolder());
+        File.WriteAllText(Path.Combine(targetDir, "Filee.exe"), "old_exe");
+        File.WriteAllText(Path.Combine(targetDir, "filee.portable"), "");
+        var rhwp = Directory.CreateDirectory(Path.Combine(targetDir, "engines", "rhwp")).FullName;
+        File.WriteAllText(Path.Combine(rhwp, "rhwp.exe"), "rhwp");
+        var own = Path.Combine(targetDir, "engines", "mine", "tool.exe");
+        if (otherEngine)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(own)!);
+            File.WriteAllText(own, "keep");
+        }
+        // The user's own settings and downloads are in "data".
+        var downloaded = Path.Combine(Directory.CreateDirectory(Path.Combine(targetDir, "data", "engines", "ffmpeg")).FullName, "ffmpeg.exe");
+        File.WriteAllText(downloaded, "keep");
+        File.WriteAllText(Path.Combine(stagingDir, "Filee.exe"), "new_exe");
+
+        var launches = 0;
+        var exitCode = PortableUpdateHelper.Run(
+            new UpdateSwapOptions(
+                TargetPid: 9999999,
+                TargetDir: targetDir,
+                LogFile: Path.Combine(TempFolder(), "update.log"),
+                MarkerFile: Path.Combine(TempFolder(), ".update-failed"),
+                StagingDir: stagingDir),
+            _ => starts || ++launches > 1,
+            processPath: Path.Combine(stagingDir, "Filee.exe"));
+
+        Assert.Equal(starts ? 0 : 1, exitCode);
+        Assert.Equal(starts ? "new_exe" : "old_exe", File.ReadAllText(Path.Combine(targetDir, "Filee.exe")));
+        Assert.Equal(!starts, File.Exists(Path.Combine(rhwp, "rhwp.exe"))); // a failed update puts it back
+        Assert.Equal(otherEngine || !starts, Directory.Exists(Path.Combine(targetDir, "engines")));
+        Assert.Equal(otherEngine, File.Exists(own));
+        Assert.True(File.Exists(downloaded));
+    }
+
     [Fact]
     public void PortableUpdateHelper_Run_rejects_helper_outside_staging_directory()
     {

@@ -3,7 +3,8 @@
 //  2. closes a running Filee ("Filee.exe --quit", which saves and exits), then ends what still runs from the folder;
 //  3. removes Filee 1.1's per-user Velopack copy (settings and engines stay);
 //  4. unpacks into a work folder inside the install folder, checking every file, with the uninstaller and its list;
-//  5. swaps the files in (FileSwap: replaced and obsolete files go to a backup, Inno Setup's unins000.* too);
+//  5. swaps the files in (FileSwap: replaced and obsolete files go to a backup, Inno Setup's unins000.* and programs
+//     Filee no longer bundles too);
 //  6. writes the uninstall entry (the same key Inno Setup used, so Apps & Features keeps one Filee), the shortcuts and
 //     PATH; on Windows 11 registers the top-level Explorer menu package;
 //  7. deletes the backup, or on any failure in 4-6 puts everything back.
@@ -103,7 +104,8 @@ public sealed class Installer(SetupContext context, SetupPayload payload)
             progress?.Report(new SetupProgress(SetupStep.Copying, 0.82));
             foreach (var file in newFiles)
                 swap.Replace(file);
-            var obsolete = (previous?.OwnedFiles() ?? []).Concat(SetupNames.InnoUninstallerFiles)
+            var obsolete = (previous?.OwnedFiles() ?? []).Concat(SetupNames.InnoUninstallerFiles).Concat(RetiredFiles(folder))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
                 .Except(newFiles, StringComparer.OrdinalIgnoreCase)
                 .Where(f => !f.StartsWith(FileSwap.WorkFolderPrefix, StringComparison.OrdinalIgnoreCase))
                 .Where(f => File.Exists(Path.Combine(folder, f)))
@@ -158,6 +160,25 @@ public sealed class Installer(SetupContext context, SetupPayload payload)
             if (createdFolder)
                 DeleteIfEmpty(folder);
             return new InstallResult(null, warnings, ex, RolledBack: changing);
+        }
+    }
+
+    /// <summary>The files of <see cref="SetupNames.RetiredFolders"/> in the install folder; links are not followed.</summary>
+    private static IEnumerable<string> RetiredFiles(string folder)
+    {
+        var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
+        foreach (var retired in SetupNames.RetiredFolders)
+        {
+            // The folder and the ones above it, up to the install folder: Setup may run elevated, and a link could
+            // point it anywhere.
+            var path = Path.Combine(folder, retired);
+            var real = true;
+            for (var at = path; real && at.Length > folder.Length; at = Path.GetDirectoryName(at)!)
+                real = Directory.Exists(at) && !File.GetAttributes(at).HasFlag(FileAttributes.ReparsePoint);
+            if (!real)
+                continue;
+            foreach (var file in Directory.EnumerateFiles(path, "*", options))
+                yield return Path.GetRelativePath(folder, file);
         }
     }
 
