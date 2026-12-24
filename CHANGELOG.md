@@ -23,6 +23,8 @@ Rename this heading to the version number when you release it.
   are shown but not changed.
 - **PDF → SVG and PDF → PowerPoint draw comments and form fields**: stamps, highlights, filled-in values and checked boxes
   are where the PDF has them. Forms placed at another size are no longer cut away, and an SVG leaves out layers that are off.
+- **Hatches and other patterns keep their colour in PDF → SVG and PDF → PowerPoint**: patterns coloured where they are
+  used came out black, and text filled with a gradient or pattern was painted wrong on slides.
 
 ## 2.8.0
 

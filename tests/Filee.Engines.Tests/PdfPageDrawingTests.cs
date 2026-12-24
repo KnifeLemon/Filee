@@ -139,6 +139,61 @@ public class PdfPageDrawingTests(EngineFixture fx) : IClassFixture<EngineFixture
         Shows(page, 100, 170, White);
     }
 
+    // ───────── Tiling patterns ─────────
+
+    private const string Checks = "/Type/Pattern/PatternType 1/TilingType 1/BBox[0 0 20 20]/XStep 20/YStep 20/Resources<<>>";
+
+    [Theory]
+    [InlineData("svg")]
+    [InlineData("pptx")]
+    public async Task An_uncoloured_pattern_paints_in_the_colour_it_is_given(string format)
+    {
+        var content = "/Rgb cs 1 0 0 /Un scn 20 220 60 60 re f\n" +
+                      "q 0 0 1 /Un scn 100 220 60 60 re f Q 180 220 60 60 re f\n" + // Q brings the red back
+                      "/Gray cs 0.5 /Un scn 260 220 60 60 re f\n" +
+                      "/Spot cs 1 /Un scn 20 120 60 60 re f\n" +
+                      "/Rgb CS 0 0.6 0 /Un SCN 20 w 110 130 60 40 re S\n" +
+                      "/Pattern cs /Own scn 200 120 60 60 re f\n" +
+                      "/Rgb cs 0 0 1 /Stencil scn 280 120 60 60 re f\n" +
+                      "/Rgb cs 1 0 0 /Un scn BT /F1 100 Tf 20 20 Td (I) Tj ET\n";
+        var pdf = Page(content, "/Pattern<</Un 6 0 R/Own 7 0 R/Stencil 8 0 R>>/ColorSpace<</Rgb[/Pattern/DeviceRGB]/Gray[/Pattern/DeviceGray]" +
+                                "/Spot[/Pattern[/Separation/Red/DeviceCMYK<</FunctionType 2/Domain[0 1]/N 1/C0[0 0 0 0]/C1[0 1 1 0]>>]]>>", more:
+        [
+            // Colours an uncoloured cell sets don't count.
+            RawPdf.Stream(Checks + "/PaintType 2", "0 1 0 rg 0 0 10 10 re f 10 10 10 10 re f"),
+            RawPdf.Stream(Checks + "/PaintType 1", "0 1 0 rg 0 0 10 10 re f 0 0 1 rg 10 10 10 10 re f"),
+            RawPdf.Stream(Checks + "/PaintType 2", "q 20 0 0 20 0 0 cm BI /W 2 /H 2 /IM true /BPC 1 /F /AHx ID 8040>\nEI Q"),
+        ]);
+
+        using var page = await DrawnAsync(pdf, format);
+
+        SKColor green = new(0, 153, 0), gray = new(128, 128, 128);
+        foreach (var (x, y, color) in new[]
+                 {
+                     (45, 245, Red), (55, 255, Red), (45, 255, White), (125, 245, Blue), (125, 255, White), (205, 245, Red), (285, 245, gray),
+                     (45, 145, Red), (55, 145, White), (105, 145, green), (115, 155, green), (105, 155, White), (145, 145, White),
+                     (225, 145, new SKColor(0, 255, 0)), (235, 155, Blue), (225, 155, White),
+                 })
+            Shows(page, x, y, color);
+        Assert.InRange(Count(page, new SKRect(280, 120, 340, 180), Blue), 5000, 9000); // half of the cells
+        Assert.InRange(Count(page, new SKRect(20, 20, 60, 100), Red), 500, 2500);
+        Assert.Equal(0, Count(page, new SKRect(20, 20, 60, 100), SKColors.Black));
+    }
+
+    [Theory]
+    [InlineData("svg")]
+    [InlineData("pptx")]
+    public async Task Text_filled_with_a_gradient_lies_on_the_page_s_gradient(string format)
+    {
+        var pdf = Page("/Pattern cs /S scn BT /F1 200 Tf 100 60 Td (H) Tj ET", "/Pattern<</S<</PatternType 2/Shading<</ShadingType 2/ColorSpace/DeviceRGB" +
+            "/Coords[170 0 171 0]/Function<</FunctionType 2/Domain[0 1]/N 1/C0[1 0 0]/C1[0 0 1]>>/Extend[true true]>>>>>>");
+
+        using var page = await DrawnAsync(pdf, format);
+
+        Shows(page, 126, 100, Red);
+        Shows(page, 218, 100, Blue);
+    }
+
     [Fact]
     public async Task Layers_that_are_off_are_not_in_an_SVG()
     {

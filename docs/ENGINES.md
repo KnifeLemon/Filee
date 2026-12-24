@@ -2951,7 +2951,7 @@ each paragraph keeps its place on the page instead of joining a document's flow.
 - **Fills** (`PdfSlideDrawing`, `PdfShadingPictures`): axial and radial shadings become gradient fills;
   function-based and mesh shadings are drawn into pictures and become gradient fills where they look like a linear or
   radial gradient over the whole shape; tiling patterns repeating upright become tiled picture fills (`a:tile`, the
-  cell's PNG at 96 dpi). Soft masks of one colour or one shading are alphas and alpha gradients; other mask groups are
+  cell's PNG at 96 dpi), an uncoloured one (PaintType 2) once for each colour the content gives it. Soft masks of one colour or one shading are alphas and alpha gradients; other mask groups are
   drawn into a picture of their alpha or luminosity (through the transfer function TR, a light backdrop BC outside the
   group's box too), which pictures take into their own alpha. Multiply / Darken over text put the shape under that
   text; other blend modes, blended pictures and Multiply / Darken over pictures are drawn over their backdrop: the
