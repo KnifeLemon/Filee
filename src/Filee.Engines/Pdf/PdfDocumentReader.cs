@@ -504,16 +504,20 @@ internal sealed partial class PdfDocumentReader
     /// <summary>
     /// The pieces of <paramref name="letters"/> between the page's vertical rules: a rule that falls in the gap
     /// between two letters (a table's column edge, where the wrapped texts of two cells join without a space) cuts
-    /// the word, so each side can go to the cell it belongs to. Without a cut, <paramref name="letters"/> comes back.
+    /// the word, so each side can go to the cell it belongs to. The gap must be wider than the word's others: letters
+    /// at an even distance are one text that runs on over the rule (#1311) and stays whole. Without a cut,
+    /// <paramref name="letters"/> comes back.
     /// </summary>
     internal static List<List<Letter>> SplitAtRules(List<Letter> letters, List<Rule> vertical)
     {
         var parts = new List<List<Letter>>();
         var start = 0;
+        double Gap(int i) => letters[i].BoundingBox.Left - letters[i - 1].BoundingBox.Right;
+        var usual = vertical.Count > 0 && letters.Count > 2 ? Math.Max(0, Median(Enumerable.Range(1, letters.Count - 1).Select(Gap))) : 0;
         for (var i = 1; i < letters.Count; i++)
         {
             var (prev, letter) = (letters[i - 1], letters[i]);
-            var cut = vertical.Any(v => v.Position > prev.BoundingBox.Right + 0.5
+            var cut = Gap(i) > usual + 1 && vertical.Any(v => v.Position > prev.BoundingBox.Right + 0.5
                                         && v.Position < letter.BoundingBox.Left - 0.5
                                         && v.Start < prev.BoundingBox.Top && v.End > prev.BoundingBox.Bottom);
             if (!cut)

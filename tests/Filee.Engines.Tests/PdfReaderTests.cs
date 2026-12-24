@@ -823,6 +823,11 @@ public class PdfReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal("信用期限", string.Concat(parts[0].Select(l => l.Value)));
         Assert.Equal("式下扩展", string.Concat(parts[1].Select(l => l.Value)));
         Assert.Single(PdfDocumentReader.SplitAtRules(letters, []));
+
+        // Letters at an even distance are one text that runs on over the rule (the emoji line of #1311), not two cells'.
+        var even = Enumerable.Range(0, 8).Select(i => Letter('口', 406 + i * 12, i)).ToList();
+        var between = new PdfDocumentReader.Rule(false, 452.5, 90, 290, 0.37, "#000000", false);
+        Assert.Same(even, Assert.Single(PdfDocumentReader.SplitAtRules(even, [between])));
     }
 
     /// <summary>
