@@ -95,8 +95,8 @@ public sealed class TriggerService : IDisposable
     /// On while the drag-mode donut shows files: the flip key (Tab unless set otherwise) and the mouse wheel are
     /// reported (<see cref="FlipKeyPressed"/>, once per press, not for the repeats of a held key;
     /// <see cref="FlipWheelTurned"/>). During an OS drag the donut's window has no keyboard focus, so they reach Filee
-    /// only through the hook. Nothing is swallowed: the hook only listens (it runs on its own thread and can't hold an
-    /// event back), Explorer and Finder ignore Tab during a drag, and with the donut closed neither is looked at.
+    /// only through the hook. Neither is swallowed (only the donut's own shortcut is, <see cref="HoldsBack"/>): Explorer
+    /// and Finder ignore Tab during a drag, and with the donut closed neither is looked at.
     /// </summary>
     public bool WatchFlipKey
     {
@@ -200,6 +200,8 @@ public sealed class TriggerService : IDisposable
         {
             // Background threads: a hook that fails to stop can never keep Filee running after it quits.
             _hook = _createHook();
+            if (OperatingSystem.IsWindows())
+                _hook.HoldBack = HoldsBack;
             _hook.HookEnabled += (_, _) => { _log.LogInformation("Global input hook started"); NotifyStatus(); };
             _hook.HookDisabled += (_, _) => { _log.LogInformation("Global input hook stopped"); NotifyStatus(); };
             _hook.MousePressed += (_, e) =>
@@ -355,6 +357,20 @@ public sealed class TriggerService : IDisposable
         if (Trace && HeldButton(e.RawEvent.Mask) != TriggerMouseButton.None)
             _log.LogInformation("Trace: relative move {Dx},{Dy} -> {X},{Y}, mask {Mask}", e.Data.X, e.Data.Y, _estX, _estY, e.RawEvent.Mask);
         _detector.MouseMove(_estX, _estY, MoveModifiers(e.RawEvent.Mask), HeldButton(e.RawEvent.Mask));
+    }
+
+    /// <summary>
+    /// Whether a key press stays with Filee instead of also reaching the file manager in front: Space with Ctrl held
+    /// (Ctrl + Alt + Space, the default shortcut) when it opens the donut there. Explorer takes Ctrl + Space as
+    /// "select or deselect the focused file", so the donut opened with one file fewer than was selected (#2509).
+    /// Runs on the OS hook thread; every other key is answered at once.
+    /// </summary>
+    internal bool HoldsBack(KeyCode code, EventMask mask)
+    {
+        if (code != KeyCode.VcSpace || !mask.HasCtrl())
+            return false;
+        var (gesture, x, y) = _detector.ChordFor(KeyName(code), Map(mask));
+        return gesture is not null && (_platform.GetForegroundWindow()?.IsFileManager ?? _platform.IsFileManagerAt(x, y));
     }
 
     internal bool InScope(TriggerGesture gesture, int x, int y)
