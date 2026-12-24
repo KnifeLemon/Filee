@@ -59,8 +59,8 @@ public sealed partial class PresetsPageViewModel : ObservableObject, IFitsWindow
         foreach (var preset in store.Presets.Where(p => !p.IsGroup && (!p.IsTool || p.IsUpscaleTool) && FormatFields.IsShown(p, off)))
             Presets.Add(new PresetListItem(preset, loc));
         SelectedPreset = Presets.FirstOrDefault();
-        PlacePresets = [.. BuiltInData.PlacePresets().Concat(EmbroideryFormatPresets.All())
-            .Where(p => FormatFields.IsShown(p, off)).Select(p => new PresetListItem(p, loc))];
+        PlacePresets = [.. BuiltInData.PlacePresets().Where(p => FormatFields.IsShown(p, off))
+            .Select(p => new PresetListItem(p, loc))];
     }
 
     public ObservableCollection<PresetListItem> Presets { get; } = [];

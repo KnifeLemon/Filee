@@ -222,14 +222,28 @@ public static class BuiltInData
         },
     ];
 
+    /// <summary>The default embroidery folder on the donut: the six most used machine formats.</summary>
+    public const string EmbroideryGroupId = "embroidery-formats";
+
     /// <summary>
-    /// Embroidery targets: a design becomes DST, Janome JEF or Brother PES.
+    /// Embroidery targets: the six most used formats and the folder that fans them out on the donut.
     /// </summary>
     public static List<Preset> EmbroideryPresets() =>
     [
         new() { Id = "to-dst", Name = "DST", TargetFormat = "dst" },
         new() { Id = "to-jef", Name = "JEF", TargetFormat = "jef" },
         new() { Id = "to-pes", Name = "PES", TargetFormat = "pes" },
+        new() { Id = "to-exp", Name = "EXP", TargetFormat = "exp" },
+        new() { Id = "to-vp3", Name = "VP3", TargetFormat = "vp3" },
+        new() { Id = "to-hus", Name = "HUS", TargetFormat = "hus" },
+        new()
+        {
+            Id = EmbroideryGroupId,
+            Name = "Embroidery Formats",
+            Kind = PresetKind.Group,
+            TargetFormat = Preset.GroupTarget,
+            SubPresetIds = ["to-dst", "to-jef", "to-pes", "to-exp", "to-vp3", "to-hus"],
+        },
     ];
 
     /// <summary>
@@ -1000,7 +1014,7 @@ public static class BuiltInData
                 "stx", "tbf", "u01", "u00", "u02", "vip", "vp3", "vp4", "xxx", "z01",
                 "zhs", "zxy", "z00", "z02",
             ],
-            PresetIds = ["to-dst", "to-jef", "to-pes", "to-png", "to-pdf", "to-svg"],
+            PresetIds = [EmbroideryGroupId, "to-png", "to-pdf", "to-svg"],
             BackPresetIds = ["to-jpg", "to-webp", "to-tiff", "to-dxf", "zip-all"],
         };
         var vectorAt = profiles.FindIndex(p => p.Id == "vector");

@@ -33,7 +33,7 @@ public class DstFormatTests
         Assert.True(SettingsMigrations.ApplyToLibrary(142, presets, profiles));
 
         var embroidery = profiles.Single(p => p.Id == "embroidery");
-        Assert.Contains("to-dst", embroidery.PresetIds);
+        Assert.Contains(BuiltInData.EmbroideryGroupId, embroidery.PresetIds);
         Assert.All(["dst", "jef", "pes"], e => Assert.DoesNotContain(e, vector.Extensions));
         Assert.Equal("embroidery", ProfileSelector.Select(profiles, ["design.dst"])?.Id);
     }
