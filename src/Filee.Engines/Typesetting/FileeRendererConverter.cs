@@ -32,10 +32,9 @@ using Filee.Engines.Hwp.Binary;
 using Filee.Engines.Hwp.Hwpx;
 using Filee.Engines.Hwp.Hwpx.Doc;
 using Filee.Engines.Infrastructure;
-using Filee.Engines.Magick;
 using Filee.Engines.Office;
+using Filee.Engines.Pdf;
 using Filee.Engines.Slides;
-using ImageMagick;
 using OdfNames = Filee.Engines.Hwp.Hwpx.Odt.Odf;
 
 namespace Filee.Engines.Typesetting;
@@ -617,28 +616,8 @@ public sealed partial class FileeRendererConverter : IConverter, ICapabilityChec
             // A large slide at a high resolution would take gigabytes: the resolution comes down to fit.
             var inches = deck.Width / 72.0 * (deck.Height / 72.0);
             dpi = (float)Math.Min(dpi, Math.Sqrt(MaxSlidePixels / Math.Max(inches, 1e-6)));
-            var (_, extension) = ImageEncoder.OutputFormat(step.To, step.Preset.Image);
-            var written = new List<string>();
-            var done = 0;
-            foreach (var bitmap in SlideOutput.ToBitmaps(deck, dpi, slides, cancellationToken))
-            {
-                var number = slides[done] + 1;
-                using (bitmap)
-                using (var data = bitmap.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100))
-                using (var image = new MagickImage(data.ToArray()))
-                {
-                    image.Density = new Density(dpi, dpi, DensityUnit.PixelsPerInch);
-                    ImageEncoder.ApplyOptions(image, step.Preset.Image, step.To);
-                    if (step.Output.Allocate(extension, slides.Count > 1 ? $"_p{number}" : null) is { } path)
-                    {
-                        ImageEncoder.WriteImage(image, path, step.To);
-                        written.Add(path);
-                    }
-                }
-                done++;
-                progress?.Report(0.2 + 0.8 * done / slides.Count);
-            }
-            return written;
+            var pictures = SlideOutput.ToBitmaps(deck, dpi, slides, cancellationToken).Select(bitmap => PdfiumConverter.ToMagick(bitmap, dpi));
+            return PdfiumConverter.EncodePages(step, slides, (int)Math.Max(1, dpi), pictures, pages, cancellationToken);
         }, cancellationToken);
     }
 

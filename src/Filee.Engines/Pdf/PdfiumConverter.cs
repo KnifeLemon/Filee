@@ -81,7 +81,7 @@ public sealed class PdfiumConverter : IConverter, IImageTransformer
                     {
                         // Only an output intent profile is written into the picture; an embedded colour-space profile is not.
                         var frames = files.Select(file => ReadCmyk(file, dpi, cmyk.OutputProfile));
-                        return Encode(step, pages, dpi, frames, progress is null ? null : new SubProgress(progress, 0.6, 0.4), cancellationToken);
+                        return EncodePages(step, pages, dpi, frames, progress is null ? null : new SubProgress(progress, 0.6, 0.4), cancellationToken);
                     }
                     step.Notice?.Invoke("notice.cmyk_render_failed");
                 }
@@ -89,11 +89,15 @@ public sealed class PdfiumConverter : IConverter, IImageTransformer
 
             var options = new RenderOptions(Dpi: dpi, WithAnnotations: true, WithFormFill: true, BackgroundColor: SKColors.White);
             var rendered = Conversion.ToImages(pdf, pages, null, options).Select(bitmap => ToMagick(bitmap, dpi));
-            return Encode(step, pages, dpi, rendered, progress, cancellationToken);
+            return EncodePages(step, pages, dpi, rendered, progress, cancellationToken);
         }, cancellationToken);
 
-    /// <summary>Applies the image options to the rendered pages and writes them: one file per page, one multi-page file or one tall image.</summary>
-    private static List<string> Encode(ConversionStep step, IReadOnlyList<int> pages, int dpi, IEnumerable<IMagickImage<byte>> rendered,
+    /// <summary>
+    /// Applies the image options to the rendered pages (or slides) and writes them: one file per page, one multi-page file
+    /// or one tall image.
+    /// </summary>
+    /// <param name="pages">The numbers of the pages, from 0.</param>
+    internal static List<string> EncodePages(ConversionStep step, IReadOnlyList<int> pages, int dpi, IEnumerable<IMagickImage<byte>> rendered,
         IProgress<double>? progress, CancellationToken cancellationToken)
     {
         var written = new List<string>();
@@ -272,7 +276,7 @@ public sealed class PdfiumConverter : IConverter, IImageTransformer
         return image;
     }
 
-    private static MagickImage ToMagick(SKBitmap bitmap, int dpi)
+    internal static MagickImage ToMagick(SKBitmap bitmap, double dpi)
     {
         using (bitmap)
         using (var data = bitmap.Encode(SKEncodedImageFormat.Png, 100))

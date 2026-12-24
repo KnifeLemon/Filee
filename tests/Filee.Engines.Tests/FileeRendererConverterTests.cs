@@ -214,6 +214,11 @@ public sealed class FileeRendererConverterTests(EngineFixture fx) : IClassFixtur
         Assert.Equal(2, pngJob.Outputs.Count());
         using var bitmap = SkiaSharp.SKBitmap.Decode(pngJob.Outputs.First());
         Assert.True(bitmap.Width > bitmap.Height);
+
+        // "To one long image": the slides one under another.
+        var longJob = await fx.ConvertAsync([source], new Preset { TargetFormat = "png", Pdf = { CombinePages = true }, Output = { FileNamePattern = "{name}_long" } });
+        using var strip = SkiaSharp.SKBitmap.Decode(Assert.Single(longJob.Outputs));
+        Assert.Equal((bitmap.Width, bitmap.Height * 2), (strip.Width, strip.Height));
     }
 
     [Theory]
