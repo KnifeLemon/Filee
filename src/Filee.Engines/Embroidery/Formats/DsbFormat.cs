@@ -124,7 +124,7 @@ internal static class DsbFormat
         {
             var ctrl = data[pos];
             var dy = -data[pos + 1];
-            var dx = data[pos + 2];
+            int dx = data[pos + 2];
             pos += 3;
             if ((ctrl & 0x40) != 0)
                 dy = -dy;

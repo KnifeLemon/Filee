@@ -17,15 +17,15 @@ internal static class NewFormat
         int x = 0, y = 0;
         while (pos + 2 < data.Length)
         {
-            var dx = data[pos];
-            var dy = -data[pos + 1];
+            int dx = data[pos];
+            int dy = -data[pos + 1];
             var ctrl = data[pos + 2];
             pos += 3;
             if ((ctrl & 0x40) != 0)
                 dx = -dx;
             if ((ctrl & 0x20) != 0)
                 dy = -dy;
-            ctrl &= ~0xe0;
+            ctrl = (byte)(ctrl & ~0xe0);
             if (ctrl == 0x11)
                 break;
             if ((ctrl & 0x02) != 0)

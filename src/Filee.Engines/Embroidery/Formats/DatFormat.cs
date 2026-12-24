@@ -120,7 +120,7 @@ internal static class DatFormat
         {
             var ctrl = data[pos];
             var dy = -data[pos + 1];
-            var dx = data[pos + 2];
+            int dx = data[pos + 2];
             pos += 3;
             if ((ctrl & 0x80) == 0)
                 break;

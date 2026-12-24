@@ -128,7 +128,7 @@ internal static class HusFormat
                     }
                     var ctrl = command == EmbroideryCommand.Stitch ? 0x80
                         : command == EmbroideryCommand.Jump ? 0x81 : 0x84;
-                    cmdList.Add(ctrl);
+                    cmdList.Add((byte)ctrl);
                     xList.Add((byte)(dx & 0xff));
                     yList.Add((byte)(-dy & 0xff));
                     xx = x;
@@ -148,7 +148,7 @@ internal static class HusFormat
         }
         if (cmdList.Count == 0 || cmdList[^1] != 0x90)
         {
-            cmdList.Add(0x90);
+            cmdList.Add((byte)0x90);
             xList.Add(0);
             yList.Add(0);
         }

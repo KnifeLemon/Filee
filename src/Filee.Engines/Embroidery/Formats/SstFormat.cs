@@ -24,8 +24,8 @@ internal static class SstFormat
             var ctrl = data[pos++];
             if (ctrl == 0x04)
                 break;
-            var dx = rawX;
-            var dy = rawY;
+            int dx = rawX;
+            int dy = rawY;
             if ((ctrl & 0x10) == 0)
                 dy = -dy;
             if ((ctrl & 0x40) != 0)
@@ -45,9 +45,9 @@ internal static class SstFormat
         var output = new EmbroideryByteWriter(1024 + pattern.StitchCount * 3);
         output.WritePadding(HeaderSize);
         int px = 0, py = 0;
-        void Push(int dx, int dy, int base)
+        void Push(int dx, int dy, int baseCtrl)
         {
-            var ctrl = base;
+            var ctrl = baseCtrl;
             if (dy < 0)
                 dy = -dy;
             else
@@ -71,7 +71,7 @@ internal static class SstFormat
                 continue;
             var dx = x - px;
             var dy = y - py;
-            var base = command is EmbroideryCommand.Stitch or EmbroideryCommand.SequinEject ? 0 : 0x02;
+            var baseCtrl = command is EmbroideryCommand.Stitch or EmbroideryCommand.SequinEject ? 0 : 0x02;
             while (Math.Abs(dx) > MaxDelta || Math.Abs(dy) > MaxDelta)
             {
                 var sx = Math.Clamp(dx, -MaxDelta, MaxDelta);
@@ -86,7 +86,7 @@ internal static class SstFormat
             }
             else
             {
-                Push(dx, dy, base);
+                Push(dx, dy, baseCtrl);
                 px = x;
                 py = y;
             }

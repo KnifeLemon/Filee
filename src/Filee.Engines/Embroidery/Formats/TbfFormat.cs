@@ -96,11 +96,12 @@ internal static class TbfFormat
         }
         stitches.Push(x, y, EmbroideryCommand.End);
 
+        var order = threadOrder.ToArray();
         var usedCount = Math.Max(1, colorChangeCount + 1);
         var activeThreads = threads.Count > usedCount
             ? Enumerable.Range(0, usedCount).Select(i =>
             {
-                var slot = i < threadOrder.Length ? threadOrder[i] : 0;
+                var slot = i < order.Length ? order[i] : 0;
                 return slot > 0 && slot <= threads.Count ? threads[slot - 1] : threads[i % threads.Count];
             }).ToList()
             : threads;

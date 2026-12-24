@@ -34,25 +34,26 @@ internal static class Vp4Format
 
     private sealed record Block((int X, int Y) Start, List<(bool Trim, int X, int Y)> Records);
 
+    private sealed record DecodedBlock((int X, int Y) Start, float[] Points);
+
     public static EmbroideryPattern Read(byte[] data)
     {
         if (data.Length < HeaderSize || Encoding.Latin1.GetString(data, 0, 5) != "%Vp4%")
             throw new InvalidDataException("Invalid VP4 header.");
         var design = FindDesign(data) ?? throw new InvalidDataException("VP4 design data not found.");
         var metadata = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
-        var hoop = FindHoop(data);
-        if (hoop is { } info)
+        if (FindHoop(data) is { } info)
         {
-            metadata["hoop"] = info.Value.Name;
-            metadata["machine"] = info.Value.Machine;
-            metadata["hoopWidth"] = info.Value.Width.ToString();
-            metadata["hoopHeight"] = info.Value.Height.ToString();
+            metadata["hoop"] = info.Name;
+            metadata["machine"] = info.Machine;
+            metadata["hoopWidth"] = info.Width.ToString();
+            metadata["hoopHeight"] = info.Height.ToString();
         }
         var stitches = new EmbroideryStitchBuffer(4096);
         double x = 0, y = 0;
-        for (var i = 0; i < design.Value.Blocks.Count; i++)
+        for (var i = 0; i < design.Blocks.Count; i++)
         {
-            var block = design.Value.Blocks[i];
+            var block = design.Blocks[i];
             if (RoundInt(x) != block.Start.X || RoundInt(y) != block.Start.Y)
             {
                 stitches.Push(block.Start.X, block.Start.Y, EmbroideryCommand.Jump);
@@ -65,11 +66,11 @@ internal static class Vp4Format
                 y = block.Points[j + 1];
                 stitches.Push(x, y, (EmbroideryCommand)block.Points[j + 2]);
             }
-            if (i + 1 < design.Value.Blocks.Count)
+            if (i + 1 < design.Blocks.Count)
                 stitches.Push(x, y, EmbroideryCommand.ColorChange);
         }
         stitches.Push(x, y, EmbroideryCommand.End);
-        return new EmbroideryPattern(stitches.ToArray(), stitches.Count, design.Value.Threads, metadata);
+        return new EmbroideryPattern(stitches.ToArray(), stitches.Count, design.Threads, metadata);
     }
 
     public static byte[] Write(EmbroideryPattern pattern, string? variant = null)
@@ -207,7 +208,7 @@ internal static class Vp4Format
         return null;
     }
 
-    private static (List<Block> Blocks, List<EmbroideryThread> Threads)? ParseDesignSection(byte[] data, int basePos)
+    private static (List<DecodedBlock> Blocks, List<EmbroideryThread> Threads)? ParseDesignSection(byte[] data, int basePos)
     {
         if (basePos + 8 > data.Length)
             return null;
@@ -217,7 +218,7 @@ internal static class Vp4Format
         int x = ReadS16LE(data, basePos + 4);
         int y = ReadS16LE(data, basePos + 6);
         var pos = basePos + 8;
-        var blocks = new List<Block>();
+        var blocks = new List<DecodedBlock>();
         var threads = new List<EmbroideryThread>();
         for (var i = 0; i < blockCount; i++)
         {
@@ -251,7 +252,7 @@ internal static class Vp4Format
             var decoded = DecodeBlock(data, pos, pos + bodyLength, x, y);
             if (decoded is null)
                 return null;
-            blocks.Add(new Block((x, y), decoded));
+            blocks.Add(new DecodedBlock((x, y), decoded));
             pos += bodyLength;
             if (i + 1 < blockCount)
             {
@@ -299,9 +300,9 @@ internal static class Vp4Format
         return pos == end ? buffer.ToArray() : null;
     }
 
-    private static (List<Block> Blocks, List<EmbroideryThread> Threads)? FindDesign(byte[] data)
+    private static (List<DecodedBlock> Blocks, List<EmbroideryThread> Threads)? FindDesign(byte[] data)
     {
-        (List<Block> Blocks, List<EmbroideryThread> Threads)? best = null;
+        (List<DecodedBlock> Blocks, List<EmbroideryThread> Threads)? best = null;
         var last = data.Length - 8;
         for (var pos = HeaderSize + 8; pos < last; pos++)
         {

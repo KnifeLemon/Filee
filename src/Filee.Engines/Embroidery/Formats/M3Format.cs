@@ -84,7 +84,7 @@ internal static class M3Format
                 case EmbroideryCommand.Stitch:
                 case EmbroideryCommand.Jump:
                 case EmbroideryCommand.SequinEject:
-                    output.WriteBytes([0x80, command == EmbroideryCommand.Jump ? CmdJump : CmdStitch]);
+                    output.WriteBytes([0x80, (byte)(command == EmbroideryCommand.Jump ? CmdJump : CmdStitch)]);
                     (rawX, rawY) = WriteMove(output, rawX, rawY, targetX, targetY);
                     break;
                 case EmbroideryCommand.Trim:
@@ -130,7 +130,7 @@ internal static class M3Format
     private static int EvenRound(double value) => (int)(Math.Round(value / 2) * 2);
 
     private static void WriteDelta(EmbroideryByteWriter output, int dx, int dy) =>
-        output.WriteBytes([(byte)(dx < 0 ? 0x80 | -dx : dx), (byte)(dy < 0 ? 0x80 | -dy : dy)]);
+        output.WriteBytes([(byte)(dx < 0 ? 0x80 | -dx : (byte)dx), (byte)(dy < 0 ? 0x80 | -dy : (byte)dy)]);
 
     private static (int RawX, int RawY) WriteMove(
         EmbroideryByteWriter output,

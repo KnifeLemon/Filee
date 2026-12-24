@@ -91,7 +91,7 @@ internal static class A10oFormat
         {
             var ctrl = data[pos];
             var dy = -data[pos + 1];
-            var dx = data[pos + 2];
+            int dx = data[pos + 2];
             pos += 3;
             if ((ctrl & 0x20) != 0)
                 dx = -dx;

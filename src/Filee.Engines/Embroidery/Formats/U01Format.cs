@@ -20,8 +20,8 @@ internal static class U01Format
         while (pos + 2 < data.Length)
         {
             var ctrl = data[pos];
-            var dy = -data[pos + 1];
-            var dx = data[pos + 2];
+            int dy = -data[pos + 1];
+            int dx = data[pos + 2];
             pos += 3;
             if ((ctrl & 0x20) != 0)
                 dx = -dx;

@@ -17,7 +17,7 @@ internal static class InbFormat
         int x = 0, y = 0;
         while (pos + 2 < data.Length)
         {
-            var dx = data[pos];
+            int dx = data[pos];
             var dy = -data[pos + 1];
             var ctrl = data[pos + 2];
             pos += 3;

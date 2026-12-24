@@ -14,7 +14,7 @@ internal static class JefPlusFormat
             .Select(t => JefEmbroidery.ColorOf(t < numbers.Count ? numbers[t] : 0, t))
             .Select(c => new EmbroideryThread(c))
             .ToList();
-        return EmbroideryBridge.FromSource(new EmbroiderySource(threads, colors, ""));
+        return EmbroideryBridge.FromSource(new EmbroiderySource(threads, colors.Select(c => c.Color).ToList(), ""));
     }
 
     public static byte[] Write(EmbroideryPattern pattern, string? variant = null) =>

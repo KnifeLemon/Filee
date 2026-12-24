@@ -20,7 +20,7 @@ internal static class KsmFormat
         while (pos + 2 < data.Length)
         {
             var dy = -data[pos];
-            var dx = data[pos + 1];
+            int dx = data[pos + 1];
             var ctrl = data[pos + 2];
             pos += 3;
             if ((ctrl & 0x40) != 0)

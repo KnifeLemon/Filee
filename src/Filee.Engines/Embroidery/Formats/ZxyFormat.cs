@@ -19,14 +19,14 @@ internal static class ZxyFormat
         while (pos + 2 < data.Length)
         {
             var ctrl = data[pos];
-            var dx = data[pos + 1];
-            var dy = -data[pos + 2];
+            int dx = data[pos + 1];
+            int dy = -data[pos + 2];
             pos += 3;
             if ((ctrl & 0x08) != 0)
                 dx = -dx;
             if ((ctrl & 0x04) != 0)
                 dy = -dy;
-            ctrl &= ~0x0c;
+            ctrl = (byte)(ctrl & ~0x0c);
             if (ctrl == 0)
             {
                 x += dx;
