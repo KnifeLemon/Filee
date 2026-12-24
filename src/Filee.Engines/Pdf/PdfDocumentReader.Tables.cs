@@ -41,7 +41,7 @@ internal sealed partial class PdfDocumentReader
     private const int MaxSegments = 5000;
 
     /// <summary>A straight rule: horizontal (Position is y, Start..End is x) or vertical (Position is x, Start..End is y).</summary>
-    private sealed record Rule(bool Horizontal, double Position, double Start, double End, double Thickness, string Color, bool Dashed)
+    internal sealed record Rule(bool Horizontal, double Position, double Start, double End, double Thickness, string Color, bool Dashed)
     {
         public double Length => End - Start;
     }
@@ -210,12 +210,13 @@ internal sealed partial class PdfDocumentReader
     // ───────────────────────── Grids ─────────────────────────
 
     /// <summary>
-    /// Ruled tables of a page; the words in them are taken out of <paramref name="words"/>. Grids are tried largest
+    /// Ruled tables of a page, from the <paramref name="rules"/> and <paramref name="shades"/> of
+    /// <see cref="PageRules"/>; the words in them are taken out of <paramref name="words"/>. Grids are tried largest
     /// first, and a grid inside a table already found (a table in a cell) stays part of that cell.
     /// </summary>
-    private static List<RuledTable> RuledTables(IEnumerable<PdfPath> paths, List<TextWord> words)
+    private static (List<RuledTable> Tables, List<(PdfRectangle Bounds, string Color)> Shades) RuledTables(List<Rule> rules,
+        List<(PdfRectangle Bounds, string Color)> shades, List<TextWord> words)
     {
-        var (rules, shades) = PageRules(paths);
         var tables = new List<RuledTable>();
         foreach (var group in Grids(rules).OrderByDescending(g => Area(Extent(g))))
         {
@@ -228,9 +229,8 @@ internal sealed partial class PdfDocumentReader
             var taken = table.Cells.SelectMany(c => c.Words).ToHashSet();
             words.RemoveAll(taken.Contains);
         }
-        return tables;
+        return (tables, shades);
     }
-
     /// <summary>Groups of rules that touch each other (a horizontal and a vertical rule crossing or meeting).</summary>
     private static IEnumerable<List<Rule>> Grids(List<Rule> rules)
     {

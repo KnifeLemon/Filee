@@ -384,7 +384,11 @@ internal sealed partial class PdfDocumentReader
         NoteEmbeddedStyles(page);
 
         var pageLetters = Levelled(ContentLetters(page), new PdfPoint(page.Width / 2, page.Height / 2));
-        var words = TextWords(pageLetters, Links(page));
+        List<Rule> rules = [];
+        List<(PdfRectangle Bounds, string Color)> shades = [];
+        if (!_textOnly)
+            (rules, shades) = PageRules(page.Paths);
+        var words = TextWords(pageLetters, Links(page), rules.Where(r => !r.Horizontal).ToList());
 
         if (words.Count == 0)
         {
@@ -397,13 +401,15 @@ internal sealed partial class PdfDocumentReader
         }
 
         // Plain text (TXT, page texts for slides) keeps table cells as paragraphs in reading order.
-        var tables = _textOnly ? [] : RuledTables(page.Paths, words);
+        List<RuledTable> tables = [];
         if (!_textOnly)
         {
-            DarkenLightText(words);
+            (tables, _) = RuledTables(rules, shades, words);
+            DarkenLightText(words, shades);
             // A cell without a fill is as white as the page (its table lay on a band or a page-wide background).
             foreach (var cell in tables.SelectMany(t => t.Cells).Where(c => c.Fill is null))
-                DarkenLightText(cell.Words);
+                DarkenLightText(cell.Words, shades);
+            UnderlineWordsOverRules(words, rules);
         }
         content.Items = words.Count > 0 ? TextItems(words) : [];
         content.Items.AddRange(tables.Select(t => new Item { Table = t }));
@@ -422,9 +428,11 @@ internal sealed partial class PdfDocumentReader
 
     /// <summary>
     /// The horizontal words of <paramref name="pageLetters"/> with their boxes and formatting, linked where they lie in
-    /// one of <paramref name="links"/>. Invisible text (an OCR layer) only when the text is read or OCR was asked for.
+    /// one of <paramref name="links"/>. A word that runs across one of <paramref name="vertical"/> (a table's column
+    /// edge, where the wrapped texts of two cells were joined without a space) is cut in two there, so each side can
+    /// go to the cell it belongs to. Invisible text (an OCR layer) only when the text is read or OCR was asked for.
     /// </summary>
-    private List<TextWord> TextWords(List<Letter> pageLetters, List<(PdfRectangle Bounds, string Uri)> links)
+    private List<TextWord> TextWords(List<Letter> pageLetters, List<(PdfRectangle Bounds, string Uri)> links, List<Rule> vertical)
     {
         // Text that needs shaping (Arabic, Indic, ...) is read in content-stream order (PdfDocumentReader.ComplexText).
         var pageWords = HasComplexText(pageLetters)
@@ -436,29 +444,112 @@ internal sealed partial class PdfDocumentReader
         var words = new List<TextWord>();
         foreach (var word in pageWords)
         {
-            if (string.IsNullOrWhiteSpace(word.Text))
+            // Only words of real characters or no-break spaces are read; a word of plain blanks is dropped.
+            if (word.Text.All(ch => ch != '\u00A0' && char.IsWhiteSpace(ch)))
                 continue;
-            var letters = word.Letters.Where(l => !string.IsNullOrWhiteSpace(l.Value)).ToList();
+            // A no-break space is a width on the page (a form's placeholders line up with them): keep it, so the
+            // line's right edge stays where the PDF puts it; plain spaces and other blanks are dropped.
+            var letters = word.Letters.Where(l => l.Value.Length > 0 && !(l.Value.Length == 1 && char.IsWhiteSpace(l.Value[0]) && l.Value[0] != '\u00A0')).ToList();
             if (letters.Count == 0)
                 continue;
             // Invisible text is the OCR layer of a scan: part of the text, not of the page's look (unless OCR was asked for).
             var invisible = letters.All(l => l.RenderingMode == TextRenderingMode.Neither);
             if (!_textOnly && !_ocrLayer && invisible)
                 continue;
-            var lead = string.IsNullOrWhiteSpace(word.Lead.Value) ? letters[0] : word.Lead;
-            var box = word.Box;
-            var size = Median(letters.Select(LetterSize));
-            var center = new PdfPoint((box.Left + box.Right) / 2, (box.Top + box.Bottom) / 2);
-            var link = links.FirstOrDefault(l => Inside(l.Bounds, center)).Uri;
-            var format = Format(lead, size);
-            // An OCR layer's font only places the words (Tesseract's GlyphLessFont): the document's own font is used.
-            if (invisible)
-                format = format with { Font = null, Bold = false, Italic = false };
-            words.Add(new TextWord(CleanText(word.Text), box.Left, box.Right, box.Top, box.Bottom,
-                lead.StartBaseLine.Y, Math.Max(1, size), format, link, word.DrawnForward)
-            { Start = StartWidth(letters, box) });
+
+            void Add(List<Letter> part, string text, bool wholeWord)
+            {
+                var lead = wholeWord && !string.IsNullOrWhiteSpace(word.Lead.Value) ? word.Lead : part[0];
+                var box = wholeWord ? word.Box : Bounds(part);
+                var size = Median(part.Select(LetterSize));
+                var center = new PdfPoint((box.Left + box.Right) / 2, (box.Top + box.Bottom) / 2);
+                var link = links.FirstOrDefault(l => Inside(l.Bounds, center)).Uri;
+                var format = Format(lead, size);
+                // An OCR layer's font only places the words (Tesseract's GlyphLessFont): the document's own font is used.
+                if (invisible)
+                    format = format with { Font = null, Bold = false, Italic = false };
+                words.Add(new TextWord(CleanText(text), box.Left, box.Right, box.Top, box.Bottom,
+                    lead.StartBaseLine.Y, Math.Max(1, size), format, link, word.DrawnForward)
+                { Start = StartWidth(part, box) });
+            }
+
+            // A word whose letters differ in colour (a dark label glued to a white entry: CJK text without spaces
+            // is one word to the extractor) is written as several words; the first letter's colour would paint
+            // over the rest, a white entry would come out dark. A word cut by a column edge is split there first.
+            // The word's own text is in reading order; the letters of a split piece are only its own characters.
+            foreach (var part in SplitAtRules(letters, vertical))
+            {
+                var runs = ColourRuns(part);
+                if (part == letters && runs.Count == 1)
+                    Add(letters, word.Text, true);
+                else
+                    foreach (var run in runs)
+                        Add(run, string.Concat(run.Select(l => l.Value)), false);
+            }
         }
         return words;
+    }
+
+    /// <summary>
+    /// The pieces of <paramref name="letters"/> between the page's vertical rules: a rule that falls in the gap
+    /// between two letters (a table's column edge, where the wrapped texts of two cells join without a space) cuts
+    /// the word, so each side can go to the cell it belongs to. Without a cut, <paramref name="letters"/> comes back.
+    /// </summary>
+    internal static List<List<Letter>> SplitAtRules(List<Letter> letters, List<Rule> vertical)
+    {
+        var parts = new List<List<Letter>>();
+        var start = 0;
+        for (var i = 1; i < letters.Count; i++)
+        {
+            var (prev, letter) = (letters[i - 1], letters[i]);
+            var cut = vertical.Any(v => v.Position > prev.BoundingBox.Right + 0.5
+                                        && v.Position < letter.BoundingBox.Left - 0.5
+                                        && v.Start < prev.BoundingBox.Top && v.End > prev.BoundingBox.Bottom);
+            if (!cut)
+                continue;
+            parts.Add(letters[start..i]);
+            start = i;
+        }
+        if (start == 0)
+            return [letters];
+        parts.Add(letters[start..]);
+        return parts;
+    }
+
+    /// <summary>
+    /// The runs of consecutive letters of <paramref name="letters"/> that share a colour. Most words are one run
+    /// (of the same <see cref="IColor"/> instance), which costs nothing.
+    /// </summary>
+    internal static List<List<Letter>> ColourRuns(List<Letter> letters)
+    {
+        var runs = new List<List<Letter>> { new() };
+        runs[0].Add(letters[0]);
+        var color = Color(letters[0].Color);
+        for (var i = 1; i < letters.Count; i++)
+        {
+            var letter = letters[i];
+            var next = ReferenceEquals(letter.Color, letters[i - 1].Color) ? color : Color(letter.Color);
+            if (next == color)
+                runs[^1].Add(letter);
+            else
+            {
+                runs.Add([letter]);
+                color = next;
+            }        }
+        return runs;
+    }
+
+    /// <summary>The box around all of <paramref name="letters"/>.</summary>
+    private static PdfRectangle Bounds(List<Letter> letters)
+    {
+        var box = letters[0].BoundingBox;
+        for (var i = 1; i < letters.Count; i++)
+        {
+            var b = letters[i].BoundingBox;
+            box = new PdfRectangle(Math.Min(box.Left, b.Left), Math.Min(box.Bottom, b.Bottom),
+                Math.Max(box.Right, b.Right), Math.Max(box.Top, b.Top));
+        }
+        return box;
     }
 
     /// <summary>Words → lines → paragraphs, with tabbed rows joined.</summary>
@@ -525,19 +616,53 @@ internal sealed partial class PdfDocumentReader
     }
 
     /// <summary>
-    /// Text too light for the white paper (white, yellow, "#D9D9D9" and lighter: luminance ≥ 0.85) has a dark
-    /// background in the PDF — a colour band drawn as vectors, a picture — that a text page never writes, so it would
-    /// come out invisible. It is written in the automatic colour instead: readable and editable, though the band is
-    /// lost as it is for every page. Runs after <see cref="RuledTables"/>, so words in a shaded cell keep their
-    /// colour (the fill is written with them).
+    /// Text too light for the white paper (white, yellow, "#D9D9D9" and lighter: luminance ≥ 0.85) that was drawn
+    /// against a dark background — a colour band filled in as vectors, that a text page never writes — would come out
+    /// invisible, so it is written in the automatic colour instead: readable and editable, though the band is lost as
+    /// it is for every page. Light text with no dark filled rectangle behind it (a placeholder for a stamp or a
+    /// signature, say) was drawn not to be seen and stays invisible, as in the PDF. Runs after
+    /// <see cref="RuledTables"/>, so words in a shaded cell keep their colour (the fill is written with them).
     /// </summary>
-    private static void DarkenLightText(List<TextWord> words)
+    private static void DarkenLightText(List<TextWord> words, List<(PdfRectangle Bounds, string Color)> shades)
     {
         for (var i = 0; i < words.Count; i++)
         {
             var word = words[i];
-            if (word.Format.Color is { } color && Luminance(color) >= 0.85)
+            if (word.Format.Color is { } color && Luminance(color) >= 0.85 && DarkCover(word, shades))
                 words[i] = word with { Format = word.Format with { Color = null } };
+        }
+    }
+
+    /// <summary>Whether a dark filled rectangle of the page lies behind the middle of <paramref name="word"/>.</summary>
+    private static bool DarkCover(TextWord word, List<(PdfRectangle Bounds, string Color)> shades)
+    {
+        var center = new PdfPoint((word.Left + word.Right) / 2, (word.Top + word.Bottom) / 2);
+        return shades.Any(s => Luminance(s.Color) < 0.5 && Inside(s.Bounds, center));
+    }
+
+    /// <summary>
+    /// The words a thin horizontal rule runs under (a signature line under a placeholder: the rule starts and ends
+    /// with the word and touches its baseline) are underlined — the rule is that text's underline, and the table's
+    /// rules have already taken their words. A rule under several words of one line underlines them all.
+    /// </summary>
+    private static void UnderlineWordsOverRules(List<TextWord> words, List<Rule> rules)
+    {
+        foreach (var rule in rules)
+        {
+            if (!rule.Horizontal || rule.Thickness > 4)
+                continue;
+            for (var i = 0; i < words.Count; i++)
+            {
+                var word = words[i];
+                if (word.Format.Underline == true)
+                    continue;
+                // The word sits on the rule: within a point above it, and not wider than the rule is.
+                var onTheRule = word.Bottom >= rule.Position - 1 && word.Bottom - rule.Position < 0.8 * word.Size
+                                && word.Left >= rule.Start - 2 && word.Right <= rule.End + 2
+                                && Math.Max(word.Left, rule.Start) < Math.Min(word.Right, rule.End);
+                if (onTheRule)
+                    words[i] = word with { Format = word.Format with { Underline = true } };
+            }
         }
     }
 
