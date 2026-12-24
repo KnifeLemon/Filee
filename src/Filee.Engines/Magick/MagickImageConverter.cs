@@ -118,7 +118,7 @@ public sealed class MagickImageConverter(ILogger? logger = null) : IConverter, I
             foreach (var path in inputPaths)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                using var source = new MagickImageCollection(path);
+                using var source = new MagickImageCollection(path, ImageReader.WithoutTiffLayers());
                 foreach (var frame in source)
                 {
                     var page = frame.Clone();
