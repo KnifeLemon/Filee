@@ -136,6 +136,7 @@ internal static class SharedPresetVersions
         ["fcp7xml"] = "2.7.0",
         ["mid"] = "2.7.0",
         ["musicxml"] = "2.7.0",
+        ["mxl"] = Next,
         ["drawio"] = "2.7.0",
         ["ilbm"] = "2.8.0",
         ["dna"] = "2.8.0",
@@ -154,6 +155,7 @@ internal static class SharedPresetVersions
         ["dst"] = "2.8.0",
         ["jef"] = "2.8.0",
         ["pes"] = "2.8.0",
+        ["mid"] = Next,
     };
 
     /// <summary>The first Filee that reads <c>odd</c>, <c>even</c> and <c>reverse</c> in a page range (#2298).</summary>

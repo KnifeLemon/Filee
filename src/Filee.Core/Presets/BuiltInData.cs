@@ -889,6 +889,8 @@ public static class BuiltInData
         // Sheet music notation from MIDI (#382, added to the library in settings schema 136): in the palette only, in
         // the Pro audio field (off in a new install).
         new() { Id = "to-musicxml", Name = "MusicXML", TargetFormat = "musicxml" },
+        // MIDI from MusicXML or compressed MXL (#2236): palette only, in the Pro audio field.
+        new() { Id = "to-mid", Name = "MIDI", TargetFormat = "mid" },
 
         // Archives
         new() { Id = "to-iso", NameKey = "preset.iso_image", TargetFormat = "iso" },

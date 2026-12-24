@@ -49,7 +49,8 @@ internal sealed class BoundedXml
 
     /// <summary>A part of a package, counted against this package's total.</summary>
     /// <param name="options">As for <see cref="XDocument.Load(Stream, LoadOptions)"/>: whitespace is dropped unless preserved.</param>
-    public XDocument Load(ZipArchiveEntry entry, LoadOptions options = LoadOptions.None)
+    /// <param name="dtd">Ignore for formats whose parts often start with a DOCTYPE; its entities are not expanded.</param>
+    public XDocument Load(ZipArchiveEntry entry, LoadOptions options = LoadOptions.None, DtdProcessing dtd = DtdProcessing.Prohibit)
     {
         var name = entry.FullName;
         var length = entry.Length; // not available any more once an entry of an archive opened for update is opened
@@ -64,7 +65,7 @@ internal sealed class BoundedXml
         });
         try
         {
-            return Parse(stream, name, options, DtdProcessing.Prohibit);
+            return Parse(stream, name, options, dtd);
         }
         finally
         {

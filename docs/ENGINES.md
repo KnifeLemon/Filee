@@ -33,7 +33,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | G-code | built in | **G-code (3D printers, CNC machines) → PDF** (vector), **SVG**, PNG, JPG, WEBP, TIFF, …: the toolpath from above or isometric, or the preview the slicer saved in the file |
 | **Subtitles** | built in | **SRT, ASS/SSA, WebVTT, SAMI (SMI), LRC, KuGou KRC, TTML, MicroDVD, SCC → SRT, ASS, WebVTT, SAMI, LRC, TTML, MicroDVD, TXT**, always UTF-8 (Korean CP949 / EUC-KR files read correctly); **Blu-ray picture subtitles (`.sup`)** read by Filee's own PGS reader, and **the subtitles of a DVD image or folder (`.iso`, `.ifo`)** by its DVD subpicture reader, text recognized with Tesseract or Apple Vision (see *Text recognition (OCR)*) |
 | Color palettes | built in | **PAL (RIFF, JASC-PAL or a raw 768-byte palette), GIMP GPL, Adobe ACT → GPL, ACT**, a list of HEX codes (**TXT, JSON**) or a **swatch (SVG**; → PNG, JPG, PDF from there), see [below](#color-palettes-pal-gpl-act) |
-| **MIDI** | built in | **Standard MIDI files (`.mid`, `.midi`, format 0 and 1, or RIFF RMID) → MusicXML 4.0 partwise (`.musicxml`)**, see [below](#midi--musicxml) |
+| **MIDI** | built in | **Standard MIDI files (`.mid`, `.midi`, format 0 and 1, or RIFF RMID) → MusicXML 4.0 partwise (`.musicxml`); MusicXML (`.musicxml`) and compressed MusicXML (`.mxl`) → Standard MIDI format 1 (`.mid`)**, see [below](#midi--musicxml--mxl) |
 | 3D models (SharpGLTF for glTF) | built in (library) | **GLB, glTF, STL, OBJ (+ MTL), 3MF, PLY ↔ each other**; FBX, 3DS → each of them; → PNG, JPG, … (an isometric preview) |
 | Pictures to 3D relief | built in | **PNG, JPG, WEBP, … (every picture ImageMagick reads) → GLB, glTF, STL, OBJ, 3MF, PLY**: a relief, brighter areas higher |
 | **Geospatial vector data** | built in | **GeoJSON, KML, KMZ, GPX, RTZ, Shapefile ↔ each other and CSV** (longitude / latitude or WKT); Garmin FIT (activities), OpenStreetMap XML (`.osm`) and OGC GeoPackage vector tables (`.gpkg`), all read only, → each of them and CSV; projected Shapefiles and GeoPackages (UTM, Web Mercator, Lambert, Albers) are converted to WGS 84; through CSV to XLSX, JSON, … (see below) |
@@ -1712,11 +1712,12 @@ writes it again. It needs no external program.
 A `.pal` in any other layout (some programs wrote their own, with headers of their own) is refused as unsupported
 instead of being guessed at. Files over 1 MB are not palettes and are refused too.
 
-## MIDI → MusicXML
+## MIDI ↔ MusicXML / MXL
 
-The MIDI engine (`Music/MidiConverter.cs`, id `midi`, #382) reads Standard MIDI Files (`.mid`, `.midi`, SMF formats 0
-and 1, plus RIFF-wrapped `RMID` containers) and writes uncompressed **MusicXML 4.0 partwise** (`.musicxml`) without
-external tools or audio synthesis.
+The MIDI engine (`Music/MidiConverter.cs`, id `midi`, #382, #2236) reads Standard MIDI Files (`.mid`, `.midi`, SMF
+formats 0 and 1, plus RIFF-wrapped `RMID` containers) and writes uncompressed **MusicXML 4.0 partwise** (`.musicxml`);
+it also reads **MusicXML** (`.musicxml`) and compressed **MXL** (`.mxl`) and writes **Standard MIDI File format 1**
+(`.mid`) without external tools or audio synthesis.
 
 - **Reading**: parses `MThd`/`MTrk` chunks (unknown chunks skipped), 4-byte VLQs, running status, channel note events
   (with note-on velocity 0 as note-off), SysEx skipped by length, and meta events for tempo (`0x51`), time signature
@@ -1734,6 +1735,27 @@ external tools or audio synthesis.
   chords (`<chord/>`); overlapping notes move to a second voice per staff (further overlaps truncate the earlier note
   at the new onset). Notes crossing barlines or non-standard lengths are split and tied, gaps become rests
   (`<rest measure="yes"/>` for silent measures), and accidentals use sharps in sharp keys / C and flats in flat keys.
+
+- **MusicXML / MXL → MIDI**: `MusicXmlToMidi.cs` reads uncompressed MusicXML with `BoundedXml` and reads MXL only
+  through `META-INF/container.xml`, which must name one MusicXML rootfile (duplicate entries, unsafe or escaping ZIP
+  paths, missing files, ambiguous MusicXML rootfiles and damaged ZIPs are refused with `error.musicxml_invalid`).
+  The XML reader ignores DTDs without fetching external entities, never accesses local paths, and keeps Filee's
+  bounded XML limits (256 MB part, 1 GB package, 1000 levels; `error.document_too_large`). MusicXML limits: 2,000,000
+  elements, 256 parts, 20,000 measures per part / 400,000 in all, 200,000 notes, 15 pitched voice streams
+  (`error.musicxml_too_large`); no notes is `error.musicxml_empty`. Supported semantics: `score-partwise`, parts and
+  measures, divisions changes, positive integer durations and rests, integer pitch alterations, `<chord/>`, `<backup>`,
+  `<forward>`, independent voices, multiple parts sharing the score origin, ties (`<tie type="start|stop">`) merged into
+  one note, tempo from `<sound tempo>` or metronome beat-unit/dots, tempo/time/key meta events and `<transpose>`.
+  Positions are
+  exact rational quarter notes converted once to 960 ticks per quarter (round half up), so division changes and long
+  scores do not accumulate rounding drift; MIDI events are ordered with note-offs before note-ons at the same tick.
+  Format 1 has one conductor track and one track per part; each pitched `(part, voice)` gets its own channel
+  (channels 0–8 and 10–15; 15 streams at most). `score-timewise`, repeats/endings, playback jumps (`<sound dacapo>`,
+  `dalsegno`, `tocoda`, `coda`, `segno`, `fine`), unpitched notes and microtonal alterations are refused with
+  `error.musicxml_unsupported` instead of silently reordered. Grace/cue notes are skipped and dynamics, articulations,
+  ornaments, fermatas and instrument changes (`<midi-instrument>`) are not written into MIDI; one
+  `notice.musicxml_simplified` notes that. Instrument programs/channels from MusicXML are not mapped. A failed or
+  cancelled conversion writes through a temporary file and leaves an existing output untouched.
 
 ## CAD drawings (DWG, DXF)
 
