@@ -97,7 +97,7 @@ internal static class PdfFieldAppearances
             if (drawn == 0)
                 return null;
             using var copy = new MemoryStream();
-            document.Save(copy, closeStream: false);
+            PdfSharpConverter.SaveDated(document, copy, closeStream: false);
             return copy.ToArray();
         }
         catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
