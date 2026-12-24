@@ -19,6 +19,7 @@ public sealed class UserDataStore
 {
     private readonly ILogger _log;
     private readonly object _saveLock = new();
+    private int _batchHistoryGeneration;
 
     public UserDataStore(string directory, ILogger<UserDataStore>? log = null)
     {
@@ -62,10 +63,81 @@ public sealed class UserDataStore
     /// <summary>Raised after a history entry was added or changed, or the history cleared.</summary>
     public event EventHandler? HistoryChanged;
 
+    /// <summary>
+    /// The folder in the data folder that keeps the copies of watermark logos (<see cref="WatermarkLogos"/>).
+    /// </summary>
+    public const string WatermarkFolderName = "watermarks";
+
+    /// <summary>Where this data folder keeps the copies of watermark logos.</summary>
+    public string WatermarkFolder => Path.Combine(Directory, WatermarkFolderName);
+
+    /// <summary>
+    /// Makes this data folder's copies the watermark logos every conversion of this process reads
+    /// (<see cref="WatermarkLogos.Folder"/>): the app and the command line, each at its start.
+    /// </summary>
+    public void UseWatermarkLogos() => WatermarkLogos.Folder = WatermarkFolder;
+
+    /// <summary>
+    /// Removes the copies of watermark logos no preset and no history entry uses (a logo replaced, a preset deleted)
+    /// and that nothing used in the last 30 days (<see cref="WatermarkLogos.RemoveUnused"/>). Run once at start, before
+    /// any conversion: a conversion started before a logo was replaced still reads the old one. Nothing is removed when
+    /// the presets or the history couldn't be read: read as the defaults they name no copy, and restored they would
+    /// name ones gone.
+    /// </summary>
+    public void RemoveUnusedWatermarkLogos()
+    {
+        if (_unreadable.Contains(PresetsPath) || _unreadable.Contains(HistoryPath))
+            return;
+        WatermarkLogos.RemoveUnused(WatermarkFolder, Presets.Concat(History.Select(entry => entry.Preset).OfType<Preset>())
+            .Select(preset => preset.Image.Watermark?.Logo));
+    }
+
+    /// <summary>
+    /// The files <see cref="Load"/> found but couldn't read (kept as <c>.broken</c>; the defaults used instead).
+    /// </summary>
+    private readonly HashSet<string> _unreadable = [];
+
     private string SettingsPath => Path.Combine(Directory, "settings.json");
     private string PresetsPath => Path.Combine(Directory, "presets.json");
     private string ProfilesPath => Path.Combine(Directory, "profiles.json");
     private string HistoryPath => Path.Combine(Directory, "history.json");
+
+    /// <summary>Starts a recovery journal beside history.json, only while recent conversions are enabled.</summary>
+    public BatchProgressJournal? StartBatchProgress(Preset preset, IReadOnlyList<BatchProgressSource> sources)
+        => StartBatchProgress(preset, sources, default, null);
+
+    internal BatchProgressJournal? StartBatchProgress(Preset preset, IReadOnlyList<BatchProgressSource> sources,
+        DateTime createdAt, string? presetDisplayName)
+    {
+        lock (_saveLock)
+            return BatchProgressJournal.Start(Directory, preset, sources, BatchHistoryAllowed(), createdAt, presetDisplayName);
+    }
+
+    internal BatchProgressJournal? ReopenBatchProgress(Guid id, out SavedBatchProgress? saved)
+    {
+        lock (_saveLock)
+            return BatchProgressJournal.Reopen(BatchProgressPath(id), BatchHistoryAllowed(), out saved);
+    }
+
+    internal string BatchProgressPath(Guid id) => Path.Combine(Directory, $"batch-progress-{id:N}.journal");
+
+    internal IEnumerable<Guid> BatchProgressIds()
+    {
+        if (!System.IO.Directory.Exists(Directory))
+            yield break;
+        foreach (var path in System.IO.Directory.EnumerateFiles(Directory, "batch-progress-*.journal"))
+        {
+            var name = Path.GetFileNameWithoutExtension(path);
+            if (Guid.TryParseExact(name["batch-progress-".Length..], "N", out var id))
+                yield return id;
+        }
+    }
+
+    private Func<bool> BatchHistoryAllowed()
+    {
+        var generation = _batchHistoryGeneration;
+        return () => Settings.KeepHistory && Volatile.Read(ref _batchHistoryGeneration) == generation;
+    }
 
     /// <summary>Loads everything from disk, falling back to defaults for missing or corrupt files.</summary>
     public void Load()
@@ -103,6 +175,11 @@ public sealed class UserDataStore
     {
         if (PortableMode.IsEnabled)
             PortableMode.DisableIntegration(Settings);
+        if (!Settings.KeepHistory)
+        {
+            lock (_saveLock)
+                ClearBatchProgress();
+        }
         Write(SettingsPath, Settings, FileeJsonContext.Default.AppSettings);
         SettingsChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -219,9 +296,32 @@ public sealed class UserDataStore
     public void ClearHistory()
     {
         lock (_saveLock)
+        {
             History.Clear();
+            ClearBatchProgress();
+        }
         Write(HistoryPath, History, FileeJsonContext.Default.ListHistoryEntry);
         HistoryChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void ClearBatchProgress()
+    {
+        Interlocked.Increment(ref _batchHistoryGeneration);
+        try
+        {
+            foreach (var id in BatchProgressIds())
+            {
+                try { File.Delete(BatchProgressPath(id)); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    _log.LogWarning(ex, "Could not remove batch progress from history");
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _log.LogWarning(ex, "Could not list batch progress to clear history");
+        }
     }
 
     /// <summary>
@@ -387,6 +487,8 @@ public sealed class UserDataStore
         {
             // A path to a picture in someone else's bundle is not one of ours to open (a network share, say).
             preset.Image.ForgetBackdropPictures();
+            // A watermark logo is a copy in the Filee folder of the computer that made the bundle.
+            preset.ForgetWatermarkLogo();
             // Sending originals to the Recycle Bin / Trash is on only where this user ticked it on this PC (#1387).
             preset.Output.TrashOriginalAfterConvert = false;
             Presets.RemoveAll(p => p.Id == preset.Id);
@@ -458,6 +560,7 @@ public sealed class UserDataStore
         {
             // Keep the broken file for inspection and continue with defaults.
             _log.LogWarning(ex, "Could not read {Path}; using defaults", path);
+            _unreadable.Add(path);
             try
             {
                 File.Copy(path, path + ".broken", overwrite: true);
@@ -487,15 +590,21 @@ internal static class SettingsMigrations
     internal const int EditableSlidesSchema = 140;
 
     /// <summary>
-    /// Builds of the built-in engines branch from before main's 147–149 (Filee 2.8.0) had steps of their own under those
-    /// numbers and saved schemas 163–165 (2026-12-22 to 12-24). Those steps are three numbers higher now, so these
-    /// numbers say what the renumbered ones do (<see cref="Renumbered"/>), and main's three steps haven't run. No
-    /// released Filee has saved them.
+    /// The steps of the built-in engines (Filee 3.0) start at 200, so 2.x has the numbers up to 199 for its own. Builds of
+    /// their branch had them at 150 to 168 until 2026-12-25 and saved schemas up to 168: these numbers say what the ones
+    /// 50 higher do (<see cref="Renumbered"/>), and main's steps from 150 on haven't run. No released Filee has saved
+    /// them. 150 to 155 are main's; when a release takes more numbers, this range starts after them.
+    /// </summary>
+    private static bool HasBranchNumbers(int schema) => schema is >= 156 and <= 168;
+
+    /// <summary>
+    /// Builds of the branch from before main's 147–149 (Filee 2.8.0) had steps of their own under those numbers and saved
+    /// schemas 163–165 (2026-12-22 to 12-24): three more lower, and main's three steps haven't run either.
     /// </summary>
     private static bool HasEarlierNumbers(int schema) => schema is >= 163 and <= 165;
 
-    /// <summary>The schema <paramref name="schema"/> is by today's numbers (<see cref="HasEarlierNumbers"/>).</summary>
-    private static int Renumbered(int schema) => HasEarlierNumbers(schema) ? schema + 3 : schema;
+    /// <summary>The schema <paramref name="schema"/> is by today's numbers.</summary>
+    private static int Renumbered(int schema) => HasEarlierNumbers(schema) ? schema + 53 : HasBranchNumbers(schema) ? schema + 50 : schema;
 
     public static void Apply(AppSettings settings)
     {
@@ -595,29 +704,29 @@ internal static class SettingsMigrations
 
         var from = Renumbered(settings.SchemaVersion);
 
-        // v150: Unhwp is gone; the built-in "hwp-text" engine (HWP / HWPX → TXT, Markdown, HTML) takes its place in the
+        // v200: Unhwp is gone; the built-in "hwp-text" engine (HWP / HWPX → TXT, Markdown, HTML) takes its place in the
         //       order, so every other engine keeps its rank. (Built-in engines branch; was schema 58, then 89, then 95,
-        //       then 100, then 102, then 147, there before main took 58–149. May be renumbered again if another change
+        //       then 100, then 102, then 147, then 150, there. May be renumbered again if another change
         //       takes it first.)
-        if (from < 150)
+        if (from < 200)
             ReplaceEngine(settings.EnginePriority, "unhwp", "hwp-text");
 
-        // v151: LibreOffice no longer opens HWP / HWPX (no H2Orestart, no Java). Whoever sent HWP → PDF through it to get
+        // v201: LibreOffice no longer opens HWP / HWPX (no H2Orestart, no Java). Whoever sent HWP → PDF through it to get
         //       around rhwp gets the other way around rhwp, Filee's renderer. (Built-in engines branch; was schema 59,
-        //       then 90, then 96, then 101, then 103, then 148, there. May be renumbered again if another change takes it
+        //       then 90, then 96, then 101, then 103, then 148, then 151, there. May be renumbered again if another change takes it
         //       first.)
-        if (from < 151 && settings.LibreOfficeForHwp == true)
+        if (from < 201 && settings.LibreOfficeForHwp == true)
             settings.FileeRenderer = true;
         settings.LibreOfficeForHwp = null;
 
-        // v152: Filee's renderer is the default document → PDF engine, and its slide renderer draws presentations. The
+        // v202: Filee's renderer is the default document → PDF engine, and its slide renderer draws presentations. The
         //       renderer is turned on for everyone (it was a preview of unreleased builds, so an "off" there was no
         //       choice against a default). It also turned "Use LibreOffice for presentations" off; that switch and the ones
         //       for Word documents and spreadsheets are gone since (LibreOffice gets the files the renderer can't draw by
         //       itself), and what a settings file still says of them is ignored.
-        //       (Built-in engines branch; was schema 91, then 97, then 102, then 104, then 149, there. May be renumbered if
+        //       (Built-in engines branch; was schema 91, then 97, then 102, then 104, then 149, then 152, there. May be renumbered if
         //       another change takes it first.)
-        if (from < 152)
+        if (from < 202)
             settings.FileeRenderer = true;
 
         if (settings.Triggers.Count == 0)
@@ -630,7 +739,7 @@ internal static class SettingsMigrations
     /// <returns>True when something was added.</returns>
     public static bool ApplyToLibrary(int from, List<Preset> presets, List<ToolbarProfile> profiles)
     {
-        var earlierNumbers = HasEarlierNumbers(from);
+        var (earlierNumbers, branchNumbers) = (HasEarlierNumbers(from), HasBranchNumbers(from));
         from = Renumbered(from);
         var changed = false;
         // The fronts as read, before the steps below add slots to them: AddBackFaces compares these with the new defaults.
@@ -1558,43 +1667,61 @@ internal static class SettingsMigrations
         // v149: "Shift dates" (#2094), after "Upscale" as in a new library, in the palette only.
         if ((from < 149 || earlierNumbers) && presets.All(p => p.Id != BuiltInData.ShiftDatesId))
             changed |= AddLikeNewLibrary(presets, BuiltInData.ShiftDatesId);
-        // v153: UYAP documents (.udf, #1338) learn their documents donut; custom claims stay put.
-        if (from < 153)
+        // v150: DPX film frames (.dpx, #2057) learn the images donut; custom claims stay put.
+        if (from < 150 || branchNumbers)
+            changed |= LearnExtensions(profiles, out _, ["dpx"]);
+        // v151: Y4M, IVF and NUT video production formats (#2057) learn the video donut; custom claims stay put.
+        if (from < 151 || branchNumbers)
+            changed |= LearnExtensions(profiles, out _, ["y4m", "ivf", "nut"]);
+        // v152: OpenRaster art (.ora, #2057) learns the images donut; custom claims stay put.
+        if (from < 152 || branchNumbers)
+            changed |= LearnExtensions(profiles, out _, ["ora"]);
+        // v153: VBScript files (#2510) and patches (#2500) learn the text donut; custom claims stay put.
+        if (from < 153 || branchNumbers)
+            changed |= LearnExtensions(profiles, out _, ["vbs", "patch", "diff"]);
+        // v154: STEP models (#793) learn the 3D models donut; custom claims stay put.
+        if (from < 154 || branchNumbers)
+            changed |= LearnExtensions(profiles, out _, ["step", "stp"]);
+        // v155: Excalidraw drawings (.excalidraw, #2480) learn the vector donut; custom claims stay put.
+        if (from < 155 || branchNumbers)
+            changed |= LearnExtensions(profiles, out _, ["excalidraw"]);
+        // v203: UYAP documents (.udf, #1338) learn their documents donut; custom claims stay put.
+        if (from < 203)
             changed |= LearnExtensions(profiles, out _, ["udf"]);
-        // v154: Zstandard files (.zst, .tar.zst, .tzst, #1646) learn the archives donut; custom claims stay put.
-        if (from < 154)
+        // v204: Zstandard files (.zst, .tar.zst, .tzst, #1646) learn the archives donut; custom claims stay put.
+        if (from < 204)
             changed |= LearnExtensions(profiles, out _, ["tar.zst", "tzst", "zst"]);
-        // v155: XPS and OpenXPS documents (.xps, .oxps, #613) learn their documents donut; custom claims stay put.
-        if (from < 155)
+        // v205: XPS and OpenXPS documents (.xps, .oxps, #613) learn their documents donut; custom claims stay put.
+        if (from < 205)
             changed |= LearnExtensions(profiles, out _, ["xps", "oxps"]);
-        // v156: Excel binary workbooks (.xlsb, #1535) learn the spreadsheets donut; custom claims stay put.
-        if (from < 156)
+        // v206: Excel binary workbooks (.xlsb, #1535) learn the spreadsheets donut; custom claims stay put.
+        if (from < 206)
             changed |= LearnExtensions(profiles, out _, ["xlsb"]);
-        // v158: mind maps (.mm, .xmind; #1543, #1004) learn the documents donut; custom claims stay put.
-        if (from < 158)
+        // v208: mind maps (.mm, .xmind; #1543, #1004) learn the documents donut; custom claims stay put.
+        if (from < 208)
             changed |= LearnExtensions(profiles, out _, ["mm", "xmind"]);
-        // v159: Excel chart templates (.crtx, #1354) learn the vector donut; custom claims stay put.
-        if (from < 159)
+        // v209: Excel chart templates (.crtx, #1354) learn the vector donut; custom claims stay put.
+        if (from < 209)
             changed |= LearnExtensions(profiles, out _, ["crtx"]);
-        // v161: OpenDocument drawing templates (.otg) learn the vector donut; custom claims stay put.
-        if (from < 161)
+        // v211: OpenDocument drawing templates (.otg) learn the vector donut; custom claims stay put.
+        if (from < 211)
             changed |= LearnExtensions(profiles, out _, ["otg"]);
-        // v162: DjVu documents (.djvu, .djv, #346) learn the documents donut; custom claims stay put.
-        if (from < 162)
+        // v212: DjVu documents (.djvu, .djv, #346) learn the documents donut; custom claims stay put.
+        if (from < 212)
             changed |= LearnExtensions(profiles, out _, ["djvu", "djv"]);
-        // v165: interactive whiteboard and SMART Notebook files (.iwb, .notebook, #1665) learn the presentations donut;
+        // v215: interactive whiteboard and SMART Notebook files (.iwb, .notebook, #1665) learn the presentations donut;
         // custom claims stay put.
-        if (from < 165)
+        if (from < 215)
             changed |= LearnExtensions(profiles, out _, ["iwb", "notebook"]);
-        // v166: standalone DjVu IW44 pictures (.iw4, .iw44) learn the documents donut with DjVu; custom claims stay put.
-        if (from < 166)
+        // v216: standalone DjVu IW44 pictures (.iw4, .iw44) learn the documents donut with DjVu; custom claims stay put.
+        if (from < 216)
             changed |= LearnExtensions(profiles, out _, ["iw4", "iw44"]);
-        // v167: StarOffice / OpenOffice.org 1.x files and templates (#2057) learn the donuts of their kinds (documents,
+        // v217: StarOffice / OpenOffice.org 1.x files and templates (#2057) learn the donuts of their kinds (documents,
         // spreadsheets, presentations, vector); custom claims stay put.
-        if (from < 167)
+        if (from < 217)
             changed |= LearnExtensions(profiles, out _, ["sxw", "stw", "sxc", "stc", "sxi", "sti", "sxd", "std"]);
-        // v168: MindManager maps and templates (.mmap, .mmat, #2375) learn the documents donut; custom claims stay put.
-        if (from < 168)
+        // v218: MindManager maps and templates (.mmap, .mmat, #2375) learn the documents donut; custom claims stay put.
+        if (from < 218)
             changed |= LearnExtensions(profiles, out _, ["mmap", "mmat"]);
         return changed;
     }

@@ -102,7 +102,7 @@ public sealed class LibreOfficeTableTests : IClassFixture<EngineFixture>, IDispo
         var beaten = always.Where(r => r.BuiltIn is not null).ToList();
         Assert.Equal(["dxf", "html", "odg", "svg", "svgz"], beaten.Select(r => r.To).Distinct().Order(StringComparer.Ordinal));
         Assert.Equal(["emf", "wmf"], From(beaten.Where(r => r.To is "svg" or "svgz" or "dxf")));
-        Assert.Equal(["act", "canvas", "dst", "gerber", "gpl", "jef", "pal", "pes", "plt"], From(beaten.Where(r => r.To == "odg")));
+        Assert.Equal(["act", "canvas", "dst", "excalidraw", "gerber", "gpl", "jef", "pal", "pes", "plt"], From(beaten.Where(r => r.To == "odg")));
     }
 
     /// <summary>Data, maps and e-mails (a Word backup and an Access database, which are opened first, are like them): their pictures and slides go through a text that only LibreOffice lays out in the steps left.</summary>

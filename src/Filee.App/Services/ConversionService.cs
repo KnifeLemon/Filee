@@ -89,9 +89,13 @@ public sealed class ConversionService
     /// General names for files from a browser. The job owns it from now on (disposed here when nothing starts).
     /// </param>
     /// <param name="toClipboard">The results go on the clipboard when the job has finished (the clipboard shortcut).</param>
+    /// <param name="recoverable">
+    /// The batch's progress is saved, to be resumed after a restart (#2399). Off until the Home page can offer to resume or
+    /// dismiss one: until then nobody could get rid of the record.
+    /// </param>
     /// <returns>The job's view model, or null when there was nothing to convert.</returns>
     public JobViewModel? Start(IReadOnlyList<string> files, Preset preset, bool showInToast = true, WebDrop? web = null,
-        bool toClipboard = false)
+        bool toClipboard = false, bool recoverable = false)
     {
         if (files.Count == 0 || preset.IsGroup || preset.IsTool && !preset.IsCopyToFolder || preset.IsCopyToFolder && preset.Output.AskEveryTime)
         {
@@ -125,7 +129,8 @@ public sealed class ConversionService
             preset = Filee.Core.Formats.DvdVideoFolders.ForDiscs(preset, files, _platform.DownloadsFolder);
         }
         var folders = files.Where(Directory.Exists).ToHashSet(Filee.Core.Platform.FileSystemPaths.Comparer);
-        var job = _queue.Enqueue(files, preset, _loc.DisplayName(preset), fetcher, folders, AskArchivePassword);
+        var job = _queue.Enqueue(files, preset, _loc.DisplayName(preset), fetcher, folders, AskArchivePassword,
+            recoverable: recoverable && web is null && !toClipboard);
         if (toClipboard)
         {
             _clipboardJobs[job.Id] = 0;
@@ -330,7 +335,16 @@ public sealed class ConversionService
         if (string.IsNullOrWhiteSpace(job.Preset.Name) && job.Preset.NameKey is { } key && _loc[key] == job.PresetDisplayName)
             entry.PresetNameKey = key;
         entry.WatchRuleId = _watchJobs.GetValueOrDefault(job.Id);
-        _store.AddHistory(entry);
+        try
+        {
+            _store.AddHistory(entry);
+        }
+        catch (Exception ex)
+        {
+            // Another program holds history.json or the disk is full: the conversion itself is done, and whoever waits
+            // for it (the toast, the clipboard, a watch folder) still has to hear so.
+            _log?.LogWarning(ex, "Could not save the history of job {Job}", job.Id);
+        }
         if (_waiting.TryGetValue(job.Id, out var waiting))
             waiting.TrySetResult(job);
         var toClipboard = _clipboardJobs.TryRemove(job.Id, out _);

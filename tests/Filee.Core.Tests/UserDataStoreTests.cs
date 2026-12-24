@@ -1162,7 +1162,7 @@ public partial class UserDataStoreTests
         Assert.Equal(ids.IndexOf("models") + 1, ids.IndexOf("geo")); // and, from schema 25, the geospatial donut
         Assert.Equal(ids.IndexOf("mixed") - 1, ids.IndexOf("geo"));
         var models = profiles.Single(p => p.Id == "models");
-        Assert.Equal(["glb", "gltf", "stl", "obj", "3mf", "ply", "fbx", "3ds", "mdl", "smd"], models.Extensions);
+        Assert.Equal(["glb", "gltf", "stl", "obj", "3mf", "ply", "fbx", "3ds", "step", "stp", "mdl", "smd"], models.Extensions);
         Assert.Equal(BuiltInData.ModelProfile().PresetIds, models.PresetIds);
         Assert.False(SettingsMigrations.ApplyToLibrary(14, presets, profiles)); // once only
     }
@@ -1176,7 +1176,7 @@ public partial class UserDataStoreTests
 
         Assert.True(SettingsMigrations.ApplyToLibrary(14, presets, profiles));
 
-        Assert.Equal(["glb", "gltf", "obj", "ply", "fbx", "3ds", "mdl", "smd"], profiles.Single(p => p.Id == "models").Extensions);
+        Assert.Equal(["glb", "gltf", "obj", "ply", "fbx", "3ds", "step", "stp", "mdl", "smd"], profiles.Single(p => p.Id == "models").Extensions);
     }
 
     [Fact]
@@ -1190,7 +1190,7 @@ public partial class UserDataStoreTests
 
         Assert.True(SettingsMigrations.ApplyToLibrary(21, presets, profiles));
 
-        Assert.Equal(["glb", "gltf", "stl", "obj", "3mf", "3ds", "mdl", "smd", "fbx"], models.Extensions);
+        Assert.Equal(["glb", "gltf", "stl", "obj", "3mf", "3ds", "step", "stp", "mdl", "smd", "fbx"], models.Extensions);
         Assert.False(SettingsMigrations.ApplyToLibrary(21, presets, profiles)); // once only
 
         // A donut of the user that already opens FBX files keeps them.
@@ -1704,12 +1704,12 @@ public partial class UserDataStoreTests
     [InlineData(true, false)]
     [InlineData(false, false)]
     [InlineData(false, true)]
-    public void Version_150_settings_drop_libreoffice_for_hwp_and_end_with_the_filee_renderer_on(bool libreOfficeForHwp, bool renderer)
+    public void Version_200_settings_drop_libreoffice_for_hwp_and_end_with_the_filee_renderer_on(bool libreOfficeForHwp, bool renderer)
     {
-        // v151 turned the renderer on for whoever sent HWP through LibreOffice; v152 turns it on for everyone.
+        // v201 turned the renderer on for whoever sent HWP through LibreOffice; v202 turns it on for everyone.
         using var dir = new TempDir();
         File.WriteAllText(Path.Combine(dir.Path, "settings.json"),
-            $$"""{ "schemaVersion": 150, "libreOfficeForHwp": {{(libreOfficeForHwp ? "true" : "false")}}, "fileeRenderer": {{(renderer ? "true" : "false")}} }""");
+            $$"""{ "schemaVersion": 200, "libreOfficeForHwp": {{(libreOfficeForHwp ? "true" : "false")}}, "fileeRenderer": {{(renderer ? "true" : "false")}} }""");
 
         var store = new UserDataStore(dir.Path);
         store.Load();
@@ -1721,13 +1721,13 @@ public partial class UserDataStoreTests
     }
 
     [Theory]
-    [InlineData(149)] // main's last schema: no renderer switch in the file
-    [InlineData(151)] // built-in engines builds: the renderer a preview, off unless turned on
-    public void Settings_before_152_turn_the_filee_renderer_on_once(int schema)
+    [InlineData(155)] // main's last schema: no renderer switch in the file
+    [InlineData(201)] // built-in engines builds: the renderer a preview, off unless turned on
+    public void Settings_before_202_turn_the_filee_renderer_on_once(int schema)
     {
         using var dir = new TempDir();
         var path = Path.Combine(dir.Path, "settings.json");
-        var renderer = schema >= 150 ? """, "fileeRenderer": false""" : "";
+        var renderer = schema >= 200 ? """, "fileeRenderer": false""" : "";
         File.WriteAllText(path, $$"""{ "schemaVersion": {{schema}}{{renderer}} }""");
 
         var store = new UserDataStore(dir.Path);
@@ -1745,7 +1745,7 @@ public partial class UserDataStoreTests
     }
 
     [Theory]
-    [InlineData(149)] // main's last schema
+    [InlineData(155)] // main's last schema
     [InlineData(168)] // the last one with the switches
     public void Settings_with_a_libreoffice_switch_on_load_and_lose_it(int schema)
     {
@@ -1801,6 +1801,27 @@ public partial class UserDataStoreTests
         bool Has(string extension) => profiles.Any(p => p.Extensions.Contains(extension));
         Assert.False(Has("iw4"));
         Assert.Equal(learnsStarOffice, Has("sxw"));
+        Assert.Equal(learnsMindManager, Has("mmap"));
+    }
+
+    [Theory]
+    [InlineData(162, true)]
+    [InlineData(166, true)]
+    [InlineData(168, false)]
+    public void Libraries_of_built_in_engines_builds_up_to_168_get_mains_steps_from_150_and_only_the_ones_they_miss(int schema, bool learnsMindManager)
+    {
+        // Those builds had their steps at 150 to 168; they start at 200 now, and 150 to 155 are main's.
+        var presets = BuiltInData.CreatePresets();
+        var profiles = BuiltInData.CreateProfiles();
+        foreach (var profile in profiles)
+            profile.Extensions.RemoveAll(e => e is "dpx" or "excalidraw" or "udf" or "mmap");
+
+        Assert.True(SettingsMigrations.ApplyToLibrary(schema, presets, profiles));
+
+        bool Has(string extension) => profiles.Any(p => p.Extensions.Contains(extension));
+        Assert.True(Has("dpx"));
+        Assert.True(Has("excalidraw"));
+        Assert.False(Has("udf")); // learned by their step 153, taken off by the user since
         Assert.Equal(learnsMindManager, Has("mmap"));
     }
 

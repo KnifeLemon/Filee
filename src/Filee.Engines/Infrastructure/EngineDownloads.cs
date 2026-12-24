@@ -68,6 +68,7 @@ public static class EngineDownloads
         // WeasyPrint's own Windows build (Python, Pango and HarfBuzz in one folder). Linux and macOS follow once
         // WeasyPrint publishes a self-contained build for them (#1403); until then they keep their routes.
         .. (OperatingSystem.IsWindows() ? [new EnginePackage("weasyprint", ["weasyprint"], 65_000_000, ["weasyprint"])] : Array.Empty<EnginePackage>()),
+        new("mayo", OperatingSystem.IsWindows() ? ["mayo"] : [], 115_000_000, ["mayo"]),
         new("tesseract", ["tesseract"], 168_000_000, ["tesseract"]),
         new("upscayl-bin", OperatingSystem.IsWindows() && architecture != Architecture.Arm64 ? ["upscayl-bin", "vcruntime", "vcomp14"] : OperatingSystem.IsWindows() ? [] : ["upscayl-bin"], 8_600_000, ["upscaler"]),
         // Linux and macOS have no download yet (#1629): the user's own copy is used, a folder picked with
@@ -125,6 +126,11 @@ public static class EngineDownloads
     {
         if (CanDownload(package))
             return null;
+        if (package.Id == "mayo")
+        {
+            var program = OperatingSystem.IsWindows() ? "mayo-conv.exe" : "mayo-conv";
+            return $"Filee has no Mayo download for this system. In Settings → Engines, choose “Use my copy…” and select the program {program}.";
+        }
         if (OperatingSystem.IsMacOS())
             return package.Id switch
             {
@@ -160,7 +166,7 @@ public static class EngineDownloads
     /// </summary>
     public static bool IsSuggested(EnginePackage package) =>
         CanDownload(package) && DownloadSize(package) < SuggestLimit
-        && package.Id is not ("ghostscript" or "tesseract" or "upscayl-bin" or "7zip" or "weasyprint");
+        && package.Id is not ("ghostscript" or "tesseract" or "upscayl-bin" or "7zip" or "weasyprint" or "mayo");
 
     /// <param name="macOSVersion">The running macOS; downloads whose minimumMacOS is newer are left out. Null keeps all.</param>
     public static IReadOnlyDictionary<string, EngineComponent> ComponentsForRuntime(string runtimeIdentifier, Version? macOSVersion = null)

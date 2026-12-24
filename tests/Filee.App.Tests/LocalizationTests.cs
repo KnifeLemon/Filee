@@ -56,6 +56,14 @@ public partial class LocalizationTests
         Assert.Contains("fonts:Filee#Noto Sans Bengali", ThemeService.FontFamilies("bn-BD"));
     }
 
+    [Fact]
+    public void Every_shared_preset_warning_has_its_text()
+    {
+        // The gallery and the export window show gallery.warning.<code>; a code without one showed the key itself.
+        var english = Load("en");
+        Assert.All(Filee.Core.Gallery.SharedPresetWarnings.All, w => Assert.True(english.ContainsKey("gallery.warning." + w.Code), w.Code));
+    }
+
     [Theory]
     [MemberData(nameof(Languages))]
     public void Catalogs_have_no_duplicate_keys_or_empty_translations(string code)

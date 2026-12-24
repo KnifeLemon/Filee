@@ -1,5 +1,5 @@
 // MindManager maps and templates (.mmap, .mmat, #2375): a read-only document format in the documents field, on the
-// documents donut of a new library and learned by existing ones on schema 168 without taking custom claims.
+// documents donut of a new library and learned by existing ones on schema 218 without taking custom claims.
 
 using Filee.Core.Formats;
 using Filee.Core.Presets;
@@ -24,7 +24,7 @@ public class MindManagerFormatTests
     }
 
     [Fact]
-    public void Version_168_donuts_learn_mindmanager_maps_without_taking_custom_claims()
+    public void Version_218_donuts_learn_mindmanager_maps_without_taking_custom_claims()
     {
         var presets = BuiltInData.CreatePresets();
         var profiles = BuiltInData.CreateProfiles();
@@ -32,15 +32,15 @@ public class MindManagerFormatTests
         donut.Remove("mmap");
         donut.Remove("mmat");
 
-        Assert.True(SettingsMigrations.ApplyToLibrary(167, presets, profiles));
+        Assert.True(SettingsMigrations.ApplyToLibrary(217, presets, profiles));
         Assert.Contains("mmap", donut);
         Assert.Contains("mmat", donut);
-        Assert.False(SettingsMigrations.ApplyToLibrary(167, presets, profiles));
-        Assert.False(SettingsMigrations.ApplyToLibrary(168, presets, profiles));
+        Assert.False(SettingsMigrations.ApplyToLibrary(217, presets, profiles));
+        Assert.False(SettingsMigrations.ApplyToLibrary(218, presets, profiles));
 
         donut.Remove("mmap");
         profiles.Insert(0, new ToolbarProfile { Id = "my-maps", Name = "Maps", Extensions = ["MMAP"] });
-        Assert.False(SettingsMigrations.ApplyToLibrary(167, presets, profiles));
+        Assert.False(SettingsMigrations.ApplyToLibrary(217, presets, profiles));
         Assert.DoesNotContain("mmap", donut); // the user's own donut has it
     }
 }

@@ -79,6 +79,19 @@ public partial class App : Application
         var store = AppHost.Get<UserDataStore>();
         if (Program.PreloadedStore is null)
             store.Load();
+        // Watermark logos (#2093) are read from this data folder's copies. Copies no preset or history entry names (a
+        // logo replaced, a preset deleted) are removed now, before anything converts: a conversion running when a
+        // logo was replaced still read the old one. Only the app removes them, so an unsaved choice in its preset
+        // editor is never taken from under it by a command-line run.
+        store.UseWatermarkLogos();
+        try
+        {
+            store.RemoveUnusedWatermarkLogos();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            log.LogWarning(ex, "Could not tidy the watermark logos; unused ones stay until the next start");
+        }
         // Before anything downloads: the proxy from Settings, read for each request so a change there applies at once.
         ProxySetting.Use(() => store.Settings.Proxy);
         if (!string.IsNullOrWhiteSpace(store.Settings.Proxy))
@@ -616,9 +629,11 @@ public partial class App : Application
         if (radial.TryAddFiles(files))
             return;
         var (x, y) = AppHost.Get<TriggerService>().LastCursor;
-        if (x == 0 && y == 0 && AppHost.Get<WindowService>().Main is { } main)
+        // (0,0): Filee hasn't seen the pointer, as under XWayland with files from a native Wayland file manager.
+        var cursorKnown = (x, y) != (0, 0);
+        if (!cursorKnown && AppHost.Get<WindowService>().Main is { } main)
             (x, y) = (main.Position.X + 200, main.Position.Y + 200);
-        radial.ShowForFiles(x, y, files, forAnotherProcess: true);
+        radial.ShowForFiles(x, y, files, forAnotherProcess: true, cursorKnown: cursorKnown);
     }
 
     /// <summary>The selection a launch for one file may be part of. Only Windows' menu entry starts one process per file.</summary>

@@ -1,5 +1,7 @@
 using Filee.Core.Conversion;
+using Filee.Core.History;
 using Filee.Core.Presets;
+using Filee.Core.Settings;
 using ImageMagick;
 using ImageMagick.Drawing;
 using PdfSharp.Pdf.IO;
@@ -13,6 +15,53 @@ public class ImageAndPdfTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var errors = string.Join("; ", job.Files.Where(f => f.State == FileState.Failed).Select(f => $"{f.ErrorKey} {f.ErrorDetail}"));
         Assert.True(job.State == JobState.Completed, $"{job.State}: {errors}");
         Assert.All(job.Outputs, o => Assert.True(new FileInfo(o).Length > 0, o));
+    }
+
+    [Fact]
+    public async Task Resuming_a_batch_writes_a_real_webp_and_keeps_the_completed_original_output()
+    {
+        var dir = fx.NewFolder();
+        var store = new UserDataStore(Path.Combine(dir, "data"));
+        var inputs = new[]
+        {
+            EngineFixture.MakeImage(dir, "first.png", MagickFormat.Png, 64, 48),
+            EngineFixture.MakeImage(dir, "second.png", MagickFormat.Png, 64, 48),
+        };
+        var preset = new Preset { TargetFormat = "webp" };
+        var completed = await fx.ConvertAsync([inputs[0]], preset);
+        AssertDone(completed);
+        var previous = new FileInfo(Assert.Single(completed.Outputs));
+        var sources = inputs.Select(path =>
+        {
+            var info = new FileInfo(path);
+            return new BatchProgressSource(path, info.Length, info.LastWriteTimeUtc);
+        }).ToArray();
+        var journal = Assert.IsType<BatchProgressJournal>(store.StartBatchProgress(preset, sources));
+        var id = Assert.Single(store.BatchProgressIds());
+        var final = Path.Combine(dir, "second.webp");
+        var partial = BatchRecovery.TemporaryPath(id, final);
+        File.WriteAllText(partial, "interrupted output");
+        await using (journal)
+        {
+            await journal.RecordAsync(new(0, BatchProgressStage.Published, BatchRecovery.TemporaryPath(id, previous.FullName),
+                new HistoryOutput { Path = previous.FullName, Length = previous.Length, WrittenUtc = previous.LastWriteTimeUtc }));
+            await journal.RecordAsync(new(1, BatchProgressStage.Temporary, partial, new HistoryOutput { Path = final }));
+        }
+        await using var queue = new JobQueue(fx.Catalog, userData: store);
+        var finished = new TaskCompletionSource<ConversionJob>(TaskCreationOptions.RunContinuationsAsynchronously);
+        queue.JobFinished += (_, job) => finished.TrySetResult(job);
+
+        Assert.NotNull(queue.ResumeBatch(id));
+        var resumed = await finished.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+
+        AssertDone(resumed);
+        Assert.Equal(final, Assert.Single(resumed.Outputs));
+        Assert.Equal(previous.LastWriteTimeUtc, File.GetLastWriteTimeUtc(previous.FullName));
+        Assert.False(File.Exists(partial));
+        Assert.False(File.Exists(journal.Path));
+        using var result = new MagickImage(final);
+        Assert.Equal(MagickFormat.WebP, result.Format);
+        Assert.Equal((64u, 48u), (result.Width, result.Height));
     }
 
     [Theory]
