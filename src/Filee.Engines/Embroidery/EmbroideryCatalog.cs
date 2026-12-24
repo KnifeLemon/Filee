@@ -39,7 +39,7 @@ internal static class EmbroideryCatalog
         Codec("hus", "Husqvarna Viking HUS", "hus", HusFormat.Read, HusFormat.Write),
         Codec("inb", "INB", "inb", InbFormat.Read, InbFormat.Write),
         Codec("iqp", "Intelliquilter IQP", "iqp", IqpFormat.Read, IqpFormat.Write),
-        Codec("jef+", "Janome JEF+", "jef+", JefPlusFormat.Read, JefPlusFormat.Write),
+        Codec("emb-jefplus", "Janome JEF+", "jef+", JefPlusFormat.Read, JefPlusFormat.Write),
         Codec("emb-jpx", "Janome JPX (Embroidery)", "jpx", JpxFormat.Read, JpxFormat.Write),
         Codec("ksm", "Pfaff KSM", "ksm", KsmFormat.Read, KsmFormat.Write),
         Codec("m3", "Juki AMS M3", "m3", M3Format.Read, M3Format.Write),
@@ -64,7 +64,7 @@ internal static class EmbroideryCatalog
         Codec("sst", "Sunstar SST", "sst", SstFormat.Read, SstFormat.Write),
         Codec("stc", "Sunstar STC", "stc", StcFormat.Read, StcFormat.Write),
         Codec("stx", "Sunstar STX", "stx", StxFormat.Read, StxFormat.Write),
-        Codec("tap", "Happy TAP", "tap", TapFormat.Read, TapFormat.Write),
+        Codec("emb-tap", "Happy TAP", "tap", TapFormat.Read, TapFormat.Write),
         Codec("tbf", "Tajima TBF", "tbf", TbfFormat.Read, TbfFormat.Write),
         Codec("u01", "Barudan U01", "u01", U01Format.Read, U01Format.Write),
         Codec("vip", "Pfaff VIP", "vip", VipFormat.Read, VipFormat.Write),
@@ -86,4 +86,11 @@ internal static class EmbroideryCatalog
     ];
 
     public static bool TryGet(string id, out EmbroideryCodec codec) => ById.TryGetValue(id, out codec!);
+
+    public static byte[] Write(string id, EmbroideryPattern pattern)
+    {
+        if (!ById.TryGetValue(id, out var codec))
+            throw new InvalidDataException($"Can't write {id} as an embroidery design.");
+        return codec.Write(EmbroideryExportPipeline.Prepare(pattern), id);
+    }
 }

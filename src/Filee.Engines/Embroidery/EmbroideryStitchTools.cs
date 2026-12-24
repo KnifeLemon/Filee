@@ -82,6 +82,7 @@ internal static class EmbroideryStitchTools
                     shifted[start + 1] = (float)jumpStartY;
                     shifted[start + 2] = (int)EmbroideryCommand.Trim;
                     buf.Data = shifted;
+                    buf.Count++;
                     jumpStartIdx++;
                     trimmed = true;
                 }

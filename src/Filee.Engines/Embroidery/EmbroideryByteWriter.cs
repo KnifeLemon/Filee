@@ -66,7 +66,7 @@ internal sealed class EmbroideryByteWriter
         _data[_pos++] = (byte)(value >> 24);
     }
 
-    public void WriteS32LE(int value) => WriteU32LE(uint.CreateChecked(value));
+    public void WriteS32LE(int value) => WriteU32LE(unchecked((uint)value));
 
     public void WriteU32BE(long value)
     {
@@ -77,7 +77,7 @@ internal sealed class EmbroideryByteWriter
         _data[_pos++] = (byte)value;
     }
 
-    public void WriteS32BE(int value) => WriteU32BE(uint.CreateChecked(value));
+    public void WriteS32BE(int value) => WriteU32BE(unchecked((uint)value));
 
     public void WriteBytes(ReadOnlySpan<byte> bytes)
     {

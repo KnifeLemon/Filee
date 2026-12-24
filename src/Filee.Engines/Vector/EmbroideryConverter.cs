@@ -77,8 +77,6 @@ public sealed class EmbroideryConverter : IConverter
         "dst" => DstWriter.Write(EmbroideryBridge.ToSource(pattern)),
         "jef" => JefWriter.Write(EmbroideryBridge.ToSource(pattern)),
         "pes" => PesWriter.Write(EmbroideryBridge.ToSource(pattern)),
-        _ => EmbroideryCatalog.TryGet(format, out var codec)
-            ? codec.Write(pattern, format)
-            : throw new InvalidDataException($"Can't write {format} as an embroidery design."),
+        _ => EmbroideryCatalog.Write(format, pattern),
     };
 }

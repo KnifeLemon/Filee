@@ -21,7 +21,10 @@ internal static class A10oFormat
     public static byte[] Write(EmbroideryPattern pattern, string? variant = null)
     {
         var buf = new EmbroideryByteWriter(4096);
-        buf.WritePadding(0x100);
+        buf.WriteBytes([0x87, 0x00, 0x00]);
+
+        // An end marker at offset 0 prevents the direct-stream reader from parsing zero header padding as stitches.
+        buf.WritePadding(0x100 - buf.Position);
         buf.WriteBytes([0x8a, 0x00, 0x00]);
         int xx = 0, yy = 0;
         for (var i = 0; i < pattern.StitchCount; i++)

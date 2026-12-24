@@ -116,12 +116,11 @@ internal static class CsdFormat
 
     public static byte[] Write(EmbroideryPattern pattern, string? variant = null)
     {
-        var threadCount = Math.Clamp(pattern.Threads.Count, 1, ColorOrderSize);
         var output = new EmbroideryByteWriter(HeaderSize + pattern.StitchCount * 6 + 8);
         output.WriteBytes(Signature);
         for (var i = 0; i < ThreadSlots; i++)
         {
-            var (r, g, b) = i < threadCount
+            var (r, g, b) = i < pattern.Threads.Count
                 ? EmbroideryWriterHelpers.ThreadToRgb(pattern.Threads[i])
                 : (0, 0, 0);
             output.WriteBytes([(byte)r, (byte)g, (byte)b]);
