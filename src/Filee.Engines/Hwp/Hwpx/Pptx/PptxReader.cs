@@ -341,11 +341,9 @@ internal sealed partial class PptxReader
             AddLine(shape, bounds, line, output);
             return;
         }
-        if (blocks.Count == 0 && properties?.Element(A + "custGeom") is { } custom)
-        {
-            AddFreeForm(properties, custom, (x, y, w, h), fill, gradient, line, output);
+        if (properties?.Element(A + "custGeom") is { } custom
+            && AddFreeForm(properties, custom, (x, y, w, h), fill, gradient, line, blocks, BodyProperties(shape, layoutPh, masterPh), output))
             return;
-        }
         var kind = geometry == "ellipse" ? HShapeKind.Ellipse : HShapeKind.Rectangle;
         var corners = geometry == "roundRect" ? CornerRatio(properties) : 0;
         if (blocks.Count > 0)
@@ -388,17 +386,42 @@ internal sealed partial class PptxReader
     }
 
     /// <summary>
-    /// A free-form shape without text (a:custGeom): its path or, drawn in layers, one for each (see FreeForms), turned and
-    /// mirrored, with the arrowheads of open lines.
+    /// A free-form shape (a:custGeom): its path or, drawn in layers, one for each (see FreeForms), turned and mirrored, with
+    /// the arrowheads of open lines; the topmost has the text, in the geometry's text rectangle. False when it has text and
+    /// its outline isn't read: the text then goes in a rectangle.
     /// </summary>
-    private static void AddFreeForm(XElement properties, XElement custom, (int X, int Y, int W, int H) box, string? fill, HGradient? gradient, HBorder line, List<HInline> output)
+    private static bool AddFreeForm(XElement properties, XElement custom, (int X, int Y, int W, int H) box, string? fill, HGradient? gradient, HBorder line,
+        List<HBlock> blocks, BodyLayout body, List<HInline> output)
     {
         var (flipH, flipV, rotation) = Turn(properties);
-        var (layers, _) = FreeForms.Read(custom, box.W, box.H, (fill ?? gradient?.Colors[0]) is not null, line.Style != HBorderStyle.None, layered: true);
+        var (layers, text) = FreeForms.Read(custom, box.W, box.H, (fill ?? gradient?.Colors[0]) is not null, line.Style != HBorderStyle.None, layered: true);
         var ln = properties.Element(A + "ln");
         foreach (var layer in layers)
         {
             var (inside, shaded, outline) = (layer.Fill(fill), layer.Fill(gradient), layer.Stroked ? line : HBorder.None);
+            var geometry = new HGeometry(box.W, box.H, Path: OpenPaths.Mirrored(layer.Path, box.W, box.H, flipH, flipV));
+            var (head, tail) = layer.Path.Filled ? (null, null)
+                : (Docx.DocxReader.LineEnd(ln?.Element(A + "headEnd")), Docx.DocxReader.LineEnd(ln?.Element(A + "tailEnd")));
+            if (blocks.Count > 0 && layer == layers[^1])
+            {
+                output.Add(new HTextBox
+                {
+                    Width = box.W,
+                    Height = box.H,
+                    Anchor = Anchor(box.X, box.Y),
+                    Shape = HShapeKind.Path,
+                    Geometry = geometry,
+                    Transform = rotation,
+                    Fill = inside,
+                    Gradient = shaded,
+                    Line = outline,
+                    Head = head,
+                    Tail = tail,
+                    Padding = FreeForms.Padding(body.Padding, text, flipH, flipV),
+                    VerticalAlign = body.Anchor,
+                }.With(blocks));
+                continue;
+            }
             if (inside is null && shaded is null && outline.Style == HBorderStyle.None)
                 continue;
             output.Add(new HShape(HShapeKind.Path)
@@ -406,15 +429,16 @@ internal sealed partial class PptxReader
                 Width = box.W,
                 Height = box.H,
                 Anchor = Anchor(box.X, box.Y),
-                Geometry = new HGeometry(box.W, box.H, Path: OpenPaths.Mirrored(layer.Path, box.W, box.H, flipH, flipV)),
+                Geometry = geometry,
                 Transform = rotation,
                 Fill = inside,
                 Gradient = shaded,
                 Line = outline,
-                Head = layer.Path.Filled ? null : Docx.DocxReader.LineEnd(ln?.Element(A + "headEnd")),
-                Tail = layer.Path.Filled ? null : Docx.DocxReader.LineEnd(ln?.Element(A + "tailEnd")),
+                Head = head,
+                Tail = tail,
             });
         }
+        return layers.Count > 0 || blocks.Count == 0;
     }
 
     /// <summary>A shape's mirroring and its rotation (a:xfrm flipH, flipV and rot in 1/60000 degree; null for none).</summary>

@@ -319,6 +319,136 @@ public class FreeFormTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Empty(Paths(Read("2;9;16384;3;24577;16384;3;24577;16384;1;32768")));
     }
 
+    // ───────────────────────── With text ─────────────────────────
+
+    private static readonly HInsets Inner = new(1000, 9000, 3000, 2000);
+
+    private static HTextBox Label(HPath path, string text = "Inside", string? fill = "#C00000")
+    {
+        var box = new HTextBox
+        {
+            Width = 20000,
+            Height = 10000,
+            Anchor = OnPaper,
+            Shape = HShapeKind.Path,
+            Geometry = new HGeometry(20000, 10000, Path: path),
+            Fill = fill,
+            Line = new HBorder(HBorderStyle.Solid, 0.5, "#000000"),
+            Padding = Inner,
+            VerticalAlign = HVerticalAlign.Center,
+            Head = path.Filled ? null : new HArrow(HArrowKind.Triangle),
+        };
+        var paragraph = new HParagraph();
+        paragraph.Inlines.Add(new HText(text, default));
+        box.Blocks.Add(paragraph);
+        return box;
+    }
+
+    private static string TextOf(HTextBox box) =>
+        string.Concat(box.Blocks.OfType<HParagraph>().SelectMany(p => p.Inlines).OfType<HText>().Select(t => t.Text));
+
+    /// <summary>The model written in each format and read back: DOCX, ODT, RTF, HWPX and HWP.</summary>
+    private IEnumerable<(string Format, HDocument Document)> RoundTrips(HDocument model)
+    {
+        var folder = fx.NewFolder();
+        string At(string name) => Path.Combine(folder, name);
+        DocxWriter.Write(model, At("a.docx"));
+        DocxAssert.ValidPackage(At("a.docx"));
+        yield return ("docx", DocxAssert.ReadBack(At("a.docx")));
+        OdtWriter.Write(model, At("a.odt"), TestContext.Current.CancellationToken);
+        yield return ("odt", OdtReader.Read(At("a.odt"), At("m1")));
+        RtfWriter.Write(model, At("a.rtf"), TestContext.Current.CancellationToken);
+        yield return ("rtf", RtfReader.Read(File.ReadAllBytes(At("a.rtf")), At("m2"), DocumentLimits.Default));
+        HwpxWriter.Write(model, At("a.hwpx"), cancellationToken: TestContext.Current.CancellationToken);
+        yield return ("hwpx", HwpxReader.Read(At("a.hwpx"), At("m3")));
+        HwpxToHwp.Write(At("a.hwpx"), At("a.hwp"));
+        yield return ("hwp", HwpReader.Read(At("a.hwp"), At("m4")));
+    }
+
+    [Fact]
+    public void A_free_form_with_text_keeps_its_outline_and_its_text_in_every_format()
+    {
+        // An arrow, and the frame with a hole.
+        var arrow = new HPath(Pt(0, 3000), [new(Pt(12000, 3000)), new(Pt(12000, 0)), new(Pt(20000, 5000)), new(Pt(12000, 10000)), new(Pt(12000, 7000)), new(Pt(0, 7000))], Closed: true);
+        foreach (var (format, read) in RoundTrips(Model(Label(arrow))))
+        {
+            var box = Assert.Single(All<HTextBox>(read));
+            Assert.True(box.Shape == HShapeKind.Path && box.Geometry?.Path is { Closed: true, Segments.Count: 6 }, format);
+            Assert.Equal("Inside", TextOf(box));
+            Assert.Equal((Inner, HVerticalAlign.Center), (box.Padding, box.VerticalAlign));
+            Assert.Equal("#C00000", box.Fill, StringComparer.OrdinalIgnoreCase);
+            using var page = Page(read);
+            Assert.Equal(new SKColor(0xC0, 0, 0), At(page, 17000, 5000));
+            Assert.Equal(SKColors.White, At(page, 3000, 1000));
+        }
+        foreach (var (format, read) in RoundTrips(Model(Label(Frame))))
+        {
+            var box = Assert.Single(All<HTextBox>(read));
+            Assert.True("Inside" == TextOf(box) && Inner == box.Padding, format);
+            using var page = Page(read);
+            Assert.Equal(new SKColor(0xC0, 0, 0), At(page, 16000, 5000));
+            Assert.Equal(SKColors.White, At(page, 11000, 7000));
+        }
+    }
+
+    [Fact]
+    public void Word_keeps_the_outline_of_a_free_form_with_text()
+    {
+        var shape = WordShape($"<a:path w=\"200\" h=\"100\">{FrameCommands}</a:path>", flip: " flipH=\"1\"")
+            .Replace("<a:rect l=\"l\" t=\"t\" r=\"r\" b=\"b\"/>", "<a:rect l=\"508000\" t=\"317500\" r=\"1524000\" b=\"952500\"/>", StringComparison.Ordinal)
+            .Replace("<wps:bodyPr/>", $"<wps:txbx><w:txbxContent>{P(R("In the hole"))}</w:txbxContent></wps:txbx><wps:bodyPr lIns=\"0\" tIns=\"0\" rIns=\"12700\" bIns=\"0\"/>", StringComparison.Ordinal);
+
+        var box = Assert.Single(All<HTextBox>(Word(shape)));
+
+        Assert.Equal((HShapeKind.Path, "In the hole"), (box.Shape, TextOf(box)));
+        // The text rectangle of the geometry, mirrored with it, plus the body's own insets.
+        Assert.Equal(new HInsets(8000, 4100, 2500, 2500), box.Padding);
+        var hole = OpenPaths.Bounds(Assert.Single(box.Geometry!.Path!.More!));
+        Assert.Equal((8000, 16000), (hole.Left, hole.Right));
+
+        // An outline that isn't read (too many pieces) still leaves the text, without a border.
+        var many = string.Concat(Enumerable.Repeat(Rect(0, 0, 200, 100), 3000));
+        var plain = Assert.Single(All<HTextBox>(Word(shape.Replace(FrameCommands, many, StringComparison.Ordinal))));
+        Assert.Equal((HShapeKind.Rectangle, "In the hole", HBorderStyle.None), (plain.Shape, TextOf(plain), plain.Line.Style));
+    }
+
+    [Fact]
+    public void A_slides_free_form_with_text_is_a_text_box_in_its_outline()
+    {
+        var pptx = new PptxBuilder();
+        pptx.Slide("<p:sp><p:nvSpPr><p:cNvPr id=\"6\" name=\"Frame\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>" +
+                   "<a:xfrm><a:off x=\"1270000\" y=\"1270000\"/><a:ext cx=\"2540000\" cy=\"1270000\"/></a:xfrm>" +
+                   $"<a:custGeom><a:pathLst><a:path w=\"200\" h=\"100\">{FrameCommands}</a:path></a:pathLst></a:custGeom>{RedFill}{BlackLine}</p:spPr>" +
+                   "<p:txBody><a:bodyPr/><a:p><a:r><a:t>On the frame</a:t></a:r></a:p></p:txBody></p:sp>");
+        var folder = fx.NewFolder();
+
+        var box = Assert.Single(All<HTextBox>(PptxReader.Read(pptx.Save(Path.Combine(folder, "frame.pptx")), Path.Combine(folder, "media"))));
+
+        Assert.Equal((HShapeKind.Path, "On the frame", "#C00000"), (box.Shape, TextOf(box), box.Fill?.ToUpperInvariant()));
+        Assert.Equal(2, box.Geometry!.Path!.Contours.Count());
+    }
+
+    [Theory]
+    [InlineData("draw:polygon", "draw:points=\"0,0 200,0 200,100 0,100\"", true)]
+    [InlineData("draw:polyline", "draw:points=\"0,0 200,0 200,100\"", false)]
+    [InlineData("draw:path", "svg:d=\"M0 0H200V100H0Z M40 25H120V75H40Z\"", true)]
+    public void Odt_keeps_the_text_of_paths_and_polygons(string element, string data, bool filled)
+    {
+        var read = OdtReader.Read(new OdtBuilder
+        {
+            ContentStyles = "<style:style style:name=\"gr1\" style:family=\"graphic\"><style:graphic-properties draw:stroke=\"solid\" draw:fill=\"solid\" draw:fill-color=\"#c00000\" fo:padding=\"3pt\" draw:textarea-vertical-align=\"middle\"/></style:style>",
+            Body = $"<text:p><{element} draw:style-name=\"gr1\" text:anchor-type=\"paragraph\" svg:x=\"10pt\" svg:y=\"10pt\" svg:width=\"200pt\" svg:height=\"100pt\" svg:viewBox=\"0 0 200 100\" {data}><text:p>Label</text:p></{element}>" +
+                   $"<{element} draw:style-name=\"gr1\" text:anchor-type=\"paragraph\" svg:x=\"10pt\" svg:y=\"200pt\" svg:width=\"200pt\" svg:height=\"100pt\" svg:viewBox=\"0 0 200 100\" {data}><text:p/></{element}></text:p>",
+        }.Save(Path.Combine(fx.NewFolder(), "labels.odt")), fx.NewFolder());
+
+        var box = Assert.Single(All<HTextBox>(read));
+        Assert.Equal((HShapeKind.Path, "Label", HVerticalAlign.Center), (box.Shape, TextOf(box), box.VerticalAlign));
+        Assert.Equal(new HInsets(300, 300, 300, 300), box.Padding);
+        Assert.Equal((filled, filled), (box.Geometry!.Path!.Filled, box.Fill is not null));
+        // An empty paragraph is no text: a shape.
+        Assert.Single(Paths(read));
+    }
+
     [Fact]
     public void Free_forms_with_too_many_contours_are_left_out_quickly()
     {

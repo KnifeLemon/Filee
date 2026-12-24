@@ -428,19 +428,26 @@ internal sealed partial class RtfReader
 
     /// <summary>
     /// A text box from a shape with text: shapeType 202 (text box), 1 (rectangle), 2 (rounded, adjustValue the corner
-    /// in 1/21600 of the shorter side) or 3 (ellipse). Without the properties Word's defaults apply: white fill, a
+    /// in 1/21600 of the shorter side), 3 (ellipse) or 0 (a free-form shape, see PathGeometry). Without the properties Word's defaults apply: white fill, a
     /// black 0.75 pt outline, 0.1 inch padding at the sides and 0.05 inch above and below.
     /// </summary>
     private static HTextBox TextBox(ShapeContext shape, List<HBlock> text)
     {
         var (width, height) = Size(shape);
+        // A free-form's flips are in its path.
+        var path = shape.Number("shapeType") == 0 ? PathGeometry(shape) : null;
+        var rotation = shape.Transform() is { Rotation: not 0 } turned ? new HTransform(turned.Rotation) : null;
+        var filled = path is not { Path.Filled: false };
         var box = new HTextBox
         {
             Width = HwpxUnits.FromTwips(Math.Max(1, width)),
             Height = HwpxUnits.FromTwips(Math.Max(1, height)),
-            Transform = shape.Transform(),
-            Shape = shape.Number("shapeType") == 3 ? HShapeKind.Ellipse : HShapeKind.Rectangle,
-            Fill = shape.Number("fFilled") is not 0 ? ShapeColor(shape.Number("fillColor") ?? 0xFFFFFF) : null,
+            Transform = path is null ? shape.Transform() : rotation,
+            Shape = path is not null ? HShapeKind.Path : shape.Number("shapeType") == 3 ? HShapeKind.Ellipse : HShapeKind.Rectangle,
+            Geometry = path,
+            Head = filled ? null : Arrowhead(shape, "lineStart"),
+            Tail = filled ? null : Arrowhead(shape, "lineEnd"),
+            Fill = filled && shape.Number("fFilled") is not 0 ? ShapeColor(shape.Number("fillColor") ?? 0xFFFFFF) : null,
             Line = shape.Number("fLine") is 0 ? HBorder.None : Outline(shape),
             Padding = new HInsets(Emu(shape, "dxTextLeft", 91440), Emu(shape, "dxTextRight", 91440), Emu(shape, "dyTextTop", 45720),
                 Emu(shape, "dyTextBottom", 45720)),

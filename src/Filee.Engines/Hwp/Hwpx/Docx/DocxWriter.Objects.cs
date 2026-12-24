@@ -178,9 +178,13 @@ internal sealed partial class DocxWriter
             HVerticalAlign.Bottom => "b",
             _ => "t",
         };
+        // A free-form shape with text: its path as custom geometry; an open one ("line") has no fill.
+        var path = box is { Shape: HShapeKind.Path, Geometry.Path: { } drawn } ? drawn : null;
+        var open = path is { Filled: false };
         var shape =
-            "<wps:wsp><wps:cNvSpPr txBox=\"1\"/>" +
-            ShapeProperties(w, h, geometry, box.CornerRatio, box.Fill, box.Gradient, box.Line, flipH: false, flipV: false) +
+            (path is null ? "<wps:wsp><wps:cNvSpPr txBox=\"1\"/>" : "<wps:wsp><wps:cNvSpPr/>") +
+            ShapeProperties(w, h, open ? "line" : geometry, box.CornerRatio, open ? null : box.Fill, open ? null : box.Gradient, box.Line, flipH: false, flipV: false,
+                open ? box.Head : null, open ? box.Tail : null, path is null ? null : CustomGeometry(path, box.Geometry!, w, h)) +
             $"<wps:txbx><w:txbxContent>{content}</w:txbxContent></wps:txbx>" +
             $"<wps:bodyPr rot=\"0\" vert=\"horz\" wrap=\"square\" lIns=\"{Number(Emu(box.Padding.Left))}\" tIns=\"{Number(Emu(box.Padding.Top))}\" " +
             $"rIns=\"{Number(Emu(box.Padding.Right))}\" bIns=\"{Number(Emu(box.Padding.Bottom))}\" anchor=\"{anchor}\" anchorCtr=\"0\"><a:noAutofit/></wps:bodyPr>" +

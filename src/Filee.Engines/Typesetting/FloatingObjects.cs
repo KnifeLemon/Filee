@@ -364,7 +364,7 @@ internal static class FloatingObjects
                 break;
             case HTextBox box:
                 page.Draw(canvas => Transformed(canvas, box.Transform, area, () => Shape(canvas, box.Shape, box.Geometry, box.CornerRatio,
-                    box.Fill, box.Gradient, box.Line, area, false, false)));
+                    box.Fill, box.Gradient, box.Line, area, false, false, box.Head, box.Tail)));
                 TextBoxText(page, box, area, stack);
                 break;
         }

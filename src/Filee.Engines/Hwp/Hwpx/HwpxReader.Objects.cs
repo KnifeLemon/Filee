@@ -392,23 +392,12 @@ internal sealed partial class HwpxReader
                 foreach (var member in Group(element, placement))
                     yield return member;
                 break;
-            case "polygon" when !_forLayout && Child(element, "drawText") is null && PolygonPath(element) is { } polygon:
+            case "polygon" when !_forLayout && PolygonPath(element) is { } polygon:
                 {
-                    // A polygon without text: a closed path through its corners, filled (read for layout it stays a polygon).
+                    // A closed path through its corners, filled, with its text (read for layout it stays a polygon).
                     var original = Child(element, "orgSz");
-                    var (fill, gradient) = FillBrush(Child(element, "fillBrush"));
-                    yield return new HShape(HShapeKind.Path)
-                    {
-                        Width = placement.Width,
-                        Height = placement.Height,
-                        Anchor = placement.Anchor,
-                        Geometry = new HGeometry(Int(original, "width", placement.Width), Int(original, "height", placement.Height), Path: polygon),
-                        Fill = fill,
-                        Gradient = gradient,
-                        Line = LineShape(Child(element, "lineShape")),
-                        Transform = Transform(element),
-                        ZOrder = ZOrder(element),
-                    };
+                    yield return Box(element, HShapeKind.Path, placement,
+                        new HGeometry(Int(original, "width", placement.Width), Int(original, "height", placement.Height), Path: polygon));
                     break;
                 }
             case "polygon" or "curve" or "arc" when _forLayout:

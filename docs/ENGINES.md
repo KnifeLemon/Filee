@@ -992,7 +992,8 @@ those shapes, which `Read` leaves out as before; it also takes an OLE object as 
 한글 style into concrete values. A free-form path is written as `hp:polygon` (closed) or `hp:connectLine` (open), its
 curves flattened. 한글's polygon is a single ring, so a path of several contours is a group (`hp:container`): its inside as
 one polygon without an outline, which goes from contour to contour and back along the same line, and each contour's
-outline as a polygon of its own; without an outline the one polygon is enough. What the readers take over:
+outline as a polygon of its own; without an outline the one polygon is enough. A free-form with text has it in the
+polygon (`hp:drawText`), an open one in an `hp:curve` of straight pieces, as a connector has no text. What the readers take over:
 
 - **DOCX** is read directly (`Hwp/Hwpx/Docx/DocxReader*.cs`) so the layout survives:
   - page size, orientation and margins per section; columns, also when they change mid-page;
@@ -1008,7 +1009,8 @@ outline as a polygon of its own; without an outline the one polygon is enough. W
   - pictures inline and floating, text boxes, rectangles/ellipses/lines with solid or gradient fills, groups;
   - free-form shapes (`a:custGeom`, `Hwp/Hwpx/FreeForms.cs`) with any number of contours, filled even-odd, so a contour
     in another is a hole; several `a:path` elements, each with its own fill (lighter or darker) and outline, become one
-    path where that says the same, else shapes over each other. Up to 4,096 pieces, a longer one is left out;
+    path where that says the same, else shapes over each other. Up to 4,096 pieces, a longer one is left out. With text
+    they are text boxes in that outline, the text in the geometry's text rectangle (`a:rect`);
   - footnotes, endnotes, bookmarks, hyperlinks (web and within the document, e.g. a table of contents);
   - equations (Word's equation editor, Office Math) as 한글 equations, see *Equations* below;
   - Word's document grid ("lines"), which 한글 does not have, as an "at least" line spacing.
@@ -2141,7 +2143,7 @@ specification, so ODT → DOCX / HWPX / PDF / Markdown / HTML and anything → O
   text boxes, as characters or floating with position, relation, wrap, outer margins, border and padding; rectangles,
   rounded rectangles, ellipses (also LibreOffice's custom shapes of those kinds), lines, polygons, polylines and paths
   of any number of contours (by `svg:fill-rule`, even-odd without one, as LibreOffice fills), with fill and stroke;
-  shapes with text become text boxes; formulas (embedded Math objects) become their StarMath text;
+  shapes with text become text boxes, paths and polygons in their outline; formulas (embedded Math objects) become their StarMath text;
 - footnotes and endnotes with their numbering (`text:notes-configuration`);
 - default tab stops as LibreOffice sets them: every `style:tab-stop-distance` of the default paragraph style, else
   LibreOffice's 1.25 cm, counted from the paragraph's indent unless `settings.xml` has `TabsRelativeToIndent` false

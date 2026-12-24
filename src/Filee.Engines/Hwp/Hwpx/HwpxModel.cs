@@ -1034,14 +1034,22 @@ internal sealed class HTextBox : HObject
     /// <summary>Stacking order among floating objects (higher is in front); null = document order.</summary>
     public int? ZOrder { get; set; }
 
-    /// <summary>Outline of a polygon, curve or arc holding the text (<see cref="Shape"/> says which); else null.</summary>
+    /// <summary>Outline of a polygon, curve, arc or path holding the text (<see cref="Shape"/> says which); else null.</summary>
     public HGeometry? Geometry { get; set; }
     public string? Fill { get; set; }
     public HGradient? Gradient { get; set; }
     public HBorder Line { get; set; } = HBorder.Thin;
 
-    /// <summary>Outline of the box: <see cref="HShapeKind.Rectangle"/> (default) or <see cref="HShapeKind.Ellipse"/>.</summary>
+    /// <summary>
+    /// Outline of the box: <see cref="HShapeKind.Rectangle"/> (default), <see cref="HShapeKind.Ellipse"/> or
+    /// <see cref="HShapeKind.Path"/>, a free-form shape with text (<see cref="Geometry"/> has its path; the text is in the
+    /// box within the padding, not cut to the path).
+    /// </summary>
     public HShapeKind Shape { get; set; }
+
+    /// <summary>The arrowheads of an open path with text; null = none.</summary>
+    public HArrow? Head { get; set; }
+    public HArrow? Tail { get; set; }
 
     /// <summary>Corner rounding of a rectangular box in percent (0 = square).</summary>
     public int CornerRatio { get; set; }

@@ -193,10 +193,21 @@ internal sealed partial class RtfWriter
         o.Control("\\shp");
         o.Open();
         o.Control("\\*\\shpinst" + ShapePlacement(box.Anchor, w, h, box.ZOrder));
-        var type = box.Shape == HShapeKind.Ellipse ? 3 : box.CornerRatio > 0 ? 2 : 202;
+        var path = box is { Shape: HShapeKind.Path, Geometry.Path: { } drawn } ? drawn : null;
+        var type = path is not null ? 0 : box.Shape == HShapeKind.Ellipse ? 3 : box.CornerRatio > 0 ? 2 : 202;
         Property("shapeType", Number(type));
-        Fill(box.Fill ?? box.Gradient?.Colors.FirstOrDefault());
+        if (path is not null)
+            FreeForm(box.Geometry!);
+        if (path is { Filled: false })
+            Property("fFilled", "0");
+        else
+            Fill(box.Fill ?? box.Gradient?.Colors.FirstOrDefault());
         Line(box.Line);
+        if (path is { Filled: false })
+        {
+            Arrowhead("lineStart", box.Head);
+            Arrowhead("lineEnd", box.Tail);
+        }
         Property("dxTextLeft", Number(Emu(box.Padding.Left)));
         Property("dxTextRight", Number(Emu(box.Padding.Right)));
         Property("dyTextTop", Number(Emu(box.Padding.Top)));

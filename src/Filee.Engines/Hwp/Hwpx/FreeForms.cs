@@ -90,6 +90,14 @@ internal static class FreeForms
         static int Inset(double value, int size) => (int)Math.Round(Math.Clamp(value, 0, size));
     }
 
+    /// <summary>The room round the text (see Read) in the shape mirrored, on top of the shape's own padding.</summary>
+    public static HInsets Padding(HInsets padding, HInsets text, bool flipHorizontal, bool flipVertical)
+    {
+        var (left, right) = flipHorizontal ? (text.Right, text.Left) : (text.Left, text.Right);
+        var (top, bottom) = flipVertical ? (text.Bottom, text.Top) : (text.Top, text.Bottom);
+        return new HInsets(padding.Left + left, padding.Right + right, padding.Top + top, padding.Bottom + bottom);
+    }
+
     private static void Add(List<FreeFormLayer> layers, HPath path, PathFill fill, bool stroke, bool filled, bool stroked)
     {
         var inside = fill != PathFill.None;

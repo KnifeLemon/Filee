@@ -611,19 +611,45 @@ internal sealed partial class OdtReader
                 drawn = drawn with { NonZero = true };
             var (minX, minY, maxX, maxY) = OpenPaths.Bounds(drawn);
             var (pathWidth, pathHeight) = (Size(maxX - minX), Size(maxY - minY));
+            var pathAnchor = Anchor(anchorType, props, left + minX, top + minY);
+            var geometry = new HGeometry(pathWidth, pathHeight, Path: OpenPaths.Moved(drawn, -minX, -minY));
+            // A path with closed contours (draw:polygon, draw:path with a Z) is filled; an open one has ends for markers.
+            var inside = drawn.Filled ? Fill(props, shape: true) : null;
+            var (head, tail) = drawn.Filled ? (null, null) : (Marker(props, "start"), Marker(props, "end"));
+            // Paragraphs in it are its text; an empty one, which LibreOffice may write in any shape, is none.
+            if (element.Elements().Any(e => e.Name.Namespace == Text && (!string.IsNullOrWhiteSpace(e.Value) || e.Descendants(Draw + "frame").Any())))
+            {
+                var labelled = new HTextBox
+                {
+                    Width = pathWidth,
+                    Height = pathHeight,
+                    Anchor = pathAnchor,
+                    ZOrder = zOrder,
+                    OuterMargin = Margins(props),
+                    Shape = HShapeKind.Path,
+                    Geometry = geometry,
+                    Fill = inside,
+                    Line = Stroke(props),
+                    Head = head,
+                    Tail = tail,
+                    Padding = Padding(props),
+                    VerticalAlign = VerticalAlign(props),
+                };
+                TextBoxContent(element, labelled.Blocks);
+                return labelled;
+            }
             return new HShape(HShapeKind.Path)
             {
                 Width = pathWidth,
                 Height = pathHeight,
-                Anchor = Anchor(anchorType, props, left + minX, top + minY),
+                Anchor = pathAnchor,
                 ZOrder = zOrder,
                 OuterMargin = Margins(props),
-                Geometry = new HGeometry(pathWidth, pathHeight, Path: OpenPaths.Moved(drawn, -minX, -minY)),
-                // A path with closed contours (draw:polygon, draw:path with a Z) is filled; an open one has ends for markers.
-                Fill = drawn.Filled ? Fill(props, shape: true) : null,
+                Geometry = geometry,
+                Fill = inside,
                 Line = Stroke(props),
-                Head = drawn.Filled ? null : Marker(props, "start"),
-                Tail = drawn.Filled ? null : Marker(props, "end"),
+                Head = head,
+                Tail = tail,
             };
         }
 

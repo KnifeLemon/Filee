@@ -275,8 +275,8 @@ internal sealed partial class DocxReader
     }
 
     /// <summary>
-    /// A text box, or a rectangle, ellipse, line, connector or free-form without text (a free-form drawn in layers gives
-    /// one shape for each). Other geometries are skipped.
+    /// A text box (rectangle, ellipse or free-form), or a rectangle, ellipse, line, connector or free-form without text (a
+    /// free-form drawn in layers gives one shape for each). Other geometries are skipped, their text kept.
     /// </summary>
     private IEnumerable<HInline> Shape(XElement wsp, int width, int height, HAnchor? anchor)
     {
@@ -295,8 +295,11 @@ internal sealed partial class DocxReader
                     framed.CornerRatio = 20;
                 return [framed];
             }
-            // Text on a free-form or decorative shape: keep the text, drop the outline 한글 cannot draw.
-            if (string.IsNullOrWhiteSpace(content.Value))
+            var empty = string.IsNullOrWhiteSpace(content.Value);
+            if (spPr?.Element(A + "custGeom") is { } outline)
+                return FreeForm(wsp, outline, width, height, anchor, empty && !content.Descendants(W + "drawing").Any() ? null : content);
+            // Text on a decorative shape: keep the text, drop the outline the model has no kind for.
+            if (empty)
                 return [];
             var box = TextBox(wsp, content, width, height, anchor, fill: null);
             box.Line = HBorder.None;
@@ -312,7 +315,11 @@ internal sealed partial class DocxReader
             _ => null, // connectors and free-forms are paths; other preset shapes have no equivalent in the model
         };
         if (kind is null)
-            return Paths(spPr, style, width, height, anchor);
+        {
+            if (spPr?.Element(A + "custGeom") is { } custom)
+                return FreeForm(wsp, custom, width, height, anchor, null);
+            return Connector(spPr, style, width, height, anchor) is { } connector ? [connector] : [];
+        }
         var xfrm = spPr?.Element(A + "xfrm");
         var line = kind == HShapeKind.Line;
         var ln = spPr?.Element(A + "ln");
@@ -338,56 +345,88 @@ internal sealed partial class DocxReader
     }
 
     /// <summary>
-    /// A bent or curved connector (prstGeom bentConnector2..5 / curvedConnector2..5 with its adjust values, the preset
-    /// kept with it) or a free-form (custGeom: lines, or closed contours with their fill; see FreeForms) as paths with their
-    /// arrowheads, mirrored by the flips: one, or for a free-form drawn in layers one each. None for other geometry.
+    /// A bent or curved connector (prstGeom bentConnector2..5 / curvedConnector2..5) as an open path with its arrowheads,
+    /// mirrored by the flips, its adjust values and the preset kept with it; null for another preset.
     /// </summary>
-    private IEnumerable<HShape> Paths(XElement? spPr, XElement? style, int width, int height, HAnchor? anchor)
+    private HShape? Connector(XElement? spPr, XElement? style, int width, int height, HAnchor? anchor)
     {
         var preset = spPr?.Element(A + "prstGeom");
+        var (flipH, flipV, rotation) = Turn(spPr);
+        if (preset is null || OpenPaths.PresetGeometry(Attr(preset, "prst"), width, height, Adjust(preset.Element(A + "avLst")), flipH, flipV) is not { } geometry)
+            return null;
+        var ln = spPr?.Element(A + "ln");
+        return new HShape(HShapeKind.Path)
+        {
+            Width = width,
+            Height = height,
+            Anchor = anchor,
+            Geometry = geometry,
+            Line = Line(ln, style),
+            Transform = rotation,
+            Head = LineEnd(ln?.Element(A + "headEnd")),
+            Tail = LineEnd(ln?.Element(A + "tailEnd")),
+        };
+    }
+
+    /// <summary>A path's mirroring, which goes into its points, and its rotation; null for none.</summary>
+    private static (bool FlipHorizontal, bool FlipVertical, HTransform? Rotation) Turn(XElement? spPr)
+    {
         var transform = Transform(spPr?.Element(A + "xfrm"));
-        var (flipH, flipV) = (transform?.FlipHorizontal == true, transform?.FlipVertical == true);
-        // The flips are in the path.
-        var rotation = transform is null || transform.Rotation == 0 ? null : new HTransform(transform.Rotation);
+        return (transform?.FlipHorizontal == true, transform?.FlipVertical == true, transform is null || transform.Rotation == 0 ? null : new HTransform(transform.Rotation));
+    }
+
+    /// <summary>
+    /// A free-form shape (a:custGeom: lines, or closed contours with their fill) as its path, or drawn in layers one for
+    /// each (see FreeForms), mirrored by the flips, open lines with their arrowheads. With text (<paramref name="content"/>)
+    /// the topmost is a text box in that outline, its text in the geometry's text rectangle.
+    /// </summary>
+    private IEnumerable<HInline> FreeForm(XElement wsp, XElement custom, int width, int height, HAnchor? anchor, XElement? content)
+    {
+        var spPr = wsp.Element(Wps + "spPr");
+        var style = wsp.Element(Wps + "style");
         var ln = spPr?.Element(A + "ln");
         var line = Line(ln, style);
-        if (preset is not null)
-        {
-            if (OpenPaths.PresetGeometry(Attr(preset, "prst"), width, height, Adjust(preset.Element(A + "avLst")), flipH, flipV) is { } connector)
-                yield return Drawn(connector, line);
-            yield break;
-        }
-        if (spPr?.Element(A + "custGeom") is not { } custom)
-            yield break;
         var (fill, gradient) = FillOf(spPr, style);
-        var (layers, _) = FreeForms.Read(custom, width, height, (fill ?? gradient?.Colors[0]) is not null, line.Style != HBorderStyle.None,
+        var (flipH, flipV, rotation) = Turn(spPr);
+        var (layers, text) = FreeForms.Read(custom, width, height, (fill ?? gradient?.Colors[0]) is not null, line.Style != HBorderStyle.None,
             layered: anchor?.Wrap is "IN_FRONT_OF_TEXT" or "BEHIND_TEXT");
-        foreach (var layer in layers)
+        // Layers lie over each other where the shape is.
+        var place = layers.Count > 1 && anchor is not null ? anchor with { AllowOverlap = true } : anchor;
+        for (var i = 0; i < layers.Count; i++)
         {
-            var shape = Drawn(new HGeometry(width, height, Path: OpenPaths.Mirrored(layer.Path, width, height, flipH, flipV)), layer.Stroked ? line : HBorder.None);
-            shape.Fill = layer.Fill(fill);
-            shape.Gradient = layer.Fill(gradient);
-            // Layers lie over each other where the shape is.
-            if (layers.Count > 1 && anchor is not null)
-                shape.Anchor = anchor with { AllowOverlap = true };
-            yield return shape;
-        }
-
-        HShape Drawn(HGeometry geometry, HBorder outline)
-        {
-            var filled = geometry.Path!.Filled;
-            return new HShape(HShapeKind.Path)
+            var layer = layers[i];
+            var geometry = new HGeometry(width, height, Path: OpenPaths.Mirrored(layer.Path, width, height, flipH, flipV));
+            var outline = layer.Stroked ? line : HBorder.None;
+            var (head, tail) = layer.Path.Filled ? (null, null) : (LineEnd(ln?.Element(A + "headEnd")), LineEnd(ln?.Element(A + "tailEnd")));
+            if (content is not null && i == layers.Count - 1)
+            {
+                var box = TextBox(wsp, content, width, height, place, layer.Fill(fill));
+                (box.Shape, box.Geometry, box.Gradient, box.Line, box.Transform, box.Head, box.Tail) =
+                    (HShapeKind.Path, geometry, layer.Fill(gradient), outline, rotation, head, tail);
+                box.Padding = FreeForms.Padding(box.Padding, text, flipH, flipV);
+                yield return box;
+                yield break;
+            }
+            yield return new HShape(HShapeKind.Path)
             {
                 Width = width,
                 Height = height,
-                Anchor = anchor,
+                Anchor = place,
                 Geometry = geometry,
+                Fill = layer.Fill(fill),
+                Gradient = layer.Fill(gradient),
                 Line = outline,
                 Transform = rotation,
-                Head = filled ? null : LineEnd(ln?.Element(A + "headEnd")),
-                Tail = filled ? null : LineEnd(ln?.Element(A + "tailEnd")),
+                Head = head,
+                Tail = tail,
             };
         }
+        if (content is null)
+            yield break;
+        // An outline that isn't read: its text stays.
+        var plain = TextBox(wsp, content, width, height, anchor, fill: null);
+        plain.Line = HBorder.None;
+        yield return plain;
     }
 
     /// <summary>A shape's adjust values (a:avLst a:gd name / fmla); null for none.</summary>
