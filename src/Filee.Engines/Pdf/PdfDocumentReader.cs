@@ -535,7 +535,8 @@ internal sealed partial class PdfDocumentReader
             {
                 runs.Add([letter]);
                 color = next;
-            }        }
+            }
+        }
         return runs;
     }
 
