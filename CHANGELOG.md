@@ -62,8 +62,8 @@ zh: 在 Linux 的 Hyprland 上，启动 Filee 后第一次打开的圆环会出�
   other text targets. Scripts are read as their source and never run.
 
 - **Convert STEP models (.step, .stp)** (by @thegr8dooma, #793) to STL, 3MF, OBJ, PLY, GLB, glTF, SMD, a picture or
-  PDF. This needs Mayo, a free program: on Windows x64 or Windows 11 on ARM, install it under Settings → Engines;
-  elsewhere, choose your own copy there with **Use my copy…**. A preset's new **Mesh quality** sets how closely curves
+  PDF. Install Mayo under Settings → Engines on Windows x64, Windows 11 on ARM, or Linux x64 and ARM64.
+  To use an existing copy, choose **Use my copy…** there. A preset's new **Mesh quality** sets how closely curves
   are followed. A STEP file that refers to other files is refused.
 
 ### Fixes

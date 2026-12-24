@@ -216,6 +216,34 @@ public sealed class EngineInstallerTests : IDisposable
     }
 
     [Fact]
+    public async Task An_AppImage_is_unpacked_with_7Zip_and_a_broken_update_keeps_the_working_copy()
+    {
+        Assert.SkipUnless(Archives.SevenZip.Locate() is not null, "7-Zip is required.");
+        var ct = TestContext.Current.CancellationToken;
+        var package = new EnginePackage("mayo", ["mayo"], 1, ["mayo"]);
+        var name = EngineEnvironment.ProgramName("mayo-conv.exe");
+        // 7-Zip goes by the content, so a zip stands in for the AppImage's SquashFS.
+        var archive = Zip(("AppRun", "start"), ("usr/bin/" + name, "program"), ("usr/lib/x", "library"));
+        var component = Component("mayo", "appimage", archive);
+        var installer = Installer(new FakeServer(new() { [component.Url] = archive }), component);
+        await installer.InstallAsync(package, null, ct);
+
+        var broken = archive[..(archive.Length / 2)];
+        var update = Component("mayo", "appimage", broken) with { Version = "2.0" };
+        var updating = Installer(new FakeServer(new() { [update.Url] = broken }), update);
+        await Assert.ThrowsAnyAsync<Exception>(() => updating.InstallAsync(package, null, ct));
+
+        var folder = Path.Combine(_root, "mayo");
+        Assert.Equal("program", File.ReadAllText(Path.Combine(folder, "bin", name)));
+        Assert.Equal("library", File.ReadAllText(Path.Combine(folder, "lib", "x")));
+        Assert.False(File.Exists(Path.Combine(folder, "AppRun")));
+        Assert.True(installer.IsUpToDate(package));
+        Assert.False(updating.IsUpToDate(package));
+        Assert.Empty(Directory.GetDirectories(_root, "~*"));
+        Assert.Empty(Directory.GetFiles(Path.Combine(_root, ".downloads")));
+    }
+
+    [Fact]
     public async Task A_package_another_Filee_is_installing_is_neither_downloaded_nor_removed()
     {
         var archive = Zip(("tool.exe", "binary"));
