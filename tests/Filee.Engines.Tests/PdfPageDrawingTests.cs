@@ -77,6 +77,97 @@ public class PdfPageDrawingTests(EngineFixture fx) : IClassFixture<EngineFixture
         return count;
     }
 
+    // ───────── Form fields without an appearance ─────────
+
+    /// <summary>A page of form fields (each the entries of a widget after its rectangle), objects 6 and on.</summary>
+    private string Fields(string form, params (string Rect, string Entries)[] fields) =>
+        Page("0 0 1 rg 270 10 20 20 re f", "", $"/Annots[{string.Join(' ', fields.Select((_, i) => $"{i + 6} 0 R"))}]",
+            $"/AcroForm<</Fields[{string.Join(' ', fields.Select((_, i) => $"{i + 6} 0 R"))}]/DR<</Font<</F1 4 0 R>>>>{form}>>",
+            [.. fields.Select(f => $"<</Type/Annot/Subtype/Widget/Rect[{f.Rect}]{f.Entries}>>")]);
+
+    private const string RedText = "/DA(/F1 20 Tf 1 0 0 rg)";
+
+    /// <summary>The columns (points) in which the box shows red.</summary>
+    private static List<float> RedColumns(SKBitmap page, SKRect box) =>
+        [.. Enumerable.Range(0, (int)(box.Width * 2)).Select(i => box.Left + i / 2f).Where(x => Count(page, new SKRect(x, box.Top, x + 0.5f, box.Bottom), Red) > 0)];
+
+    [Theory]
+    [InlineData("svg")]
+    [InlineData("pptx")]
+    public async Task Fields_that_have_only_a_value_are_drawn_from_it(string format)
+    {
+        var pdf = Fields("/DA(/F1 20 Tf 1 0 0 rg)",
+            ("10 210 100 240", "/FT/Tx/T(left)/V(III)/MK<</BG[0 1 0]>>"),
+            ("110 210 200 240", $"/FT/Tx/T(right)/V(III)/Q 2{RedText}"),
+            ("10 170 90 200", $"/FT/Tx/T(comb)/Ff 16777216/MaxLen 4/V(II){RedText}"),
+            ("110 150 150 200", $"/FT/Tx/T(lines)/Ff 4096/V(I I I I I I I I I I I I){RedText}"),
+            ("10 110 30 130", "/FT/Btn/T(on)/AS/Yes/V/Yes/DA(/ZaDb 0 Tf 1 0 0 rg)/MK<</CA(n)>>"),
+            ("40 110 60 130", "/FT/Btn/T(off)/AS/Off/V/Off/DA(/ZaDb 0 Tf 1 0 0 rg)/MK<</CA(n)>>"),
+            ("70 110 90 130", "/FT/Btn/Ff 32768/T(radio)/AS/A/V/A/DA(/ZaDb 0 Tf 1 0 0 rg)/MK<</CA(l)>>"),
+            ("110 110 200 140", $"/FT/Ch/Ff 131072/T(combo)/V(x)/Opt[[(x)(I)]]{RedText}"),
+            ("10 60 90 100", $"/FT/Ch/T(list)/V(I)/Opt[(I)(I)]{RedText}"),
+            ("110 60 130 100", $"/FT/Tx/T(turned)/V(I){RedText}/MK<</R 90>>"),
+            ("150 60 200 100", $"/FT/Tx/T(hidden)/V(WWW)/F 2{RedText}"),
+            ("210 60 290 100", $"/FT/Tx/T(other)/V<FEFFAC00B098B2E4>{RedText}"));
+
+        using var page = await DrawnAsync(pdf, format);
+
+        var left = RedColumns(page, new SKRect(10, 212, 100, 238));
+        Assert.True(left is [>= 11 and < 17, .., < 32], $"left: {string.Join(' ', left)}");
+        Shows(page, 60, 225, new SKColor(0, 255, 0));
+        Assert.True(RedColumns(page, new SKRect(110, 212, 200, 238)) is [> 178, .., < 199]);
+        // Cells of 20 points: a letter in the middle of the first two.
+        var comb = RedColumns(page, new SKRect(10, 172, 90, 198));
+        Assert.All(comb, x => Assert.True(Math.Abs(x - 20) < 3 || Math.Abs(x - 40) < 3, $"comb: {x}"));
+        Assert.True(comb.Exists(x => x < 25) && comb.Exists(x => x > 35));
+        // Two lines at least, wrapped inside the field.
+        Assert.True(Count(page, new SKRect(110, 177, 150, 200), Red) > 20 && Count(page, new SKRect(110, 151, 150, 173), Red) > 20);
+        Assert.Equal(0, Count(page, new SKRect(151, 150, 260, 200), Red));
+        Shows(page, 20, 120, Red);
+        Shows(page, 50, 120, White);
+        Shows(page, 80, 120, Red);
+        Assert.InRange(Count(page, new SKRect(110, 112, 200, 138), Red), 40, 400); // one "I", not an "x"
+        Assert.True(Count(page, new SKRect(10, 80, 90, 98), Red) > 20 && Count(page, new SKRect(10, 60, 90, 76), Red) > 20);
+        // An "I" lying on its side is wider than high.
+        Assert.InRange(RedColumns(page, new SKRect(110, 60, 130, 100)).Count, 20, 34);
+        Assert.Equal(0, Count(page, new SKRect(150, 60, 200, 100), Red));
+        Assert.True(Count(page, new SKRect(210, 60, 290, 100), Red) > 60, "text the form's font doesn't have");
+        Shows(page, 280, 20, Blue);
+    }
+
+    [Theory]
+    [InlineData("", false)]
+    [InlineData("/NeedAppearances true", true)]
+    public async Task A_field_that_has_an_appearance_is_drawn_anew_only_when_the_form_asks_for_it(string form, bool anew)
+    {
+        var pdf = Page("", "", "/Annots[6 0 R 8 0 R]", $"/AcroForm<</Fields[6 0 R 8 0 R]/DR<</Font<</F1 4 0 R>>>>{form}>>",
+            $"<</Type/Annot/Subtype/Widget/Rect[10 210 100 240]/FT/Tx/T(a)/V(III){RedText}/AP<</N 7 0 R>>>>",
+            Form("0 0 90 30", "0 0 1 rg 0 0 90 30 re f"),
+            "<</Type/Annot/Subtype/Widget/Rect[110 210 200 240]/FT/Tx/T(b)/AP<</N 7 0 R>>>>"); // no value: its look stays
+
+        using var page = await DrawnAsync(pdf, "svg");
+
+        Assert.Equal(anew, Count(page, new SKRect(10, 210, 100, 240), Red) > 40);
+        Shows(page, 90, 225, anew ? White : Blue);
+        Shows(page, 150, 225, Blue);
+    }
+
+    [Fact]
+    public async Task Damaged_and_endless_fields_leave_the_page_as_it_is()
+    {
+        var pdf = Fields("/NeedAppearances true",
+            ("10 210 100 240", "/FT/Tx/Parent 6 0 R/Kids[6 0 R 7 0 R]"),
+            ("10 170 90 200", $"/Parent 6 0 R/Kids[6 0 R]/V({new string('W', 200_000)})/Ff 4096"),
+            ("10 170 90 200", $"/FT/Tx/V({string.Concat(Enumerable.Repeat("a ", 60_000))})/Ff 4096/DA(/F1 0 Tf)"),
+            ("10 170 90 200", "/FT/Tx/V(1)/Ff 16777216/MaxLen 2000000000/MK<</BC[1 0 0]/R 2000000000>>"),
+            ("0 0 1e30 1e30", $"/FT/Tx/V(1){RedText}"), ("5 5 5 5", $"/FT/Tx/V(1){RedText}"),
+            ("10 100 90 130", "/FT/Tx/V 9 0 R/DA((((/Q[1]/MK[]"), ("10 100 90 130", "/FT/Ch/V[[[]]]/Opt[[][[]]1]/TI -4"), ("10 100 90 130", "/FT/Btn/AS 3/MK<</CA<>/BC[1 2 3 4 5]>>"));
+
+        using var page = await DrawnAsync(pdf, "svg").WaitAsync(TimeSpan.FromSeconds(120), Token);
+
+        Shows(page, 280, 20, Blue);
+    }
+
     // ───────── Colour profiles ─────────
 
     /// <summary>An RGB profile of a gamma of 2.2 and Adobe RGB's primaries (D50).</summary>

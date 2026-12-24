@@ -2986,7 +2986,7 @@ each paragraph keeps its place on the page instead of joining a document's flow.
 - **Annotations and form fields** (`PdfSlideDrawingProcessor.DrawAnnotations`, PDF → SVG too): their appearances
   (`/AP /N`, the state `/AS` picks) lie on top of the page as a viewer shows them, stretched onto their rectangles:
   rectangles and lines as shapes, their text and pictures drawn. Not hidden and no-view ones, popups, those on a layer
-  that is off, or ones without an appearance (`/NeedAppearances` forms filled in by a program that wrote none).
+  that is off, or ones without an appearance other than form fields (below).
 - **Text rendering modes** (`Tr`, PDF → SVG too): text that clips (4 to 7) is drawn, and what is painted after it (other text
   too) shows through its letters; filled and stroked text (2, 6) has both in an SVG, on a slide a text box of mode 2 has the fill only.
 - **Text inside pattern cells, mask groups and Type 3 procedures** (PDF → SVG too) is drawn into them, at most 20,000 glyphs
@@ -3001,6 +3001,12 @@ each paragraph keeps its place on the page instead of joining a document's flow.
   applied, and PDF → Word and HWP take the numbers as sRGB. shortcut: on a slide, text and table colours are matched by
   number, so a device colour with exactly the numbers of a profiled one on the page gets that one's look.
 - **Turned text** becomes text boxes turned by its own angle; letters within half a degree of each other are read together.
+- **Form fields without an appearance** (`PdfFieldAppearances`; PDF → SVG too), as a script that fills in a form leaves
+  them, get one from their value, `/DA`, `/Q` and `/MK` (`PdfAAppearances`, which PDF/A uses too): text fields (one line,
+  several, comb, password), choice fields, check boxes, radio buttons, push buttons, turned ones included. With
+  `/NeedAppearances` text and choice fields that have a value are drawn anew. PdfPig then reads a copy of the PDF with
+  them, in memory; a PDF without such fields costs only a look at its field tree. At most 10,000 fields. Scripts that
+  format values aren't run, signatures aren't drawn, and right-to-left text isn't shaped.
 - **Not rebuilt yet**: form values as text boxes, vertical CJK writing. PDF → DOCX stays the route for a document that
   should flow.
 

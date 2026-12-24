@@ -316,6 +316,28 @@ internal sealed partial class PdfDocumentReader
         }
     }
 
+    /// <summary><see cref="Open"/> for drawing the pages (<see cref="WithFields"/>).</summary>
+    internal static PdfDocument OpenDrawn(string path, CancellationToken cancellationToken) => WithFields(Open(path), path, cancellationToken);
+
+    /// <summary>
+    /// The PDF with an appearance for its form fields that have only a value; <paramref name="pdf"/> itself when it has none.
+    /// </summary>
+    private static PdfDocument WithFields(PdfDocument pdf, string path, CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (!PdfFieldAppearances.Missing(pdf) || PdfFieldAppearances.Draw(path, cancellationToken) is not { } copy)
+                return pdf;
+            var drawn = PdfDocument.Open(PdfPreflight.Checked(copy, forPdfPig: true), new ParsingOptions { UseLenientParsing = true, SkipMissingFonts = true });
+            pdf.Dispose();
+            return drawn;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+        {
+            return pdf; // without the fields
+        }
+    }
+
     /// <summary><see cref="Open"/>, with PdfPig's own exception for a password-protected PDF.</summary>
     private static PdfDocument OpenReadable(string path)
     {

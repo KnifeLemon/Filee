@@ -1,5 +1,6 @@
 // Normal appearances for annotations that have none, for PDF/A (ISO 19005-2 6.3.3: a conforming reader draws an
-// annotation only from its appearance stream, so one without would show nothing). Made by PdfAConformance from the
+// annotation only from its appearance stream, so one without would show nothing), and for the form fields PDF → SVG and
+// PDF → PPTX draw (PdfFieldAppearances). Made by PdfAConformance from the
 // annotation's own entries, as a form XObject whose bounding box is the annotation's rectangle in page space (so the
 // geometry entries, which are in page space, draw as they are):
 //
@@ -8,15 +9,17 @@
 //   Text (a note): small drawings of their own. Stamp: a frame with the stamp's name. FreeText: its Contents in its DA
 //   font, wrapped to the box. Link: its border when it has a visible one, else nothing (links need none).
 // - Widgets: check boxes and radio buttons get an Off state and an on state (the AS, V or Yes) with the MK caption's
-//   mark (check, circle, cross, square, diamond) drawn as a path; push buttons their caption; text fields and combo
-//   boxes their value, list boxes their options with the chosen ones marked, in the field's DA font, colour and
-//   quadding; signature fields an empty box. Background and border come from MK (BG, BC).
+//   mark (check, circle, cross, square, diamond, star) drawn as a path; push buttons their caption; text fields and
+//   combo boxes their value, list boxes their options with the chosen ones marked, in the field's DA font, colour and
+//   quadding (a comb one character to a cell, a password as asterisks); signature fields an empty box. Background and
+//   border come from MK (BG, BC), and so does the turn (R).
 // - PrinterMark, TrapNet, Watermark, Redact: an empty appearance.
 //
 // Text is drawn with the DA font from the form's default resources when it is a simple font the text can be encoded
 // in, else with Helvetica (WinAnsiEncoding): either way the font goes into the appearance's resources, and the font
 // embedding (PdfAFonts) then embeds it like any other or refuses the PDF. Text that the font can't encode makes the
-// annotation one Filee can't draw (null), and PdfAConformance refuses the PDF as before.
+// annotation one Filee can't draw (null), and PdfAConformance refuses the PDF as before; for drawing it is set in a
+// composite font of Unicode codes without a font file, which PdfRasterCache draws with an installed font.
 
 using System.Globalization;
 using System.Text;
@@ -33,6 +36,9 @@ internal static class PdfAAppearances
     /// <summary>Characters of text drawn into one appearance at most.</summary>
     internal const int MaxText = 20_000;
 
+    /// <summary>Cells of a comb field drawn at most; one with more is a plain text field.</summary>
+    internal const int MaxCells = 1_000;
+
     /// <summary>Points of an ink list, polygon or set of quadrilaterals drawn at most.</summary>
     internal const int MaxPoints = 100_000;
 
@@ -45,9 +51,10 @@ internal static class PdfAAppearances
 
     /// <summary>
     /// The normal appearance (a stream, or for buttons a dictionary of states, whose AS it sets) for
-    /// <paramref name="annotation"/>; null when Filee can't draw one.
+    /// <paramref name="annotation"/>; null when Filee can't draw one. <paramref name="anyText"/>: text no font of the PDF
+    /// has goes into one without a file (for drawing only, not to be written into a PDF for others).
     /// </summary>
-    public static PdfItem? Make(PdfDocument document, PdfDictionary annotation, string subtype, PdfDictionary? form)
+    public static PdfItem? Make(PdfDocument document, PdfDictionary annotation, string subtype, PdfDictionary? form, bool anyText = false)
     {
         if (PdfObjects.Rectangle(annotation.Elements["/Rect"]) is not { } rect)
             return null;
@@ -90,7 +97,7 @@ internal static class PdfAAppearances
                     return null; // nothing to draw: a link needs no appearance
                 break;
             case "/Widget":
-                return Widget(document, annotation, form, box);
+                return Widget(document, annotation, form, box, anyText);
             case "/PrinterMark" or "/TrapNet" or "/Watermark" or "/Redact":
                 break;
             default:
@@ -101,7 +108,7 @@ internal static class PdfAAppearances
 
     // ---- widgets
 
-    private static PdfItem? Widget(PdfDocument document, PdfDictionary widget, PdfDictionary? form, Box box)
+    private static PdfItem? Widget(PdfDocument document, PdfDictionary widget, PdfDictionary? form, Box box, bool anyText)
     {
         var type = Inherited(widget, "/FT") is PdfName name ? name.Value : "";
         var flags = Inherited(widget, "/Ff") switch
@@ -111,13 +118,18 @@ internal static class PdfAAppearances
             _ => 0,
         };
         var mk = Resolve(widget.Elements["/MK"]) as PdfDictionary;
+        // A turned field is drawn upright in a box of its own, which the appearance's matrix turns onto the rectangle.
+        var turn = mk is null ? 0 : (int)(PdfObjects.Number(mk, "/R", 0) % 360 + 360) % 360 / 90;
+        if (turn != 0)
+            box = turn == 2 ? new Box(0, 0, box.Width, box.Height) : new Box(0, 0, box.Height, box.Width);
+        Drawing New() => new(document, box, turn, anyText);
         switch (type)
         {
             case "/Btn":
-                return Button(document, widget, form, box, flags, mk);
+                return Button(document, widget, form, New, flags, mk);
             case "/Tx" or "/Ch":
                 {
-                    var drawing = new Drawing(document, box);
+                    var drawing = New();
                     drawing.Frame(mk, widget, round: false);
                     if (!drawing.FieldText(widget, form, type, flags))
                         return null;
@@ -125,7 +137,7 @@ internal static class PdfAAppearances
                 }
             case "/Sig":
                 {
-                    var drawing = new Drawing(document, box);
+                    var drawing = New();
                     drawing.Frame(mk, widget, round: false);
                     return drawing.Form().Reference;
                 }
@@ -134,13 +146,15 @@ internal static class PdfAAppearances
         }
     }
 
-    private static PdfDictionary? Button(PdfDocument document, PdfDictionary widget, PdfDictionary? form, Box box, int flags, PdfDictionary? mk)
+    private static PdfDictionary? Button(PdfDocument document, PdfDictionary widget, PdfDictionary? form, Func<Drawing> create, int flags, PdfDictionary? mk)
     {
         var push = (flags & (1 << 16)) != 0;
         var radio = (flags & (1 << 15)) != 0;
         var states = new PdfDictionary(document);
-        var off = new Drawing(document, box);
-        off.Frame(mk, widget, round: radio && !push);
+        var mark = mk?.Elements.GetString("/CA") is { Length: > 0 } ca ? ca[0] : radio ? 'l' : '4';
+        var round = radio && !push && mark == 'l';
+        var off = create();
+        off.Frame(mk, widget, round);
         if (push)
         {
             if (mk is not null && mk.Elements.GetString("/CA") is { Length: > 0 } caption && !off.Caption(widget, form, caption))
@@ -150,11 +164,12 @@ internal static class PdfAAppearances
             return states;
         }
         var state = Name(widget, "/AS");
-        var value = Inherited(widget, "/V") is PdfName v ? v.Value : "";
+        // The value of a group of buttons says which of them is on only through their states.
+        var alone = Resolve(widget.Elements["/Parent"]) is not PdfDictionary group || Resolve(group.Elements["/Kids"]) is not PdfArray { Elements.Count: > 1 };
+        var value = (alone ? Inherited(widget, "/V") : Resolve(widget.Elements["/V"])) is PdfName v ? v.Value : "";
         var on = state is { Length: > 0 } and not "/Off" ? state : value is { Length: > 0 } and not "/Off" ? value : "/Yes";
-        var marked = new Drawing(document, box);
-        marked.Frame(mk, widget, round: radio);
-        var mark = mk?.Elements.GetString("/CA") is { Length: > 0 } ca ? ca[0] : radio ? 'l' : '4';
+        var marked = create();
+        marked.Frame(mk, widget, round);
         marked.Mark(widget, form, mark);
         states.Elements[on] = marked.Form().Reference;
         states.Elements["/Off"] = off.Form().Reference;
@@ -163,7 +178,7 @@ internal static class PdfAAppearances
     }
 
     /// <summary>A field entry from the widget or the fields it is a kid of.</summary>
-    private static PdfItem? Inherited(PdfDictionary widget, string key)
+    internal static PdfItem? Inherited(PdfDictionary widget, string key)
     {
         PdfDictionary? field = widget;
         for (var depth = 0; field is not null && depth < 64; depth++)
@@ -186,6 +201,64 @@ internal static class PdfAAppearances
     {
         private readonly Dictionary<int, byte> _codes = [];
         private readonly double[] _widths = new double[256];
+
+        /// <summary>The first character of the CJK blocks, a whole em wide in <see cref="Unicode"/>.</summary>
+        private const char Wide = '\u2E80';
+
+        /// <summary>A font of two-byte codes that are the text's UTF-16.</summary>
+        private readonly bool _unicode;
+
+        private TextFont(PdfDocument document)
+        {
+            _unicode = true;
+            for (var i = 0; i < 256; i++)
+                _widths[i] = 500;
+            var metrics = Standard14.GetAdobeFontMetrics("Helvetica");
+            var names = SimpleEncodings.Named("WinAnsiEncoding");
+            var listed = new PdfArray(document);
+            for (var c = 32; c < 127; c++)
+            {
+                if (names[c] is { } name && metrics.CharacterMetrics.TryGetValue(name, out var metric))
+                    _widths[c] = metric.Width.X;
+                listed.Elements.Add(new PdfReal(_widths[c]));
+            }
+            var latin = new PdfArray(document);
+            for (var c = 127; c < 256; c++)
+                latin.Elements.Add(new PdfReal(_widths[c]));
+            var descendant = new PdfDictionary(document);
+            descendant.Elements.SetName("/Type", "/Font");
+            descendant.Elements.SetName("/Subtype", "/CIDFontType2");
+            descendant.Elements.SetName("/BaseFont", "/Helvetica");
+            var system = new PdfDictionary(document);
+            system.Elements.SetString("/Registry", "Adobe");
+            system.Elements.SetString("/Ordering", "Identity");
+            system.Elements.SetInteger("/Supplement", 0);
+            descendant.Elements["/CIDSystemInfo"] = system;
+            descendant.Elements.SetInteger("/DW", 1000);
+            descendant.Elements["/W"] = new PdfArray(document, new PdfInteger(32), listed, new PdfInteger(127), latin, new PdfInteger(256), new PdfInteger(Wide - 1), new PdfInteger(556));
+            var descriptor = new PdfDictionary(document);
+            descriptor.Elements.SetName("/Type", "/FontDescriptor");
+            descriptor.Elements.SetName("/FontName", "/Helvetica");
+            descriptor.Elements.SetInteger("/Flags", 32);
+            document.Internals.AddObject(descriptor);
+            descendant.Elements["/FontDescriptor"] = descriptor.Reference;
+            document.Internals.AddObject(descendant);
+            var map = new PdfDictionary(document);
+            map.CreateStream("/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /U def /CMapType 2 def\n1 begincodespacerange <0000> <FFFF> endcodespacerange\n1 beginbfrange <0000> <FFFF> <0000> endbfrange\nendcmap end end"u8.ToArray());
+            document.Internals.AddObject(map);
+            var font = new PdfDictionary(document);
+            font.Elements.SetName("/Type", "/Font");
+            font.Elements.SetName("/Subtype", "/Type0");
+            font.Elements.SetName("/BaseFont", "/Helvetica");
+            font.Elements.SetName("/Encoding", "/Identity-H");
+            font.Elements["/DescendantFonts"] = new PdfArray(document, descendant.Reference!);
+            font.Elements["/ToUnicode"] = map.Reference;
+            document.Internals.AddObject(font);
+            Reference = font.Reference!;
+        }
+
+        /// <summary>Any text, in a font without a file.</summary>
+        public static TextFont Unicode(PdfDocument document) => new(document);
 
         private TextFont(PdfItem reference, PdfDictionary font)
         {
@@ -233,6 +306,11 @@ internal static class PdfAAppearances
             var codes = new StringBuilder(text.Length);
             foreach (var rune in text.EnumerateRunes())
             {
+                if (_unicode)
+                {
+                    codes.Append(rune.IsBmp ? rune.Value < ' ' ? ' ' : (char)rune.Value : '\u25A1');
+                    continue;
+                }
                 if (rune.Value is '\t')
                     codes.Append(' ');
                 else if (_codes.TryGetValue(rune.Value, out var code))
@@ -245,11 +323,16 @@ internal static class PdfAAppearances
             return codes.ToString();
         }
 
-        public double Width(string codes, double size) => codes.Sum(c => _widths[c]) * size / 1000;
+        public double Width(char code, double size) => (code < 256 ? _widths[code] : code < Wide ? 556 : 1000) * size / 1000;
+
+        public double Width(string codes, double size) => codes.Sum(c => Width(c, size));
+
+        /// <summary>Codes of the font as a PDF string.</summary>
+        public string String(string codes) => _unicode ? "<" + Convert.ToHexString(Encoding.BigEndianUnicode.GetBytes(codes)) + ">" : Drawing.Literal(codes);
     }
 
     /// <summary>The content of one appearance stream and its resources.</summary>
-    private sealed class Drawing(PdfDocument document, Box box)
+    private sealed class Drawing(PdfDocument document, Box box, int turn = 0, bool anyText = false)
     {
         private readonly StringBuilder _content = new();
         private readonly PdfDictionary _fonts = new(document);
@@ -272,6 +355,11 @@ internal static class PdfAAppearances
             foreach (var value in new[] { box.X0, box.Y0, box.X1, box.Y1 })
                 bbox.Elements.Add(new PdfReal(Math.Round(value, 3)));
             form.Elements["/BBox"] = bbox;
+            if (turn != 0)
+            {
+                var (cos, sin) = turn switch { 1 => (0, 1), 2 => (-1, 0), _ => (0, -1) };
+                form.Elements["/Matrix"] = new PdfArray(document, new PdfInteger(cos), new PdfInteger(sin), new PdfInteger(-sin), new PdfInteger(cos), new PdfInteger(0), new PdfInteger(0));
+            }
             var resources = new PdfDictionary(document);
             if (_fonts.Elements.Count > 0)
                 resources.Elements["/Font"] = _fonts;
@@ -545,7 +633,15 @@ internal static class PdfAAppearances
                 case 'n':
                     Rectangle(cx - half, cy - half, 2 * half, 2 * half).Op("f");
                     break;
-                case 'u' or 'H':
+                case 'H':
+                    for (var i = 0; i < 10; i++)
+                    {
+                        var (reach, angle) = (i % 2 == 0 ? half * 1.2 : half * 0.46, Math.PI * (0.5 + i * 0.2));
+                        Op($"{F(cx + reach * Math.Cos(angle))} {F(cy + reach * Math.Sin(angle))} {(i == 0 ? "m" : "l")}");
+                    }
+                    Op("h f");
+                    break;
+                case 'u':
                     Op($"{F(cx)} {F(cy + half)} m {F(cx + half)} {F(cy)} l {F(cx)} {F(cy - half)} l {F(cx - half)} {F(cy)} l h f");
                     break;
                 default:
@@ -606,11 +702,14 @@ internal static class PdfAAppearances
             if (TextFont.Of(listed) is { } own && own.Encode(text) is { } codes)
                 return (own, codes);
             var helvetica = TextFont.Helvetica(document);
-            return helvetica.Encode(text) is { } fallback ? (helvetica, fallback) : null;
+            if (helvetica.Encode(text) is { } fallback)
+                return (helvetica, fallback);
+            var any = anyText ? TextFont.Unicode(document) : null;
+            return any?.Encode(text) is { } unicode ? (any, unicode) : null;
         }
 
         /// <summary>Lines of text in the DA font, wrapped to the box, aligned by Q; false when the font can't draw them.</summary>
-        private bool Text(PdfDictionary annotation, PdfDictionary? form, string text, bool wrap, int quadding, bool centredVertically, double padding)
+        private bool Text(PdfDictionary annotation, PdfDictionary? form, string text, bool wrap, int quadding, bool centredVertically, double padding, int comb = 0)
         {
             if (text.Length > MaxText)
                 text = text[..MaxText];
@@ -618,44 +717,39 @@ internal static class PdfAAppearances
             if (FontFor(fontName, form, text.Replace("\r", "", StringComparison.Ordinal).Replace("\n", "", StringComparison.Ordinal)) is not var (font, _))
                 return false;
             var inner = box.Width - 2 * padding;
-            if (size <= 0)
-            {
-                // Auto size: the box's height, at most 12 points, then narrower until one line fits.
-                size = Math.Clamp((box.Height - 2 * padding) / 1.2, 4, 12);
-                if (!wrap && font.Encode(text) is { } single)
-                    size = Math.Max(4, Math.Min(size, inner * 1000 / Math.Max(1, font.Width(single, 1000))));
-            }
             var lines = new List<string>();
-            foreach (var paragraph in text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\r', '\n'))
+            if (size <= 0 && !wrap)
             {
-                if (font.Encode(paragraph) is not { } codes)
-                    return false;
-                if (!wrap)
-                {
-                    lines.Add(codes);
-                    continue;
-                }
-                var line = "";
-                foreach (var word in codes.Split(' '))
-                {
-                    var candidate = line.Length == 0 ? word : line + " " + word;
-                    if (line.Length > 0 && font.Width(candidate, size) > inner)
-                    {
-                        lines.Add(line);
-                        line = word;
-                    }
-                    else
-                    {
-                        line = candidate;
-                    }
-                }
-                lines.Add(line);
+                // Auto size: as high as the box has room for and as wide.
+                size = Math.Clamp((box.Height - 2 * padding + 2) / 1.2, 4, 1000);
+                if (comb == 0 && centredVertically && font.Encode(text) is { } single)
+                    size = Math.Max(4, Math.Min(size, inner * 1000 / Math.Max(1, font.Width(single, 1000))));
+                if (!centredVertically)
+                    size = Math.Min(size, 12);
             }
+            else if (size <= 0)
+            {
+                // At most 12 points, smaller until all lines are in the box.
+                for (size = 12; size > 4 && (!Lines(font, text, wrap, inner, size, lines) || lines.Count * size * 1.15 > box.Height - 2 * padding); size--)
+                    lines.Clear();
+                lines.Clear();
+            }
+            if (!Lines(font, text, wrap, inner, size, lines))
+                return false;
             _fonts.Elements["/F0"] = font.Reference;
             var leading = size * 1.15;
             var y = centredVertically && lines.Count == 1 ? box.Y0 + (box.Height - size * 0.7) / 2 : box.Y1 - padding - size;
             Op("/Tx BMC q").Op($"{F(box.X0 + 1)} {F(box.Y0 + 1)} {F(Math.Max(0, box.Width - 2))} {F(Math.Max(0, box.Height - 2))} re W n");
             Op($"BT /F0 {F(size)} Tf {colour}");
+            if (comb > 0)
+            {
+                // One character to a cell, in its middle.
+                var (codes, cell) = (lines[0], box.Width / comb);
+                var first = quadding switch { 1 => (comb - codes.Length) / 2, 2 => comb - codes.Length, _ => 0 };
+                for (var i = 0; i < codes.Length && i < comb; i++)
+                    Op($"1 0 0 1 {F(box.X0 + cell * (Math.Max(0, first) + i + 0.5) - font.Width(codes[i], size) / 2)} {F(y)} Tm {font.String(codes[i].ToString())} Tj");
+                lines.Clear();
+            }
             foreach (var line in lines)
             {
                 if (y < box.Y0 - size)
@@ -667,10 +761,45 @@ internal static class PdfAAppearances
                     2 => box.X1 - padding - width,
                     _ => box.X0 + padding,
                 };
-                Op($"1 0 0 1 {F(x)} {F(y)} Tm {Literal(line)} Tj");
+                Op($"1 0 0 1 {F(x)} {F(y)} Tm {font.String(line)} Tj");
                 y -= leading;
             }
             Op("ET Q EMC");
+            return true;
+        }
+
+        /// <summary>
+        /// <paramref name="text"/> as lines of the font's codes, broken at spaces (inside a word that is wider than a line)
+        /// when <paramref name="wrap"/>; false when the font can't encode it.
+        /// </summary>
+        private static bool Lines(TextFont font, string text, bool wrap, double width, double size, List<string> lines)
+        {
+            foreach (var paragraph in text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\r', '\n'))
+            {
+                if (font.Encode(paragraph) is not { } codes)
+                    return false;
+                var (start, space) = (0, -1);
+                double used = 0, afterSpace = 0;
+                for (var i = 0; wrap && i < codes.Length; i++)
+                {
+                    var advance = font.Width(codes[i], size);
+                    if (codes[i] == ' ')
+                    {
+                        (space, afterSpace) = (i, 0);
+                        used += advance;
+                        continue;
+                    }
+                    if (used + advance > width && i > start)
+                    {
+                        lines.Add(codes[start..(space >= start ? space : i)]);
+                        (start, used) = space >= start ? (space + 1, afterSpace) : (i, 0);
+                        space = -1;
+                    }
+                    used += advance;
+                    afterSpace += advance;
+                }
+                lines.Add(codes[start..]);
+            }
             return true;
         }
 
@@ -702,11 +831,23 @@ internal static class PdfAAppearances
             var (border, _) = Border(widget);
             if (type == "/Tx")
             {
-                if ((flags & (1 << 13)) != 0 || value is not PdfString { Value.Length: > 0 } text)
-                    return true; // a password, or nothing typed
-                var multiline = (flags & (1 << 12)) != 0;
-                return Text(widget, form, text.Value, wrap: multiline, quadding, centredVertically: !multiline, padding: border + 2);
+                const int Multiline = 1 << 12, Password = 1 << 13, FileSelect = 1 << 20, Comb = 1 << 24;
+                var cells = (flags & (Multiline | Password | FileSelect | Comb)) == Comb && Inherited(widget, "/MaxLen") is PdfInteger { Value: > 0 and <= MaxCells } most ? most.Value : 0;
+                if (cells > 0)
+                    Cells(widget, cells);
+                if (Plain(value) is not { Length: > 0 } text)
+                    return true; // nothing typed
+                if ((flags & Password) != 0)
+                    text = new string('*', Math.Min(text.Length, MaxText));
+                var multiline = (flags & Multiline) != 0;
+                return Text(widget, form, text, wrap: multiline, quadding, centredVertically: !multiline, padding: border + 2, cells);
             }
+            var options = (Inherited(widget, "/Opt") as PdfArray)?.Elements.Take(1000).Select(Resolve).Select(o => o switch
+            {
+                PdfString s => (Value: s.Value, Shown: s.Value),
+                PdfArray pair when pair.Elements.Count >= 2 && Resolve(pair.Elements[1]) is PdfString shown => (Value: (Resolve(pair.Elements[0]) as PdfString)?.Value ?? "", Shown: shown.Value),
+                _ => (Value: "", Shown: ""),
+            }).ToList() ?? [];
             var chosen = value switch
             {
                 PdfString one => [one.Value],
@@ -714,27 +855,52 @@ internal static class PdfAAppearances
                 _ => new List<string>(),
             };
             if ((flags & (1 << 17)) != 0)
-                return chosen.Count == 0 || Text(widget, form, chosen[0], wrap: false, quadding, centredVertically: true, padding: border + 2);
+                return chosen.Count == 0 || Text(widget, form, options.Find(o => o.Value == chosen[0]).Shown ?? chosen[0], wrap: false, quadding, centredVertically: true, padding: border + 2);
             // A list box: its options, the chosen ones on a highlight.
-            var options = (Inherited(widget, "/Opt") as PdfArray)?.Elements.Select(Resolve).Select(o => o switch
-            {
-                PdfString s => s.Value,
-                PdfArray pair when pair.Elements.Count >= 2 && Resolve(pair.Elements[1]) is PdfString shown => shown.Value,
-                _ => "",
-            }).Take(1000).ToList() ?? [];
             if (options.Count == 0)
                 return true;
+            // It may be scrolled down to one of them (TI).
+            if (Inherited(widget, "/TI") is PdfInteger { Value: > 0 } top0 && top0.Value < options.Count)
+                options.RemoveRange(0, top0.Value);
             var (_, daSize, _) = DefaultAppearance(widget, form);
             var size = daSize > 0 ? daSize : 12;
-            var top = box.Y1 - border - 1;
+            var top = box.Y1 - border - 2;
             foreach (var (option, index) in options.Select((o, i) => (o, i)))
             {
-                if (!chosen.Contains(option))
+                if (!chosen.Contains(option.Value) && !chosen.Contains(option.Shown))
                     continue;
                 Op("q 0.6 0.75 0.85 rg");
                 Rectangle(box.X0 + border, top - size * 1.15 * (index + 1), box.Width - 2 * border, size * 1.15).Op("f Q");
             }
-            return Text(widget, form, string.Join('\n', options), wrap: false, quadding, centredVertically: false, padding: border + 2);
+            return Text(widget, form, string.Join('\n', options.Select(o => o.Shown)), wrap: false, quadding, centredVertically: false, padding: border + 2);
+        }
+
+        /// <summary>A text string, or a text stream (ISO 32000-1 12.7.4.3), as text.</summary>
+        private static string? Plain(PdfItem? value)
+        {
+            if (value is not PdfDictionary { Stream: not null } stream)
+                return (value as PdfString)?.Value;
+            try
+            {
+                var data = PdfStreams.Decode(stream, MaxText * 4);
+                return data is [0xFE, 0xFF, ..] ? Encoding.BigEndianUnicode.GetString(data, 2, data.Length - 2) : Encoding.Latin1.GetString(data);
+            }
+            catch (Exception ex) when (ex is InvalidDataException or NotSupportedException)
+            {
+                return null; // damaged, or longer than any text
+            }
+        }
+
+        /// <summary>The lines between a comb field's cells, in its border's colour.</summary>
+        private void Cells(PdfDictionary widget, int cells)
+        {
+            var (width, _) = Border(widget);
+            if (width <= 0 || Colour(PdfObjects.Dictionary(widget, "/MK")?.Elements["/BC"], stroke: true) is not { } stroke)
+                return;
+            Op("q").Op(stroke).Op($"{F(width)} w");
+            for (var i = 1; i < cells; i++)
+                Op($"{F(box.X0 + box.Width * i / cells)} {F(box.Y0)} m {F(box.X0 + box.Width * i / cells)} {F(box.Y1)} l");
+            Op("S Q");
         }
 
         /// <summary>A push button's caption, centred.</summary>
@@ -745,7 +911,7 @@ internal static class PdfAAppearances
         }
 
         /// <summary>A PDF literal string of bytes (a Latin-1 string), with the characters that need it escaped.</summary>
-        private static string Literal(string codes)
+        internal static string Literal(string codes)
         {
             var text = new StringBuilder(codes.Length + 2).Append('(');
             foreach (var c in codes)

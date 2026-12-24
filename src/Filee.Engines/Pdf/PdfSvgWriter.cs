@@ -177,7 +177,7 @@ internal static class PdfSvgWriter
         PdfPreflight.Check(path, cancellationToken, forPdfPig: true);
         var written = new List<string>();
         // Without PdfPig's clipping of paths (as ReadSlides): the recorder clips, and keeps curves curves.
-        using (var pdf = PdfDocumentReader.Open(path))
+        using (var pdf = PdfDocumentReader.OpenDrawn(path, cancellationToken))
         {
             pdf.AddPageFactory<PdfSvgPage, PdfSvgPageFactory>();
             var layers = PdfLayerDefaults.Read(pdf);

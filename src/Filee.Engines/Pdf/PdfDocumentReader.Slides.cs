@@ -236,7 +236,7 @@ internal sealed partial class PdfDocumentReader
         {
             // Without PdfPig's clipping of paths: it turns curves into a few straight segments, which shows on a large
             // curve. The paint order, clipping and transparency come from PdfSlideDrawing.
-            pdf = OpenReadable(path);
+            pdf = WithFields(OpenReadable(path), path, cancellationToken);
         }
         catch (PdfDocumentEncryptedException)
         {
