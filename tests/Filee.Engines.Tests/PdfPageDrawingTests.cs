@@ -548,8 +548,8 @@ public class PdfPageDrawingTests(EngineFixture fx) : IClassFixture<EngineFixture
 
         using var page = await DrawnAsync(pdf, format);
 
-        // The "H" has its left stem from x = 116 to 135 and its bar from y = 233 to 250 across the "I".
-        foreach (var (x, y, color) in new[] { (134, 100, Red), (150, 100, Blue), (110, 100, White), (170, 100, White), (142, 240, Blue), (142, 200, White), (120, 200, White) })
+        // The "H" has its left stem from x = 116 to 135 and its bar from y = 233 to 250 across the "I" (239 to 256 in DejaVu Sans).
+        foreach (var (x, y, color) in new[] { (134, 100, Red), (150, 100, Blue), (110, 100, White), (170, 100, White), (142, 245, Blue), (142, 200, White), (120, 200, White) })
             Shows(page, x, y, color);
     }
 
