@@ -48,6 +48,8 @@ public sealed class LibreOfficeConverter : IConverter
     private static readonly string[] Calc = ["xlsx", "xls", "ods", "csv", "xlt", "ots"];
     // Read by both the built-in spreadsheet engine and Calc, never written: honours LibreOfficeForSheets like Calc.
     private static readonly string[] CalcReadOnly = ["xlsb"];
+    /// <summary>No edges of their own: the sheet printer hands these over as they are (SheetPrintConverter.Fallback).</summary>
+    private static readonly string[] CalcHandedOver = ["xlsm", "xltx", "sxc"];
     private static readonly string[] Impress = ["pptx", "ppt", "odp", "otp"];
 
     // Formats LibreOffice only reads, by the application that opens them (checked against the filter registry of
@@ -71,6 +73,18 @@ public sealed class LibreOfficeConverter : IConverter
     /// to PDF and images) and PDF (only → SVG / ODG; one page for SVG, see <see cref="FirstPage"/>).
     /// </summary>
     private static readonly string[] DrawOnlyFor = ["svg", "pdf"];
+
+    /// <summary>
+    /// What LibreOffice draws to PDF for the Filee renderer when its check names something: the format LibreOffice gets,
+    /// and the files that reach it (the macro-enabled ones and templates as the plain package, StarOffice as OpenDocument).
+    /// </summary>
+    private static readonly (string Format, string[] Sources)[] HandedOver =
+    [
+        ("docx", ["docx", "docm", "dotx", "dotm"]),
+        ("odt", ["odt", "sxw"]), ("ott", ["ott"]), ("fodt", ["fodt"]),
+        ("pptx", ["pptx", "pptm", "potx", "potm", "ppsx", "ppsm"]),
+        ("odp", ["odp", "sxi"]), ("otp", ["otp"]), ("fodp", ["fodp"]),
+    ];
 
     /// <summary>Outputs for which LibreOffice lays out document text rather than preserving it for a later editor.</summary>
     private static readonly HashSet<string> RenderedTargets = ["pdf", "png", "svg", "emf", "wmf"];
@@ -412,7 +426,7 @@ public sealed class LibreOfficeConverter : IConverter
     {
         if (from == "sda")
             return string.Equals(extension, "sda", StringComparison.OrdinalIgnoreCase) ? "draw" : "impress";
-        if (Calc.Contains(from) || CalcReadOnly.Contains(from) || CalcImport.Contains(from))
+        if (Calc.Contains(from) || CalcReadOnly.Contains(from) || CalcImport.Contains(from) || CalcHandedOver.Contains(from))
             return "calc";
         if (Impress.Contains(from) || ImpressImport.Contains(from) || ImpressGraphics.Contains(from))
             return "impress";
@@ -456,6 +470,13 @@ public sealed class LibreOfficeConverter : IConverter
         Add([.. Calc, .. CalcReadOnly], ["pdf"], sheets ? Chosen : Fallback);
         Add(Impress, Impress, Fallback);
         Add(Impress, ["pdf"], slides ? Preferred : Fallback);
+        // Only for a document or deck the Filee renderer named something in (FirstUnsupported): below every other route,
+        // from the file itself (0 + 9) or from the package its variant becomes (17 + 9 against about 31 through the HWPX
+        // writer and rhwp). HWP and HWPX are not among the sources: LibreOffice would get a DOCX without the object the
+        // renderer named. DOC and PPT need no such edge: every built-in reader leaves a file the check names to
+        // LibreOffice already. Spreadsheets neither: the sheet printer hands them over itself (SheetPrintConverter).
+        foreach (var (format, sources) in HandedOver)
+            edges.Add(new ConversionEdge(format, "pdf", 0, HandedOver: true, Sources: sources));
         Add(["txt"], ["docx", "odt", "pdf"], Fallback + 3);
         // HTML never goes to PDF through LibreOffice's own HTML import (#1957): it ignores id and class rules,
         // display:none and transforms, and lets fixed-width tables run off the page. Text that rhwp can't draw goes

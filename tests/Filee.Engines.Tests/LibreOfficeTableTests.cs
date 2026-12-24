@@ -129,16 +129,29 @@ public sealed class LibreOfficeTableTests : IClassFixture<EngineFixture>, IDispo
     }
 
     [Fact]
-    public void The_switches_for_pdf_still_lead_where_no_other_route_does()
+    public void A_document_or_deck_the_check_names_goes_to_libreoffice_and_without_it_the_way_it_went()
     {
-        // A document or deck with something the Filee renderer names goes to the HWPX writer and rhwp, which keep less of
-        // it, not to LibreOffice: only Settings → Engines → "Use LibreOffice for …" sends it there. That is why the
-        // switches stay while the renderer names anything.
-        var planner = Planner(true);
-        foreach (var from in new[] { "docx", "odt", "rtf", "pptx", "odp" })
-            Assert.Equal(["hwpx-writer", "rhwp"], planner.Plan(from, "pdf", withoutChecked: true)!.Steps.Select(s => s.Converter.Id));
+        var (with, without) = (Planner(true), Planner(false));
+        string[] Engines(Route? route) => [.. route!.Steps.Select(s => s.Converter.Id)];
+        foreach (var from in new[] { "docx", "odt", "ott", "fodt", "pptx", "odp", "otp", "fodp" })
+        {
+            Assert.Equal(["libreoffice"], Engines(with.Plan(from, "pdf", withoutChecked: true)));
+            Assert.Equal(["hwpx-writer", "rhwp"], Engines(without.Plan(from, "pdf", withoutChecked: true)));
+        }
+        // The variants as the plain package.
+        foreach (var from in new[] { "docm", "dotx", "dotm", "pptm", "potx", "potm", "ppsx", "ppsm" })
+            Assert.Equal(["ooxml", "libreoffice"], Engines(with.Plan(from, "pdf", withoutChecked: true)));
+        foreach (var from in new[] { "sxw", "sxi" })
+            Assert.Equal(["odf-variants", "libreoffice"], Engines(with.Plan(from, "pdf", withoutChecked: true)));
+        // DOC and PPT have no other route once the check named something: without LibreOffice the renderer keeps them.
+        foreach (var from in new[] { "doc", "dot", "wps", "ppt" })
+        {
+            Assert.Equal(["libreoffice"], Engines(with.Plan(from, "pdf", withoutChecked: true)));
+            Assert.Null(without.Plan(from, "pdf", withoutChecked: true));
+        }
+        // The sheet printer hands a workbook over itself.
         foreach (var from in new[] { "xlsx", "xls", "xlsb", "ods" })
-            Assert.Equal("sheet-print", Assert.Single(planner.Plan(from, "pdf")!.Steps).Converter.Id);
+            Assert.Equal(["sheet-print"], Engines(with.Plan(from, "pdf")));
     }
 
     private sealed class Installed(IReadOnlyList<ConversionEdge> edges) : IConverter
