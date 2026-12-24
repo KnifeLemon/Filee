@@ -56,6 +56,7 @@ public static class FormatRegistry
         new("pcd", "Photo CD", FormatCategory.Image, ["pcd"], Writable: false),
         new("exr", "OpenEXR", FormatCategory.Image, ["exr"], Writable: false),
         new("hdr", "Radiance HDR", FormatCategory.Image, ["hdr"], Writable: false),
+        new("dpx", "DPX", FormatCategory.Image, ["dpx"]),
         // Astronomy pictures from telescope cameras and stacking software, read by Filee itself (issue #460). ".fit" is
         // left to Garmin's FIT activity files (issue #451).
         new("fits", "FITS", FormatCategory.Image, ["fits", "fts"], Writable: false),
@@ -72,6 +73,9 @@ public static class FormatRegistry
         // Krita's own file (#903): a ZIP whose merged picture (mergedimage.png) is read, as Krita shows it. ".kra~" is the
         // backup Krita keeps of the previous save, the same file under another name (#1077).
         new("kra", "Krita (KRA)", FormatCategory.Image, ["kra", "kra~"], Writable: false),
+        // OpenRaster's layered art (.ora, #2057), written by Krita, MyPaint and GIMP: a ZIP whose merged picture
+        // (mergedimage.png) is read, as the editor shows it.
+        new("ora", "OpenRaster", FormatCategory.Image, ["ora"], Writable: false),
         // Paint.NET's own file, read and written by Filee: layers merged for other pictures, kept between PDN and PSD.
         new("pdn", "Paint.NET (PDN)", FormatCategory.Image, ["pdn"]),
         // Valve's texture for the Source engine (Garry's Mod, Counter-Strike: Source, Team Fortress 2), read and written by
@@ -114,6 +118,8 @@ public static class FormatRegistry
         // Obsidian's visual boards (JSON Canvas 1.0): cards, groups and the lines between them, read by Filee itself and
         // drawn as SVG (then PDF and pictures), or their text as Markdown. A .canvas that isn't one is refused.
         new("canvas", "Obsidian Canvas", FormatCategory.Vector, ["canvas"], Writable: false),
+        // Excalidraw drawings (.excalidraw, #2480): read by Filee itself and drawn as SVG (then PDF, PNG and other images).
+        new("excalidraw", "Excalidraw", FormatCategory.Vector, ["excalidraw"], Writable: false),
         // MDL MOL V2000 chemical structures (#954): 2D connection tables read by Filee itself and drawn as PNG / SVG.
         new("mol", "MOL", FormatCategory.Vector, ["mol"], Writable: false),
         // XMind mind maps (.xmind, #1004), both XMind Zen/2020+ (content.json) and XMind 8 (content.xml): read and
@@ -211,11 +217,11 @@ public static class FormatRegistry
         // Text logs (CrossOver's .cxlog too), source code (Arduino and Processing sketches, JavaServer Pages templates,
         // React components in JavaScript and TypeScript), database schemas (DBML), proxy scripts, style sheets and
         // settings files are read as plain text, never executed, compiled or translated (issues #273, #284, #254, #388, #368, #607, #536, #630, #661,
-        // #660, #864, #828, #980, #997, #854, #1176, #1383, #1789, #2233).
+        // #660, #864, #828, #980, #997, #854, #1176, #1383, #1789, #2233, #2500, #2510).
         new("txt", "TXT", FormatCategory.Text,
             ["txt", "log", "cxlog", "py", "pac", "bat", "cmd", "command", "lua", "css", "ps1", "sql", "ahk", "ini", "rsc",
              "c", "h", "cpp", "cc", "cxx", "hpp", "hh", "hxx", "cs", "dart", "hql", "dbml", "java", "ino", "pde", "jsp",
-             "jsx", "tsx"]),
+             "jsx", "tsx", "vbs", "patch", "diff"]),
         new("md", "Markdown", FormatCategory.Text, ["md", "markdown"]),
         new("html", "HTML", FormatCategory.Text, ["html", "htm", "xhtml"]),
         // A web page saved with its pictures in one MIME file (Chrome, Edge, Word); read as the page it holds.
@@ -323,6 +329,9 @@ public static class FormatRegistry
         new("mod", "MOD", FormatCategory.Video, ["mod", "tod"], Writable: false),
         new("dv", "DV", FormatCategory.Video, ["dv", "dif"]),
         new("mxf", "MXF", FormatCategory.Video, ["mxf"]),
+        new("y4m", "YUV4MPEG2", FormatCategory.Video, ["y4m"]),
+        new("ivf", "IVF", FormatCategory.Video, ["ivf"]),
+        new("nut", "NUT", FormatCategory.Video, ["nut"]),
         new("rm", "RM", FormatCategory.Video, ["rm", "rmvb"], Writable: false),
         new("swf", "SWF", FormatCategory.Video, ["swf"], Writable: false),
         new("wtv", "WTV", FormatCategory.Video, ["wtv", "dvr-ms", "dvr"], Writable: false),
@@ -507,6 +516,7 @@ public static class FormatRegistry
         new("ply", "PLY", FormatCategory.Model3D, ["ply"]),
         new("fbx", "FBX", FormatCategory.Model3D, ["fbx"], Writable: false),
         new("3ds", "3DS", FormatCategory.Model3D, ["3ds"], Writable: false),
+        new("step", "STEP", FormatCategory.Model3D, ["step", "stp"], Writable: false),
         // Source engine models (Garry's Mod and other Source games), read with the .vvd and .vtx beside them and their
         // textures from the "materials" folder above them.
         new("mdl", "Source model (MDL)", FormatCategory.Model3D, ["mdl"], Writable: false),

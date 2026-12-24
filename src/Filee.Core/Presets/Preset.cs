@@ -129,6 +129,9 @@ public sealed class Preset
     /// <summary>Options used when a G-code toolpath becomes a PDF, SVG or picture.</summary>
     public GcodeOptions Gcode { get; set; } = new();
 
+    /// <summary>Mesh options for importing solid models from STEP.</summary>
+    public ModelOptions Model { get; set; } = new();
+
     /// <summary>Options used for offline AI translation.</summary>
     public TranslateOptions Translate { get; set; } = new();
 
@@ -324,6 +327,14 @@ public sealed class Preset
     [JsonIgnore]
     public bool JoinsImages => Image.JoinIntoOne && MakesPictures;
 
+    /// <summary>
+    /// True when the original is kept in place of a result that isn't smaller (<see cref="OutputRule.OnlyIfSmaller"/>).
+    /// Never with hidden areas, which the original would show again, nor with a watermark (#2093), which the original
+    /// doesn't have: then the result is written whatever its size.
+    /// </summary>
+    [JsonIgnore]
+    public bool KeepsSmallerOriginal => Output.OnlyIfSmaller && !Image.HidesAreas && !Image.HasWatermark;
+
     /// <summary>The target is a picture format, or the source's own (a picture's, for a picture).</summary>
     private bool MakesPictures =>
         TargetFormat == BuiltInData.SameAsSource || Formats.FormatRegistry.FindById(TargetFormat)?.Category == Formats.FormatCategory.Image;
@@ -511,18 +522,41 @@ public sealed class Preset
     }
 
     /// <summary>
+    /// For a preset from another computer (an import, the gallery): leaves out its watermark's logo
+    /// (<see cref="ImageOptions.ForgetWatermarkLogo"/>), and the whole watermark where the editor would drop it on
+    /// saving: where the card that chooses a logo or turns it off doesn't show.
+    /// </summary>
+    public void ForgetWatermarkLogo()
+    {
+        if (ShowsWatermarkCard)
+            Image.ForgetWatermarkLogo();
+        else
+            Image.Watermark = null;
+    }
+
+    /// <summary>
+    /// The editor shows the image options, the Watermark card among them: a picture target, not a tool, not GeoTIFF
+    /// bands split and not a video made a Live / Motion Photo (as the editor's <c>ShowImage</c>).
+    /// </summary>
+    internal bool ShowsWatermarkCard =>
+        MakesPictures && !IsTool && !(Image.RasterBands != RasterBands.Off && TargetFormat == "tiff")
+        && !MediaOptions.LivePhotoTargets(Media.LivePhoto).Contains(TargetFormat);
+
+    /// <summary>
     /// A copy fit to leave this computer (an exported bundle): no PDF password, no path to a file of one's own
-    /// (Add background's picture, which would tell where one's files are), and without "Move the original to the Recycle
-    /// Bin / Trash", which is on only where its owner ticked it on their own PC (#1387).
+    /// (Add background's picture, which would tell where one's files are), no watermark logo (a copy in this
+    /// computer's Filee folder), and without "Move the original to the Recycle Bin / Trash", which is on only where its
+    /// owner ticked it on their own PC (#1387).
     /// </summary>
     public Preset ForSharing()
     {
         var copy = WithoutPassword(mark: false);
-        if (copy.Gallery is not null || copy.Output.TrashOriginalAfterConvert)
+        if (copy.Gallery is not null || copy.Output.TrashOriginalAfterConvert || copy.Image.Watermark is { Logo: not null } or { LogoName: not null })
         {
             copy = ReferenceEquals(copy, this) ? Clone() : copy;
             copy.Gallery = null;
             copy.Output.TrashOriginalAfterConvert = false;
+            copy.Image.ForgetWatermarkLogo();
         }
         if (copy.Image.Backdrop?.Picture is null && copy.Image.BackdropLook?.Picture is null)
             return copy;
@@ -545,6 +579,7 @@ public sealed class Preset
         Trace = Trace.Clone(),
         Cad = Cad.Clone(),
         Gcode = Gcode.Clone(),
+        Model = Model.Clone(),
         Translate = Translate.Clone(),
         Upscale = Upscale.Clone(),
         Clean = Clean?.Clone(),
@@ -913,6 +948,90 @@ public sealed class BackdropOptions
     }
 }
 
+/// <summary>Where a watermark goes on a picture (<see cref="WatermarkOptions.Position"/>), in reading order.</summary>
+public enum WatermarkPosition
+{
+    TopLeft,
+    Top,
+    TopRight,
+    Left,
+    Centre,
+    Right,
+    BottomLeft,
+    Bottom,
+    BottomRight,
+}
+
+/// <summary>A position a newer Filee knows reads as the default, the bottom right corner.</summary>
+public sealed class WatermarkPositionJsonConverter : LenientEnumJsonConverter<WatermarkPosition>
+{
+    protected override WatermarkPosition Unknown => WatermarkPosition.BottomRight;
+}
+
+/// <summary>The colour a watermark's logo is drawn in (<see cref="WatermarkOptions.Colour"/>).</summary>
+public enum WatermarkColour
+{
+    /// <summary>
+    /// A white, grey or black logo becomes white or black, whichever stands out more against the picture under it; a
+    /// logo in colour stays as it is.
+    /// </summary>
+    Automatic,
+    /// <summary>The logo's shape in white.</summary>
+    White,
+    /// <summary>The logo's shape in black.</summary>
+    Black,
+}
+
+/// <summary>
+/// The logo watermark of a picture preset (#2093): a logo of one's own on every picture the preset writes, at one of
+/// nine places. Its size and margin are parts of each picture's shorter side, so it looks the same on tall, wide and
+/// panorama pictures.
+/// </summary>
+public sealed class WatermarkOptions
+{
+    public const int MinSize = 2, MaxSize = 60, DefaultSize = 25, MaxMargin = 20, MinOpacity = 5, MaxOpacity = 100;
+
+    /// <summary>
+    /// The logo: the name of Filee's copy of it (<see cref="WatermarkLogos"/>), never a path. Null while none is
+    /// chosen, and in a shared preset; a picture is then refused rather than written without it.
+    /// </summary>
+    public string? Logo { get; set; }
+
+    /// <summary>The name of the file the logo was copied from, to show in the editor; never shared.</summary>
+    public string? LogoName { get; set; }
+
+    [JsonConverter(typeof(WatermarkPositionJsonConverter))]
+    public WatermarkPosition Position { get; set; } = WatermarkPosition.BottomRight;
+
+    /// <summary>
+    /// The logo's longer side, in percent of the picture's shorter side (<see cref="MinSize"/>–<see cref="MaxSize"/>).
+    /// </summary>
+    public int Size { get; set; } = DefaultSize;
+
+    /// <summary>
+    /// Space between the logo and the picture's edges, in percent of its shorter side (0–<see cref="MaxMargin"/>).
+    /// </summary>
+    public int Margin { get; set; } = 4;
+
+    /// <summary>How opaque the logo is, in percent (<see cref="MinOpacity"/>–<see cref="MaxOpacity"/>).</summary>
+    public int Opacity { get; set; } = 85;
+
+    [JsonConverter(typeof(LenientEnumJsonConverter<WatermarkColour>))]
+    public WatermarkColour Colour { get; set; }
+
+    public WatermarkOptions Clone() => (WatermarkOptions)MemberwiseClone();
+
+    /// <summary>Every number within its range (a hand-edited file can hold anything).</summary>
+    public WatermarkOptions Clamped()
+    {
+        var copy = Clone();
+        copy.Size = Math.Clamp(Size, MinSize, MaxSize);
+        copy.Margin = Math.Clamp(Margin, 0, MaxMargin);
+        copy.Opacity = Math.Clamp(Opacity, MinOpacity, MaxOpacity);
+        return copy;
+    }
+}
+
 /// <summary>Raster image encoding options.</summary>
 public sealed class ImageOptions
 {
@@ -961,12 +1080,35 @@ public sealed class ImageOptions
     public bool TurnsOrMirrors => Rotation != ImageRotation.None || Flip != ImageFlip.None;
 
     /// <summary>
-    /// Turns, mirrors, covers parts of, draws on or sets the image on a background: done once, in the first step of a
-    /// route whose engine applies image options (<see cref="Conversion.IImageTransformer"/>); a file is never passed on
-    /// as it is.
+    /// Turns, mirrors, covers parts of, draws on, sets the image on a background or puts a watermark on it: done once,
+    /// in the first step of a route whose engine applies image options (<see cref="Conversion.IImageTransformer"/>); a
+    /// file is never passed on as it is.
     /// </summary>
     [JsonIgnore]
-    public bool ReworksPixels => TurnsOrMirrors || HidesAreas || HasAnnotations || AddsBackdrop || HasFrame || FrameCaption is not null;
+    public bool ReworksPixels => TurnsOrMirrors || HidesAreas || HasAnnotations || AddsBackdrop || HasFrame || FrameCaption is not null || HasWatermark;
+
+    /// <summary>
+    /// The logo watermark put on every picture (#2093); null for none. Not written when null, so a preset without one
+    /// installs on a Filee from before watermarks.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public WatermarkOptions? Watermark { get; set; }
+
+    /// <summary>The picture gets a watermark (<see cref="Watermark"/>).</summary>
+    [JsonIgnore]
+    public bool HasWatermark => Watermark is not null;
+
+    /// <summary>
+    /// Leaves out the watermark's logo and the name of its file: they are this computer's, and a name from another one
+    /// is not one of ours to open. The watermark's other settings stay; a picture is refused until a logo is chosen.
+    /// </summary>
+    public void ForgetWatermarkLogo()
+    {
+        if (Watermark is null)
+            return;
+        Watermark.Logo = null;
+        Watermark.LogoName = null;
+    }
 
     /// <summary>
     /// A marked video frame's copy (#1205): the facts it is written with, as PNG text (<see cref="FrameTags"/>), set
@@ -1298,6 +1440,7 @@ public sealed class ImageOptions
         copy.HiddenAreas = HiddenAreas?.Select(area => area.Clone()).ToList();
         copy.Annotations = Annotations?.Select(mark => mark.Clone()).ToList();
         copy.Backdrop = Backdrop?.Clone();
+        copy.Watermark = Watermark?.Clone();
         copy.Raw = Raw?.Clone();
         copy.BackdropLook = BackdropLook?.Clone();
         copy.CustomSize = CustomSize is { } size

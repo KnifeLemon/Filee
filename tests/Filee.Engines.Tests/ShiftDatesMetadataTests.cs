@@ -186,8 +186,8 @@ public class ShiftDatesMetadataTests(EngineFixture fx) : IClassFixture<EngineFix
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ExifTool.ReadFieldsAsync(exifTool, [path, path + "2"], DateShift.Fields, cancellationToken: cancel.Token));
 
-        // The half second before the cancel and the stop: 0.6 s measured; three allow for a loaded machine.
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(3), $"stopped after {clock.Elapsed}");
+        // Far less than the minute the run would take: 0.6 s measured, 4.7 s on a loaded CI machine.
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(20), $"stopped after {clock.Elapsed}");
     }
 
     [Fact]

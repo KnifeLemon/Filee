@@ -41,6 +41,66 @@ public sealed class CliTests : IDisposable
     }
 
     /// <summary>
+    /// A saved preset's logo watermark is drawn from the command line too (#2093): the logo is read from the copy in
+    /// the data folder the command uses, not from wherever the logos of another data folder are.
+    /// </summary>
+    [Fact]
+    public async Task A_preset_s_logo_watermark_is_drawn_from_the_command_line()
+    {
+        var picture = Path.Combine(_folder, "photo.png");
+        using (var grey = new ImageMagick.MagickImage(new ImageMagick.MagickColor("#808080"), 400, 300))
+            grey.Write(picture, ImageMagick.MagickFormat.Png);
+        var logoFile = Path.Combine(_folder, "logo.png");
+        using (var white = new ImageMagick.MagickImage(ImageMagick.MagickColors.White, 40, 40))
+            white.Write(logoFile, ImageMagick.MagickFormat.Png);
+        var store = new UserDataStore(_settings);
+        store.Load();
+        var logo = WatermarkLogos.Import(logoFile, store.WatermarkFolder);
+        store.Presets.Add(new Preset
+        {
+            Id = "watermarked",
+            Name = "watermarked",
+            TargetFormat = "png",
+            Image = { Watermark = new WatermarkOptions { Logo = logo, Opacity = 100, Colour = WatermarkColour.White } },
+        });
+        store.SaveLibrary();
+        var before = WatermarkLogos.Folder;
+        WatermarkLogos.Folder = Path.Combine(_folder, "somewhere-else");
+        try
+        {
+            var output = Directory.CreateDirectory(Path.Combine(_folder, "out")).FullName;
+            var result = await Run("convert", picture, "--preset", "watermarked", "--output", output);
+            Assert.True(result.Code == 0, result.Errors + result.Output);
+            using var png = new ImageMagick.MagickImage(Path.Combine(output, "photo.png"));
+            using var pixels = png.GetPixels();
+            // 25 % of the short side (75 px) from a 4 % margin (12 px) in the bottom right.
+            Assert.Equal(ImageMagick.MagickColors.White, pixels.GetPixel(350, 250).ToColor());
+            Assert.Equal(new ImageMagick.MagickColor("#808080"), pixels.GetPixel(100, 100).ToColor());
+        }
+        finally
+        {
+            WatermarkLogos.Folder = before;
+        }
+    }
+
+    /// <summary>
+    /// The command line never removes logo copies no preset names (#2093): the app's preset editor may hold a logo just
+    /// chosen and not yet saved. Only the app removes them, when it starts.
+    /// </summary>
+    [Fact]
+    public async Task The_command_line_leaves_unused_logo_copies_alone()
+    {
+        var logos = Directory.CreateDirectory(Path.Combine(_settings, UserDataStore.WatermarkFolderName)).FullName;
+        var unused = Path.Combine(logos, "0123456789abcdef0123456789abcdef.png");
+        File.WriteAllText(unused, "logo");
+
+        var result = await Run("presets");
+
+        Assert.True(result.Code == 0, result.Errors);
+        Assert.True(File.Exists(unused));
+    }
+
+    /// <summary>
     /// A saved preset's Camera RAW settings develop a RAW from the command line too (#1551); "adjust each picture" asks
     /// nothing there, and the RAW converts with the settings as saved.
     /// </summary>

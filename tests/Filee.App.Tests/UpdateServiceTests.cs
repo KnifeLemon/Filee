@@ -4,6 +4,7 @@ using System.Formats.Tar;
 using System.IO.Compression;
 using System.Net;
 using System.Net.Sockets;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
@@ -41,6 +42,18 @@ public class UpdateServiceTests
 
         Assert.Null(found);
         Assert.False(updates.IsUpdateAvailable);
+    }
+
+    /// <summary>Running from source must not start periodic update checks; About's manual check still works.</summary>
+    [AvaloniaFact]
+    public void Dev_builds_skip_automatic_update_checks()
+    {
+        Assert.False(UpdateService.IsReleaseBuild);
+        var updates = new UpdateService(NullLogger<UpdateService>.Instance, new FakeNetwork("no network"));
+        updates.StartPeriodicChecks(() => true, TimeSpan.FromMilliseconds(1));
+        var timer = typeof(UpdateService).GetField("_timer",
+            BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(updates);
+        Assert.Null(timer);
     }
 
     private sealed class FakeNetwork(string failure) : HttpMessageHandler

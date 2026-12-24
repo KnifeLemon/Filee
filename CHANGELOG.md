@@ -18,11 +18,119 @@ change, a language may repeat; a language without lines shows the English ones):
 
 Rename this heading to the version number when you release it.
 
+<!-- update
+level: required
+ko: 탐색기에서 Ctrl + Alt + Space로 도넛을 열 때 선택한 파일 하나가 빠지던 문제를 고쳤어요
+ko: 변환이 끝나는 순간 기록 파일을 저장하지 못하면 다음 변환이 모두 멈춰 있던 문제를 고쳤어요
+ko: 포토샵에서 레이어째 저장한 TIFF가 여러 장으로 나뉘지 않고 한 장으로 변환돼요
+ko: PDF 압축이 도면과 벡터 그림이 많은 PDF도 더 작게 줄여요
+ko: 셀을 넘치는 긴 글이나 이모지가 있어도 PDF의 표가 워드에서 표로 남아요
+ko: 인쇄용 PDF의 CMYK 색이 JPG와 TIFF에서 그대로 유지돼요
+ko: DPX 이미지와 Y4M, IVF, NUT 동영상을 열고 저장하고, OpenRaster 그림(.ora)을 열 수 있어요
+ko: 리눅스 Hyprland에서 Filee를 켠 뒤 처음 여는 도넛이 화면 구석이 아니라 커서 위치에 열려요
+ko: STEP 모델(.step, .stp)을 STL, 3MF, 이미지 등으로 변환해요 (윈도우에서 Mayo 설치 필요)
+ko: Excalidraw 그림(.excalidraw)을 SVG, PDF와 이미지로 변환할 수 있어요
+ko: 사진 프리셋에 로고 워터마크를 넣을 수 있어요. 사진이 밝은지 어두운지 보고 로고를 흰색이나 검은색으로 맞춰요
+en: In File Explorer, Ctrl + Alt + Space no longer leaves out one of the selected files
+en: Conversions no longer wait forever after the history could not be saved
+en: A TIFF saved with layers in Photoshop becomes one picture, not one per layer
+en: Compress PDF makes PDFs full of vector drawings smaller
+en: Tables in a PDF stay tables in Word when a cell holds emoji or text too long for it
+en: CMYK colours of print PDFs stay as they are in JPG and TIFF
+en: Opens and saves DPX pictures and Y4M, IVF and NUT videos, and opens OpenRaster art (.ora)
+en: On Linux with Hyprland, the first donut after Filee starts opens at the cursor, not in the corner of the screen
+en: STEP models (.step, .stp) convert to STL, 3MF, pictures and more, with Mayo installed on Windows
+en: Excalidraw drawings (.excalidraw) convert to SVG, PDF and pictures
+en: Picture presets can put your logo on every picture, white or black to stand out where it lands
+zh: 在资源管理器中按 Ctrl + Alt + Space 打开圆环时，不再漏掉一个选中的文件
+zh: 历史记录无法保存后，后续转换不再一直等待
+zh: Photoshop 保存的分层 TIFF 会转换成一张图片，不再每个图层一张
+zh: “压缩 PDF”能把含大量矢量图形的 PDF 压得更小
+zh: 单元格里有表情符号或过长文字时，PDF 中的表格转换到 Word 后仍是表格
+zh: 印刷用 PDF 的 CMYK 颜色在 JPG 和 TIFF 中保持不变
+zh: 可打开和保存 DPX 图片以及 Y4M、IVF、NUT 视频，并可打开 OpenRaster 图画（.ora）
+zh: 在 Linux 的 Hyprland 上，启动 Filee 后第一次打开的圆环会出现在光标处，而不是屏幕角落
+zh: STEP 模型（.step、.stp）可转换为 STL、3MF、图片等（Windows 上需安装 Mayo）
+zh: Excalidraw 绘图（.excalidraw）可转换为 SVG、PDF 和图片
+zh: 图片预设可以在每张图片上加上你的标志，并按所在位置的明暗自动用白色或黑色
+-->
+
+### New formats
+
+- **OpenRaster layered art (`.ora`)** (by @clean99, #2057). Layered artwork saved by Krita, MyPaint or GIMP opens as
+  its merged picture (`mergedimage.png`), so it converts to PNG, JPG, PDF and the other image formats as its editor
+  shows it. A file without a merged picture gives a clear error; Filee doesn't compose the layers itself.
+
+- **DPX pictures (`.dpx`)** (by @YusufMntm, #2057). Film frames of scanners and colour grading programs open and save
+  like any other picture. They are in the Design & print field.
+
+- **Y4M, IVF and NUT videos** (by @YusufMntm, #2057). Raw YUV4MPEG2 frames, VP9 in IVF and FFV1 with PCM sound in NUT,
+  read and written, in the Video production field. Y4M and IVF hold no sound, so it is left out.
+
+- **Patches (`.patch`, `.diff`) and VBScript (`.vbs`) convert like text** (#2500, #2510): to TXT, PDF, Word and the
+  other text targets. Scripts are read as their source and never run.
+
+- **Excalidraw drawings** (`.excalidraw`, by @HarryHeYu, #2480). `.excalidraw` files convert to SVG, PDF, PNG and the
+  other vector targets. Filee draws rectangles, ellipses, diamonds, sticky notes, lines,
+  arrows, freehand strokes, text and embedded pictures in their saved order, keeping rotation, colours, opacity,
+  dashes, text alignment and picture crops; clean strokes and flat fills replace the rough.js hand-drawn look. Frame
+  children are clipped to their frame and take its opacity; unknown elements and missing or damaged pictures are left
+  out with a notice.
+
+### New tools and features
+
+- **Logo watermark for pictures** (by @lightscape-jm, #2093). Picture presets have a **Watermark** card: choose a
+  PNG, WebP or SVG logo and its place (nine spots, with the arrow keys too), size and margin (as parts of each
+  picture's shorter side, so a logo looks the same on tall and wide pictures), opacity and colour. **Automatic** makes
+  a white, grey or black logo white or black, whichever stands out on the part of each picture it lands on; a logo in
+  colour stays as it is, also on a black-and-white preset. Filee keeps its own copy of the logo, so the preset works
+  from the donut, watch folders and the command line. A preset shared in the gallery comes without the logo, and
+  you choose your own. PDFs keep their own text watermark.
+
+- **Convert STEP models (.step, .stp)** (by @thegr8dooma, #793) to STL, 3MF, OBJ, PLY, GLB, glTF, SMD, a picture or
+  PDF. This needs Mayo, a free program: on Windows x64 or Windows 11 on ARM, install it under Settings → Engines;
+  elsewhere, choose your own copy there with **Use my copy…**. A preset's new **Mesh quality** sets how closely curves
+  are followed. A STEP file that refers to other files is refused.
+
 ### Fixes
+
+- **The shortcut takes every selected file** (#2509). In File Explorer, **Ctrl + Alt + Space** also deselected the
+  file with the focus, the first one after **Ctrl + A**, so the donut opened with one file fewer: merging four PDFs
+  gave a PDF of three.
 
 - **The log says what the selection shortcut read** (by @cre8ive-marketing, #2432). After each press it notes how many
   selected items Explorer gave, how many were files, and whether they came from the active tab, the window or the
   desktop, without paths. When the shortcut picks up fewer files than were selected, the log now shows why.
+
+- **The donut opens over Arke with a version in its name** (#2394). Arke started from its download is called `arke-0.13.2`, and Filee only
+  knew `arke`. File managers with a version in their file name now count under **File managers and desktop**.
+
+- **Conversions no longer stop until Filee is restarted**. When a program such as a virus scanner held Filee's history
+  file, or the disk was full, just as a conversion ended, every conversion after it waited forever. They now run, and
+  only that one entry is missing from the history.
+
+- **Compress PDF makes drawings smaller** (by @cre8ive-marketing, #2405). Design programs write the curves of a
+  drawing with up to 6 decimals, which is most of the size of a brochure of vector art, and Compress PDF left them as
+  they were. They now keep 2 decimals of a point (3 at High quality, more where a drawing is shown enlarged), far
+  below what a printer can show: a 12.4 MB brochure became 8.9 MB with no visible change. Text, matrices and pictures
+  keep their numbers.
+
+- **A layered TIFF from Photoshop becomes one picture** (by @cre8ive-marketing, #2508). A TIFF saved with its layers
+  became one JPG (or PNG, …) per layer, and a PDF a page per layer. It now becomes one picture of the whole image, as
+  Photoshop shows it; the pages of a multi-page TIFF are still converted one by one.
+
+- **PDF tables with emoji or long text stay tables** (by @HarryHeYu, #1311). Text running over the edge of its cell
+  made Filee drop the whole table and write its words as paragraphs. It now stays in the cell it starts in.
+
+- **PDF forms keep their look in Word** (by @zl2237, #1311). Words whose letters have different colours keep them,
+  text running across a column line goes to its own cells, a single row of fields stays on one line, a line under a
+  name becomes its underline, and text that is invisible in the PDF stays so in Word.
+
+- **CMYK colours of print PDFs stay as they are** (by @HarryHeYu, #1027). A PDF whose colours name an embedded CMYK
+  profile, without an output intent, had its ink values converted on the way to CMYK JPG and TIFF.
+
+- **Linux: the first donut opens at the cursor** (by @hemanthexe, #1905). On Hyprland, the
+  first donut after Filee started could open in the top left corner of the screen.
 
 ## 2.8.0
 
