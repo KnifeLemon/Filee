@@ -330,7 +330,16 @@ public sealed class ConversionService
         if (string.IsNullOrWhiteSpace(job.Preset.Name) && job.Preset.NameKey is { } key && _loc[key] == job.PresetDisplayName)
             entry.PresetNameKey = key;
         entry.WatchRuleId = _watchJobs.GetValueOrDefault(job.Id);
-        _store.AddHistory(entry);
+        try
+        {
+            _store.AddHistory(entry);
+        }
+        catch (Exception ex)
+        {
+            // Another program holds history.json or the disk is full: the conversion itself is done, and whoever waits
+            // for it (the toast, the clipboard, a watch folder) still has to hear so.
+            _log?.LogWarning(ex, "Could not save the history of job {Job}", job.Id);
+        }
         if (_waiting.TryGetValue(job.Id, out var waiting))
             waiting.TrySetResult(job);
         var toClipboard = _clipboardJobs.TryRemove(job.Id, out _);

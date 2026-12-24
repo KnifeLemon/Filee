@@ -1523,6 +1523,18 @@ internal static class SettingsMigrations
         // v149: "Shift dates" (#2094), after "Upscale" as in a new library, in the palette only.
         if (from < 149 && presets.All(p => p.Id != BuiltInData.ShiftDatesId))
             changed |= AddLikeNewLibrary(presets, BuiltInData.ShiftDatesId);
+        // v150: DPX film frames (.dpx, #2057) learn the images donut; custom claims stay put.
+        if (from < 150)
+            changed |= LearnExtensions(profiles, out _, ["dpx"]);
+        // v151: Y4M, IVF and NUT video production formats (#2057) learn the video donut; custom claims stay put.
+        if (from < 151)
+            changed |= LearnExtensions(profiles, out _, ["y4m", "ivf", "nut"]);
+        // v152: OpenRaster art (.ora, #2057) learns the images donut; custom claims stay put.
+        if (from < 152)
+            changed |= LearnExtensions(profiles, out _, ["ora"]);
+        // v153: VBScript files (#2510) and patches (#2500) learn the text donut; custom claims stay put.
+        if (from < 153)
+            changed |= LearnExtensions(profiles, out _, ["vbs", "patch", "diff"]);
         return changed;
     }
 

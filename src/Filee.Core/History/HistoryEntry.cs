@@ -108,8 +108,15 @@ public sealed class HistoryEntry
                     continue;
                 if (outputs.Count == MaxUndoable)
                     return [];
-                var info = new FileInfo(output);
-                outputs.Add(new HistoryOutput { Path = output, Length = info.Length, WrittenUtc = info.LastWriteTimeUtc });
+                try
+                {
+                    var info = new FileInfo(output);
+                    outputs.Add(new HistoryOutput { Path = output, Length = info.Length, WrittenUtc = info.LastWriteTimeUtc });
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    return []; // gone since the check above
+                }
             }
         }
         return outputs;
