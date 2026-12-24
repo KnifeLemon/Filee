@@ -146,7 +146,9 @@ zh: 图片预设可以在每张图片上加上你的标志，并按所在位置�
 
 - **Pictures inside shapes print as Excel shows them**. A picture that fills an oval, a star or any other preset shape
   is cut to that shape, and a picture set to tile repeats, turned with the shape or not as the file says. Pictures
-  inside a group now come along to Word, HWPX and ODT too, at their size. Freeform shapes are still left out. (#2461)
+  inside a group now come along to Word, HWPX and ODT too, at their size. (#2461)
+- **Freeform shapes of XLSX and XLSB files print**, holes, text and all. A picture that fills one is cut to it, in print
+  and in Word, HWPX and ODT.
 - **XLS files keep their own theme colours**. Cells and conditional formats in a colour of the workbook's theme take
   that colour, not the nearest of the 56 old ones or Office's default.
 - **Conditional formats in ODS files change more than colours**. A rule's font, text size, alignment, wrapping and

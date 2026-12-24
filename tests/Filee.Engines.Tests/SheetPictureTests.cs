@@ -111,6 +111,47 @@ public class SheetPictureTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal((int)Math.Round(Width / 127.0), image.Width);
     }
 
+    /// <summary>A freeform shape: a diamond with a square hole in a space of 100 × 100.</summary>
+    private const string Diamond = "<a:custGeom><a:avLst/><a:pathLst><a:path w=\"100\" h=\"100\">" +
+        "<a:moveTo><a:pt x=\"50\" y=\"0\"/></a:moveTo><a:lnTo><a:pt x=\"100\" y=\"50\"/></a:lnTo><a:lnTo><a:pt x=\"50\" y=\"100\"/></a:lnTo><a:lnTo><a:pt x=\"0\" y=\"50\"/></a:lnTo><a:close/>" +
+        "<a:moveTo><a:pt x=\"40\" y=\"40\"/></a:moveTo><a:lnTo><a:pt x=\"60\" y=\"40\"/></a:lnTo><a:lnTo><a:pt x=\"60\" y=\"60\"/></a:lnTo><a:lnTo><a:pt x=\"40\" y=\"60\"/></a:lnTo><a:close/></a:path></a:pathLst></a:custGeom>";
+
+    [Fact]
+    public void A_picture_fill_is_cut_to_a_freeform_shape()
+    {
+        var path = Save(FilledShape.Replace($"<a:prstGeom {Rect}/>", Diamond), cells: "");
+
+        Assert.Null(SheetCapabilities.FirstUnsupported(path, "xlsx"));
+        using var page = Page(path);
+        var box = Drawn(page);
+        Assert.Equal(SKColors.White, page.GetPixel(box.Left + 5, box.Top + 5));
+        Assert.Equal(SKColors.White, page.GetPixel(box.MidX, box.MidY));
+        Assert.Equal(SKColors.Red, page.GetPixel(box.MidX, box.Top + box.Height / 5));
+
+        // Word, HWPX and ODT get the picture as the shape cuts it.
+        var image = Images(path).Single();
+        using var cut = SKBitmap.Decode(image.Path);
+        Assert.Equal((0, 0), (cut.GetPixel(2, 2).Alpha, cut.GetPixel(cut.Width / 2, cut.Height / 2).Alpha));
+        Assert.Equal(SKColors.Red, cut.GetPixel(cut.Width / 2, cut.Height / 5));
+        Assert.Equal((int)Math.Round(Width / 127.0), image.Width);
+    }
+
+    [Fact]
+    public void Freeform_shapes_print_in_their_colour_and_very_detailed_ones_are_named()
+    {
+        var plain = System.Text.RegularExpressions.Regex.Replace(FilledShape.Replace($"<a:prstGeom {Rect}/>", Diamond), "<a:blipFill>.*</a:blipFill>",
+            "<a:solidFill><a:srgbClr val=\"0000FF\"/></a:solidFill>");
+        var path = Save(plain, cells: "");
+        Assert.Null(SheetCapabilities.FirstUnsupported(path, "xlsx"));
+        using var page = Page(path);
+        var box = Drawn(page);
+        Assert.Equal(SKColors.White, page.GetPixel(box.MidX, box.MidY));
+        Assert.Equal(SKColors.Blue, page.GetPixel(box.MidX, box.Top + box.Height / 5));
+
+        var detailed = plain.Replace("<a:close/></a:path>", string.Concat(Enumerable.Repeat("<a:lnTo><a:pt x=\"1\" y=\"1\"/></a:lnTo>", 100_001)) + "</a:path>", StringComparison.Ordinal);
+        Assert.Equal("very detailed freeform shapes", SheetCapabilities.FirstUnsupported(Save(detailed, cells: ""), "xlsx"));
+    }
+
     [Theory]
     [InlineData("none", 96, 15)]
     [InlineData("none", 192, 7.5)]  // the file's resolution gives the tile its size

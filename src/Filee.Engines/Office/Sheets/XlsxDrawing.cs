@@ -1,12 +1,12 @@
 // The pictures and shapes of a worksheet's drawing part (xl/drawings/drawingN.xml, DrawingML's spreadsheet drawing,
 // ECMA-376 Part 1, 20.5), read for the sheet printer: pictures with their turn, mirroring and cropping (a:xfrm rot,
-// flipH, flipV and a:srcRect), preset shapes with one fill and one outline colour (the shape's own or its theme
-// style's, through the slide renderer's preset definitions) with their text (paragraphs and runs of the txBody with
+// flipH, flipV and a:srcRect), preset and freeform shapes with one fill and one outline colour (the shape's own or its
+// theme style's, through the slide renderer's preset definitions or the shape's a:custGeom) with their text (paragraphs and runs of the txBody with
 // their bullets, indents and line spacing, the body's anchor, insets, wrap, vertical text and saved autofit shrink;
 // text linked to a cell is that cell's text, LinkTexts), and groups of both, each child placed in its share of the
 // group's anchor. A shape filled with a picture (one pasted into it, #2461) has that picture under its outline and text,
 // stretched or tiled and cut to the shape's outline; a TIFF is read as PNG. What the printer doesn't draw is named
-// instead: charts, SmartArt, embedded objects, ink, freeform shapes, gradient and pattern fills, arrowheads, turned
+// instead: charts, SmartArt, embedded objects, ink, gradient and pattern fills, arrowheads, turned
 // groups, EMF / WMF and linked pictures. SheetCapabilities asks for that name, so such a workbook can go to LibreOffice where it is installed.
 // Charts are read from their chart part (ChartReader, with the workbook's theme) and drawn, Office 2016 charts
 // (chartex) too; those ChartReader doesn't draw (region maps) are named "charts" and Excel's fallback is drawn instead.
@@ -44,6 +44,11 @@ internal sealed class XlsxDrawing
 
     /// <summary>Groups inside groups followed at most; deeper ones are left out (and named).</summary>
     private const int MaxGroupDepth = 32;
+
+    /// <summary>Path commands of the freeform shapes of one drawing read at most, together; the shapes past it are left out.</summary>
+    private const int MaxPathCommands = 100_000;
+
+    private int _pathCommands;
 
     /// <summary>
     /// Pictures and shapes of one drawing part drawn at most, against a part built to make printing slow; the rest is
@@ -461,14 +466,21 @@ internal sealed class XlsxDrawing
     private void Shape(XElement shape, Box box, Space? space)
     {
         var properties = shape.Element(_ns + "spPr");
-        if (properties?.Element(A + "custGeom") is not null)
+        GeometryDefinition? freeform = null;
+        if (properties?.Element(A + "custGeom") is { } custom)
         {
-            LeftOut("freeform shapes");
-            return;
+            freeform = CustomGeometry.Read(custom, MaxPathCommands - _pathCommands);
+            if (freeform is null)
+            {
+                LeftOut("very detailed freeform shapes");
+                return;
+            }
+            _pathCommands += freeform.Paths.Sum(p => p.Commands.Count + 1);
         }
-        if ((string?)properties?.Element(A + "prstGeom")?.Attribute("prst") is not { } preset)
+        var preset = freeform is null ? (string?)properties?.Element(A + "prstGeom")?.Attribute("prst") : "";
+        if (preset is null)
             return;
-        if (!PresetShapes.Known(preset))
+        if (freeform is null && !PresetShapes.Known(preset))
         {
             LeftOut($"the preset shape {preset}");
             return;
@@ -490,6 +502,8 @@ internal sealed class XlsxDrawing
         var drawing = new SheetShape(preset, box.Row, box.Column, box.X, box.Y, box.Width, box.Height)
         {
             Adjust = adjust is { Count: > 0 } ? adjust : null,
+            Geometry = freeform is null ? null : (width, height) =>
+                ShapeGeometry.Evaluate(freeform, width / PointsPerEmu, height / PointsPerEmu, null, PointsPerEmu),
             Fill = fill,
             Picture = picture,
             PictureUpright = (string?)pictured?.Attribute("rotWithShape") is "0" or "false",

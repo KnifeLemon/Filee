@@ -1277,7 +1277,8 @@ services (FontResolver with font fallback, the HarfBuzz shaper, the UAX #14 line
   stored row heights, rightToLeft, font names, superscript / subscript, double underline, pattern and gradient
   fills, diagonal borders, the whole alignment, rich text, dxf styles with conditionalFormatting, and pictures of
   the sheet's drawing (one-cell, two-cell and absolute anchors), those that fill a shape too, stretched or tiled and
-  cut to its outline, TIFF read as PNG (#2461; DOCX, HWPX and ODT get them after the sheet's table, `SheetDocument`,
+  cut to its outline (a preset's or a freeform shape's own, `a:custGeom`, up to 100,000 path commands a drawing),
+  TIFF read as PNG (#2461; DOCX, HWPX and ODT get them after the sheet's table, `SheetDocument`,
   those in groups at their share of the group's size, a tiled or cut fill drawn as a PNG). A pageSetup without
   paperSize means Letter (the schema's default, as Excel reads it); a sheet without pageSetup gets the region's paper (A4, or Letter where the
   region measures in inches). XLS (BIFF8): FONT, XF and PALETTE for every cell (blank cells with fills or borders
