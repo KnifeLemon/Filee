@@ -40,6 +40,25 @@ public sealed class PortableImportTests : IDisposable
         Assert.True(File.Exists(Path.Combine(Source, "history.json")));
     }
 
+    /// <summary>
+    /// Watermark logos (#2093) are kept as copies in the data folder that presets and history name: they come along
+    /// with either, or the imported presets would ask for their logos again.
+    /// </summary>
+    [Theory]
+    [InlineData(true, false, true)]
+    [InlineData(false, true, true)]
+    [InlineData(false, false, false)]
+    public void Watermark_logos_come_with_the_presets_or_history(bool presets, bool history, bool copied)
+    {
+        var logos = Directory.CreateDirectory(Path.Combine(Source, UserDataStore.WatermarkFolderName)).FullName;
+        File.WriteAllText(Path.Combine(logos, "0123456789abcdef0123456789abcdef.png"), "logo");
+        PortableImport.Copy(Source, Engines, Destination,
+            selection: new() { Presets = presets, History = history, Settings = true, Profiles = false, Engines = false });
+        Assert.Equal(copied, File.Exists(Path.Combine(Destination, UserDataStore.WatermarkFolderName,
+            "0123456789abcdef0123456789abcdef.png")));
+        Assert.True(File.Exists(Path.Combine(logos, "0123456789abcdef0123456789abcdef.png")));
+    }
+
     [Theory]
     [InlineData(true, false)]
     [InlineData(false, true)]

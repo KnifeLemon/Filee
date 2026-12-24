@@ -171,6 +171,15 @@ internal static class SharedPresetRules
             ("annotationWidth", Enum<AnnotationWidth>()),
             ("backdrop", Backdrop with { Nullable = true }),
             ("backdropLook", Backdrop with { Nullable = true }),
+            ("watermark", Obj(
+                ("logo", new LeftOutRule("a logo is a copy kept in one's own Filee folder; the installer chooses their own")),
+                ("logoName", new LeftOutRule("belongs to a logo of one's own")),
+                ("position", Enum<WatermarkPosition>()),
+                ("size", new IntRule(WatermarkOptions.MinSize, WatermarkOptions.MaxSize)),
+                ("margin", new IntRule(0, WatermarkOptions.MaxMargin)),
+                ("opacity", new IntRule(WatermarkOptions.MinOpacity, WatermarkOptions.MaxOpacity)),
+                ("colour", Enum<WatermarkColour>())) with
+            { Nullable = true }),
             ("resizePercent", new IntRule(1, 1000)),
             ("longEdge", new IntRule(1, CustomImageSize.MaxSide)),
             ("width", new IntRule(1, CustomImageSize.MaxSide)),

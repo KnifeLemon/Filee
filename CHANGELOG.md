@@ -30,6 +30,7 @@ ko: DPX 이미지와 Y4M, IVF, NUT 동영상을 열고 저장하고, OpenRaster 
 ko: 리눅스 Hyprland에서 Filee를 켠 뒤 처음 여는 도넛이 화면 구석이 아니라 커서 위치에 열려요
 ko: STEP 모델(.step, .stp)을 STL, 3MF, 이미지 등으로 변환해요 (윈도우에서 Mayo 설치 필요)
 ko: Excalidraw 그림(.excalidraw)을 SVG, PDF와 이미지로 변환할 수 있어요
+ko: 사진 프리셋에 로고 워터마크를 넣을 수 있어요. 사진이 밝은지 어두운지 보고 로고를 흰색이나 검은색으로 맞춰요
 en: In File Explorer, Ctrl + Alt + Space no longer leaves out one of the selected files
 en: Conversions no longer wait forever after the history could not be saved
 en: A TIFF saved with layers in Photoshop becomes one picture, not one per layer
@@ -40,6 +41,7 @@ en: Opens and saves DPX pictures and Y4M, IVF and NUT videos, and opens OpenRast
 en: On Linux with Hyprland, the first donut after Filee starts opens at the cursor, not in the corner of the screen
 en: STEP models (.step, .stp) convert to STL, 3MF, pictures and more, with Mayo installed on Windows
 en: Excalidraw drawings (.excalidraw) convert to SVG, PDF and pictures
+en: Picture presets can put your logo on every picture, white or black to stand out where it lands
 zh: 在资源管理器中按 Ctrl + Alt + Space 打开圆环时，不再漏掉一个选中的文件
 zh: 历史记录无法保存后，后续转换不再一直等待
 zh: Photoshop 保存的分层 TIFF 会转换成一张图片，不再每个图层一张
@@ -50,6 +52,7 @@ zh: 可打开和保存 DPX 图片以及 Y4M、IVF、NUT 视频，并可打开 Op
 zh: 在 Linux 的 Hyprland 上，启动 Filee 后第一次打开的圆环会出现在光标处，而不是屏幕角落
 zh: STEP 模型（.step、.stp）可转换为 STL、3MF、图片等（Windows 上需安装 Mayo）
 zh: Excalidraw 绘图（.excalidraw）可转换为 SVG、PDF 和图片
+zh: 图片预设可以在每张图片上加上你的标志，并按所在位置的明暗自动用白色或黑色
 -->
 
 ### New formats
@@ -75,6 +78,14 @@ zh: Excalidraw 绘图（.excalidraw）可转换为 SVG、PDF 和图片
   out with a notice.
 
 ### New tools and features
+
+- **Logo watermark for pictures** (by @lightscape-jm, #2093). Picture presets have a **Watermark** card: choose a
+  PNG, WebP or SVG logo and its place (nine spots, with the arrow keys too), size and margin (as parts of each
+  picture's shorter side, so a logo looks the same on tall and wide pictures), opacity and colour. **Automatic** makes
+  a white, grey or black logo white or black, whichever stands out on the part of each picture it lands on; a logo in
+  colour stays as it is, also on a black-and-white preset. Filee keeps its own copy of the logo, so the preset works
+  from the donut, watch folders and the command line. A preset shared in the gallery comes without the logo, and
+  you choose your own. PDFs keep their own text watermark.
 
 - **Convert STEP models (.step, .stp)** (by @thegr8dooma, #793) to STL, 3MF, OBJ, PLY, GLB, glTF, SMD, a picture or
   PDF. This needs Mayo, a free program: on Windows x64 or Windows 11 on ARM, install it under Settings → Engines;
@@ -114,7 +125,6 @@ zh: Excalidraw 绘图（.excalidraw）可转换为 SVG、PDF 和图片
 - **Linux: the first donut opens at the cursor** (by @hemanthexe, #1905). On Hyprland, the
   first donut after Filee started could open in the top left corner of the screen.
 
-||||||| d166e1938
 ## 2.8.0
 
 <!-- update
