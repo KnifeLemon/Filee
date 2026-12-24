@@ -194,7 +194,8 @@ public class ConnectorTests(EngineFixture fx) : IClassFixture<EngineFixture>
             Assert.Equal(HShapeKind.Path, read[2].Kind);
             Assert.Equal(new HArrow(HArrowKind.Spear), read[2].Head);
             var (points, pieces) = Measured(read[2]);
-            Assert.Equal(new string('L', 1 + OpenPaths.FlattenSteps), pieces);
+            // The curve in 22 pieces, which keep it within 0.1 pt: √(6 · 6000 / 80), 6000 its larger second difference.
+            Assert.Equal(new string('L', 1 + 22), pieces);
             Assert.Equal((20000, 0), ((int)points[^1].X, (int)points[^1].Y));
         }
         Check(Shapes(HwpxReader.Read(hwpx, Path.Combine(folder, "a"))));
@@ -515,8 +516,8 @@ public class ConnectorTests(EngineFixture fx) : IClassFixture<EngineFixture>
         {
             Assert.Equal(2, read.Count);
             AssertClosed(shapes[0], read[0]);
-            // Two cubics of 8 pieces each, the last corner the start again: 15 pieces and the close.
-            AssertClosed(shapes[1], read[1], new string('L', 2 * OpenPaths.FlattenSteps - 1));
+            // Two cubics of 31 pieces each (√(6 · 12806 / 80)), the last corner the start again: 61 pieces and the close.
+            AssertClosed(shapes[1], read[1], new string('L', 2 * 31 - 1));
         }
         Check(Shapes(HwpxReader.Read(hwpx, Path.Combine(folder, "a"))));
         var hwp = Path.ChangeExtension(hwpx, ".hwp");

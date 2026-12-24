@@ -400,6 +400,33 @@ internal sealed partial class HwpxReader
                         new HGeometry(Int(original, "width", placement.Width), Int(original, "height", placement.Height), Path: polygon));
                     break;
                 }
+            case "curve" or "arc" when !_forLayout
+                && CurveOutlines.Path(Geometry(element, element.Name.LocalName == "curve" ? HShapeKind.Curve : HShapeKind.Arc, placement)) is { } outline:
+                {
+                    // Read for layout they stay what they are; else the path they draw, closed (a pie, a chord, a curve that
+                    // ends where it starts) or open.
+                    var original = Child(element, "orgSz");
+                    var geometry = new HGeometry(Int(original, "width", placement.Width), Int(original, "height", placement.Height), Path: outline);
+                    if (!outline.Filled && FillBrush(Child(element, "fillBrush")) is var (fill, gradient) && (fill is not null || gradient is not null)
+                        && OpenPaths.Shut(outline) is { } inside)
+                    {
+                        // 한글 fills an open one too, up to the line between its ends: a shape of its own under the line.
+                        yield return new HShape(HShapeKind.Path)
+                        {
+                            Width = placement.Width,
+                            Height = placement.Height,
+                            Anchor = placement.Anchor is { } anchor ? anchor with { AllowOverlap = true } : null,
+                            Geometry = geometry with { Path = inside },
+                            Fill = fill,
+                            Gradient = gradient,
+                            Line = HBorder.None,
+                            Transform = Transform(element),
+                            ZOrder = ZOrder(element),
+                        };
+                    }
+                    yield return Box(element, HShapeKind.Path, placement, geometry);
+                    break;
+                }
             case "polygon" or "curve" or "arc" when _forLayout:
                 {
                     var kind = element.Name.LocalName switch
@@ -412,7 +439,7 @@ internal sealed partial class HwpxReader
                     break;
                 }
             default:
-                // Arcs, polygons and curves: only their text survives, in a box without outline.
+                // Arcs, polygons and curves without an outline to draw (damaged): their text survives, in a box without one.
                 if (Child(element, "drawText") is not null)
                 {
                     var box = (HTextBox)Box(element, HShapeKind.Rectangle, placement);
@@ -552,6 +579,12 @@ internal sealed partial class HwpxReader
         var line = LineShape(lineShape);
         var (fill, gradient) = FillBrush(Child(element, "fillBrush"));
         var ratio = kind == HShapeKind.Rectangle ? Int(element, "ratio") : 0;
+        // Open curves and arcs have ends for arrowheads (the renderer leaves them off closed outlines), and no fill as paths.
+        var open = geometry?.Path is { Filled: false };
+        if (open)
+            (fill, gradient) = (null, null);
+        var ends = open || kind is HShapeKind.Curve or HShapeKind.Arc or HShapeKind.Polygon;
+        var (head, tail) = ends ? (Arrow(lineShape, "head"), Arrow(lineShape, "tail")) : (null, null);
         if (Child(element, "drawText") is not { } drawText)
         {
             return new HShape(kind)
@@ -566,9 +599,8 @@ internal sealed partial class HwpxReader
                 Transform = Transform(element),
                 ZOrder = ZOrder(element),
                 Geometry = geometry,
-                // Open curves and arcs have ends for arrowheads (the renderer leaves them off closed outlines).
-                Head = kind is HShapeKind.Curve or HShapeKind.Arc or HShapeKind.Polygon ? Arrow(lineShape, "head") : null,
-                Tail = kind is HShapeKind.Curve or HShapeKind.Arc or HShapeKind.Polygon ? Arrow(lineShape, "tail") : null,
+                Head = head,
+                Tail = tail,
             };
         }
 
@@ -588,6 +620,8 @@ internal sealed partial class HwpxReader
             Transform = Transform(element),
             ZOrder = ZOrder(element),
             Geometry = geometry,
+            Head = head,
+            Tail = tail,
             TextFlow = TextFlow(subList),
         };
         if (margin is not null)

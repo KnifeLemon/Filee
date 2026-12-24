@@ -986,14 +986,16 @@ Readers turn the source into a small document model (`Hwp/Hwpx/HwpxModel.cs`) an
 The model also keeps what a renderer needs and the writers ignore (`Hwp/Hwpx/HwpxModel.Layout.cs`): line rules with
 the source's meaning (Word's multiple and document grid, 한글's "between lines"), 한글's seven language slots and Word's
 four run fonts, paragraph borders and line breaking, stored line layouts, crops, rotation, z-order, master pages,
-polygons, curves and arcs (`HwpxReader.ReadForLayout` also keeps runs apart by that detail and reads master pages and
-those shapes, which `Read` leaves out as before; it also takes an OLE object as the picture its program left in it,
+polygons, curves and arcs (`HwpxReader.ReadForLayout` also keeps runs apart by that detail and reads master pages, which
+`Read` leaves out, and those shapes as they are, which `Read` makes paths; it also takes an OLE object as the picture its program left in it,
 `Hwp/Binary/OlePreview.cs`: the WMF or DIB of its presentation stream, or a Paint object's BMP). `StyleResolver` turns what a document leaves to the
 한글 style into concrete values. A free-form path is written as `hp:polygon` (closed) or `hp:connectLine` (open), its
 curves flattened. 한글's polygon is a single ring, so a path of several contours is a group (`hp:container`): its inside as
 one polygon without an outline, which goes from contour to contour and back along the same line, and each contour's
 outline as a polygon of its own; without an outline the one polygon is enough. A free-form with text has it in the
-polygon (`hp:drawText`), an open one in an `hp:curve` of straight pieces, as a connector has no text. What the readers take over:
+polygon (`hp:drawText`), an open one in an `hp:curve` of straight pieces, as a connector has no text. Read for other formats, 한글's polygons, curves and arcs are
+such paths too (`CurveOutlines.cs`, the outline the renderer draws); an open one that is filled is two, its inside and its
+line. What the readers take over:
 
 - **DOCX** is read directly (`Hwp/Hwpx/Docx/DocxReader*.cs`) so the layout survives:
   - page size, orientation and margins per section; columns, also when they change mid-page;
@@ -4839,14 +4841,15 @@ EPUB without Hancom Office or LibreOffice. It reads files saved by 한글, by rh
 - tables with spans, column widths, row heights, header rows, borders and fills (`borderFill`), cell padding,
   vertical alignment, captions and nested tables; a table splits the paragraph that holds it;
 - pictures from `BinData` (inline, or floating with `hp:pos` offsets, alignment and wrapping), rectangles,
-  ellipses and lines with outline and solid / gradient fill, text boxes (`hp:drawText`), groups.
+  ellipses, lines, connectors, polygons, curves and arcs with outline and solid / gradient fill, text boxes
+  (`hp:drawText`), groups.
 
 Charts (`hp:chart`, whose `chartIDRef` names an OOXML chart part in the package; 한글 writes it in the `ooxmlchart`
 case of an `hp:switch` with the OLE object in `hp:default`) are drawn by the [chart drawer](#charts) as a picture that
 carries the chart; a chart part it doesn't draw (or that is missing or damaged) falls back to that OLE object.
 
 Not kept (the model has no place for them; skipped and counted by the `Read(path, media, skipped)` overload):
-OLE objects, charts the chart drawer doesn't draw, video, form controls, text art (its text is kept), arcs / polygons / curves without text,
+OLE objects, charts the chart drawer doesn't draw, video, form controls, text art (its text is kept),
 master pages, memos, character ratio, relative size and offset, paragraph borders, picture cropping and rotation.
 Password-protected (encrypted) HWPX and DRM-wrapped files stop with a clear error.
 

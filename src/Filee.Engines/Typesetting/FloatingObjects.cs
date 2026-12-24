@@ -670,34 +670,11 @@ internal static class FloatingObjects
             case HShapeKind.Path:
                 break;
             case HShapeKind.Curve when geometry?.Segments is { Count: > 0 } segments:
-                Curve(path, [.. segments.Select(s => (s.Curve, Point(s.Start), Point(s.End)))]);
+                CurveOutlines.Curve(path, [.. segments.Select(s => (s.Curve, Point(s.Start), Point(s.End)))]);
                 break;
             case HShapeKind.Arc when geometry?.Arc is { } arc:
-                {
-                    var center = Point(arc.Center);
-                    var (a, b) = (Point(arc.Axis1), Point(arc.Axis2));
-                    var rx = Math.Max(Math.Abs(a.X - center.X), Math.Abs(b.X - center.X));
-                    var ry = Math.Max(Math.Abs(a.Y - center.Y), Math.Abs(b.Y - center.Y));
-                    if (rx <= 0 || ry <= 0)
-                        break;
-                    var oval = new SKRect(center.X - rx, center.Y - ry, center.X + rx, center.Y + ry);
-                    // 한글 draws the arc from its first axis point to its second counterclockwise.
-                    var start = Angle(a, center, rx, ry);
-                    var sweep = Angle(b, center, rx, ry) - start;
-                    if (sweep >= 0)
-                        sweep -= 360;
-                    path.AddArc(oval, start, sweep);
-                    if (arc.Kind == HArcKind.Pie)
-                    {
-                        path.LineTo(center);
-                        path.Close();
-                    }
-                    else if (arc.Kind == HArcKind.Chord)
-                    {
-                        path.Close();
-                    }
-                    break;
-                }
+                CurveOutlines.Arc(path, arc.Kind, Point(arc.Center), Point(arc.Axis1), Point(arc.Axis2));
+                break;
             default:
                 var radius = Math.Min(area.Width, area.Height) * Math.Clamp(cornerRatio, 0, 50) / 100f;
                 if (radius > 0)
@@ -708,37 +685,6 @@ internal static class FloatingObjects
         }
         return path;
     }
-
-    /// <summary>
-    /// A 한글 curve: straight pieces as lines, curved ones as a smooth curve through the points (Catmull-Rom, its
-    /// tangent at a point parallel to the line between its neighbours; a closed curve's ends are neighbours).
-    /// </summary>
-    private static void Curve(SKPath path, IReadOnlyList<(bool Curved, SKPoint Start, SKPoint End)> segments)
-    {
-        var closed = segments[0].Start == segments[^1].End;
-        path.MoveTo(segments[0].Start);
-        for (var i = 0; i < segments.Count; i++)
-        {
-            var (curved, p1, p2) = segments[i];
-            if (!curved)
-            {
-                path.LineTo(p2);
-                continue;
-            }
-            var p0 = i > 0 ? segments[i - 1].Start : closed ? segments[^1].Start : p1;
-            var p3 = i + 1 < segments.Count ? segments[i + 1].End : closed ? segments[0].End : p2;
-            path.CubicTo(
-                new SKPoint(p1.X + (p2.X - p0.X) / 6, p1.Y + (p2.Y - p0.Y) / 6),
-                new SKPoint(p2.X - (p3.X - p1.X) / 6, p2.Y - (p3.Y - p1.Y) / 6),
-                p2);
-        }
-        if (closed)
-            path.Close();
-    }
-
-    /// <summary>The angle of a point on an ellipse, in degrees clockwise from the right (as Skia measures arcs).</summary>
-    private static float Angle(SKPoint point, SKPoint center, float rx, float ry) =>
-        (float)(Math.Atan2((point.Y - center.Y) / ry, (point.X - center.X) / rx) * 180 / Math.PI);
 
     private static SKShader Gradient(HGradient gradient, SKRect area)
     {

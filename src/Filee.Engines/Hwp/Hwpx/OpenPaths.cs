@@ -23,8 +23,12 @@ internal static class OpenPaths
     /// <summary>Pieces of one path at most (a damaged file can have millions of points); a longer one isn't read.</summary>
     public const int MaxSegments = 4096;
 
-    /// <summary>Points each curve is flattened into for writers without curves.</summary>
+    /// <summary>Straight pieces a curve is flattened into for writers without curves: this many, a large one more (see Steps).</summary>
     public const int FlattenSteps = 8;
+    private const int MaxFlattenSteps = 32;
+
+    /// <summary>Units (1/100 pt) the straight pieces may be off a flattened curve.</summary>
+    private const double FlattenTolerance = 10;
 
     /// <summary>The DrawingML presets that are bent or curved connectors.</summary>
     public static bool IsConnectorPreset(string? name) =>
@@ -221,7 +225,7 @@ internal static class OpenPaths
         return (points.Min(p => p.X), points.Min(p => p.Y), points.Max(p => p.X), points.Max(p => p.Y));
     }
 
-    /// <summary>The corners of the path (its first contour) with each curve flattened into <see cref="FlattenSteps"/> straight pieces.</summary>
+    /// <summary>The corners of the path (its first contour) with each curve flattened into straight pieces.</summary>
     public static List<HPoint> Flattened(HPath path)
     {
         var result = new List<HPoint> { path.Start };
@@ -230,9 +234,10 @@ internal static class OpenPaths
         {
             if (segment is { Control1: { } c1, Control2: { } c2 })
             {
-                for (var i = 1; i <= FlattenSteps; i++)
+                var steps = Steps(current, c1, c2, segment.End);
+                for (var i = 1; i <= steps; i++)
                 {
-                    var t = i / (double)FlattenSteps;
+                    var t = i / (double)steps;
                     var u = 1 - t;
                     double At(int a, int b, int c, int d) => u * u * u * a + 3 * u * u * t * b + 3 * u * t * t * c + t * t * t * d;
                     result.Add(new HPoint(Round(At(current.X, c1.X, c2.X, segment.End.X)), Round(At(current.Y, c1.Y, c2.Y, segment.End.Y))));
@@ -245,6 +250,17 @@ internal static class OpenPaths
             current = segment.End;
         }
         return result;
+    }
+
+    /// <summary>
+    /// The pieces that keep a cubic within <see cref="FlattenTolerance"/>: a chord over 1/n of it is off by at most its
+    /// second derivative (6 times the larger second difference of its points) / 8n².
+    /// </summary>
+    private static int Steps(HPoint a, HPoint b, HPoint c, HPoint d)
+    {
+        static double Bend(HPoint p, HPoint q, HPoint r) => Math.Sqrt(Math.Pow((double)p.X - 2.0 * q.X + r.X, 2) + Math.Pow((double)p.Y - 2.0 * q.Y + r.Y, 2));
+        var needed = Math.Sqrt(6 * Math.Max(Bend(a, b, c), Bend(b, c, d)) / (8 * FlattenTolerance));
+        return (int)Math.Clamp(Math.Ceiling(needed), FlattenSteps, MaxFlattenSteps);
     }
 
     /// <summary>

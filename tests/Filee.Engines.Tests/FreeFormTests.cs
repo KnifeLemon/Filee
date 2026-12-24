@@ -449,6 +449,111 @@ public class FreeFormTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Single(Paths(read));
     }
 
+    // ───────────────────────── 한글's curves and arcs ─────────────────────────
+
+    /// <summary>An HWPX file whose one shape, 20000 × 10000, is <paramref name="element"/> with <paramref name="content"/> in place of a polygon.</summary>
+    private string Hancom(string element, string attributes, string content, string text = "", bool fill = true)
+    {
+        var folder = fx.NewFolder();
+        var hwpx = Path.Combine(folder, "shape.hwpx");
+        HwpxWriter.Write(Model(Shape(Box(0, 0, 20000, 10000), fill ? "#C00000" : null)), hwpx, cancellationToken: TestContext.Current.CancellationToken);
+        using var zip = ZipFile.Open(hwpx, ZipArchiveMode.Update);
+        var entry = zip.GetEntry("Contents/section0.xml")!;
+        string xml;
+        using (var reader = new StreamReader(entry.Open()))
+            xml = reader.ReadToEnd();
+        xml = System.Text.RegularExpressions.Regex.Replace(xml, "(<hc:pt [^>]*/>)+", text + content)
+            .Replace("<hp:polygon ", $"<hp:{element} {attributes} ", StringComparison.Ordinal).Replace("</hp:polygon>", $"</hp:{element}>", StringComparison.Ordinal)
+            .Replace("headStyle=\"NORMAL\"", "headStyle=\"ARROW\"", StringComparison.Ordinal)
+            .Replace("<hp:t>text</hp:t>", "<hp:t></hp:t>", StringComparison.Ordinal);
+        entry.Delete();
+        using var writer = new StreamWriter(zip.CreateEntry("Contents/section0.xml").Open());
+        writer.Write(xml);
+        return hwpx;
+    }
+
+    private static string Seg(string type, int x1, int y1, int x2, int y2) => $"<hp:seg type=\"{type}\" x1=\"{x1}\" y1=\"{y1}\" x2=\"{x2}\" y2=\"{y2}\"/>";
+
+    private static string ArcPoints(int x1, int y1, int x2, int y2) =>
+        $"<hc:center x=\"10000\" y=\"5000\"/><hc:ax1 x=\"{x1}\" y=\"{y1}\"/><hc:ax2 x=\"{x2}\" y=\"{y2}\"/>";
+
+    /// <summary>The two pages show the same (edges may differ by their smoothing).</summary>
+    private static void AssertAlike(HDocument expected, HDocument actual, string format = "read")
+    {
+        using var a = Page(expected);
+        using var b = Page(actual);
+        Assert.Equal((a.Width, a.Height), (b.Width, b.Height));
+        var different = 0;
+        for (var y = 0; y < a.Height; y++)
+        {
+            for (var x = 0; x < a.Width; x++)
+            {
+                var (p, q) = (a.GetPixel(x, y), b.GetPixel(x, y));
+                if (Math.Abs(p.Red - q.Red) + Math.Abs(p.Green - q.Green) + Math.Abs(p.Blue - q.Blue) > 200)
+                    different++;
+            }
+        }
+        Assert.True(different <= 60, $"{format}: {different} pixels differ");
+    }
+
+    [Theory]
+    [InlineData("curve", true)]
+    [InlineData("curve", false)]
+    [InlineData("PIE", true)]
+    [InlineData("CHORD", true)]
+    [InlineData("NORMAL", false)]
+    public void Curves_and_arcs_of_hwpx_are_paths_that_look_the_same_in_every_format(string kind, bool closed)
+    {
+        var curve = Seg("CURVE", 0, 5000, 10000, 0) + Seg("CURVE", 10000, 0, 20000, 5000) + Seg("LINE", 20000, 5000, 10000, 10000) + (closed ? Seg("CURVE", 10000, 10000, 0, 5000) : "");
+        var hwpx = kind == "curve" ? Hancom("curve", "", curve) : Hancom("arc", $"type=\"{kind}\"", ArcPoints(10000, 0, 0, 5000));
+
+        var read = HwpxReader.Read(hwpx, fx.NewFolder());
+
+        // An open one that is filled is its inside and its line, with the line's arrowhead.
+        var paths = Paths(read);
+        Assert.Equal(closed ? [true] : [true, false], paths.Select(p => p.Geometry!.Path!.Closed));
+        Assert.Equal(!closed, paths[^1].Head is not null);
+        Assert.Equal("#C00000", paths[0].Fill);
+        Assert.Equal(closed, paths[0].Line.Style != HBorderStyle.None);
+        var layout = HwpxReader.ReadForLayout(hwpx, fx.NewFolder());
+        Assert.Contains(All<HShape>(layout), s => s.Kind is HShapeKind.Curve or HShapeKind.Arc);
+        AssertAlike(layout, read);
+        foreach (var (format, document) in RoundTrips(read))
+            AssertAlike(layout, document, format);
+    }
+
+    [Fact]
+    public void An_arc_runs_counterclockwise_from_its_first_axis_point()
+    {
+        // From the top to the left: the quarter at the top left.
+        var path = Assert.Single(Paths(HwpxReader.Read(Hancom("arc", "type=\"NORMAL\"", ArcPoints(10000, 0, 0, 5000), fill: false), fx.NewFolder()))).Geometry!.Path!;
+
+        Assert.False(path.Closed);
+        Assert.Equal((Pt(10000, 0), Pt(0, 5000)), (path.Start, path.End));
+        Assert.All(OpenPaths.Points(path), p => Assert.True(p is { X: >= 0 and <= 10000, Y: >= 0 and <= 5000 }));
+    }
+
+    [Fact]
+    public void Curves_with_text_keep_both_and_damaged_ones_keep_the_text()
+    {
+        const string text = "<hp:drawText lastWidth=\"20000\" name=\"\" editable=\"0\"><hp:subList id=\"\" textDirection=\"HORIZONTAL\" lineWrap=\"BREAK\" vertAlign=\"CENTER\"><hp:p id=\"1\" paraPrIDRef=\"0\" styleIDRef=\"0\"><hp:run charPrIDRef=\"0\"><hp:t>Label</hp:t></hp:run></hp:p></hp:subList><hp:textMargin left=\"283\" right=\"283\" top=\"283\" bottom=\"283\"/></hp:drawText>";
+        HDocument Read(string content) => HwpxReader.Read(Hancom("curve", "", content, text), fx.NewFolder());
+
+        var closed = Assert.Single(All<HTextBox>(Read(Seg("LINE", 0, 0, 20000, 0) + Seg("LINE", 20000, 0, 10000, 10000) + Seg("LINE", 10000, 10000, 0, 0))));
+        Assert.Equal((HShapeKind.Path, "Label", "#C00000"), (closed.Shape, TextOf(closed), closed.Fill));
+        var open = Read(Seg("LINE", 0, 0, 20000, 0) + Seg("LINE", 20000, 0, 10000, 10000));
+        Assert.Equal("#C00000", Assert.Single(Paths(open)).Fill);
+        var line = Assert.Single(All<HTextBox>(open));
+        Assert.Equal((HShapeKind.Path, "Label", null), (line.Shape, TextOf(line), line.Fill));
+        Assert.NotNull(line.Head);
+        foreach (var (format, document) in RoundTrips(Model(line)))
+            Assert.True(Assert.Single(All<HTextBox>(document)) is { Shape: HShapeKind.Path, Head: not null, Geometry.Path: { Closed: false, Segments.Count: 2 } }, format);
+
+        var many = Assert.Single(All<HTextBox>(Read(string.Concat(Enumerable.Repeat(Seg("CURVE", 0, 0, 20000, 10000), 5000)))));
+        Assert.Equal((HShapeKind.Rectangle, "Label"), (many.Shape, TextOf(many)));
+        Assert.Empty(Paths(HwpxReader.Read(Hancom("curve", "", ""), fx.NewFolder())));
+    }
+
     [Fact]
     public void Free_forms_with_too_many_contours_are_left_out_quickly()
     {
