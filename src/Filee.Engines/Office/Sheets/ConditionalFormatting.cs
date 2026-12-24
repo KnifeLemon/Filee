@@ -144,7 +144,7 @@ internal sealed class ConditionalFormatting(Worksheet sheet, Workbook? book, Dat
             foreach (var formula in formulas.OfType<string>())
                 CellFormula.Mentions(formula, sheets, words);
         }
-        foreach (var source in book.Sheets.SelectMany(s => s.Sparklines).Select(s => s.Source).OfType<string>())
+        foreach (var source in book.Sheets.SelectMany(s => s.Sparklines).SelectMany(s => new[] { s.Source, s.Group?.Dates }).OfType<string>().Distinct())
             CellFormula.Mentions(source, sheets, words);
         foreach (var names in book.Sheets.Select(s => s.Names).Append(book.Names).Where(names => names.Count > 0 && words.Count > 0))
         {

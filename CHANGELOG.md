@@ -27,6 +27,8 @@ Rename this heading to the version number when you release it.
   that colour, not the nearest of the 56 old ones or Office's default.
 - **Conditional formats in ODS files change more than colours**. A rule's font, text size, alignment, wrapping and
   rotation print too, and a shadow or outline Filee can't draw is named in the file's notice.
+- **More conditional formats and sparklines print**. Rules may look values up with VLOOKUP, HLOOKUP, INDEX and MATCH,
+  rules in XLS files may use the workbook's names, and sparklines with a date axis have their points where the days are.
 
 ## 2.8.0
 

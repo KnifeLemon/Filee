@@ -89,7 +89,7 @@ internal sealed class CellFormulaEvaluator(Worksheet sheet, Lazy<SheetIndex> ind
     /// <summary>What the formulas of one rule may cost, so that a dear one doesn't leave the rules after it nothing.</summary>
     private const long MaxRuleWork = 20_000_000;
 
-    /// <summary>Values remembered at most, in <see cref="_sorted"/> and <see cref="_contents"/> together.</summary>
+    /// <summary>Values remembered at most, in <see cref="_sorted"/>, <see cref="_contents"/> and <see cref="_ordered"/> together.</summary>
     private const int MaxHeld = 3_000_000;
 
     /// <summary>Ranges whose figures or contents are remembered at most.</summary>
@@ -101,6 +101,9 @@ internal sealed class CellFormulaEvaluator(Worksheet sheet, Lazy<SheetIndex> ind
 
     /// <summary>The contents of ranges looked through for a value more than once: where each value is (null after the first time).</summary>
     private readonly Dictionary<(SheetIndex, CellRange), Dictionary<string, int[]>?> _contents = [];
+
+    /// <summary>The values of one kind in a row or column that is searched for the nearest one, with their places; null when they aren't in order.</summary>
+    private readonly Dictionary<(SheetIndex, CellRange, CellValueKind, bool Descending), (int[] Places, CellValue[] Values)?> _ordered = [];
     private readonly double _now = NumberFormatter.ToSerial(now);
     private long _work;
     private long _ruleEnd = MaxRuleWork;
@@ -127,13 +130,13 @@ internal sealed class CellFormulaEvaluator(Worksheet sheet, Lazy<SheetIndex> ind
             var argument = call.Arguments[i];
             var takes = call.Name switch
             {
-                "AND" or "OR" or "SUM" or "AVERAGE" or "MIN" or "MAX" or "COUNT" or "COUNTA" => argument is ReferenceNode || Knows(argument),
+                // INDEX gives them a cell, whose text they pass over: not the same as its value.
+                "AND" or "OR" or "SUM" or "AVERAGE" or "MIN" or "MAX" or "COUNT" or "COUNTA" =>
+                    argument is ReferenceNode || argument is not CallNode { Name: "INDEX" } && Knows(argument),
                 "COUNTBLANK" => argument is ReferenceNode,
                 "COUNTIF" or "COUNTIFS" when i % 2 == 0 => argument is ReferenceNode,
-                "LARGE" or "SMALL" when i == 0 => argument is ReferenceNode,
-                "MATCH" when i == 1 => argument is ReferenceNode,
-                // Only the search for the very value: the others need sorted cells.
-                "MATCH" when i == 2 => argument is NumberNode { Value: 0 } or BooleanNode { Value: false } or MissingNode,
+                "LARGE" or "SMALL" or "INDEX" when i == 0 => argument is ReferenceNode,
+                "MATCH" or "VLOOKUP" or "HLOOKUP" when i == 1 => argument is ReferenceNode,
                 "ROW" or "COLUMN" => argument is ReferenceNode reference && IsCell(reference),
                 _ => Knows(argument),
             };
@@ -332,7 +335,7 @@ internal sealed class CellFormulaEvaluator(Worksheet sheet, Lazy<SheetIndex> ind
             case "AND" or "OR":
                 return Logic(call, row, column);
             case "ISBLANK":
-                return CellValue.Of(arguments[0] is ReferenceNode && Argument(0).Kind == CellValueKind.Blank);
+                return CellValue.Of(arguments[0] is ReferenceNode or CallNode { Name: "VLOOKUP" or "HLOOKUP" or "INDEX" } && Argument(0).Kind == CellValueKind.Blank);
             case "ISNUMBER":
                 return CellValue.Of(Argument(0).Kind == CellValueKind.Number);
             case "ISTEXT":
@@ -361,6 +364,10 @@ internal sealed class CellFormulaEvaluator(Worksheet sheet, Lazy<SheetIndex> ind
                 return CountIf(call, row, column);
             case "MATCH":
                 return Match(call, row, column);
+            case "VLOOKUP" or "HLOOKUP":
+                return Lookup(call, row, column);
+            case "INDEX":
+                return Index(call, row, column);
         }
         // The rest works on plain values: the first error is the result.
         var values = new CellValue[arguments.Count];
@@ -682,6 +689,7 @@ internal sealed class CellFormulaEvaluator(Worksheet sheet, Lazy<SheetIndex> ind
             return;
         _sorted.Clear();
         _contents.Clear();
+        _ordered.Clear();
         _held = count;
     }
 
@@ -865,15 +873,137 @@ internal sealed class CellFormulaEvaluator(Worksheet sheet, Lazy<SheetIndex> ind
         return CellValue.Of(count);
     }
 
-    /// <summary>MATCH for the very value: its place in a row or column of cells, or #N/A.</summary>
+    /// <summary>MATCH: a value's place in a row or column of cells, or #N/A.</summary>
     private CellValue Match(CallNode call, int row, int column)
     {
         var wanted = Evaluate(call.Arguments[0], row, column);
         if (wanted.IsError)
             return wanted;
+        double kind = 1;
+        if (call.Arguments.Count > 2 && Number(Evaluate(call.Arguments[2], row, column), out kind) is { } wrong)
+            return wrong;
         var (at, range) = Range(call.Arguments[1], row, column);
         if (range.Top != range.Bottom && range.Left != range.Right || wanted.Kind == CellValueKind.Blank)
             return CellValue.NotAvailable;
+        return (kind == 0 ? Place(at, range, wanted) : Nearest(at, range, wanted, kind < 0)) is { } place ? CellValue.Of(place + 1) : CellValue.NotAvailable;
+    }
+
+    /// <summary>VLOOKUP and HLOOKUP: the cell beside a value found in the first column (row) of a table.</summary>
+    private CellValue Lookup(CallNode call, int row, int column)
+    {
+        var wanted = Evaluate(call.Arguments[0], row, column);
+        if (wanted.IsError)
+            return wanted;
+        if (wanted.Kind == CellValueKind.Blank)
+            wanted = CellValue.Of(0);
+        if (Number(Evaluate(call.Arguments[2], row, column), out var number) is { } wrong)
+            return wrong;
+        var nearest = true;
+        if (call.Arguments.Count > 3 && Condition(Evaluate(call.Arguments[3], row, column), out nearest) is { } unclear)
+            return unclear;
+        var (at, table) = Range(call.Arguments[1], row, column);
+        var down = call.Name == "VLOOKUP";
+        number = Math.Truncate(number);
+        if (number < 1)
+            return CellValue.BadValue;
+        if (number > (down ? table.Right - table.Left : table.Bottom - table.Top) + 1)
+            return CellValue.Error("#REF!");
+        var line = down ? table with { Right = table.Left } : table with { Bottom = table.Top };
+        if ((nearest ? Nearest(at, line, wanted, descending: false) : Place(at, line, wanted)) is not { } place)
+            return CellValue.NotAvailable;
+        var beside = (int)number - 1;
+        return down ? Cell(at, table.Top + place, table.Left + beside) : Cell(at, table.Top + beside, table.Left + place);
+    }
+
+    /// <summary>INDEX: a cell of a range by its row and column, or by its place in a single row or column.</summary>
+    private CellValue Index(CallNode call, int row, int column)
+    {
+        var (at, range) = Range(call.Arguments[0], row, column);
+        if (Number(Evaluate(call.Arguments[1], row, column), out var down) is { } wrong)
+            return wrong;
+        double across = 0;
+        if (call.Arguments.Count > 2)
+        {
+            if (Number(Evaluate(call.Arguments[2], row, column), out across) is { } unclear)
+                return unclear;
+        }
+        else if (range.Top == range.Bottom)
+        {
+            (down, across) = (1, down);
+        }
+        (down, across) = (Math.Truncate(down), Math.Truncate(across));
+        if (down < 0 || across < 0)
+            return CellValue.BadValue;
+        var (height, width) = (range.Bottom - range.Top + 1, range.Right - range.Left + 1);
+        if (down > height || across > width)
+            return CellValue.Error("#REF!");
+        // 0 is the whole column or row: one cell only where there is just one.
+        if (down == 0 && height > 1 || across == 0 && width > 1)
+            throw new FormulaNotWorkedOutException();
+        return Cell(at, range.Top + Math.Max((int)down - 1, 0), range.Left + Math.Max((int)across - 1, 0));
+    }
+
+    /// <summary>Which cell of a row or column holds the last value that isn't past the wanted one, as Excel finds it in sorted cells; null when all are past it.</summary>
+    /// <exception cref="FormulaNotWorkedOutException">The cells aren't sorted: what Excel finds then follows from how it searches.</exception>
+    private int? Nearest((Worksheet Sheet, SheetIndex Index) at, CellRange line, CellValue wanted, bool descending)
+    {
+        var key = (at.Index, line, wanted.Kind, descending);
+        if (!_ordered.TryGetValue(key, out var ordered))
+        {
+            ordered = Ordered(at, line, wanted.Kind, descending);
+            Hold(1 + (ordered?.Places.Length ?? 0) * 3);
+            _ordered[key] = ordered;
+        }
+        if (ordered is not var (places, values))
+            throw new FormulaNotWorkedOutException();
+        Charge(20 * (1 + TextWork(wanted)));
+        var (low, high) = (0, values.Length);
+        while (low < high)
+        {
+            var middle = (low + high) / 2;
+            var order = values[middle].CompareTo(wanted);
+            if (descending ? order >= 0 : order <= 0)
+                low = middle + 1;
+            else
+                high = middle;
+        }
+        if (low == 0)
+            return null;
+        // Of equal values in falling order it isn't said which one counts.
+        if (descending && low > 1 && values[low - 1].CompareTo(values[low - 2]) == 0)
+            throw new FormulaNotWorkedOutException();
+        return places[low - 1];
+    }
+
+    /// <summary>The values of one kind in a row or column (the others are passed over); null when they aren't sorted.</summary>
+    private (int[] Places, CellValue[] Values)? Ordered((Worksheet Sheet, SheetIndex Index) at, CellRange line, CellValueKind kind, bool descending)
+    {
+        // Formulas that give no text are cells of text too, and kept apart from the others.
+        if (kind == CellValueKind.Text && at.Sheet.EmptyTexts.Count > 0)
+        {
+            Charge(at.Sheet.EmptyTexts.Count);
+            if (at.Sheet.EmptyTexts.Any(cell => line.Contains(cell.Row, cell.Column)))
+                return null;
+        }
+        var places = new List<int>();
+        var values = new List<CellValue>();
+        foreach (var (r, c, cell) in Cells(at.Index, line))
+        {
+            var value = CellValue.Of(cell);
+            if (value.Kind != kind)
+                continue;
+            Charge(TextWork(value));
+            if (values.Count > 0 && (descending ? -1 : 1) * values[^1].CompareTo(value) > 0)
+                return null;
+            places.Add(r - line.Top + c - line.Left);
+            values.Add(value);
+        }
+        return ([.. places], [.. values]);
+    }
+
+    /// <summary>Which cell of a row or column first holds the very value (or fits its wildcards), or null.</summary>
+    private int? Place((Worksheet Sheet, SheetIndex Index) at, CellRange range, CellValue wanted)
+    {
         var pattern = wanted.Kind == CellValueKind.Text && wanted.Text!.AsSpan().ContainsAny('*', '?', '~');
         // Unlike COUNTIF, a number isn't found in text.
         bool Found(CellValue value) => value.Kind == wanted.Kind && (pattern ? Matches(wanted.Text!, value.Text!) : value.CompareTo(wanted) == 0);
@@ -885,16 +1015,16 @@ internal sealed class CellFormulaEvaluator(Worksheet sheet, Lazy<SheetIndex> ind
                 var place = held - first;
                 var (down, across) = range.Left == range.Right ? (place, 0) : (0, place);
                 if (Found(CellValue.Of(at.Index.Get(range.Top + down, range.Left + across))))
-                    return CellValue.Of(place + 1);
+                    return place;
             }
-            return CellValue.NotAvailable;
+            return null;
         }
         foreach (var (r, c, cell) in Cells(at.Index, range))
         {
             if (Found(CellValue.Of(cell)))
-                return CellValue.Of(r - range.Top + c - range.Left + 1);
+                return r - range.Top + c - range.Left;
         }
-        return CellValue.NotAvailable;
+        return null;
     }
 
     // ───────────────────────── Wildcards ─────────────────────────

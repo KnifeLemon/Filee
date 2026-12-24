@@ -1,8 +1,9 @@
 // An Excel workbook of the BIFF kind (.xls, .xlt) read from its records in one walk through the stream: XlsCells takes
 // the cells, and the rest is read here: column widths (COLINFO) and row heights with their "custom" flag (ROW), the cell
-// formats (FONT, XF with XFEXT, PALETTE and Theme in the workbook globals: XlsColors) and printing (SETUP, the margin records, HCENTER / VCENTER,
-// PRINTGRIDLINES / PRINTHEADERS, HEADER / FOOTER, page breaks, WSBOOL's fit to page, the Print_Area and Print_Titles
-// names, DEFCOLWIDTH / STANDARDWIDTH / DEFAULTROWHEIGHT, WINDOW2's right-to-left flag and frozen panes with PANE).
+// formats (FONT, XF with XFEXT, PALETTE and Theme in the workbook globals: XlsColors), the names conditional formats
+// use, and printing (SETUP, the margin records, HCENTER / VCENTER, PRINTGRIDLINES / PRINTHEADERS, HEADER / FOOTER, page
+// breaks, WSBOOL's fit to page, the Print_Area and Print_Titles names, DEFCOLWIDTH / STANDARDWIDTH / DEFAULTROWHEIGHT,
+// WINDOW2's right-to-left flag and frozen panes with PANE).
 // Fonts, fills, borders, headers and names are read from BIFF8 (Excel 97–2003); older files get alignment, widths,
 // heights and the page setup. Conditional formats: BiffConditionalFormats.
 // Charts (BIFF8): an embedded chart's substream follows its OBJ record inside the worksheet's, placed by the
@@ -31,6 +32,12 @@ internal static class XlsLayout
 
         /// <summary>Chart sheets in workbook order.</summary>
         public List<ChartSheet> ChartSheets { get; } = [];
+
+        /// <summary>The workbook's own defined names and the formulas they stand for (a sheet's are in its content).</summary>
+        public Dictionary<string, string> Names { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Reads the cells of a hidden sheet; null when only the layout was asked for.</summary>
+        public Func<(string Name, int Offset), Worksheet>? ReadHidden { get; set; }
     }
 
     /// <summary>
@@ -67,6 +74,9 @@ internal static class XlsLayout
 
         /// <summary>The sheet shows (BOUNDSHEET hsState visible).</summary>
         public bool Visible { get; set; } = true;
+
+        /// <summary>The name and place of a hidden sheet, for <see cref="Book.ReadHidden"/>.</summary>
+        public (string Name, int Offset)? Hidden { get; set; }
 
         /// <summary>The conditional formats (BiffConditionalFormats; BIFF8 only).</summary>
         public List<ConditionalFormat> ConditionalFormats { get; } = [];
@@ -131,6 +141,9 @@ internal static class XlsLayout
         var themeContinues = false;
         int? extendedXfs = null;
         var extensions = new List<byte[]>();
+        var defined = new List<(string Name, int Sheet, byte[] Formula)>(); // every name in order, a built-in one without its text
+        var links = new List<bool>(); // SUPBOOK: whether it is this workbook
+        var references = new List<(int Link, int First, int Last)>(); // EXTERNSHEET: BOUNDSHEET positions
         var biff8 = file.Version == 8;
         var position = 0;
         foreach (var record in file.Records(0))
@@ -194,15 +207,26 @@ internal static class XlsLayout
                         palette[i] = $"#{data[2 + i * 4]:X2}{data[3 + i * 4]:X2}{data[4 + i * 4]:X2}";
                     break;
                 case 0x0018 when biff8 && data.Length >= 15: // NAME
-                    if ((data[0] & 0x20) != 0 && data[3] == 1)
                     {
                         var formulaLength = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(4));
                         var sheet = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(8));
-                        var nameLength = (data[14] & 0x01) != 0 ? 2 : 1;
-                        var kind = 15 + nameLength <= data.Length ? data[15] : -1;
-                        var start = 15 + nameLength;
-                        if (start + formulaLength <= data.Length && sheet > 0)
-                            names.Add((sheet - 1, kind, data.AsSpan(start, formulaLength).ToArray()));
+                        var wide = (data[14] & 0x01) != 0;
+                        var start = 15 + data[3] * (wide ? 2 : 1);
+                        var formula = start + formulaLength <= data.Length ? data.AsSpan(start, formulaLength).ToArray() : [];
+                        var builtIn = (data[0] & 0x20) != 0;
+                        if (builtIn && data[3] == 1 && sheet > 0 && start <= data.Length)
+                            names.Add((sheet - 1, data[15], formula));
+                        defined.Add((builtIn || start > data.Length ? "" : (wide ? Encoding.Unicode : Encoding.Latin1).GetString(data.AsSpan(15, start - 15)), sheet - 1, formula));
+                    }
+                    break;
+                case 0x01AE when biff8: // SUPBOOK
+                    links.Add(data.Length >= 4 && BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(2)) == 0x0401);
+                    break;
+                case 0x0017 when biff8: // EXTERNSHEET
+                    for (var i = 2; i + 6 <= data.Length; i += 6)
+                    {
+                        references.Add((BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(i)), BinaryPrimitives.ReadInt16LittleEndian(data.AsSpan(i + 2)),
+                            BinaryPrimitives.ReadInt16LittleEndian(data.AsSpan(i + 4))));
                     }
                     break;
             }
@@ -266,14 +290,40 @@ internal static class XlsLayout
             if (content is not null)
                 cells!.Begin(content, book.Styles);
             var sheet = visible[i] ? ReadSheet(file, offsets[i], charts, content is null ? null : cells) : new Sheet();
+            if (!visible[i] && cells is not null && offsets[i] >= 0 && offsets[i] < file.Stream.Length)
+                sheet.Hidden = (worksheetNames[i], offsets[i]);
             sheet.Visible = visible[i];
             sheet.Content = content;
             if (biff8 && visible[i])
             {
-                sheet.ConditionalFormats.AddRange(new BiffConditionalFormats(colors, Format).Read(
+                sheet.ConditionalFormats.AddRange(new BiffConditionalFormats(colors, Format, number => number >= 1 && number <= defined.Count && defined[(int)number - 1].Name is { Length: > 0 } name ? name : null).Read(
                     file.Records(offsets[i]).Where(r => BiffConditionalFormats.Takes(r.Id)).Select(r => (r.Id, r.Data.ToArray()))));
             }
             book.Sheets.Add(sheet);
+        }
+        if (cells is not null)
+        {
+            book.ReadHidden = hidden =>
+            {
+                var content = new Worksheet(hidden.Name);
+                cells.Begin(content, book.Styles);
+                ReadSheet(file, hidden.Offset, null, cells);
+                return content;
+            };
+            // Names of cells, for the formulas of conditional formats.
+            var words = new FormulaTokens(true, default,
+                index => index < references.Count && references[index] is var (link, first, last) && link < links.Count && links[link] && first == last
+                    && sheetIndexes.TryGetValue(first, out var at) && worksheetNames[at] is { Length: > 0 } sheetName ? sheetName : null,
+                number => number >= 1 && number <= defined.Count && defined[(int)number - 1].Name is { Length: > 0 } other ? other : null);
+            foreach (var (name, sheet, formula) in defined.Where(d => d.Name.Length > 0 && d.Formula.Length > 0))
+            {
+                if (words.Text(formula) is not { } text)
+                    continue;
+                if (sheet < 0)
+                    book.Names[name] = text;
+                else if (sheetIndexes.TryGetValue(sheet, out var at) && at < book.Sheets.Count && book.Sheets[at].Content is { } own)
+                    own.Names[name] = text;
+            }
         }
         foreach (var (offset, before, shows, name) in chartSheets)
         {

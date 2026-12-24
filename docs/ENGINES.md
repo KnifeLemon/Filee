@@ -1178,14 +1178,16 @@ services (FontResolver with font fallback, the HarfBuzz shaper, the UAX #14 line
 - **Formulas of rules** (`CellFormula.cs` parses, `CellFormulaEvaluator.cs` works them out; cells' own formulas are not
   recalculated, their saved values count). References (relative and absolute, other sheets, names of cells), the
   comparison, arithmetic and & operators and about fifty functions of the kind rules use (AND, OR, NOT, IF, IS...,
-  text, dates, COUNTIF, SUM, MOD, ROW, MATCH, ...). XLSB and XLS keep formulas as tokens, which `FormulaTokens.cs`
+  text, dates, COUNTIF, SUM, MOD, ROW, MATCH, VLOOKUP, HLOOKUP, INDEX, ...). The nearest value (MATCH with 1 or -1,
+  VLOOKUP and HLOOKUP without FALSE) is only looked for in sorted cells. XLSB and XLS keep formulas as tokens, which `FormulaTokens.cs`
   writes as text first; ODS formulas are put into the same notation (`OdsFormula.cs`). A rule with anything else is
-  not guessed at: it isn't applied and is named as left out (so are rules of XLS files that use defined names, which
-  aren't looked up there). The length, depth and work of formulas are limited; rules
+  not guessed at: it isn't applied and is named as left out. Names of XLS files (NAME, with EXTERNSHEET and SUPBOOK for
+  their sheets) are looked up too, also ones of cells on hidden sheets. The length, depth and work of formulas are limited; rules
   past the limit are named too.
 - **Sparklines** (`Sparklines.cs`, `SparklineDrawer.cs`; XLSX, XLSB and ODS, XLS has none): lines, columns and win/loss with
   their markers, highest, lowest, first, last and negative points, the axis, scales of their own, of the group or by
-  number, empty and hidden cells, right to left. Ones spaced by dates are named as left out.
+  number, empty and hidden cells, right to left; also spaced by the dates in other cells. ODS files don't say which
+  cells these are, so such a group is named as left out there.
 - **Headers and footers** (`HeaderFooterText`). Excel's codes: &L &C &R sections; &P (with +n / −n), &N (the pages of
   the whole PDF), &D and &T (the PC's short date and time), &F, &Z, &A; &B &I &U &E &S &X &Y; &"font,style", &nn and
   &K; &G pictures (XLSX legacyDrawingHF). Different first page and odd / even pages, scale with document, align
@@ -1260,8 +1262,8 @@ services (FontResolver with font fallback, the HarfBuzz shaper, the UAX #14 line
   numbers, indents and line spacing, inside the preset's text rectangle, with the body's anchor, insets, vertical
   text (vert, vert270, eaVert with CJK upright, stacked) and the shrink "shrink text on overflow" saved; text linked
   to a cell (textlink) shows that cell's text.
-- **Not printed yet.** Conditional formats whose formulas use something Filee doesn't work out, and sparklines spaced by
-  dates (`SheetCapabilities` finds both, and the file's notice says how many); rich text in XLS cells; text running past the
+- **Not printed yet.** Conditional formats whose formulas use something Filee doesn't work out, and sparklines whose
+  cells or dates aren't there (`SheetCapabilities` finds both, and the file's notice says how many); rich text in XLS cells; text running past the
   edge of a page onto the next one; black-and-white and draft printing; the margins a real printer can't print in
   (a PDF has none).
 

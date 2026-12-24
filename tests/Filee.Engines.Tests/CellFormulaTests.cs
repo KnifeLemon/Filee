@@ -12,7 +12,8 @@ public sealed class CellFormulaTests
 {
     /// <summary>
     /// A: 1 2 3 2 (A5 empty); B: "Alpha" "beta 12" "" (a formula's) TRUE #N/A; C: 7 and the text "7"; D: 20, 21 and
-    /// 22 November 2026 and 31 January 2026. A second sheet "It's" has 5 and "beta 12" in A1:A2.
+    /// 22 November 2026 and 31 January 2026. F1:G4 has the grades F, C, B and A from 0, 50, 70 and 90 on (H1:H4 empty), J the
+    /// falling numbers 9 7 5 5, K sorted text. A second sheet "It's" has 5 and "beta 12" in A1:A2.
     /// </summary>
     private static Workbook Book()
     {
@@ -31,6 +32,15 @@ public sealed class CellFormulaTests
         sheet.Set(1, 2, Text("7"));
         foreach (var (row, day) in new[] { new DateTime(2026, 11, 20), new DateTime(2026, 11, 21), new DateTime(2026, 11, 22), new DateTime(2026, 1, 31) }.Index())
             sheet.Set(row, 3, Number(NumberFormatter.ToSerial(day)));
+        foreach (var (row, (from, grade)) in new[] { (0.0, "F"), (50, "C"), (70, "B"), (90, "A") }.Index())
+        {
+            sheet.Set(row, 5, Number(from));
+            sheet.Set(row, 6, Text(grade));
+        }
+        foreach (var (row, value) in new[] { 9.0, 7, 5, 5 }.Index())
+            sheet.Set(row, 9, Number(value));
+        foreach (var (row, text) in new[] { "Apple", "Banana", "cherry" }.Index())
+            sheet.Set(row, 10, Text(text));
         book.Sheets.Add(sheet);
         var other = new Worksheet("It's");
         other.Set(0, 0, Number(5));
@@ -156,7 +166,42 @@ public sealed class CellFormulaTests
     [InlineData("ISNUMBER(MATCH(B2,'It''s'!A:A,0))", "TRUE")]
     [InlineData("MATCH(\"7\",C1:C2,0)", "2")]
     [InlineData("MATCH(9,A1:A5,0)", "#N/A")]
+    // The nearest value, in sorted cells only.
+    [InlineData("MATCH(75,F1:F4)", "3")]
+    [InlineData("MATCH(75,F1:F4,1)*10+MATCH(75,F:F,TRUE)", "33")]
+    [InlineData("MATCH(-1,F1:F4)", "#N/A")]
+    [InlineData("MATCH(6,J1:J4,-1)", "2")]
+    [InlineData("MATCH(5,J1:J4,-1)", "?")]
+    [InlineData("MATCH(10,J1:J4,-1)", "#N/A")]
+    [InlineData("MATCH(\"blue\",K1:K3)", "2")]
     [InlineData("MATCH(2,A1:A5)", "?")]
+    [InlineData("MATCH(2,J1:J4)", "?")]
+    [InlineData("MATCH(75,F1:F4,\"x\")", "#VALUE!")]
+    // Tables.
+    [InlineData("VLOOKUP(A1,A1:B4,2,0)", "Alpha")]
+    [InlineData("VLOOKUP(60,F1:G4,2)", "C")]
+    [InlineData("VLOOKUP(90,F1:G4,2,TRUE)&VLOOKUP(999,F:G,2)", "AA")]
+    [InlineData("VLOOKUP(-1,F1:G4,2)", "#N/A")]
+    [InlineData("VLOOKUP(70,F1:G4,2,FALSE)", "B")]
+    [InlineData("VLOOKUP(71,F1:G4,2,)", "#N/A")]
+    [InlineData("VLOOKUP(\"beta*\",B1:C2,2,0)", "7")]
+    [InlineData("VLOOKUP(A5,F1:G4,2)", "F")]
+    [InlineData("VLOOKUP(B5,F1:G4,2)", "#N/A")]
+    [InlineData("VLOOKUP(1,F1:G4,3)", "#REF!")]
+    [InlineData("VLOOKUP(1,F1:G4,0)", "#VALUE!")]
+    [InlineData("VLOOKUP(2,A1:B4,2)", "?")]
+    [InlineData("VLOOKUP(\"b\",B1:C5,2)", "?")] // a formula's empty text among them
+    [InlineData("VLOOKUP(50,F1:H4,3)=\"\"", "TRUE")]
+    [InlineData("ISBLANK(VLOOKUP(50,F1:H4,3))", "TRUE")]
+    [InlineData("HLOOKUP(7,C1:D2,2,0)", "7")]
+    [InlineData("HLOOKUP(10,A1:C2,2)", "7")]
+    [InlineData("INDEX(G1:G4,3)&INDEX(F1:G4,2,2)&INDEX(A1:C1,3)", "BC7")]
+    [InlineData("INDEX(G1:G4,MATCH(75,F1:F4))", "B")]
+    [InlineData("INDEX(G1:G4,5)", "#REF!")]
+    [InlineData("INDEX(G1:G4,-1)", "#VALUE!")]
+    [InlineData("INDEX(F1:G4,0,1)", "?")]
+    [InlineData("INDEX(F1:G4,2)", "?")]
+    [InlineData("SUM(INDEX(F1:G4,2,1))", "?")]
     // Days: it is Saturday, 21 November 2026.
     [InlineData("D2=TODAY()", "TRUE")]
     [InlineData("NOW()-TODAY()", "0.75")]
@@ -168,7 +213,8 @@ public sealed class CellFormulaTests
     [InlineData("DAY(EDATE(D4,1))", "28")]
     [InlineData("EOMONTH(D4,1)-D4", "28")]
     // Not read: other functions, ranges as a single value, arrays, damage.
-    [InlineData("VLOOKUP(A1,A1:B4,2,0)", "?")]
+    [InlineData("CHOOSE(1,A1,A2)", "?")]
+    [InlineData("VLOOKUP(A1,2,2,0)", "?")]
     [InlineData("A1:A4=2", "?")]
     [InlineData("SUM({1,2})", "?")]
     [InlineData("A1+", "?")]
@@ -275,6 +321,7 @@ public sealed class CellFormulaTests
             0x4C, .. U32(0), .. U16(0xFFFE), 0x19, 0x40, 0, 1, 0x17, 0, 0, 0x0E, 0x42, 2, .. U16(36)]));
         Assert.Equal("COUNTIF($A:$A,$A5)>1", Tokens(false, [0x25, .. U32(0), .. U32(1_048_575), .. U16(0), .. U16(0), 0x4C, .. U32(0), .. U16(0x8000),
             0x41, .. U16(346), 0x1E, 1, 0, 0x0D]));
+        Assert.Equal("VLOOKUP(7,$F$1:$G$4,2,)", Tokens(true, [0x1E, 7, 0, 0x25, .. U16(0), .. U16(3), .. U16(5), .. U16(6), 0x1E, 2, 0, 0x16, 0x42, 4, .. U16(102)]));
         Assert.Equal("SUM($A$1)", Tokens(false, [0x24, .. U32(0), .. U16(0), 0x19, 0x10, 0, 0]));
         // Order is kept where the tokens say it without brackets: (1+2)*3, 1-(2-3).
         Assert.Equal("(1+2)*3", Tokens(false, 0x1E, 1, 0, 0x1E, 2, 0, 0x03, 0x1E, 3, 0, 0x05));

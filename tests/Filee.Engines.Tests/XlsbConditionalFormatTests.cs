@@ -192,7 +192,8 @@ public sealed class XlsbConditionalFormatTests(EngineFixture fx) : IClassFixture
     }
 
     /// <summary>A sheet with three numbers, a rule with a formula, and a group of columns as sparklines.</summary>
-    internal static XlsbBuilder Sparklines()
+    /// <param name="byDate">The points are spaced by the numbers they show themselves.</param>
+    internal static XlsbBuilder Sparklines(bool byDate = false)
     {
         var book = new XlsbBuilder();
         book.Dxfs.Add((XlsbColor.Rgb(0xFFC7CE), null, true));
@@ -203,7 +204,7 @@ public sealed class XlsbConditionalFormatTests(EngineFixture fx) : IClassFixture
         book.ExtraWorkbookRecords.Add(RecordWriter.Encode(362, [.. U32(1), .. U32(0), .. U32(0), .. U32(0)])); // BrtExternSheet
         byte[] source = [0x3B, .. U16(0), .. U32(0), .. U32(2), .. U16(0), .. U16(0)];
         // Columns: gaps, the highest marked, the lowest end shared, the highest a number.
-        sheet.ExtraRecords.Add(RecordWriter.Encode(1041, [.. U32(0), .. U16(1 << 1 | 1 << 4 | 1 << 14), .. Enumerable.Range(1, 8).SelectMany(c => XlsbColor.Rgb(c).Bytes()),
+        sheet.ExtraRecords.Add(RecordWriter.Encode(1041, [.. byDate ? [.. U32(4), .. U32(1), .. U32(0), .. U32((uint)source.Length), .. U32(0), .. source] : U32(0), .. U16((ushort)((byDate ? 1 : 0) | 1 << 1 | 1 << 4 | 1 << 14)), .. Enumerable.Range(1, 8).SelectMany(c => XlsbColor.Rgb(c).Bytes()),
             .. F64(9), .. F64(0), .. F64(1.5), .. U32(1)]));
         sheet.ExtraRecords.Add(RecordWriter.Encode(1043, [.. U32(6), .. U32(1), .. U32(0), .. U32(1), .. U32(1), .. U32(1), .. U32(3), .. U32(3),
             .. U32(1), .. U32(0), .. U32((uint)source.Length), .. U32(0), .. source]));
@@ -231,6 +232,10 @@ public sealed class XlsbConditionalFormatTests(EngineFixture fx) : IClassFixture
         var figures = SparklineLook.Of(read.Sheets[0], read, new CellRange(0, 0, 9, 9), TestContext.Current.CancellationToken).Drawn[(1, 3)];
         Assert.Equal([1, 2, 3], figures.Points);
         Assert.Equal((1, 9), (figures.Low, figures.High));
+
+        var dated = XlsbReader.Read(Sparklines(byDate: true).SaveXlsb(Path.Combine(fx.NewFolder(), "dated.xlsb")));
+        Assert.Equal((true, "'Data'!$A$1:$A$3"), (dated.Sheets[0].Sparklines[0].Group!.ByDate, dated.Sheets[0].Sparklines[0].Group!.Dates));
+        Assert.Equal([0, 0.5, 1], SparklineLook.Of(dated.Sheets[0], dated, new CellRange(0, 0, 9, 9), TestContext.Current.CancellationToken).Drawn[(1, 3)].Places!);
     }
 
     [Fact]

@@ -117,7 +117,8 @@ internal sealed class CellFormula
         ("MOD", 2, 2), ("ABS", 1, 1), ("INT", 1, 1), ("ROUND", 2, 2), ("ROUNDUP", 2, 2), ("ROUNDDOWN", 2, 2), ("FLOOR", 2, 2),
         ("ROW", 0, 1), ("COLUMN", 0, 1),
         ("SUM", 1, 255), ("AVERAGE", 1, 255), ("MIN", 1, 255), ("MAX", 1, 255), ("COUNT", 1, 255), ("COUNTA", 1, 255),
-        ("COUNTBLANK", 1, 1), ("COUNTIF", 2, 2), ("COUNTIFS", 2, 254), ("LARGE", 2, 2), ("SMALL", 2, 2), ("MATCH", 3, 3),
+        ("COUNTBLANK", 1, 1), ("COUNTIF", 2, 2), ("COUNTIFS", 2, 254), ("LARGE", 2, 2), ("SMALL", 2, 2),
+        ("MATCH", 2, 3), ("VLOOKUP", 3, 4), ("HLOOKUP", 3, 4), ("INDEX", 2, 3),
         ("TODAY", 0, 0), ("NOW", 0, 0), ("DATE", 3, 3), ("YEAR", 1, 1), ("MONTH", 1, 1), ("DAY", 1, 1), ("WEEKDAY", 1, 2),
         ("EDATE", 2, 2), ("EOMONTH", 2, 2),
     ];

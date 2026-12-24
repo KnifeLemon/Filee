@@ -10,8 +10,9 @@ using System.Text;
 namespace Filee.Engines.Office.Sheets;
 
 /// <param name="colors">The workbook's palette and theme.</param>
+/// <param name="name">The workbook's defined name by its number (from 1); null when there is none.</param>
 /// <param name="format">A number format code by its id.</param>
-internal sealed class BiffConditionalFormats(XlsColors colors, Func<int, string?> format)
+internal sealed class BiffConditionalFormats(XlsColors colors, Func<int, string?> format, Func<uint, string?>? name = null)
 {
     private const int CondFmt = 0x01B0;
     private const int Cf = 0x01B1;
@@ -157,7 +158,7 @@ internal sealed class BiffConditionalFormats(XlsColors colors, Func<int, string?
         }
     }
 
-    private static ConditionalFormat Conditions(ConditionalFormat rule, int type, int template, int op, int parameter, ReadOnlySpan<byte> first, ReadOnlySpan<byte> second)
+    private ConditionalFormat Conditions(ConditionalFormat rule, int type, int template, int op, int parameter, ReadOnlySpan<byte> first, ReadOnlySpan<byte> second)
     {
         var formulas = new List<string?>();
         foreach (var rgce in new[] { first.ToArray(), second.ToArray() })
@@ -198,13 +199,13 @@ internal sealed class BiffConditionalFormats(XlsColors colors, Func<int, string?
         };
     }
 
-    /// <summary>A formula as SpreadsheetML would write it; null for what <see cref="FormulaTokens"/> doesn't put into words. Rules can't point to other sheets here.</summary>
-    private static string? Formula(byte[] rgce, (int Row, int Column) origin) => new FormulaTokens(true, origin, null, null).Text(rgce);
+    /// <summary>A formula as SpreadsheetML would write it; null for what <see cref="FormulaTokens"/> doesn't put into words. Rules can't point to other sheets here, but names can.</summary>
+    private string? Formula(byte[] rgce, (int Row, int Column) origin) => new FormulaTokens(true, origin, null, name).Text(rgce);
 
     // ───────────────────────── Scales, bars, icons ─────────────────────────
 
     /// <summary>A CFVO: the kind, a formula, and a number when there is no formula.</summary>
-    private static Threshold Threshold(ConditionalFormat rule, ref BiffFields fields)
+    private Threshold Threshold(ConditionalFormat rule, ref BiffFields fields)
     {
         var kind = fields.U8();
         var rgce = fields.Bytes(fields.U16());
@@ -263,7 +264,7 @@ internal sealed class BiffConditionalFormats(XlsColors colors, Func<int, string?
         };
     }
 
-    private static ConditionalFormat Icons(ConditionalFormat rule, ref BiffFields fields)
+    private ConditionalFormat Icons(ConditionalFormat rule, ref BiffFields fields)
     {
         fields.Skip(3); // unused, reserved1
         var (count, set, flags) = (fields.U8(), fields.U8(), fields.U8());
