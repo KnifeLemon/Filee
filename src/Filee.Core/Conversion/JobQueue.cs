@@ -121,9 +121,9 @@ public sealed partial class JobQueue : IAsyncDisposable
         Notify(job);
 
         var workDir = Path.Combine(DefaultWorkRoot, job.Id);
-        Directory.CreateDirectory(workDir);
         try
         {
+            Directory.CreateDirectory(workDir);
             if (job.Fetcher is { } fetcher)
                 await FetchSourcesAsync(job, fetcher);
 
@@ -200,7 +200,7 @@ public sealed partial class JobQueue : IAsyncDisposable
         }
 
         Notify(job);
-        JobFinished?.Invoke(this, job);
+        RaiseFinished(job);
     }
 
     /// <summary>Share of a fetched file's progress that saving it takes; converting it fills the rest.</summary>
@@ -1995,6 +1995,25 @@ public sealed partial class JobQueue : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Tells every handler the job ended. One that throws (the history couldn't be written) is logged: it would
+    /// otherwise end the worker, and no later job would ever start.
+    /// </summary>
+    private void RaiseFinished(ConversionJob job)
+    {
+        foreach (var handler in JobFinished?.GetInvocationList().Cast<EventHandler<ConversionJob>>() ?? [])
+        {
+            try
+            {
+                handler(this, job);
+            }
+            catch (Exception ex)
+            {
+                _log.LogError(ex, "JobFinished handler threw for job {Job}", job.Id);
+            }
+        }
+    }
+
     private async Task WorkLoopAsync()
     {
         await foreach (var job in _channel.Reader.ReadAllAsync())
@@ -2006,7 +2025,7 @@ public sealed partial class JobQueue : IAsyncDisposable
                     job.State = JobState.Cancelled;
                     Release(job);
                     Notify(job);
-                    JobFinished?.Invoke(this, job);
+                    RaiseFinished(job);
                     continue;
                 }
                 await RunAsync(job);

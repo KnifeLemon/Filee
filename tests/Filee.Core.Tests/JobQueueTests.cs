@@ -180,6 +180,27 @@ public class JobQueueTests
     }
 
     /// <summary>Converts like <see cref="FakeConverter"/> once the gate opens.</summary>
+    /// <summary>
+    /// A handler that throws when a job ends (history.json held by another program) keeps neither the other handlers
+    /// from hearing of it nor the next jobs from running.
+    /// </summary>
+    [Fact]
+    public async Task A_finish_handler_that_throws_does_not_stop_the_queue()
+    {
+        using var dir = new TempDir();
+        await using var queue = new JobQueue(new ConverterCatalog([new FakeConverter("magick", new ConversionEdge("jpg", "png"))]));
+        using var heard = new SemaphoreSlim(0);
+        queue.JobFinished += (_, _) => throw new UnauthorizedAccessException("history.json is held");
+        queue.JobFinished += (_, _) => heard.Release();
+
+        foreach (var name in new[] { "a.jpg", "b.jpg" })
+        {
+            var job = queue.Enqueue([dir.File(name)], new Preset { TargetFormat = "png" }, "Test");
+            Assert.True(await heard.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken), name);
+            Assert.Equal(JobState.Completed, job.State);
+        }
+    }
+
     private sealed class GatedConverter(Task gate, params ConversionEdge[] edges) : IConverter
     {
         private readonly FakeConverter _inner = new("gated", edges);

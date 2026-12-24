@@ -21,18 +21,21 @@ Rename this heading to the version number when you release it.
 <!-- update
 level: required
 ko: 탐색기에서 Ctrl + Alt + Space로 도넛을 열 때 선택한 파일 하나가 빠지던 문제를 고쳤어요
+ko: 변환이 끝나는 순간 기록 파일을 저장하지 못하면 다음 변환이 모두 멈춰 있던 문제를 고쳤어요
 ko: PDF 압축이 도면과 벡터 그림이 많은 PDF도 더 작게 줄여요
 ko: 셀을 넘치는 긴 글이나 이모지가 있어도 PDF의 표가 워드에서 표로 남아요
 ko: 인쇄용 PDF의 CMYK 색이 JPG와 TIFF에서 그대로 유지돼요
 ko: DPX 이미지와 Y4M, IVF, NUT 동영상을 열고 저장하고, OpenRaster 그림(.ora)을 열 수 있어요
 ko: 리눅스 Hyprland에서 Filee를 켠 뒤 처음 여는 도넛이 화면 구석이 아니라 커서 위치에 열려요
 en: In File Explorer, Ctrl + Alt + Space no longer leaves out one of the selected files
+en: Conversions no longer wait forever after the history could not be saved
 en: Compress PDF makes PDFs full of vector drawings smaller
 en: Tables in a PDF stay tables in Word when a cell holds emoji or text too long for it
 en: CMYK colours of print PDFs stay as they are in JPG and TIFF
 en: Opens and saves DPX pictures and Y4M, IVF and NUT videos, and opens OpenRaster art (.ora)
 en: On Linux with Hyprland, the first donut after Filee starts opens at the cursor, not in the corner of the screen
 zh: 在资源管理器中按 Ctrl + Alt + Space 打开圆环时，不再漏掉一个选中的文件
+zh: 历史记录无法保存后，后续转换不再一直等待
 zh: “压缩 PDF”能把含大量矢量图形的 PDF 压得更小
 zh: 单元格里有表情符号或过长文字时，PDF 中的表格转换到 Word 后仍是表格
 zh: 印刷用 PDF 的 CMYK 颜色在 JPG 和 TIFF 中保持不变
@@ -60,6 +63,10 @@ zh: 在 Linux 的 Hyprland 上，启动 Filee 后第一次打开的圆环会出�
 - **The shortcut takes every selected file** (#2509). In File Explorer, **Ctrl + Alt + Space** also deselected the
   file with the focus, the first one after **Ctrl + A**, so the donut opened with one file fewer: merging four PDFs
   gave a PDF of three.
+
+- **Conversions no longer stop until Filee is restarted**. When a program such as a virus scanner held Filee's history
+  file, or the disk was full, just as a conversion ended, every conversion after it waited forever. They now run, and
+  only that one entry is missing from the history.
 
 - **Compress PDF makes drawings smaller** (by @cre8ive-marketing, #2405). Design programs write the curves of a
   drawing with up to 6 decimals, which is most of the size of a brochure of vector art, and Compress PDF left them as
