@@ -72,6 +72,9 @@ public static class FormatRegistry
         // Krita's own file (#903): a ZIP whose merged picture (mergedimage.png) is read, as Krita shows it. ".kra~" is the
         // backup Krita keeps of the previous save, the same file under another name (#1077).
         new("kra", "Krita (KRA)", FormatCategory.Image, ["kra", "kra~"], Writable: false),
+        // OpenRaster's layered art (.ora, #2057), written by Krita, MyPaint and GIMP: a ZIP whose merged picture
+        // (mergedimage.png) is read, as the editor shows it.
+        new("ora", "OpenRaster", FormatCategory.Image, ["ora"], Writable: false),
         // Paint.NET's own file, read and written by Filee: layers merged for other pictures, kept between PDN and PSD.
         new("pdn", "Paint.NET (PDN)", FormatCategory.Image, ["pdn"]),
         // Valve's texture for the Source engine (Garry's Mod, Counter-Strike: Source, Team Fortress 2), read and written by

@@ -1519,6 +1519,9 @@ internal static class SettingsMigrations
         // v149: "Shift dates" (#2094), after "Upscale" as in a new library, in the palette only.
         if (from < 149 && presets.All(p => p.Id != BuiltInData.ShiftDatesId))
             changed |= AddLikeNewLibrary(presets, BuiltInData.ShiftDatesId);
+        // v150: OpenRaster art (.ora, #2057) learns the images donut; custom claims stay put.
+        if (from < 150)
+            changed |= LearnExtensions(profiles, out _, ["ora"]);
         return changed;
     }
 

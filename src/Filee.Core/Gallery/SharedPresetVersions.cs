@@ -143,6 +143,7 @@ internal static class SharedPresetVersions
         ["aseprite"] = "2.8.0",
         ["dwfx"] = "2.8.0",
         ["ttc"] = "2.8.0",
+        ["ora"] = Next,
     };
 
     /// <summary>

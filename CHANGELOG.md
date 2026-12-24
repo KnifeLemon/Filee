@@ -14,6 +14,23 @@ change, a language may repeat; a language without lines shows the English ones):
 - `recommended`: bug fixes. The card shows once per version.
 - `optional`: new features only. No card, the sidebar button only.
 
+## Unreleased
+
+Rename this heading to the version number when you release it.
+
+<!-- update
+level: optional
+en: OpenRaster layered art (.ora) opens as its merged picture
+ko: OpenRaster 레이어 그림(.ora)을 합쳐진 그림으로 열 수 있어요
+zh: OpenRaster 分层绘图（.ora）以合并后的图片打开
+-->
+
+### New formats
+
+- **OpenRaster layered art (`.ora`)** (by @clean99, #2057). Layered artwork saved by Krita, MyPaint or GIMP opens as
+  its merged picture (`mergedimage.png`), so it converts to PNG, JPG, PDF and the other image formats as its editor
+  shows it. A file without a merged picture gives a clear error; Filee doesn't compose the layers itself.
+
 ## 2.8.0
 
 <!-- update
