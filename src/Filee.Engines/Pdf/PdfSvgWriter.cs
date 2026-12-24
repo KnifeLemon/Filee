@@ -26,10 +26,11 @@
 //   narrower than the PDF's. The text itself lies on top as transparent SVG text, a line at a time, each character
 //   where the PDF puts it (an OCR text layer too), so it can be selected, copied and searched.
 //
-// Annotations and form fields are drawn as their appearances have them, over the page; layers that are off where the PDF
-// opens aren't drawn. Not drawn, as for PDF → PPTX: text in pattern cells. Limits: the recorder's (PdfSlideDrawingProcessor), PdfRasterCache's glyph outlines and Type 3 paints, at most
-// MaxPicturePixels of pictures decoded a page and DocumentLimits.MaxPdfStreamBytes of SVG a page, DocumentLimits.MaxPages
-// pages; a PDF past these is refused with error.document_too_large.
+// Annotations and form fields are drawn as their appearances have them, over the page; layers that are off where the
+// PDF opens aren't drawn. Not drawn, as for PDF → PPTX: text in pattern cells. Limits: the recorder's
+// (PdfSlideDrawingProcessor), PdfRasterCache's glyph outlines and Type 3 paints, at most MaxPicturePixels of pictures
+// decoded a page and DocumentLimits.MaxPdfStreamBytes of SVG a page, DocumentLimits.MaxPages pages; a PDF past these is
+// refused with error.document_too_large.
 
 using System.Globalization;
 using System.IO.Hashing;

@@ -181,7 +181,7 @@ internal sealed record PdfPaintedShading(int Order, PdfClip? Clip, PdfMask? Mask
 /// </summary>
 /// <param name="Code">The character code in <paramref name="Font"/>, whose outline is drawn when the font has one.</param>
 /// <param name="Unicode">The character, drawn with an installed font when <paramref name="Font"/> has no outline.</param>
-/// <param name="Stroked">Painted as an outline (text rendering modes 1 and 5) rather than filled.</param>
+/// <param name="Stroked">Painted as an outline (text rendering modes 1 and 5; 2 and 6 paint the glyph twice) rather than filled.</param>
 internal sealed record PdfPaintedGlyph(int Order, PdfClip? Clip, PdfMask? Mask, IFont Font, int Code, string Unicode, SKMatrix Matrix,
     PdfPaintColor Color, bool Stroked, float LineWidth) : PdfPaint(Order, Clip, Mask)
 {
@@ -1447,7 +1447,11 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
             }
             if (_drawing.Letters.Count < MaxLetters
                 && Letter(font, currentState, code, unicode, renderingMatrix, textMatrix, transformationMatrix, characterBoundingBox) is { } letter)
+            {
                 _drawing.Letters.Add(letter);
+                if (Outline(letter, currentState) is { } outline)
+                    _drawing.Letters.Add(outline);
+            }
         }
         else if (_glyphProcedure && _budget.Type3Letters < MaxType3Letters && _budget.Paints < MaxPaints
                  && Letter(font, currentState, code, unicode, renderingMatrix, textMatrix, transformationMatrix, characterBoundingBox) is { } letter)
@@ -1456,9 +1460,17 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
             _budget.Type3Letters++;
             _budget.Paints++;
             _drawing.Paints.Add(letter);
+            if (Outline(letter, currentState) is { } outline)
+                _drawing.Paints.Add(outline);
         }
         _order++;
     }
+
+    /// <summary>The outline drawn over a filled glyph (text rendering modes 2 and 6); null when there is none.</summary>
+    private PdfPaintedGlyph? Outline(PdfPaintedGlyph filled, CurrentGraphicsState state) =>
+        state.FontState.TextRenderingMode is TextRenderingMode.FillThenStroke or TextRenderingMode.FillThenStrokeClip && filled.Procedure is null
+        && PaintOf(state.CurrentStrokingColor, state.AlphaConstantStroking) is { } color
+            ? filled with { Color = color, Stroked = true } : null;
 
     /// <summary>A glyph as painted, or null when it paints nothing (invisible text, as OCR layers have).</summary>
     private PdfPaintedGlyph? Letter(IFont font, CurrentGraphicsState state, int code, string unicode, in TransformationMatrix rendering,

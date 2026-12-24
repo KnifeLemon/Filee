@@ -2974,6 +2974,8 @@ each paragraph keeps its place on the page instead of joining a document's flow.
   (`/AP /N`, the state `/AS` picks) lie on top of the page as a viewer shows them, stretched onto their rectangles:
   rectangles and lines as shapes, their text and pictures drawn. Not hidden and no-view ones, popups, those on a layer
   that is off, or ones without an appearance (`/NeedAppearances` forms filled in by a program that wrote none).
+- **Text rendering modes** (`Tr`, PDF → SVG too): text that clips (4 to 7) is drawn, and what is painted after it shows
+  through its letters; filled and stroked text (2, 6) has both in an SVG, on a slide a text box of mode 2 has the fill only.
 - **Not rebuilt yet**: form values as text boxes, text inside pattern cells, vertical CJK writing. PDF → DOCX stays the route for a document that
   should flow.
 

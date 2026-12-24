@@ -194,6 +194,43 @@ public class PdfPageDrawingTests(EngineFixture fx) : IClassFixture<EngineFixture
         Shows(page, 218, 100, Blue);
     }
 
+    // ───────── Text rendering modes ─────────
+
+    /// <summary>What each mode that clips (4 to 7) paints of its own in the letter's upper half; below the red shows through it.</summary>
+    [Theory]
+    [InlineData("svg", 4)]
+    [InlineData("svg", 5)]
+    [InlineData("svg", 6)]
+    [InlineData("svg", 7)]
+    [InlineData("pptx", 4)]
+    [InlineData("pptx", 5)]
+    [InlineData("pptx", 6)]
+    [InlineData("pptx", 7)]
+    public async Task Text_that_clips_lets_what_follows_show_through_its_letters(string format, int mode)
+    {
+        // An "I" 28 pt wide from x = 128 to 156, y = 60 to 275; the red covers it up to y = 150.
+        var pdf = Page($"q 0 0 1 rg 0 0.6 0 RG 4 w BT /F1 300 Tf {mode} Tr 100 60 Td (I) Tj ET 1 0 0 rg 0 0 400 150 re f Q 0 0 1 rg 300 100 50 50 re f");
+
+        using var page = await DrawnAsync(pdf, format);
+
+        Shows(page, 142, 100, Red);
+        Shows(page, 142, 200, mode is 4 or 6 ? Blue : White);
+        var outline = Count(page, new SKRect(120, 160, 135, 260), new SKColor(0, 153, 0));
+        Assert.True(mode is 5 or 6 ? outline > 100 : outline == 0, $"{outline} pixels of outline");
+        Shows(page, 100, 100, White);
+        Shows(page, 200, 100, White);
+        Shows(page, 325, 125, Blue); // Q ends the clip
+    }
+
+    [Fact]
+    public async Task Filled_and_stroked_text_keeps_its_outline_in_an_SVG()
+    {
+        using var page = await DrawnAsync(Page("1 0 0 rg 0 0 1 RG 8 w BT /F1 300 Tf 2 Tr 100 60 Td (I) Tj ET"), "svg");
+
+        Shows(page, 142, 150, Red);
+        Assert.InRange(Count(page, new SKRect(120, 80, 135, 250), Blue), 5000, 5900); // 8 pt of its 170 pt, 4 samples a square point
+    }
+
     [Fact]
     public async Task Layers_that_are_off_are_not_in_an_SVG()
     {

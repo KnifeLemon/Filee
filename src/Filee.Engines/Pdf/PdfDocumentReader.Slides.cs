@@ -481,6 +481,9 @@ internal sealed partial class PdfDocumentReader
         {
             if (covers >= MaxCovers || checks >= MaxCoverChecks)
                 break;
+            // What shows through letters (text rendering modes 4 to 7) doesn't cover them: their edges stay to be seen.
+            if (paint.Clip is { Text: true })
+                continue;
             SKPath? outline = null;
             var owned = false;
             switch (paint)
@@ -816,9 +819,8 @@ internal sealed partial class PdfDocumentReader
             }
             if (found.Count > room)
                 return null;
-            var below = found.Select(i => _items[i].Paint).ToList();
-            below.Sort((a, b) => a.Order.CompareTo(b.Order));
-            return below;
+            // A glyph's outline has its fill's order: it comes after it.
+            return [.. found.OrderBy(i => _items[i].Paint.Order).ThenBy(i => i).Select(i => _items[i].Paint)];
         }
     }
 

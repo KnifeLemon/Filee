@@ -25,6 +25,8 @@ Rename this heading to the version number when you release it.
   are where the PDF has them. Forms placed at another size are no longer cut away, and an SVG leaves out layers that are off.
 - **Hatches and other patterns keep their colour in PDF → SVG and PDF → PowerPoint**: patterns coloured where they are
   used came out black, and text filled with a gradient or pattern was painted wrong on slides.
+- **PDF → SVG keeps the outline of text that is both filled and outlined**, and PDF → PowerPoint no longer loses the
+  outlines of letters a picture or colour shows through.
 
 ## 2.8.0
 
