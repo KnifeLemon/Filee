@@ -79,19 +79,19 @@ internal sealed partial class HwpxReader
                     builder.AddText(art, format);
                 break;
             case "compose":
-                // Overlapping characters (글자 겹치기): read for the writers, the characters one after the other.
+                // Overlapping characters (글자 겹치기); too many of them, the characters one after the other.
                 if ((Attr(element, "composeText") ?? Child(element, "composeText")?.Value) is not { Length: > 0 } composed)
                     break;
-                if (_forLayout && composed.Length <= HTextObject.MaxLength)
+                if (composed.Length <= HTextObject.MaxLength)
                     builder.Add(Compose(element, composed, format));
                 else
                     builder.AddText(composed, format);
                 break;
             case "dutmal":
-                // Ruby text (덧말): read for the writers, the main text without the small one.
+                // Ruby text (덧말); without a small text, or too long, its main text.
                 if ((Attr(element, "mainText") ?? Child(element, "mainText")?.Value) is not { Length: > 0 } main)
                     break;
-                if (_forLayout && Ruby(element, main, format) is { } ruby)
+                if (Ruby(element, main, format) is { } ruby)
                     builder.Add(ruby);
                 else
                     builder.AddText(main, format);

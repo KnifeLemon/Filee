@@ -27,7 +27,7 @@ internal static partial class Kepub
     /// <summary>Elements whose text is not reading text.</summary>
     private static readonly HashSet<string> Skipped = new(StringComparer.OrdinalIgnoreCase)
     {
-        "script", "style", "textarea", "select", "option", "noscript", "head", "title",
+        "script", "style", "textarea", "select", "option", "noscript", "head", "title", "rp",
     };
 
     /// <summary>Elements that start a new paragraph number.</summary>

@@ -64,8 +64,9 @@ internal sealed partial class ParagraphLayouter
 
     private LaidTextObject Ruby(HRuby ruby)
     {
-        var (main, small) = (Line(ruby.Text, ruby.Format), Line(ruby.Small, ruby.SmallFormat));
-        var (size, smallSize) = (Points(ruby.Format), Points(ruby.SmallFormat));
+        var smallFormat = ruby.SmallFormat with { Size = ruby.SmallSize(ruby.Format.Size ?? 1000) };
+        var (main, small) = (Line(ruby.Text, ruby.Format), Line(ruby.Small, smallFormat));
+        var (size, smallSize) = (Points(ruby.Format), Points(smallFormat));
         var width = Math.Max(main.Width, small.Width);
         var left = (width - main.Width) / 2;
         // The small text's em box on the main text's, whose baseline is 85 % down as in every line of 한글's.

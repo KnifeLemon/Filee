@@ -1335,7 +1335,11 @@ internal sealed partial class DocxReader
                 break;
             case "instrText" or "delInstrText":
                 if (_fields.LastOrDefault() is { Result: false } field)
+                {
+                    if (field.Formats.Count == 0 || field.Formats[^1].Format != format)
+                        field.Formats.Add((field.Instruction.Length, format));
                     field.Instruction.Append(child.Value);
+                }
                 break;
             case "drawing":
                 if (ShowsText())
@@ -1537,7 +1541,7 @@ internal sealed partial class DocxReader
         // Word notes start with the reference mark and a space; 한글 writes its own number, and so does the layout in
         // front of the text when the mark starts it.
         if (note.Blocks.FirstOrDefault() is HParagraph first && first.Inlines.FindIndex(i => i is not HNoteNumber) is var index and >= 0
-            && first.Inlines[index] is HText { Text: var text } leading)
+            && first.Inlines[index] is HText { Whole: false, Text: var text } leading)
         {
             var trimmed = text.TrimStart();
             first.Inlines[index] = new HText(trimmed, leading.Format);
@@ -1593,6 +1597,9 @@ internal sealed partial class DocxReader
     private sealed class FieldState
     {
         public readonly StringBuilder Instruction = new();
+
+        /// <summary>Where in the instruction the text of another format starts, and that format (an EQ field's own look).</summary>
+        public readonly List<(int At, HCharFormat Format)> Formats = [];
         public bool Result;
         public bool Suppress;
         public string? Target;
@@ -1697,6 +1704,10 @@ internal sealed partial class DocxReader
                     field.Suppress = true;
                     break;
                 }
+            case "EQ" when ShowsText() && _deletion is null && Overlaid(field, format) is { } overlaid:
+                builder.Add(overlaid);
+                field.Suppress = true;
+                break;
             case "FORMCHECKBOX" or "FORMDROPDOWN" when ShowsText() && FormFieldText(field.FormData) is { } shown:
                 // A legacy check box or drop-down has no result text: Word prints the box (checked or not) and the
                 // chosen entry.

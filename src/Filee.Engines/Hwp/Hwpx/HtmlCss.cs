@@ -46,7 +46,7 @@ internal sealed partial class CssStyleSheet
     {
         "font-weight", "font-style", "text-decoration", "text-decoration-line", "vertical-align", "text-align",
         "display", "page-break-before", "page-break-after", "break-before", "break-after", "white-space",
-        "text-indent", "list-style", "list-style-type", "font-variant",
+        "text-indent", "list-style", "list-style-type", "font-variant", "ruby-position", "ruby-align",
     };
 
     /// <summary>

@@ -272,6 +272,14 @@ internal sealed partial class HwpxWriter
                     runs.Control(CharPr(charPrBase, equation.Format, link), Equation(equation, charPrBase), isObject: true);
                     _plainText.Append(equation.Text);
                     break;
+                case HRuby ruby:
+                    runs.Control(CharPr(charPrBase, ruby.Format, link), Ruby(ruby), isObject: true);
+                    _plainText.Append(ruby.Text);
+                    break;
+                case HCompose compose:
+                    runs.Control(CharPr(charPrBase, compose.Format, link), Compose(compose, charPrBase), isObject: true);
+                    _plainText.Append(compose.Text);
+                    break;
                 case HText text:
                     runs.Text(CharPr(charPrBase, text.Format, link), Insertion(text.Format, Escape(text.Text)));
                     _plainText.Append(text.Text);

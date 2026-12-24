@@ -90,7 +90,7 @@ public sealed class HangulCharacterTests(EngineFixture fx) : IClassFixture<Engin
     }
 
     [Fact]
-    public void The_writers_get_the_main_text_and_the_characters_as_text()
+    public void The_writers_get_them_too_and_text_only_ones_their_text()
     {
         var (hwpx, hwp) = (File("a.hwpx"), File("a.hwp"));
         Package(hwpx, Ruby + Compose);
@@ -98,8 +98,10 @@ public sealed class HangulCharacterTests(EngineFixture fx) : IClassFixture<Engin
 
         foreach (var document in new[] { HwpxReader.Read(hwpx, File("media")), HwpReader.Read(hwp, File("media")) })
         {
-            Assert.Empty(Inlines(document).OfType<HTextObject>());
+            Assert.Equal(2, Inlines(document).OfType<HTextObject>().Count());
             Assert.Equal("앞본말25뒤", Text(document));
+            Assert.Equal("앞본말25뒤", PlainTextWriter.Write(document).Trim());
+            Assert.Equal("앞본말25뒤", MarkdownWriter.Write(document, _ => null).Replace("*", "", StringComparison.Ordinal).Trim());
         }
     }
 

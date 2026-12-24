@@ -1645,6 +1645,20 @@ in `src/Filee.Engines/Typesetting`.
     taller. 글자 겹치기 (`hp:compose`): the characters over each other, or in a circle, square, triangle, rhombus … as wide
     as the text is high (reversed: filled, with white characters), narrowed to fit. The proportions of the frames and the
     reading of `charSz` (tenths of the text's size up or down) are ours, not compared with a page printed by 한글.
+  - Both go to the other formats as what each has (`HRuby`, `HCompose`), and are read back from them:
+
+    | | Ruby | Overlapping characters |
+    |---|---|---|
+    | HWPX, HWP | `hp:dutmal`: size as a ratio, not a colour or font of its own | `hp:compose` |
+    | DOCX | `w:ruby`; none below its text, so such a small text goes above | the enclosed character Unicode has (⑫, ㉮, ❸), else the EQ field Word's "Enclose Characters" writes (`eq \o\ac(○,12)`), with the nearest of ○ □ △ ◇ and their filled ones |
+    | ODT | `text:ruby`, the small text's look a named style | the enclosed character, else the text |
+    | HTML, EPUB, Kindle | `<ruby>` with `<rp>`, for readers without ruby | the enclosed character, else the text |
+    | TXT, Markdown and the rest | the base text alone | the text |
+
+    An EQ field has no result text, as Word writes it; its arguments are parted by a comma, which Word reads by the
+    system's list separator (a semicolon in some countries). `DocxReader.Characters.cs` reads both, and the phonetic guide
+    of `.doc` files, an EQ field too. A base longer than 40 characters in HTML and ODT, which break it over lines, stays
+    text (in HTML with the small text in parentheses, as is a ruby with pictures, links or another ruby in it).
   - 글맵시 is a text box whose text fills it (`HTextArt.Fit`, as WordArt), in its own font and its fill's colour. The shape
     it follows (`textShape`) isn't drawn and is noted. What an HWP record holds after the font style isn't in Hancom's
     document: only the number of the shape is read, to know that there is one.
@@ -2107,7 +2121,7 @@ specification, so ODT → DOCX / HWPX / PDF / Markdown / HTML and anything → O
 - text: fonts (through `style:font-face`), sizes (also in percent of the parent's), bold, italic, underline, strike,
   colour, background, super/subscript, letter spacing; white space as ODF collapses it (`text:s`, `text:tab`,
   `text:line-break`); spans, links (`text:a`, with their character style), bookmarks, page number and page count
-  fields; other fields, `text:meta` and ruby keep the text they show. Comments, tracked deletions and hidden text are
+  fields; ruby (`text:ruby`); other fields and `text:meta` keep the text they show. Comments, tracked deletions and hidden text are
   left out;
 - headings (`text:h`, outline levels 1–9), lists: number formats (1, a, A, i, I and LibreOffice's 가, ㄱ, ①, 一),
   prefixes, suffixes and the levels a number shows (`text:display-levels`), bullets, start values, nesting, items
@@ -4822,8 +4836,7 @@ case of an `hp:switch` with the OLE object in `hp:default`) are drawn by the [ch
 carries the chart; a chart part it doesn't draw (or that is missing or damaged) falls back to that OLE object.
 
 Not kept (the model has no place for them; skipped and counted by the `Read(path, media, skipped)` overload):
-OLE objects, charts the chart drawer doesn't draw, video, form controls, text art (its text is kept), the small text of
-덧말 and the frame of 글자 겹치기 (the text is kept),
+OLE objects, charts the chart drawer doesn't draw, video, form controls, text art (its text is kept),
 master pages, memos, character ratio, relative size and offset, paragraph borders, picture cropping and rotation.
 Password-protected (encrypted) HWPX and DRM-wrapped files stop with a clear error.
 

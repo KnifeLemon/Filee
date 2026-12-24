@@ -362,6 +362,12 @@ internal sealed partial class DocxWriter
                         sb.Append(OmmlWriter.Write(equation.Math, display, RunProperties(format, context with { Link = false, StyleBold = false }), _paragraph?.Format.Align));
                         break;
                     }
+                case HRuby ruby:
+                    MaybeInserted(sb, ruby.Format, runs => Ruby(runs, ruby, context));
+                    break;
+                case HCompose compose:
+                    MaybeInserted(sb, compose.Format, runs => Compose(runs, compose, context));
+                    break;
                 case HText text:
                     MaybeInserted(sb, text.Format, runs => TextRuns(runs, text.Text, text.Format, context, CharacterStyle(text.Format)));
                     break;

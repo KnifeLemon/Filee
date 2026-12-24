@@ -1,4 +1,4 @@
-// 덧말 (hp:dutmal) and 글자 겹치기 (hp:compose), read for layout as text set as one character.
+// 덧말 (hp:dutmal) and 글자 겹치기 (hp:compose) as text set as one character.
 
 using System.Xml.Linq;
 

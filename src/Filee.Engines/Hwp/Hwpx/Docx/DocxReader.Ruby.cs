@@ -8,8 +8,8 @@ namespace Filee.Engines.Hwp.Hwpx.Docx;
 internal sealed partial class DocxReader
 {
     /// <summary>
-    /// A ruby as text with its small text (<see cref="HRuby"/>), which the writers write as its base text; one whose base
-    /// isn't text only, or without a small text, is its base's runs.
+    /// A ruby as text with its small text (<see cref="HRuby"/>); one whose base isn't text only, or without a small text,
+    /// is its base's runs.
     /// </summary>
     private void Ruby(XElement ruby, ParagraphBuilder builder, RunProps styleRun)
     {
@@ -32,7 +32,7 @@ internal sealed partial class DocxReader
                 var smallFormat = CharFormat(smallProps);
                 // Half points: the small text's size, and its baseline above the base's.
                 int? Measure(string name) => int.TryParse(Attr(settings?.Element(W + name), "val"), out var value) && value is > 0 and < 10_000 ? value * 50 : null;
-                builder.Add(new HRuby(text, format, small, smallFormat with { Size = Measure("hps") ?? smallFormat.Size ?? (format.Size ?? 1000) / 2 })
+                builder.Add(new HRuby(text, format, small, smallFormat with { Size = Measure("hps") ?? smallFormat.Size })
                 {
                     Raise = Measure("hpsRaise"),
                     Align = Attr(settings?.Element(W + "rubyAlign"), "val") switch

@@ -157,6 +157,9 @@ zh: 图片预设可以在每张图片上加上你的标志，并按所在位置�
   Settings → Engines is gone: Filee's own renderer is always used.
 - **Ruby text in Word files is no longer lost.** The base text was missing from every conversion; it is kept now, and the
   PDF has the small text over it too.
+- **Ruby stays ruby between formats.** 덧말, furigana and Word's phonetic guide keep their small text between HWP, HWPX,
+  Word, ODT, HTML and EPUB, and show in the PDF of all of them. TXT and Markdown have the base text alone. 글자 겹치기 and
+  Word's enclosed characters (a number or letter in a circle or square) go both ways between HWP, HWPX and Word.
 
 ### Spreadsheets
 

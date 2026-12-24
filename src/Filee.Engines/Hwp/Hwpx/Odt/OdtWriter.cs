@@ -47,6 +47,9 @@ internal sealed partial class OdtWriter
 
     private readonly AutomaticStyles _contentStyles = new("");
     private readonly AutomaticStyles _stylesStyles = new("M");
+
+    /// <summary>The looks of the small texts of rubies, named styles.</summary>
+    private readonly AutomaticStyles _rubyStyles = new("");
     private readonly StringBuilder _masterPages = new();
     private readonly StringBuilder _listStyles = new();
 
@@ -94,7 +97,7 @@ internal sealed partial class OdtWriter
         public string Xml => _xml.ToString();
 
         /// <summary>The name of a style with these properties, added on first use.</summary>
-        /// <param name="kind">Name prefix: P (paragraph), T (text), Table, Col, Row, Cell, fr, gr, Sect.</param>
+        /// <param name="kind">Name prefix: P (paragraph), T (text), Ru (ruby), Table, Col, Row, Cell, fr, gr, Sect.</param>
         public string Add(string family, string kind, string attributes, string properties)
         {
             var key = family + "\n" + attributes + "\n" + properties;
@@ -135,7 +138,7 @@ internal sealed partial class OdtWriter
                       $"<office:body><office:text>{TrackedChanges()}{body}</office:text></office:body></office:document-content>";
         var styles = Declaration +
                      $"<office:document-styles {Odf.Namespaces} office:version=\"{Odf.Version}\">" +
-                     $"<office:styles>{CommonStyles(document)}{string.Concat(_markers.Values)}{_listStyles}</office:styles>" +
+                     $"<office:styles>{CommonStyles(document)}{_rubyStyles.Xml}{string.Concat(_markers.Values)}{_listStyles}</office:styles>" +
                      $"<office:automatic-styles>{_stylesStyles.Xml}</office:automatic-styles>" +
                      $"<office:master-styles>{_masterPages}</office:master-styles></office:document-styles>";
         var meta = Declaration +
