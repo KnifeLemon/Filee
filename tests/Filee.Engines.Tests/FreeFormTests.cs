@@ -554,6 +554,99 @@ public class FreeFormTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Empty(Paths(HwpxReader.Read(Hancom("curve", "", ""), fx.NewFolder())));
     }
 
+    // ───────────────────────── Connectors ─────────────────────────
+
+    [Theory]
+    [InlineData("bentConnector2", "standard", "STROKE_ONEWAY")]
+    [InlineData("bentConnector3", "standard", "STROKE_ONEWAY", 25000)]
+    [InlineData("bentConnector4", "standard", "STROKE_ONEWAY", 60000, 30000)]
+    [InlineData("bentConnector5", "standard", "STROKE_ONEWAY", 20000, 70000, 80000)]
+    [InlineData("curvedConnector2", "curve", "ARC_ONEWAY")]
+    [InlineData("curvedConnector3", "curve", "ARC_ONEWAY", 40000)]
+    [InlineData("curvedConnector4", "curve", "ARC_ONEWAY", 60000, 30000)]
+    [InlineData("curvedConnector5", "curve", "ARC_ONEWAY", 20000, 70000, 80000)]
+    public void A_connector_stays_a_connector_in_odt_hwpx_and_back_in_word(string preset, string odfType, string hancomType, params int[] adjust)
+    {
+        var guides = adjust.Select((value, i) => (Name: $"adj{i + 1}", Value: value)).ToList();
+        var geometry = OpenPaths.PresetGeometry(preset, 20000, 10000, guides.ToDictionary(g => g.Name, g => $"val {g.Value}"), flipHorizontal: true, flipVertical: false)!;
+        var model = Model(new HShape(HShapeKind.Path)
+        {
+            Width = 20000,
+            Height = 10000,
+            Anchor = OnPaper,
+            Geometry = geometry,
+            Line = new HBorder(HBorderStyle.Solid, 0.5, "#000000"),
+            Tail = new HArrow(HArrowKind.Triangle),
+        });
+        var folder = fx.NewFolder();
+        void Check(HShape shape)
+        {
+            Assert.Equal((preset, true, false), (shape.Geometry!.Connector!.Preset, shape.Geometry.Connector.FlipHorizontal, shape.Geometry.Connector.FlipVertical));
+            Assert.All(shape.Geometry.Connector.Adjust.Zip(guides), a => Assert.InRange(a.First.Value, a.Second.Value - 50, a.Second.Value + 50));
+            Assert.Equal(guides.Count, shape.Geometry.Connector.Adjust.Count);
+            Assert.All(OpenPaths.Points(shape.Geometry.Path!).Zip(OpenPaths.Points(geometry.Path!)),
+                p => Assert.True(Math.Abs(p.First.X - p.Second.X) <= 3 && Math.Abs(p.First.Y - p.Second.Y) <= 3));
+            Assert.Equal((null, HArrowKind.Triangle), (shape.Head, shape.Tail!.Kind));
+        }
+
+        var odt = Path.Combine(folder, "a.odt");
+        OdtWriter.Write(model, odt, TestContext.Current.CancellationToken);
+        XNamespace draw = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
+        var connector = Assert.Single(Part(odt, "content.xml").Descendants(draw + "connector"));
+        Assert.Equal(odfType, (string?)connector.Attribute(draw + "type"));
+        var fromOdt = OdtReader.Read(odt, fx.NewFolder());
+        Check(Assert.Single(Paths(fromOdt)));
+
+        var hwpx = Path.Combine(folder, "a.hwpx");
+        HwpxWriter.Write(fromOdt, hwpx, cancellationToken: TestContext.Current.CancellationToken);
+        XNamespace hp = "http://www.hancom.co.kr/hwpml/2011/paragraph";
+        Assert.Equal(hancomType, (string?)Assert.Single(Part(hwpx, "Contents/section0.xml").Descendants(hp + "connectLine")).Attribute("type"));
+        var fromHwpx = HwpxReader.Read(hwpx, fx.NewFolder());
+        Check(Assert.Single(Paths(fromHwpx)));
+
+        var docx = Path.Combine(folder, "a.docx");
+        DocxWriter.Write(fromHwpx, docx);
+        XNamespace a = "http://schemas.openxmlformats.org/drawingml/2006/main";
+        Assert.Equal(preset, (string?)Assert.Single(DocxAssert.Body(docx).Descendants(a + "prstGeom")).Attribute("prst"));
+        Check(Assert.Single(Paths(DocxAssert.ReadBack(docx))));
+    }
+
+    private static XDocument Part(string package, string name)
+    {
+        using var zip = ZipFile.OpenRead(package);
+        using var stream = zip.GetEntry(name)!.Open();
+        return XDocument.Load(stream);
+    }
+
+    [Fact]
+    public void A_connector_no_preset_draws_keeps_its_route()
+    {
+        // Leaves downwards, bends outside the box of its ends, and slants: each is a connector without a preset.
+        foreach (var (d, type) in new[] { ("M1000 1000v1000h4000v1000", "standard"), ("M1000 1000h5000v2000h-1000", "standard"), ("M1000 1000l1000 200 2000 1600 1000 200", "lines") })
+        {
+            var folder = fx.NewFolder();
+            var read = OdtReader.Read(new OdtBuilder
+            {
+                Body = $"<text:p><draw:connector text:anchor-type=\"paragraph\" svg:x1=\"1cm\" svg:y1=\"1cm\" svg:x2=\"5cm\" svg:y2=\"3cm\" svg:d=\"{d}\"/></text:p>",
+            }.Save(Path.Combine(folder, "in.odt")), folder);
+            var shape = Assert.Single(Paths(read));
+            Assert.NotNull(shape.Geometry!.Connector);
+            Assert.Null(shape.Geometry.Connector.Preset);
+
+            var odt = Path.Combine(folder, "out.odt");
+            OdtWriter.Write(read, odt, TestContext.Current.CancellationToken);
+            XNamespace draw = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
+            Assert.Equal(type, (string?)Assert.Single(Part(odt, "content.xml").Descendants(draw + "connector")).Attribute(draw + "type"));
+            var again = Assert.Single(Paths(OdtReader.Read(odt, folder)));
+            Assert.All(OpenPaths.Points(again.Geometry!.Path!).Zip(OpenPaths.Points(shape.Geometry.Path!)),
+                p => Assert.True(Math.Abs(p.First.X - p.Second.X) <= 2 && Math.Abs(p.First.Y - p.Second.Y) <= 2));
+            // Word gets the route as a free-form.
+            var docx = Path.Combine(folder, "out.docx");
+            DocxWriter.Write(read, docx);
+            Assert.Equal(shape.Geometry.Path!.Segments.Count, Assert.Single(Paths(DocxAssert.ReadBack(docx))).Geometry!.Path!.Segments.Count);
+        }
+    }
+
     [Fact]
     public void Free_forms_with_too_many_contours_are_left_out_quickly()
     {
@@ -569,5 +662,7 @@ public class FreeFormTests(EngineFixture fx) : IClassFixture<EngineFixture>
         HwpxWriter.Write(kept, Path.Combine(folder, "many.hwpx"), cancellationToken: TestContext.Current.CancellationToken);
         DocxWriter.Write(kept, Path.Combine(folder, "many.docx"));
         Assert.Equal(1301, Assert.Single(Paths(DocxAssert.ReadBack(Path.Combine(folder, "many.docx")))).Geometry!.Path!.Contours.Count());
+        OdtWriter.Write(kept, Path.Combine(folder, "many.odt"), TestContext.Current.CancellationToken);
+        Assert.Equal(1301, Assert.Single(Paths(OdtReader.Read(Path.Combine(folder, "many.odt"), folder))).Geometry!.Path!.Contours.Count());
     }
 }

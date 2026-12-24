@@ -4,7 +4,8 @@
 // - DrawingML's connector presets (ECMA-376 Part 1, presetShapeDefinitions: bentConnector2..5, curvedConnector2..5)
 //   are drawn by the slide renderer's preset definitions (Slides.PresetShapes) at the shape's size with its adjust
 //   values, and the outline read back from the path they give; the preset's name, adjust values and flips go with it
-//   (HConnector), so DOCX can write the connector back as itself.
+//   (HConnector), so DOCX can write the connector back as itself. A connector of ODF or 한글 has only its route:
+//   AsConnector finds the preset that draws the same.
 // - A Skia path becomes an HPath: one open contour for a line, any contours, open or closed, for a shape (holes, several
 //   parts); quadratic pieces and conics (Skia's arcs) become cubics.
 // - Contours fill even-odd, as DrawingML, Word's shapes and LibreOffice do, unless the path says non-zero (HPath.NonZero):
@@ -54,6 +55,45 @@ internal static class OpenPaths
         }
         return new HGeometry(width, height, Path: Mirrored(path, width, height, flipHorizontal, flipVertical),
             Connector: new HConnector(name!, kept, flipHorizontal, flipVertical));
+    }
+
+    /// <summary>Units a preset's points may be from a connector's: files round them to 1/100 mm (2.8 units) or to a unit.</summary>
+    private const int PresetTolerance = 5;
+
+    /// <summary>
+    /// <paramref name="geometry"/> marked as a connector's, with the preset that draws its open path when one does: right
+    /// angles, or cubics joined halfway between their controls, that leave horizontally, between opposite corners of the box.
+    /// </summary>
+    public static HGeometry AsConnector(HGeometry geometry) =>
+        geometry.Path is { Closed: false, More: null } path
+            ? geometry with { Connector = PresetOf(path, geometry.Width, geometry.Height) ?? new HConnector(null, [], false, false) }
+            : geometry;
+
+    private static HConnector? PresetOf(HPath path, int width, int height)
+    {
+        var count = path.Segments.Count;
+        var curved = path.Segments[0].Curved;
+        if (width <= 0 || height <= 0 || path.Segments.Any(s => s.Curved != curved))
+            return null;
+        var number = curved ? count + 1 : count;
+        if (number is < 2 or > 5)
+            return null;
+        var (flipH, flipV) = (path.End.X < path.Start.X, path.End.Y < path.Start.Y);
+        var upright = Mirrored(path, width, height, flipH, flipV);
+        // Each adjust value places one joint: the first and third across, the second down.
+        var adjust = new List<HAdjustValue>();
+        for (var i = 0; i < number - 2; i++)
+        {
+            var joint = upright.Segments[i].End;
+            var part = i == 1 ? joint.Y / (double)height : joint.X / (double)width;
+            adjust.Add(new HAdjustValue($"adj{i + 1}", (long)Math.Round(Math.Clamp(part, -100, 100) * 100_000)));
+        }
+        var name = (curved ? "curvedConnector" : "bentConnector") + number.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var drawn = Preset(name, width, height, adjust.ToDictionary(a => a.Name, a => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"val {a.Value}")));
+        return drawn is not null && drawn.Segments.Count == count
+            && Points(drawn).Zip(Points(upright)).All(p => Math.Abs(p.First.X - p.Second.X) <= PresetTolerance && Math.Abs(p.First.Y - p.Second.Y) <= PresetTolerance)
+            ? new HConnector(name, adjust, flipH, flipV)
+            : null;
     }
 
     /// <summary>

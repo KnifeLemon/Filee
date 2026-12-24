@@ -10,6 +10,7 @@
 // to a character when the model places them relative to the paragraph's text, with the horizontal and vertical
 // relation (page, page-content, paragraph) the model's anchor names.
 
+using System.Globalization;
 using System.Text;
 using Filee.Engines.Typesetting;
 using ImageMagick;
@@ -142,6 +143,8 @@ internal sealed partial class OdtWriter
                 .Append($" draw:textarea-vertical-align=\"{align}\"");
             if (!path.Filled && box.Line.Style != HBorderStyle.None)
                 pathProps.Append(Marker("start", box.Head, box.Line)).Append(Marker("end", box.Tail, box.Line));
+            if (!path.Filled && geometry.Connector is not null)
+                return Connector(geometry, box.Anchor, box.OuterMargin, box.ZOrder, pathProps.ToString(), w, h, content);
             var data = PathData(geometry, w, h, pathProps);
             return ShapeElement("path", "Shape", box.Anchor, box.OuterMargin, box.ZOrder, pathProps.ToString(), w, h, data, content);
         }
@@ -174,6 +177,8 @@ internal sealed partial class OdtWriter
             props.Append(Marker("start", shape.Head, shape.Line)).Append(Marker("end", shape.Tail, shape.Line));
         switch (shape.Kind)
         {
+            case HShapeKind.Path when shape.Geometry is { Path.Filled: false, Connector: not null } connector:
+                return Connector(connector, shape.Anchor, shape.OuterMargin, shape.ZOrder, props.ToString(), w, h, "");
             case HShapeKind.Path when shape.Geometry is { Path: not null } geometry:
                 {
                     var data = PathData(geometry, w, h, props);
@@ -198,6 +203,37 @@ internal sealed partial class OdtWriter
             default:
                 return ""; // polygons, curves and arcs come only from models read for layout, paths without a path draw nothing
         }
+    }
+
+    /// <summary>
+    /// A bent or curved connector as a draw:connector between its ends, with its route in svg:d as LibreOffice writes it: in
+    /// 1/100 mm, where the connector is. Its draw:type is "curve", "standard" (right angles) or "lines".
+    /// </summary>
+    private string Connector(HGeometry geometry, HAnchor? anchor, HInsets outer, int? zOrder, string graphicProps, int w, int h, string content)
+    {
+        var path = geometry.Path!;
+        var (style, anchorType, x, y) = Placement(anchor, outer, graphicProps, "gr");
+        var (sx, sy) = (geometry.Width > 0 ? w / (double)geometry.Width : 1, geometry.Height > 0 ? h / (double)geometry.Height : 1);
+        HPoint At(HPoint p) => new(x + OpenPaths.Round(p.X * sx), y + OpenPaths.Round(p.Y * sy));
+        static string Mm(double units) => (units * 100 / HwpxUnits.PerMm).ToString("0.##", CultureInfo.InvariantCulture);
+        string Point(HPoint p) => $"{Mm(At(p).X)} {Mm(At(p).Y)}";
+        var d = new StringBuilder($"M {Point(path.Start)}");
+        var from = path.Start;
+        var straight = true;
+        foreach (var segment in path.Segments)
+        {
+            if (segment is { Control1: { } c1, Control2: { } c2 })
+                d.Append($" C {Point(c1)} {Point(c2)} {Point(segment.End)}");
+            else
+                d.Append($" L {Point(segment.End)}");
+            straight &= from.X == segment.End.X || from.Y == segment.End.Y;
+            from = segment.End;
+        }
+        var type = path.Curved ? "curve" : straight ? "standard" : "lines";
+        var (start, end) = (At(path.Start), At(path.End));
+        return $"<draw:connector draw:style-name=\"{style}\" draw:name=\"Shape{Number(++_frames)}\" draw:type=\"{type}\" text:anchor-type=\"{anchorType}\"{ZIndex(zOrder)} " +
+               $"svg:x1=\"{Odf.Points(start.X)}\" svg:y1=\"{Odf.Points(start.Y)}\" svg:x2=\"{Odf.Points(end.X)}\" svg:y2=\"{Odf.Points(end.Y)}\" " +
+               $"svg:d=\"{d}\" svg:viewBox=\"0 0 {Mm(Math.Max(1, w))} {Mm(Math.Max(1, h))}\">{content}</draw:connector>";
     }
 
     /// <summary>

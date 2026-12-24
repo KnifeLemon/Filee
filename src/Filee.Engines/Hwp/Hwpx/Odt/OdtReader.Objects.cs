@@ -613,6 +613,8 @@ internal sealed partial class OdtReader
             var (pathWidth, pathHeight) = (Size(maxX - minX), Size(maxY - minY));
             var pathAnchor = Anchor(anchorType, props, left + minX, top + minY);
             var geometry = new HGeometry(pathWidth, pathHeight, Path: OpenPaths.Moved(drawn, -minX, -minY));
+            if (element.Name.LocalName == "connector")
+                geometry = OpenPaths.AsConnector(geometry);
             // A path with closed contours (draw:polygon, draw:path with a Z) is filled; an open one has ends for markers.
             var inside = drawn.Filled ? Fill(props, shape: true) : null;
             var (head, tail) = drawn.Filled ? (null, null) : (Marker(props, "start"), Marker(props, "end"));
@@ -750,7 +752,9 @@ internal sealed partial class OdtReader
                 return null;
             return (new HPath(Map(points[0].X, points[0].Y), [.. points.Skip(1).Select(p => new HPathSegment(Map(p.X, p.Y)))], closed), left, top);
         }
-        if (Attr(element, Svg + "d") is not { Length: > 0 and <= OdfConnectors.MaxPathChars } data)
+        // As long as the most pieces a path may have can take (the numbers read are bounded too).
+        const int maxChars = OpenPaths.MaxSegments * 80;
+        if (Attr(element, Svg + "d") is not { Length: > 0 and <= maxChars } data)
             return null;
         using var path = OdfPathData.Parse(data, (x, y) => new SKPoint((float)x, (float)y), 1, 1, maxNumbers, out _);
         return OpenPaths.FromSkia(path, p => Map(p.X, p.Y), shape: true) is { } read ? (read, left, top) : null;

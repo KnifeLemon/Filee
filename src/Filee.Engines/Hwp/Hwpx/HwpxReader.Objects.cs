@@ -379,7 +379,7 @@ internal sealed partial class HwpxReader
                         Width = placement.Width,
                         Height = placement.Height,
                         Anchor = placement.Anchor,
-                        Geometry = new HGeometry(Int(original, "width", placement.Width), Int(original, "height", placement.Height), Path: connector),
+                        Geometry = OpenPaths.AsConnector(new HGeometry(Int(original, "width", placement.Width), Int(original, "height", placement.Height), Path: connector)),
                         Line = LineShape(lineShape),
                         Transform = Transform(element),
                         ZOrder = ZOrder(element),

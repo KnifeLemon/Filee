@@ -995,7 +995,12 @@ one polygon without an outline, which goes from contour to contour and back alon
 outline as a polygon of its own; without an outline the one polygon is enough. A free-form with text has it in the
 polygon (`hp:drawText`), an open one in an `hp:curve` of straight pieces, as a connector has no text. Read for other formats, 한글's polygons, curves and arcs are
 such paths too (`CurveOutlines.cs`, the outline the renderer draws); an open one that is filled is two, its inside and its
-line. What the readers take over:
+line. Bent and curved connectors keep that they are connectors (`HGeometry.Connector`): `hp:connectLine` (STROKE for right
+angles, ARC for curves) in HWPX, `draw:connector` with its route in ODT, the preset (`bentConnector2` to `5`,
+`curvedConnector2` to `5`) in DOCX. Those of ODT and 한글 have no preset, so the one that draws the same route is looked for
+(`OpenPaths.AsConnector`); a route none draws goes to Word as a free-form. OWPML doesn't describe the type numbers of
+한글's control points; 3 (start), 2 (between) and 26 (end) are as other readers take them, not checked with a file from
+한글. What the readers take over:
 
 - **DOCX** is read directly (`Hwp/Hwpx/Docx/DocxReader*.cs`) so the layout survives:
   - page size, orientation and margins per section; columns, also when they change mid-page;

@@ -471,7 +471,8 @@ internal readonly record struct HPoint(int X, int Y);
 /// <param name="Arc">Arc of an ellipse (한글 hp:arc).</param>
 /// <param name="Path">A path of straight and Bézier pieces (<see cref="HShapeKind.Path"/>).</param>
 /// <param name="Connector">
-/// The DrawingML connector preset <c>Path</c> was drawn from, for writers that can name it again; null for others.
+/// <c>Path</c> is a connector's (DrawingML's, ODF's draw:connector, 한글's hp:connectLine), for writers that have connectors
+/// or can name its preset again; null for others.
 /// </param>
 internal sealed record HGeometry(int Width, int Height, IReadOnlyList<HPoint>? Points = null, IReadOnlyList<HCurveSegment>? Segments = null, HArc? Arc = null,
     HPath? Path = null, HConnector? Connector = null);
@@ -520,11 +521,12 @@ internal readonly record struct HPathSegment(HPoint End, HPoint? Control1 = null
 }
 
 /// <summary>
-/// A DrawingML connector preset (bentConnector2..5, curvedConnector2..5, ECMA-376 Part 1 §20.1.10.56) with its adjust
-/// values (a:avLst "val" guides, 1/100000 of the box) and the mirroring the path was drawn with (a:xfrm flipH /
-/// flipV): what DOCX writes back as a:prstGeom so the shape stays a connector.
+/// A connector: the DrawingML preset that draws it (bentConnector2..5, curvedConnector2..5, ECMA-376 Part 1 §20.1.10.56)
+/// with its adjust values (a:avLst "val" guides, 1/100000 of the box) and the mirroring the path was drawn with (a:xfrm
+/// flipH / flipV), which DOCX writes back as a:prstGeom so the shape stays a connector. Without a preset
+/// (<c>Preset</c> null) its route is one no preset draws (OpenPaths.AsConnector).
 /// </summary>
-internal sealed record HConnector(string Preset, IReadOnlyList<HAdjustValue> Adjust, bool FlipHorizontal, bool FlipVertical);
+internal sealed record HConnector(string? Preset, IReadOnlyList<HAdjustValue> Adjust, bool FlipHorizontal, bool FlipVertical);
 
 /// <summary>An adjust value of a preset shape: a:gd name (adj1 ...) and its "val" number.</summary>
 internal readonly record struct HAdjustValue(string Name, long Value);
