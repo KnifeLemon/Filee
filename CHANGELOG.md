@@ -98,6 +98,9 @@ zh: 图片预设可以在每张图片上加上你的标志，并按所在位置�
   file with the focus, the first one after **Ctrl + A**, so the donut opened with one file fewer: merging four PDFs
   gave a PDF of three.
 
+- **The donut opens over Arke with a version in its name** (#2394). Arke started from its download is called `arke-0.13.2`, and Filee only
+  knew `arke`. File managers with a version in their file name now count under **File managers and desktop**.
+
 - **Conversions no longer stop until Filee is restarted**. When a program such as a virus scanner held Filee's history
   file, or the disk was full, just as a conversion ended, every conversion after it waited forever. They now run, and
   only that one entry is missing from the history.
