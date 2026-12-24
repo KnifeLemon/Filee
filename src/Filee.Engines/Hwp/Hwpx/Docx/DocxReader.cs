@@ -774,6 +774,14 @@ internal sealed partial class DocxReader
                     RunChild(chosen, builder, format);
                 continue;
             }
+            // Word's phonetic guide: the text, without the small one over it, which has no place in the model.
+            if (child.Name == W + "ruby")
+            {
+                // Word has none in another's base.
+                if (!child.Ancestors(W + "ruby").Any())
+                    ParagraphContent(child.Element(W + "rubyBase")?.Elements() ?? [], builder, styleRun);
+                continue;
+            }
             RunChild(child, builder, format);
         }
     }
