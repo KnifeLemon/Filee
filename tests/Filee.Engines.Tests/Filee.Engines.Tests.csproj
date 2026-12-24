@@ -35,5 +35,6 @@
     <None Update="Geo\*" CopyToOutputDirectory="PreserveNewest" />
     <!-- Real embroidery designs used by the codec integration tests. -->
     <None Update="EmbroiderySamples\**\*" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="EmbroideryFixtures\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
