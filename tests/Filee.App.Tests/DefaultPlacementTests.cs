@@ -456,7 +456,7 @@ public class DefaultPlacementTests(ITestOutputHelper output)
         var edges = catalog.All.SelectMany(c => c.Edges.Select(e =>
             string.Join("|", c.Id, e.From, e.To, e.Cost.ToString(CultureInfo.InvariantCulture),
                 e.FrameSequence, e.MotionPhoto, e.LivePhoto, e.Ocr, e.Caption,
-                e.ImageSourcesOnly, e.NotForImageSources, e.Unshaped, e.DirectOnly))).Order(StringComparer.Ordinal);
+                e.ImageSourcesOnly, e.NotForImageSources, e.Unshaped, e.DirectOnly, e.HandedOver))).Order(StringComparer.Ordinal);
         var graph = string.Join("\n", edges) + "\nPriority=" + string.Join("|", catalog.Priority);
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(graph)));
     }
@@ -469,9 +469,6 @@ public class DefaultPlacementTests(ITestOutputHelper output)
             + $"GITHUB_WORKFLOW={Ci("GITHUB_WORKFLOW")}; GITHUB_JOB={Ci("GITHUB_JOB")}; "
             + $"RUNNER_OS={Ci("RUNNER_OS")}; RUNNER_ARCH={Ci("RUNNER_ARCH")}; "
             + $"Pandoc={catalog.StatusOf(catalog.All.Single(c => c.Id == "pandoc")).IsAvailable}; "
-            + $"LibreOffice={catalog.StatusOf(libreOffice).IsAvailable}; "
-            + $"LibreOfficeForSlides={EngineEnvironment.LibreOfficeForSlides}; "
-            + $"LibreOfficeForDocuments={EngineEnvironment.LibreOfficeForDocuments}; "
-            + $"LibreOfficeForSheets={EngineEnvironment.LibreOfficeForSheets}";
+            + $"LibreOffice={catalog.StatusOf(libreOffice).IsAvailable}";
     }
 }

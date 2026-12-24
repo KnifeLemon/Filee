@@ -1,7 +1,7 @@
 // State for the Excel → PDF print studio: a non-destructive plan per sheet and previews rendered by the same engine
-// as the final PDF (Filee's sheet printer, or LibreOffice when chosen: SpreadsheetPrintService). The thumbnail strip
-// only renders the pages its list shows (RequestThumbnail) and lets go of those it scrolls away from
-// (ReleaseThumbnail); a caption under the preview names the engine that drew it.
+// as the final PDF (Filee's sheet printer, or LibreOffice for a workbook with what that doesn't draw:
+// SpreadsheetPrintService). The thumbnail strip only renders the pages its list shows (RequestThumbnail) and lets go of
+// those it scrolls away from (ReleaseThumbnail); a caption under the preview names the engine that drew it.
 
 using System.Collections.ObjectModel;
 using Avalonia.Media.Imaging;
@@ -444,7 +444,6 @@ public sealed partial class SpreadsheetPrintStudioViewModel : ObservableObject, 
             }
             IsBusy = true;
             Status = _loc["sheet_studio.rendering"];
-            var engine = _service.EngineFor(_workbook!);
             var rendered = await _service.RenderAsync(_workbook!, sheet.ToRegion(), cancellationToken);
             if (_closed || cancellationToken.IsCancellationRequested)
             {
@@ -460,7 +459,7 @@ public sealed partial class SpreadsheetPrintStudioViewModel : ObservableObject, 
             SelectedPage = Pages.FirstOrDefault();
             Status = _loc.Format("sheet_studio.page_count", Pages.Count);
             Notice = NoticeText(rendered.Notices, rendered.LeftOut);
-            PreviewEngine = EngineCaption(engine);
+            PreviewEngine = EngineCaption(rendered.Engine);
         }
         catch (OperationCanceledException) { }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -477,12 +476,8 @@ public sealed partial class SpreadsheetPrintStudioViewModel : ObservableObject, 
     }
 
     /// <summary>The caption naming the engine that drew the preview.</summary>
-    private string EngineCaption(SpreadsheetPrintEngine? engine) => engine switch
-    {
-        SpreadsheetPrintEngine.BuiltIn => _loc["sheet_studio.drawn_by_builtin"],
-        SpreadsheetPrintEngine.LibreOffice => _loc["sheet_studio.drawn_by_libreoffice"],
-        _ => "",
-    };
+    private string EngineCaption(SpreadsheetPrintEngine engine) =>
+        _loc[engine == SpreadsheetPrintEngine.LibreOffice ? "sheet_studio.drawn_by_libreoffice" : "sheet_studio.drawn_by_builtin"];
 
     private async Task InitializeAsync()
     {

@@ -260,7 +260,7 @@ public class UiZoomTests
         UiZoom.Configure(1, save: null);
         using var vm = new EnginesPageViewModel(AppHost.Get<UserDataStore>(), AppHost.Get<Filee.Core.Conversion.ConverterCatalog>(),
             AppHost.Get<ILocalizer>(), AppHost.Get<EngineDownloadService>());
-        var window = new LibreOfficeOptionsWindow { DataContext = vm };
+        var window = new AiServerWindow { DataContext = vm };
         try
         {
             window.Show();
@@ -270,7 +270,7 @@ public class UiZoomTests
             UiZoom.Set(1.5, remember: false);
             RenderTests.Pump();
             Assert.Equal(520 * 1.5, window.Width, 3);
-            RenderTests.Save(window, "window-libreoffice-options-zoom-150-ko.png");
+            RenderTests.Save(window, "window-ai-server-zoom-150-ko.png");
             UiZoom.Set(1, remember: false);
             RenderTests.Pump();
             Assert.Equal(520, window.Width, 3);

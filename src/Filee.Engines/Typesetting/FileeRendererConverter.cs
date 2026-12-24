@@ -7,14 +7,11 @@
 // OTP, FODP through OdfDrawReader) → PDF, PNG and JPG go through Filee's slide renderer (Slides/): a page or a picture
 // per slide. Spreadsheets (sheet print), other presentations and PDF keep their own routes.
 //
-// Settings → Engines → "When LibreOffice is installed" still holds: with LibreOffice there and chosen for Word documents,
-// presentations or spreadsheets, the engine leaves those files to it (its edge would win on cost otherwise).
-//
 // Its edges are Checked: before a file is converted, FirstUnsupported looks through it for what the layout engine
 // doesn't draw yet (OLE objects other than a Word equation (MathType, Equation.3) with its picture, an HWP / HWPX object with a picture or a DrawingML chart part ChartReader
 // draws, charts other than the DrawingML ones ChartReader draws, form controls it doesn't draw
 // (ActiveX controls, ODF form controls, 한글's list boxes and scroll bars), SmartArt without the drawing Word saves with
-// it), and such a file takes the route
+// it), and such a file goes to LibreOffice when it is installed (ConversionEdge.HandedOver), else the route
 // it would take without the engine (JobQueue). An HWP is looked through as the HWPX package it becomes; a deck by
 // SlideCapabilities (charts, effects, ...). Pictures of document pages go on from the PDF through PDFium, which applies
 // the image options; pictures of slides are drawn directly, with the image options applied here.
@@ -63,24 +60,7 @@ public sealed partial class FileeRendererConverter : IConverter, ICapabilityChec
         "ipynb", "opml", "textile", "mediawiki", "rst", "org", "dbk", "csv", "tsv", "udf", "mm", "xmind", "mmap",
     ];
 
-    /// <summary>
-    /// Word processor files left to LibreOffice when Settings → Engines chooses it for Word documents: the ones its chosen
-    /// edge reads (10 + 9, which loses to this engine's 1 + 9), the OpenDocument template and flat file among them. The
-    /// variants (DOCM, DOTX, DOTM, DOT, WPS) stay: LibreOffice takes them only at its fallback cost, so without this
-    /// engine they would go to the HWPX writer and rhwp instead.
-    /// </summary>
-    private static readonly string[] WordProcessor = ["docx", "doc", "odt", "ott", "fodt", "rtf"];
-
-    /// <summary>
-    /// Tables left to LibreOffice when Settings → Engines chooses it for spreadsheets, as XLSX goes to it. Not TSV, which
-    /// LibreOffice doesn't take (it would go to the HWPX writer and rhwp).
-    /// </summary>
-    private static readonly string[] Tables = ["csv"];
-
-    /// <summary>
-    /// Decks → PDF and pictures. Cost 0: with the priority list's penalty it ties LibreOffice's chosen slides edge (0)
-    /// at the bottom of the list, so the decks are left to LibreOffice while it is chosen for presentations.
-    /// </summary>
+    /// <summary>Decks → PDF and pictures, at cost 0.</summary>
     private static string[] Slides => SlideFormats.Decks;
 
     /// <summary>Pixels of one slide picture at most; a larger picture is drawn at a lower resolution.</summary>
@@ -100,30 +80,17 @@ public sealed partial class FileeRendererConverter : IConverter, ICapabilityChec
     public string DisplayName => "Filee renderer";
     public int MaxParallelism => 0;
 
-    /// <summary>
-    /// None while it is turned off, so no planner, however it was made, routes through it. Without the formats the user
-    /// chose LibreOffice for, while LibreOffice is there.
-    /// </summary>
+    /// <summary>None while it is turned off, so no planner, however it was made, routes through it.</summary>
     public IReadOnlyList<ConversionEdge> Edges
     {
         get
         {
             if (!EngineEnvironment.FileeRenderer)
                 return [];
-            var libreOffice = _libreOffice ??= _findLibreOffice();
-            var leftOut = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            if (libreOffice && EngineEnvironment.LibreOfficeForDocuments)
-                leftOut.UnionWith(WordProcessor);
-            if (libreOffice && EngineEnvironment.LibreOfficeForSheets)
-                leftOut.UnionWith(Tables);
-            if (libreOffice && EngineEnvironment.LibreOfficeForSlides)
-                leftOut.UnionWith(Slides);
             return Documents.Where(DocumentReaders.BuiltInFormats.Contains)
                 .Concat((_pandoc ??= PandocConverter.Locate() is not null) ? DocumentReaders.PandocFormats : [])
-                .Where(from => !leftOut.Contains(from))
                 .Select(from => new ConversionEdge(from, "pdf", Cost, Checked: true))
-                .Concat(Slides.Where(from => !leftOut.Contains(from))
-                    .SelectMany(from => SlideFormats.Targets.Select(to => new ConversionEdge(from, to, 0, Checked: true))))
+                .Concat(Slides.SelectMany(from => SlideFormats.Targets.Select(to => new ConversionEdge(from, to, 0, Checked: true))))
                 .ToList();
         }
     }

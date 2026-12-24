@@ -1723,32 +1723,44 @@ public partial class UserDataStoreTests
     [Theory]
     [InlineData(149)] // main's last schema: no renderer switch in the file
     [InlineData(151)] // built-in engines builds: the renderer a preview, off unless turned on
-    public void Settings_before_152_turn_the_filee_renderer_on_and_libreoffice_for_presentations_off_once(int schema)
+    public void Settings_before_152_turn_the_filee_renderer_on_once(int schema)
     {
         using var dir = new TempDir();
         var path = Path.Combine(dir.Path, "settings.json");
         var renderer = schema >= 150 ? """, "fileeRenderer": false""" : "";
-        File.WriteAllText(path,
-            $$"""{ "schemaVersion": {{schema}}, "libreOfficeForSlides": true, "libreOfficeForDocuments": true, "libreOfficeForSheets": false{{renderer}} }""");
+        File.WriteAllText(path, $$"""{ "schemaVersion": {{schema}}{{renderer}} }""");
 
         var store = new UserDataStore(dir.Path);
         store.Load();
 
         Assert.True(store.Settings.FileeRenderer);
-        Assert.False(store.Settings.LibreOfficeForSlides);
-        // The other LibreOffice switches are the user's own choices: kept as they were.
-        Assert.True(store.Settings.LibreOfficeForDocuments);
-        Assert.False(store.Settings.LibreOfficeForSheets);
         Assert.Equal(AppSettings.CurrentSchemaVersion, store.Settings.SchemaVersion);
 
         // Once: what the user sets afterwards stays.
-        store.Settings.LibreOfficeForSlides = true;
         store.Settings.FileeRenderer = false;
         store.SaveSettings();
         var again = new UserDataStore(dir.Path);
         again.Load();
-        Assert.True(again.Settings.LibreOfficeForSlides);
         Assert.False(again.Settings.FileeRenderer);
+    }
+
+    [Theory]
+    [InlineData(149)] // main's last schema
+    [InlineData(168)] // the last one with the switches
+    public void Settings_with_a_libreoffice_switch_on_load_and_lose_it(int schema)
+    {
+        using var dir = new TempDir();
+        var path = Path.Combine(dir.Path, "settings.json");
+        File.WriteAllText(path,
+            $$"""{ "schemaVersion": {{schema}}, "libreOfficeForSlides": true, "libreOfficeForDocuments": true, "libreOfficeForSheets": true, "language": "ko" }""");
+
+        var store = new UserDataStore(dir.Path);
+        store.Load();
+        store.SaveSettings();
+
+        Assert.Equal("ko", store.Settings.Language);
+        Assert.True(store.Settings.FileeRenderer);
+        Assert.DoesNotContain("libreOfficeFor", File.ReadAllText(path), StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -1796,27 +1808,23 @@ public partial class UserDataStoreTests
     public void Settings_of_built_in_engines_builds_before_2_8_0_keep_their_engine_choices()
     {
         using var dir = new TempDir();
-        File.WriteAllText(Path.Combine(dir.Path, "settings.json"), """{ "schemaVersion": 165, "libreOfficeForSlides": true, "fileeRenderer": false }""");
+        File.WriteAllText(Path.Combine(dir.Path, "settings.json"), """{ "schemaVersion": 165, "fileeRenderer": false }""");
 
         var store = new UserDataStore(dir.Path);
         store.Load();
 
-        Assert.True(store.Settings.LibreOfficeForSlides);
         Assert.False(store.Settings.FileeRenderer);
         Assert.Equal(AppSettings.CurrentSchemaVersion, store.Settings.SchemaVersion);
     }
 
     [Fact]
-    public void New_settings_have_the_filee_renderer_on_and_libreoffice_for_presentations_off()
+    public void New_settings_have_the_filee_renderer_on()
     {
         using var dir = new TempDir();
         var store = new UserDataStore(dir.Path);
         store.Load();
 
         Assert.True(store.Settings.FileeRenderer);
-        Assert.False(store.Settings.LibreOfficeForSlides);
-        Assert.False(store.Settings.LibreOfficeForDocuments);
-        Assert.False(store.Settings.LibreOfficeForSheets);
     }
 
     [Fact]

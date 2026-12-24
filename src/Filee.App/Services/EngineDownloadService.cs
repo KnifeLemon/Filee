@@ -41,9 +41,6 @@ public sealed partial class EnginePackageState : ObservableObject
     public EnginePackage Package { get; }
     public string Name => _loc[$"engines.package.{Package.Id}.name"];
 
-    /// <summary>Whether the package card has a Settings button (LibreOffice: which conversions to PDF it takes over).</summary>
-    public bool HasSettings => Package.Id == "libreoffice";
-
     /// <summary>Whisper's card has a field for extra whisper-cli arguments.</summary>
     public bool IsWhisper => Package.Id == "whisper";
     public string Description => _loc[$"engines.package.{Package.Id}.description"];

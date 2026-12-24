@@ -67,7 +67,7 @@ public sealed class LibreOfficeHandOverTests : IClassFixture<EngineFixture>, IDi
 
     private ConverterCatalog Catalog(bool installed, bool rhwp = true)
     {
-        var office = new StandIn("libreoffice", LibreOfficeConverter.BuildEdges(slides: false));
+        var office = new StandIn("libreoffice", LibreOfficeConverter.BuildEdges());
         var converters = _fx.Converters.Where(c => c.Id is not ("libreoffice" or "rhwp" or "pandoc" or "weasyprint" or "calibre")).Select(c => c.Id switch
         {
             "layout" => new FileeRendererConverter(() => installed),

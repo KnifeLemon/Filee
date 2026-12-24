@@ -36,7 +36,7 @@ public sealed class LibreOfficeTableTests : IClassFixture<EngineFixture>, IDispo
         var converters = _fx.Converters.Where(c => c.Id != "libreoffice" && !Optional.Contains(c.Id))
             .Select(c => c.Id == "layout" ? new FileeRendererConverter(() => libreOffice) : c).ToList();
         if (libreOffice)
-            converters.Add(new Installed(LibreOfficeConverter.BuildEdges(slides: false)));
+            converters.Add(new Installed(LibreOfficeConverter.BuildEdges()));
         var priority = new AppSettings().EnginePriority;
         return new RoutePlanner(converters, c => Math.Min(priority.IndexOf(c.Id) is >= 0 and var i ? i : priority.Count, 9));
     }

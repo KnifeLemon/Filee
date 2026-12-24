@@ -181,39 +181,11 @@ public class EnginesPageTests
     }
 
     [AvaloniaFact]
-    public void Only_LibreOffice_has_settings_and_they_change_the_saved_switches()
-    {
-        TestServices.EnsureInitialized("en");
-        var store = AppHost.Get<UserDataStore>();
-        var before = store.Settings.LibreOfficeForSheets;
-        var vm = new EnginesPageViewModel(store, AppHost.Get<Filee.Core.Conversion.ConverterCatalog>(), AppHost.Get<ILocalizer>(),
-            AppHost.Get<EngineDownloadService>());
-        try
-        {
-            Assert.Equal(["libreoffice"], vm.Packages.Where(p => p.HasSettings).Select(p => p.Package.Id));
-
-            var options = new LibreOfficeOptionsWindow { DataContext = vm };
-            options.Show();
-            Pump();
-            var sheets = options.GetVisualDescendants().OfType<ToggleSwitch>().ElementAt(2);
-            sheets.IsChecked = !before;
-            Assert.Equal(!before, store.Settings.LibreOfficeForSheets);
-            options.Close();
-        }
-        finally
-        {
-            vm.LibreOfficeForSheets = before;
-            vm.Dispose();
-        }
-    }
-
-    [AvaloniaFact]
     public void The_filee_renderer_switch_is_on_by_default_and_saves()
     {
         TestServices.EnsureInitialized("en");
         var store = AppHost.Get<UserDataStore>();
         Assert.True(new Filee.Core.Settings.AppSettings().FileeRenderer);
-        Assert.False(new Filee.Core.Settings.AppSettings().LibreOfficeForSlides);
         var before = store.Settings.FileeRenderer;
         var vm = new EnginesPageViewModel(store, AppHost.Get<Filee.Core.Conversion.ConverterCatalog>(), AppHost.Get<ILocalizer>(),
             AppHost.Get<EngineDownloadService>());

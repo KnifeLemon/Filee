@@ -46,7 +46,7 @@ public sealed class LibreOfficeConverter : IConverter
     // Read and written: FODT (flat XML) and the OpenDocument templates (OTT, OTS, OTP), XLT (Excel 97 template).
     private static readonly string[] Writer = ["docx", "doc", "odt", "rtf", "fodt", "ott"];
     private static readonly string[] Calc = ["xlsx", "xls", "ods", "csv", "xlt", "ots"];
-    // Read by both the built-in spreadsheet engine and Calc, never written: honours LibreOfficeForSheets like Calc.
+    // Read by both the built-in spreadsheet engine and Calc, never written.
     private static readonly string[] CalcReadOnly = ["xlsb"];
     /// <summary>No edges of their own: the sheet printer hands these over as they are (SheetPrintConverter.Fallback).</summary>
     private static readonly string[] CalcHandedOver = ["xlsm", "xltx", "sxc"];
@@ -104,13 +104,12 @@ public sealed class LibreOfficeConverter : IConverter
         _env = env;
         _logger = logger ?? NullLogger.Instance;
         Locate();
-        Edges = BuildEdges(EngineEnvironment.LibreOfficeForSlides, EngineEnvironment.LibreOfficeForDocuments, EngineEnvironment.LibreOfficeForSheets);
     }
 
     public string Id => "libreoffice";
     public string DisplayName => "LibreOffice";
     public int MaxParallelism => Workers;
-    public IReadOnlyList<ConversionEdge> Edges { get; private set; }
+    public IReadOnlyList<ConversionEdge> Edges { get; } = BuildEdges();
 
     /// <summary>Whether a LibreOffice was found (when the engine was made or its status last checked).</summary>
     internal bool Found => _soffice is not null;
@@ -118,7 +117,6 @@ public sealed class LibreOfficeConverter : IConverter
     public EngineStatus GetStatus()
     {
         Locate();
-        Edges = BuildEdges(EngineEnvironment.LibreOfficeForSlides, EngineEnvironment.LibreOfficeForDocuments, EngineEnvironment.LibreOfficeForSheets);
         return _soffice is null
             ? EngineStatus.Unavailable("engine.reason.not_installed")
             : !EngineEnvironment.UsesFileesCopy("libreoffice")
@@ -433,10 +431,7 @@ public sealed class LibreOfficeConverter : IConverter
         return Draw.Contains(from) || DrawOnlyFor.Contains(from) ? "draw" : "writer";
     }
 
-    /// <param name="slides">Presentations → PDF should go through LibreOffice (<see cref="EngineEnvironment.LibreOfficeForSlides"/>).</param>
-    /// <param name="documents">Word documents → PDF should go through LibreOffice (<see cref="EngineEnvironment.LibreOfficeForDocuments"/>).</param>
-    /// <param name="sheets">Spreadsheets → PDF should go through LibreOffice (<see cref="EngineEnvironment.LibreOfficeForSheets"/>).</param>
-    internal static List<ConversionEdge> BuildEdges(bool slides, bool documents = false, bool sheets = false)
+    internal static List<ConversionEdge> BuildEdges()
     {
         var edges = new List<ConversionEdge>();
         void Add(IEnumerable<string> sources, IEnumerable<string> targets, int cost)
@@ -453,23 +448,11 @@ public sealed class LibreOfficeConverter : IConverter
         // (DOCX / XLSX / PPTX / TXT → PDF through the HWPX writer and rhwp, XLSX ↔ CSV, ...), so it is only used for
         // what nothing else reads or writes (DOC, XLS, PPT, OpenDocument, DOCX output, ...).
         const int Fallback = 25;
-        // Chosen in Settings → Engines: cheap enough to beat the built-in route even at the bottom of the engine list
-        // (its priority adds at most 9; PPTX → HWPX → PDF costs about 32). The slide renderer ties it (0 + 9) and leaves
-        // the decks to LibreOffice while it is chosen.
-        const int Preferred = 0;
-        // Word and spreadsheet sources the built-in route also reads: cheap enough to win for the file itself (10 + 9
-        // against about 31 through the HWPX writer and rhwp), not as a hop for other formats, which the DOCX writer can
-        // turn into DOCX (Excel → DOCX → LibreOffice would cost 17 + 19). The Filee renderer costs less (1 + 9): it
-        // leaves a chosen kind of file to LibreOffice itself (FileeRendererConverter.Edges).
-        const int Chosen = 10;
         // Word, ODT and RTF → TXT are the fallback too: Filee's own readers write their text a line per paragraph, as
         // LibreOffice does, and win wherever LibreOffice stands in the engine list (HwpTextConverter.LineCost).
-        Add(Writer, [.. Writer, "txt", "html"], Fallback);
-        Add(Writer, ["pdf"], documents ? Chosen : Fallback);
-        Add([.. Calc, .. CalcReadOnly], [.. Calc, "html"], Fallback);
-        Add([.. Calc, .. CalcReadOnly], ["pdf"], sheets ? Chosen : Fallback);
-        Add(Impress, Impress, Fallback);
-        Add(Impress, ["pdf"], slides ? Preferred : Fallback);
+        Add(Writer, [.. Writer, "txt", "html", "pdf"], Fallback);
+        Add([.. Calc, .. CalcReadOnly], [.. Calc, "html", "pdf"], Fallback);
+        Add(Impress, [.. Impress, "pdf"], Fallback);
         // Only for a document or deck the Filee renderer named something in (FirstUnsupported): below every other route,
         // from the file itself (0 + 9) or from the package its variant becomes (17 + 9 against about 31 through the HWPX
         // writer and rhwp). HWP and HWPX are not among the sources: LibreOffice would get a DOCX without the object the
@@ -494,18 +477,18 @@ public sealed class LibreOfficeConverter : IConverter
     }
 
     /// <summary>
-    /// The user's own LibreOffice when they chose one in Settings → Engines, else Filee's copy (engines/libreoffice),
-    /// else a LibreOffice installed on the PC. Each conversion uses its own profile, so an open LibreOffice is untouched.
-    /// </summary>
-    /// <summary>
-    /// True when a LibreOffice is there, where <see cref="Locate"/> looks: other engines leave a conversion the user
-    /// chose LibreOffice for to it (<see cref="Typesetting.FileeRendererConverter"/>).
+    /// True when a LibreOffice is there, where <see cref="Locate"/> looks: other engines suggest installing it only
+    /// when it isn't (<see cref="Typesetting.FileeRendererConverter"/>).
     /// </summary>
     internal static bool Installed() =>
         (EngineEnvironment.OwnProgram("libreoffice", "soffice.exe")
             ?? EngineEnvironment.BundledProgram("libreoffice", "soffice.exe")
             ?? EngineEnvironment.SystemProgram("libreoffice", "soffice.exe")) is not null;
 
+    /// <summary>
+    /// The user's own LibreOffice when they chose one in Settings → Engines, else Filee's copy (engines/libreoffice),
+    /// else a LibreOffice installed on the PC. Each conversion uses its own profile, so an open LibreOffice is untouched.
+    /// </summary>
     private void Locate()
     {
         _soffice = EngineEnvironment.OwnProgram("libreoffice", "soffice.exe")

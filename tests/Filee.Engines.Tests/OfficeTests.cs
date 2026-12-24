@@ -390,8 +390,7 @@ public class OfficeTests(EngineFixture fx) : IClassFixture<EngineFixture>
     public void Office_files_convert_without_optional_engines(string from, string to, string engines)
     {
         Assert.Equal(engines.Split(','), BuiltInPlanner("rhwp").Plan(from, to)!.Steps.Select(s => s.Converter.Id));
-        // Built-in conversions win even when LibreOffice is installed, presentations → PDF too since "Use LibreOffice
-        // for presentations" is off by default (Settings → Engines; turning it on is in LibreOfficeRouteTests).
+        // Built-in conversions win even when LibreOffice is installed.
         var withLibreOffice = fx.Catalog.CreatePlanner(["libreoffice", "rhwp"]).Plan(from, to)!.Steps;
         Assert.DoesNotContain(withLibreOffice, s => s.Converter.Id == "libreoffice");
     }
