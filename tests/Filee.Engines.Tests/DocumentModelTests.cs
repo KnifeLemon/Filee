@@ -508,15 +508,21 @@ public class DocumentModelTests(EngineFixture fx) : IClassFixture<EngineFixture>
             "<hp:textMargin left=\"0\" right=\"0\" top=\"0\" bottom=\"0\"/></hp:drawText><hc:pt x=\"0\" y=\"0\"/><hc:pt x=\"4000\" y=\"2000\"/><hc:pt x=\"0\" y=\"2000\"/>");
         var path = Package(Path.Combine(fx.NewFolder(), "shapes.hwpx"), RefList(), Hp(Hr(polygon + curve + arc + labelled)));
 
-        // For the writers: a polygon is a closed path, shapes they cannot draw are skipped, text keeps a box without outline.
+        // For the writers they are all paths: the polygon and the pie closed, the open curve its line over its filled inside.
         var skipped = new Dictionary<string, int>();
         var plain = Paragraphs(ReadHwpx(path, skipped: skipped))[1].Inlines;
-        Assert.False(skipped.ContainsKey("polygon"));
-        Assert.Equal((1, 1), (skipped["curve"], skipped["arc"]));
-        Assert.Equal(2, plain.Count);
+        Assert.Empty(skipped);
+        Assert.Equal(5, plain.Count);
         var closed = Assert.IsType<HShape>(plain[0]);
         Assert.Equal((HShapeKind.Path, true, 2, "#00FF00"), (closed.Kind, closed.Geometry!.Path!.Closed, closed.Geometry.Path.Segments.Count, closed.Fill));
-        Assert.Equal(HBorderStyle.None, Assert.IsType<HTextBox>(plain[1]).Line.Style);
+        var (inside, line, sector) = (Assert.IsType<HShape>(plain[1]), Assert.IsType<HShape>(plain[2]), Assert.IsType<HShape>(plain[3]));
+        Assert.Equal((true, "#00FF00", HBorderStyle.None), (inside.Geometry!.Path!.Closed, inside.Fill, inside.Line.Style));
+        Assert.Equal((false, null, HBorderStyle.Solid), (line.Geometry!.Path!.Closed, line.Fill, line.Line.Style));
+        Assert.Equal((new HPoint(0, 2000), new HPoint(4000, 2000)), (line.Geometry.Path.Start, line.Geometry.Path.End));
+        Assert.Equal(new HTransform(90, FlipVertical: true), line.Transform);
+        Assert.Equal((true, "#00FF00", HBorderStyle.Solid), (sector.Geometry!.Path!.Closed, sector.Fill, sector.Line.Style));
+        var text = Assert.IsType<HTextBox>(plain[4]);
+        Assert.Equal((HShapeKind.Path, true, HBorderStyle.Solid, "#00FF00"), (text.Shape, text.Geometry!.Path!.Closed, text.Line.Style, text.Fill));
 
         var inlines = Paragraphs(ReadHwpx(path, forLayout: true))[1].Inlines;
         var shape = Assert.IsType<HShape>(inlines[0]);
