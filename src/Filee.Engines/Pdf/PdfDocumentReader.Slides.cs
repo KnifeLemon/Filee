@@ -145,7 +145,7 @@ internal sealed partial class PdfDocumentReader
         {
             var angle = group.Key;
             var letters = group.Select(l => l.TextOrientation == TextOrientation.Horizontal ? l : Turned(l, -l.BoundingBox.Rotation, center)).ToList();
-            var words = TextWords(letters, angle == 0 ? links : []);
+            var words = TextWords(letters, angle == 0 ? links : [], []);
             if (words.Count == 0)
                 continue;
             var items = ReadingOrder(Paragraphs(Lines(words)));

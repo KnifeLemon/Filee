@@ -90,8 +90,7 @@ internal sealed partial class PdfDocumentReader
         for (var r = 0; r < rows.Count; r++)
         {
             var row = rows[r];
-            if ((r > 0 && SameParts(row, parts[r], rows[r - 1], parts[r - 1]))
-                || (r + 1 < rows.Count && SameParts(row, parts[r], rows[r + 1], parts[r + 1])))
+            if (parts[r].Count >= 2)
             {
                 var tabbed = new TextLine(row, r);
                 tabbed.Tabs.AddRange(parts[r]);
@@ -118,7 +117,11 @@ internal sealed partial class PdfDocumentReader
     /// <summary>
     /// Where the parts of a row of a Chinese or Japanese form start (the first left out): the words after a gap wider
     /// than 1.5 em. Such text has no spaces, so the gaps between a form's labels and values are most of its page's gaps
-    /// and pass for spaces; two rows of fields then became one paragraph (issue #1311).
+    /// and pass for spaces; two rows of fields then became one paragraph (issue #1311). The row's first word is read
+    /// for any Han character: a label with its number glued on ("保险单号：E0000000000") is one word whose last
+    /// character is a digit, but it is a form row all the same. Two wide gaps on a Han row are enough — justified Han
+    /// text stretches its letters far less than 1.5 em — and a row on its own gets its tabs too (a lone "保险单号：…
+    /// 申报单编号：… 申报日期：…" under the title of a form).
     /// </summary>
     private static List<int> FormParts(List<TextWord> row)
     {
@@ -128,13 +131,8 @@ internal sealed partial class PdfDocumentReader
             if (row[i].Left - row[i - 1].Right > 1.5 * Math.Min(row[i].Size, row[i - 1].Size))
                 parts.Add(i);
         }
-        return parts.Count >= 2 && IsCjk(row[0].Text[^1]) ? parts : [];
+        return parts.Count >= 2 && row[0].Text.Any(IsCjk) ? parts : [];
     }
-
-    /// <summary>Whether the parts of two rows next to each other start at the same places: at least three of them.</summary>
-    private static bool SameParts(List<TextWord> row, List<int> parts, List<TextWord> other, List<int> otherParts) =>
-        parts.Count >= 2 && parts.Count == otherParts.Count && Math.Abs(row[0].Left - other[0].Left) <= 1.5
-        && parts.Zip(otherParts).All(pair => Math.Abs(row[pair.First].Left - other[pair.Second].Left) <= 1.5);
 
     /// <summary>
     /// Joins the parts of a split row again, with a tab between them, where no column gutter lies between the parts

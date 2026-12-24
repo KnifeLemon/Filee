@@ -11,6 +11,10 @@ using Filee.Core.Presets;
 using Filee.Engines.Hwp.Hwpx;
 using Filee.Engines.Pdf;
 using ImageMagick;
+using UglyToad.PdfPig.Content;
+using UglyToad.PdfPig.Core;
+using UglyToad.PdfPig.Graphics.Colors;
+using UglyToad.PdfPig.PdfFonts;
 using static Filee.Engines.Tests.DocxAssert;
 
 namespace Filee.Engines.Tests;
@@ -478,6 +482,50 @@ public class PdfReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     /// <summary>
+    /// A word whose letters differ in colour (a dark label glued to a white entry: CJK text without spaces is one
+    /// word to the extractor) is split into runs of one colour each, so no colour paints over the other.
+    /// </summary>
+    [Fact]
+    public void Letters_of_one_word_with_differing_colours_are_split_into_runs()
+    {
+        Letter Letter(char value, IColor? fill, int sequence) => new(value.ToString(),
+            new PdfRectangle(sequence * 10, 100, sequence * 10 + 8, 108), new PdfRectangle(sequence * 10, 100, sequence * 10 + 8, 108),
+            new PdfPoint(sequence * 10, 100), new PdfPoint(sequence * 10 + 8, 100), 8, 11, null! as FontDetails,
+            TextRenderingMode.Fill, null, fill, 11, sequence);
+
+        var run1 = PdfDocumentReader.ColourRuns([Letter('被', new GrayColor(0), 0), Letter('保', new GrayColor(0), 1)]);
+        Assert.Single(run1);
+        var runs = PdfDocumentReader.ColourRuns([Letter('人', new GrayColor(0), 0), Letter('：', new GrayColor(0), 1),
+            Letter('定', new GrayColor(1), 2), Letter('位', new GrayColor(1), 3)]);
+        Assert.Equal(2, runs.Count);
+        Assert.Equal([0, 1], runs[0].Select(l => l.TextSequence));
+        Assert.Equal([2, 3], runs[1].Select(l => l.TextSequence));
+    }
+
+    /// <summary>
+    /// White text on the plain white paper, with no dark filled rectangle behind it (a placeholder under a stamp or
+    /// a signature line, say), was drawn not to be seen: it stays white instead of turning into readable text the
+    /// PDF never showed.
+    /// </summary>
+    [Fact]
+    public async Task White_text_without_a_dark_cover_stays_white()
+    {
+        var dir = fx.NewFolder();
+        var pdf = new PdfBuilder().NewPage();
+        pdf.Line("To be stamped by the client", 11, pdf.Font(), 50, 100, (255, 255, 255));
+        pdf.Line("Shown on the page", 11, pdf.Font(), 50, 130);
+        var path = pdf.Save(Path.Combine(dir, "placeholder.pdf"));
+
+        var docx = await ConvertAsync(path, "docx");
+
+        ValidPackage(docx);
+        var section = Assert.Single(ReadBack(docx).Sections);
+        var texts = Paragraphs(section.Blocks).SelectMany(p => p.Inlines.OfType<HText>()).ToList();
+        Assert.Contains(texts, t => t.Text.Trim() == "To be stamped by the client" && t.Format.Color == "#FFFFFF");
+        Assert.Contains(texts, t => t.Text.Trim() == "Shown on the page");
+    }
+
+    /// <summary>
     /// The white words of a shaded table header sit on a fill the table keeps, so they are left alone: the table
     /// stays a table (not a page picture) and its header keeps its fill.
     /// </summary>
@@ -699,6 +747,54 @@ public class PdfReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
         [
             "甲方\t大同公司\t姓名\t金一\t電話\t1234", "甲方\t東方大學\t姓名\t李三\t電話\t5678",
             "注意", "1." + full + "大小中", "2." + full + "東西南北",
+        ], text1.TrimStart('\uFEFF').Split("\r\n", StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    /// <summary>
+    /// A word that runs across a table's column edge (the wrapped texts of two cells joined without a space) is cut
+    /// at the edge, so each side can go to the cell it belongs to. With no rule in its gaps, it stays one word.
+    /// </summary>
+    [Fact]
+    public void A_word_across_a_column_edge_is_cut_at_the_edge()
+    {
+        Letter Letter(char value, double x, int sequence) => new(value.ToString(),
+            new PdfRectangle(x, 100, x + 9, 108), new PdfRectangle(x, 100, x + 9, 108),
+            new PdfPoint(x, 100), new PdfPoint(x + 9, 100), 9, 11, null! as FontDetails,
+            TextRenderingMode.Fill, null, null, 11, sequence);
+
+        var letters = new List<Letter> { Letter('信', 406, 0), Letter('用', 415, 1), Letter('期', 424, 2), Letter('限', 433, 3),
+            Letter('式', 450, 4), Letter('下', 459, 5), Letter('扩', 468, 6), Letter('展', 477, 7) };
+        var rule = new PdfDocumentReader.Rule(false, 448.8, 90, 290, 0.37, "#000000", false);
+        var parts = PdfDocumentReader.SplitAtRules(letters, [rule]);
+        Assert.Equal(2, parts.Count);
+        Assert.Equal("信用期限", string.Concat(parts[0].Select(l => l.Value)));
+        Assert.Equal("式下扩展", string.Concat(parts[1].Select(l => l.Value)));
+        Assert.Single(PdfDocumentReader.SplitAtRules(letters, []));
+    }
+
+    /// <summary>
+    /// A lone row of form fields under the title of a form has no second row to match against, but its wide gaps and
+    /// its Han labels still give it tab stops: the fields stay on one line (#1311).
+    /// </summary>
+    [Fact]
+    public async Task A_lone_row_of_form_fields_keeps_its_tab_stops()
+    {
+        var font = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "malgun.ttf");
+        Assert.SkipUnless(File.Exists(font), "no font with Han characters (Malgun Gothic) on this system");
+        var pdf = new PdfBuilder().NewPage();
+        var han = pdf.TrueType(await File.ReadAllBytesAsync(font, TestContext.Current.CancellationToken));
+        pdf.Line("申請書", 14, han, 250, 120);
+        pdf.Line("大同公司：ABC123456", 10, han, 50, 160);
+        pdf.Line("李三：2025-11-10", 10, han, 300, 160);
+        pdf.Line("電話：0411-8888", 10, han, 480, 160);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "loneform.pdf"));
+
+        var text1 = await File.ReadAllTextAsync(await ConvertAsync(path, "txt"), TestContext.Current.CancellationToken);
+
+        Assert.Equal(
+        [
+            "申請書",
+            "大同公司：ABC123456\t李三：2025-11-10\t電話：0411-8888",
         ], text1.TrimStart('\uFEFF').Split("\r\n", StringSplitOptions.RemoveEmptyEntries));
     }
 
