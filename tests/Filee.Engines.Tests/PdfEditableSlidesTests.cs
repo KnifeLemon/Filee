@@ -467,6 +467,26 @@ public class PdfEditableSlidesTests(EngineFixture fx) : IClassFixture<EngineFixt
         Assert.True(Dark(bitmap, new SKRectI(100, (int)Height - 205, 140, (int)Height - 100)) == 0);
     }
 
+    [Theory]
+    [InlineData(12.5)]
+    [InlineData(-45.3)]
+    [InlineData(0.4)]
+    [InlineData(359.8)]
+    public async Task Text_at_any_angle_becomes_a_text_box_turned_by_it(double degrees)
+    {
+        var (sin, cos) = Math.SinCos(degrees * Math.PI / 180);
+        // Four decimals, as most programs write a matrix: the letters lie a hair off the angle.
+        var content = FormattableString.Invariant($"BT /F1 14 Tf {cos:0.0000} {sin:0.0000} {-sin:0.0000} {cos:0.0000} 300 250 Tm (Slanted a little) Tj 0 -16 Td (and its second line) Tj ET\n");
+        var pptx = await ConvertAsync(RawPdf(Path.Combine(fx.NewFolder(), "angle.pdf"), content));
+        var (tree, _) = Assert.Single(Slides(pptx));
+
+        var box = tree.Descendants().Where(e => e.Name.LocalName == "sp" && e.Descendants().Any(t => t.Name.LocalName == "t")).Single();
+        Assert.Contains("Slanted a little", box.Value, StringComparison.Ordinal);
+        Assert.Contains("and its second line", box.Value, StringComparison.Ordinal);
+        var rotation = double.Parse(Attribute(box, "xfrm", "rot"), System.Globalization.CultureInfo.InvariantCulture) / 60000;
+        Assert.Equal(((-degrees % 360) + 360) % 360, rotation, 0.02);
+    }
+
     private static string Rotation(XElement shape) =>
         (long.Parse(Attribute(shape, "xfrm", "rot") is { Length: > 0 } rot ? rot : "0", System.Globalization.CultureInfo.InvariantCulture) / 60000)
         .ToString(System.Globalization.CultureInfo.InvariantCulture);

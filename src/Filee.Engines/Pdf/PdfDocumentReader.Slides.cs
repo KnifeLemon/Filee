@@ -43,7 +43,7 @@
 // - Speaker notes: the contents of the page's comment annotations (sticky notes, free text, highlights and other
 //   text markup), top to bottom, with their author.
 //
-// Not rebuilt (left for later): form fields' values as text boxes, text inside pattern cells, vertical CJK writing. Blends past the page's backdrop budget (MaxBackdropPaints earlier paints drawn under them, MaxBackdropArea of
+// Not rebuilt (left for later): form fields' values as text boxes, vertical CJK writing. Blends past the page's backdrop budget (MaxBackdropPaints earlier paints drawn under them, MaxBackdropArea of
 // their area) see only their own picture's graphics.
 
 using System.Text.RegularExpressions;
@@ -313,7 +313,8 @@ internal sealed partial class PdfDocumentReader
             return new PdfSlidePage(width, height, null, items, notes);
         }
 
-        var texts = SlideParagraphs(content.Items.Where(i => !i.IsPicture && !i.IsTable).ToList());
+        var texts = SlideParagraphs(content.Items.Where(i => !i.IsPicture && !i.IsTable).ToList(),
+            new DrawnGlyphs(drawing.Glyphs.Where(g => !g.Turned && drawnGlyphs.Contains(g.Order)).Select(g => new PdfPoint(g.X, g.Y))));
         var ordered = ReadingOrder([.. texts, .. content.Items.Where(i => i.IsPicture || i.IsTable)]);
         texts = ordered.Where(i => !i.IsPicture && !i.IsTable).ToList();
         var lineRatio = TypicalLineRatio(texts);
@@ -344,7 +345,7 @@ internal sealed partial class PdfDocumentReader
         _leftOut = leftOut;
         try
         {
-            entries.AddRange(TurnedTexts(page, drawing, height, lineRatio, budget, cancellationToken));
+            entries.AddRange(TurnedTexts(page, drawing, drawnGlyphs, height, lineRatio, budget, cancellationToken));
         }
         finally
         {
@@ -381,9 +382,9 @@ internal sealed partial class PdfDocumentReader
     /// The page's letters that are no text of the slide, and the paint order of the glyphs to draw instead. Hidden in
     /// the PDF: outside the clipping path (or only clipping), on a layer that is off, or painted before an opaque
     /// picture or fill over them (the text layer some OCR tools put behind a scan, a correction painted over a price).
-    /// Drawn (PdfGlyphFate.Drawn): faint text such as a watermark, text filled with a pattern or that also clips, and
-    /// glyphs without a character (a font whose codes say nothing about its characters), unless the page has text
-    /// that needs shaping, whose glyphs may have none of their own.
+    /// Drawn (PdfGlyphFate.Drawn): faint text such as a watermark, text filled with a pattern or that also clips, Type 3
+    /// glyphs in colours of their own, and glyphs without a character (a font whose codes say nothing about its
+    /// characters), unless the page has text that needs shaping, whose glyphs may have none of their own.
     /// </summary>
     private (HashSet<Letter> LeftOut, HashSet<int> Drawn) GlyphFates(Page page, PdfSlideDrawing drawing, Func<int, bool> hidden)
     {
@@ -846,9 +847,10 @@ internal sealed partial class PdfDocumentReader
     /// The paragraphs of a page's text for slides: where a line has words far apart (a row's parts joined with a tab,
     /// not the one after a list number; a gap much wider than a space where the line's other gaps are not), its parts
     /// become lines of their own and the paragraph's lines are stacked into paragraphs again. A line of a justified paragraph
-    /// (one that reaches the paragraph's right edge and is not its last) keeps its spaces however wide.
+    /// (one that reaches the paragraph's right edge and is not its last) keeps its spaces however wide. A line is also
+    /// split around <paramref name="drawn"/> glyphs, which are in a picture: the text after one would move onto it.
     /// </summary>
-    private static List<Item> SlideParagraphs(List<Item> items)
+    private static List<Item> SlideParagraphs(List<Item> items, DrawnGlyphs drawn)
     {
         if (items.Count == 0)
             return items;
@@ -872,7 +874,7 @@ internal sealed partial class PdfDocumentReader
             {
                 var line = item.Lines[l];
                 var justified = l < item.Lines.Count - 1 && Math.Abs(line.Right - item.Right) < 0.5 * line.Size && Math.Abs(line.Left - item.Left) < 0.5 * line.Size;
-                var parts = Parts(line, space, justified);
+                var parts = Parts(line, space, justified, drawn);
                 changed |= parts.Count > 1;
                 lines.AddRange(parts);
             }
@@ -886,8 +888,39 @@ internal sealed partial class PdfDocumentReader
         return result;
     }
 
+    /// <summary>Where the glyphs drawn into the slide's pictures start (y up).</summary>
+    private sealed class DrawnGlyphs(IEnumerable<PdfPoint> starts)
+    {
+        /// <summary>The height of a row of <see cref="_rows"/>, in points.</summary>
+        private const double RowHeight = 2;
+
+        private readonly Dictionary<int, double[]> _rows = starts.Where(p => Math.Abs(p.Y) < 1e6 && double.IsFinite(p.X))
+            .GroupBy(p => (int)Math.Floor(p.Y / RowHeight)).ToDictionary(g => g.Key, g => g.Select(p => p.X).Order().ToArray());
+
+        public bool Any => _rows.Count > 0;
+
+        /// <summary>Whether one starts between two words of a line, about on its baseline.</summary>
+        public bool Between(TextWord before, TextWord after)
+        {
+            var slack = Math.Min(0.3 * before.Size, 20);
+            if (!(Math.Abs(before.Baseline) < 1e6))
+                return false;
+            var last = (int)Math.Floor((before.Baseline + slack) / RowHeight);
+            for (var row = (int)Math.Floor((before.Baseline - slack) / RowHeight); row <= last; row++)
+            {
+                if (!_rows.TryGetValue(row, out var places))
+                    continue;
+                var at = Array.BinarySearch(places, before.Right - slack);
+                at = at < 0 ? ~at : at;
+                if (at < places.Length && places[at] < after.Left)
+                    return true;
+            }
+            return false;
+        }
+    }
+
     /// <summary>A line split where its words are far apart (see <see cref="SlideParagraphs"/>).</summary>
-    private static List<TextLine> Parts(TextLine line, double space, bool justified)
+    private static List<TextLine> Parts(TextLine line, double space, bool justified, DrawnGlyphs drawn)
     {
         var words = line.Words;
         var cuts = new SortedSet<int>();
@@ -897,6 +930,11 @@ internal sealed partial class PdfDocumentReader
         {
             if (!(tab == 1 && number))
                 cuts.Add(tab);
+        }
+        for (var i = 1; i < words.Count && drawn.Any; i++)
+        {
+            if (drawn.Between(words[i - 1], words[i]))
+                cuts.Add(i);
         }
         if (!justified && words.Count > 1)
         {
@@ -986,8 +1024,8 @@ internal sealed partial class PdfDocumentReader
     /// Text that runs at an angle (sideways, upside down, slanted): the letters of each direction turned upright, read
     /// into paragraphs like the page's other text, and put back as text boxes turned by their angle.
     /// </summary>
-    private List<Entry> TurnedTexts(Page page, PdfSlideDrawing drawing, double height, double lineRatio, DocumentBudget budget,
-        CancellationToken cancellationToken)
+    private List<Entry> TurnedTexts(Page page, PdfSlideDrawing drawing, HashSet<int> drawnGlyphs, double height, double lineRatio,
+        DocumentBudget budget, CancellationToken cancellationToken)
     {
         var entries = new List<Entry>();
         var turned = page.Letters
@@ -995,11 +1033,17 @@ internal sealed partial class PdfDocumentReader
                         && (l.RenderingMode != TextRenderingMode.Neither || _ocrLayer))
             .Select(l => (Letter: l, Angle: Angle(l)))
             .Where(l => l.Angle is not null)
-            .GroupBy(l => l.Angle!.Value);
-        foreach (var direction in turned)
+            .Select(l => (l.Letter, Angle: l.Angle!.Value))
+            .OrderBy(l => l.Angle)
+            .ToList();
+        for (var (from, to) = (0, 0); from < turned.Count; from = to)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var radians = direction.Key * Math.PI / 180;
+            while (to < turned.Count && turned[to].Angle - turned[from].Angle <= 0.5)
+                to++;
+            var direction = turned.GetRange(from, to - from);
+            var degrees = direction[direction.Count / 2].Angle;
+            var radians = degrees * Math.PI / 180;
             var (cos, sin) = (Math.Cos(radians), Math.Sin(radians));
             // Into the text's own frame (turned back by the angle) and out of it again.
             PdfPoint Upright(PdfPoint p) => new(p.X * cos + p.Y * sin, -p.X * sin + p.Y * cos);
@@ -1026,7 +1070,8 @@ internal sealed partial class PdfDocumentReader
                 var p = Upright(new PdfPoint(g.X, g.Y));
                 return g with { X = p.X, Y = p.Y };
             })]);
-            foreach (var item in ReadingOrder(SlideParagraphs(TextItems(words))))
+            var drawn = new DrawnGlyphs(drawing.Glyphs.Where(g => g.Turned && drawnGlyphs.Contains(g.Order)).Select(g => Upright(new PdfPoint(g.X, g.Y))));
+            foreach (var item in ReadingOrder(SlideParagraphs(TextItems(words), drawn)))
             {
                 budget.Object();
                 budget.Paragraph();
@@ -1035,25 +1080,26 @@ internal sealed partial class PdfDocumentReader
                 var centre = Page(box.Bounds.MidX, -box.Bounds.MidY);
                 var (x, y) = ((float)centre.X, (float)(height - centre.Y));
                 var bounds = new SKRect(x - box.Bounds.Width / 2, y - box.Bounds.Height / 2, x + box.Bounds.Width / 2, y + box.Bounds.Height / 2);
-                var rotation = (float)((360 - direction.Key) % 360);
+                var rotation = (float)Math.Round((360 - degrees) % 360, 2);
                 entries.Add(new Entry(glyphs.Order(item) ?? int.MaxValue, box with { Bounds = bounds, Rotation = rotation }, null, default));
             }
         }
         return entries;
     }
 
-    /// <summary>The direction a letter's baseline runs in, whole degrees anticlockwise (PDF y up); null for a letter without a width.</summary>
-    private static int? Angle(Letter letter)
+    /// <summary>The direction a letter's baseline runs in, degrees anticlockwise (PDF y up); null for a letter without a width.</summary>
+    private static double? Angle(Letter letter)
     {
         var (dx, dy) = (letter.EndBaseLine.X - letter.StartBaseLine.X, letter.EndBaseLine.Y - letter.StartBaseLine.Y);
         if (Math.Abs(dx) + Math.Abs(dy) < 1e-3 || !double.IsFinite(dx) || !double.IsFinite(dy))
             return null;
-        var degrees = (int)Math.Round(Math.Atan2(dy, dx) * 180 / Math.PI);
-        degrees = (degrees % 360 + 360) % 360;
-        return degrees == 0 ? null : degrees;
+        return (Math.Round(Math.Atan2(dy, dx) * 180 / Math.PI, 3) + 360) % 360;
     }
 
-    /// <summary>A letter moved by <paramref name="turn"/> (its boxes as the upright boxes of their turned corners).</summary>
+    /// <summary>
+    /// A letter moved by <paramref name="turn"/> (its boxes as the upright boxes of their turned corners), its baseline
+    /// level: the word extractor leaves out what is a hair off, as every angle a file writes with few decimals is.
+    /// </summary>
     private static Letter Turned(Letter letter, Func<PdfPoint, PdfPoint> turn)
     {
         PdfRectangle Upright(PdfRectangle box)
@@ -1062,7 +1108,8 @@ internal sealed partial class PdfDocumentReader
             return new PdfRectangle(corners.Min(c => c.X), corners.Min(c => c.Y), corners.Max(c => c.X), corners.Max(c => c.Y));
         }
 
-        return new Letter(letter.Value, Upright(letter.BoundingBox), Upright(letter.GlyphRectangleLoose), turn(letter.StartBaseLine), turn(letter.EndBaseLine),
+        var (start, end) = (turn(letter.StartBaseLine), turn(letter.EndBaseLine));
+        return new Letter(letter.Value, Upright(letter.BoundingBox), Upright(letter.GlyphRectangleLoose), start, new PdfPoint(end.X, start.Y),
             letter.Width, letter.FontSize, letter.FontDetails, letter.RenderingMode, letter.StrokeColor, letter.FillColor, letter.PointSize, letter.TextSequence);
     }
 

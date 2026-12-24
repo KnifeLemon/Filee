@@ -194,6 +194,117 @@ public class PdfPageDrawingTests(EngineFixture fx) : IClassFixture<EngineFixture
         Shows(page, 218, 100, Blue);
     }
 
+    // ───────── Text in cells and masks, Type 3 glyphs ─────────
+
+    /// <summary>
+    /// A Type 3 font of 'a' (a square in the text's colour, d1) and 'b' (yellow and blue halves, d0), objects
+    /// <paramref name="first"/> to first + 2; <paramref name="unicode"/> names the characters they stand for.
+    /// </summary>
+    private static string[] Type3(int first, string unicode = "/a/b") =>
+    [
+        $"<</Type/Font/Subtype/Type3/FontBBox[0 0 1000 1000]/FontMatrix[.001 0 0 .001 0 0]/CharProcs<<{string.Concat(unicode.Split('/').Skip(1).Select((n, i) => $"/{n} {first + 1 + i} 0 R"))}>>" +
+        $"/Encoding<</Type/Encoding/Differences[97{unicode}]>>/FirstChar 97/LastChar 98/Widths[1000 1000]/Resources<<>>>>",
+        RawPdf.Stream("", "1000 0 0 0 1000 1000 d1 0 1 0 rg 0 0 800 800 re f"),
+        RawPdf.Stream("", "1000 0 d0 1 1 0 rg 0 0 400 800 re f 0 0 1 rg 400 0 400 800 re f"),
+    ];
+
+    private static string Group(string content, string fonts = "/F1 4 0 R") =>
+        RawPdf.Stream($"/Type/XObject/Subtype/Form/BBox[0 0 {Width} {Height}]/Group<</S/Transparency/CS/DeviceGray>>/Resources<</Font<<{fonts}>>>>", content);
+
+    [Theory]
+    [InlineData("svg")]
+    [InlineData("pptx")]
+    public async Task Text_in_pattern_cells_and_soft_masks_is_drawn(string format)
+    {
+        const string Cell = "/Type/Pattern/PatternType 1/TilingType 1/BBox[0 0 100 100]/XStep 100/YStep 100/Resources<</Font<</F1 4 0 R/T3 10 0 R>>>>";
+        // An "I" of 100 pt is 9 pt wide from 9 to 19, 72 high.
+        var pdf = Page("/Pattern cs /Own scn 0 200 100 100 re f /Rgb cs 1 0 0 /Un scn 100 200 100 100 re f\n" +
+                       "q /Lum gs 1 0 0 rg 0 100 100 100 re f Q q /Alpha gs 0 0 1 rg 100 100 100 100 re f Q\n",
+            "/Pattern<</Own 6 0 R/Un 7 0 R>>/ColorSpace<</Rgb[/Pattern/DeviceRGB]>>/ExtGState<</Lum<</SMask<</S/Luminosity/G 8 0 R>>>>/Alpha<</SMask<</S/Alpha/G 9 0 R>>>>>>", more:
+            [
+                RawPdf.Stream(Cell + "/PaintType 1", "0 0 1 rg BT /F1 100 Tf 0 10 Td (I) Tj /T3 40 Tf 50 0 Td (b) Tj ET"),
+                RawPdf.Stream(Cell + "/PaintType 2", "BT /F1 100 Tf 0 10 Td (I) Tj /T3 40 Tf 50 0 Td (a) Tj ET"),
+                Group("1 g BT /F1 100 Tf 0 110 Td (I) Tj ET"),
+                Group("BT /T3 80 Tf 110 110 Td (b) Tj ET", "/T3 10 0 R"),
+                .. Type3(10),
+            ]);
+
+        using var page = await DrawnAsync(pdf, format);
+
+        foreach (var (x, y, color) in new[]
+                 {
+                     (14, 240, Blue), (30, 240, White), (58, 220, new SKColor(255, 255, 0)), (74, 220, Blue), (90, 220, White),
+                     (114, 240, Red), (130, 240, White), (166, 220, Red), (190, 220, White),
+                     (14, 140, Red), (30, 140, White), (140, 140, Blue), (190, 140, White),
+                 })
+            Shows(page, x, y, color);
+    }
+
+    [Theory]
+    [InlineData("svg")]
+    [InlineData("pptx")]
+    public async Task A_soft_mask_of_one_shape_shows_only_what_is_inside_it(string format)
+    {
+        var pdf = Page("q /M gs 1 0 0 rg 0 100 200 200 re f Q q /A gs 0 0 1 rg 200 100 200 200 re f BT /F1 20 Tf 210 110 Td (outside) Tj ET Q",
+            "/ExtGState<</M<</SMask<</S/Luminosity/G 6 0 R>>>>/A<</SMask<</S/Alpha/G 7 0 R>>>>>>",
+            more: [Group("1 g 100 280 m 180 120 l 20 120 l f"), Group("250 150 60 60 re f")]);
+
+        using var page = await DrawnAsync(pdf, format);
+
+        foreach (var (x, y, color) in new[] { (100, 200, Red), (30, 250, White), (170, 250, White), (280, 180, Blue), (240, 180, White), (330, 180, White), (215, 115, White) })
+            Shows(page, x, y, color);
+    }
+
+    [Fact]
+    public async Task Type_3_glyphs_in_colours_of_their_own_are_drawn_on_a_slide_and_the_text_around_them_keeps_its_place()
+    {
+        var pptx = await ConvertAsync(Page("BT 1 0 0 rg /T3 40 Tf 20 200 Td (ab) Tj /F1 20 Tf 0 g 90 0 Td (after) Tj ET", "/Font<</F1 4 0 R/T3 6 0 R>>", more: Type3(6)), "pptx");
+        var deck = PptxSlideReader.Read(pptx, cancellationToken: Token);
+
+        // The one-colour glyph stays text; the two-colour one is a picture between it and the text after it.
+        var texts = deck.Slides[0].Elements.OfType<SlideShape>().Where(s => s.Text is not null)
+            .ToDictionary(s => s.Bounds.Left, s => string.Concat(s.Text!.Paragraphs.SelectMany(p => p.Inlines).OfType<Hwp.Hwpx.HText>().Select(t => t.Text)).Trim());
+        Assert.Equal(["a", "after"], texts.OrderBy(t => t.Key).Select(t => t.Value));
+        Assert.Equal([20, 110], texts.Keys.Order().Select(x => (int)Math.Round(x / 10) * 10));
+        using var page = SlideOutput.ToBitmaps(deck, 144, cancellationToken: Token).Single();
+        Shows(page, 68, 215, new SKColor(255, 255, 0));
+        Shows(page, 84, 215, Blue);
+    }
+
+    [Fact]
+    public async Task A_coloured_Type_3_emoji_stays_text_on_a_slide()
+    {
+        var pptx = await ConvertAsync(Page("BT /T3 40 Tf 20 200 Td (ab) Tj ET", "/Font<</F1 4 0 R/T3 6 0 R>>", more: Type3(6, "/a/u1F600")), "pptx");
+
+        var text = PptxSlideReader.Read(pptx, cancellationToken: Token).Slides[0].Elements.OfType<SlideShape>().Single(s => s.Text is not null).Text!;
+        Assert.Equal("a\U0001F600", string.Concat(text.Paragraphs.SelectMany(p => p.Inlines).OfType<Hwp.Hwpx.HText>().Select(t => t.Text)).Trim());
+    }
+
+    [Theory]
+    [InlineData("svg")]
+    [InlineData("pptx")]
+    public async Task Cells_and_glyphs_that_show_each_other_or_endless_text_end(string format)
+    {
+        // The cell is filled with itself through its text, the glyph shows itself and the cell; a mask shows 60,000 letters.
+        const string Fonts = "/Font<</F1 4 0 R/T3 8 0 R>>/Pattern<</P 6 0 R>>";
+        var pdf = Page("/Pattern cs /P scn BT /T3 100 Tf 0 200 Td (aaaa) Tj ET q /M gs 1 0 0 rg 0 0 400 100 re f Q 0 0 1 rg 300 200 50 50 re f",
+            "/Font<</F1 4 0 R/T3 8 0 R>>/Pattern<</P 6 0 R>>/ExtGState<</M<</SMask<</S/Luminosity/G 7 0 R>>>>>>", more:
+            [
+                RawPdf.Stream($"/Type/Pattern/PatternType 1/PaintType 1/TilingType 1/BBox[0 0 50 50]/XStep 50/YStep 50/Resources<<{Fonts}>>",
+                    "/Pattern cs /P scn BT /T3 50 Tf (aa) Tj /F1 50 Tf (II) Tj ET"),
+                Group("1 g 0 0 200 100 re f BT /F1 5 Tf 5 TL " + string.Concat(Enumerable.Repeat("0 0 Td (" + new string('x', 1000) + ") Tj ", 60)) + "ET"),
+                "<</Type/Font/Subtype/Type3/FontBBox[0 0 1000 1000]/FontMatrix[.001 0 0 .001 0 0]/CharProcs<</a 9 0 R>>/Encoding<</Type/Encoding/Differences[97/a]>>" +
+                $"/FirstChar 97/LastChar 97/Widths[1000]/Resources<<{Fonts}>>>>",
+                RawPdf.Stream("", "1000 0 d0 /Pattern cs /P scn 0 0 500 500 re f BT /T3 500 Tf 0 500 Td (aa) Tj ET"),
+            ]);
+
+        using var page = await DrawnAsync(pdf, format);
+
+        Shows(page, 325, 225, Blue);
+        Shows(page, 100, 50, Red);
+        Shows(page, 390, 90, White);
+    }
+
     // ───────── Text rendering modes ─────────
 
     /// <summary>What each mode that clips (4 to 7) paints of its own in the letter's upper half; below the red shows through it.</summary>

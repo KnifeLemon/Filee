@@ -2964,14 +2964,14 @@ each paragraph keeps its place on the page instead of joining a document's flow.
 - **Fills** (`PdfSlideDrawing`, `PdfShadingPictures`): axial and radial shadings become gradient fills;
   function-based and mesh shadings are drawn into pictures and become gradient fills where they look like a linear or
   radial gradient over the whole shape; tiling patterns repeating upright become tiled picture fills (`a:tile`, the
-  cell's PNG at 96 dpi), an uncoloured one (PaintType 2) once for each colour the content gives it. Soft masks of one colour or one shading are alphas and alpha gradients; other mask groups are
+  cell's PNG at 96 dpi), an uncoloured one (PaintType 2) once for each colour the content gives it. Soft masks of one shape in one colour or shading are alphas and alpha gradients, and cut what they mask to that shape; other mask groups are
   drawn into a picture of their alpha or luminosity (through the transfer function TR, a light backdrop BC outside the
   group's box too), which pictures take into their own alpha. Multiply / Darken over text put the shape under that
   text; other blend modes, blended pictures and Multiply / Darken over pictures are drawn over their backdrop: the
   page's colour, and the pictures, text and graphics painted before them there, drawn into the same picture (the text
   stays a text box under it). Backdrops have JBIG2 pictures (Filee's decoder), JPEG 2000 pictures (Filee's own
   JPEG 2000 decoder, see below) and JPEG behind other filters, Type 3 glyphs drawn from their procedures (the text a
-  procedure shows included, 20,000 glyphs a page) and every letter of a ligature; a page's blends share a budget
+  procedure shows included) and every letter of a ligature; a page's blends share a budget
   (50,000 earlier paints, 64 pages of area) instead of a count, so a page of 3,000 blends still gets them (about 2 s).
 - **JPEG 2000** (`Jpeg2000/`, PDF's `/JPXDecode`, for the backdrops above and the PostScript writer): Filee's own
   decoder of T.800 Part 1 — JP2 boxes (colour, palette, channel definitions) or a bare codestream, tiles, every
@@ -2989,7 +2989,13 @@ each paragraph keeps its place on the page instead of joining a document's flow.
   that is off, or ones without an appearance (`/NeedAppearances` forms filled in by a program that wrote none).
 - **Text rendering modes** (`Tr`, PDF → SVG too): text that clips (4 to 7) is drawn, and what is painted after it shows
   through its letters; filled and stroked text (2, 6) has both in an SVG, on a slide a text box of mode 2 has the fill only.
-- **Not rebuilt yet**: form values as text boxes, text inside pattern cells, vertical CJK writing. PDF → DOCX stays the route for a document that
+- **Text inside pattern cells, mask groups and Type 3 procedures** (PDF → SVG too) is drawn into them, at most 20,000 glyphs
+  a page (`MaxNestedLetters`); their outlines are kept for the page.
+- **Type 3 glyphs** on the page stay text in a substitute font when they have a character, so it can be edited; one painted in
+  colours of its own (a badge, a logo) is drawn, unless its character is an emoji or another symbol. A line with drawn
+  glyphs in it is split around them, so the text after one keeps its place.
+- **Turned text** becomes text boxes turned by its own angle; letters within half a degree of each other are read together.
+- **Not rebuilt yet**: form values as text boxes, vertical CJK writing. PDF → DOCX stays the route for a document that
   should flow.
 
 **Pictures of the pages** (the preset option *Editable slides* turned off, `PdfOptions.EditableSlides`) makes the earlier

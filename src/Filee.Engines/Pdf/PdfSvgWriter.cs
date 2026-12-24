@@ -27,7 +27,7 @@
 //   where the PDF puts it (an OCR text layer too), so it can be selected, copied and searched.
 //
 // Annotations and form fields are drawn as their appearances have them, over the page; layers that are off where the
-// PDF opens aren't drawn. Not drawn, as for PDF → PPTX: text in pattern cells. Limits: the recorder's
+// PDF opens aren't drawn. Limits: the recorder's
 // (PdfSlideDrawingProcessor), PdfRasterCache's glyph outlines and Type 3 paints, at most MaxPicturePixels of pictures
 // decoded a page and DocumentLimits.MaxPdfStreamBytes of SVG a page, DocumentLimits.MaxPages pages; a PDF past these is
 // refused with error.document_too_large.
@@ -85,8 +85,9 @@ internal sealed class PdfSvgPageFactory(IPdfTokenScanner pdfScanner, IResourceSt
         var (width, height) = ((float)visible.Width, (float)visible.Height);
         var toSlide = new SKMatrix(1, 0, 0, 0, -1, height, 0, 0, 1);
         var xObjects = new PdfXObjectCache(ResourceStore);
+        using var budget = new PdfDrawingBudget();
         var processor = new PdfSlideDrawingProcessor(pageNumber, xObjects, PdfScanner, PageContentParser, FilterProvider, cropBox,
-            userSpaceUnit, rotation, initialMatrix, ParsingOptions, toSlide, 0, new PdfDrawingBudget(), new SKRect(0, 0, width, height))
+            userSpaceUnit, rotation, initialMatrix, ParsingOptions, toSlide, 0, budget, new SKRect(0, 0, width, height))
         {
             RecordsText = true,
         };

@@ -46,6 +46,10 @@ Rename this heading to the version number when you release it.
   are where the PDF has them. Forms placed at another size are no longer cut away, and an SVG leaves out layers that are off.
 - **Hatches and other patterns keep their colour in PDF → SVG and PDF → PowerPoint**: patterns coloured where they are
   used came out black, and text filled with a gradient or pattern was painted wrong on slides.
+- **PDF → SVG and PDF → PowerPoint draw the text inside patterns and masks**, and a mask of one shape, such as a round
+  photo frame, cuts to that shape again.
+- **PDF → PowerPoint keeps slanted text at any angle**. Text that didn't run at a whole degree was lost. Coloured glyphs
+  of fonts drawn by the PDF itself (Type 3) are on the slide too.
 - **PDF → SVG keeps the outline of text that is both filled and outlined**, and PDF → PowerPoint no longer loses the
   outlines of letters a picture or colour shows through.
 - **Grayscale PDFs read press and scanner colour profiles**: colours, spot colours and pictures with one become as light as
