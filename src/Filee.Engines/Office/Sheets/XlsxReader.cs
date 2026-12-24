@@ -76,9 +76,14 @@ internal sealed class XlsxReader
     private readonly ChartBudget _charts = new();
     private readonly CellPictures _cellPictures;
 
-    private XlsxReader(OpcPackage package)
+    /// <summary>The workbook goes to another spreadsheet: what only spreadsheets keep is read too.</summary>
+    private readonly bool _whole;
+    private readonly Workbook _book = new();
+
+    private XlsxReader(OpcPackage package, bool whole)
     {
         _package = package;
+        _whole = whole;
         _cellPictures = new CellPictures(package, package.MainPartPath ?? "xl/workbook.xml");
     }
 
@@ -86,10 +91,11 @@ internal sealed class XlsxReader
     public static Workbook Read(string path) => Read(path, DocumentLimits.Default);
 
     /// <summary>Reads every visible sheet of <paramref name="path"/> within <paramref name="limits"/>.</summary>
-    internal static Workbook Read(string path, DocumentLimits limits)
+    /// <param name="whole">For another spreadsheet: also what only spreadsheets keep (hyperlinks).</param>
+    internal static Workbook Read(string path, DocumentLimits limits, bool whole = false)
     {
         using var package = new OpcPackage(path, limits);
-        return new XlsxReader(package).ReadWorkbook();
+        return new XlsxReader(package, whole).ReadWorkbook();
     }
 
     private Workbook ReadWorkbook()
@@ -103,7 +109,7 @@ internal sealed class XlsxReader
         _colors = OoxmlColors.FromTheme(_theme);
         if (_package.TargetOfType(workbookPath, "/sharedStrings") is { } shared)
             ReadSharedStrings(_package.Part(shared));
-        var result = new Workbook();
+        var result = _book;
         if (_package.TargetOfType(workbookPath, "/styles") is { } styles)
             ReadStyles(_package.Part(styles), result);
 
@@ -672,6 +678,8 @@ internal sealed class XlsxReader
                     sheet.RowHeights[r] = stored;
                 if (value.HasContent)
                     sheet.Set(r, c, value);
+                if (_whole && cell.Element(S + "f") is { } f && SheetLinks.OfFormula(f.Value) is { Length: > 0 } target)
+                    SheetLinks.Add(_book, sheet, new CellRange(r, c, r, c), target, null, null);
                 // Text of no characters: what a formula gives for "nothing".
                 if (value is { Text.Length: 0, Picture: null } && (string?)cell.Attribute("t") is "str" or "s" or "inlineStr")
                     sheet.EmptyTexts.Add((r, c));
@@ -697,6 +705,8 @@ internal sealed class XlsxReader
                 sheet.ColumnBreaks.Add(breakColumn);
         }
 
+        if (_whole)
+            Links(xml, partPath, sheet);
         sheet.PageSetup = PageSetup(xml, partPath);
         Tables(xml, partPath, sheet);
         Pivots(partPath, sheet);
@@ -705,6 +715,20 @@ internal sealed class XlsxReader
         if (_package.Target(partPath, (string?)xml.Element(S + "drawing")?.Attribute(R + "id")) is { } drawing)
             sheet.Drawings.AddRange(XlsxDrawing.Read(_package, drawing, _theme?.Root, read: true, _charts).Drawings);
         return sheet;
+    }
+
+    /// <summary>The sheet's hyperlinks: an address through a relationship, or a place in the workbook (or both: a place in the other document).</summary>
+    private void Links(XElement xml, string partPath, Worksheet sheet)
+    {
+        foreach (var link in xml.Element(S + "hyperlinks")?.Elements(S + "hyperlink") ?? [])
+        {
+            if (CellRange.Parse((string?)link.Attribute("ref")) is not { } range)
+                continue;
+            string? address = null;
+            if ((string?)link.Attribute(R + "id") is { } id)
+                address = _package.Relationships(partPath).TryGetValue(id, out var relationship) && relationship.External ? relationship.Target : "?:"; // nowhere
+            SheetLinks.Add(_book, sheet, range, address, (string?)link.Attribute("location"), (string?)link.Attribute("tooltip"));
+        }
     }
 
     /// <summary>The sheet's tables (tableParts → table parts) with the look of their styles put on their cells.</summary>

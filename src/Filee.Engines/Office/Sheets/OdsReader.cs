@@ -105,10 +105,20 @@ internal sealed class OdsReader
     /// <summary>The document's language for dates without a data style ("en-US"), once asked for.</summary>
     private string? _language;
 
+    /// <summary>The spreadsheet goes to another one: what only spreadsheets keep is read too.</summary>
+    private bool _whole;
+
+    /// <summary>The sheets' names, for links to a sheet.</summary>
+    private HashSet<string> _sheetNames = [];
+
     private OdsReader() => _conditional = new OdsConditionalFormats(name => Find("table-cell", name), Differential);
 
     /// <summary>Reads every visible sheet of <paramref name="path"/>.</summary>
-    public static Workbook Read(string path)
+    public static Workbook Read(string path) => Read(path, whole: false);
+
+    /// <summary>Reads <paramref name="path"/> as far as its output needs it.</summary>
+    /// <param name="whole">For another spreadsheet: also what only spreadsheets keep (hyperlinks).</param>
+    internal static Workbook Read(string path, bool whole)
     {
         using var zip = DocumentPackage.Open(path, DocumentLimits.Default,
             () => new InvalidDataException("The file is not an OpenDocument spreadsheet (no ZIP). It may be damaged."));
@@ -118,10 +128,12 @@ internal sealed class OdsReader
         var spreadsheet = content.Root?.Element(Office + "body")?.Element(Office + "spreadsheet")
                           ?? throw new InvalidDataException("The file is not an OpenDocument spreadsheet (no office:spreadsheet).");
 
-        var reader = new OdsReader { _zip = zip };
+        var book = new Workbook();
+        var reader = new OdsReader { _zip = zip, _whole = whole, _book = book };
         reader.ReadStyles(Load(zip, "styles.xml"), content);
         reader.ReadSettings(Load(zip, "settings.xml"));
-        var book = new Workbook();
+        if (whole)
+            reader._sheetNames = [.. spreadsheet.Elements(Table + "table").Select(table => (string?)table.Attribute(Table + "name") ?? "Sheet")];
         if (reader._defaultCellStyle?.Element(Style + "text-properties") is { } font)
         {
             if (((string?)font.Attribute(Style + "font-name") ?? (string?)font.Attribute(Fo + "font-family")) is { Length: > 0 } name)
@@ -150,7 +162,6 @@ internal sealed class OdsReader
             sheet.PrintArea.AddRange(PrintRanges((string?)table.Attribute(Table + "print-ranges")));
             book.Sheets.Add(sheet);
         }
-        reader._book = book;
         // Each chart goes where it was among the sheet's drawings (the charts placed before it moved that place on).
         var placed = new Dictionary<Worksheet, int>();
         foreach (var (frame, row, column, sheet, position) in reader._chartFrames)
@@ -701,7 +712,11 @@ internal sealed class OdsReader
 
     private sealed record Span(int Start, int Count, double? Size, bool Hidden, string? DefaultStyle);
 
-    private sealed record CellRun(int Column, int Count, SheetCell? Cell, int ColumnSpan, int RowSpan);
+    private sealed record CellRun(int Column, int Count, SheetCell? Cell, int ColumnSpan, int RowSpan)
+    {
+        /// <summary>The cells' hyperlink (text:a or a HYPERLINK formula) with its title, or null.</summary>
+        public (string Target, string? Title)? Link { get; init; }
+    }
 
     private Worksheet ReadTable(XElement table)
     {
@@ -776,6 +791,11 @@ internal sealed class OdsReader
             _merges += (long)copies * cells.Where(run => run.ColumnSpan > 1 || run.RowSpan > 1).Sum(run => (long)run.Count);
             if (_merges > MaxMerges)
                 throw DocumentLimits.Exceeded($"The spreadsheet has more than {DocumentLimits.Count(MaxMerges)} merged cells.");
+            foreach (var run in copies > 0 && _whole ? cells : [])
+            {
+                if (run.Link is var (target, title))
+                    Link(sheet, new CellRange(r, run.Column, r + copies - 1, run.Column + run.Count - 1), target, title);
+            }
             for (var copy = 0; copy < copies; copy++)
             {
                 foreach (var run in cells)
@@ -1025,12 +1045,44 @@ internal sealed class OdsReader
                 var columnSpan = Math.Min(Repeat(element, "number-columns-spanned"), MaxColumns);
                 var rowSpan = Math.Min(Repeat(element, "number-rows-spanned"), MaxRows);
                 if (cell is not null || columnSpan > 1 || rowSpan > 1)
-                    runs.Add(new CellRun(c, count, cell, columnSpan, rowSpan));
+                    runs.Add(new CellRun(c, count, cell, columnSpan, rowSpan) { Link = _whole && cell is not null ? LinkOf(element) : null });
             }
             c += count;
         }
         return runs;
     }
+
+    /// <summary>Where the cell links to: its first text:a, or the address written in its HYPERLINK formula.</summary>
+    private static (string Target, string? Title)? LinkOf(XElement cell)
+    {
+        var link = cell.Elements(Text + "p").Descendants(Text + "a").FirstOrDefault();
+        if ((string?)link?.Attribute(XLink + "href") is { Length: > 0 } target)
+            return (target, (string?)link.Attribute(Office + "title"));
+        return (string?)cell.Attribute(Table + "formula") is { } formula && formula.Contains("HYPERLINK", StringComparison.OrdinalIgnoreCase)
+            && SheetLinks.OfFormula(OdsFormula.ToA1(formula)?.TrimStart('=')) is { Length: > 0 } written ? (written, null) : null;
+    }
+
+    /// <summary>Puts a link on cells of the sheet; its target as OpenDocument has it ("#Sheet1.A1", "../other.ods") becomes Excel's.</summary>
+    private void Link(Worksheet sheet, CellRange range, string target, string? title)
+    {
+        target = target.Trim();
+        if (target.StartsWith('#'))
+        {
+            // "Sheet1.A1", "'My sheet'.A1:.B2", a sheet or a name of cells.
+            var place = Unescaped(target[1..]).TrimStart('$');
+            if (place.LastIndexOf(':') is > 0 and var colon && CellRange.Parse(place[(colon + 1)..]) is not null)
+                place = place[..(colon + 1)] + "." + place[(colon + 1)..]; // "Sheet1.A1:B2", as links have it
+            var excel = _sheetNames.Contains(place) ? SheetLinks.Quote(place) + "!A1" : OdsFormula.Reference(place) ?? place;
+            SheetLinks.Add(_book!, sheet, range, null, excel, title);
+            return;
+        }
+        // Relative paths start inside the package; the files next to it are one up, and nothing else is a link's target.
+        if (SheetLinks.IsRelative(target))
+            target = target.StartsWith("../", StringComparison.Ordinal) ? target[3..] : "?:";
+        SheetLinks.Add(_book!, sheet, range, target, null, title);
+    }
+
+    private static string Unescaped(string text) => text.Contains('%', StringComparison.Ordinal) ? Uri.UnescapeDataString(text) : text;
 
     /// <summary>The column span holding column <paramref name="column"/> (the spans ascend side by side), or null.</summary>
     private static Span? ColumnAt(List<Span> columns, int column)

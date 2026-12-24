@@ -57,8 +57,9 @@ internal static class OdsWriter
             using var fonts = new SheetFonts();
             digit = fonts.Pixels(book.DefaultFontName, book.DefaultFontSize).DigitWidth;
         }
+        var written = SheetLinks.Names(sheets, names);
         for (var i = 0; i < sheets.Count; i++)
-            Table(body, sheets[i], names[i], styles, pictures, digit);
+            Table(body, sheets[i], names[i], styles, pictures, digit, Links(book, sheets[i], written));
 
         var content = Declaration +
                       $"<office:document-content {Namespaces} office:version=\"{Version}\"><office:automatic-styles>{styles.Xml()}</office:automatic-styles>" +
@@ -87,8 +88,41 @@ internal static class OdsWriter
             "</manifest:manifest>");
     }
 
+    /// <summary>The links of the sheet's cells: where each goes ("#'My sheet'.A1" for a place in the workbook) and its tooltip.</summary>
+    /// <param name="names">The sheets' names in the file by the workbook's.</param>
+    private static Dictionary<(int Row, int Column), Link> Links(Workbook book, Worksheet sheet, IReadOnlyDictionary<string, string> names)
+    {
+        var links = new Dictionary<(int, int), Link>();
+        if (sheet.Links.Count == 0)
+            return links;
+        // A place many cells link to is looked up once.
+        var places = new Dictionary<SheetLink, string?>(ReferenceEqualityComparer.Instance);
+        foreach (var (cell, link) in SheetLinks.ByCell(book, sheet))
+        {
+            if (!places.TryGetValue(link, out var target))
+            {
+                if (link.Address is { } address)
+                    // Relative paths start inside the package: the folder it is in is one up.
+                    target = (SheetLinks.IsRelative(address) ? "../" : "") + address + (link.Location is { } part ? "#" + part : "");
+                else
+                    target = SheetLinks.Place(book, sheet, link.Location ?? "", names) is var (name, cells)
+                        ? "#" + SheetLinks.Quote(name).Replace("%", "%25", StringComparison.Ordinal) + "." + SheetLinks.Cells(cells) : null;
+                places[link] = target;
+                if (target is null)
+                    book.LeaveOut(SheetLinks.Part);
+            }
+            if (target is not null)
+                links[cell] = new Link(target, link.Tooltip);
+        }
+        return links;
+    }
+
+    /// <summary>Where a cell's link goes and its tooltip.</summary>
+    private sealed record Link(string Target, string? Tooltip);
+
     /// <param name="digit">The width of the default font's digits in pixels: Excel counts column widths in them.</param>
-    private static void Table(StringBuilder sb, Worksheet sheet, string name, AutomaticStyles styles, CellPictureFiles pictures, int digit)
+    private static void Table(StringBuilder sb, Worksheet sheet, string name, AutomaticStyles styles, CellPictureFiles pictures, int digit,
+        Dictionary<(int Row, int Column), Link> links)
     {
         var standard = SheetPagination.StandardWidth(sheet, digit);
         double Points(int column) => sheet.ColumnWidths.TryGetValue(column, out var own) ? SheetPagination.WidthPoints(sheet, own, digit) : standard;
@@ -157,7 +191,7 @@ internal static class OdsWriter
                     continue;
                 }
                 var frame = cell?.Picture is { } picture ? Frame(picture.PlaceIn(sheet, r, c, cell.Style), pictures.Name(picture)) : "";
-                Cell(sb, cell, anchors.TryGetValue((r, c), out var merge) ? merge : null, styles, frame);
+                Cell(sb, cell, anchors.TryGetValue((r, c), out var merge) ? merge : null, styles, frame, links.GetValueOrDefault((r, c)));
                 c++;
             }
             sb.Append("</table:table-row>");
@@ -174,7 +208,7 @@ internal static class OdsWriter
         $"<draw:frame svg:x=\"{box.Left:0.##}pt\" svg:y=\"{box.Top:0.##}pt\" svg:width=\"{box.Width:0.##}pt\" svg:height=\"{box.Height:0.##}pt\"><draw:image xlink:href=\"Pictures/{file}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/></draw:frame>");
 
     /// <param name="frame">The picture that is the cell's value, or "".</param>
-    private static void Cell(StringBuilder sb, SheetCell? cell, CellRange? merge, AutomaticStyles styles, string frame)
+    private static void Cell(StringBuilder sb, SheetCell? cell, CellRange? merge, AutomaticStyles styles, string frame, Link? link)
     {
         sb.Append("<table:table-cell");
         if (merge is { } m)
@@ -200,6 +234,10 @@ internal static class OdsWriter
         {
             var (name, valueType) = styles.DataStyle(cell.NumberFormat);
             dataStyle = name;
+            // Calc keeps links in text only; a number links through the formula HYPERLINK, which gives the number.
+            if (link is not null)
+                sb.Append(CultureInfo.InvariantCulture, $" table:formula=\"of:=HYPERLINK({Escape(Quoted(link.Target))};{value.ToString("R", CultureInfo.InvariantCulture)})\"");
+            link = null;
             sb.Append(Value(value, valueType));
         }
         else if (cell.Text.Length > 0)
@@ -216,7 +254,7 @@ internal static class OdsWriter
         }
         sb.Append('>').Append(frame);
         if (cell.Text.Length > 0)
-            Paragraphs(sb, cell.Text);
+            Paragraphs(sb, cell.Text, link);
         sb.Append("</table:table-cell>");
     }
 
@@ -243,12 +281,17 @@ internal static class OdsWriter
         }
     }
 
+    /// <summary>A text as formulas write it.</summary>
+    private static string Quoted(string text) => "\"" + text.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
+
     /// <summary>One text:p per line; runs of spaces and tabs as text:s and text:tab, which XML would collapse.</summary>
-    private static void Paragraphs(StringBuilder sb, string text)
+    private static void Paragraphs(StringBuilder sb, string text, Link? link)
     {
+        var (open, close) = link is null ? ("", "")
+            : ($"<text:a xlink:href=\"{Escape(link.Target)}\" xlink:type=\"simple\"{(link.Tooltip is { } tooltip ? $" office:title=\"{Escape(tooltip)}\"" : "")}>", "</text:a>");
         foreach (var line in text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n'))
         {
-            sb.Append("<text:p>");
+            sb.Append("<text:p>").Append(line.Length > 0 ? open : "");
             for (var i = 0; i < line.Length; i++)
             {
                 var ch = line[i];
@@ -270,7 +313,7 @@ internal static class OdsWriter
                 else if (ch >= ' ')
                     sb.Append(Escape(ch.ToString()));
             }
-            sb.Append("</text:p>");
+            sb.Append(line.Length > 0 ? close : "").Append("</text:p>");
         }
     }
 

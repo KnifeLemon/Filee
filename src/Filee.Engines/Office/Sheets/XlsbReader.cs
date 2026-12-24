@@ -117,6 +117,7 @@ internal sealed partial class XlsbReader
     private const int BeginColBrk = 394;
     private const int EndColBrk = 395;
     private const int Brk = 396;
+    private const int HLink = 494;
     private const int Margins = 476;
     private const int PrintOptions = 477;
     private const int PageSetup = 478;
@@ -185,8 +186,13 @@ internal sealed partial class XlsbReader
     private int _records;
     private int _columnEntries;
 
-    private XlsbReader(OpcPackage package, DocumentLimits limits)
+    /// <summary>The workbook goes to another spreadsheet: what only spreadsheets keep is read too.</summary>
+    private readonly bool _whole;
+    private readonly Workbook _book = new();
+
+    private XlsbReader(OpcPackage package, DocumentLimits limits, bool whole = false)
     {
+        _whole = whole;
         _package = package;
         _limits = limits;
     }
@@ -194,7 +200,8 @@ internal sealed partial class XlsbReader
     /// <summary>Reads every visible sheet of <paramref name="path"/>.</summary>
     public static Workbook Read(string path) => Read(path, DocumentLimits.Default);
 
-    internal static Workbook Read(string path, DocumentLimits limits)
+    /// <param name="whole">For another spreadsheet: also what only spreadsheets keep (hyperlinks).</param>
+    internal static Workbook Read(string path, DocumentLimits limits, bool whole = false)
     {
         // An encrypted workbook is a compound file holding the encrypted package; an Excel 97–2003 workbook may also
         // carry an .xlsb name.
@@ -205,7 +212,7 @@ internal sealed partial class XlsbReader
                 if (cfb.Exists("EncryptedPackage") || cfb.Exists("EncryptionInfo"))
                     throw new InvalidDataException("The workbook is protected with a password (encrypted). Remove the password in Excel and convert it again.");
             }
-            return XlsReader.Read(path);
+            return XlsReader.Read(path, whole);
         }
         if (!IsZip(path))
             throw NotXlsb();
@@ -213,8 +220,8 @@ internal sealed partial class XlsbReader
         var workbookPath = package.MainPartPath ?? "xl/workbook.bin";
         // An XLSX saved with an .xlsb name: its workbook part is XML.
         if (workbookPath.EndsWith(".xml", StringComparison.OrdinalIgnoreCase))
-            return XlsxReader.Read(path);
-        return new XlsbReader(package, limits).ReadWorkbook(workbookPath);
+            return XlsxReader.Read(path, limits, whole);
+        return new XlsbReader(package, limits, whole).ReadWorkbook(workbookPath);
     }
 
     /// <summary>A file that is neither a ZIP package nor holds a workbook part, in 2.x's words.</summary>
@@ -394,7 +401,7 @@ internal sealed partial class XlsbReader
         _theme = _package.TargetOfType(workbookPath, "/theme") is { } theme ? _package.Part(theme) : null;
         _colors = OoxmlColors.FromTheme(_theme);
 
-        var result = new Workbook();
+        var result = _book;
         if (!_date1904)
             result.Formatter = _formatter; // values are kept in the 1900 date system
         foreach (var (name, sheet, rgce) in part.Names)
@@ -1107,6 +1114,17 @@ internal sealed partial class XlsbReader
                     var (top, bottom, left, right) = (merge.U32(), merge.U32(), merge.U32(), merge.U32());
                     if (top <= bottom && left <= right && (bottom > top || right > left) && bottom <= SheetPagination.MaxRow && right <= SheetPagination.MaxColumn)
                         sheet.Merges.Add(new CellRange((int)top, (int)left, (int)bottom, (int)right));
+                    break;
+                case HLink when _whole:
+                    var link = records.Fields();
+                    var (linkTop, linkBottom, linkLeft, linkRight) = (link.U32(), link.U32(), link.U32(), link.U32());
+                    var target = link.String(nullable: true);
+                    if (linkTop <= linkBottom && linkLeft <= linkRight && linkBottom <= SheetPagination.MaxRow && linkRight <= SheetPagination.MaxColumn)
+                    {
+                        var address = target is not { Length: > 0 } ? null
+                            : _package.Relationships(partPath).TryGetValue(target, out var goal) && goal.External ? goal.Target : "?:"; // nowhere
+                        SheetLinks.Add(_book, sheet, new CellRange((int)linkTop, (int)linkLeft, (int)linkBottom, (int)linkRight), address, link.String(), link.String());
+                    }
                     break;
                 case BeginRwBrk:
                     breaks = 1;

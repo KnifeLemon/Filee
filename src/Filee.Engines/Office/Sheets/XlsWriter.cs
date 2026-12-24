@@ -81,6 +81,7 @@ internal static class XlsWriter
         context.Styles.Palette.Assign();
 
         var (globals, sheetOffsets) = Globals(book, sheets, names, context, template);
+        var links = SheetLinks.Names(sheets, names);
         using var fonts = new SheetFonts();
         var parts = new List<byte[]> { globals };
         var offset = (long)globals.Length;
@@ -90,7 +91,7 @@ internal static class XlsWriter
             if (offset > int.MaxValue)
                 throw new InvalidDataException("The workbook is too large for an Excel 97–2003 file.");
             BinaryPrimitives.WriteInt32LittleEndian(globals.AsSpan(sheetOffsets[i]), (int)offset);
-            var part = SheetStream(book, sheets[i], context, (int)offset, selected: i == 0, fonts, cancellationToken);
+            var part = SheetStream(book, sheets[i], links, context, (int)offset, selected: i == 0, fonts, cancellationToken);
             parts.Add(part);
             offset += part.Length;
         }
@@ -358,7 +359,8 @@ internal static class XlsWriter
 
     // ───────────────────────── Worksheets ─────────────────────────
 
-    private static byte[] SheetStream(Workbook book, Worksheet sheet, Context context, int offset, bool selected, SheetFonts fonts,
+    /// <param name="names">The sheets' names in the file by the workbook's.</param>
+    private static byte[] SheetStream(Workbook book, Worksheet sheet, IReadOnlyDictionary<string, string> names, Context context, int offset, bool selected, SheetFonts fonts,
         CancellationToken cancellationToken)
     {
         var w = new RecordWriter(offset);
@@ -465,6 +467,7 @@ internal static class XlsWriter
         var merges = sheet.Merges.Select(Clip).OfType<CellRange>().Where(m => m.Bottom > m.Top || m.Right > m.Left).ToList();
         foreach (var chunk in merges.Chunk(1026))
             w.Record(0x00E5, [.. U16(chunk.Length), .. chunk.SelectMany(m => (byte[])[.. U16(m.Top), .. U16(m.Bottom), .. U16(m.Left), .. U16(m.Right)])]); // MERGECELLS
+        Links(w, book, sheet, names);
         w.Record(Eof, []);
 
         // INDEX: the rows with ROW records, where DEFCOLWIDTH is and where each block's DBCELL is.
@@ -500,6 +503,28 @@ internal static class XlsWriter
             default:
                 w.Record(0x0201, where); // BLANK: formatting only
                 break;
+        }
+    }
+
+    /// <summary>HLINK for each link, with HLINKTOOLTIP; a link outside BIFF8's sheet or to a place the file doesn't have is counted.</summary>
+    private static void Links(RecordWriter w, Workbook book, Worksheet sheet, IReadOnlyDictionary<string, string> names)
+    {
+        foreach (var link in sheet.Links)
+        {
+            var location = link.Location;
+            if (link.Address is null)
+            {
+                location = SheetLinks.Place(book, sheet, link.Location ?? "", names) is var (target, cells) && Clip(cells) is { } inside
+                    ? SheetLinks.Quote(target) + "!" + SheetLinks.Cells(inside) : null;
+            }
+            if (Clip(link.Range) is not { } range || link.Address is null && location is null || XlsLinks.Write(range, link.Address, location) is not { } data)
+            {
+                book.LeaveOut(SheetLinks.Part);
+                continue;
+            }
+            w.Record(0x01B8, data);
+            if (link.Tooltip is { } tooltip)
+                w.Record(0x0800, XlsLinks.WriteTooltip(range, tooltip));
         }
     }
 

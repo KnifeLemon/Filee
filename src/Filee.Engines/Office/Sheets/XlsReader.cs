@@ -23,18 +23,24 @@ internal static class XlsReader
     /// <summary>Reads every visible sheet of <paramref name="path"/>.</summary>
     public static Workbook Read(string path, CancellationToken cancellationToken = default) => Read(path, MaxCells, MaxTextCharacters, cancellationToken);
 
+    /// <summary>Reads <paramref name="path"/> as far as its output needs it.</summary>
+    /// <param name="whole">For another spreadsheet: also what only spreadsheets keep (hyperlinks).</param>
+    internal static Workbook Read(string path, bool whole, CancellationToken cancellationToken = default) =>
+        Read(path, MaxCells, MaxTextCharacters, cancellationToken, whole);
+
     /// <summary>Reads every visible sheet of <paramref name="path"/> with explicit cell and text budgets.</summary>
-    internal static Workbook Read(string path, long maxCells, long maxTextCharacters, CancellationToken cancellationToken = default)
+    /// <param name="whole">For another spreadsheet: also what only spreadsheets keep (hyperlinks).</param>
+    internal static Workbook Read(string path, long maxCells, long maxTextCharacters, CancellationToken cancellationToken = default, bool whole = false)
     {
         // Web apps often save XLSX with an .xls name.
         if (StartsWith(path, "PK"u8))
-            return XlsxReader.Read(path);
+            return XlsxReader.Read(path, DocumentLimits.Default, whole);
         if (StartsWith(path, "<"u8) || StartsWith(path, [0xEF, 0xBB, 0xBF, (byte)'<']))
             throw new InvalidDataException("The file is not an Excel 97–2003 workbook but a web page or XML file saved with an .xls name. Open it in Excel and save it as XLSX.");
         if (CompoundFile.HasSignature(path)
             && PackageDecryption.Decrypt(path, () => new InvalidDataException(XlsFile.Protected), cancellationToken) is { } package)
         {
-            return ReadPackage(package);
+            return ReadPackage(package, whole);
         }
 
         var file = XlsFile.Open(path, cancellationToken);
@@ -49,7 +55,11 @@ internal static class XlsReader
         {
             shown.Add(book.Sheets.Count);
             if (sheet.Content is { } content)
+            {
                 book.Sheets.Add(Arrange(content, sheet));
+                foreach (var (range, address, location, tooltip) in whole ? sheet.Links : [])
+                    SheetLinks.Add(book, content, range, address, location, tooltip);
+            }
         }
         if (layout.Sheets.Count == 0)
             book.Sheets.Add(new Worksheet("Sheet")); // chart sheets only, or nothing at all
@@ -76,14 +86,14 @@ internal static class XlsReader
     }
 
     /// <summary>A decrypted package, which the XLSX and XLSB readers open as a file.</summary>
-    private static Workbook ReadPackage(byte[] package)
+    private static Workbook ReadPackage(byte[] package, bool whole)
     {
         var folder = Directory.CreateTempSubdirectory("filee-xls-").FullName;
         try
         {
             var path = Path.Combine(folder, "workbook.xlsb");
             File.WriteAllBytes(path, package);
-            return XlsbReader.Read(path); // reads an XLSX package too
+            return XlsbReader.Read(path, DocumentLimits.Default, whole); // reads an XLSX package too
         }
         finally
         {

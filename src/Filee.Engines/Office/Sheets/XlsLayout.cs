@@ -84,6 +84,9 @@ internal static class XlsLayout
         /// <summary>The embedded charts BiffChartReader draws, placed by their anchors.</summary>
         public List<SheetChart> Charts { get; } = [];
 
+        /// <summary>The hyperlinks (HLINK records) with their tooltips, for another spreadsheet.</summary>
+        public List<(CellRange Range, string? Address, string? Location, string? Tooltip)> Links { get; } = [];
+
         /// <summary>The first object the sheet printer doesn't draw (pictures, text boxes, ..., charts not read), or null.</summary>
         public string? FirstObject { get; set; }
     }
@@ -502,6 +505,14 @@ internal static class XlsLayout
                     }
                 case 0x0081 when data.Length >= 2: // WSBOOL
                     fitToPage = (BinaryPrimitives.ReadUInt16LittleEndian(data) & 0x0100) != 0;
+                    break;
+                case 0x01B8 when biff8 && cells is not null && sheet.Links.Count <= SheetLinks.MaxLinks: // HLINK
+                    if (XlsLinks.Read(data) is { } link)
+                        sheet.Links.Add(link);
+                    break;
+                case 0x0800 when sheet.Links.Count > 0: // HLINKTOOLTIP, after its HLINK
+                    if (XlsLinks.Tooltip(data) is var (cellsOf, tooltip) && sheet.Links[^1] is var latest && latest.Range == cellsOf)
+                        sheet.Links[^1] = latest with { Tooltip = tooltip };
                     break;
                 case 0x0225 when data.Length >= 4: // DEFAULTROWHEIGHT
                     sheet.DefaultRowHeight = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(2)) / 20.0 is var points and > 0 and <= 409.5 ? points : null;

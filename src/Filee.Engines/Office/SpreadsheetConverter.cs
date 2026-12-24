@@ -6,6 +6,7 @@
 // through the HWPX writer (sheets become 한글 tables), see HwpxConverter and SheetDocument.
 
 using Filee.Core.Conversion;
+using Filee.Engines.Documents;
 using Filee.Engines.Infrastructure;
 using Filee.Engines.Office.Sheets;
 
@@ -35,7 +36,7 @@ public sealed class SpreadsheetConverter : IConverter
         Task.Run<IReadOnlyList<string>>(() =>
         {
             progress?.Report(0.1);
-            var book = Read(step.InputPath, step.From, cancellationToken);
+            var book = Read(step.InputPath, step.From, cancellationToken, whole: step.To is "xlsx" or "xls" or "xlt" or "ods");
             cancellationToken.ThrowIfCancellationRequested();
             progress?.Report(0.6);
 
@@ -113,19 +114,20 @@ public sealed class SpreadsheetConverter : IConverter
     }
 
     /// <summary>Reads a spreadsheet of a format id this engine accepts.</summary>
-    internal static Workbook Read(string path, string format, CancellationToken cancellationToken = default) => format switch
+    /// <param name="whole">For another spreadsheet: also what only spreadsheets keep, which nothing that shows a workbook has a use for.</param>
+    internal static Workbook Read(string path, string format, CancellationToken cancellationToken = default, bool whole = false) => format switch
     {
-        "xls" or "xlt" => XlsReader.Read(path, cancellationToken),
-        XlsbReader.Format => XlsbReader.Read(path),
+        "xls" or "xlt" => XlsReader.Read(path, whole, cancellationToken),
+        XlsbReader.Format => XlsbReader.Read(path, DocumentLimits.Default, whole),
         // An OpenDocument template is the package with another media type; a flat file is read as the package it splits into.
-        "ods" or "ots" => OdsReader.Read(path),
-        "fods" => Odf.OdfVariants.Read(path, "fods", Path.GetTempPath(), OdsReader.Read, cancellationToken),
+        "ods" or "ots" => OdsReader.Read(path, whole),
+        "fods" => Odf.OdfVariants.Read(path, "fods", Path.GetTempPath(), package => OdsReader.Read(package, whole), cancellationToken),
         // OpenOffice.org 1.x: the package its XML translates into.
-        "sxc" => Odf.OdfVariants.Read(path, "sxc", Path.GetTempPath(), OdsReader.Read, cancellationToken),
+        "sxc" => Odf.OdfVariants.Read(path, "sxc", Path.GetTempPath(), package => OdsReader.Read(package, whole), cancellationToken),
         "csv" => CsvFormat.Read(path),
         "tsv" => CsvFormat.ReadTsv(path),
         "omv" => OmvReader.Read(path, cancellationToken),
-        _ => XlsxReader.Read(path),
+        _ => XlsxReader.Read(path, DocumentLimits.Default, whole),
     };
 
     private static string SafeName(string name)

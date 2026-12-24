@@ -49,6 +49,19 @@ internal sealed class Workbook
 
     /// <summary>Cells whose picture (<see cref="SheetCell.Picture"/>) the file doesn't hold or in a format that isn't drawn.</summary>
     public int CellPicturesLeftOut { get; set; }
+
+    /// <summary>
+    /// What a conversion to another spreadsheet leaves out, by kind ("links", "formulas", ...): counted by the readers
+    /// for what they can't put into the model and by the writers for what their format has no place for.
+    /// </summary>
+    public Dictionary<string, int> LeftOut { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Counts <paramref name="count"/> things of a kind as left out.</summary>
+    public void LeaveOut(string kind, int count = 1)
+    {
+        if (count > 0)
+            LeftOut[kind] = (int)Math.Min(int.MaxValue, LeftOut.GetValueOrDefault(kind) + (long)count);
+    }
 }
 
 internal sealed class Worksheet(string name)
@@ -143,6 +156,9 @@ internal sealed class Worksheet(string name)
     /// <see cref="SheetPageSetup.Comments"/> asks for them.
     /// </summary>
     public List<SheetComment> Comments { get; } = [];
+
+    /// <summary>The hyperlinks on the sheet's cells; read only for another spreadsheet.</summary>
+    public List<SheetLink> Links { get; } = [];
 
     /// <summary>The chart of a chart sheet (<see cref="Workbook.ChartSheets"/>), printed alone on one page; null for a worksheet.</summary>
     public Charts.Chart? Chart { get; set; }

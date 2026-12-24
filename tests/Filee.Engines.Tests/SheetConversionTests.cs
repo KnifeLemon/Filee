@@ -9,6 +9,7 @@ using System.Xml.Linq;
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Validation;
+using Filee.Engines.Office;
 using Filee.Engines.Office.Sheets;
 
 namespace Filee.Engines.Tests;
@@ -93,6 +94,140 @@ public class SheetConversionTests(EngineFixture fx) : IClassFixture<EngineFixtur
 
         Assert.Equal((font, size), (back.DefaultFontName, back.DefaultFontSize));
         Assert.Equal(Points(book, 4), Points(back, 4), (a, b) => Math.Abs(a - b) < 0.01);
+    }
+
+    // ───────────────────────── Links ─────────────────────────
+
+    /// <summary>Every kind of link, on cells of a sheet whose name needs quotes, and one that isn't allowed.</summary>
+    private static Workbook LinkedBook()
+    {
+        var book = new Workbook();
+        var sheet = new Worksheet("Start");
+        var other = new Worksheet("Bob's 50% sheet");
+        other.Set(4, 2, new SheetCell("here", CellStyle.Default));
+        book.Sheets.Add(sheet);
+        book.Sheets.Add(other);
+        book.Names["Goal"] = "'Bob''s 50% sheet'!$C$5";
+        var addresses = new (string? Address, string? Location, string? Tooltip)[]
+        {
+            ("https://filee.sh/docs?a=1&b=2#links", null, "The \"docs\" & more"),
+            ("mailto:info@example.com?subject=Hello%20there", null, null),
+            (@"C:\Reports\Year 1\보고서 5%.xlsx", null, null),
+            (@"\\server\share\plan.docx", null, null),
+            (@"..\other folder\notes.txt", null, null),
+            ("budget.xlsx", "Sheet2!B3", null),
+            (null, "'Bob''s 50% sheet'!C5:D6", "Inside"),
+            (null, "Goal", null),
+            (null, "B2", null),
+        };
+        for (var i = 0; i < addresses.Length; i++)
+        {
+            sheet.Set(i, 0, new SheetCell("Link " + i, CellStyle.Default));
+            SheetLinks.Add(book, sheet, new CellRange(i, 0, i, 0), addresses[i].Address, addresses[i].Location, addresses[i].Tooltip);
+        }
+        sheet.Set(1, 3, new SheetCell("a", CellStyle.Default));
+        sheet.Set(2, 3, new SheetCell("b", CellStyle.Default));
+        sheet.Set(3, 3, new SheetCell("12.50", CellStyle.Default, IsNumber: true) { Value = 12.5, NumberFormat = "0.00" });
+        SheetLinks.Add(book, sheet, new CellRange(1, 3, 3, 4), "http://example.com/range", null, null);
+        return book;
+    }
+
+    private static Workbook ReadWhole(string path) => SpreadsheetConverter.Read(path, Path.GetExtension(path)[1..], Cancel, whole: true);
+
+    [Theory]
+    [InlineData("xlsx")]
+    [InlineData("xls")]
+    [InlineData("ods")]
+    public void Links_go_where_they_went(string format)
+    {
+        var book = LinkedBook();
+        var path = Save(book, format);
+        Assert.Empty(book.LeftOut);
+
+        var back = ReadWhole(path);
+
+        Assert.Empty(back.LeftOut);
+        var links = back.Sheets[0].Links;
+        SheetLink At(int row, int column = 0) => links.First(l => l.Range.Contains(row, column));
+        Assert.Equal(("https://filee.sh/docs?a=1&b=2", "links", "The \"docs\" & more"), (At(0).Address, At(0).Location, At(0).Tooltip));
+        Assert.Equal("mailto:info@example.com?subject=Hello%20there", At(1).Address);
+        Assert.Equal("file:///C:/Reports/Year%201/보고서%205%25.xlsx", Uri.UnescapeDataString(At(2).Address!).Replace("%", "%25").Replace(" ", "%20"));
+        Assert.Equal("file://server/share/plan.docx", At(3).Address);
+        Assert.Equal("../other%20folder/notes.txt", At(4).Address);
+        Assert.Equal(("budget.xlsx", "Sheet2!B3"), (At(5).Address, At(5).Location));
+        Assert.Equal("Inside", At(6).Tooltip);
+        var names = SheetLinks.Names(back.Sheets, back.Sheets.Select(s => s.Name));
+        (string, CellRange)? Place(int row) => SheetLinks.Place(back, back.Sheets[0], At(row).Location!, names);
+        Assert.Equal(("Bob's 50% sheet", new CellRange(4, 2, 5, 3)), Place(6));
+        Assert.Equal(("Bob's 50% sheet", new CellRange(4, 2, 4, 2)), Place(7));
+        Assert.Equal(("Start", new CellRange(1, 1, 1, 1)), Place(8));
+        foreach (var row in new[] { 1, 2, 3 })
+            Assert.Equal("http://example.com/range", At(row, 3).Address);
+        Assert.Equal((12.5, "0.00", true), (back.Sheets[0].Get(3, 3)!.Value, back.Sheets[0].Get(3, 3)!.NumberFormat, back.Sheets[0].Get(3, 3)!.IsNumber));
+
+        Assert.Empty(Read(path).Sheets[0].Links); // what shows a workbook reads none
+    }
+
+    [Theory]
+    [InlineData("javascript:alert(1)")]
+    [InlineData("vbscript:x")]
+    [InlineData("data:text/html,x")]
+    [InlineData("ms-word:ofe|u|http://example.com/a.docx")]
+    [InlineData("ftp://example.com/a")]
+    [InlineData("java\tscript:alert(1)")]
+    [InlineData("//server/share")]
+    [InlineData("file:")]
+    [InlineData("http://exa mple:port")]
+    [InlineData("a:b")]
+    public void Addresses_links_may_not_have_are_left_out_and_counted(string address)
+    {
+        var book = new Workbook();
+        var sheet = new Worksheet("S");
+        SheetLinks.Add(book, sheet, new CellRange(0, 0, 0, 0), address, null, null);
+        Assert.Empty(sheet.Links);
+        Assert.Equal(1, book.LeftOut["links"]);
+    }
+
+    [Fact]
+    public void Links_to_sheets_that_are_not_written_are_counted()
+    {
+        foreach (var format in new[] { "xlsx", "xls", "ods" })
+        {
+            var book = new Workbook();
+            var sheet = new Worksheet("S");
+            sheet.Set(0, 0, new SheetCell("a", CellStyle.Default));
+            SheetLinks.Add(book, sheet, new CellRange(0, 0, 0, 0), null, "Gone!A1", null);
+            book.Sheets.Add(sheet);
+            Assert.Empty(ReadWhole(Save(book, format)).Sheets[0].Links);
+            Assert.Equal(1, book.LeftOut["links"]);
+        }
+    }
+
+    [Theory]
+    [InlineData("HYPERLINK(\"http://a.b/c\",\"Text, with (this)\")", "http://a.b/c")]
+    [InlineData("hyperlink(\"#Sheet1!A1\")", "#Sheet1!A1")]
+    [InlineData("HYPERLINK(\"http://a.b\",A1)", "http://a.b")]
+    [InlineData("HYPERLINK(\"http://a.b/\"&A1,\"x\")", null)]
+    [InlineData("HYPERLINK(A1)", null)]
+    [InlineData("HYPERLINK(\"http://a.b\")&\"x\"", null)]
+    public void A_hyperlink_formula_with_a_written_address_is_a_link(string formula, string? address) =>
+        Assert.Equal(address, SheetLinks.OfFormula(formula));
+
+    [Fact]
+    public void Damaged_hlink_records_are_no_links()
+    {
+        var data = XlsLinks.Write(new CellRange(0, 0, 0, 0), "file:///C:/보고서.xlsx", "Sheet1!A1")!;
+        Assert.Equal(("file:///C:/보고서.xlsx", "Sheet1!A1"), (SheetLinks.Safe(XlsLinks.Read(data)!.Value.Address!), XlsLinks.Read(data)!.Value.Location));
+        for (var length = 0; length < data.Length; length++)
+            XlsLinks.Read(data.AsSpan(0, length));
+        var random = new Random(53);
+        for (var i = 0; i < 5000; i++)
+        {
+            var copy = (byte[])data.Clone();
+            for (var n = 0; n < 3; n++)
+                copy[random.Next(24, copy.Length)] = (byte)random.Next(256);
+            XlsLinks.Read(copy);
+        }
     }
 
     [Fact]

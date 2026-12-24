@@ -59,7 +59,9 @@ internal static class XlsxWriter
             using var fonts = new SheetFonts();
             digit = fonts.Pixels(book.DefaultFontName, book.DefaultFontSize).DigitWidth;
         }
-        var sheetXml = sheets.Select((s, i) => SheetXml(s, styles, digit, selected: i == 0)).ToList();
+        var links = SheetLinks.Names(sheets, names);
+        var external = sheets.Select(_ => new List<string>()).ToList(); // each sheet's addresses: relationships of its part
+        var sheetXml = sheets.Select((s, i) => SheetXml(s, styles, digit, selected: i == 0, Links(book, s, links, external[i]))).ToList();
         var pictures = new CellPictureFiles();
         var drawings = sheets.Select(s => Drawing(s, pictures)).ToList();
         var extensions = pictures.Files.Select(f => Path.GetExtension(f.Name)).Distinct();
@@ -86,9 +88,13 @@ internal static class XlsxWriter
         for (var i = 0; i < sheets.Count; i++)
         {
             Add(zip, $"xl/worksheets/sheet{i + 1}.xml", sheetXml[i]);
+            var relationships = string.Concat(external[i].Select((address, n) => $"""<Relationship Id="rIdLink{n + 1}" Type="{RelationshipsNs}/hyperlink" Target="{Escape(address)}" TargetMode="External"/>"""));
+            if (drawings[i] is not null)
+                relationships += $"""<Relationship Id="rId1" Type="{RelationshipsNs}/drawing" Target="../drawings/drawing{i + 1}.xml"/>""";
+            if (relationships.Length > 0)
+                Add(zip, $"xl/worksheets/_rels/sheet{i + 1}.xml.rels", Relationships(relationships));
             if (drawings[i] is not { } drawing)
                 continue;
-            Add(zip, $"xl/worksheets/_rels/sheet{i + 1}.xml.rels", Relationships($"""<Relationship Id="rId1" Type="{RelationshipsNs}/drawing" Target="../drawings/drawing{i + 1}.xml"/>"""));
             Add(zip, $"xl/drawings/drawing{i + 1}.xml", drawing.Xml);
             Add(zip, $"xl/drawings/_rels/drawing{i + 1}.xml.rels",
                 Relationships(string.Concat(drawing.Files.Select((f, n) => $"""<Relationship Id="rId{n + 1}" Type="{RelationshipsNs}/image" Target="../media/{f}"/>"""))));
@@ -127,8 +133,41 @@ internal static class XlsxWriter
         return count == 0 ? null : ($"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="{RelationshipsNs}">{sb}</xdr:wsDr>""", files);
     }
 
+    /// <summary>&lt;hyperlinks&gt;: addresses through relationships (added to <paramref name="external"/>), places in the workbook written out.</summary>
+    /// <param name="names">The sheets' names in the file by the workbook's.</param>
+    private static string Links(Workbook book, Worksheet sheet, IReadOnlyDictionary<string, string> names, List<string> external)
+    {
+        var sb = new StringBuilder();
+        foreach (var link in sheet.Links)
+        {
+            var location = link.Location;
+            if (link.Address is null)
+            {
+                if (SheetLinks.Place(book, sheet, link.Location ?? "", names) is not var (target, cells))
+                {
+                    book.LeaveOut(SheetLinks.Part);
+                    continue;
+                }
+                location = SheetLinks.Quote(target) + "!" + SheetLinks.Cells(cells);
+            }
+            sb.Append(CultureInfo.InvariantCulture, $"<hyperlink ref=\"{SheetLinks.Cells(link.Range)}\"");
+            if (link.Address is { } address)
+            {
+                external.Add(address);
+                sb.Append(CultureInfo.InvariantCulture, $" r:id=\"rIdLink{external.Count}\"");
+            }
+            if (location is not null)
+                sb.Append(CultureInfo.InvariantCulture, $" location=\"{Escape(location)}\"");
+            if (link.Tooltip is { } tooltip)
+                sb.Append(CultureInfo.InvariantCulture, $" tooltip=\"{Escape(tooltip)}\"");
+            sb.Append("/>");
+        }
+        return sb.Length == 0 ? "" : $"<hyperlinks>{sb}</hyperlinks>";
+    }
+
     /// <param name="digit">The width of the default font's digits in pixels, for sheets whose widths are lengths.</param>
-    private static string SheetXml(Worksheet sheet, StyleTable styles, int digit, bool selected)
+    /// <param name="links">From <see cref="Links"/>.</param>
+    private static string SheetXml(Worksheet sheet, StyleTable styles, int digit, bool selected, string links)
     {
         var sb = new StringBuilder("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
         sb.Append(CultureInfo.InvariantCulture, $"""<worksheet xmlns="{Main}" xmlns:r="{RelationshipsNs}"><sheetViews><sheetView{(selected ? " tabSelected=\"1\"" : "")} workbookViewId="0">""");
@@ -166,6 +205,7 @@ internal static class XlsxWriter
                 sb.Append(CultureInfo.InvariantCulture, $"<mergeCell ref=\"{ColumnName(merge.Left)}{merge.Top + 1}:{ColumnName(merge.Right)}{merge.Bottom + 1}\"/>");
             sb.Append("</mergeCells>");
         }
+        sb.Append(links);
         if (sheet.Pictures().Any())
             sb.Append("<drawing r:id=\"rId1\"/>");
         sb.Append("</worksheet>");
