@@ -2103,6 +2103,9 @@ public sealed partial class JobQueue : IAsyncDisposable
 
         public string? Allocate(string extension, string? suffix = null)
         {
+            // A format id usually is its extension, but output-only ids name the real file extension here.
+            if (FormatRegistry.FindById(extension) is { } format)
+                extension = format.PrimaryExtension;
             // Reserve under a lock so two parallel files never pick the same name.
             lock (queue._reservedOutputs)
             {
