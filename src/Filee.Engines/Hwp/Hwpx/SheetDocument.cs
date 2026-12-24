@@ -5,6 +5,7 @@
 // Layout choices, since a sheet has no page of its own: A4 with narrow margins, landscape when the columns are much
 // wider than a portrait page, columns (and text) scaled down to fit the width like "Fit all columns on one page",
 // light grey grid lines where cells have no border, the rows to repeat at the top (or frozen top rows) on every page.
+// Pictures follow the table, top to bottom, at their size scaled like the columns.
 
 using Filee.Engines.Office.Sheets;
 
@@ -27,12 +28,12 @@ internal static class SheetDocument
 
     private static readonly HBorder GridLine = new(HBorderStyle.Solid, 0.1, "#D9D9D9");
 
-    /// <param name="media">Folder for the pictures that are cells' values; without one they are left out.</param>
+    /// <param name="media">Folder for the pictures, over the cells and cells' values; without one they are left out.</param>
     public static HDocument Build(Workbook book, string? media = null)
     {
         var document = new HDocument();
         var pictures = media is null ? null : new Pictures(media);
-        var sheets = book.Sheets.Where(s => s.UsedRange() is not null).ToList();
+        var sheets = book.Sheets.Where(s => s.UsedRange() is not null || pictures is not null && Placed(s).Any()).ToList();
         foreach (var sheet in sheets)
             document.Sections.Add(Section(sheet, withTitle: sheets.Count > 1, pictures));
         if (document.Sections.Count == 0)
@@ -64,7 +65,13 @@ internal static class SheetDocument
 
     private static HSection Section(Worksheet sheet, bool withTitle, Pictures? pictures)
     {
-        var range = sheet.UsedRange()!.Value;
+        if (sheet.UsedRange() is not { } range)
+        {
+            var portrait = NewPage(landscape: false);
+            var only = NewSection(sheet, withTitle, portrait);
+            AddPictures(only, sheet, portrait, scale: 1, pictures);
+            return only;
+        }
         var rows = Enumerable.Range(range.Top, range.Bottom - range.Top + 1).Where(r => !sheet.HiddenRows.Contains(r)).ToList();
         var columns = Enumerable.Range(range.Left, range.Right - range.Left + 1).Where(c => !sheet.HiddenColumns.Contains(c)).ToList();
         var cutRows = rows.Count > MaxRows;
@@ -78,19 +85,11 @@ internal static class SheetDocument
         var widths = columns.Select(c => (int)Math.Round((Math.Clamp(sheet.ColumnWidth(c), 0, 255) * 8 + 10) * 75)).ToArray();
         var total = Math.Max(1, widths.Sum());
         var landscape = total > A4Short - 2 * Margin;
-        var page = landscape
-            ? new HPage(A4Long, A4Short, Margin, Margin, Margin / 2, Margin / 2, Margin / 2, Margin / 2, 0)
-            : new HPage(A4Short, A4Long, Margin, Margin, Margin / 2, Margin / 2, Margin / 2, Margin / 2, 0);
+        var page = NewPage(landscape);
         var scale = Math.Min(1.0, (double)page.TextWidth / total);
         var fontScale = Math.Max(0.5, scale);
 
-        var section = new HSection { Page = page };
-        if (withTitle)
-        {
-            var title = new HParagraph { Format = new HParaFormat(After: 400), MarkFormat = new HCharFormat(Size: 1300) };
-            title.Inlines.Add(new HText(sheet.Name, new HCharFormat(Bold: true, Size: 1300)));
-            section.Blocks.Add(title);
-        }
+        var section = NewSection(sheet, withTitle, page);
 
         // Page breaks set in Excel start a new table on a new page; the rows to repeat at the top (Print Titles, else
         // frozen header rows) repeat at its top. Rows above print titles (a document title) come once, before them.
@@ -126,7 +125,62 @@ internal static class SheetDocument
                 new HCharFormat(Italic: true, Size: 900, Color: "#808080")));
             section.Blocks.Add(note);
         }
+        AddPictures(section, sheet, page, scale, pictures);
         return section;
+    }
+
+    private static HPage NewPage(bool landscape) => landscape
+        ? new HPage(A4Long, A4Short, Margin, Margin, Margin / 2, Margin / 2, Margin / 2, Margin / 2, 0)
+        : new HPage(A4Short, A4Long, Margin, Margin, Margin / 2, Margin / 2, Margin / 2, Margin / 2, 0);
+
+    /// <summary>A section with the sheet's title (when there are several sheets).</summary>
+    private static HSection NewSection(Worksheet sheet, bool withTitle, HPage page)
+    {
+        var section = new HSection { Page = page };
+        if (withTitle)
+        {
+            var title = new HParagraph { Format = new HParaFormat(After: 400), MarkFormat = new HCharFormat(Size: 1300) };
+            title.Inlines.Add(new HText(sheet.Name, new HCharFormat(Bold: true, Size: 1300)));
+            section.Blocks.Add(title);
+        }
+        return section;
+    }
+
+    /// <summary>
+    /// The pictures over the sheet's cells whose size the file gives, with it in points; those inside groups, whose size
+    /// is a share of the group's, are left out.
+    /// </summary>
+    private static IEnumerable<(SheetPicture Picture, double Width, double Height)> Placed(Worksheet sheet) =>
+        from picture in sheet.Drawings.OfType<SheetPicture>()
+        where picture.Part is null
+        let size = picture.Size ?? (picture.Width, picture.Height)
+        where size.Width > 0 && size.Height > 0
+        select (picture, size.Width, size.Height);
+
+    /// <summary>
+    /// The sheet's pictures, top to bottom and left to right by the cell they start in, one paragraph each, at their
+    /// size scaled like the columns and never wider than the page.
+    /// </summary>
+    // shortcut: pictures follow the table instead of lying over their cells; floating them needs row offsets in HWPUNIT.
+    private static void AddPictures(HSection section, Worksheet sheet, HPage page, double scale, Pictures? pictures)
+    {
+        if (pictures is null)
+            return;
+        foreach (var (picture, points, high) in Placed(sheet).OrderBy(p => p.Picture.Row).ThenBy(p => p.Picture.Column))
+        {
+            var (width, height) = (points * 100 * scale, high * 100 * scale); // 100 HWPUNIT per point
+            var fit = Math.Min(1.0, page.TextWidth / width);
+            var (left, top, right, bottom) = picture.Crop;
+            var paragraph = new HParagraph { Format = new HParaFormat(Before: 200) };
+            paragraph.Inlines.Add(new HImage(pictures.File(new CellPicture(picture.Data, 0, 0)))
+            {
+                Width = Math.Max(1, (int)Math.Round(width * fit)),
+                Height = Math.Max(1, (int)Math.Round(height * fit)),
+                Crop = left >= 0 && top >= 0 && right >= 0 && bottom >= 0 && left + top + right + bottom > 0 && left + right < 1 && top + bottom < 1
+                    ? new HCrop(left, top, right, bottom) : null,
+            });
+            section.Blocks.Add(paragraph);
+        }
     }
 
     /// <summary>One table of the given rows (one printed page or more), merged areas cut at its first and last row.</summary>

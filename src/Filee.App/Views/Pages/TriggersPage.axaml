@@ -123,8 +123,8 @@
                   <StackPanel>
                     <TextBlock Classes="label" Text="{DynamicResource triggers.modifiers}" />
                     <WrapPanel Margin="0,0,0,-6">
-                      <ToggleButton Content="Ctrl" IsChecked="{Binding Ctrl}" Margin="0,0,6,6" />
-                      <ToggleButton Content="Alt" IsChecked="{Binding Alt}" Margin="0,0,6,6" />
+                      <ToggleButton Content="{Binding CtrlLabel}" IsChecked="{Binding Ctrl}" Margin="0,0,6,6" />
+                      <ToggleButton Content="{Binding AltLabel}" IsChecked="{Binding Alt}" Margin="0,0,6,6" />
                       <ToggleButton Content="Shift" IsChecked="{Binding Shift}" Margin="0,0,6,6" />
                       <ToggleButton Content="{Binding MetaLabel}" IsChecked="{Binding Meta}" Margin="0,0,6,6" />
                     </WrapPanel>

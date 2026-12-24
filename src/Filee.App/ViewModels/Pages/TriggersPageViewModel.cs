@@ -68,6 +68,8 @@ public sealed partial class TriggerGestureViewModel : ObservableObject
     public string RecordingLabel { get; }
     public string SystemLabel { get; }
     public string MetaLabel => OperatingSystem.IsMacOS() ? "⌘ Cmd" : GestureText.MetaKey;
+    public string CtrlLabel => OperatingSystem.IsMacOS() ? "⌃ Control" : "Ctrl";
+    public string AltLabel => OperatingSystem.IsMacOS() ? "⌥ Option" : "Alt";
     public bool ClipboardAvailable { get; }
 
     [ObservableProperty] private bool _enabled;

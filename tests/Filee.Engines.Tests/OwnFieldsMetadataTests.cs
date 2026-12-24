@@ -622,6 +622,25 @@ public class OwnFieldsMetadataTests(EngineFixture fx) : IClassFixture<EngineFixt
     }
 
     [Fact]
+    public async Task Each_photo_gets_its_own_values_and_one_changed_since_is_left()
+    {
+        var folder = fx.NewFolder();
+        string[] photos = [Path.Combine(folder, "a.jpg"), Path.Combine(folder, "b.jpg"), Path.Combine(folder, "c.jpg")];
+        foreach (var photo in photos)
+            File.WriteAllBytes(photo, RichJpeg());
+        FileEdits Own(string artist, string photo) => new() { Set = { ["IFD0:Artist"] = [artist] }, ReadAs = FileVersion.Of(photo) };
+        var edits = new MetadataEdits { PerFile = { [photos[0]] = Own("First", photos[0]), [photos[1]] = Own("Second", photos[1]), [photos[2]] = Own("Third", photos[2]) } };
+        Assert.False(edits.RemovesOnly);
+        File.AppendAllText(photos[2], "more");
+
+        var files = (await fx.ConvertAsync(photos, Conversion(edits), WithoutExifTool())).Files;
+
+        Assert.Contains("First", Encoding.Latin1.GetString(File.ReadAllBytes(Assert.Single(files[0].Outputs))));
+        Assert.Contains("Second", Encoding.Latin1.GetString(File.ReadAllBytes(Assert.Single(files[1].Outputs))));
+        Assert.Equal("error.file_changed", files[2].ErrorKey);
+    }
+
+    [Fact]
     public async Task A_refused_field_fails_the_conversion_and_a_HEIC_has_no_engine_for_one()
     {
         var folder = fx.NewFolder();

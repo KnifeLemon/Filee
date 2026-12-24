@@ -152,7 +152,8 @@ public sealed class SheetDrawingTests(EngineFixture fx) : IClassFixture<EngineFi
         Assert.False(picture.FlipH);
         Assert.True(picture.FlipV);
         Assert.Equal((0.1, 0.2, -0.05, 0.0), picture.Crop);
-        Assert.Equal((40 * Emu, 80 * Emu), picture.Size!.Value);
+        Assert.Equal(40, picture.Size!.Value.Width, 6);
+        Assert.Equal(80, picture.Size.Value.Height, 6);
     }
 
     // ───────────────────────── Shapes ─────────────────────────

@@ -1,0 +1,163 @@
+<!-- "Shift dates" (#2094): how to shift the photos' dates and which, then every photo before and after (or why it is
+     left as it is), and Shift, which starts one conversion of the photos that change. Without ExifTool a notice offers
+     it, as in the Metadata window. -->
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Filee.App.ViewModels"
+        x:Class="Filee.App.Views.ShiftDatesWindow"
+        x:DataType="vm:ShiftDatesViewModel"
+        Title="{DynamicResource preset.shift_dates}"
+        Icon="avares://Filee/Assets/Icons/filee.ico"
+        Width="760" Height="780" MinWidth="560" MinHeight="560">
+  <Window.Styles>
+    <Style Selector="TextBlock.section">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Margin" Value="0,4,0,2" />
+    </Style>
+    <Style Selector="NumericUpDown.amount">
+      <Setter Property="Width" Value="64" />
+      <Setter Property="Minimum" Value="0" />
+      <Setter Property="Increment" Value="1" />
+      <!-- Whole numbers only, typed in any script's digits: a fraction would count but not show. -->
+      <Setter Property="TextConverter" Value="{x:Static vm:ShiftDatesViewModel.Amount}" />
+      <Setter Property="ShowButtonSpinner" Value="False" />
+      <Setter Property="HorizontalContentAlignment" Value="Right" />
+    </Style>
+    <Style Selector="TextBlock.unit">
+      <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Margin" Value="0,0,6,0" />
+    </Style>
+  </Window.Styles>
+
+  <!-- The options, then the photos, which take what height is left; the buttons below, last, so Tab reaches them last.
+       In a window too short for both, the options scroll and the photos keep a few rows (a test checks every language). -->
+  <Grid RowDefinitions="*,Auto">
+    <DockPanel x:Name="Body" Grid.Row="0" Margin="20,18,20,12">
+      <ScrollViewer x:Name="Options" DockPanel.Dock="Top" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Spacing="10">
+          <StackPanel Spacing="3">
+            <TextBlock Classes="h2" Text="{DynamicResource preset.shift_dates}" />
+            <TextBlock Classes="caption" Text="{Binding Details}" TextWrapping="Wrap" />
+          </StackPanel>
+
+          <!-- No ExifTool: why nothing is read, and ExifTool when it would help. -->
+          <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="10" Padding="12,8" IsVisible="{Binding NeedsExifTool}">
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Classes="accent" Content="{DynamicResource metadata.install}" Padding="12,4"
+                      Command="{Binding InstallCommand}" Margin="12,0,0,0" IsVisible="{Binding CanInstall}" />
+              <TextBlock TextWrapping="Wrap" VerticalAlignment="Center" Text="{Binding Notice}" AutomationProperties.LiveSetting="Polite" />
+            </DockPanel>
+          </Border>
+
+          <TextBlock Classes="section" Text="{DynamicResource shift.how}" />
+          <StackPanel Spacing="6">
+            <RadioButton x:Name="MoveByChoice" GroupName="ShiftHow" Content="{DynamicResource shift.move_by}" IsChecked="{Binding IsMoveBy}" />
+            <WrapPanel Margin="28,0,0,0" IsEnabled="{Binding IsMoveBy}">
+              <ComboBox ItemsSource="{Binding Signs}" SelectedIndex="{Binding SignIndex}" Width="64" Margin="0,0,6,4"
+                        AutomationProperties.Name="{DynamicResource shift.direction}" />
+              <NumericUpDown Classes="amount" Value="{Binding Days}" Maximum="3652058" Margin="0,0,4,4"
+                             AutomationProperties.Name="{DynamicResource shift.days}" />
+              <TextBlock Classes="unit" Text="{DynamicResource shift.unit_days}" />
+              <NumericUpDown Classes="amount" Value="{Binding Hours}" Maximum="99999" Margin="0,0,4,4"
+                             AutomationProperties.Name="{DynamicResource shift.hours}" />
+              <TextBlock Classes="unit" Text="{DynamicResource shift.unit_hours}" />
+              <NumericUpDown Classes="amount" Value="{Binding Minutes}" Maximum="99999" Margin="0,0,4,4"
+                             AutomationProperties.Name="{DynamicResource shift.minutes}" />
+              <TextBlock Classes="unit" Text="{DynamicResource shift.unit_minutes}" />
+              <NumericUpDown Classes="amount" Value="{Binding Seconds}" Maximum="99999" Margin="0,0,4,4"
+                             AutomationProperties.Name="{DynamicResource shift.seconds}" />
+              <TextBlock Classes="unit" Text="{DynamicResource shift.unit_seconds}" />
+            </WrapPanel>
+            <RadioButton x:Name="FirstPhotoChoice" GroupName="ShiftHow" Content="{DynamicResource shift.first}" IsChecked="{Binding IsFirstPhoto}" />
+            <StackPanel Margin="28,0,0,0" Spacing="4" IsVisible="{Binding IsFirstPhoto}">
+              <TextBox x:Name="FirstPhotoBox" Text="{Binding FirstPhotoTime}" Width="200" HorizontalAlignment="Left"
+                       PlaceholderText="yyyy-MM-dd HH:mm:ss" AutomationProperties.Name="{DynamicResource shift.first}" />
+              <TextBlock Classes="caption" Text="{Binding FirstPhotoText}" TextWrapping="Wrap" />
+              <TextBlock Classes="caption danger" Text="{Binding FirstPhotoError}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+                         IsVisible="{Binding FirstPhotoError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            </StackPanel>
+            <RadioButton x:Name="ZoneOnlyChoice" GroupName="ShiftHow" Content="{DynamicResource shift.zone_only}" IsChecked="{Binding IsZoneOnly}" />
+            <WrapPanel Margin="28,0,0,0" IsEnabled="{Binding IsZoneOnly}">
+              <ComboBox ItemsSource="{Binding Zones}" SelectedItem="{Binding FromZone}" Width="140" Margin="0,0,8,4"
+                        ToolTip.Tip="{DynamicResource shift.from_zone_hint}" AutomationProperties.Name="{DynamicResource shift.from_zone}" />
+              <TextBlock Classes="unit" Text="{Binding ZoneArrow}" Margin="0,0,8,4" />
+              <ComboBox ItemsSource="{Binding Zones}" SelectedItem="{Binding Zone}" Width="140" Margin="0,0,0,4"
+                        AutomationProperties.Name="{DynamicResource shift.to_zone}" />
+            </WrapPanel>
+          </StackPanel>
+
+          <TextBlock Classes="section" Text="{DynamicResource shift.which}" />
+          <StackPanel Spacing="2">
+            <CheckBox Content="{DynamicResource shift.taken}" IsChecked="{Binding ShiftDatesShown}" IsEnabled="{Binding !DatesLocked}" />
+            <WrapPanel>
+              <CheckBox Content="{DynamicResource shift.write_zone}" IsChecked="{Binding WriteZoneShown}" IsEnabled="{Binding !DatesLocked}"
+                        Margin="0,0,10,0" />
+              <ComboBox ItemsSource="{Binding Zones}" SelectedItem="{Binding Zone}" Width="140" VerticalAlignment="Center"
+                        IsVisible="{Binding !IsZoneOnly}" IsEnabled="{Binding WriteZone}" AutomationProperties.Name="{DynamicResource shift.write_zone}" />
+            </WrapPanel>
+            <CheckBox x:Name="DiskBox" Content="{DynamicResource shift.disk}" IsChecked="{Binding FileDatesShown}"
+                      IsEnabled="{Binding ReplaceOriginal}" ToolTip.Tip="{DynamicResource shift.disk_hint}" ToolTip.ShowOnDisabled="True" />
+          </StackPanel>
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- Every photo: its date taken now and after, or why it is left as it is. Only rows on screen are laid out. -->
+      <Border x:Name="PhotosArea" Margin="0,14,0,0" MinHeight="150" CornerRadius="10" BorderThickness="1"
+              BorderBrush="{DynamicResource SubtleBorderBrush}" Padding="6,8">
+        <DockPanel>
+          <Grid DockPanel.Dock="Top" ColumnDefinitions="1.2*,*,*" Margin="0,0,0,4">
+            <TextBlock Grid.Column="0" Classes="caption" Text="{DynamicResource shift.col_photo}" Margin="8,0" />
+            <TextBlock Grid.Column="1" Classes="caption" Text="{DynamicResource shift.col_now}" Margin="8,0" />
+            <TextBlock Grid.Column="2" Classes="caption" Text="{DynamicResource shift.col_after}" Margin="8,0" />
+          </Grid>
+          <TextBlock DockPanel.Dock="Top" Classes="caption" Text="{Binding ReadingText}" Margin="8,6" AutomationProperties.LiveSetting="Polite"
+                     IsVisible="{Binding IsReading}" />
+          <ListBox x:Name="Photos" ItemsSource="{Binding Rows}" Background="Transparent" SelectionMode="Single">
+            <!-- A screen reader reads a row whole: the photo, its date now and after, or why it is left. -->
+            <ListBox.Styles>
+              <Style Selector="ListBoxItem" x:DataType="vm:ShiftDatesRowViewModel">
+                <Setter Property="AutomationProperties.Name" Value="{Binding Spoken}" />
+              </Style>
+            </ListBox.Styles>
+            <ListBox.ItemTemplate>
+              <DataTemplate DataType="vm:ShiftDatesRowViewModel">
+                <Grid ColumnDefinitions="1.2*,*,*">
+                  <TextBlock Grid.Column="0" Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontSize="13" Margin="2,0,8,0"
+                             ToolTip.Tip="{Binding Path}" />
+                  <TextBlock Grid.Column="1" Text="{Binding Now}" FontSize="13" Foreground="{DynamicResource TextSecondaryBrush}"
+                             TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
+                  <TextBlock Grid.Column="2" Text="{Binding After}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                             IsVisible="{Binding !IsLeft}" />
+                  <TextBlock Grid.Column="2" Text="{Binding Reason}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"
+                             TextWrapping="Wrap" IsVisible="{Binding IsLeft}" />
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
+      </Border>
+    </DockPanel>
+    <!-- Two rows, so translated names never push a button out: Replace the original, then the summary and buttons. -->
+    <Border x:Name="Footer" Grid.Row="1" Padding="20,12" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource SubtleBorderBrush}"
+            Background="{DynamicResource SurfaceBrush}">
+      <StackPanel Spacing="10">
+        <TextBlock Classes="caption danger" Text="{Binding Error}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive"
+                   IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        <CheckBox x:Name="ReplaceBox" Content="{DynamicResource metadata.replace}" IsChecked="{Binding ReplaceOriginal}"
+                  ToolTip.Tip="{DynamicResource metadata.replace_hint}" />
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+            <Button x:Name="CloseButton" Content="{DynamicResource common.close}" Command="{Binding CloseCommand}" />
+            <Button x:Name="ShiftButton" Classes="accent" Content="{Binding ShiftText}" Command="{Binding ShiftCommand}" />
+          </StackPanel>
+          <Border Background="{DynamicResource AccentSoftBrush}" CornerRadius="999" Padding="10,3" VerticalAlignment="Center"
+                  HorizontalAlignment="Left" Margin="0,0,12,0"
+                  IsVisible="{Binding Summary, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+            <TextBlock Text="{Binding Summary}" FontSize="12" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+          </Border>
+        </DockPanel>
+      </StackPanel>
+    </Border>
+  </Grid>
+</Window>

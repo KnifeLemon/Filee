@@ -1,5 +1,5 @@
 // StarOffice / OpenOffice.org 1.x files and templates (#2057): read-only legacy formats on the donuts of their kinds,
-// learned by existing libraries on schema 164 without taking custom claims.
+// learned by existing libraries on schema 167 without taking custom claims.
 
 using Filee.Core.Formats;
 using Filee.Core.Presets;
@@ -35,20 +35,20 @@ public class StarOfficeFormatTests
     }
 
     [Fact]
-    public void Version_163_libraries_learn_them_without_taking_custom_claims()
+    public void Version_167_libraries_learn_them_without_taking_custom_claims()
     {
         var presets = BuiltInData.CreatePresets();
         var profiles = BuiltInData.CreateProfiles();
         void Forget() => profiles.ForEach(p => p.Extensions.RemoveAll(e => Extensions.Contains(e)));
         Forget();
-        Assert.True(SettingsMigrations.ApplyToLibrary(163, presets, profiles));
+        Assert.True(SettingsMigrations.ApplyToLibrary(166, presets, profiles));
         foreach (var extension in Extensions)
             Assert.Contains(profiles, p => !p.IsFallback && p.Extensions.Contains(extension));
-        Assert.False(SettingsMigrations.ApplyToLibrary(163, presets, profiles));
+        Assert.False(SettingsMigrations.ApplyToLibrary(166, presets, profiles));
 
         Forget();
         profiles.Insert(0, new ToolbarProfile { Id = "my-archive", Name = "Archive", Extensions = ["SXW"] });
-        Assert.True(SettingsMigrations.ApplyToLibrary(163, presets, profiles));
+        Assert.True(SettingsMigrations.ApplyToLibrary(166, presets, profiles));
         Assert.Equal("my-archive", ProfileSelector.Select(profiles, ["letter.sxw"])?.Id);
         Assert.DoesNotContain(profiles.Skip(1), p => p.Extensions.Contains("sxw"));
     }

@@ -170,19 +170,9 @@ internal static class PdfSvgWriter
     {
         limits ??= DocumentLimits.Default;
         PdfPreflight.Check(path, cancellationToken, forPdfPig: true);
-        PdfDocument pdf;
-        try
-        {
-            // Without PdfPig's clipping of paths (as ReadSlides): the recorder clips, and keeps curves curves.
-            pdf = PdfDocument.Open(path, new ParsingOptions { UseLenientParsing = true, SkipMissingFonts = true });
-        }
-        catch (PdfDocumentEncryptedException)
-        {
-            throw PdfDocumentReader.PasswordProtected();
-        }
-
         var written = new List<string>();
-        using (pdf)
+        // Without PdfPig's clipping of paths (as ReadSlides): the recorder clips, and keeps curves curves.
+        using (var pdf = PdfDocumentReader.Open(path))
         {
             pdf.AddPageFactory<PdfSvgPage, PdfSvgPageFactory>();
             var pages = pagesOf(pdf.NumberOfPages);

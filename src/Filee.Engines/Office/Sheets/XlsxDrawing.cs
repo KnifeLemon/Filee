@@ -4,9 +4,10 @@
 // style's, through the slide renderer's preset definitions) with their text (paragraphs and runs of the txBody with
 // their bullets, indents and line spacing, the body's anchor, insets, wrap, vertical text and saved autofit shrink;
 // text linked to a cell is that cell's text, LinkTexts), and groups of both, each child placed in its share of the
-// group's anchor. What the printer doesn't draw is named instead: charts, SmartArt, embedded objects, ink, freeform
-// shapes, gradient, pattern and picture fills, arrowheads, turned groups, EMF / WMF / TIFF and linked
-// pictures. SheetCapabilities asks for that name, so such a workbook can go to LibreOffice where it is installed.
+// group's anchor. A shape filled with a picture (one pasted into it, #2461) has that picture under its outline and text;
+// a TIFF is read as PNG. What the printer doesn't draw is named instead: charts, SmartArt, embedded objects, ink, freeform
+// shapes, gradient and pattern fills, picture fills tiled or cut to a shape other than a rectangle, arrowheads, turned
+// groups, EMF / WMF and linked pictures. SheetCapabilities asks for that name, so such a workbook can go to LibreOffice where it is installed.
 // Charts are read from their chart part (ChartReader, with the workbook's theme) and drawn, Office 2016 charts
 // (chartex) too; those ChartReader doesn't draw (region maps) are named "charts" and Excel's fallback is drawn instead.
 // A chart sheet's drawing gives its one chart (ChartSheet), which the printer draws alone on the sheet's page.
@@ -18,8 +19,10 @@
 using System.Globalization;
 using System.Xml.Linq;
 using Filee.Engines.Charts;
+using Filee.Engines.Documents;
 using Filee.Engines.Office.Ooxml;
 using Filee.Engines.Slides;
+using ImageMagick;
 using SkiaSharp;
 
 namespace Filee.Engines.Office.Sheets;
@@ -225,7 +228,7 @@ internal sealed class XlsxDrawing
         switch (element.Name.LocalName)
         {
             case "pic":
-                Picture(element, box, space);
+                Picture(element.Element(_ns + "blipFill"), element.Element(_ns + "spPr"), box, space);
                 break;
             case "sp" or "cxnSp":
                 Shape(element, box, space);
@@ -354,9 +357,10 @@ internal sealed class XlsxDrawing
 
     // ───────────────────────── Pictures ─────────────────────────
 
-    private void Picture(XElement picture, Box box, Space? space)
+    /// <summary>A picture, or the picture that fills a shape: its blipFill, and the spPr that places it.</summary>
+    private void Picture(XElement? fill, XElement? properties, Box box, Space? space)
     {
-        var blip = picture.Element(_ns + "blipFill")?.Element(A + "blip");
+        var blip = fill?.Element(A + "blip");
         var target = _package.Target(_part, (string?)blip?.Attribute(R + "embed"));
         if (target is null)
         {
@@ -364,24 +368,38 @@ internal sealed class XlsxDrawing
                 LeftOut("linked pictures");
             return;
         }
-        switch (Path.GetExtension(target).ToLowerInvariant())
+        var extension = Path.GetExtension(target).ToLowerInvariant();
+        if (extension is ".emf" or ".wmf" or ".emz" or ".wmz")
         {
-            case ".emf" or ".wmf" or ".emz" or ".wmz":
-                LeftOut("EMF and WMF pictures");
-                return;
-            case ".tif" or ".tiff":
-                LeftOut("TIFF pictures");
-                return;
-        }
-        if (!_read || _package.Bytes(target, MaxPictureBytes) is not { } data)
+            LeftOut("EMF and WMF pictures");
             return;
-        var properties = picture.Element(_ns + "spPr");
-        var crop = picture.Element(_ns + "blipFill")?.Element(A + "srcRect");
+        }
+        if (!_read || _package.Bytes(target, MaxPictureBytes) is not { } file || (extension is ".tif" or ".tiff" ? Png(file) : file) is not { } data)
+            return;
+        var crop = fill?.Element(A + "srcRect");
         var drawing = new SheetPicture(data, box.Row, box.Column, box.X, box.Y, box.Width, box.Height)
         {
             Crop = (Fraction(crop?.Attribute("l")), Fraction(crop?.Attribute("t")), Fraction(crop?.Attribute("r")), Fraction(crop?.Attribute("b"))),
         };
         Add(Placed(drawing, box, space, properties?.Element(A + "xfrm")));
+    }
+
+    /// <summary>A TIFF's first page as PNG; null when it can't be read or claims too many pixels.</summary>
+    private static byte[]? Png(byte[] tiff)
+    {
+        try
+        {
+            var settings = new MagickReadSettings { Format = MagickFormat.Tiff };
+            var info = new MagickImageInfo(tiff, settings);
+            if ((long)info.Width * info.Height > DocumentLimits.Default.MaxPicturePixels)
+                return null;
+            using var image = new MagickImage(tiff, settings);
+            return image.ToByteArray(MagickFormat.Png);
+        }
+        catch (MagickException ex) when (ex is not MagickResourceLimitErrorException)
+        {
+            return null;
+        }
     }
 
     /// <summary>A crop edge (1/1000 of a percent of the picture) as a fraction, within what can be drawn.</summary>
@@ -407,6 +425,13 @@ internal sealed class XlsxDrawing
         }
         // Text linked to a cell (textlink="$A$1") shows the cell's text: the readers put it in once the sheets are read.
         var link = (string?)shape.Attribute("textlink") is { Length: > 0 and <= MaxLinkLength } linked ? linked : null;
+
+        if (properties?.Element(A + "blipFill") is { } pictured)
+        {
+            if (preset != "rect" || pictured.Element(A + "tile") is not null)
+                LeftOut("picture fills");
+            Picture(pictured, properties, box, space);
+        }
 
         var style = shape.Element(_ns + "style");
         var fill = Fill(properties, style?.Element(A + "fillRef"));
@@ -716,10 +741,7 @@ internal sealed class XlsxDrawing
             case "pattFill":
                 LeftOut("pattern fills");
                 return _colors.Color(fill.Element(A + "fgClr"));
-            case "blipFill":
-                LeftOut("picture fills");
-                return null;
-            case "grpFill":
+            case "blipFill" or "grpFill": // a picture is drawn under the shape
                 return null;
         }
         // The theme's fill style the shape refers to (idx 0 = none), in the colour given with the reference.
@@ -807,7 +829,7 @@ internal sealed class XlsxDrawing
         var (cx, cy) = (Signed(xfrm?.Element(A + "ext")?.Attribute("cx")), Signed(xfrm?.Element(A + "ext")?.Attribute("cy")));
         if (space is { } inside)
             return drawing with { Part = inside.Map(x, y, Math.Max(cx, 0), Math.Max(cy, 0)) };
-        return cx > 0 && cy > 0 ? drawing with { Size = (cx, cy) } : drawing;
+        return cx > 0 && cy > 0 ? drawing with { Size = (cx * PointsPerEmu, cy * PointsPerEmu) } : drawing;
     }
 
     private static long Unsigned(XObject? node) => Math.Max(0, Signed(node));

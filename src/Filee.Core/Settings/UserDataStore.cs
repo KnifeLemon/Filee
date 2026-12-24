@@ -486,6 +486,17 @@ internal static class SettingsMigrations
     /// <summary>The schema that brought editable slides (#1150): presets saved before it keep their picture slides.</summary>
     internal const int EditableSlidesSchema = 140;
 
+    /// <summary>
+    /// Builds of the built-in engines branch from before main's 147–149 (Filee 2.8.0) had steps of their own under those
+    /// numbers and saved schemas 163–165 (2026-12-22 to 12-24). Those steps are three numbers higher now, so these
+    /// numbers say what the renumbered ones do (<see cref="Renumbered"/>), and main's three steps haven't run. No
+    /// released Filee has saved them.
+    /// </summary>
+    private static bool HasEarlierNumbers(int schema) => schema is >= 163 and <= 165;
+
+    /// <summary>The schema <paramref name="schema"/> is by today's numbers (<see cref="HasEarlierNumbers"/>).</summary>
+    private static int Renumbered(int schema) => HasEarlierNumbers(schema) ? schema + 3 : schema;
+
     public static void Apply(AppSettings settings)
     {
         // v2: engines "pandoc-hwpx" (HWPX without Hancom Office, placed before "hancom" so HWPX saving needs
@@ -582,28 +593,31 @@ internal static class SettingsMigrations
         if (settings.SchemaVersion < 21)
             InsertBefore(settings.EnginePriority, "wic", settings.EnginePriority.Contains("ffmpeg") ? "ffmpeg" : "pandoc");
 
-        // v147: Unhwp is gone; the built-in "hwp-text" engine (HWP / HWPX → TXT, Markdown, HTML) takes its place in the
+        var from = Renumbered(settings.SchemaVersion);
+
+        // v150: Unhwp is gone; the built-in "hwp-text" engine (HWP / HWPX → TXT, Markdown, HTML) takes its place in the
         //       order, so every other engine keeps its rank. (Built-in engines branch; was schema 58, then 89, then 95,
-        //       then 100, then 102, there before main took 58–146. May be renumbered again if another change takes it
-        //       first.)
-        if (settings.SchemaVersion < 147)
+        //       then 100, then 102, then 147, there before main took 58–149. May be renumbered again if another change
+        //       takes it first.)
+        if (from < 150)
             ReplaceEngine(settings.EnginePriority, "unhwp", "hwp-text");
 
-        // v148: LibreOffice no longer opens HWP / HWPX (no H2Orestart, no Java). Whoever sent HWP → PDF through it to get
+        // v151: LibreOffice no longer opens HWP / HWPX (no H2Orestart, no Java). Whoever sent HWP → PDF through it to get
         //       around rhwp gets the other way around rhwp, Filee's renderer. (Built-in engines branch; was schema 59,
-        //       then 90, then 96, then 101, then 103, there. May be renumbered again if another change takes it first.)
-        if (settings.SchemaVersion < 148 && settings.LibreOfficeForHwp == true)
+        //       then 90, then 96, then 101, then 103, then 148, there. May be renumbered again if another change takes it
+        //       first.)
+        if (from < 151 && settings.LibreOfficeForHwp == true)
             settings.FileeRenderer = true;
         settings.LibreOfficeForHwp = null;
 
-        // v149: Filee's renderer is the default document → PDF engine, and its slide renderer draws presentations. The
+        // v152: Filee's renderer is the default document → PDF engine, and its slide renderer draws presentations. The
         //       renderer is turned on for everyone (it was a preview of unreleased builds, so an "off" there was no
         //       choice against a default), and "Use LibreOffice for presentations", on by default since it beat the
         //       HWPX writer and rhwp, is turned off once so decks reach the slide renderer; whoever turns it back on
         //       keeps it. The other LibreOffice switches were off by default and stay as the user set them.
-        //       (Built-in engines branch; was schema 91, then 97, then 102, then 104, there. May be renumbered if another
-        //       change takes it first.)
-        if (settings.SchemaVersion < 149)
+        //       (Built-in engines branch; was schema 91, then 97, then 102, then 104, then 149, there. May be renumbered if
+        //       another change takes it first.)
+        if (from < 152)
         {
             settings.FileeRenderer = true;
             settings.LibreOfficeForSlides = false;
@@ -619,6 +633,8 @@ internal static class SettingsMigrations
     /// <returns>True when something was added.</returns>
     public static bool ApplyToLibrary(int from, List<Preset> presets, List<ToolbarProfile> profiles)
     {
+        var earlierNumbers = HasEarlierNumbers(from);
+        from = Renumbered(from);
         var changed = false;
         // The fronts as read, before the steps below add slots to them: AddBackFaces compares these with the new defaults.
         var storedFronts = new Dictionary<string, List<string>>();
@@ -1536,43 +1552,52 @@ internal static class SettingsMigrations
         // v146: DWFx drawings (.dwfx, #999) learn the office donut like XPS did in v133; custom claims stay put.
         if (from < 146)
             changed |= LearnExtensions(profiles, out _, ["dwfx"]);
-        // v150: UYAP documents (.udf, #1338) learn their documents donut; custom claims stay put.
-        if (from < 150)
-            changed |= LearnExtensions(profiles, out _, ["udf"]);
-        // v151: Zstandard files (.zst, .tar.zst, .tzst, #1646) learn the archives donut; custom claims stay put.
-        if (from < 151)
-            changed |= LearnExtensions(profiles, out _, ["tar.zst", "tzst", "zst"]);
-        // v152: XPS and OpenXPS documents (.xps, .oxps, #613) learn their documents donut; custom claims stay put.
-        if (from < 152)
-            changed |= LearnExtensions(profiles, out _, ["xps", "oxps"]);
-        // v153: Excel binary workbooks (.xlsb, #1535) learn the spreadsheets donut; custom claims stay put.
+        // v147: "Rasterize PDF" (#2417), after "Flatten PDF" as in a new library, on no donut.
+        if ((from < 147 || earlierNumbers) && presets.All(p => p.Id != BuiltInData.RasterizePdfId))
+            changed |= AddLikeNewLibrary(presets, BuiltInData.RasterizePdfId);
+        // v148: "Clean up PDF" (#2091), after "Rasterize PDF" as in a new library, on no donut.
+        if ((from < 148 || earlierNumbers) && presets.All(p => p.Id != BuiltInData.CleanUpPdfId))
+            changed |= AddLikeNewLibrary(presets, BuiltInData.CleanUpPdfId);
+        // v149: "Shift dates" (#2094), after "Upscale" as in a new library, in the palette only.
+        if ((from < 149 || earlierNumbers) && presets.All(p => p.Id != BuiltInData.ShiftDatesId))
+            changed |= AddLikeNewLibrary(presets, BuiltInData.ShiftDatesId);
+        // v153: UYAP documents (.udf, #1338) learn their documents donut; custom claims stay put.
         if (from < 153)
-            changed |= LearnExtensions(profiles, out _, ["xlsb"]);
-        // v155: mind maps (.mm, .xmind; #1543, #1004) learn the documents donut; custom claims stay put.
+            changed |= LearnExtensions(profiles, out _, ["udf"]);
+        // v154: Zstandard files (.zst, .tar.zst, .tzst, #1646) learn the archives donut; custom claims stay put.
+        if (from < 154)
+            changed |= LearnExtensions(profiles, out _, ["tar.zst", "tzst", "zst"]);
+        // v155: XPS and OpenXPS documents (.xps, .oxps, #613) learn their documents donut; custom claims stay put.
         if (from < 155)
-            changed |= LearnExtensions(profiles, out _, ["mm", "xmind"]);
-        // v156: Excel chart templates (.crtx, #1354) learn the vector donut; custom claims stay put.
+            changed |= LearnExtensions(profiles, out _, ["xps", "oxps"]);
+        // v156: Excel binary workbooks (.xlsb, #1535) learn the spreadsheets donut; custom claims stay put.
         if (from < 156)
-            changed |= LearnExtensions(profiles, out _, ["crtx"]);
-        // v158: OpenDocument drawing templates (.otg) learn the vector donut; custom claims stay put.
+            changed |= LearnExtensions(profiles, out _, ["xlsb"]);
+        // v158: mind maps (.mm, .xmind; #1543, #1004) learn the documents donut; custom claims stay put.
         if (from < 158)
-            changed |= LearnExtensions(profiles, out _, ["otg"]);
-        // v159: DjVu documents (.djvu, .djv, #346) learn the documents donut; custom claims stay put.
+            changed |= LearnExtensions(profiles, out _, ["mm", "xmind"]);
+        // v159: Excel chart templates (.crtx, #1354) learn the vector donut; custom claims stay put.
         if (from < 159)
-            changed |= LearnExtensions(profiles, out _, ["djvu", "djv"]);
-        // v162: interactive whiteboard and SMART Notebook files (.iwb, .notebook, #1665) learn the presentations donut;
-        // custom claims stay put.
+            changed |= LearnExtensions(profiles, out _, ["crtx"]);
+        // v161: OpenDocument drawing templates (.otg) learn the vector donut; custom claims stay put.
+        if (from < 161)
+            changed |= LearnExtensions(profiles, out _, ["otg"]);
+        // v162: DjVu documents (.djvu, .djv, #346) learn the documents donut; custom claims stay put.
         if (from < 162)
-            changed |= LearnExtensions(profiles, out _, ["iwb", "notebook"]);
-        // v163: standalone DjVu IW44 pictures (.iw4, .iw44) learn the documents donut with DjVu; custom claims stay put.
-        if (from < 163)
-            changed |= LearnExtensions(profiles, out _, ["iw4", "iw44"]);
-        // v164: StarOffice / OpenOffice.org 1.x files and templates (#2057) learn the donuts of their kinds (documents,
-        // spreadsheets, presentations, vector); custom claims stay put.
-        if (from < 164)
-            changed |= LearnExtensions(profiles, out _, ["sxw", "stw", "sxc", "stc", "sxi", "sti", "sxd", "std"]);
-        // v165: MindManager maps and templates (.mmap, .mmat, #2375) learn the documents donut; custom claims stay put.
+            changed |= LearnExtensions(profiles, out _, ["djvu", "djv"]);
+        // v165: interactive whiteboard and SMART Notebook files (.iwb, .notebook, #1665) learn the presentations donut;
+        // custom claims stay put.
         if (from < 165)
+            changed |= LearnExtensions(profiles, out _, ["iwb", "notebook"]);
+        // v166: standalone DjVu IW44 pictures (.iw4, .iw44) learn the documents donut with DjVu; custom claims stay put.
+        if (from < 166)
+            changed |= LearnExtensions(profiles, out _, ["iw4", "iw44"]);
+        // v167: StarOffice / OpenOffice.org 1.x files and templates (#2057) learn the donuts of their kinds (documents,
+        // spreadsheets, presentations, vector); custom claims stay put.
+        if (from < 167)
+            changed |= LearnExtensions(profiles, out _, ["sxw", "stw", "sxc", "stc", "sxi", "sti", "sxd", "std"]);
+        // v168: MindManager maps and templates (.mmap, .mmat, #2375) learn the documents donut; custom claims stay put.
+        if (from < 168)
             changed |= LearnExtensions(profiles, out _, ["mmap", "mmat"]);
         return changed;
     }

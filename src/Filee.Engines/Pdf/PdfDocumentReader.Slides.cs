@@ -235,13 +235,13 @@ internal sealed partial class PdfDocumentReader
         {
             // Without PdfPig's clipping of paths: it turns curves into a few straight segments, which shows on a large
             // curve. The paint order, clipping and transparency come from PdfSlideDrawing.
-            pdf = PdfDocument.Open(path, new ParsingOptions { UseLenientParsing = true, SkipMissingFonts = true });
+            pdf = OpenReadable(path);
         }
         catch (PdfDocumentEncryptedException)
         {
             throw PasswordProtected();
         }
-        catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+        catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException and not ConversionRefusedException)
         {
             throw new PdfUnreadableException(ex);
         }

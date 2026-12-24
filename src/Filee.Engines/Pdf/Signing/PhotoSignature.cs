@@ -28,11 +28,12 @@ public sealed class PhotoSignature : IDisposable
     /// Extracts the signature and crops it. Each pixel is compared with the paper around it, so
     /// shadows and uneven light don't end up as ink.
     /// </summary>
-    /// <param name="ink">Colour given to the signature.</param>
+    /// <param name="ink">Colour given to the signature, unless it keeps the colours of the photo.</param>
     /// <param name="sensitivity">From 0 (only dark ink) to 1 (faint ink too).</param>
     /// <param name="crop">The part of the upright photo to use, in fractions from 0 to 1, or null for all of it.</param>
+    /// <param name="keepColors">Whether the ink keeps the colours it was photographed in, instead of getting one colour.</param>
     /// <returns>The signature, or null if no ink was found.</returns>
-    public RasterSignature? Extract(InkColor ink, double sensitivity = 0.5, RectD? crop = null)
+    public RasterSignature? Extract(InkColor ink, double sensitivity = 0.5, RectD? crop = null, bool keepColors = false)
     {
         using var bitmap = Part(crop ?? new(0, 0, 1, 1), MaxSide);
         if (bitmap is null) return null;
@@ -50,11 +51,16 @@ public sealed class PhotoSignature : IDisposable
         var output = new SKColor[found.Width * found.Height];
         for (var y = 0; y < found.Height; y++)
             for (var x = 0; x < found.Width; x++)
-                output[y * found.Width + x] = new SKColor(ink.R, ink.G, ink.B, alpha[(y + found.Top) * w + x + found.Left]);
+            {
+                var at = (y + found.Top) * w + x + found.Left;
+                output[y * found.Width + x] = keepColors
+                    ? new SKColor(pixels[at].Red, pixels[at].Green, pixels[at].Blue, alpha[at])
+                    : new SKColor(ink.R, ink.G, ink.B, alpha[at]);
+            }
         result.Pixels = output;
 
         using var png = result.Encode(SKEncodedImageFormat.Png, 100);
-        return new(png.ToArray(), found.Width, found.Height, ink.ToHex());
+        return new(png.ToArray(), found.Width, found.Height, keepColors ? null : ink.ToHex(), keepColors);
     }
 
     /// <summary>The photo upright and small enough for the screen, as a PNG.</summary>
