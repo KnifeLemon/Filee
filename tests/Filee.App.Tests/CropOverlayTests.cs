@@ -972,6 +972,251 @@ public class CropOverlayTests
         });
     }
 
+    [AvaloniaTheory]
+    [InlineData(RawInputModifiers.Control)]
+    [InlineData(RawInputModifiers.Alt)]
+    public async Task Circle_resizes_about_its_centre_with_ctrl_or_alt(RawInputModifiers key)
+    {
+        await WithOverlayAsync("en", false, ["one.jpg"], (window, _, _) =>
+        {
+            ClickCircle(window);
+            var canvas = window.CropCanvas;
+            Settle(window);
+            var image = canvas.CalculateImageBounds();
+            var start = canvas.GetScreenCropRect(image);
+            var right = canvas.TranslatePoint(new Point(start.Right, start.Center.Y), window)!.Value;
+            window.MouseDown(right, MouseButton.Left, key);
+            window.MouseMove(right - new Vector(30, 0), key);
+            var held = canvas.GetScreenCropRect(image);
+            Assert.Equal(start.Width - 60, held.Width, 3);
+            Assert.Equal(held.Width, held.Height, 5);
+            Assert.Equal(start.Center.X, held.Center.X, 3);
+            Assert.Equal(start.Center.Y, held.Center.Y, 3);
+            // Far past the picture's edge: the circle stops at the nearest edge and stays centred.
+            window.MouseMove(right + new Vector(5000, 0), key);
+            var full = canvas.GetScreenCropRect(image);
+            Assert.Equal(start.Center.X, full.Center.X, 3);
+            Assert.Equal(start.Center.Y, full.Center.Y, 3);
+            Assert.Equal(start.Width, full.Width, 3);
+            Assert.True(full.Left >= image.Left - 0.5 && full.Right <= image.Right + 0.5);
+            Assert.True(full.Top >= image.Top - 0.5 && full.Bottom <= image.Bottom + 0.5);
+            window.MouseUp(right, MouseButton.Left);
+            // Every handle pulls inward the same way: 20 px in, 40 px off the diameter, centre kept.
+            foreach (var dir in new[] { new Vector(1, 0), new Vector(-1, 0), new Vector(0, 1), new Vector(0, -1) })
+            {
+                var before = canvas.GetScreenCropRect(image);
+                var from = canvas.TranslatePoint(before.Center + dir * (before.Width / 2), window)!.Value;
+                window.MouseDown(from, MouseButton.Left, key);
+                window.MouseMove(from - dir * 20, key);
+                window.MouseUp(from - dir * 20, MouseButton.Left);
+                var after = canvas.GetScreenCropRect(image);
+                Assert.Equal(before.Width - 40, after.Width, 3);
+                Assert.Equal(after.Width, after.Height, 5);
+                Assert.Equal(before.Center.X, after.Center.X, 3);
+                Assert.Equal(before.Center.Y, after.Center.Y, 3);
+            }
+            return Task.CompletedTask;
+        });
+    }
+
+    [AvaloniaTheory]
+    [InlineData("en", false)]
+    [InlineData("en", true)]
+    [InlineData("ar", false)]
+    public async Task Circle_mode_can_resize_and_move_a_square_frame(string language, bool dark)
+    {
+        await WithOverlayAsync(language, dark, ["one.jpg"], (window, vm, suffix) =>
+        {
+            var button = window.FindControl<ToggleButton>("CircleButton")!;
+            Assert.Equal(AppHost.Get<ILocalizer>()["crop.circle"], AutomationProperties.GetName(button));
+            Assert.False(vm.IsCircleOn);
+            ClickCircle(window);
+            var canvas = window.CropCanvas;
+            Assert.True(canvas.IsCircle);
+            Settle(window);
+            var image = canvas.CalculateImageBounds();
+            var start = canvas.GetScreenCropRect(image);
+            Assert.Equal(start.Width, start.Height, 5);
+            var right = canvas.TranslatePoint(new Point(start.Right, start.Center.Y), window)!.Value;
+            Drag(window, right, right - new Vector(70, 0));
+            var smaller = canvas.GetScreenCropRect(image);
+            Assert.True(smaller.Width < start.Width);
+            Assert.Equal(smaller.Width, smaller.Height, 5);
+            var center = canvas.TranslatePoint(smaller.Center, window)!.Value;
+            Drag(window, center, center + new Vector(25, 25));
+            var moved = canvas.GetScreenCropRect(image);
+            Assert.NotEqual(smaller.Position, moved.Position);
+            Assert.Equal(smaller.Width, moved.Width, 5);
+            Press(window, Key.A);
+            Press(window, Key.X);
+            Assert.False(vm.IsAspectDialOpen);
+            Assert.Equal(moved, canvas.GetScreenCropRect(image));
+            Assert.True(window.FindControl<Border>("CirclePngNotice")!.IsVisible);
+            Settle(window);
+            Save(window, $"crop-circle-{suffix}.png");
+            ClickPerspective(window);
+            Assert.False(vm.IsCircleOn);
+            Assert.True(vm.IsPerspectiveOn);
+            ClickCircle(window);
+            Assert.False(vm.IsPerspectiveOn);
+            Assert.True(vm.IsCircleOn);
+            Press(window, Key.R);
+            Assert.False(vm.IsCircleOn);
+            return Task.CompletedTask;
+        });
+    }
+
+    [AvaloniaFact]
+    public async Task Circle_mode_shows_each_PNG_fallback_and_checks_conflicts_at_the_PNG_path()
+    {
+        await WithOverlayAsync("en", false, ["one.jpg", "tilted.png", "pages.pdf", "two.jpeg"], async (window, vm, _) =>
+        {
+            var notice = window.FindControl<Border>("CirclePngNotice")!;
+            var toggle = window.FindControl<ToggleButton>("CircleButton")!;
+            ClickCircle(window);
+            Assert.True(notice.IsVisible);
+            await vm.CropAndSaveAsync();
+            Pump();
+            Assert.Equal(CropItemState.Skipped, vm.Queue[0].State);
+            var folder = (string)window.Tag!;
+            Assert.Equal("existing output", File.ReadAllText(Path.Combine(folder, "one_cropped.png")));
+            Assert.True(vm.IsCircleOn);
+            Assert.False(notice.IsVisible);
+            await vm.SkipAsync();
+            Pump();
+            Assert.False(toggle.IsEnabled);
+            Assert.False(vm.IsCircleOn);
+            Assert.False(notice.IsVisible);
+            await vm.SkipAsync();
+            Pump();
+            Assert.True(vm.IsCircleOn);
+            Assert.True(notice.IsVisible);
+            await vm.CropAndSaveAsync();
+            using var saved = new MagickImage(Path.Combine(folder, "two_cropped.png"));
+            Assert.Equal(1000u, saved.Width);
+            Assert.Equal(1000u, saved.Height);
+            using var pixels = saved.GetPixels();
+            Assert.Equal(0, pixels.GetPixel(0, 0).ToColor()!.A);
+        }, preset => preset.Output.Conflict = ConflictPolicy.Skip,
+            folder => File.WriteAllText(Path.Combine(folder, "one_cropped.png"), "existing output"));
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Circle_batch_preserves_later_sources_even_if_overwrite_is_allowed(bool confirmPath)
+    {
+        string? laterSource = null;
+        await WithOverlayAsync("en", false, ["one.jpg", "one_cropped.png", "one_cropped (2).png"], async (window, vm, _) =>
+        {
+            var folder = (string)window.Tag!;
+            var later = Path.Combine(folder, "one_cropped.png");
+            var numbered = Path.Combine(folder, "one_cropped (2).png");
+            var laterBytes = File.ReadAllBytes(later);
+            var numberedBytes = File.ReadAllBytes(numbered);
+            ClickCircle(window);
+            await vm.CropAndSaveAsync();
+            Assert.Equal(laterBytes, File.ReadAllBytes(later));
+            Assert.Equal(numberedBytes, File.ReadAllBytes(numbered));
+            Assert.Equal(CropItemState.Done, vm.Queue[0].State);
+            Assert.True(File.Exists(Path.Combine(folder, "one_cropped (3).png")));
+        }, preset =>
+        {
+            preset.Output.Conflict = confirmPath ? ConflictPolicy.Skip : ConflictPolicy.Overwrite;
+            if (confirmPath)
+                preset.Output.ConfirmedPath = laterSource;
+        }, folder => laterSource = Path.Combine(folder, "one_cropped.png"));
+    }
+
+    [AvaloniaTheory]
+    [InlineData(ConflictPolicy.Rename)]
+    [InlineData(ConflictPolicy.Overwrite)]
+    public async Task Circle_batch_numbers_same_stem_outputs_and_ignores_a_second_save_in_progress(ConflictPolicy policy)
+    {
+        await WithOverlayAsync("en", false, ["one.jpg", "one.png"], async (window, vm, _) =>
+        {
+            var folder = (string)window.Tag!;
+            var firstOutput = Path.Combine(folder, "one_cropped.png");
+            var secondOutput = Path.Combine(folder, "one_cropped (2).png");
+            ClickCircle(window);
+            var firstSave = vm.CropAndSaveAsync();
+            await vm.CropAndSaveAsync();
+            await firstSave;
+            Assert.Equal(CropItemState.Done, vm.Queue[0].State);
+            Assert.Equal(CropItemState.Current, vm.Queue[1].State);
+            Assert.False(File.Exists(secondOutput));
+            var firstBytes = File.ReadAllBytes(firstOutput);
+
+            await vm.CropAndSaveAsync();
+            Assert.Equal(CropItemState.Done, vm.Queue[1].State);
+            Assert.Equal(firstBytes, File.ReadAllBytes(firstOutput));
+            using var second = new MagickImage(secondOutput);
+            Assert.Equal(1000u, second.Width);
+            Assert.Equal(1000u, second.Height);
+        }, preset => preset.Output.Conflict = policy);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Turning_circle_off_restores_the_canvas_ratio_before_an_immediate_save(bool minimum)
+    {
+        await WithOverlayAsync("en", false, ["one.jpg"], async (window, vm, _) =>
+        {
+            var canvas = window.CropCanvas;
+            var image = canvas.CalculateImageBounds();
+            vm.SetAspect("16:9");
+            ClickCircle(window);
+            if (minimum)
+                canvas.NormalizedCropRect = new Rect(0.5, 0.5, 24 / image.Width, 24 / image.Height);
+            var square = canvas.GetScreenCropRect(image);
+            Assert.Equal(square.Width, square.Height, 5);
+
+            vm.IsCircleOn = false;
+            var rectangle = canvas.GetScreenCropRect(image);
+            await vm.CropAndSaveAsync();
+            var folder = (string)window.Tag!;
+            using var saved = new MagickImage(Path.Combine(folder, "one_cropped.jpg"));
+            Assert.True(Math.Abs(rectangle.Width / rectangle.Height - 16d / 9) < 0.00001
+                && (minimum ? Math.Abs(saved.Width - saved.Height * 16d / 9) <= 1 : saved.Width == 900 && saved.Height == 506),
+                $"Canvas {rectangle.Width:F2} × {rectangle.Height:F2}, saved {saved.Width} × {saved.Height} px.");
+        });
+    }
+
+    [AvaloniaFact]
+    public async Task Circle_wheel_minimum_matches_the_frame_saved_after_returning_to_free()
+    {
+        await WithOverlayAsync("en", false, ["one.jpg"], async (window, vm, _) =>
+        {
+            ClickCircle(window);
+            var canvas = window.CropCanvas;
+            var image = canvas.CalculateImageBounds();
+            canvas.NormalizedCropRect = new Rect(0.5, 0.5, 24 / image.Width, 24 / image.Height);
+            var center = canvas.TranslatePoint(canvas.GetScreenCropRect(image).Center, window)!.Value;
+            for (var i = 0; i < 14; i++)
+                window.MouseWheel(center, new Vector(0, -1));
+            Pump();
+            var circle = canvas.GetScreenCropRect(image);
+            vm.IsCircleOn = false;
+            var frame = canvas.GetScreenCropRect(image);
+            await vm.CropAndSaveAsync();
+            using var saved = new MagickImage(Path.Combine((string)window.Tag!, "one_cropped.jpg"));
+            Assert.Equal(24, circle.Width, 5);
+            Assert.Equal(circle, frame);
+            Assert.Equal((uint)Math.Round(frame.Width * 1600 / image.Width), saved.Width);
+            Assert.Equal(saved.Width, saved.Height);
+        });
+    }
+
+    private static void ClickCircle(CropOverlayWindow window)
+    {
+        var button = window.FindControl<ToggleButton>("CircleButton")!;
+        var point = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), window)!.Value;
+        window.MouseDown(point, MouseButton.Left);
+        window.MouseUp(point, MouseButton.Left);
+        Pump();
+    }
+
     [AvaloniaFact]
     public async Task Turning_perspective_on_disables_the_dial_at_once_even_while_it_closes()
     {
@@ -1009,13 +1254,15 @@ public class CropOverlayTests
             Control[] controls =
             [
                 window.FindControl<Button>("DialButton")!, window.FindControl<ToggleButton>("PerspectiveButton")!,
+                window.FindControl<ToggleButton>("CircleButton")!,
                 window.FindControl<NumericUpDown>("CustomWidthBox")!, window.FindControl<NumericUpDown>("CustomHeightBox")!,
                 ..toolbar.Children.OfType<Button>().Where(b => AutomationProperties.GetName(b) is var name
                     && (name == loc["crop.reset"] || name == loc["crop.skip"])),
                 window.FindControl<Button>("PrimaryButton")!,
             ];
-            Assert.Equal(7, controls.Length);
+            Assert.Equal(8, controls.Length);
             var shell = new Rect(pill.TranslatePoint(default, window)!.Value, pill.Bounds.Size);
+            Assert.True(new Rect(window.Bounds.Size).Contains(shell));
             foreach (var control in controls)
             {
                 Assert.True(control.IsEffectivelyVisible, control.Name);
@@ -1227,7 +1474,7 @@ public class CropOverlayTests
             .FillColor(new MagickColor("#6C9A5B")).Polygon(new PointD(0, h * 0.7), new PointD(w * 0.24, h * 0.47), new PointD(w * 0.48, h * 0.69), new PointD(0, h * 0.76))
             .FillColor(new MagickColor("#3F6E4A")).Polygon(new PointD(w * 0.38, h * 0.7), new PointD(w * 0.62, h * 0.52), new PointD(w, h * 0.7), new PointD(w, h * 0.76), new PointD(w * 0.38, h * 0.76))
             .Draw(image);
-        image.Write(path, MagickFormat.Jpeg);
+        image.Write(path);
         return path;
     }
 

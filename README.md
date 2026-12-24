@@ -148,10 +148,12 @@ To undo it, remove the entries in Windows Security → App & browser control →
   *Export for the gallery…* shares your own.
 - **Two sides to every donut**: press <kbd>Tab</kbd> or turn the mouse wheel while it is open to flip it over to less common formats and tools.
 - **Crop before converting**: the Crop slice opens pictures one by one.
-  Drag the frame, pick a ratio, and only that part is saved.
+  Drag the frame, pick a ratio or a circle, and only that part is saved.
 - **Develop camera RAW**: white balance, exposure, shadows and more, with the photo before and after side by side.
 - **Clean** covers e-mail addresses, phone and card numbers on a picture and removes its metadata. The text is read on your computer.
 - **Sign PDF** puts a drawn, typed or photographed signature on a copy of a PDF (a picture, not a digital signature with a certificate).
+- **Clean up PDF** removes the author, comments, attachments and scripts from a PDF; **Rasterize PDF** turns its pages into pictures.
+- **Shift dates** corrects the dates of photos taken with a camera set to the wrong time.
 - **Many files at once**, in parallel.
   Routes with several steps (HWP → HWPX → DOCX) are found automatically.
 - **Watch folders** convert every file that lands in them.

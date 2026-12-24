@@ -27,11 +27,20 @@ public sealed class ExifToolConverter : IConverter
             : EngineStatus.Available(_executable, EngineEnvironment.UsesFileesCopy("exiftool") ? EngineVersions.Component("exiftool") : null);
     }
 
+    /// <summary>The file changed since its values were worked out ("Shift dates"): left as it is.</summary>
+    private const string FileChangedKey = "error.file_changed";
+
     public async Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken)
     {
         var exifTool = _executable ?? ExifTool.Locate() ?? throw new InvalidOperationException("ExifTool is not installed.");
-        if (step.Preset.Metadata is not { IsEmpty: false } edits)
+        if (step.Preset.Metadata is not { IsEmpty: false } job)
             throw new InvalidOperationException("No metadata changes to write.");
+        // "Shift dates": the file's own values with the job's, worked out from the file as it was read; a file another
+        // job or app changed since would lose that change.
+        var source = step.OriginalSourcePath ?? step.InputPath;
+        var edits = job.ForFile(source) ?? throw new InvalidOperationException("No metadata changes to write for this file.");
+        if (job.ChangedSinceRead(source))
+            throw new ConversionRefusedException(FileChangedKey);
         // The file's own extension (".jpeg" stays ".jpeg"): the copy is the same file but for its metadata.
         var extension = Path.GetExtension(step.InputPath).TrimStart('.');
         // Null: a file is there already and the output rule skips it.
@@ -44,6 +53,10 @@ public sealed class ExifToolConverter : IConverter
         catch (IOException ex) when (ex is MetadataRefusedException or MetadataTooLargeException)
         {
             throw new ConversionRefusedException("error.metadata_refused", ex.Message);
+        }
+        catch (FileChangedException)
+        {
+            throw new ConversionRefusedException(FileChangedKey);
         }
         progress?.Report(1);
         return [output];

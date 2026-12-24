@@ -413,14 +413,15 @@ public sealed partial class HomePageViewModel : ObservableObject, IDisposable
     {
         var query = Search.Trim();
         // The entries are picked first, then built: building one looks for its outputs on disk.
-        var entries = _store.History
+        var history = _store.HistorySnapshot();
+        var entries = history
             .Where(entry => query.Length == 0 || Matches(entry, query, _loc))
             .Take(Shown)
             .ToList();
         History.Clear();
         foreach (var entry in entries)
             History.Add(new HistoryItemViewModel(entry, _loc, _platform, _conversions, _store));
-        IsEmpty = _store.History.Count == 0;
+        IsEmpty = history.Count == 0;
         NoMatches = !IsEmpty && History.Count == 0;
         LoadThumbnails();
     }

@@ -210,7 +210,7 @@ public sealed partial class WatchFoldersPageViewModel : ObservableObject, IDispo
     });
 
     /// <summary>What the rule's folder converted lately, from the history.</summary>
-    internal WatchResults ResultsOf(WatchRule rule) => WatchResults.Of(_store.History, rule.Id);
+    internal WatchResults ResultsOf(WatchRule rule) => WatchResults.Of(_store.HistorySnapshot(), rule.Id);
 
     /// <summary>Converts the folder's failed files again, each with the preset its job ran with.</summary>
     internal void RetryFailures(WatchRule rule, IEnumerable<WatchFailure> failures)

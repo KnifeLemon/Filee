@@ -3,12 +3,15 @@
 using System.IO;
 using Avalonia.Media.Imaging;
 using Filee.App.Controls;
+using Filee.Core.Formats;
 using Filee.Core.Localization;
 using Filee.Core.Presets;
 using Filee.Core.Settings;
 using Filee.Engines.Magick;
 using Filee.Engines.Pdf;
 using ImageMagick;
+using ImageMagick.Drawing;
+using ImageMagick.Formats;
 using Microsoft.Extensions.Logging;
 
 namespace Filee.App.Services;
@@ -24,6 +27,17 @@ public sealed record CropResult(CropStatus Status, string? OutputPath, string? E
 
 public static class CropService
 {
+    // Circle crops need graded alpha. GIF and XPM only offer a transparent palette entry.
+    public static bool CircleRequiresPng(string path) => CirclePreservedFormat(path) is null;
+
+    private static MagickFormat? CirclePreservedFormat(string path)
+    {
+        var format = FormatRegistry.Detect(path)?.Id;
+        return format is "png" or "webp" or "jxl" or "tiff" or "bmp" or "dds" or "avif" or "jp2" or "ico" or "cur" or
+            "psd" or "psb" or "tga" or "mng" or "qoi" or "pam" or "sgi" or "miff" or "exr"
+            ? ImageEncoder.ToMagickFormat(format) : null;
+    }
+
     private static MagickReadSettings CreateReadSettings(string inputPath)
     {
         var ext = Path.GetExtension(inputPath).TrimStart('.').ToLowerInvariant();
@@ -105,7 +119,9 @@ public static class CropService
         ILogger? log = null,
         int? originalWidth = null,
         int? originalHeight = null,
-        CropQuad? corners = null)
+        CropQuad? corners = null,
+        bool circle = false,
+        IEnumerable<string>? protectedPaths = null)
     {
         return await Task.Run(() =>
         {
@@ -114,9 +130,15 @@ public static class CropService
                 EnsureNotAnimated(inputPath);
 
                 var ext = Path.GetExtension(inputPath).TrimStart('.');
+                var isPdf = ext.Equals("pdf", StringComparison.OrdinalIgnoreCase);
+                if (circle && (isPdf || corners is not null))
+                    throw new NotSupportedException("Circle crops require a picture and a rectangular frame.");
+                var circleFormat = circle ? CirclePreservedFormat(inputPath) : null;
+                var outputExtension = circle && circleFormat is null ? "png" : ext;
                 var appliedPreset = store.Settings.WithDefaultOutput(preset);
                 var tokens = new OutputPathResolver.Tokens(inputPath, loc.DisplayName(appliedPreset), 1, DateTime.Now);
-                var outputPath = OutputPathResolver.Resolve(appliedPreset.Output, tokens, ext, File.Exists);
+                var outputPath = OutputPathResolver.Resolve(appliedPreset.Output, tokens, outputExtension, File.Exists,
+                    protectedPaths: protectedPaths);
                 if (outputPath is null)
                 {
                     log?.LogInformation("Skipping crop of {Input} as conflict policy resolved to null (file exists)", inputPath);
@@ -127,7 +149,7 @@ public static class CropService
                 if (!string.IsNullOrEmpty(outDir))
                     Directory.CreateDirectory(outDir);
 
-                if (ext.Equals("pdf", StringComparison.OrdinalIgnoreCase))
+                if (isPdf)
                 {
                     var fullWidth = Math.Max(1, originalWidth ?? x + width);
                     var fullHeight = Math.Max(1, originalHeight ?? y + height);
@@ -166,9 +188,13 @@ public static class CropService
                     var clampedY = Math.Clamp(y, 0, Math.Max(0, (int)image.Height - 1));
                     var clampedW = (uint)Math.Clamp(width, 1, Math.Max(1, (int)image.Width - clampedX));
                     var clampedH = (uint)Math.Clamp(height, 1, Math.Max(1, (int)image.Height - clampedY));
+                    if (circle)
+                        clampedW = clampedH = Math.Min(clampedW, clampedH);
 
                     image.Crop(new MagickGeometry(clampedX, clampedY, clampedW, clampedH));
                     image.ResetPage();
+                    if (circle)
+                        MaskCircle(image);
                 }
 
                 // Drop EXIF thumbnail so viewers don't show the uncropped preview
@@ -178,7 +204,13 @@ public static class CropService
                     image.SetProfile(exif);
                 }
 
-                image.Write(outputPath);
+                if (circleFormat == MagickFormat.Dds)
+                    image.Settings.SetDefines(new DdsWriteDefines { Compression = DdsCompression.None });
+
+                if (circle)
+                    image.Write(outputPath, circleFormat ?? MagickFormat.Png);
+                else
+                    image.Write(outputPath);
 
                 PreserveDates(inputPath, outputPath, appliedPreset, store, log);
 
@@ -195,6 +227,16 @@ public static class CropService
                 return new CropResult(CropStatus.Failed, null, "error.conversion_failed", ex.Message);
             }
         });
+    }
+
+    private static void MaskCircle(MagickImage image)
+    {
+        using var mask = new MagickImage(MagickColors.Transparent, image.Width, image.Height);
+        var radius = image.Width / 2.0;
+        var center = radius - 0.5;
+        new Drawables().FillColor(MagickColors.White).Circle(center, center, center, center + radius).Draw(mask);
+        image.Alpha(AlphaAction.Set);
+        image.Composite(mask, CompositeOperator.DstIn);
     }
 
     private static void Straighten(MagickImage image, CropQuad quad)

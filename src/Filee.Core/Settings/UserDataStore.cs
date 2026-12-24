@@ -178,6 +178,16 @@ public sealed class UserDataStore
         LibraryChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    /// <summary>
+    /// A copy of <see cref="History"/> to walk on another thread: a conversion that finishes adds to the list itself
+    /// while the window lists it.
+    /// </summary>
+    public List<HistoryEntry> HistorySnapshot()
+    {
+        lock (_saveLock)
+            return [.. History];
+    }
+
     /// <summary>Records a finished conversion, unless the user turned the history off (<see cref="AppSettings.KeepHistory"/>).</summary>
     public void AddHistory(HistoryEntry entry)
     {
@@ -1500,6 +1510,15 @@ internal static class SettingsMigrations
         // v146: DWFx drawings (.dwfx, #999) learn the office donut like XPS did in v133; custom claims stay put.
         if (from < 146)
             changed |= LearnExtensions(profiles, out _, ["dwfx"]);
+        // v147: "Rasterize PDF" (#2417), after "Flatten PDF" as in a new library, on no donut.
+        if (from < 147 && presets.All(p => p.Id != BuiltInData.RasterizePdfId))
+            changed |= AddLikeNewLibrary(presets, BuiltInData.RasterizePdfId);
+        // v148: "Clean up PDF" (#2091), after "Rasterize PDF" as in a new library, on no donut.
+        if (from < 148 && presets.All(p => p.Id != BuiltInData.CleanUpPdfId))
+            changed |= AddLikeNewLibrary(presets, BuiltInData.CleanUpPdfId);
+        // v149: "Shift dates" (#2094), after "Upscale" as in a new library, in the palette only.
+        if (from < 149 && presets.All(p => p.Id != BuiltInData.ShiftDatesId))
+            changed |= AddLikeNewLibrary(presets, BuiltInData.ShiftDatesId);
         return changed;
     }
 

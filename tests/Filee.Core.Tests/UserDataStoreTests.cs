@@ -723,6 +723,27 @@ public partial class UserDataStoreTests
     }
 
     [Fact]
+    public async Task The_history_can_be_listed_while_conversions_add_to_it()
+    {
+        using var dir = new TempDir();
+        var store = new UserDataStore(dir.Path);
+        store.Load();
+        store.Settings.HistoryLimit = AppSettings.MinHistoryLimit;
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(1));
+        var adding = Task.Run(() =>
+        {
+            for (var i = 0; !stop.IsCancellationRequested; i++)
+                store.AddHistory(new Filee.Core.History.HistoryEntry { JobId = $"job{i}" });
+        }, TestContext.Current.CancellationToken);
+        while (!adding.IsCompleted)
+        {
+            var listed = store.HistorySnapshot().Where(entry => entry.JobId.Length > 0).ToList();
+            Assert.InRange(listed.Count, 0, AppSettings.MinHistoryLimit);
+        }
+        await adding;
+    }
+
+    [Fact]
     public void History_is_kept_until_turned_off_and_can_be_cleared()
     {
         using var dir = new TempDir();

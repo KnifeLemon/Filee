@@ -270,18 +270,8 @@ internal sealed partial class PdfDocumentReader
 
     private HDocument ReadDocument(Dictionary<HParagraph, int>? paragraphPages, out int pageCount)
     {
-        PdfDocument pdf;
         PdfPreflight.Check(_path, forPdfPig: true);
-        try
-        {
-            pdf = PdfDocument.Open(_path, new ParsingOptions { UseLenientParsing = true, SkipMissingFonts = true });
-        }
-        catch (PdfDocumentEncryptedException)
-        {
-            throw PasswordProtected();
-        }
-
-        using (pdf)
+        using (var pdf = Open(_path))
         {
             _pdf = pdf;
             var pages = new List<PageContent>();
@@ -304,6 +294,50 @@ internal sealed partial class PdfDocumentReader
         }
     }
 
+    /// <summary>
+    /// Opens <paramref name="path"/> with PdfPig. A file PdfPig can't parse but PDFsharp opens without a password is
+    /// read from a copy of its pages that PDFsharp writes without encryption (#2470: RC4 files that keep the objects
+    /// PdfPig needs first in encrypted object streams, as Aspose.Pdf writes them). The file on disk is never changed.
+    /// </summary>
+    internal static PdfDocument Open(string path)
+    {
+        var options = new ParsingOptions { UseLenientParsing = true, SkipMissingFonts = true };
+        try
+        {
+            return PdfDocument.Open(path, options);
+        }
+        catch (PdfDocumentEncryptedException)
+        {
+            throw PasswordProtected();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            if (PlainCopy(path) is not { } copy)
+                throw;
+            // The first check saw this file's objects encrypted, so what they hold is checked here.
+            return PdfDocument.Open(PdfPreflight.Checked(copy, forPdfPig: true), options);
+        }
+    }
+
+    /// <summary>The pages of <paramref name="path"/> in a new PDF without encryption, or null when PDFsharp can't open it.</summary>
+    private static byte[]? PlainCopy(string path)
+    {
+        try
+        {
+            using var source = PdfSharpConverter.Open(path, PdfSharp.Pdf.IO.PdfDocumentOpenMode.Import);
+            using var copy = new PdfSharp.Pdf.PdfDocument();
+            foreach (var page in source.Pages)
+                copy.AddPage(page);
+            using var stream = new MemoryStream();
+            PdfSharpConverter.SaveDated(copy, stream, closeStream: false);
+            return stream.ToArray();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return null;
+        }
+    }
+
     internal static InvalidOperationException PasswordProtected() =>
         new("The PDF is password-protected. Open it with its password and save a copy without one, then convert that copy.");
 
@@ -318,7 +352,7 @@ internal sealed partial class PdfDocumentReader
         var reader = new PdfDocumentReader(path, "", textOnly: true);
         try
         {
-            using var pdf = PdfDocument.Open(path, new ParsingOptions { UseLenientParsing = true, SkipMissingFonts = true });
+            using var pdf = Open(path);
             reader._pdf = pdf;
             var texts = new List<string>(pages.Count);
             foreach (var index in pages)
