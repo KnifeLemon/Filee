@@ -15,10 +15,12 @@ namespace Filee.Core.Conversion;
 /// <param name="LivePhoto">The hop makes a Live / Motion Photo of a video (<see cref="ConversionEdge.LivePhoto"/>).</param>
 /// <param name="Caption">The hop transcribes speech to SRT subtitles using Whisper (<see cref="ConversionEdge.Caption"/>).</param>
 /// <param name="Checked">The hop's engine checks the file first (<see cref="ConversionEdge.Checked"/>).</param>
+/// <param name="DrawsNamed">The hop's engine also converts a file it named something in (<see cref="ConversionEdge.DrawsNamed"/>).</param>
+/// <param name="HandedOver">The hop takes the files a checked engine named something in (<see cref="ConversionEdge.HandedOver"/>).</param>
 /// <param name="Metadata">The hop writes metadata changes only (<see cref="ConversionEdge.Metadata"/>).</param>
 public sealed record RouteStep(IConverter Converter, string From, string To, bool FrameSequence = false, bool Unshaped = false,
     bool MotionPhoto = false, bool LivePhoto = false, bool Caption = false, bool Translate = false, bool Metadata = false,
-    bool Upscale = false, bool Checked = false);
+    bool Upscale = false, bool Checked = false, bool DrawsNamed = false, bool HandedOver = false);
 
 /// <summary>A planned conversion from one format to another.</summary>
 public sealed record Route(IReadOnlyList<RouteStep> Steps, int Cost)
@@ -92,6 +94,10 @@ public sealed class RoutePlanner
     /// The engine of a <see cref="ConversionEdge.Checked"/> edge named something in the file it can't draw: those
     /// edges are left out, and the <see cref="ConversionEdge.HandedOver"/> ones are used.
     /// </param>
+    /// <param name="drawsNamed">
+    /// With <paramref name="withoutChecked"/>: the edges of an engine that converts such a file too and says what it left
+    /// out (<see cref="ConversionEdge.DrawsNamed"/>) stay in.
+    /// </param>
     /// <param name="metadata">
     /// Write metadata changes only (<see cref="Presets.Preset.EditsMetadata"/>): the route is one
     /// <see cref="ConversionEdge.Metadata"/> edge from the format to itself, or none. Without it those edges are never
@@ -104,7 +110,7 @@ public sealed class RoutePlanner
     /// </param>
     public Route? Plan(string from, string to, bool frames = false, bool shaping = false, bool motionPhoto = false, bool livePhoto = false,
         bool ocr = false, bool caption = false, bool translate = false, bool metadata = false, bool upscale = false,
-        bool withoutChecked = false, string? ocrThrough = null, bool removesOnly = false)
+        bool withoutChecked = false, string? ocrThrough = null, bool removesOnly = false, bool drawsNamed = false)
     {
         from = from.ToLowerInvariant();
         to = to.ToLowerInvariant();
@@ -225,7 +231,7 @@ public sealed class RoutePlanner
                 if (edge.To == edge.From || edge.FrameSequence || edge.MotionPhoto || edge.LivePhoto || edge.Ocr || edge.Translate || edge.Caption || edge.Upscale
                     || (edge.ImageSourcesOnly && !imageSource) || (edge.NotForImageSources && imageSource)
                     || (edge.Unshaped && shaping)
-                    || (edge.Checked && (withoutChecked || node != from))
+                    || (edge.Checked && (node != from || withoutChecked && !(drawsNamed && edge.DrawsNamed)))
                     || (edge.HandedOver && !withoutChecked)
                     || (edge.Sources is { } sources && !sources.Contains(from))
                     || (edge.DirectOnly && (node != from || edge.To != to)))
@@ -238,7 +244,8 @@ public sealed class RoutePlanner
                     continue;
 
                 dist[next] = nextCost;
-                prev[next] = (node, used, new RouteStep(converter, edge.From, edge.To, Unshaped: edge.Unshaped, Checked: edge.Checked));
+                prev[next] = (node, used, new RouteStep(converter, edge.From, edge.To, Unshaped: edge.Unshaped, Checked: edge.Checked,
+                    DrawsNamed: edge.DrawsNamed, HandedOver: edge.HandedOver));
                 queue.Enqueue(next, (nextCost, next.Item2, ++order));
             }
         }

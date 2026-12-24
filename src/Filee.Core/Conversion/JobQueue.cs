@@ -1187,11 +1187,12 @@ public sealed partial class JobQueue : IAsyncDisposable
     /// With <paramref name="finalOutput"/> false, results stay in the work directory as <paramref name="intermediate"/>
     /// files (PDF for merging, TIFF pages for a multi-page TIFF). <paramref name="ceiling"/> is the file's progress once
     /// the route is done (a slideshow's pictures leave the rest to the video). <paramref name="options"/> is the preset
-    /// the route runs with, the job's unless given (the pictures of a merge become plain PNGs first).
+    /// the route runs with, the job's unless given (the pictures of a merge become plain PNGs first). Without
+    /// <paramref name="handOver"/> an engine that names something in the file keeps it.
     /// </summary>
     private async Task<IReadOnlyList<string>> RunFileAsync(
         ConversionJob job, FileResult file, int index, RoutePlanner planner, string workDir, bool finalOutput,
-        string intermediate = "pdf", double ceiling = 1, Preset? options = null, RecoveryRun? recovery = null)
+        string intermediate = "pdf", double ceiling = 1, Preset? options = null, RecoveryRun? recovery = null, bool handOver = true)
     {
         var ct = job.CancellationToken;
         var runWith = options ?? job.Preset;
@@ -1314,19 +1315,30 @@ public sealed partial class JobQueue : IAsyncDisposable
                 new RouteRequest(from.Id, target, Frames: frames, MotionPhoto: motionPhoto, LivePhoto: livePhoto, Ocr: ocr,
                     Translate: translate || captionTranslate, Metadata: metadata, Upscale: upscale));
 
-        // An engine that draws only part of what a file can hold (Filee's renderer while it grows) looks at the file
-        // first; when it names something it can't draw, the file takes the route it would take without the engine.
-        // Decided once, before converting: never switched in the middle of a conversion.
+        // An engine that draws only part of what a file can hold (Filee's renderer) looks at the file first; when it
+        // names something it can't draw, the file takes the route without the engine: LibreOffice's. One that draws such
+        // a file all the same and says what it left out (DrawsNamed) gives it only to an engine that takes these files
+        // over (HandedOver), so without LibreOffice the file stays, and there is nothing to look for.
+        // Decided before converting; the only way back is the other engine failing on the file (below).
         var withoutChecked = false;
-        if (route.Steps.FirstOrDefault(s => s.Checked) is { Converter: ICapabilityCheck capability } checkedStep
+        var comesBack = false;
+        if (handOver
+            && route.Steps.FirstOrDefault(s => s.Checked) is { Converter: ICapabilityCheck capability } checkedStep
             && checkedStep.From == source.Id
-            && FirstUnsupported(capability, file.SourcePath, source.Id) is { } feature
-            && planner.Plan(source.Id, target, frames, ocr: ocr, withoutChecked: true) is { } alternative)
+            && planner.Plan(source.Id, target, frames, ocr: ocr, withoutChecked: true) is { } alternative
+            && (!checkedStep.DrawsNamed || alternative.Steps.Any(s => s.HandedOver))
+            && FirstUnsupported(capability, file.SourcePath, source.Id) is { } feature)
         {
+            // An engine that doesn't draw such a file itself (a deck as a drawing) leaves it to one that does and says
+            // what is missing, rather than to a renderer without shaping.
+            if (!checkedStep.DrawsNamed && alternative.Steps.Any(s => s.Unshaped)
+                && planner.Plan(source.Id, target, frames, ocr: ocr, withoutChecked: true, drawsNamed: true) is { } drawn)
+                alternative = drawn;
             _log.LogInformation("{File} has {Feature}, which {Engine} can't draw yet: planning a route without it",
                 file.SourcePath, feature, checkedStep.Converter.DisplayName);
             route = alternative;
             withoutChecked = true;
+            comesBack = checkedStep.DrawsNamed && capability.Reads(file.SourcePath, source.Id);
         }
 
         // A step that draws text without shaping (rhwp) would break Arabic, Hebrew, Indic or Thai text: such a file
@@ -1367,6 +1379,9 @@ public sealed partial class JobQueue : IAsyncDisposable
 
         file.State = FileState.Running;
         Notify(job);
+        // What the file said before this route, for the run that takes over when an engine it was handed to fails.
+        var (noticeKey, noticeCounts) = (file.NoticeKey, file.NoticeCounts);
+        var converting = true;
         // A file saved from a browser first has part of its progress already.
         var floor = file.Progress;
         ceiling = Math.Max(ceiling, floor);
@@ -1569,6 +1584,8 @@ public sealed partial class JobQueue : IAsyncDisposable
                     captionOutputs = outputs;
             }
 
+            converting = false;
+
             // "Keep the original subtitles": Whisper's own files go next to the translated ones.
             if (finalOutput && runWith.Media.KeepOriginalCaptions && !untranslated && route.Steps[^1].Translate && captionOutputs is { Count: > 0 })
                 inputs = [.. KeepOriginalCaptions(captionOutputs, zipResult ? null : final), .. inputs];
@@ -1638,6 +1655,16 @@ public sealed partial class JobQueue : IAsyncDisposable
             file.State = FileState.Cancelled;
             Notify(job);
             return [];
+        }
+        catch (Exception ex) when (comesBack && converting)
+        {
+            // LibreOffice couldn't convert the file the engine handed to it: the engine converts it after all and says
+            // what it left out, or gives its own reason (a password, a damaged file).
+            final?.Discard();
+            _log.LogWarning(ex, "Converting {File} failed with {Engine}, going back to the engine that looked at it",
+                file.SourcePath, string.Join(", ", route.Steps.Select(s => s.Converter.DisplayName)));
+            (file.NoticeKey, file.NoticeCounts, file.LeftOut) = (noticeKey, noticeCounts, null);
+            return await RunFileAsync(job, file, index, planner, workDir, finalOutput, intermediate, ceiling, options, recovery, handOver: false);
         }
         catch (ConversionRefusedException ex)
         {
