@@ -22,6 +22,9 @@ Rename this heading to the version number when you release it.
 
 - **UYAP documents (`.udf`) print closer to the UYAP editor**: line height, merged cells, cell margins and the page
   number in the footer follow a PDF the editor made. (#1338)
+- **LibreOffice steps in by itself, only where it is needed.** With it installed, a Word document, ODT file or
+  presentation with something Filee can't draw yet becomes a PDF through LibreOffice, as spreadsheets already did. The
+  three "Use LibreOffice for …" switches in Settings → Engines are gone; every other file is drawn by Filee.
 
 ### Spreadsheets
 

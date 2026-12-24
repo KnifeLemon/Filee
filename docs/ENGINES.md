@@ -48,10 +48,10 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | 3D models (SharpGLTF for glTF) | built in (library) | **GLB, glTF, STL, OBJ (+ MTL), 3MF, PLY ↔ each other**; FBX, 3DS → each of them; → PNG, JPG, … (an isometric preview) |
 | Pictures to 3D relief | built in | **PNG, JPG, WEBP, … (every picture ImageMagick reads) → GLB, glTF, STL, OBJ, 3MF, PLY**: a relief, brighter areas higher |
 | **Geospatial vector data** | built in | **GeoJSON, KML, KMZ, GPX, RTZ, Shapefile ↔ each other and CSV** (longitude / latitude or WKT); Garmin FIT (activities), OpenStreetMap XML (`.osm`) and OGC GeoPackage vector tables (`.gpkg`), all read only, → each of them and CSV; projected Shapefiles and GeoPackages (UTM, Web Mercator, Lambert, Albers) are converted to WGS 84; through CSV to XLSX, JSON, … (see below) |
-| **Filee renderer** | built in, on by default (Settings → Engines → *Use the Filee renderer*) | **HWPX, HWP, Word documents (DOCX and DOC), ODT (+ OTT, FODT), RTF, TXT, Markdown, HTML, e-books, CSV / TSV, UYAP (UDF), the markup languages Filee reads itself (and Pandoc's formats) → PDF** with Filee's own layout engine; **PPTX, PPTM, POTX, POTM, PPSX, PPT ([PPT reader](#ppt-reader)), ODP, OTP, FODP ([ODP / ODG reader](#odp--odg-reader)) → PDF, PNG, JPG** with its slide renderer; files with what it doesn't draw yet take the HWPX writer and rhwp (see [Filee renderer: PDF output](#filee-renderer-pdf-output) and [slides](#filee-renderer-slides)) |
+| **Filee renderer** | built in, on by default (Settings → Engines → *Use the Filee renderer*) | **HWPX, HWP, Word documents (DOCX and DOC), ODT (+ OTT, FODT), RTF, TXT, Markdown, HTML, e-books, CSV / TSV, UYAP (UDF), the markup languages Filee reads itself (and Pandoc's formats) → PDF** with Filee's own layout engine; **PPTX, PPTM, POTX, POTM, PPSX, PPT ([PPT reader](#ppt-reader)), ODP, OTP, FODP ([ODP / ODG reader](#odp--odg-reader)) → PDF, PNG, JPG** with its slide renderer; files with what it doesn't draw yet go to LibreOffice when it is installed, else through the HWPX writer and rhwp (see [Filee renderer: PDF output](#filee-renderer-pdf-output) and [slides](#filee-renderer-slides)) |
 | rhwp | bundled with the installer (`engines/rhwp`, with the Microsoft C++ runtime, see below) | HWP/HWPX → PDF when the Filee renderer is off or can't draw a file yet, **HWPX → HWP** (HWP → HWPX too, ranked below the built-in HWP reader) |
 | Archives | built in (SharpCompress, DiscUtils, .NET and Filee's own readers and writers); 7-Zip optional (Settings → *Engines*, ~2 MB download) | **in-process**: ZIP (including ANSYS Workbench WBPZ and Adobe ZXP, and Windows app packages MSIX / APPX), Minecraft and Modrinth packs, Garry's Mod addons (GMA), Valve paks (VPK), the files packed into Source maps (BSP), 7Z (solid ones too), RAR, TAR (+ GZ/BZ2/XZ/Z/7Z/LZ/ZST), GZ, BZ2, XZ, LZMA, Z, ZST, lzip, CPIO, DEB, RPM, ISO (UDF discs too), IMG and DMG disk images, split (.001), ALZ, EGG, CAB, LHA, ARJ; **7-Zip, when installed**: the rare variants the in-process readers leave to it (see [Archives](#archives)) **→ folder, ZIP, 7Z, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, BZ2, XZ, the packs, GMA** (in-process); "Compress into one archive" for any files |
-| LibreOffice | **optional download** (~370 MB, 1.1 GB on disk) | older and rare formats only: Word 6.0 / 95 and Works documents, PowerPoint 95 and older PPT, binary Visio (`.vsd`), and ODP / ODG with what Filee doesn't draw yet (charts, OLE objects, 3D) → PDF; PPT, RTF and OpenDocument to each other, output as DOCX/ODT/ODS, and ODP for what the [ODP writer](#odp-writer) doesn't take (Keynote, decks with charts, effects or 3D), PPTX for OpenDocument presentations with what the [PPTX writer](#decks-as-pptx) leaves out (animations, videos, form controls); read-only formats (see below) → PDF and their kind's editable formats; SVG → EMF/WMF and → ODG for what the [drawing engine](#odg-output) checks off, and EMF+ only files |
+| LibreOffice | **optional download** (~370 MB, 1.1 GB on disk) | older and rare formats: Word 6.0 / 95 and Works documents, PowerPoint 95 and older PPT, binary Visio (`.vsd`), and ODP / ODG with what Filee doesn't draw yet (charts, OLE objects, 3D) → PDF; Word documents, ODT, presentations and workbooks with what the Filee renderer or the sheet printer doesn't draw yet → PDF; PPT, RTF and OpenDocument to each other, output as DOCX/ODT/ODS, and ODP for what the [ODP writer](#odp-writer) doesn't take (Keynote, decks with charts, effects or 3D), PPTX for OpenDocument presentations with what the [PPTX writer](#decks-as-pptx) leaves out (animations, videos, form controls); read-only formats (see below) → PDF and their kind's editable formats; SVG → EMF/WMF and → ODG for what the [drawing engine](#odg-output) checks off, and EMF+ only files |
 | Pandoc | **optional download** (~42 MB, 240 MB on disk) | Markdown ↔ DOCX/ODT, DOCX/ODT/HTML/RTF → Markdown, HTML ↔ DOCX/ODT, markup languages (LaTeX, AsciiDoc, Typst, man; and RTF / EPUB from the built-in ones) ↔ Markdown/HTML/DOCX/ODT and each other (and → RTF, EPUB, TXT); their AST feeds the built-in PPTX writer (Pandoc's own slides only where Filee assumes a Pandoc that isn't installed) |
 | Ghostscript | **optional download** (~20 MB, 31 MB on disk) | EPS/PS → PDF, PostScript-based AI/AIT → PDF (images through PDF and PDFium), EPS/PS → PNG; PDF → EPS/PS only when moved above the built-in PostScript writer; smaller PDFs when a preset asks for it; PDF/A-2b for what the built-in PDF/A writer refuses; renders CMYK PDF/AI pages for CMYK JPG/TIFF |
 | Tesseract | **optional download** (~50 MB, 160 MB on disk; each language 0.4–10 MB when first used) | **text recognition (OCR)**: scans and pictures → searchable PDF, and their text into DOCX, TXT, Markdown and HWPX ("Recognize text" in the preset, see below); **Blu-ray (`.sup`) and DVD (`.iso`, `.ifo`) picture subtitles, and a video's (MKV, TS …), → SRT, ASS, WebVTT, … and TXT** |
@@ -82,8 +82,8 @@ file without reading it into the document model (DOCX `word/document.xml`, heade
 XLSX shared strings and sheets, HWPX sections, OFD pages and templates, EPUB chapters, or a text file with its HTML /
 RTF character references) for the Hebrew, Arabic, Syriac, Thaana, N'Ko, Indic, Sinhala, Thai, Lao, Tibetan, Myanmar,
 Khmer, Mongolian and other South / Southeast Asian blocks. For such a file `JobQueue` plans again without unshaped
-edges: DOCX, TXT, Markdown, HTML, PPTX and HWPX → PDF (and → images through PDF) go through LibreOffice even
-when Settings → *Engines* doesn't choose it for documents (HWPX as DOCX written by the DOCX writer: LibreOffice doesn't
+edges: DOCX, TXT, Markdown, HTML, PPTX and HWPX → PDF (and → images through PDF) go through LibreOffice
+(HWPX as DOCX written by the DOCX writer: LibreOffice doesn't
 open HWP itself; XLSX, XLS and ODS don't: the spreadsheet print engine shapes with HarfBuzz); HTML, Markdown and
 e-mails go through WeasyPrint instead when it is installed (it shapes text, see *WeasyPrint*). Without LibreOffice the
 file fails with "This script needs
@@ -1107,9 +1107,9 @@ the text the spreadsheet shows, the value behind it and its Excel number format.
 
 The XLSX donut also offers **PDF + Edit** (`tool-sheet-studio`). This interactive tool preserves the original
 workbook, makes one disposable copy per selected sheet region, applies that region's print settings, and prints it
-with the same engine as an ordinary XLSX → PDF: Filee's own print engine (below), or LibreOffice when **Use
-LibreOffice for spreadsheets → PDF** is on and it is installed (and, as in a conversion, for a workbook with 3D charts
-or other objects the print engine doesn't draw yet; without LibreOffice the studio shows the printer's notice). Every
+with the same engine as an ordinary XLSX → PDF: Filee's own print engine (below), or an installed
+LibreOffice for a workbook with 3D charts or other objects the print engine doesn't draw yet (without LibreOffice the
+studio shows the printer's notice). The caption under the preview names the one that drew it. Every
 studio setting (paper, orientation, margins, scale or fit to pages, page order, print area, hidden rows and columns,
 manual breaks, sheet choice) is written into the copy and read by the print engine; the sheet's own gridlines,
 headings, centring and headers / footers are kept. PDFsharp combines the resulting PDFs. The live preview follows
@@ -1126,10 +1126,9 @@ and draws them with the Filee renderer's PDF writer (`Rendering/PdfPageWriter`, 
 services (FontResolver with font fallback, the HarfBuzz shaper, the UAX #14 line breaker).
 
 - **Route.** Cost 12; the engine is not in the default priority list, which adds 9: 21, below the HWPX writer and
-  rhwp (about 31) and LibreOffice's fallback (25 + 9), above LibreOffice when Settings → Engines → *Use LibreOffice
-  for spreadsheets → PDF* is on (10 + 9), so that choice still holds. CSV and TSV have no page setup: the Filee
+  rhwp (about 31) and LibreOffice's fallback (25 + 9). CSV and TSV have no page setup: the Filee
   renderer lays them out as one table each (with it off, the HWPX writer and rhwp, each sheet fitted to the page
-  width); with LibreOffice installed and chosen for spreadsheets, CSV goes to LibreOffice like XLSX. Its edges aren't `Unshaped`: Arabic, Hebrew,
+  width). Its edges aren't `Unshaped`: Arabic, Hebrew,
   Indic and Thai sheets are shaped. Pictures of the pages go on from its PDF through PDFium.
 - **Units** (`SheetPagination`, `SheetRowHeights`, `SheetText`). Excel measures at 96 dpi (0.75 pt a pixel) with
   the Normal style's font at a whole pixel size. A column of width *w* (characters, as files store it) is
@@ -1360,25 +1359,16 @@ test turns it on.
   WPS Presentation, StarImpress), drawings ([Drawings](#drawings-visio-odg)) and PDF.
 - **Cost 1:** it wins over rhwp and the HWPX writer whatever their place in the priority list (1 + at most 9 against
   about 31).
-- **LibreOffice choices still hold.** On cost alone it would also win over LibreOffice where Settings → Engines → *When
-  LibreOffice is installed* chooses it (10 + 9 for Word documents and spreadsheets, 0 + 9 for presentations, a tie
-  the renderer would win as the converter registered first). So while LibreOffice is installed (`LibreOfficeConverter.Installed`,
-  checked with the engines' status) the engine leaves out what the user chose it for: DOCX, DOC, ODT and RTF for Word
-  documents, CSV for spreadsheets, and the decks (PPTX, and PPTM, POTX, POTM, PPSX, which reach LibreOffice as PPTX
-  through `ooxml`; PPT, ODP, OTP, FODP; all targets) for presentations. The Word variants (DOCM, DOTX, DOTM, DOT,
-  WPS) and TSV stay with
-  the renderer: LibreOffice takes them only at its fallback cost, so left out they would go to the HWPX writer and
-  rhwp, as they did before the renderer. Without LibreOffice the switches change
-  nothing. *Use LibreOffice for presentations* was on by default when the alternative was the HWPX writer and rhwp;
-  settings schema 152 turned it off once, so decks reach the slide renderer, and it is off for new users. The other two
-  were always off by default and are left as the user set them. Tests: `FileeRendererConverterTests`
-  (`Libreoffice_chosen_for_*`), `RoutePlannerTests` (the costs).
 - **The check before converting** (`ConversionEdge.Checked`, `ICapabilityCheck`): the engine looks through an HWPX, Word
   or ODT package (an HWP as the HWPX package it becomes, a DOC as the DOCX package it becomes) for what it doesn't draw yet — OLE objects (other than Word's embedded equations), charts
   other than the DrawingML ones the [chart drawer](#charts) draws (Word charts, HWPX `hp:chart` parts) and the ODF ones
   `OdfChartReader` reads (ODT chart objects), form controls it doesn't draw (ActiveX, ODF controls, 한글 list boxes and scroll bars), videos, SmartArt without Word's drawing of it — and a deck for what the slide
   renderer doesn't draw (charts the chart drawer doesn't draw without a stored picture, shadows and other effects, 3D, WordArt warps, presets it lacks, ...) — and `JobQueue` plans again
-  without it, so such a file takes its usual route (logged). The choice is made once, before the conversion. A checked edge is only ever a route's first step, where the
+  without it (logged). With LibreOffice installed, a Word document, ODT or deck then goes to it: its `HandedOver` edges
+  exist only for that second plan, at cost 0, because its fallback edge (25 + 9) loses to the HWPX writer and rhwp (about
+  31), which keep less. Without LibreOffice the file takes the HWPX writer and rhwp, or stays with the renderer and its
+  notice where there is no other route (DOC, PPT). HWP and HWPX never go to LibreOffice this way. Tests:
+  `LibreOfficeHandOverTests` (each kind, fine and refused, with and without LibreOffice). The choice is made once, before the conversion. A checked edge is only ever a route's first step, where the
   file is the one the engine looked at. Text formats hold nothing it can't draw.
 - Its edges aren't `Unshaped`: with it on, Arabic, Hebrew, Indic and Thai documents are shaped by it instead of
   going to LibreOffice.
@@ -1868,9 +1858,8 @@ writer and rhwp. `PptxReader` (Hwp/Hwpx/Pptx) stays the reader the document writ
 use: it turns a deck into flowing pages of text boxes, which is right for DOCX or HWPX output but not for a picture of
 a slide.
 
-- **Cost 0:** with the priority list's penalty it would tie LibreOffice's slides edge (0 when Settings → Engines →
-  *Use LibreOffice for presentations → PDF* is on; off by default since settings schema 152) at the bottom of the list.
-  While that switch is on and LibreOffice is installed, the renderer leaves the decks out, so LibreOffice takes them.
+- **Cost 0**, so it wins wherever the engines stand in the priority list. A deck with what it doesn't draw goes to
+  LibreOffice when that is installed ([the check before converting](#the-engine-use-the-filee-renderer)).
 - **Slide model** (`SlideModel.cs`): the deck's size and slides; each slide's background and elements in drawing order
   (the master's and layout's own shapes first). Elements have a box in their parent's coordinates, a rotation and
   mirroring: shapes (outlines with a fill, a line and a text frame; a picture is a shape filled with its picture),
@@ -2242,8 +2231,7 @@ LibreOffice reads them whole). Their text is scanned for scripts that need shapi
 an Arabic DOC → PDF takes LibreOffice when rhwp would draw it.
 
 The edges are the DOCX ones: DOC → HWPX costs 10, → DOCX and ODT 8, so DOC → PDF goes through the Filee renderer (or,
-with it off, the HWPX writer and rhwp at 31 against LibreOffice's 34), and DOC → DOCX through the DOCX writer. Settings
-→ Engines → *Use LibreOffice for Word documents → PDF* sends DOC → PDF to LibreOffice as it does DOCX.
+with it off, the HWPX writer and rhwp at 31 against LibreOffice's 34), and DOC → DOCX through the DOCX writer.
 
 Limits: the streams count against DocumentLimits like the HWP reader's (a stream up to 64 MB, all of them 1 GB);
 paragraphs, objects, nesting (tables, notes, text boxes, fields) and drawing records are counted while the package is
@@ -2432,7 +2420,7 @@ engine makes pages (`DocumentLimits.MaxPages`, 20,000); more is refused with `er
 
 **Routes.** The writer has two edges per source format: PPTX itself at cost 8 (as the DOCX and ODT writers), below
 Pandoc's slides (20) even with Pandoc first in the engine order, and `DirectOnly`, so no document → PDF takes the
-shortcut through slides and LibreOffice's PPTX → PDF (which costs 0 when LibreOffice is chosen for presentations);
+shortcut through slides and their PDF;
 and PPTX as a step towards PPT and the other presentation formats at 25 (LibreOffice's fallback cost), taken
 only where nothing else reaches them. ODP has a writer of its own, which lays documents out with these rules
 ([ODP writer](#odp-writer)). PDF has its own slides ([PDF → PPTX](#pdf--pptx)), the PowerPoint
@@ -4912,8 +4900,7 @@ as Word and LibreOffice write it. Table rows are tab-separated cells (a table in
 come at the end as above. A PAGE or NUMPAGES field writes the number the file showed when it was saved (Word's field
 result, the text of ODT's `text:page-number`, RTF's `\fldrslt`), else the count from the page breaks. These edges are
 direct only (a TXT step in another route would lose the formatting) and cost 15: with any engine order's penalty
-(0 to 9) that stays below LibreOffice's fallback edge (25), so they win wherever LibreOffice stands in the list, and
-*Use LibreOffice for Word documents → PDF* is about PDF only. The DOC reader checks each file: a Word 6.0 / 95 file
+(0 to 9) that stays below LibreOffice's fallback edge (25), so they win wherever LibreOffice stands in the list. The DOC reader checks each file: a Word 6.0 / 95 file
 goes to LibreOffice. Without them the cheapest route went through the Filee renderer's PDF and its text, which
 wrapped long lines and lost the indentation and the empty lines.
 
@@ -5559,16 +5546,14 @@ installed). `LibreOfficeTableTests` works this out from the edges of every forma
 | Word, ODT, RTF, sheets, data and maps → HTML | HWPX writer, then HTML | costs less than the two steps |
 | EMF, WMF → SVG, SVGZ, DXF; PLT, embroidery, palettes, Gerber, Canvas → ODG | through a PDF | costs less than the way through a PDF, which draws the text as outlines |
 | ODP → PPTX, PPTX and PPT → ODP, drawings and SVG → ODG, EMF, WMF, PDF: only a file the check names something in | yes; it names what it leaves out | content the built-in route would lose |
+| Word documents, ODT, PPTX, ODP and their variants → PDF: only a file the Filee renderer's check names something in | HWPX writer and rhwp | the same |
 | XLSX, XLSB, XLS, ODS → PDF: only a workbook `SheetCapabilities` names something in | yes, with a notice | the same |
 
-**The switches** (Settings → Engines → *When LibreOffice is installed*: presentations, Word documents, spreadsheets → PDF)
-stay, although Filee writes a PDF of every format they are about:
-
-- A Word document or a deck the Filee renderer checks off (OLE objects, ActiveX controls, SmartArt without its drawing,
-  WordArt warps, ...) takes the HWPX writer and rhwp, which cost less than LibreOffice's fallback and keep less. Only the
-  switch sends it to LibreOffice.
-- The sheet printer draws conditional formats and sparklines, and its check and notice name the ones it can't. How it
-  draws them follows the formats' documents; it hasn't been compared with Excel's or Calc's own output.
+Nothing in the settings chooses LibreOffice for a PDF: installed, it gets the files Filee's own check names something in
+(OLE objects, ActiveX controls, SmartArt without its drawing, WordArt warps, ...), and every other file stays with
+Filee. Up to 2.x three switches (Settings → Engines → LibreOffice → *Settings*: presentations, Word documents,
+spreadsheets → PDF) sent every file of a kind there; what an older settings file still says of them is ignored. With *Use
+the Filee renderer* off nothing checks documents and decks, so they take the HWPX writer and rhwp.
 
 ### How it is run
 
@@ -5615,7 +5600,7 @@ stay, although Filee writes a PDF of every format they are about:
   `impress8_template`) stay as edges, but the [forms engine](#opendocument-templates-and-flat-files) costs less.
 - SVG opens in Draw only for EMF and WMF, and for ODG when the [drawing engine](#odg-output) checks it off; the vector
   engine keeps SVG → PDF and images. PDF opens in Draw
-- XLSB opens in Calc like XLS and XLSX (fallback by default, or chosen by "Spreadsheets → PDF through LibreOffice"; also to OTS, XLS, XLT): Calc never writes XLSB.
+- XLSB opens in Calc like XLS and XLSX (at the fallback cost; also to OTS, XLS, XLT): Calc never writes XLSB.
   (`draw_pdf_import`) only for SVG and ODG: Draw's SVG export draws every page of a PDF on top of each other, so Filee
   first copies the first page of the preset's page range into a PDF of its own (PDFsharp). EPS and PS reach SVG
   through Ghostscript's PDF; Draw would only show their preview picture.

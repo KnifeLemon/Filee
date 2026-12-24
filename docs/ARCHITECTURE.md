@@ -670,8 +670,8 @@ hidden rows and manual breaks, then see the PDF that those settings will produce
 - `SpreadsheetPrintPackage` makes a disposable XLSX under `JobQueue.DefaultWorkRoot`. It keeps every worksheet and
   named range so cross-sheet formulas remain valid, hides the sheets not being rendered, and changes only the chosen
   sheet's print settings. A new print area is written only after the user explicitly changes or accepts the range.
-- `SpreadsheetPrintService` prints each region once with Filee's sheet printer (`SheetPrintConverter`), or with
-  LibreOffice when it is chosen for spreadsheets in Settings → Engines and installed. Preview and export use the same disposable-workbook
+- `SpreadsheetPrintService` prints each region once with Filee's sheet printer (`SheetPrintConverter`), which hands a
+  workbook with something it doesn't draw to an installed LibreOffice, as in a conversion. Preview and export use the same disposable-workbook
   path; export then joins the region PDFs in the chosen order with PDFsharp, or, with **One PDF per sheet**, writes
   each region as `<chosen name>_<sheet>.pdf` (`PerSheetPaths` cleans the names, adds `_2` for repeats, and applies the tool preset's conflict policy to files
   already there).
@@ -728,7 +728,7 @@ Bump `AppSettings.CurrentSchemaVersion` and add a step to `SettingsMigrations` w
   have. Small wheel deltas (touchpads, smooth wheels, pinching on a Windows touchpad) add up to one step per whole notch.
   Windows that can't be resized grow with the zoom (their designed width × the zoom) up to their screen, cap their
   height to it and scroll; the engine setup keeps itself on screen and scrolls its own list (`fitsItself`).
-  Tracked: the main window, the preset, group, rename and merge-order editors, the engine setup, LibreOffice options,
+  Tracked: the main window, the preset, group, rename and merge-order editors, the engine setup,
   close, sponsor, what's new and update-progress windows and `WindowService`'s message dialog. Not tracked, so at
   100 %: the donut (it has its own size), the toast and the corner notices (update, engine update, feedback, format
   request, elevation), which are placed in a screen corner like system notifications, and the crop overlay, whose
