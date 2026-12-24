@@ -473,6 +473,28 @@ public class MusicXmlToMidiTests(EngineFixture fx) : IClassFixture<EngineFixture
         Assert.True(ordered.Zip(ordered.Skip(1)).All(pair => pair.First.EndTick <= pair.Second.EndTick));
     }
 
+    [Theory]
+    [InlineData("<transpose number=\"1\"><chromatic>2</chromatic></transpose>")]
+    [InlineData("<transpose><chromatic>0</chromatic><double/></transpose>")]
+    public async Task Unsupported_transpose_forms_are_refused(string transpose)
+    {
+        var xml = Score(Part("P1", Measure(Attributes("4", extra: transpose) + Note(60, 4))));
+        await ExpectRefusedTextAsync("unsupported-transpose.musicxml", xml, "error.musicxml_unsupported");
+    }
+
+    [Fact]
+    public void Modal_key_signatures_do_not_emit_a_wrong_major_or_minor_meta()
+    {
+        var xml = Score(Part("P1", Measure(
+            Attributes("4", extra: "<key><fifths>0</fifths><mode>dorian</mode></key>") + Note(60, 4))));
+        var path = Path.Combine(fx.NewFolder(), "modal.musicxml");
+        File.WriteAllText(path, xml);
+        var score = MusicXmlToMidi.Read(path, "musicxml", MusicXmlLimits.Default, TestContext.Current.CancellationToken, out var simplified);
+        Assert.True(simplified);
+        Assert.Empty(score.KeySignatures);
+        Assert.Equal(60, Assert.Single(Assert.Single(score.Tracks).Notes).Pitch);
+    }
+
     [Fact]
     public async Task Transposition_changes_the_sounding_pitch()
     {
@@ -673,5 +695,216 @@ public class MusicXmlToMidiTests(EngineFixture fx) : IClassFixture<EngineFixture
         var midi = ParseMidi(await ConvertAsync("meta.musicxml", Encoding.UTF8.GetBytes(xml)));
         Assert.Equal([new TestTimeSignature(0, 3, 8)], midi.TimeSignatures);
         Assert.Equal([new TestKeySignature(0, -2, true)], midi.KeySignatures);
+    }
+
+    [Fact]
+    public async Task A_single_sub_tick_note_is_extended_to_one_tick()
+    {
+        var xml = Score(Part("P1", Measure(Attributes("4800") + Note(60, 1))));
+        var midi = ParseMidi(await ConvertAsync("short-single.musicxml", Encoding.UTF8.GetBytes(xml)));
+        AssertNote(midi, track: 1, pitch: 60, start: 0, end: 1);
+    }
+
+    [Fact]
+    public async Task Consecutive_sub_tick_same_pitch_notes_are_refused_when_quantization_would_overlap()
+    {
+        var xml = Score(Part("P1", Measure(Attributes("4800") + Note(60, 1) + Note(60, 1))));
+        var result = await ExpectRefusedTextAsync("short-overlap.musicxml", xml, "error.musicxml_too_large");
+        Assert.Contains("overlap after MIDI quantization", result.ErrorDetail, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task A_sub_tick_rest_cannot_make_same_pitch_notes_quantize_into_each_other()
+    {
+        var xml = Score(Part("P1", Measure(Attributes("4800") + Note(60, 1) + Rest(1) + Note(60, 1))));
+        var result = await ExpectRefusedTextAsync("short-rest-overlap.musicxml", xml, "error.musicxml_too_large");
+        Assert.Contains("overlap after MIDI quantization", result.ErrorDetail, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Sub_tick_notes_of_different_pitches_remaining_within_one_tick_are_kept()
+    {
+        var xml = Score(Part("P1", Measure(Attributes("4800") + Note(60, 1) + Note(62, 1))));
+        var midi = ParseMidi(await ConvertAsync("short-pitches.musicxml", Encoding.UTF8.GetBytes(xml)));
+        Assert.Equal(2, midi.Notes.Count);
+        AssertNote(midi, track: 1, pitch: 60, start: 0, end: 1);
+        AssertNote(midi, track: 1, pitch: 62, start: 0, end: 1);
+    }
+
+    [Fact]
+    public async Task A_short_tie_chain_followed_by_the_same_pitch_cannot_overlap_after_quantization()
+    {
+        var xml = Score(Part("P1", Measure(
+            Attributes("4800") +
+            Note(60, 1, extra: "<tie type=\"start\"/>") +
+            Note(60, 1, extra: "<tie type=\"stop\"/>") +
+            Note(60, 1))));
+        var result = await ExpectRefusedTextAsync("short-tie-overlap.musicxml", xml, "error.musicxml_too_large");
+        Assert.Contains("overlap after MIDI quantization", result.ErrorDetail, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Non_controlling_measures_are_refused_instead_of_misaligned()
+    {
+        var xml = Score(
+            Part("P1", "<measure number=\"1\" non-controlling=\"yes\">" + Attributes("4") + Note(60, 4) + "</measure>") +
+            Part("P2", Measure(Attributes("4") + Note(64, 16))),
+            partList: "<part-list><score-part id=\"P1\"><part-name>One</part-name></score-part><score-part id=\"P2\"><part-name>Two</part-name></score-part></part-list>");
+        var result = await ExpectRefusedTextAsync("non-controlling.musicxml", xml, "error.musicxml_unsupported");
+        Assert.Contains("non-controlling", result.ErrorDetail, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Composite_time_signatures_with_multiple_beat_pairs_are_refused()
+    {
+        var xml = Score(Part("P1", Measure(
+            "<attributes><divisions>4</divisions><time><beats>2</beats><beat-type>4</beat-type><beats>3</beats><beat-type>8</beat-type></time></attributes>" +
+            Note(60, 8))));
+        var result = await ExpectRefusedTextAsync("composite-time.musicxml", xml, "error.musicxml_unsupported");
+        Assert.Contains("composite time", result.ErrorDetail, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Zip_entry_budget_is_checked_before_constructing_ZipArchive()
+    {
+        var path = Path.Combine(fx.NewFolder(), "declared-entries.mxl");
+        // A minimal EOCD declaring two entries, with no central directory: ZipArchive would reject the damaged
+        // archive, while the entry budget must already reject it before ZipArchive allocates entries.
+        File.WriteAllBytes(path, [
+            0x50, 0x4B, 0x05, 0x06, 0, 0, 0, 0, 2, 0, 2, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        ]);
+        var ex = Assert.Throws<ConversionRefusedException>(() =>
+            MusicXmlToMidi.Read(path, "mxl", new MusicXmlLimits { MaxZipEntries = 1 }, TestContext.Current.CancellationToken, out _));
+        Assert.Equal("error.musicxml_too_large", ex.ErrorKey);
+    }
+
+    [Fact]
+    public void Xml_element_budget_is_enforced_while_reading_the_document()
+    {
+        var path = Path.Combine(fx.NewFolder(), "too-many-elements.musicxml");
+        // The input is truncated after three elements. If the budget were checked only after XDocument.Load,
+        // the XML syntax error would win; stopping during reading makes the element budget error win.
+        File.WriteAllText(path, "<score-partwise><x/><x/><x/>");
+        var ex = Assert.Throws<ConversionRefusedException>(() =>
+            MusicXmlToMidi.Read(path, "musicxml", new MusicXmlLimits { MaxElements = 2 }, TestContext.Current.CancellationToken, out _));
+        Assert.Equal("error.musicxml_too_large", ex.ErrorKey);
+        Assert.Contains("2 XML elements", ex.Detail ?? ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Pickup_implicit_and_non_numeric_measure_numbers_align_by_measure_order()
+    {
+        var parts =
+            Part("P1",
+                "<measure number=\"0\" implicit=\"yes\">" + Attributes("4") + Note(60, 4) + "</measure>" +
+                "<measure number=\"X1\">" + Note(62, 16) + "</measure>") +
+            Part("P2",
+                "<measure number=\"0\" implicit=\"yes\">" + Attributes("2") + Note(64, 2) + "</measure>" +
+                "<measure number=\"X1\">" + Note(65, 8) + "</measure>" +
+                "<measure number=\"X2\">" + Note(67, 8) + "</measure>");
+        var xml = Score(parts, "<part-list><score-part id=\"P1\"><part-name>P1</part-name></score-part><score-part id=\"P2\"><part-name>P2</part-name></score-part></part-list>");
+        var midi = ParseMidi(await ConvertAsync("pickup.musicxml", Encoding.UTF8.GetBytes(xml)));
+
+        AssertNote(midi, 1, 60, 0, 960);
+        AssertNote(midi, 1, 62, 960, 4800);
+        AssertNote(midi, 2, 64, 0, 960);
+        AssertNote(midi, 2, 65, 960, 4800);
+        AssertNote(midi, 2, 67, 4800, 8640);
+    }
+
+    [Fact]
+    public async Task Parts_missing_a_pickup_measure_align_shared_measure_numbers()
+    {
+        var parts =
+            Part("P1",
+                "<measure number=\"0\" implicit=\"yes\">" + Attributes("4") + Note(60, 4) + "</measure>" +
+                "<measure number=\"1\">" + Note(62, 16) + "</measure>") +
+            Part("P2",
+                "<measure number=\"1\">" + Attributes("4") + "<direction><sound tempo=\"100\"/></direction>" + Note(64, 16) + "</measure>" +
+                "<measure number=\"2\">" + Note(65, 16) + "</measure>");
+        var xml = Score(parts, "<part-list><score-part id=\"P1\"><part-name>P1</part-name></score-part><score-part id=\"P2\"><part-name>P2</part-name></score-part></part-list>");
+        var midi = ParseMidi(await ConvertAsync("missing-pickup.musicxml", Encoding.UTF8.GetBytes(xml)));
+
+        AssertNote(midi, 1, 60, 0, 960);
+        AssertNote(midi, 1, 62, 960, 4800);
+        AssertNote(midi, 2, 64, 960, 4800);
+        AssertNote(midi, 2, 65, 4800, 8640);
+        Assert.Equal([new TestTempo(960, 600000)], midi.Tempos);
+    }
+
+    [Fact]
+    public async Task Parts_with_different_measure_counts_align_shared_measure_numbers()
+    {
+        var parts =
+            Part("P1",
+                Measure(Attributes("4") + Note(60, 16), "1") +
+                Measure(Note(62, 16), "2") +
+                Measure(Note(64, 16), "3")) +
+            Part("P2",
+                Measure(Attributes("4") + Note(67, 16), "1") +
+                Measure(Note(69, 16), "3"));
+        var xml = Score(parts, "<part-list><score-part id=\"P1\"><part-name>P1</part-name></score-part><score-part id=\"P2\"><part-name>P2</part-name></score-part></part-list>");
+        var midi = ParseMidi(await ConvertAsync("missing-middle.musicxml", Encoding.UTF8.GetBytes(xml)));
+
+        AssertNote(midi, 1, 60, 0, 3840);
+        AssertNote(midi, 1, 62, 3840, 7680);
+        AssertNote(midi, 1, 64, 7680, 11520);
+        AssertNote(midi, 2, 67, 0, 3840);
+        AssertNote(midi, 2, 69, 7680, 11520);
+    }
+
+    [Fact]
+    public async Task Repeated_measure_numbers_are_refused_when_parts_do_not_share_the_same_sequence()
+    {
+        var parts =
+            Part("P1",
+                Measure(Attributes("4") + Note(60, 16), "1") +
+                Measure(Note(62, 16), "1")) +
+            Part("P2",
+                Measure(Attributes("4") + Note(64, 16), "1") +
+                Measure(Note(65, 16), "2"));
+        var xml = Score(parts, "<part-list><score-part id=\"P1\"><part-name>P1</part-name></score-part><score-part id=\"P2\"><part-name>P2</part-name></score-part></part-list>");
+        await ExpectRefusedTextAsync("repeated-measure-numbers.musicxml", xml, "error.musicxml_unsupported");
+    }
+
+    [Fact]
+    public async Task Basic_tempo_and_notes_survive_musicxml_midi_musicxml_midi_round_trip()
+    {
+        var xml = Score(Part("P1", Measure(
+            Attributes("4", extra: "<key><fifths>0</fifths></key>") +
+            "<direction><sound tempo=\"90\"/></direction>" +
+            Note(60, 4) + Note(62, 4) + Note(64, 4) + Note(65, 4))));
+        var dir = fx.NewFolder();
+        var input = Path.Combine(dir, "roundtrip.musicxml");
+        await File.WriteAllTextAsync(input, xml, TestContext.Current.CancellationToken);
+        var first = await fx.ConvertAsync([input], new Preset { TargetFormat = "mid" });
+        Assert.True(first.State == JobState.Completed);
+        var midiPath = Assert.Single(first.Outputs);
+        var second = await fx.ConvertAsync([midiPath], new Preset { TargetFormat = "musicxml" });
+        Assert.True(second.State == JobState.Completed);
+        var xmlPath = Assert.Single(second.Outputs);
+        var third = await fx.ConvertAsync([xmlPath], new Preset { TargetFormat = "mid" });
+        Assert.True(third.State == JobState.Completed);
+        var midiAgain = Assert.Single(third.Outputs);
+
+        var a = ParseMidi(await File.ReadAllBytesAsync(midiPath, TestContext.Current.CancellationToken));
+        var b = ParseMidi(await File.ReadAllBytesAsync(midiAgain, TestContext.Current.CancellationToken));
+        Assert.Equal(a.Notes.Select(n => (n.Pitch, n.StartTick, n.EndTick)), b.Notes.Select(n => (n.Pitch, n.StartTick, n.EndTick)));
+        Assert.Equal([new TestTempo(0, 666667)], a.Tempos);
+        Assert.Equal(a.Tempos, b.Tempos);
+    }
+
+    [Fact]
+    public async Task Conflicting_tempo_events_that_land_on_one_MIDI_tick_are_refused()
+    {
+        var xml = Score(Part("P1", Measure(
+            Attributes("4800") +
+            "<direction><sound tempo=\"120\"/></direction>" +
+            Note(60, 1) +
+            "<direction><sound tempo=\"60\"/></direction>" +
+            Note(62, 1))));
+        var result = await ExpectRefusedTextAsync("tempo-collision.musicxml", xml, "error.musicxml_too_large");
+        Assert.Contains("conflicting tempo", result.ErrorDetail, StringComparison.OrdinalIgnoreCase);
     }
 }

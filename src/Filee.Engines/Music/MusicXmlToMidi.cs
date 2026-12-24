@@ -6,6 +6,7 @@
 // score-timewise scores, repeats/endings/da capo jumps and unpitched notes are refused instead of
 // being silently converted with different playback semantics.
 
+using System.Buffers.Binary;
 using System.Globalization;
 using System.IO.Compression;
 using System.Numerics;
@@ -60,7 +61,7 @@ internal static class MusicXmlToMidi
             throw new ConversionRefusedException("error.document_too_large", $"{info.Name}: over {BoundedXml.Size(limits.MaxXmlBytes)}");
         try
         {
-            return BoundedXml.File(path, LoadOptions.None, DtdProcessing.Ignore);
+            return BoundedXml.File(path, LoadOptions.None, DtdProcessing.Ignore, limits.MaxElements, TooLargeKey);
         }
         catch (ConversionRefusedException)
         {
@@ -81,6 +82,7 @@ internal static class MusicXmlToMidi
 
         try
         {
+            CheckZipEntryCountBeforeAllocation(path, limits, ct);
             using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
             using var archive = new ZipArchive(file, ZipArchiveMode.Read, leaveOpen: false);
             if (archive.Entries.Count > limits.MaxZipEntries)
@@ -98,7 +100,7 @@ internal static class MusicXmlToMidi
 
             if (!entries.TryGetValue("META-INF/container.xml", out var containerEntry))
                 throw Invalid("META-INF/container.xml is missing");
-            var xml = new BoundedXml(limits.MaxXmlBytes, BoundedXml.MaxPackageBytes);
+            var xml = new BoundedXml(limits.MaxXmlBytes, BoundedXml.MaxPackageBytes, limits.MaxElements, TooLargeKey);
             var container = LoadXmlEntry(containerEntry, xml);
             var rootPath = FindRootfile(container);
             if (!entries.TryGetValue(rootPath, out var rootEntry))
@@ -112,6 +114,66 @@ internal static class MusicXmlToMidi
         catch (Exception ex) when (ex is InvalidDataException or XmlException or IOException or NotSupportedException)
         {
             throw Invalid($"compressed MusicXML package is damaged: {ex.Message}");
+        }
+    }
+
+    private static void CheckZipEntryCountBeforeAllocation(string path, MusicXmlLimits limits, CancellationToken ct)
+    {
+        var info = new FileInfo(path);
+        if (info.Length < 22)
+            return;
+        const int EocdSize = 22;
+        var tailLength = (int)Math.Min(info.Length, EocdSize + ushort.MaxValue);
+        var tail = new byte[tailLength];
+        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        file.Seek(info.Length - tailLength, SeekOrigin.Begin);
+        var read = 0;
+        while (read < tail.Length)
+        {
+            ct.ThrowIfCancellationRequested();
+            var n = file.Read(tail, read, tail.Length - read);
+            if (n <= 0)
+                return;
+            read += n;
+        }
+
+        for (var i = tail.Length - EocdSize; i >= 0; i--)
+        {
+            if (BinaryPrimitives.ReadUInt32LittleEndian(tail.AsSpan(i, 4)) != 0x06054b50)
+                continue;
+            var commentLength = BinaryPrimitives.ReadUInt16LittleEndian(tail.AsSpan(i + 20, 2));
+            if (i + EocdSize + commentLength != tail.Length)
+                continue;
+            var entries = BinaryPrimitives.ReadUInt16LittleEndian(tail.AsSpan(i + 10, 2));
+            if (entries != ushort.MaxValue)
+            {
+                if (entries > limits.MaxZipEntries)
+                    throw TooLarge($"over {limits.MaxZipEntries} ZIP entries");
+                return;
+            }
+            // ZIP64: the locator sits immediately before the EOCD, and its record holds the 64-bit entry count.
+            if (i < 20 || BinaryPrimitives.ReadUInt32LittleEndian(tail.AsSpan(i - 20, 4)) != 0x07064b50)
+                return;
+            var recordOffset = BinaryPrimitives.ReadUInt64LittleEndian(tail.AsSpan(i - 12, 8));
+            if (file.Length < 56 || recordOffset > (ulong)(file.Length - 56))
+                return;
+            file.Position = (long)recordOffset;
+            Span<byte> record = stackalloc byte[56];
+            var got = 0;
+            while (got < record.Length)
+            {
+                ct.ThrowIfCancellationRequested();
+                var n = file.Read(record[got..]);
+                if (n <= 0)
+                    return;
+                got += n;
+            }
+            if (BinaryPrimitives.ReadUInt32LittleEndian(record) != 0x06064b50)
+                return;
+            var totalEntries = BinaryPrimitives.ReadUInt64LittleEndian(record[32..]);
+            if (totalEntries > (ulong)limits.MaxZipEntries)
+                throw TooLarge($"over {limits.MaxZipEntries} ZIP entries");
+            return;
         }
     }
 
@@ -238,6 +300,8 @@ internal static class MusicXmlToMidi
 
     private sealed class MeasureData
     {
+        public string Number { get; init; } = "";
+        public Fraction Start { get; set; }
         public Fraction Length { get; set; }
         public List<RawNote> Notes { get; } = [];
     }
@@ -255,7 +319,7 @@ internal static class MusicXmlToMidi
 
     private enum MetaKind { Tempo, TimeSignature, KeySignature }
 
-    private sealed record RawMeta(MetaKind Kind, int MeasureIndex, Fraction Offset, int Value, int Extra, int Order);
+    private sealed record RawMeta(MetaKind Kind, MeasureData Measure, Fraction Offset, int Value, int Extra, int Order);
 
     private sealed class MeasureState
     {
@@ -344,7 +408,12 @@ internal static class MusicXmlToMidi
                 for (var m = 0; m < measures.Count; m++)
                 {
                     ct.ThrowIfCancellationRequested();
-                    part.Measures.Add(ParseMeasure(part, m, measures[m]));
+                    if (string.Equals(measures[m].Attribute("non-controlling")?.Value, "yes", StringComparison.OrdinalIgnoreCase))
+                        throw Unsupported("non-controlling measures aren't supported");
+                    var number = measures[m].Attribute("number")?.Value.Trim();
+                    if (string.IsNullOrEmpty(number))
+                        throw Invalid($"measure in part '{id}' has no number");
+                    part.Measures.Add(ParseMeasure(part, number, measures[m]));
                 }
                 Parts.Add(part);
             }
@@ -370,9 +439,9 @@ internal static class MusicXmlToMidi
             return name.Length <= 256 ? name : name[..256];
         }
 
-        private MeasureData ParseMeasure(PartState part, int measureIndex, XElement measureElement)
+        private MeasureData ParseMeasure(PartState part, string number, XElement measureElement)
         {
-            var data = new MeasureData();
+            var data = new MeasureData { Number = number };
             var state = new MeasureState();
             foreach (var child in measureElement.Elements())
             {
@@ -380,7 +449,7 @@ internal static class MusicXmlToMidi
                 switch (child.Name.LocalName)
                 {
                     case "attributes":
-                        ParseAttributes(child, part, data, state, measureIndex);
+                        ParseAttributes(child, part, data, state);
                         break;
                     case "backup":
                         MoveCursor(child, part, data, state, backwards: true);
@@ -389,13 +458,13 @@ internal static class MusicXmlToMidi
                         MoveCursor(child, part, data, state, backwards: false);
                         break;
                     case "note":
-                        ParseNote(child, part, data, state, measureIndex);
+                        ParseNote(child, part, data, state);
                         break;
                     case "direction":
-                        ParseDirection(child, part, data, state, measureIndex);
+                        ParseDirection(child, part, data, state);
                         break;
                     case "sound":
-                        ParseSound(child, part, data, state, measureIndex, default);
+                        ParseSound(child, part, data, state);
                         break;
                 }
             }
@@ -403,7 +472,7 @@ internal static class MusicXmlToMidi
             return data;
         }
 
-        private void ParseAttributes(XElement attributes, PartState part, MeasureData data, MeasureState state, int measureIndex)
+        private void ParseAttributes(XElement attributes, PartState part, MeasureData data, MeasureState state)
         {
             foreach (var child in attributes.Elements())
             {
@@ -414,6 +483,8 @@ internal static class MusicXmlToMidi
                         part.Divisions = divisions;
                         break;
                     case "transpose":
+                        if (child.Attribute("number") is not null)
+                            throw Unsupported("per-staff transposition isn't supported");
                         long chromatic = 0;
                         long octave = 0;
                         foreach (var t in child.Elements())
@@ -422,6 +493,8 @@ internal static class MusicXmlToMidi
                                 chromatic = ParseSigned(t.Value, "transpose chromatic", 127);
                             else if (t.Name.LocalName == "octave-change")
                                 octave = ParseSigned(t.Value, "transpose octave-change", 8);
+                            else if (t.Name.LocalName == "double")
+                                throw Unsupported("octave doubling in transposition isn't supported");
                         }
                         var semitones = chromatic + octave * 12;
                         if (semitones is < -127 or > 127)
@@ -429,23 +502,27 @@ internal static class MusicXmlToMidi
                         part.TransposeSemitones = (int)semitones;
                         break;
                     case "time":
-                        ParseTime(child, part, state, measureIndex);
+                        ParseTime(child, part, data, state);
                         break;
                     case "key":
-                        ParseKey(child, state, measureIndex);
+                        ParseKey(child, data, state);
                         break;
                 }
             }
         }
 
-        private void ParseTime(XElement time, PartState part, MeasureState state, int measureIndex)
+        private void ParseTime(XElement time, PartState part, MeasureData data, MeasureState state)
         {
-            var beatsElement = DirectChild(time, "beats");
-            var beatTypeElement = DirectChild(time, "beat-type");
-            if (beatsElement is null && beatTypeElement is null)
+            var beatsElements = time.Elements().Where(e => e.Name.LocalName == "beats").ToList();
+            var beatTypeElements = time.Elements().Where(e => e.Name.LocalName == "beat-type").ToList();
+            if (beatsElements.Count == 0 && beatTypeElements.Count == 0)
                 return;
-            if (beatsElement is null || beatTypeElement is null)
+            if (beatsElements.Count == 0 || beatTypeElements.Count == 0)
                 throw Invalid("time signature has only one of beats and beat-type");
+            if (beatsElements.Count != 1 || beatTypeElements.Count != 1)
+                throw Unsupported("composite time signatures with multiple beat groups aren't supported");
+            var beatsElement = beatsElements[0];
+            var beatTypeElement = beatTypeElements[0];
             long beats = 0;
             foreach (var piece in beatsElement.Value.Split('+', StringSplitOptions.TrimEntries))
             {
@@ -459,17 +536,23 @@ internal static class MusicXmlToMidi
             var beatType = ParsePositive(beatTypeElement.Value, "time beat-type", limits.MaxAmount);
             part.CurrentTime = new TimeSignature(beats, beatType);
             if (beats is >= 1 and <= 255 && beatType is >= 1 and <= 64 && (beatType & (beatType - 1)) == 0)
-                AddMeta(MetaKind.TimeSignature, measureIndex, state.Cursor, (int)beats, (int)beatType);
+                AddMeta(MetaKind.TimeSignature, data, state.Cursor, (int)beats, (int)beatType);
         }
 
-        private void ParseKey(XElement key, MeasureState state, int measureIndex)
+        private void ParseKey(XElement key, MeasureData data, MeasureState state)
         {
             var fifthsElement = DirectChild(key, "fifths");
             if (fifthsElement is null)
                 return;
             var fifths = ParseSigned(fifthsElement.Value, "key fifths", 7);
             var mode = DirectChild(key, "mode")?.Value.Trim();
-            AddMeta(MetaKind.KeySignature, measureIndex, state.Cursor, (int)fifths, string.Equals(mode, "minor", StringComparison.OrdinalIgnoreCase) ? 1 : 0);
+            var isMinor = string.Equals(mode, "minor", StringComparison.OrdinalIgnoreCase);
+            if (!string.IsNullOrEmpty(mode) && !isMinor && !string.Equals(mode, "major", StringComparison.OrdinalIgnoreCase))
+            {
+                Simplified = true;
+                return;
+            }
+            AddMeta(MetaKind.KeySignature, data, state.Cursor, (int)fifths, isMinor ? 1 : 0);
         }
 
         private void MoveCursor(XElement element, PartState part, MeasureData data, MeasureState state, bool backwards)
@@ -490,7 +573,7 @@ internal static class MusicXmlToMidi
                 state.Length = cursor;
         }
 
-        private void ParseNote(XElement note, PartState part, MeasureData data, MeasureState state, int measureIndex)
+        private void ParseNote(XElement note, PartState part, MeasureData data, MeasureState state)
         {
             var chord = false;
             var rest = false;
@@ -651,7 +734,7 @@ internal static class MusicXmlToMidi
             return (int)value;
         }
 
-        private void ParseDirection(XElement direction, PartState part, MeasureData data, MeasureState state, int measureIndex)
+        private void ParseDirection(XElement direction, PartState part, MeasureData data, MeasureState state)
         {
             var directionOffset = RelativeOffset(direction, part, state);
             var time = state.Cursor + directionOffset;
@@ -662,7 +745,7 @@ internal static class MusicXmlToMidi
                 var soundOffset = DirectChild(sound, "offset") is null ? directionOffset : RelativeOffset(sound, part, state);
                 var soundTime = state.Cursor + soundOffset;
                 CheckTime(soundTime);
-                if (ParseSoundTempo(sound, measureIndex, soundTime))
+                if (ParseSoundTempo(sound, data, soundTime))
                     hadTempo = true;
             }
             if (hadTempo)
@@ -671,7 +754,7 @@ internal static class MusicXmlToMidi
             {
                 foreach (var metronome in directionType.Elements().Where(e => e.Name.LocalName == "metronome"))
                 {
-                    if (TryMetronomeTempo(metronome, measureIndex, time))
+                    if (TryMetronomeTempo(metronome, data, time))
                     {
                         hadTempo = true;
                         break;
@@ -682,12 +765,12 @@ internal static class MusicXmlToMidi
             }
         }
 
-        private void ParseSound(XElement sound, PartState part, MeasureData data, MeasureState state, int measureIndex, Fraction _)
+        private void ParseSound(XElement sound, PartState part, MeasureData data, MeasureState state)
         {
             var offset = RelativeOffset(sound, part, state);
             var time = state.Cursor + offset;
             CheckTime(time);
-            ParseSoundTempo(sound, measureIndex, time);
+            ParseSoundTempo(sound, data, time);
         }
 
         private Fraction RelativeOffset(XElement element, PartState part, MeasureState state)
@@ -706,18 +789,18 @@ internal static class MusicXmlToMidi
             return time;
         }
 
-        private bool ParseSoundTempo(XElement sound, int measureIndex, Fraction time)
+        private bool ParseSoundTempo(XElement sound, MeasureData data, Fraction time)
         {
             var text = sound.Attribute("tempo")?.Value;
             if (string.IsNullOrWhiteSpace(text))
                 return false;
             if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var bpm) || !double.IsFinite(bpm) || bpm <= 0)
                 throw Invalid($"tempo '{text}' isn't a positive number");
-            AddMeta(MetaKind.Tempo, measureIndex, time, BpmToMicroseconds(bpm), 0);
+            AddMeta(MetaKind.Tempo, data, time, BpmToMicroseconds(bpm), 0);
             return true;
         }
 
-        private bool TryMetronomeTempo(XElement metronome, int measureIndex, Fraction time)
+        private bool TryMetronomeTempo(XElement metronome, MeasureData data, Fraction time)
         {
             var perMinuteText = DirectChild(metronome, "per-minute")?.Value;
             if (string.IsNullOrWhiteSpace(perMinuteText))
@@ -747,7 +830,7 @@ internal static class MusicXmlToMidi
                 throw Invalid("metronome has too many beat-unit-dot elements");
             if (dots > 0)
                 quarters *= 2 - Math.Pow(2, -dots);
-            AddMeta(MetaKind.Tempo, measureIndex, time, BpmToMicroseconds(perMinute * quarters), 0);
+            AddMeta(MetaKind.Tempo, data, time, BpmToMicroseconds(perMinute * quarters), 0);
             return true;
         }
 
@@ -759,10 +842,10 @@ internal static class MusicXmlToMidi
             return (int)microseconds;
         }
 
-        private void AddMeta(MetaKind kind, int measureIndex, Fraction offset, int value, int extra)
+        private void AddMeta(MetaKind kind, MeasureData measure, Fraction offset, int value, int extra)
         {
             CheckTime(offset);
-            Meta.Add(new RawMeta(kind, measureIndex, offset, value, extra, _metaOrder++));
+            Meta.Add(new RawMeta(kind, measure, offset, value, extra, _metaOrder++));
         }
 
         private static XElement? DirectChild(XElement parent, string localName) =>
@@ -818,6 +901,156 @@ internal static class MusicXmlToMidi
         public bool TieStop { get; init; }
     }
 
+    private static void AlignMeasures(List<PartState> parts, MusicXmlLimits limits, CancellationToken ct)
+    {
+        var first = parts[0];
+        var sameSequences = true;
+        foreach (var part in parts)
+        {
+            if (part.Measures.Count != first.Measures.Count)
+            {
+                sameSequences = false;
+                break;
+            }
+            for (var m = 0; m < first.Measures.Count; m++)
+            {
+                if (!string.Equals(part.Measures[m].Number, first.Measures[m].Number, StringComparison.Ordinal))
+                {
+                    sameSequences = false;
+                    break;
+                }
+            }
+            if (!sameSequences)
+                break;
+        }
+
+        if (sameSequences)
+        {
+            var start = Fraction.Zero;
+            for (var m = 0; m < first.Measures.Count; m++)
+            {
+                ct.ThrowIfCancellationRequested();
+                var length = Fraction.Zero;
+                foreach (var part in parts)
+                {
+                    var measure = part.Measures[m];
+                    measure.Start = start;
+                    if (measure.Length.CompareTo(length) > 0)
+                        length = measure.Length;
+                }
+                start += length;
+                CheckTime(start, limits);
+            }
+            return;
+        }
+
+        var numberId = new Dictionary<string, int>(StringComparer.Ordinal);
+        var nodeCount = 0;
+        var edges = new List<List<int>>();
+        var indegree = new List<int>();
+        var seenEdges = new HashSet<(int From, int To)>();
+        var parent = new int[parts.Count];
+        for (var p = 0; p < parent.Length; p++)
+            parent[p] = p;
+        int Find(int x)
+        {
+            while (parent[x] != x)
+            {
+                parent[x] = parent[parent[x]];
+                x = parent[x];
+            }
+            return x;
+        }
+        void Union(int a, int b)
+        {
+            a = Find(a);
+            b = Find(b);
+            if (a != b)
+                parent[b] = a;
+        }
+        var firstPartOfNumber = new Dictionary<int, int>();
+        for (var p = 0; p < parts.Count; p++)
+        {
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            var previous = -1;
+            foreach (var measure in parts[p].Measures)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (!seen.Add(measure.Number))
+                    throw Unsupported($"measure number '{measure.Number}' is repeated in part {p + 1} while parts don't share the same measure sequence");
+                if (!numberId.TryGetValue(measure.Number, out var id))
+                {
+                    id = nodeCount++;
+                    numberId[measure.Number] = id;
+                    edges.Add([]);
+                    indegree.Add(0);
+                }
+                if (firstPartOfNumber.TryGetValue(id, out var owner))
+                    Union(p, owner);
+                else
+                    firstPartOfNumber[id] = p;
+                if (previous >= 0 && seenEdges.Add((previous, id)))
+                {
+                    edges[previous].Add(id);
+                    indegree[id]++;
+                }
+                previous = id;
+            }
+        }
+        var root = Find(0);
+        for (var p = 1; p < parts.Count; p++)
+        {
+            if (Find(p) != root)
+                throw Unsupported("parts don't share enough measure numbers to align different measure layouts");
+        }
+        var ready = new PriorityQueue<int, int>();
+        for (var id = 0; id < nodeCount; id++)
+        {
+            if (indegree[id] == 0)
+                ready.Enqueue(id, id);
+        }
+        var order = new List<int>(nodeCount);
+        while (ready.Count > 0)
+        {
+            ct.ThrowIfCancellationRequested();
+            var id = ready.Dequeue();
+            order.Add(id);
+            foreach (var next in edges[id])
+            {
+                if (--indegree[next] == 0)
+                    ready.Enqueue(next, next);
+            }
+        }
+        if (order.Count != nodeCount)
+            throw Unsupported("measure numbers conflict between parts");
+
+        var lengths = new Fraction[nodeCount];
+        Array.Fill(lengths, Fraction.Zero);
+        foreach (var part in parts)
+        {
+            foreach (var measure in part.Measures)
+            {
+                var id = numberId[measure.Number];
+                if (measure.Length.CompareTo(lengths[id]) > 0)
+                    lengths[id] = measure.Length;
+            }
+        }
+        var starts = new Fraction[nodeCount];
+        var current = Fraction.Zero;
+        foreach (var id in order)
+        {
+            ct.ThrowIfCancellationRequested();
+            starts[id] = current;
+            current += lengths[id];
+            CheckTime(current, limits);
+        }
+        foreach (var part in parts)
+        {
+            foreach (var measure in part.Measures)
+                measure.Start = starts[numberId[measure.Number]];
+        }
+    }
+
     private static MidiScore Build(Parser parser, MusicXmlLimits limits, CancellationToken ct, out bool simplified)
     {
         ct.ThrowIfCancellationRequested();
@@ -825,21 +1058,7 @@ internal static class MusicXmlToMidi
         var parts = parser.Parts;
         if (parts.Count == 0)
             throw new ConversionRefusedException(EmptyKey);
-        var measureCount = parts.Max(p => p.Measures.Count);
-        var starts = new Fraction[measureCount + 1];
-        starts[0] = Fraction.Zero;
-        for (var m = 0; m < measureCount; m++)
-        {
-            ct.ThrowIfCancellationRequested();
-            var length = Fraction.Zero;
-            foreach (var part in parts)
-            {
-                if (m < part.Measures.Count && part.Measures[m].Length.CompareTo(length) > 0)
-                    length = part.Measures[m].Length;
-            }
-            starts[m + 1] = starts[m] + length;
-            CheckTime(starts[m + 1], limits);
-        }
+        AlignMeasures(parts, limits, ct);
 
         var byTie = new Dictionary<TieKey, List<MergedNote>>();
         for (var partIndex = 0; partIndex < parts.Count; partIndex++)
@@ -848,10 +1067,11 @@ internal static class MusicXmlToMidi
             for (var m = 0; m < part.Measures.Count; m++)
             {
                 ct.ThrowIfCancellationRequested();
-                foreach (var note in part.Measures[m].Notes)
+                var measure = part.Measures[m];
+                foreach (var note in measure.Notes)
                 {
-                    var start = starts[m] + note.StartOffset;
-                    var end = starts[m] + note.EndOffset;
+                    var start = measure.Start + note.StartOffset;
+                    var end = measure.Start + note.EndOffset;
                     CheckTime(start, limits);
                     CheckTime(end, limits);
                     var key = new TieKey(partIndex, note.Voice, note.Pitch);
@@ -941,6 +1161,7 @@ internal static class MusicXmlToMidi
             if (partNotes[p].Count == 0)
                 continue;
             var events = new List<MidiNoteEvent>();
+            var lastEndByPitch = new Dictionary<(int Channel, int Pitch), long>();
             foreach (var note in partNotes[p])
             {
                 ct.ThrowIfCancellationRequested();
@@ -952,7 +1173,11 @@ internal static class MusicXmlToMidi
                         throw TooLarge("MIDI time is too long");
                     endTick = startTick + 1;
                 }
-                events.Add(new MidiNoteEvent(channels[(p, note.Voice)], note.Pitch, startTick, endTick, Velocity));
+                var channel = channels[(p, note.Voice)];
+                if (lastEndByPitch.TryGetValue((channel, note.Pitch), out var previousEnd) && startTick < previousEnd)
+                    throw TooLarge($"notes of pitch {note.Pitch} in part {p + 1}, voice {note.Voice} overlap after MIDI quantization");
+                lastEndByPitch[(channel, note.Pitch)] = endTick;
+                events.Add(new MidiNoteEvent(channel, note.Pitch, startTick, endTick, Velocity));
             }
             tracks.Add(new MidiPartTrack(LimitTrackName(parts[p].Name), events));
         }
@@ -965,21 +1190,27 @@ internal static class MusicXmlToMidi
         foreach (var meta in parser.Meta)
         {
             ct.ThrowIfCancellationRequested();
-            if (meta.MeasureIndex < 0 || meta.MeasureIndex >= measureCount)
-                throw Invalid("metadata is outside the score");
-            var time = starts[meta.MeasureIndex] + meta.Offset;
+            var time = meta.Measure.Start + meta.Offset;
             CheckTime(time, limits);
             var tick = ToTick(time, limits);
             switch (meta.Kind)
             {
                 case MetaKind.Tempo:
-                    tempos.TryAdd(tick, meta.Value);
+                    if (tempos.TryGetValue(tick, out var existingTempo) && existingTempo != meta.Value)
+                        throw TooLarge($"conflicting tempo events at MIDI tick {tick}");
+                    tempos[tick] = meta.Value;
                     break;
                 case MetaKind.TimeSignature:
-                    timeSignatures.TryAdd(tick, (meta.Value, meta.Extra));
+                    var timeSignature = (meta.Value, meta.Extra);
+                    if (timeSignatures.TryGetValue(tick, out var existingTime) && existingTime != timeSignature)
+                        throw TooLarge($"conflicting time signature events at MIDI tick {tick}");
+                    timeSignatures[tick] = timeSignature;
                     break;
                 case MetaKind.KeySignature:
-                    keySignatures.TryAdd(tick, (meta.Value, meta.Extra != 0));
+                    var keySignature = (meta.Value, meta.Extra != 0);
+                    if (keySignatures.TryGetValue(tick, out var existingKey) && existingKey != keySignature)
+                        throw TooLarge($"conflicting key signature events at MIDI tick {tick}");
+                    keySignatures[tick] = keySignature;
                     break;
             }
         }

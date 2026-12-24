@@ -1740,19 +1740,25 @@ it also reads **MusicXML** (`.musicxml`) and compressed **MXL** (`.mxl`) and wri
   through `META-INF/container.xml`, which must name one MusicXML rootfile (duplicate entries, unsafe or escaping ZIP
   paths, missing files, ambiguous MusicXML rootfiles and damaged ZIPs are refused with `error.musicxml_invalid`).
   The XML reader ignores DTDs without fetching external entities, never accesses local paths, and keeps Filee's
-  bounded XML limits (256 MB part, 1 GB package, 1000 levels; `error.document_too_large`). MusicXML limits: 2,000,000
-  elements, 256 parts, 20,000 measures per part / 400,000 in all, 200,000 notes, 15 pitched voice streams
-  (`error.musicxml_too_large`); no notes is `error.musicxml_empty`. Supported semantics: `score-partwise`, parts and
-  measures, divisions changes, positive integer durations and rests, integer pitch alterations, `<chord/>`, `<backup>`,
-  `<forward>`, independent voices, multiple parts sharing the score origin, ties (`<tie type="start|stop">`) merged into
-  one note, tempo from `<sound tempo>` or metronome beat-unit/dots, tempo/time/key meta events and `<transpose>`.
-  Positions are
-  exact rational quarter notes converted once to 960 ticks per quarter (round half up), so division changes and long
-  scores do not accumulate rounding drift; MIDI events are ordered with note-offs before note-ons at the same tick.
+  bounded XML limits (256 MB part, 1 GB package, 1000 levels; `error.document_too_large`), with the 2,000,000
+  element budget checked while the document is read. MusicXML limits: 256 parts, 20,000 measures per part / 400,000
+  in all, 200,000 notes, 15 pitched voice streams (`error.musicxml_too_large`); no notes is `error.musicxml_empty`.
+  Supported semantics: `score-partwise`, parts and measures, divisions changes, positive integer durations and rests,
+  integer pitch alterations, `<chord/>`, `<backup>`, `<forward>`, independent voices, multiple parts sharing the score
+  origin (identical measure sequences use their order; differing layouts align by the shared `number` attributes,
+  including implicit pickup and non-numeric numbers), ties (`<tie type="start|stop">`) merged into one note, tempo from
+  `<sound tempo>` or metronome beat-unit/dots, tempo/time/key meta events (key signatures in major/minor modes; other
+  modes are omitted with the simplified notice) and `<transpose>` chromatic/octave-change. Positions are exact rational
+  quarter notes converted once to 960 ticks per quarter (round half up), so changing divisions and long scores do not
+  accumulate errors from individual note durations; final quantization is still per note. Notes whose quantized events would
+  overlap on the same channel and pitch, and conflicting tempo/time/key events on one MIDI tick, are refused with
+  `error.musicxml_too_large`. MIDI events are ordered with note-offs before note-ons at the same tick.
   Format 1 has one conductor track and one track per part; each pitched `(part, voice)` gets its own channel
-  (channels 0–8 and 10–15; 15 streams at most). `score-timewise`, repeats/endings, playback jumps (`<sound dacapo>`,
-  `dalsegno`, `tocoda`, `coda`, `segno`, `fine`), unpitched notes and microtonal alterations are refused with
-  `error.musicxml_unsupported` instead of silently reordered. Grace/cue notes are skipped and dynamics, articulations,
+  (channels 0–8 and 10–15; 15 streams at most). `score-timewise`, non-controlling measures, composite time signatures
+  with multiple beat groups, part layouts whose differing measure numbers cannot be aligned by shared unique numbers,
+  per-staff or octave-doubled transposition, repeats/endings, playback jumps (`<sound dacapo>`, `dalsegno`, `tocoda`,
+  `coda`, `segno`, `fine`), unpitched notes and microtonal alterations are refused with `error.musicxml_unsupported`
+  instead of silently reordered or approximated. Grace/cue notes are skipped and dynamics, articulations,
   ornaments, fermatas and instrument changes (`<midi-instrument>`) are not written into MIDI; one
   `notice.musicxml_simplified` notes that. Instrument programs/channels from MusicXML are not mapped. A failed or
   cancelled conversion writes through a temporary file and leaves an existing output untouched.

@@ -143,8 +143,14 @@ public class MidiFormatTests
         Assert.Equal("2.7.0", midVersion);
         Assert.True(SharedPresetVersions.Formats.TryGetValue("musicxml", out var xmlVersion));
         Assert.Equal("2.7.0", xmlVersion);
-        Assert.Equal(SharedPresetVersions.Next, SharedPresetVersions.Formats["mxl"]);
-        Assert.Equal(SharedPresetVersions.Next, SharedPresetVersions.Targets["mid"]);
+        Assert.Equal("2.9.0", SharedPresetVersions.Formats["mxl"]);
+        Assert.Equal("2.9.0", SharedPresetVersions.Targets["mid"]);
+        var bundle = new PresetBundle
+        {
+            Presets = [new Preset { Id = "shared-to-mid", TargetFormat = "mid" }],
+            Profiles = [new ToolbarProfile { Id = "shared-scores", Extensions = ["mxl"] }],
+        };
+        Assert.Equal("2.9.0", SharedPresetVersions.Of(bundle, new Version("2.5.0")));
     }
 
     [Fact]
