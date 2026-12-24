@@ -11,7 +11,7 @@
 // - Widgets: check boxes and radio buttons get an Off state and an on state (the AS, V or Yes) with the MK caption's
 //   mark (check, circle, cross, square, diamond, star) drawn as a path; push buttons their caption; text fields and
 //   combo boxes their value, list boxes their options with the chosen ones marked, in the field's DA font, colour and
-//   quadding (a comb one character to a cell, a password as asterisks); signature fields an empty box. Background and
+//   quadding (a comb one character to a cell, a password as asterisks, for PDF/A left empty); signature fields an empty box. Background and
 //   border come from MK (BG, BC), and so does the turn (R).
 // - PrinterMark, TrapNet, Watermark, Redact: an empty appearance.
 //
@@ -837,6 +837,8 @@ internal static class PdfAAppearances
                     Cells(widget, cells);
                 if (Plain(value) is not { Length: > 0 } text)
                     return true; // nothing typed
+                if ((flags & Password) != 0 && !anyText)
+                    return true; // PDF/A: the font to embed may have no asterisk
                 if ((flags & Password) != 0)
                     text = new string('*', Math.Min(text.Length, MaxText));
                 var multiline = (flags & Multiline) != 0;
