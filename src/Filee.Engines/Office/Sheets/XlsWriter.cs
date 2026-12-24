@@ -159,6 +159,30 @@ internal static class XlsWriter
         public Styles Styles { get; } = new(book);
         public Dictionary<string, int> Strings { get; } = new(StringComparer.Ordinal);
         public List<string> StringList { get; } = [];
+
+        /// <summary>The formatting runs of the rich ones of <see cref="StringList"/>: first character and FONT index.</summary>
+        public Dictionary<int, (int Start, int Font)[]> Runs { get; } = [];
+
+        /// <summary>Rich strings by their text and runs.</summary>
+        private readonly Dictionary<string, int> _rich = new(StringComparer.Ordinal);
+
+        /// <summary>The index of a cell's text in the shared strings, which gets it when it is new.</summary>
+        public int String(SheetCell cell, string text)
+        {
+            var runs = CellRuns.Of(cell)?.Where(run => run.Start < text.Length)
+                .Select(run => (run.Start, Font: run.Font == cell.Style ? Styles.CellFont(cell.Style) : Styles.CellFont(run.Font))).ToArray() ?? [];
+            // The characters before the first run are in the cell's font.
+            if (runs.Length > 0 && runs[0].Font == Styles.CellFont(cell.Style))
+                runs = runs[1..];
+            var strings = runs.Length == 0 ? Strings : _rich;
+            var key = runs.Length == 0 ? text : text + '\0' + string.Join(';', runs);
+            if (strings.TryGetValue(key, out var index))
+                return index;
+            if (runs.Length > 0)
+                Runs[StringList.Count] = runs;
+            StringList.Add(text);
+            return strings[key] = StringList.Count - 1;
+        }
         public int StringReferences { get; private set; }
         public bool Clipped { get; set; }
 
@@ -188,11 +212,7 @@ internal static class XlsWriter
                         continue;
                     Clipped |= value.Cut;
                     StringReferences++;
-                    if (!Strings.ContainsKey(value.Text))
-                    {
-                        Strings[value.Text] = StringList.Count;
-                        StringList.Add(value.Text);
-                    }
+                    String(cell, value.Text);
                 }
             }
             Clipped |= sheet.Merges.Any(m => m.Bottom >= MaxRows || m.Right >= MaxColumns);
@@ -310,7 +330,8 @@ internal static class XlsWriter
 
     /// <summary>
     /// SST and EXTSST. A string's header (length and flags) never splits; its characters may go on in the next
-    /// CONTINUE record, which then starts with the flags byte again. EXTSST points at every dsst-th string.
+    /// CONTINUE record, which then starts with the flags byte again; its formatting runs may go on there between two of
+    /// them, without that byte. EXTSST points at every dsst-th string.
     /// </summary>
     private static void SharedStrings(RecordWriter w, Context context)
     {
@@ -335,12 +356,15 @@ internal static class XlsWriter
             var text = strings[i];
             var wide = text.Any(ch => ch > 0xFF);
             var size = wide ? 2 : 1;
-            if (MaxRecord - data.Count < 3 + size)
+            var runs = context.Runs.GetValueOrDefault(i) ?? [];
+            if (MaxRecord - data.Count < (runs.Length > 0 ? 5 : 3) + size)
                 Flush();
             if (i % perSet == 0)
                 sets.Add((start + 4 + data.Count, 4 + data.Count));
             data.AddRange(U16(text.Length));
-            data.Add((byte)(wide ? 1 : 0));
+            data.Add((byte)((wide ? 1 : 0) | (runs.Length > 0 ? 8 : 0)));
+            if (runs.Length > 0)
+                data.AddRange(U16(runs.Length));
             for (var at = 0; at < text.Length;)
             {
                 var room = (MaxRecord - data.Count) / size;
@@ -353,6 +377,13 @@ internal static class XlsWriter
                 var count = Math.Min(room, text.Length - at);
                 AddCharacters(data, text.AsSpan(at, count), wide);
                 at += count;
+            }
+            foreach (var (first, font) in runs)
+            {
+                if (MaxRecord - data.Count < 4)
+                    Flush();
+                data.AddRange(U16(first));
+                data.AddRange(U16(font));
             }
         }
         Flush();
@@ -494,7 +525,7 @@ internal static class XlsWriter
                 w.Record(0x0203, [.. where, .. BitConverter.GetBytes(value.Number)]); // NUMBER
                 break;
             case Kind.Text:
-                w.Record(0x00FD, [.. where, .. U32(context.Strings[value.Text])]); // LABELSST
+                w.Record(0x00FD, [.. where, .. U32(context.String(cell, value.Text))]); // LABELSST
                 break;
             case Kind.Boolean:
                 w.Record(0x0205, [.. where, (byte)value.Number, 0]); // BOOLERR: a boolean
@@ -641,6 +672,9 @@ internal static class XlsWriter
             _cells.Add((style, Font(style), FormatId(format)));
             return _xfs[(style, format)] = FirstCellXf + _cells.Count - 1;
         }
+
+        /// <summary>The FONT index of a style's font as cells get it: the default format's is the Normal style's.</summary>
+        public int CellFont(CellStyle style) => style == CellStyle.Default ? 0 : Font(style);
 
         /// <summary>The FONT index of a style's font: 0 is the Normal style's; BIFF has no font 4.</summary>
         private int Font(CellStyle style)

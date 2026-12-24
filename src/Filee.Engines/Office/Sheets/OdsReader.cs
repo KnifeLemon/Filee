@@ -558,6 +558,19 @@ internal sealed class OdsReader
             (Style + "text-emphasize", ["none"]), (Fo + "letter-spacing", ["normal", "0", "0cm", "0in", "0mm", "0pt"]), (Style + "text-scale", ["100%"]),
         ];
 
+        /// <summary>What is set of the font, for a piece of rich text.</summary>
+        public CellRun ToRun() => new("")
+        {
+            Bold = _bold,
+            Italic = _italic,
+            Underline = _underline,
+            Strike = _strike,
+            FontSize = _size,
+            FontName = _font,
+            Color = _color,
+            Script = _script,
+        };
+
         /// <summary>What is set, for a conditional format.</summary>
         public DifferentialStyle ToDifferentialStyle() => new()
         {
@@ -718,7 +731,7 @@ internal sealed class OdsReader
 
     private sealed record Span(int Start, int Count, double? Size, bool Hidden, string? DefaultStyle);
 
-    private sealed record CellRun(int Column, int Count, SheetCell? Cell, int ColumnSpan, int RowSpan)
+    private sealed record RowCells(int Column, int Count, SheetCell? Cell, int ColumnSpan, int RowSpan)
     {
         /// <summary>The cells' hyperlink (text:a or a HYPERLINK formula) with its title, or null.</summary>
         public (string Target, string? Title)? Link { get; init; }
@@ -921,7 +934,7 @@ internal sealed class OdsReader
                 {
                     var sb = new StringBuilder();
                     _counted = 0;
-                    Inline(p, sb);
+                    Inline(p, sb, new CellRun(""));
                     Characters(sb.Length - _counted);
                     return sb.ToString();
                 }));
@@ -1025,9 +1038,9 @@ internal sealed class OdsReader
     private static bool IsCollapsed(XElement element) => (string?)element.Attribute(Table + "visibility") is "collapse" or "filter";
 
     /// <summary>The cells of one row element as runs of repeated cells; covered cells (inside a merge) stay empty.</summary>
-    private List<CellRun> Cells(XElement row, List<Span> columns, int rowIndex, int rows)
+    private List<RowCells> Cells(XElement row, List<Span> columns, int rowIndex, int rows)
     {
-        var runs = new List<CellRun>();
+        var runs = new List<RowCells>();
         var rowDefault = (string?)row.Attribute(Table + "default-cell-style-name");
         var c = 0;
         foreach (var element in row.Elements())
@@ -1051,7 +1064,7 @@ internal sealed class OdsReader
                 var columnSpan = Math.Min(Repeat(element, "number-columns-spanned"), MaxColumns);
                 var rowSpan = Math.Min(Repeat(element, "number-rows-spanned"), MaxRows);
                 if (cell is not null || columnSpan > 1 || rowSpan > 1)
-                    runs.Add(new CellRun(c, count, cell, columnSpan, rowSpan) { Link = _whole && cell is not null ? LinkOf(element) : null });
+                    runs.Add(new RowCells(c, count, cell, columnSpan, rowSpan) { Link = _whole && cell is not null ? LinkOf(element) : null });
             }
             c += count;
         }
@@ -1140,7 +1153,9 @@ internal sealed class OdsReader
                 break;
         }
 
+        _runs = _whole && value is null ? [] : null;
         var text = Paragraphs(element);
+        var runs = Runs(text);
         if (type == "boolean")
             return new SheetCell(text ?? (value == 1 ? "TRUE" : "FALSE"), style) { Value = value, IsBoolean = true };
         if (value is not { } v)
@@ -1149,6 +1164,7 @@ internal sealed class OdsReader
             {
                 // Calc writes a formula's error as text and says so on the side.
                 IsError = (string?)element.Attribute(OdsConditionalFormats.CalcExt + "value-type") == "error" && text?.StartsWith('#') == true,
+                Runs = runs,
             };
         }
 
@@ -1203,6 +1219,43 @@ internal sealed class OdsReader
     }
 
     /// <summary>The text of a cell: its paragraphs joined by line breaks; null when it has none.</summary>
+    /// <summary>Where the text being read changes its look (text:span with a style), or null when that isn't asked for.</summary>
+    private List<(int Start, CellRun Font)>? _runs;
+
+    private readonly Dictionary<string, CellRun?> _textStyles = new(StringComparer.Ordinal);
+
+    /// <summary>The look of a text style and its parents, or null when it has none.</summary>
+    private CellRun? TextStyle(string name)
+    {
+        if (_textStyles.TryGetValue(name, out var known))
+            return known;
+        var chain = new List<XElement>();
+        for (var style = Find("text", name); style is not null && chain.Count < 20; style = Find("text", (string?)style.Attribute(Style + "parent-style-name")))
+            chain.Insert(0, style);
+        var props = new StyleProperties();
+        foreach (var style in chain)
+            props.Apply(style);
+        return _textStyles[name] = chain.Count == 0 ? null : props.ToRun();
+    }
+
+    /// <summary>The pieces of the text just read, or null when it has one look.</summary>
+    private List<CellRun>? Runs(string? text)
+    {
+        var changes = _runs;
+        _runs = null;
+        if (changes is not { Count: > 0 } || text is null)
+            return null;
+        var runs = new List<CellRun>();
+        var (at, look) = (0, new CellRun(""));
+        foreach (var (start, font) in changes.Append((text.Length, look)))
+        {
+            if (start > at)
+                runs.Add(look with { Text = text[at..start] });
+            (at, look) = (start, font);
+        }
+        return runs.Count == 0 || runs.TrueForAll(run => run == new CellRun(run.Text)) ? null : runs;
+    }
+
     private string? Paragraphs(XElement cell)
     {
         var paragraphs = cell.Elements().Where(e => e.Name == Text + "p" || e.Name == Text + "h").ToList();
@@ -1213,14 +1266,20 @@ internal sealed class OdsReader
         for (var i = 0; i < paragraphs.Count; i++)
         {
             if (i > 0)
+            {
+                // The end of a line looks like what is before it.
                 sb.Append('\n');
-            Inline(paragraphs[i], sb);
+                if (_runs is { Count: > 0 } && _runs[^1].Start == sb.Length - 1)
+                    _runs[^1] = _runs[^1] with { Start = sb.Length };
+            }
+            Inline(paragraphs[i], sb, new CellRun(""));
         }
         Characters(sb.Length - _counted);
         return sb.ToString();
     }
 
-    private void Inline(XElement element, StringBuilder sb)
+    /// <param name="font">The look of the text around, for <see cref="_runs"/>.</param>
+    private void Inline(XElement element, StringBuilder sb, CellRun font)
     {
         foreach (var node in element.Nodes())
         {
@@ -1247,8 +1306,25 @@ internal sealed class OdsReader
                     sb.Append('\t');
                 else if (child.Name == Text + "line-break")
                     sb.Append('\n');
+                else if (_runs is not null && child.Name == Text + "span" && (string?)child.Attribute(Text + "style-name") is { } name && TextStyle(name) is { } own)
+                {
+                    own = new CellRun("")
+                    {
+                        Bold = own.Bold ?? font.Bold,
+                        Italic = own.Italic ?? font.Italic,
+                        Underline = own.Underline ?? font.Underline,
+                        Strike = own.Strike ?? font.Strike,
+                        FontSize = own.FontSize ?? font.FontSize,
+                        FontName = own.FontName ?? font.FontName,
+                        Color = own.Color ?? font.Color,
+                        Script = own.Script ?? font.Script,
+                    };
+                    _runs.Add((sb.Length, own));
+                    Inline(child, sb, own);
+                    _runs.Add((sb.Length, font));
+                }
                 else if (child.Name != Office + "annotation" && child.Name != Text + "note")
-                    Inline(child, sb);
+                    Inline(child, sb, font);
             }
         }
     }

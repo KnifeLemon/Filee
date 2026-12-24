@@ -250,6 +250,17 @@ internal static class XlsxWriter
             sb.Append(CultureInfo.InvariantCulture, $"<c r=\"{reference}\"{s}><v>{value.ToString("R", CultureInfo.InvariantCulture)}</v></c>");
         else if (cell.Text.Length == 0)
             sb.Append(CultureInfo.InvariantCulture, $"<c r=\"{reference}\"{s}/>");
+        else if (CellRuns.Of(cell) is { } runs)
+        {
+            sb.Append(CultureInfo.InvariantCulture, $"<c r=\"{reference}\"{s} t=\"inlineStr\"><is>");
+            for (var i = 0; i < runs.Count; i++)
+            {
+                var text = cell.Text[runs[i].Start..(i + 1 < runs.Count ? runs[i + 1].Start : cell.Text.Length)];
+                sb.Append("<r>").Append(runs[i].Font == cell.Style ? "" : styles.Run(runs[i].Font, cell.Style))
+                    .Append(CultureInfo.InvariantCulture, $"<t xml:space=\"preserve\">{Escape(text)}</t></r>");
+            }
+            sb.Append("</is></c>");
+        }
         else
             sb.Append(CultureInfo.InvariantCulture, $"<c r=\"{reference}\"{s} t=\"inlineStr\"><is><t xml:space=\"preserve\">{Escape(cell.Text)}</t></is></c>");
     }
@@ -369,6 +380,17 @@ internal static class XlsxWriter
             "<font>" + (style.Bold ? "<b/>" : "") + (style.Italic ? "<i/>" : "") + (style.Strike ? "<strike/>" : "") + (style.Underline ? "<u/>" : "") +
             string.Create(CultureInfo.InvariantCulture, $"<sz val=\"{FontSize(style.FontSize ?? _book.DefaultFontSize):0.##}\"/>") +
             (style.Color is { } color ? $"<color rgb=\"{Argb(color)}\"/>" : "") + $"""<name val="{Escape(FontName(style.FontName))}"/><family val="2"/></font>""";
+
+        /// <summary>The font of a piece of rich text (rPr): whole, and what the cell has and the piece hasn't switched off.</summary>
+        public string Run(CellStyle font, CellStyle cell)
+        {
+            static string Flag(string name, bool on, bool under) => on ? $"<{name}/>" : under ? $"<{name} val=\"0\"/>" : "";
+            return "<rPr>" + $"""<rFont val="{Escape(FontName(font.FontName))}"/>""" + Flag("b", font.Bold, cell.Bold) + Flag("i", font.Italic, cell.Italic) + Flag("strike", font.Strike, cell.Strike) +
+                (font.Color is { } color ? $"<color rgb=\"{Argb(color)}\"/>" : "") +
+                string.Create(CultureInfo.InvariantCulture, $"<sz val=\"{FontSize(font.FontSize ?? _book.DefaultFontSize):0.##}\"/>") +
+                (font.DoubleUnderline ? "<u val=\"double\"/>" : font.Underline ? "<u/>" : cell.Underline ? "<u val=\"none\"/>" : "") +
+                (font.Script switch { > 0 => "<vertAlign val=\"superscript\"/>", < 0 => "<vertAlign val=\"subscript\"/>", _ => cell.Script != 0 ? "<vertAlign val=\"baseline\"/>" : "" }) + "</rPr>";
+        }
 
         private static double FontSize(double points) => double.IsFinite(points) ? Math.Clamp(points, 1, 409) : 11;
 

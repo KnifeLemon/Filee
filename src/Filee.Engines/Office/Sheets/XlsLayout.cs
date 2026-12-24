@@ -251,6 +251,20 @@ internal static class XlsLayout
         var colors = new XlsColors(Color, themeVersion, [.. theme.SelectMany(part => part)]);
         // Font 4 doesn't exist in BIFF: indexes above it are one lower in the list.
         FontRecord? Font(int index) => (index >= 4 ? index - 1 : index) is var i && i >= 0 && i < fonts.Count ? fonts[i] : null;
+        if (whole && cells is not null)
+        {
+            cells.RunFont = index => Font(index) is not { } font ? null : new CellRun("")
+            {
+                Bold = font.Bold,
+                Italic = font.Italic,
+                Underline = font.Underline != 0,
+                Strike = font.Strike,
+                FontSize = font.Size is > 0 and <= 409 ? font.Size : null,
+                FontName = font.Name.Length > 0 ? font.Name : null,
+                Color = Color(font.Color),
+                Script = font.Script switch { 1 => 1, 2 => -1, _ => 0 },
+            };
+        }
         if (Font(0) is { } normal)
         {
             book.DefaultFontName = normal.Name.Length > 0 ? normal.Name : null;

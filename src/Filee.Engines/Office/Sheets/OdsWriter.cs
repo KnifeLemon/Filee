@@ -256,7 +256,7 @@ internal static class OdsWriter
         }
         sb.Append('>').Append(frame);
         if (cell.Text.Length > 0)
-            Paragraphs(sb, cell.Text, link);
+            Paragraphs(sb, cell, styles, link);
         sb.Append("</table:table-cell>");
     }
 
@@ -287,36 +287,70 @@ internal static class OdsWriter
     private static string Quoted(string text) => "\"" + text.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
 
     /// <summary>One text:p per line; runs of spaces and tabs as text:s and text:tab, which XML would collapse.</summary>
-    private static void Paragraphs(StringBuilder sb, string text, Link? link)
+    private static void Paragraphs(StringBuilder sb, SheetCell cell, AutomaticStyles styles, Link? link)
     {
         var (open, close) = link is null ? ("", "")
             : ($"<text:a xlink:href=\"{Escape(link.Target)}\" xlink:type=\"simple\"{(link.Tooltip is { } tooltip ? $" office:title=\"{Escape(tooltip)}\"" : "")}>", "</text:a>");
-        foreach (var line in text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n'))
+        var text = cell.Text;
+        var runs = CellRuns.Of(cell);
+        if (text.Contains("\r\n", StringComparison.Ordinal))
         {
-            sb.Append("<text:p>").Append(line.Length > 0 ? open : "");
-            for (var i = 0; i < line.Length; i++)
-            {
-                var ch = line[i];
-                if (ch == ' ')
-                {
-                    var run = 1;
-                    while (i + run < line.Length && line[i + run] == ' ')
-                        run++;
-                    // The first space of a run is kept as text unless the line starts with it.
-                    var extra = i == 0 ? run : run - 1;
-                    if (i > 0)
-                        sb.Append(' ');
-                    if (extra > 0)
-                        sb.Append(extra == 1 ? "<text:s/>" : string.Create(CultureInfo.InvariantCulture, $"<text:s text:c=\"{extra}\"/>"));
-                    i += run - 1;
-                }
-                else if (ch == '\t')
-                    sb.Append("<text:tab/>");
-                else if (ch >= ' ')
-                    sb.Append(Escape(ch.ToString()));
-            }
-            sb.Append(line.Length > 0 ? close : "").Append("</text:p>");
+            text = text.Replace("\r\n", "\n", StringComparison.Ordinal);
+            runs = runs is null ? null : CellRuns.Of(cell with { Text = text, Runs = [.. cell.Runs!.Select(run => run with { Text = run.Text.Replace("\r\n", "\n", StringComparison.Ordinal) })] });
         }
+        var (at, piece) = (0, 0); // where the line starts, and the piece of rich text it starts in
+        foreach (var line in text.Split('\n'))
+        {
+            sb.Append("<text:p>");
+            if (runs is null)
+            {
+                Line(sb, line, 0, line.Length, open, close);
+            }
+            else
+            {
+                for (var i = 0; i < line.Length;)
+                {
+                    while (piece + 1 < runs.Count && runs[piece + 1].Start <= at + i)
+                        piece++;
+                    var end = piece + 1 < runs.Count ? Math.Min(line.Length, runs[piece + 1].Start - at) : line.Length;
+                    var plain = runs[piece].Font == cell.Style;
+                    Line(sb, line, i, end, (plain ? "" : $"<text:span text:style-name=\"{styles.Text(runs[piece].Font)}\">") + open, close + (plain ? "" : "</text:span>"));
+                    i = end;
+                }
+            }
+            sb.Append("</text:p>");
+            at += line.Length + 1;
+        }
+    }
+
+    /// <summary>The characters of a line from <paramref name="start"/> to before <paramref name="end"/> between two tags; nothing for none.</summary>
+    private static void Line(StringBuilder sb, string line, int start, int end, string open, string close)
+    {
+        if (start >= end)
+            return;
+        sb.Append(open);
+        for (var i = start; i < end; i++)
+        {
+            var ch = line[i];
+            if (ch == ' ')
+            {
+                var run = 1;
+                while (i + run < end && line[i + run] == ' ')
+                    run++;
+                // The first space of a run is kept as text unless the line starts with it or another one is before it.
+                var extra = i == 0 || line[i - 1] == ' ' ? run : run - 1;
+                if (extra < run)
+                    sb.Append(' ');
+                if (extra > 0)
+                    sb.Append(extra == 1 ? "<text:s/>" : string.Create(CultureInfo.InvariantCulture, $"<text:s text:c=\"{extra}\"/>"));
+                i += run - 1;
+            }
+            else if (ch == '\t')
+                sb.Append("<text:tab/>");
+            else if (ch >= ' ')
+                sb.Append(Escape(ch.ToString()));
+        }
+        sb.Append(close);
     }
 
     private static string Repeated(string what, int count) =>
@@ -368,6 +402,8 @@ internal static class OdsWriter
         private readonly StringBuilder _rows = new();
         private readonly StringBuilder _data = new();
         private readonly StringBuilder _cells = new();
+        private readonly StringBuilder _texts = new();
+        private readonly Dictionary<string, string> _textNames = new(StringComparer.Ordinal);
         private readonly Dictionary<double, string> _columnNames = [];
         private readonly Dictionary<double, string> _rowNames = [];
         private readonly Dictionary<string, (string? Name, string ValueType)> _dataNames = [];
@@ -461,32 +497,58 @@ internal static class OdsWriter
                 _cells.Append(CultureInfo.InvariantCulture, $"<style:paragraph-properties fo:text-align=\"{align}\"/>");
             }
 
-            var text = new StringBuilder();
-            if (style.Bold)
-                text.Append(" fo:font-weight=\"bold\" style:font-weight-asian=\"bold\" style:font-weight-complex=\"bold\"");
-            if (style.Italic)
-                text.Append(" fo:font-style=\"italic\" style:font-style-asian=\"italic\" style:font-style-complex=\"italic\"");
-            if (style.Underline)
-                text.Append(" style:text-underline-style=\"solid\" style:text-underline-width=\"auto\" style:text-underline-color=\"font-color\"");
-            if (style.Strike)
-                text.Append(" style:text-line-through-style=\"solid\" style:text-line-through-type=\"single\"");
-            if (style.FontName is { } font)
-                text.Append(FontName(font));
-            if (style.FontSize is { } size)
-                text.Append(FontSize(size));
-            if (style.Color is { } color)
-                text.Append(CultureInfo.InvariantCulture, $" fo:color=\"{color}\"");
+            var text = TextProperties(style, whole: false);
             if (text.Length > 0)
                 _cells.Append("<style:text-properties").Append(text).Append("/>");
             _cells.Append("</style:style>");
             return name;
         }
 
+        /// <summary>The style of a piece of rich text.</summary>
+        public string Text(CellStyle font)
+        {
+            var properties = TextProperties(font, whole: true).ToString();
+            if (!_textNames.TryGetValue(properties, out var name))
+            {
+                _textNames[properties] = name = "T" + (_textNames.Count + 1).ToString(CultureInfo.InvariantCulture);
+                _texts.Append(CultureInfo.InvariantCulture, $"<style:style style:name=\"{name}\" style:family=\"text\"><style:text-properties{properties}/></style:style>");
+            }
+            return name;
+        }
+
+        /// <param name="whole">Also says what the font isn't, for text in a cell that may be it.</param>
+        private static StringBuilder TextProperties(CellStyle style, bool whole)
+        {
+            var text = new StringBuilder();
+            foreach (var (attribute, on, off, set) in new[] { ("font-weight", "bold", "normal", style.Bold), ("font-style", "italic", "normal", style.Italic) })
+            {
+                if (set || whole)
+                    text.Append(CultureInfo.InvariantCulture, $" fo:{attribute}=\"{(set ? on : off)}\" style:{attribute}-asian=\"{(set ? on : off)}\" style:{attribute}-complex=\"{(set ? on : off)}\"");
+            }
+            if (style.Underline)
+                text.Append(" style:text-underline-style=\"solid\" style:text-underline-width=\"auto\" style:text-underline-color=\"font-color\"");
+            else if (whole)
+                text.Append(" style:text-underline-style=\"none\"");
+            if (style.Strike)
+                text.Append(" style:text-line-through-style=\"solid\" style:text-line-through-type=\"single\"");
+            else if (whole)
+                text.Append(" style:text-line-through-style=\"none\"");
+            if (whole)
+                text.Append(style.Script switch { > 0 => " style:text-position=\"super 58%\"", < 0 => " style:text-position=\"sub 58%\"", _ => " style:text-position=\"0% 100%\"" });
+            if (style.FontName is { } font)
+                text.Append(FontName(font));
+            if (style.FontSize is { } size)
+                text.Append(FontSize(size));
+            if (style.Color is { } color)
+                text.Append(CultureInfo.InvariantCulture, $" fo:color=\"{color}\"");
+            return text;
+        }
+
         public string Xml() =>
             _columns.ToString() + _rows +
             "<style:style style:name=\"ta1\" style:family=\"table\"><style:table-properties table:display=\"true\" style:writing-mode=\"lr-tb\"/></style:style>" +
             "<style:style style:name=\"ta2\" style:family=\"table\"><style:table-properties table:display=\"false\" style:writing-mode=\"lr-tb\"/></style:style>" +
-            _data + _cells;
+            _data + _cells + _texts;
 
         /// <summary>An Excel border as an ODF border: widths LibreOffice uses when it imports the same Excel style.</summary>
         private static string Border(CellBorder border)

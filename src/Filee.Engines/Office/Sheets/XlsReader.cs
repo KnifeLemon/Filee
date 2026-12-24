@@ -44,7 +44,7 @@ internal static class XlsReader
         }
 
         var file = XlsFile.Open(path, cancellationToken);
-        var layout = XlsLayout.Read(file, new XlsCells(file, maxCells, maxTextCharacters), whole);
+        var layout = XlsLayout.Read(file, new XlsCells(file, maxCells, maxTextCharacters) { Rich = whole }, whole);
         var book = new Workbook();
         if (layout.DefaultFontName is { } fontName)
             book.DefaultFontName = fontName;

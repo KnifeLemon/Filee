@@ -318,6 +318,74 @@ public class SheetConversionTests(EngineFixture fx) : IClassFixture<EngineFixtur
         Assert.Equal(["Shown"], XlsbReader.Read(path).Sheets.Select(s => s.Name));
     }
 
+    // ───────────────────────── Rich text ─────────────────────────
+
+    /// <summary>A cell's text by its looks: bold, italic, underlined, struck through, size, colour, font, raised or lowered.</summary>
+    private static List<(string, bool, bool, bool, bool, double, string?, string, int)> Looks(Workbook book, SheetCell cell)
+    {
+        var pieces = CellRuns.Of(cell) ?? [(0, cell.Style)];
+        return [.. pieces.Select((piece, i) => (cell.Text[piece.Start..(i + 1 < pieces.Count ? pieces[i + 1].Start : cell.Text.Length)], piece.Font.Bold, piece.Font.Italic, piece.Font.Underline,
+            piece.Font.Strike, piece.Font.FontSize ?? book.DefaultFontSize, piece.Font.Color, piece.Font.FontName ?? book.DefaultFontName, piece.Font.Script))];
+    }
+
+    [Theory]
+    [InlineData("xlsx")]
+    [InlineData("xls")]
+    [InlineData("ods")]
+    public void Rich_text_keeps_its_fonts(string format)
+    {
+        var book = new Workbook();
+        var sheet = new Worksheet("S");
+        book.Sheets.Add(sheet);
+        var red = new CellStyle { Color = "#C00000", Bold = true, FontSize = 14 };
+        CellRun[] runs =
+        [
+            new("Plain "), new("bold  ") { Bold = true }, new("  red\nnext line ") { Color = "#FF0000", Italic = true }, new("x"), new("2") { Script = 1 }, new("0") { Script = -1 },
+            new("\tstruck") { Strike = true, Underline = true }, new(" not bold") { Bold = false, FontSize = 8, FontName = "Arial" }, new(" 한글 & <b> 😀") { Color = "#00B050" },
+        ];
+        var text = string.Concat(runs.Select(run => run.Text));
+        sheet.Set(0, 0, new SheetCell(text, CellStyle.Default) { Runs = runs });
+        sheet.Set(1, 0, new SheetCell(text, red) { Runs = runs });
+        sheet.Set(2, 0, new SheetCell(text, CellStyle.Default));
+        sheet.Set(3, 0, new SheetCell(text, CellStyle.Default) { Runs = [new("another text")] });
+        sheet.Set(4, 0, new SheetCell("linked words", CellStyle.Default) { Runs = [new("linked"), new(" words") { Bold = true }] });
+        SheetLinks.Add(book, sheet, new CellRange(4, 0, 4, 0), "https://filee.sh", null, null);
+
+        var path = Save(book, format);
+        var back = ReadWhole(path);
+
+        for (var row = 0; row < 5; row++)
+        {
+            var cell = back.Sheets[0].Get(row, 0)!;
+            Assert.Equal(sheet.Get(row, 0)!.Text, cell.Text);
+            Assert.Equal(Looks(book, sheet.Get(row, 0)!), Looks(back, cell));
+        }
+        Assert.Null(CellRuns.Of(back.Sheets[0].Get(2, 0)!));
+        Assert.Equal("https://filee.sh", Assert.Single(back.Sheets[0].Links).Address);
+        // XLSX rich text was always read; the others give it to spreadsheets only.
+        if (format != "xlsx")
+            Assert.Null(Read(path).Sheets[0].Get(0, 0)!.Runs);
+    }
+
+    [Fact]
+    public void Xls_rich_text_goes_on_in_the_next_record()
+    {
+        // Many strings, so that the ends of the 8,224-byte records fall into headers, characters and runs alike.
+        var book = new Workbook();
+        var sheet = new Worksheet("S");
+        book.Sheets.Add(sheet);
+        for (var row = 0; row < 3000; row++)
+        {
+            CellRun[] runs = [.. Enumerable.Range(0, 1 + row % 13).Select(i => new CellRun((row % 3 == 0 ? "가" : "a") + row.ToString(CultureInfo.InvariantCulture)) { Bold = i % 2 == 0, Italic = i % 3 == 0 })];
+            sheet.Set(row, 0, new SheetCell(string.Concat(runs.Select(run => run.Text)), CellStyle.Default) { Runs = runs });
+        }
+
+        var back = ReadWhole(Save(book, "xls"));
+
+        for (var row = 0; row < 3000; row++)
+            Assert.Equal(Looks(book, sheet.Get(row, 0)!), Looks(back, back.Sheets[0].Get(row, 0)!));
+    }
+
     [Fact]
     public void Rows_and_columns_before_the_first_are_not_measured()
     {

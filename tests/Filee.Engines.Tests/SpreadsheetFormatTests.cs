@@ -144,7 +144,7 @@ public class SpreadsheetFormatTests(EngineFixture fx) : IClassFixture<EngineFixt
                 using var stream = zip.GetEntry(name)!.Open();
                 return XElement.Load(stream);
             }
-            Assert.Equal(["매출", "메모"], Part("xl/workbook.xml").Descendants(S + "sheet").Select(s => (string)s.Attribute("name")!));
+            Assert.Equal([("매출", null), ("비밀", "hidden"), ("메모", null)], Part("xl/workbook.xml").Descendants(S + "sheet").Select(s => ((string)s.Attribute("name")!, (string?)s.Attribute("state"))));
             var cells = Part("xl/worksheets/sheet1.xml").Descendants(S + "c").ToDictionary(c => (string)c.Attribute("r")!);
             var styles = Part("xl/styles.xml");
             var xfs = styles.Element(S + "cellXfs")!.Elements(S + "xf").ToList();
@@ -433,7 +433,11 @@ public class SpreadsheetFormatTests(EngineFixture fx) : IClassFixture<EngineFixt
             Assert.Contains(cells, c => (string?)c.Attribute(Office + "date-value") == "2026-10-01" && (string?)c.Attribute(Office + "value-type") == "date");
             Assert.Contains(cells, c => (string?)c.Attribute(Office + "value-type") == "percentage" && (string?)c.Attribute(Office + "value") == "0.128");
             Assert.Equal("4", (string?)cells.First(c => c.Value == "지점별 매출").Attribute(Table + "number-columns-spanned"));
-            Assert.DoesNotContain("보이면 안 됨", content.Value);
+            // The hidden sheet is kept, and hidden: "보이면 안 됨" is its text.
+            var hidden = content.Descendants(Table + "table").Single(t => (string?)t.Attribute(Table + "name") == "비밀");
+            Assert.Equal("보이면 안 됨", hidden.Value);
+            Assert.Equal("false", (string?)content.Descendants(Style + "style").Single(s => (string?)s.Attribute(Style + "name") == (string?)hidden.Attribute(Table + "style-name"))
+                .Element(Style + "table-properties")!.Attribute(Table + "display"));
         }
 
         var fromOds = OdsReader.Read(ods);
