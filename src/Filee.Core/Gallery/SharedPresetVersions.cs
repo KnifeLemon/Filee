@@ -177,6 +177,9 @@ internal static class SharedPresetVersions
         ["jsx"] = "2.7.0",
         ["trp"] = "2.7.0",
         ["tsx"] = "2.8.0",
+        ["vbs"] = Next,
+        ["patch"] = Next,
+        ["diff"] = Next,
     };
 
     /// <summary>Tools added to <see cref="SharedPresetRules.Tools"/> after <see cref="First"/>, by name.</summary>

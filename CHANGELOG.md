@@ -52,6 +52,9 @@ zh: 在 Linux 的 Hyprland 上，启动 Filee 后第一次打开的圆环会出�
 - **Y4M, IVF and NUT videos** (by @YusufMntm, #2057). Raw YUV4MPEG2 frames, VP9 in IVF and FFV1 with PCM sound in NUT,
   read and written, in the Video production field. Y4M and IVF hold no sound, so it is left out.
 
+- **Patches (`.patch`, `.diff`) and VBScript (`.vbs`) convert like text** (#2500, #2510): to TXT, PDF, Word and the
+  other text targets. Scripts are read as their source and never run.
+
 ### Fixes
 
 - **The shortcut takes every selected file** (#2509). In File Explorer, **Ctrl + Alt + Space** also deselected the
@@ -66,6 +69,10 @@ zh: 在 Linux 的 Hyprland 上，启动 Filee 后第一次打开的圆环会出�
 
 - **PDF tables with emoji or long text stay tables** (by @HarryHeYu, #1311). Text running over the edge of its cell
   made Filee drop the whole table and write its words as paragraphs. It now stays in the cell it starts in.
+
+- **PDF forms keep their look in Word** (by @zl2237, #1311). Words whose letters have different colours keep them,
+  text running across a column line goes to its own cells, a single row of fields stays on one line, a line under a
+  name becomes its underline, and text that is invisible in the PDF stays so in Word.
 
 - **CMYK colours of print PDFs stay as they are** (by @HarryHeYu, #1027). A PDF whose colours name an embedded CMYK
   profile, without an output intent, had its ink values converted on the way to CMYK JPG and TIFF.

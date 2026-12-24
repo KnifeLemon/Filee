@@ -1532,6 +1532,9 @@ internal static class SettingsMigrations
         // v152: OpenRaster art (.ora, #2057) learns the images donut; custom claims stay put.
         if (from < 152)
             changed |= LearnExtensions(profiles, out _, ["ora"]);
+        // v153: VBScript files (#2510) and patches (#2500) learn the text donut; custom claims stay put.
+        if (from < 153)
+            changed |= LearnExtensions(profiles, out _, ["vbs", "patch", "diff"]);
         return changed;
     }
 
