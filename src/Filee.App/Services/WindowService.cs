@@ -172,6 +172,7 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     private WindowPlacement? _metadataPlacement;
     private ImageEditWindow? _imageEdit;
     private UpscaleWindow? _upscaleWindow;
+    private ShiftDatesWindow? _shiftDatesWindow;
 
     internal ClipWindow? ClipWindow => _clipWindow;
     internal HideWindow? HideWindow => _hideWindow;
@@ -183,6 +184,7 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     internal MetadataWindow? MetadataWindow => _metadataWindow;
     internal ImageEditWindow? ImageEdit => _imageEdit;
     internal UpscaleWindow? UpscaleWindow => _upscaleWindow;
+    internal ShiftDatesWindow? ShiftDatesWindow => _shiftDatesWindow;
     private readonly HashSet<SpreadsheetPrintStudioWindow> _spreadsheetStudios = [];
 
     internal IReadOnlyCollection<SpreadsheetPrintStudioWindow> SpreadsheetStudios => _spreadsheetStudios;
@@ -516,6 +518,8 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
             if (!AiPolicy.DisablesAi) // a trigger may still name it (#1592)
                 ShowUpscaleWindow(files, preset, near);
         }
+        else if (preset.IsShiftDatesTool)
+            ShowShiftDatesWindow(files, preset);
         // Before the crop: the print studio and the PDF page tools have no Tool of their own, which reads as a crop
         // ("Crop PDF" is one and opens the crop overlay).
         else if (preset.Id == "tool-sheet-studio")
@@ -1040,6 +1044,32 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         win.Activate();
     }
 
+    /// <summary>
+    /// Opens the "Shift dates" window on the files (#2094): every one listed, the photos' dates read, and one
+    /// conversion of those that change, shown in the toast.
+    /// </summary>
+    public void ShowShiftDatesWindow(IReadOnlyList<string> files, Preset preset)
+    {
+        if (files.Count == 0)
+            return;
+        _shiftDatesWindow?.Close();
+        var conversions = services.GetRequiredService<ConversionService>();
+        var vm = new ShiftDatesViewModel(files, preset, loc, services.GetRequiredService<UserDataStore>(), new ShiftDatesEngines(),
+            (paths, conversion) => conversions.Start(paths, conversion), services.GetService<ILogger<ShiftDatesViewModel>>());
+        var win = new ShiftDatesWindow { DataContext = vm };
+        vm.InstallRequested += () => ShowMain("engines");
+        PrepareWindow(win);
+        win.Closed += (_, _) =>
+        {
+            if (_shiftDatesWindow == win)
+                _shiftDatesWindow = null;
+            trimmer.Request();
+        };
+        _shiftDatesWindow = win;
+        win.Show();
+        win.Activate();
+    }
+
     /// <summary>The files the Metadata tool opens: pictures, PDFs, video and sound.</summary>
     internal static bool MetadataReadable(Filee.Core.Formats.FileFormat? format) =>
         format?.Category is FormatCategory.Image or FormatCategory.Pdf or FormatCategory.Video || format?.IsSound == true;
@@ -1112,6 +1142,32 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         win.Show();
         win.Activate();
     }
+
+    /// <summary>
+    /// "Clean up PDF" (#2091): the PDFs among <paramref name="files"/> with a digital signature made with a certificate,
+    /// which cleaning would remove. One that can't be read isn't counted: the conversion says what is wrong with it.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> SignedPdfsAsync(IReadOnlyList<string> files)
+    {
+        var log = services.GetService<ILogger<WindowService>>();
+        return await Task.Run(() => files.Where(AskedPages.IsPdf).Where(file =>
+        {
+            try
+            {
+                return PdfSignatureStamper.HasCertificateSignature(file);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                log?.LogInformation(ex, "Could not look for signatures in {File}", file);
+                return false;
+            }
+        }).ToList());
+    }
+
+    /// <summary>"Clean up PDF" on signed PDFs (#2091): true when the user agrees that their signatures are removed.</summary>
+    public Task<bool> AskRemoveSignaturesAsync(IReadOnlyList<string> signed) =>
+        ShowMessageAsync(null, loc.Format("clean_up_pdf.signed_warning", string.Join(", ", signed.Select(Path.GetFileName))),
+            destructive: false, withCancel: true);
 
     /// <summary>Opens a "Sign PDF" window for each PDF among the files, one after another (#2290).</summary>
     public async Task ShowPdfSignersAsync(IReadOnlyList<string> files, Preset preset)

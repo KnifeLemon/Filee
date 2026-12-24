@@ -2,6 +2,7 @@
 
 using System.Runtime.Versioning;
 using Filee.Platform.Linux;
+using Filee.Platform.MacOS;
 using Filee.Platform.Windows;
 
 namespace Filee.App.Tests;
@@ -59,4 +60,25 @@ public class LinuxFileManagerScopeTests
     [InlineData(null)]
     public void Other_Linux_programs_dont(string? process) =>
         Assert.False(LinuxPlatformServices.IsFileManager(process));
+}
+
+// Plain string checks: they run on every OS, the class is only marked for the macOS-only type.
+[SupportedOSPlatform("macos")]
+public class MacOSFileManagerScopeTests
+{
+    [Theory]
+    [InlineData("Finder")]
+    [InlineData("QSpace")] // #2463
+    [InlineData("QSpace Pro")]
+    [InlineData("qspace pro")]
+    public void Recognized_macOS_file_managers_count(string process) =>
+        Assert.True(MacOSPlatformServices.IsFileManager(process));
+
+    [Theory]
+    [InlineData("Safari")]
+    [InlineData("QSpace Helper")]
+    [InlineData("")]
+    [InlineData(null)]
+    public void Other_macOS_programs_dont(string? process) =>
+        Assert.False(MacOSPlatformServices.IsFileManager(process));
 }

@@ -13,7 +13,7 @@ public class DjvuSettingsTests
         Assert.NotNull(ProfileSelector.Select(BuiltInData.CreateProfiles(), [file]));
 
     [Fact]
-    public void Version_159_donuts_learn_djvu_and_djv_without_taking_custom_claims()
+    public void Version_162_donuts_learn_djvu_and_djv_without_taking_custom_claims()
     {
         var presets = BuiltInData.CreatePresets();
         var profiles = BuiltInData.CreateProfiles();
@@ -22,21 +22,21 @@ public class DjvuSettingsTests
         donut.Remove("djvu");
         donut.Remove("djv");
 
-        Assert.True(SettingsMigrations.ApplyToLibrary(158, presets, profiles));
+        Assert.True(SettingsMigrations.ApplyToLibrary(161, presets, profiles));
         Assert.Contains("djvu", donut);
         Assert.Contains("djv", donut);
-        Assert.False(SettingsMigrations.ApplyToLibrary(158, presets, profiles));
+        Assert.False(SettingsMigrations.ApplyToLibrary(161, presets, profiles));
 
         donut.Remove("djvu");
         donut.Remove("djv");
         profiles.Insert(0, new ToolbarProfile { Id = "my-books", Name = "Scanned books", Extensions = ["DJVU"] });
-        Assert.True(SettingsMigrations.ApplyToLibrary(158, presets, profiles));
+        Assert.True(SettingsMigrations.ApplyToLibrary(161, presets, profiles));
         Assert.DoesNotContain("djvu", donut); // the user's own donut has it
         Assert.Contains("djv", donut);
     }
 
     [Fact]
-    public void Version_163_donuts_learn_iw4_and_iw44_without_taking_custom_claims()
+    public void Version_166_donuts_learn_iw4_and_iw44_without_taking_custom_claims()
     {
         var presets = BuiltInData.CreatePresets();
         var profiles = BuiltInData.CreateProfiles();
@@ -46,6 +46,7 @@ public class DjvuSettingsTests
         donut.Remove("iw4");
         donut.Remove("iw44");
 
+        // 162: 163 to 165 are schemas of the branch's builds from before 2.8.0 (SettingsMigrations.HasEarlierNumbers).
         Assert.True(SettingsMigrations.ApplyToLibrary(162, presets, profiles));
         Assert.Contains("iw4", donut);
         Assert.Contains("iw44", donut);
