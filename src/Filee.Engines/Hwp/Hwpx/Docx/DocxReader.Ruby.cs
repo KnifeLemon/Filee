@@ -16,8 +16,10 @@ internal sealed partial class DocxReader
         // Word has none in another's base.
         if (ruby.Ancestors(W + "ruby").Any())
             return;
-        var bases = ruby.Element(W + "rubyBase")?.Elements(W + "r").ToList() ?? [];
-        if (_deletion is null && ShowsText() && PlainText(bases) is { Length: > 0 and <= HTextObject.MaxLength } text
+        var content = ruby.Element(W + "rubyBase")?.Elements().ToList() ?? [];
+        var bases = content.Where(e => e.Name == W + "r").ToList();
+        // With a tracked insertion or a link in it, the base is read as any part of a paragraph.
+        if (bases.Count == content.Count && _deletion is null && ShowsText() && PlainText(bases) is { Length: > 0 and <= HTextObject.MaxLength } text
             && ruby.Element(W + "rt")?.Elements(W + "r").ToList() is { Count: > 0 } smalls && PlainText(smalls) is { Length: <= HTextObject.MaxLength } small
             && !string.IsNullOrWhiteSpace(small))
         {
@@ -45,8 +47,7 @@ internal sealed partial class DocxReader
                 return;
             }
         }
-        foreach (var run in bases)
-            Run(run, builder, styleRun);
+        ParagraphContent(content, builder, styleRun);
     }
 
     /// <summary>The runs' text when they hold nothing else; null otherwise.</summary>
