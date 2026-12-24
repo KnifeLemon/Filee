@@ -385,8 +385,7 @@ internal static class XlsWriter
         var defaultFont = fonts.Pixels(book.DefaultFontName, book.DefaultFontSize);
         var standard = SheetRowHeights.Standard(sheet, defaultFont);
         double[] fitted = [];
-        // (The measure takes the model's rows and columns as they are: a model with negative ones gets none.)
-        if (rowCells.Count > 0 && sheet.Rows.Keys.First() >= 0 && sheet.Rows.Values.All(c => c.Count == 0 || c.Keys.First() >= 0))
+        if (rowCells.Count > 0)
         {
             var columns = rowCells.Values.Max(c => c[^1].Column) + 1;
             fitted = SheetRowHeights.Measure(book, sheet, rowCells.Keys.Max() + 1, fonts, defaultFont,
@@ -415,9 +414,9 @@ internal static class XlsWriter
 
         var defColWidth = w.Position;
         w.Record(0x0055, U16(Math.Clamp(sheet.BaseColumnWidth ?? 8, 0, 255))); // DEFCOLWIDTH
-        if (sheet.HasDefaultColumnWidth || Math.Abs(sheet.DefaultColumnWidth - Worksheet.StandardColumnWidth) > 0.005)
-            w.Record(0x0099, U16(Width(sheet.DefaultColumnWidth))); // STANDARDWIDTH
-        Columns(w, sheet);
+        if (sheet.HasDefaultColumnWidth || sheet.WidthsInPoints || Math.Abs(sheet.DefaultColumnWidth - Worksheet.StandardColumnWidth) > 0.005)
+            w.Record(0x0099, U16(Width(SheetPagination.WidthDigits(sheet, sheet.DefaultColumnWidth, defaultFont.DigitWidth)))); // STANDARDWIDTH
+        Columns(w, sheet, defaultFont.DigitWidth);
 
         // DIMENSIONS: the used range of the cells.
         var (firstColumn, lastColumn) = rowCells.Count == 0 ? (0, -1) : (rowCells.Values.Min(c => c[0].Column), rowCells.Values.Max(c => c[^1].Column));
@@ -505,17 +504,19 @@ internal static class XlsWriter
     }
 
     /// <summary>COLINFO: runs of neighbouring columns with the same width and visibility.</summary>
-    private static void Columns(RecordWriter w, Worksheet sheet)
+    /// <param name="digit">The width of the default font's digits in pixels.</param>
+    private static void Columns(RecordWriter w, Worksheet sheet, int digit)
     {
+        int Stored(int column) => Width(SheetPagination.WidthDigits(sheet, sheet.ColumnWidth(column), digit));
         var columns = sheet.ColumnWidths.Keys.Union(sheet.HiddenColumns).Where(c => c is >= 0 and < MaxColumns).Order().ToList();
         var records = 0;
         for (var i = 0; i < columns.Count && records < 255; records++)
         {
             var first = columns[i];
-            var width = Width(sheet.ColumnWidth(first));
+            var width = Stored(first);
             var hidden = sheet.HiddenColumns.Contains(first);
             var last = first;
-            while (++i < columns.Count && columns[i] == last + 1 && Width(sheet.ColumnWidth(columns[i])) == width && sheet.HiddenColumns.Contains(columns[i]) == hidden)
+            while (++i < columns.Count && columns[i] == last + 1 && Stored(columns[i]) == width && sheet.HiddenColumns.Contains(columns[i]) == hidden)
                 last = columns[i];
             var flags = (hidden ? 0x01 : 0) | (sheet.ColumnWidths.ContainsKey(first) ? 0x02 : 0);
             w.Record(0x007D, [.. U16(first), .. U16(last), .. U16(width), .. U16(DefaultCellXf), .. U16(flags), 0, 0]);

@@ -281,31 +281,39 @@ internal static class SheetPagination
     /// </summary>
     internal static double[] Widths(Worksheet sheet, int count, PixelMetrics font)
     {
-        var mdw = font.DigitWidth;
-        double Pixels(double characters) => Math.Truncate((256 * characters + Math.Truncate(128.0 / mdw)) / 256 * mdw);
-        double standard;
-        if (sheet.WidthsInPoints)
-            standard = sheet.DefaultColumnWidth * OdsReader.PointsPerCharacter;
-        else if (sheet.HasDefaultColumnWidth)
-            standard = Pixels(sheet.DefaultColumnWidth) * 0.75;
-        else
-        {
-            var basePixels = (sheet.BaseColumnWidth ?? 8) * mdw + 5;
-            standard = Math.Ceiling(basePixels / 8.0) * 8 * 0.75;
-        }
+        var standard = StandardWidth(sheet, font.DigitWidth);
         var widths = new double[Math.Max(0, count)];
         for (var c = 0; c < widths.Length; c++)
         {
             if (sheet.HiddenColumns.Contains(c))
                 continue;
-            var points = sheet.ColumnWidths.TryGetValue(c, out var w)
-                ? sheet.WidthsInPoints ? w * OdsReader.PointsPerCharacter : Pixels(Math.Max(0, Math.Min(w, 255))) * 0.75
-                : standard;
+            var points = sheet.ColumnWidths.TryGetValue(c, out var w) ? WidthPoints(sheet, w, font.DigitWidth) : standard;
             // A column that shows is at least one pixel wide (a hostile file's hair-thin columns would crowd a page).
             widths[c] = points > 0 && double.IsFinite(points) ? Math.Max(points, SheetRowHeights.Minimum) : 0;
         }
         return widths;
     }
+
+    /// <summary>A column width of <paramref name="sheet"/> in points; <paramref name="digit"/> is the width of the default font's digits in pixels.</summary>
+    internal static double WidthPoints(Worksheet sheet, double width, int digit) =>
+        sheet.WidthsInPoints ? width * OdsReader.PointsPerCharacter : Pixels(Math.Max(0, Math.Min(width, 255)), digit) * 0.75;
+
+    /// <summary>The width in points of the columns that set none.</summary>
+    internal static double StandardWidth(Worksheet sheet, int digit)
+    {
+        if (sheet.WidthsInPoints)
+            return sheet.DefaultColumnWidth * OdsReader.PointsPerCharacter;
+        if (sheet.HasDefaultColumnWidth)
+            return Pixels(sheet.DefaultColumnWidth, digit) * 0.75;
+        var basePixels = (sheet.BaseColumnWidth ?? 8) * digit + 5;
+        return Math.Ceiling(basePixels / 8.0) * 8 * 0.75;
+    }
+
+    /// <summary>A column width of <paramref name="sheet"/> as Excel's files store it: in digits of the default font, its padding included.</summary>
+    internal static double WidthDigits(Worksheet sheet, double width, int digit) =>
+        sheet.WidthsInPoints ? Math.Clamp(width * OdsReader.PointsPerCharacter / 0.75 / digit, 0, 255) : width;
+
+    private static double Pixels(double characters, int digit) => Math.Truncate((256 * characters + Math.Truncate(128.0 / digit)) / 256 * digit);
 
     /// <summary>
     /// The cells a picture or shape placed by its offset and size covers (Excel's one-cell and absolute anchors, Calc's

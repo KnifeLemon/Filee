@@ -31,14 +31,18 @@ internal static class OdsWriter
     /// <summary>Columns written per sheet: LibreOffice before 7.4 stops at 1024 and warns about anything beyond.</summary>
     private const int SheetColumns = 1024;
 
-    /// <summary>
-    /// Excel's default font size, so a workbook from Excel keeps its proportions (LibreOffice's own default is 10 pt).
-    /// </summary>
-    private const string StylesXml = Declaration +
+    /// <summary>The workbook's default font, so a workbook from Excel keeps its proportions (LibreOffice's own default is 10 pt).</summary>
+    private static string StylesXml(Workbook book) => Declaration +
         $"<office:document-styles {Namespaces} office:version=\"{Version}\"><office:styles>" +
-        "<style:default-style style:family=\"table-cell\"><style:text-properties fo:font-size=\"11pt\" style:font-size-asian=\"11pt\" style:font-size-complex=\"11pt\"/></style:default-style>" +
+        $"<style:default-style style:family=\"table-cell\"><style:text-properties{FontName(book.DefaultFontName)}{FontSize(book.DefaultFontSize)}/></style:default-style>" +
         "<style:style style:name=\"Default\" style:family=\"table-cell\"/>" +
         "</office:styles></office:document-styles>";
+
+    private static string FontName(string name) =>
+        Escape(name.Contains(' ') ? $"'{name.Trim()}'" : name) is { Length: > 0 } clean ? $" fo:font-family=\"{clean}\" style:font-family-asian=\"{clean}\" style:font-family-complex=\"{clean}\"" : "";
+
+    private static string FontSize(double points) => string.Create(CultureInfo.InvariantCulture,
+        $" fo:font-size=\"{points:0.##}pt\" style:font-size-asian=\"{points:0.##}pt\" style:font-size-complex=\"{points:0.##}pt\"");
 
     public static void Write(Workbook book, string path)
     {
@@ -47,8 +51,14 @@ internal static class OdsWriter
         var styles = new AutomaticStyles();
         var pictures = new CellPictureFiles();
         var body = new StringBuilder();
+        var digit = 0;
+        if (sheets.Any(s => !s.WidthsInPoints))
+        {
+            using var fonts = new SheetFonts();
+            digit = fonts.Pixels(book.DefaultFontName, book.DefaultFontSize).DigitWidth;
+        }
         for (var i = 0; i < sheets.Count; i++)
-            Table(body, sheets[i], names[i], styles, pictures);
+            Table(body, sheets[i], names[i], styles, pictures, digit);
 
         var content = Declaration +
                       $"<office:document-content {Namespaces} office:version=\"{Version}\"><office:automatic-styles>{styles.Xml()}</office:automatic-styles>" +
@@ -59,7 +69,7 @@ internal static class OdsWriter
         // OpenDocument rule: "mimetype" first and stored uncompressed, so the type can be read at a fixed offset.
         Add(zip, "mimetype", MimeType, CompressionLevel.NoCompression);
         Add(zip, "content.xml", content);
-        Add(zip, "styles.xml", StylesXml);
+        Add(zip, "styles.xml", StylesXml(book));
         if (frozen.Count > 0)
             Add(zip, "settings.xml", Settings(frozen));
         foreach (var (name, data) in pictures.Files)
@@ -77,8 +87,11 @@ internal static class OdsWriter
             "</manifest:manifest>");
     }
 
-    private static void Table(StringBuilder sb, Worksheet sheet, string name, AutomaticStyles styles, CellPictureFiles pictures)
+    /// <param name="digit">The width of the default font's digits in pixels: Excel counts column widths in them.</param>
+    private static void Table(StringBuilder sb, Worksheet sheet, string name, AutomaticStyles styles, CellPictureFiles pictures, int digit)
     {
+        var standard = SheetPagination.StandardWidth(sheet, digit);
+        double Points(int column) => sheet.ColumnWidths.TryGetValue(column, out var own) ? SheetPagination.WidthPoints(sheet, own, digit) : standard;
         var range = sheet.UsedRange();
         var right = range?.Right ?? 0;
         var bottom = range?.Bottom ?? 0;
@@ -86,17 +99,17 @@ internal static class OdsWriter
 
         for (var c = 0; c <= right;)
         {
-            var width = sheet.ColumnWidth(c);
+            var width = Points(c);
             var hidden = sheet.HiddenColumns.Contains(c);
             var count = 1;
-            while (c + count <= right && sheet.ColumnWidth(c + count) == width && sheet.HiddenColumns.Contains(c + count) == hidden)
+            while (c + count <= right && Points(c + count) == width && sheet.HiddenColumns.Contains(c + count) == hidden)
                 count++;
             sb.Append(CultureInfo.InvariantCulture, $"<table:table-column table:style-name=\"{styles.Column(width)}\"{Repeated("columns", count)}{(hidden ? " table:visibility=\"collapse\"" : "")}/>");
             c += count;
         }
         // The rest of the sheet gets the workbook's default width (LibreOffice's own default is wider than Excel's).
         if (right + 1 < SheetColumns)
-            sb.Append(CultureInfo.InvariantCulture, $"<table:table-column table:style-name=\"{styles.Column(sheet.DefaultColumnWidth)}\"{Repeated("columns", SheetColumns - right - 1)}/>");
+            sb.Append(CultureInfo.InvariantCulture, $"<table:table-column table:style-name=\"{styles.Column(standard)}\"{Repeated("columns", SheetColumns - right - 1)}/>");
 
         // Merged areas: the top-left cell spans, the others are covered cells.
         var anchors = new Dictionary<(int, int), CellRange>();
@@ -313,13 +326,14 @@ internal static class OdsWriter
 
         public string Table() => "ta1";
 
+        /// <param name="width">In points.</param>
         public string Column(double width)
         {
             if (!_columnNames.TryGetValue(width, out var name))
             {
                 _columnNames[width] = name = "co" + (_columnNames.Count + 1).ToString(CultureInfo.InvariantCulture);
                 _columns.Append(CultureInfo.InvariantCulture,
-                    $"<style:style style:name=\"{name}\" style:family=\"table-column\"><style:table-column-properties fo:break-before=\"auto\" style:column-width=\"{width * OdsReader.PointsPerCharacter:0.###}pt\"/></style:style>");
+                    $"<style:style style:name=\"{name}\" style:family=\"table-column\"><style:table-column-properties fo:break-before=\"auto\" style:column-width=\"{width:0.###}pt\"/></style:style>");
             }
             return name;
         }
@@ -407,8 +421,10 @@ internal static class OdsWriter
                 text.Append(" style:text-underline-style=\"solid\" style:text-underline-width=\"auto\" style:text-underline-color=\"font-color\"");
             if (style.Strike)
                 text.Append(" style:text-line-through-style=\"solid\" style:text-line-through-type=\"single\"");
+            if (style.FontName is { } font)
+                text.Append(FontName(font));
             if (style.FontSize is { } size)
-                text.Append(CultureInfo.InvariantCulture, $" fo:font-size=\"{size:0.##}pt\" style:font-size-asian=\"{size:0.##}pt\" style:font-size-complex=\"{size:0.##}pt\"");
+                text.Append(FontSize(size));
             if (style.Color is { } color)
                 text.Append(CultureInfo.InvariantCulture, $" fo:color=\"{color}\"");
             if (text.Length > 0)

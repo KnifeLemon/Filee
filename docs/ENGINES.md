@@ -1121,8 +1121,10 @@ the text the spreadsheet shows, the value behind it and its Excel number format.
   digits, decimals, grouping, thousands scaling, percent, scientific, currency symbols, literal text, colours,
   positive / negative / zero sections, dates, times and durations. Codes with conditions (`[>100]`), fractions or
   text between digits are written as plain numbers (General).
-- Column widths use Excel's unit (a digit of Calibri 11 = 7 px); in ODS a character is 5.25 pt. LibreOffice
-  measures with its own fonts, so a width can differ by up to a fifth after LibreOffice opens the file.
+- Column widths: Excel counts them in digits of the workbook's default font (a digit of Calibri 11 = 7 px),
+  OpenDocument in lengths. The writers convert one into the other with that font's digits
+  (`SheetPagination.WidthPoints` / `WidthDigits`) and write the workbook's default font, so a column stays as wide.
+  LibreOffice measures with its own fonts, so a width can differ by up to a fifth after LibreOffice opens an XLSX.
 - XLS fonts, fills and borders come from the FONT, XF and PALETTE records of BIFF8 files (Excel 97–2003); older
   files keep the default look. XLS text before Excel 97 is read in the font's character set, else the workbook's code page.
   An XLS encrypted with the password Excel tries by itself ("VelvetSweatshop", used for workbooks with a protected

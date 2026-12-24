@@ -513,12 +513,16 @@ public class SpreadsheetFormatTests(EngineFixture fx) : IClassFixture<EngineFixt
 
     private static void AssertSameLayout(Workbook expected, Workbook actual)
     {
+        // Excel counts widths in digits of the default font, OpenDocument in lengths: the columns are as wide in points.
+        using var fonts = new SheetFonts();
+        double[] Widths(Workbook book, Worksheet sheet, int count) =>
+            SheetPagination.Widths(sheet, count, fonts.Pixels(book.DefaultFontName, book.DefaultFontSize));
         foreach (var (want, got) in expected.Sheets.Zip(actual.Sheets))
         {
             Assert.Equal(want.Merges, got.Merges);
             Assert.Equal(want.FrozenRows, got.FrozenRows);
-            foreach (var column in want.ColumnWidths.Keys)
-                Assert.Equal(want.ColumnWidth(column), got.ColumnWidth(column), 2);
+            var count = want.ColumnWidths.Keys.DefaultIfEmpty(-1).Max() + 1;
+            Assert.Equal(Widths(expected, want, count), Widths(actual, got, count), (a, b) => Math.Abs(a - b) < 0.8);
         }
     }
 

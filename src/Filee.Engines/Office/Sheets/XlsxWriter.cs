@@ -51,8 +51,15 @@ internal static class XlsxWriter
     {
         var sheets = book.Sheets.Count > 0 ? book.Sheets : [new Worksheet("Sheet1")];
         var names = UniqueNames(sheets.Select(s => s.Name));
-        var styles = new StyleTable();
-        var sheetXml = sheets.Select((s, i) => SheetXml(s, styles, selected: i == 0)).ToList();
+        var styles = new StyleTable(book);
+        // OpenDocument's column widths are lengths: Excel counts them in digits of the default font.
+        var digit = 0;
+        if (sheets.Any(s => s.WidthsInPoints))
+        {
+            using var fonts = new SheetFonts();
+            digit = fonts.Pixels(book.DefaultFontName, book.DefaultFontSize).DigitWidth;
+        }
+        var sheetXml = sheets.Select((s, i) => SheetXml(s, styles, digit, selected: i == 0)).ToList();
         var pictures = new CellPictureFiles();
         var drawings = sheets.Select(s => Drawing(s, pictures)).ToList();
         var extensions = pictures.Files.Select(f => Path.GetExtension(f.Name)).Distinct();
@@ -120,7 +127,8 @@ internal static class XlsxWriter
         return count == 0 ? null : ($"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="{RelationshipsNs}">{sb}</xdr:wsDr>""", files);
     }
 
-    private static string SheetXml(Worksheet sheet, StyleTable styles, bool selected)
+    /// <param name="digit">The width of the default font's digits in pixels, for sheets whose widths are lengths.</param>
+    private static string SheetXml(Worksheet sheet, StyleTable styles, int digit, bool selected)
     {
         var sb = new StringBuilder("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
         sb.Append(CultureInfo.InvariantCulture, $"""<worksheet xmlns="{Main}" xmlns:r="{RelationshipsNs}"><sheetViews><sheetView{(selected ? " tabSelected=\"1\"" : "")} workbookViewId="0">""");
@@ -128,10 +136,10 @@ internal static class XlsxWriter
             sb.Append(CultureInfo.InvariantCulture, $"""<pane ySplit="{sheet.FrozenRows}" topLeftCell="A{sheet.FrozenRows + 1}" activePane="bottomLeft" state="frozen"/>""");
         sb.Append("</sheetView></sheetViews>");
         sb.Append("""<sheetFormatPr defaultRowHeight="15" """);
-        if (Math.Abs(sheet.DefaultColumnWidth - Worksheet.StandardColumnWidth) > 0.005)
-            sb.Append(CultureInfo.InvariantCulture, $"""defaultColWidth="{sheet.DefaultColumnWidth:0.###}" """);
+        if (sheet.WidthsInPoints || Math.Abs(sheet.DefaultColumnWidth - Worksheet.StandardColumnWidth) > 0.005)
+            sb.Append(CultureInfo.InvariantCulture, $"""defaultColWidth="{SheetPagination.WidthDigits(sheet, sheet.DefaultColumnWidth, digit):0.####}" """);
         sb.Append("/>");
-        Columns(sb, sheet);
+        Columns(sb, sheet, digit);
 
         sb.Append("<sheetData>");
         var rows = new SortedSet<int>(sheet.Rows.Keys);
@@ -165,7 +173,7 @@ internal static class XlsxWriter
     }
 
     /// <summary>&lt;cols&gt;: runs of neighbouring columns with the same width and visibility share one element.</summary>
-    private static void Columns(StringBuilder sb, Worksheet sheet)
+    private static void Columns(StringBuilder sb, Worksheet sheet, int digit)
     {
         var columns = sheet.ColumnWidths.Keys.Union(sheet.HiddenColumns).Order().ToList();
         if (columns.Count == 0)
@@ -179,7 +187,7 @@ internal static class XlsxWriter
             var last = first;
             while (++i < columns.Count && columns[i] == last + 1 && sheet.ColumnWidth(columns[i]) == width && sheet.HiddenColumns.Contains(columns[i]) == hidden)
                 last = columns[i];
-            sb.Append(CultureInfo.InvariantCulture, $"<col min=\"{first + 1}\" max=\"{last + 1}\" width=\"{width:0.###}\" customWidth=\"1\"{(hidden ? " hidden=\"1\"" : "")}/>");
+            sb.Append(CultureInfo.InvariantCulture, $"<col min=\"{first + 1}\" max=\"{last + 1}\" width=\"{SheetPagination.WidthDigits(sheet, width, digit):0.####}\" customWidth=\"1\"{(hidden ? " hidden=\"1\"" : "")}/>");
         }
         sb.Append("</cols>");
     }
@@ -241,12 +249,19 @@ internal static class XlsxWriter
     /// <summary>styles.xml: one cell format (xf) per distinct style and number format, sharing fonts, fills and borders.</summary>
     private sealed class StyleTable
     {
+        private readonly Workbook _book;
         private readonly Dictionary<(CellStyle, string?), int> _xfs = new() { [(CellStyle.Default, null)] = 0 };
         private readonly List<string> _xfXml = ["""<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>"""];
         private readonly Dictionary<string, int> _formats = [];
-        private readonly List<string> _fonts = ["""<font><sz val="11"/><name val="Calibri"/><family val="2"/></font>"""];
+        private readonly List<string> _fonts = [];
         private readonly List<string> _fills = ["""<fill><patternFill patternType="none"/></fill>""", """<fill><patternFill patternType="gray125"/></fill>"""];
         private readonly List<string> _borders = ["<border><left/><right/><top/><bottom/><diagonal/></border>"];
+
+        public StyleTable(Workbook book)
+        {
+            _book = book;
+            _fonts.Add(Font(CellStyle.Default)); // the Normal style's: Excel counts column widths in its digits
+        }
 
         /// <summary>The cellXfs index of a style with a number format (null = General).</summary>
         public int Index(CellStyle style, string? format)
@@ -303,10 +318,19 @@ internal static class XlsxWriter
             return id;
         }
 
-        private static string Font(CellStyle style) =>
+        private string Font(CellStyle style) =>
             "<font>" + (style.Bold ? "<b/>" : "") + (style.Italic ? "<i/>" : "") + (style.Strike ? "<strike/>" : "") + (style.Underline ? "<u/>" : "") +
-            string.Create(CultureInfo.InvariantCulture, $"<sz val=\"{style.FontSize ?? 11:0.##}\"/>") +
-            (style.Color is { } color ? $"<color rgb=\"{Argb(color)}\"/>" : "") + """<name val="Calibri"/><family val="2"/></font>""";
+            string.Create(CultureInfo.InvariantCulture, $"<sz val=\"{FontSize(style.FontSize ?? _book.DefaultFontSize):0.##}\"/>") +
+            (style.Color is { } color ? $"<color rgb=\"{Argb(color)}\"/>" : "") + $"""<name val="{Escape(FontName(style.FontName))}"/><family val="2"/></font>""";
+
+        private static double FontSize(double points) => double.IsFinite(points) ? Math.Clamp(points, 1, 409) : 11;
+
+        /// <summary>A font's name as Excel takes it: at most 31 characters.</summary>
+        private string FontName(string? name)
+        {
+            var clean = new string([.. (name ?? _book.DefaultFontName).Where(ch => ch >= ' ')]).Trim();
+            return clean.Length == 0 ? "Calibri" : clean.Length > 31 ? clean[..31] : clean;
+        }
 
         private static string Side(string name, CellBorder border) =>
             border.IsVisible ? $"<{name} style=\"{border.Style}\"><color rgb=\"{Argb(border.Color ?? "#000000")}\"/></{name}>" : $"<{name}/>";
