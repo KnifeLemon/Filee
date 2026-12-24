@@ -867,20 +867,27 @@ internal sealed partial class PptxSlideReader
         var target = _package.Target(part, (string?)blip?.Attribute(R + "embed"));
         if (_package.Bytes(target) is not { } bytes || !SlideImages.CanDraw(bytes, _package.Limits))
             return null;
+        return PictureFill(blipFill, bytes, context.Colors, 96);
+    }
+
+    /// <summary>A picture fill with its crop, fill rectangle or tiles and recolouring, for a picture that can be drawn.</summary>
+    /// <param name="dpi">The picture's pixels per inch, which give tiles their size.</param>
+    internal static PictureFill PictureFill(XElement blipFill, byte[] bytes, DrawingColors colors, double dpi)
+    {
         static SKRect Insets(XElement? rect) => rect is null ? SKRect.Empty
             : new SKRect((float)(Number(rect.Attribute("l")) / 100000), (float)(Number(rect.Attribute("t")) / 100000),
                 (float)(Number(rect.Attribute("r")) / 100000), (float)(Number(rect.Attribute("b")) / 100000));
         PictureTile? tile = null;
         if (blipFill.Element(A + "tile") is { } t)
-            tile = new PictureTile(Points(Number(t.Attribute("tx"))), Points(Number(t.Attribute("ty"))), (float)(Number(t.Attribute("sx"), 100000) / 100000),
-                (float)(Number(t.Attribute("sy"), 100000) / 100000), (string?)t.Attribute("flip") is "x" or "xy", (string?)t.Attribute("flip") is "y" or "xy",
+            tile = new PictureTile(Points(Number(t.Attribute("tx"))), Points(Number(t.Attribute("ty"))), (float)(Number(t.Attribute("sx"), 100000) / 100000 * 96 / dpi),
+                (float)(Number(t.Attribute("sy"), 100000) / 100000 * 96 / dpi), (string?)t.Attribute("flip") is "x" or "xy", (string?)t.Attribute("flip") is "y" or "xy",
                 (string?)t.Attribute("algn") ?? "tl");
         return new PictureFill(new SlideImage(bytes), Insets(blipFill.Element(A + "srcRect")), Insets(blipFill.Element(A + "stretch")?.Element(A + "fillRect")),
-            tile, Effects(context, blip!));
+            tile, blipFill.Element(A + "blip") is { } blip ? Effects(colors, blip) : null);
     }
 
     /// <summary>Recolouring of a picture (a:blip children).</summary>
-    private static PictureEffects? Effects(SlideContext context, XElement blip)
+    private static PictureEffects? Effects(DrawingColors colors, XElement blip)
     {
         var effects = PictureEffects.None;
         foreach (var effect in blip.Elements())
@@ -891,7 +898,7 @@ internal sealed partial class PptxSlideReader
                 "grayscl" => effects with { Grayscale = true },
                 "biLevel" => effects with { BiLevel = (float)Math.Clamp(Number(effect.Attribute("thresh"), 50000) / 100000, 0, 1) },
                 "duotone" when effect.Elements().ToList() is [var dark, var light] =>
-                    effects with { Duotone = (context.Colors.Color(new XElement("c", dark)) ?? SKColors.Black, context.Colors.Color(new XElement("c", light)) ?? SKColors.White) },
+                    effects with { Duotone = (colors.Color(new XElement("c", dark)) ?? SKColors.Black, colors.Color(new XElement("c", light)) ?? SKColors.White) },
                 "lum" => effects with
                 {
                     Brightness = (float)Math.Clamp(Number(effect.Attribute("bright")) / 100000, -1, 1),

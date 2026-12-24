@@ -215,6 +215,30 @@ public class UyapWriterTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public void A_footer_line_with_only_the_page_number_becomes_the_editors_own()
+    {
+        var document = new HDocument();
+        var section = new HSection();
+        document.Sections.Add(section);
+        section.Blocks.Add(Para(new HText("Body", default)));
+        var footer = new HHeaderFooter(HPageType.Both);
+        footer.Blocks.Add(Para(new HText("Office", default)));
+        footer.Blocks.Add(new HParagraph
+        {
+            Format = new HParaFormat(Align: HAlign.Center),
+            Inlines = { new HField(HFieldKind.PageNumber, new HCharFormat(Font: "Arial", Size: 1100)) },
+        });
+        section.Footers.Add(footer);
+
+        var (read, xml, _) = RoundTrip(document);
+
+        var element = xml.Root!.Element("elements")!.Element("footer")!;
+        Assert.Equal(("BSP32_40", "Arial", "11"), (element.Attribute("pageNumber-spec")?.Value, element.Attribute("pageNumber-fontFace")?.Value, element.Attribute("pageNumber-fontSize")?.Value));
+        var last = (HParagraph)read.Sections.Single().Footers.Single().Blocks[^1];
+        Assert.Equal(HFieldKind.PageNumber, Assert.Single(last.Inlines.OfType<HField>()).Kind);
+    }
+
+    [Fact]
     public void Lists_tables_and_pictures_come_back()
     {
         var document = new HDocument();
@@ -273,6 +297,11 @@ public class UyapWriterTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal(1500, readTable.Rows[0].Height);
         var wide = readTable.Rows[0].Cells[0];
         Assert.Equal((2, "#DDEEFF"), (wide.ColSpan, wide.Fill));
+        // As the editor writes merged cells: the row's own widths. And it keeps text off the border with indents.
+        var rowXml = xml.Root!.Descendants("row").ToList();
+        Assert.Equal(2, rowXml[0].Attribute("columnSpans")!.Value.Split(',').Length);
+        Assert.Null(rowXml[1].Attribute("columnSpans"));
+        Assert.Equal((300, 100), (((HParagraph)wide.Blocks[0]).Format.Left, ((HParagraph)wide.Blocks[0]).Format.Right));
         var tall = readTable.Rows[0].Cells[1];
         Assert.Equal(HVerticalAlign.Center, tall.VerticalAlign);
         // The cell over two rows: no bottom border, and under it a cell of its own without the top one.

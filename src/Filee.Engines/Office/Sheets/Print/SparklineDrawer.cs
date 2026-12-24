@@ -31,7 +31,8 @@ internal static class SparklineDrawer
         // Room for the points at the ends.
         room = SKRect.Inflate(room, -Math.Min(dot, room.Width / 4), -Math.Min(dot, room.Height / 4));
         var (low, high) = (sparkline.Low, sparkline.High);
-        float X(int i) => At(group.RightToLeft ? points.Count - 1 - i : i, points.Count, room);
+        float X(int i) => sparkline.Places is { } places && sparkline.Step < 1 ? room.Left + (float)(group.RightToLeft ? 1 - places[i] : places[i]) * room.Width
+            : At(group.RightToLeft ? points.Count - 1 - i : i, points.Count, room);
         // Equal values are a line through the middle.
         float Y(double value) => high > low ? (float)(room.Bottom - (Math.Clamp(value, low, high) - low) / (high - low) * room.Height) : room.MidY;
 
@@ -80,13 +81,17 @@ internal static class SparklineDrawer
         float Y(double value) => high > low ? (float)(room.Bottom - (Math.Clamp(value, low, high) - low) / (high - low) * room.Height)
             : value < 0 ? room.Bottom : room.Top;
         var ground = high > low ? Y(foot) : low < 0 ? room.Top : room.Bottom;
-        var slot = room.Width / points.Count;
+        // By date: as many slots as the shortest time between two points fits in, though never thinner than a line.
+        var slot = sparkline.Places is null ? room.Width / points.Count
+            : Math.Max((float)(room.Width / (1 / sparkline.Step + (sparkline.Step < 1 ? 1 : 0))), Math.Min(room.Width / points.Count, 0.75f * scale));
+        float Left(int i) => sparkline.Places is { } places ? room.Left + (float)(group.RightToLeft ? 1 - places[i] : places[i]) * (room.Width - slot)
+            : room.Left + (group.RightToLeft ? points.Count - 1 - i : i) * slot;
         paint.Style = SKPaintStyle.Fill;
         for (var i = 0; i < points.Count; i++)
         {
             if (points[i] is not { } value || value == 0 && foot == 0)
                 continue;
-            var left = room.Left + (group.RightToLeft ? points.Count - 1 - i : i) * slot;
+            var left = Left(i);
             var end = Y(group.Type == SparklineType.WinLoss ? Math.Sign(value) : value);
             // The one at the end of the scale still shows as a thin line.
             if (Math.Abs(end - ground) < 0.75f * scale)

@@ -374,7 +374,7 @@ internal abstract record SheetDrawing(int Row, int Column, double OffsetX, doubl
 
     /// <summary>
     /// The part of the anchor's box the drawing takes, as fractions of it (left, top, right, bottom): a picture or shape
-    /// inside a group, whose anchor is the group's. Null for the whole box.
+    /// inside a group, whose anchor is the group's. Null for the whole box. <see cref="Size"/> is the drawing's own then.
     /// </summary>
     public (double Left, double Top, double Right, double Bottom)? Part { get; init; }
 
@@ -439,6 +439,12 @@ internal sealed record SheetShape(string Preset, int Row, int Column, double Off
 
     /// <summary>A gradient fill instead of <see cref="Fill"/> (which then holds a colour standing for it), or null.</summary>
     public Engines.Slides.GradientFill? Gradient { get; init; }
+
+    /// <summary>A picture that fills the shape, stretched or tiled and cut to its outline, or null.</summary>
+    public Engines.Slides.PictureFill? Picture { get; init; }
+
+    /// <summary>The picture stays upright when the shape is turned or mirrored (a:blipFill rotWithShape="0").</summary>
+    public bool PictureUpright { get; init; }
 
     /// <summary>The shape's text, or null.</summary>
     public ShapeText? Text { get; init; }

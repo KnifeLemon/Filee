@@ -227,10 +227,7 @@ internal static partial class XmpFields
         {
             if (changes.All(c => c.Items is null))
                 return packet;
-            document = new XDocument(new XProcessingInstruction("xpacket", "begin=\"\uFEFF\" id=\"W5M0MpCehiHzreSzNTczkc9d\""),
-                new XElement(XName.Get("xmpmeta", XmpPlaces.Meta), new XAttribute(XNamespace.Xmlns + "x", XmpPlaces.Meta),
-                    new XElement(Root, new XAttribute(XNamespace.Xmlns + "rdf", XmpPlaces.Rdf), new XElement(Description, new XAttribute(About, "")))),
-                new XProcessingInstruction("xpacket", "end=\"w\""));
+            document = Started([]);
         }
         var before = new XDocument(document);
         var changed = new HashSet<XName>();
@@ -248,6 +245,16 @@ internal static partial class XmpFields
         XmpPlaces.Pad(text, padded);
         return padded;
     }
+
+    /// <summary>A packet of nothing but the properties of <paramref name="address"/> that <paramref name="packet"/> has.</summary>
+    public static byte[] KeepOnly(byte[] packet, string address, CleanPlan plan) =>
+        XmpPlaces.Write(Started(Load(packet, plan) is { } document ? Properties(document).Where(p => p.Name.NamespaceName == address)
+            .Select(p => p.Element is { } element ? new XElement(element) : new XElement(p.Name, p.Attribute!.Value)) : []));
+
+    private static XDocument Started(IEnumerable<XElement> properties) => new(new XProcessingInstruction("xpacket", "begin=\"\uFEFF\" id=\"W5M0MpCehiHzreSzNTczkc9d\""),
+        new XElement(XName.Get("xmpmeta", XmpPlaces.Meta), new XAttribute(XNamespace.Xmlns + "x", XmpPlaces.Meta),
+            new XElement(Root, new XAttribute(XNamespace.Xmlns + "rdf", XmpPlaces.Rdf), new XElement(Description, new XAttribute(About, ""), properties))),
+        new XProcessingInstruction("xpacket", "end=\"w\""));
 
     private static void Apply(XDocument document, XmpChange change, HashSet<XName> changed)
     {

@@ -61,8 +61,8 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | Calibre | **optional download** (~297 MB on Windows, 660 MB on disk) | rare e-book formats: LIT, LRF → EPUB (CHM, PDB, PML, RB, SNB, TCR, OEB too, below the built-in readers); EPUB → LIT, LRF (MOBI, AZW3, PDB, PML, RB, SNB, TCR too, below the built-in writers); e-books → PDF (ranked above the HWPX writer with the Filee renderer off, see below) |
 | WeasyPrint | **optional download** (Windows only for now; ~32 MB, 65 MB on disk) | **HTML, Markdown, EML, MSG, MHTML → PDF** laid out as a browser prints them (headings, tables, bold, Arabic and Indic shaping), instead of the built-in route; nothing changes without it (see below) |
 | Whisper | **optional download** on Windows (~157 MB with model, ~160 MB on disk); on Linux and macOS your own `whisper-cli` and model | **Speech-to-text transcription**: video and audio → SRT subtitles or plain TXT in ~100 languages using OpenAI Whisper (whisper.cpp); runs locally and offline; needs FFmpeg |
-| ExifTool | **optional download** (~11 MB on Windows, ~8 MB elsewhere; 30 MB on disk) | **the Metadata tool**: reads every metadata field of pictures, PDFs, video and sound, and writes changes into a copy in the file's own format without re-encoding it (JPG, PNG, TIFF, WEBP, HEIC, AVIF, JPEG XL, GIF, PSD, camera RAW, PDF, MP4, MOV, M4A, 3GP, …; not MP3, FLAC, WAV, MKV, AVI or BMP, which it shows read-only). Without it the Metadata tool shows the common fields of pictures and offers it **Shift dates** reads and writes the dates of photos through it too (100 files to a read, a run that fails read again a file at a time; EXIF, XMP and IPTC dates and their zones, years 1 to 9999; never GPS dates, maker notes or videos; the dates on disk only with *Replace the original*; see ARCHITECTURE.md, *Shift dates tool*); without it that window offers it the same way. |
-| **Metadata** | built in | **Remove location** and **Remove everything** of the Metadata tool for **JPG, PNG, APNG, WEBP, GIF, HEIC and AVIF**, with or without ExifTool, the picture's bytes unchanged (see [Removing the location or all metadata](#removing-the-location-or-all-metadata)); without ExifTool also the **common fields** of these and TIFF, which it changes in **JPG, PNG, APNG and WEBP** (see [The common fields without ExifTool](#the-common-fields-without-exiftool)) |
+| ExifTool | **optional download** (~11 MB on Windows, ~8 MB elsewhere; 30 MB on disk) | **the Metadata tool**: reads every metadata field of pictures, PDFs, video and sound, and writes changes into a copy in the file's own format without re-encoding it (JPG, PNG, TIFF, WEBP, HEIC, AVIF, JPEG XL, GIF, PSD, camera RAW, PDF, MP4, MOV, M4A, 3GP, …; not MP3, FLAC, WAV, MKV, AVI or BMP, which it shows read-only). Without it the Metadata tool shows the common fields of pictures and PDFs and offers it **Shift dates** reads and writes the dates of photos through it too (100 files to a read, a run that fails read again a file at a time; EXIF, XMP and IPTC dates and their zones, years 1 to 9999; never GPS dates, maker notes or videos; the dates on disk only with *Replace the original*; see ARCHITECTURE.md, *Shift dates tool*); without it that window offers it the same way. |
+| **Metadata** | built in | **Remove location** and **Remove everything** of the Metadata tool for **JPG, PNG, APNG, WEBP, GIF, HEIC and AVIF**, with or without ExifTool, the picture's bytes unchanged (see [Removing the location or all metadata](#removing-the-location-or-all-metadata)); without ExifTool also the **common fields** of these, TIFF and PDF, which it changes in **JPG, PNG, APNG, WEBP and PDF** (see [The common fields without ExifTool](#the-common-fields-without-exiftool)) |
 | 7-Zip | **optional download** (~2 MB; ~2.5 MB on disk on Windows, ~6.5 MB elsewhere; not suggested) | **rare archive variants** the archive engine's own readers leave out: 7Z with PPMd and other uncommon methods, Quantum CABs, LHA methods other than -lh0-/-lz4-/-lh4- to -lh7-, multi-volume ARJ, classic HFS and sealed APFS volumes in disk images, damaged archives it can read past (see [Archives](#archives)). Without it these are refused with "Install 7-Zip in Settings → Engines"; every common archive works without it |
 
 DOCX, DOC, ODT, XLSX, XLSB, XLS, ODS, PPTX, PPT and ODP → PDF need neither Microsoft Office nor LibreOffice: they are read
@@ -1171,18 +1171,23 @@ services (FontResolver with font fallback, the HarfBuzz shaper, the UAX #14 line
   and 2010, custom ones too, reversed or without the value, in Filee's own drawings (`ConditionalIcons.cs`).
   XLSX (conditionalFormatting and the x14 list), XLSB (`XlsbReader.ConditionalFormats.cs`), XLS (CONDFMT / CF, and
   CFEX, CONDFMT12 and CF12 of Excel 2007 and later: `BiffConditionalFormats.cs`) and ODS (style:map conditions and
-  LibreOffice's calcext list: `OdsConditionalFormats.cs`).
+  LibreOffice's calcext list: `OdsConditionalFormats.cs`). An ODS rule gives its cells a whole cell style, so it also
+  changes font, size, super- and subscript, alignment, indent, wrapping, rotation and diagonals. What the printer has
+  no drawing for (text shadow, outline, overline, relief, letter spacing and scale, content not to print) is named as
+  left out, the rest of such a rule is still applied.
 - **Formulas of rules** (`CellFormula.cs` parses, `CellFormulaEvaluator.cs` works them out; cells' own formulas are not
   recalculated, their saved values count). References (relative and absolute, other sheets, names of cells), the
   comparison, arithmetic and & operators and about fifty functions of the kind rules use (AND, OR, NOT, IF, IS...,
-  text, dates, COUNTIF, SUM, MOD, ROW, MATCH, ...). XLSB and XLS keep formulas as tokens, which `FormulaTokens.cs`
+  text, dates, COUNTIF, SUM, MOD, ROW, MATCH, VLOOKUP, HLOOKUP, INDEX, ...). The nearest value (MATCH with 1 or -1,
+  VLOOKUP and HLOOKUP without FALSE) is only looked for in sorted cells. XLSB and XLS keep formulas as tokens, which `FormulaTokens.cs`
   writes as text first; ODS formulas are put into the same notation (`OdsFormula.cs`). A rule with anything else is
-  not guessed at: it isn't applied and is named as left out (so are rules of XLS files that use defined names, which
-  aren't looked up there). The length, depth and work of formulas are limited; rules
+  not guessed at: it isn't applied and is named as left out. Names of XLS files (NAME, with EXTERNSHEET and SUPBOOK for
+  their sheets) are looked up too, also ones of cells on hidden sheets. The length, depth and work of formulas are limited; rules
   past the limit are named too.
 - **Sparklines** (`Sparklines.cs`, `SparklineDrawer.cs`; XLSX, XLSB and ODS, XLS has none): lines, columns and win/loss with
   their markers, highest, lowest, first, last and negative points, the axis, scales of their own, of the group or by
-  number, empty and hidden cells, right to left. Ones spaced by dates are named as left out.
+  number, empty and hidden cells, right to left; also spaced by the dates in other cells. ODS files don't say which
+  cells these are, so such a group is named as left out there.
 - **Headers and footers** (`HeaderFooterText`). Excel's codes: &L &C &R sections; &P (with +n / −n), &N (the pages of
   the whole PDF), &D and &T (the PC's short date and time), &F, &Z, &A; &B &I &U &E &S &X &Y; &"font,style", &nn and
   &K; &G pictures (XLSX legacyDrawingHF). Different first page and odd / even pages, scale with document, align
@@ -1195,8 +1200,9 @@ services (FontResolver with font fallback, the HarfBuzz shaper, the UAX #14 line
   _xlnm.Print_Area and _xlnm.Print_Titles (rows and columns), manual rowBreaks / colBreaks, sheetFormatPr,
   stored row heights, rightToLeft, font names, superscript / subscript, double underline, pattern and gradient
   fills, diagonal borders, the whole alignment, rich text, dxf styles with conditionalFormatting, and pictures of
-  the sheet's drawing (one-cell, two-cell and absolute anchors), one that fills a rectangle too, TIFF read as PNG
-  (#2461; DOCX, HWPX and ODT get those outside groups after the sheet's table, `SheetDocument`). A pageSetup without
+  the sheet's drawing (one-cell, two-cell and absolute anchors), those that fill a shape too, stretched or tiled and
+  cut to its outline, TIFF read as PNG (#2461; DOCX, HWPX and ODT get them after the sheet's table, `SheetDocument`,
+  those in groups at their share of the group's size, a tiled or cut fill drawn as a PNG). A pageSetup without
   paperSize means Letter (the schema's default, as Excel reads it); a sheet without pageSetup gets the region's paper (A4, or Letter where the
   region measures in inches). XLS (BIFF8): FONT, XF and PALETTE for every cell (blank cells with fills or borders
   too), SETUP, the margin records, HCENTER / VCENTER, PRINTGRIDLINES / PRINTHEADERS, HEADER / FOOTER, page
@@ -1211,7 +1217,7 @@ services (FontResolver with font fallback, the HarfBuzz shaper, the UAX #14 line
   place among them. A date without a data style takes the
   standard short date (or date and time) of the document's language, as Calc does (`m/d/yy` for en-US, `dd.mm.yy`
   for de-DE, ...; ISO 8601 for languages Filee has no table for).
-- **Pictures in cells** (`CellPictures.cs`, #2408; XLSX, XLSM and XLTX). Excel's *Place in Cell* and the picture it saved for
+- **Pictures in cells** (`CellPictures.cs`, #2408; XLSX, XLSM, XLTX and XLSB, whose metadata part is records). Excel's *Place in Cell* and the picture it saved for
   `IMAGE()` are rich values ([MS-XLSX]): the cell's `vm` → a `valueMetadata` record → the `XLRICHVALUE` future metadata →
   `rdrichvalue.xml`, whose structure `_localImage` points into `richValueRel.xml` and `_webimage` into
   `rdRichValueWebImage.xml`. WPS names a picture of `cellimages.xml` in the formula `DISPIMG("ID_…",1)`. The cell shows
@@ -1219,8 +1225,8 @@ services (FontResolver with font fallback, the HarfBuzz shaper, the UAX #14 line
   (`IMAGE()` sizes 1 to 3: stretched, its own size, the size given; cut off at the cell), on the side a left, right or
   top alignment names, else in the middle. XLSX and ODS output place it over its cell, HWPX, DOCX, HTML and the other
   document formats put it into the table cell; XLS, CSV and TSV leave it out with a note. A picture the file doesn't
-  hold, or in a format Skia doesn't read (EMF, WMF, TIFF, SVG), leaves the cell empty with the same note. Not read:
-  XLSB's binary metadata, and WPS's crop of such a picture.
+  hold, or in a format Skia doesn't read (EMF, WMF, TIFF, SVG), leaves the cell empty with the same note.
+  What WPS crops off such a picture (`a:srcRect`) is cut off its file when it is read, so every output has the rest only.
 - **Hostile input.** Packages are read within `DocumentLimits` (a malformed part is `InvalidDataException`, a bomb
   `error.document_too_large`); column ranges expand at most 4,000,000 times per workbook, merged areas fill at
   most 10,000,000 index entries, pictures up to 64 MB and `MaxPicturePixels`, header codes up to 4,096 characters.
@@ -1249,12 +1255,15 @@ services (FontResolver with font fallback, the HarfBuzz shaper, the UAX #14 line
   PivotStyle* of presetTableStyles.xml or the workbook's own, on the page fields, header rows, row labels, stripes,
   subtotal and blank rows and columns, subheadings and grand totals their location and items place
   (`SheetPivots`). Theme colours with a tint come out as Excel shows them (whole-number HLS out of 240,
-  `OoxmlColors.SpreadsheetTint`). Text in XLSX shapes and text boxes prints with its paragraphs, fonts, bullets and
+  `OoxmlColors.SpreadsheetTint`). XLS files have the theme as a package in the Theme record and the colours a cell
+  format can't hold in XFEXT records (`XlsColors.cs`): the text, fill, gradient and border colours of cells and the
+  colours of conditional formats are the workbook's own; formats a program without XFEXT added or removed (XFCRC's
+  count) keep their palette colours. Text in XLSX shapes and text boxes prints with its paragraphs, fonts, bullets and
   numbers, indents and line spacing, inside the preset's text rectangle, with the body's anchor, insets, vertical
   text (vert, vert270, eaVert with CJK upright, stacked) and the shrink "shrink text on overflow" saved; text linked
   to a cell (textlink) shows that cell's text.
-- **Not printed yet.** Conditional formats whose formulas use something Filee doesn't work out, and sparklines spaced by
-  dates (`SheetCapabilities` finds both, and the file's notice says how many); rich text in XLS cells; text running past the
+- **Not printed yet.** Conditional formats whose formulas use something Filee doesn't work out, and sparklines whose
+  cells or dates aren't there (`SheetCapabilities` finds both, and the file's notice says how many); rich text in XLS cells; text running past the
   edge of a page onto the next one; black-and-white and draft printing; the margins a real printer can't print in
   (a PDF has none).
 
@@ -2778,10 +2787,10 @@ library learns `.udf` through a settings migration).
 - **Lists**: `Numbered` / `Bulleted` paragraphs with the same `ListId` are one list, at `ListLevel`; each level is
   numbered as its first item says (`NumberType`: digits, small or capital letters, small or capital Roman numerals,
   each followed by "." or ")"; `BulletType`: ellipse, rectangle, arrow, diamonds, triangle, open rectangle).
-- **Line height**: Java's (`FontMetrics.getHeight`: the ascent rounded up, descent and leading rounded up together),
-  for the fonts UYAP documents use (Times New Roman, Calibri, Arial, Courier New, Tahoma, Verdana, Cambria, Georgia,
-  Segoe UI), as an "at least" height: a 12 pt Calibri or Times New Roman line is 15 pt as in the PDF the editor
-  prints, so pages break where they break there. Other fonts take their own single line height.
+- **Line height**: the font's ascent, descent and leading together, rounded up to a point, for the fonts UYAP documents
+  use (Times New Roman, Calibri, Arial, Courier New, Tahoma, Verdana, Cambria, Georgia, Segoe UI), as an "at least"
+  height, so pages break where they break in the PDF the editor prints. Measured in five such PDFs: at 12 pt a line is
+  14 pt in Times New Roman and Arial and 15 pt in Calibri. Other fonts take their own single line height.
 - **Page**: A4 (`mediaSizeName` 1, and every other value until a file shows what it means), landscape for Java's
   orientations 0 and 2; margins in points, the header and footer distances (`headerFOffset`, `footerFOffset`) as the
   top of the header and footer areas.
@@ -2789,9 +2798,13 @@ library learns `.udf` through a settings migration).
   `borderNone` without lines, cell spans (`colspan`), fill (`fillColor`, white is none) and vertical alignment
   (`align` top, vcenter, bottom) where a cell gives them, the sides `borderSpec` names (1 top, 2 right, 4 bottom,
   8 left) in `borderStyle`, `borderWidth` and `borderColor`; a `headerRow` repeats as a header row, a row `height` is
-  its least height; tables nested past `Nesting.MaxDepth` become plain paragraphs. **Pictures** (`<image imageData>`, Base64 in the XML): PNG, JPEG, GIF and BMP up to 32 MB
+  its least height; tables nested past `Nesting.MaxDepth` become plain paragraphs. A row with merged cells has fewer
+  cells and its own `columnSpans`, a share of the table's width each. Cells have no margins; the editor indents their
+  paragraphs instead. **Pictures** (`<image imageData>`, Base64 in the XML): PNG, JPEG, GIF and BMP up to 32 MB
   each and 2,000 a document, left out when their header claims more pixels than `DocumentLimits` allows.
-  **Page breaks**, **headers and footers** (paragraphs in `<header>` / `<footer>`) and page-number fields are read.
+  **Page breaks**, **headers and footers** (paragraphs in `<header>` / `<footer>`) and page-number fields are read. The number the editor
+  draws itself (`pageNumber-spec` on the footer, with its font, size, colour and the text before it) stands in the
+  middle of the footer's last line.
 - **The other `.udf`**: a Universal Disk Format disc image has the same extension. The content tells them apart
   (`UyapReader.IsUyap`): a ZIP whose `content.xml` has a `<template>` root is UYAP. Given to a document route, a disc
   is refused with `error.udf_not_uyap`, which points to Extract; the archive engine has a UDF → folder edge (Extract
@@ -2951,7 +2964,7 @@ each paragraph keeps its place on the page instead of joining a document's flow.
 - **Fills** (`PdfSlideDrawing`, `PdfShadingPictures`): axial and radial shadings become gradient fills;
   function-based and mesh shadings are drawn into pictures and become gradient fills where they look like a linear or
   radial gradient over the whole shape; tiling patterns repeating upright become tiled picture fills (`a:tile`, the
-  cell's PNG at 96 dpi). Soft masks of one colour or one shading are alphas and alpha gradients; other mask groups are
+  cell's PNG at 96 dpi), an uncoloured one (PaintType 2) once for each colour the content gives it. Soft masks of one colour or one shading are alphas and alpha gradients; other mask groups are
   drawn into a picture of their alpha or luminosity (through the transfer function TR, a light backdrop BC outside the
   group's box too), which pictures take into their own alpha. Multiply / Darken over text put the shape under that
   text; other blend modes, blended pictures and Multiply / Darken over pictures are drawn over their backdrop: the
@@ -2970,7 +2983,13 @@ each paragraph keeps its place on the page instead of joining a document's flow.
   (`error.document_too_complex`); in a PDF at most `MaxGraphicsPixels` (25 million) pixels a picture. Code-blocks
   and wavelet lines are decoded on all cores; a 2400 × 1800 RGB picture takes 2–5 s (lossy or lossless, measured on
   a machine busy with other builds), slower than OpenJPEG.
-- **Not rebuilt yet**: form fields and annotations, text inside pattern cells, vertical CJK writing. PDF → DOCX stays the route for a document that
+- **Annotations and form fields** (`PdfSlideDrawingProcessor.DrawAnnotations`, PDF → SVG too): their appearances
+  (`/AP /N`, the state `/AS` picks) lie on top of the page as a viewer shows them, stretched onto their rectangles:
+  rectangles and lines as shapes, their text and pictures drawn. Not hidden and no-view ones, popups, those on a layer
+  that is off, or ones without an appearance (`/NeedAppearances` forms filled in by a program that wrote none).
+- **Text rendering modes** (`Tr`, PDF → SVG too): text that clips (4 to 7) is drawn, and what is painted after it shows
+  through its letters; filled and stroked text (2, 6) has both in an SVG, on a slide a text box of mode 2 has the fill only.
+- **Not rebuilt yet**: form values as text boxes, text inside pattern cells, vertical CJK writing. PDF → DOCX stays the route for a document that
   should flow.
 
 **Pictures of the pages** (the preset option *Editable slides* turned off, `PdfOptions.EditableSlides`) makes the earlier
@@ -3122,7 +3141,13 @@ metadata, compression, password, PDF/A), so all of them work on the gray file, a
   make blue nearly black. CMYK is as light as the inks print: the lightness of the solid SWOP inks and their overprints,
   mixed by coverage; within 7 of 255 levels of PDFium's own CMYK for mixes without black. Black ink keeps its value, so
   100 % black text is black, not a press profile's dark gray. ICC-based colours are read as gray, RGB or CMYK by their
-  number of components, without their profile.
+  number of components, unless their profile has lookup tables (next point).
+- **ICC profiles with a table for each rendering intent** (`PdfIccGray`: press CMYK profiles, scanner RGB ones): the
+  gray is as light as the table for the intent says, that of the content (`ri`, a graphics state's `/RI`) or of the
+  picture (`/Intent`), else relative colorimetric; a missing table is AToB0's. Black point compensation keeps black ink
+  black, and paper is white under the absolute intent too. A separation takes its tint transform's colour through its
+  alternate's profile. Profiles of curves and a matrix (sRGB, Adobe RGB) stay read as sRGB. At most 64 profiles a PDF,
+  32 MB each. shortcut: a form starts with the default intent, and a picture without one has it too.
 - **Content** (`PdfGrayContent`): the colour operators of pages, forms, tiling patterns, Type 3 glyphs, annotation
   appearances and default appearances become `g` / `G`, from device, calibrated, ICC-based, Lab, Indexed, Separation and
   DeviceN spaces; every other byte is copied, so text, tags and layers stay. Damaged content is stepped over.
@@ -3369,6 +3394,29 @@ is there (CI's metadata job).
   (`error.metadata_refused`).
 - Differences from ExifTool's writing: a new EXIF gets only the field and the version numbers the standard asks for, not a
   resolution; a value must be one of the printed words, whole; `XMP-exif` coordinates keep eight decimals of a minute.
+
+### The document information of a PDF
+
+`Metadata/PdfFields` on `Pdf/PdfRevision`, a strict reader of a PDF's cross-reference tables and streams (hybrid files
+too) that writes incremental updates: the file stays byte for byte and the changed objects, a table or stream of the same
+kind as its last one and a trailer go behind it. So earlier values can still be found in the file, as with ExifTool and as
+the window says; the *Remove metadata* preset writes the PDF anew.
+
+- **Shown**: title, author, subject, keywords, creator, producer, the two dates and trapped (`PDF:Title` …), other text
+  entries of the document information (locked), version and page count, and the XMP packet by the rules above.
+- **Changed**: those nine and the packet's properties. The information and the packet say the same thing twice, so a
+  change of one goes into the other: title, author, subject and keywords (`dc:title`, `dc:creator`, `dc:description`,
+  `pdf:Keywords`, and `dc:subject` where it held the same words), creator, producer, dates and trapped. A packet is made
+  only when an XMP field is asked for, and then says all the information does. When both are asked for with different
+  values, each is written as asked.
+- **PDF/A-1, -2, -3** stay what they are: the identification is locked, the packet is written unpacked, values that would
+  differ between the two are refused, and *Remove everything* leaves only the identification. **PDF/UA and PDF/X** keep a
+  title: taking it out is refused.
+- **Shown only**, and refused by a preset (it goes to ExifTool when there is one, otherwise
+  `error.metadata_refused`): a signed PDF (a `/ByteRange` anywhere, `/SigFlags`, `/Perms`), an encrypted one, one whose
+  cross-reference table is damaged (both read by PdfPig; none without its password), PDF/A-4, one that says an entry twice.
+- **Checked**: the copy starts with the file's own bytes, every change and its twin read as asked, every other field as
+  before.
 
 ## Page range words
 

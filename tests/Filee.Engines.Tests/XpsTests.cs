@@ -526,7 +526,7 @@ public sealed class XpsTests(EngineFixture fx) : IClassFixture<EngineFixture>, I
     /// An ICC profile of <paramref name="tags"/> (signature, data), each tag aligned to four bytes; the header names the
     /// class, colour space and PCS and the version (2 or 4).
     /// </summary>
-    private static byte[] Icc(string deviceClass, string space, string pcs, byte version, params (string Signature, byte[] Data)[] tags)
+    internal static byte[] Icc(string deviceClass, string space, string pcs, byte version, params (string Signature, byte[] Data)[] tags)
     {
         var offsets = new int[tags.Length];
         var at = 128 + 4 + 12 * tags.Length;

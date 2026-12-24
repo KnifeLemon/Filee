@@ -10,7 +10,8 @@
 // colorimetric), so files look as they did when the preset ran Ghostscript. ISO 32000's plain formula (0.3 R + 0.59 G
 // + 0.11 B) would turn blue almost black and red much darker. CMYK is as light as inks on paper are (cyan is no bright
 // turquoise): the lightness of the solid inks and their overprints, as SWOP presses print them, mixed by coverage. Black
-// ink alone keeps its value, so 100 % black text is black, not the dark gray a press profile makes of it.
+// ink alone keeps its value, so 100 % black text is black, not the dark gray a press profile makes of it. Colours with
+// an ICC profile that has lookup tables are as light as the profile says (PdfIccGray).
 //
 // Left as they are: soft masks (they are transparency, not colour), so the groups a graphics state's /SMask draws are
 // not walked into; gray pictures, JBIG2 and fax ones among them. A signature is taken out of its field, because the

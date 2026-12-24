@@ -459,10 +459,14 @@ internal sealed class OdsReader
     /// <summary>Formatting properties of one style; unset ones inherit from the parent style.</summary>
     private sealed class StyleProperties
     {
-        private bool? _bold, _italic, _underline, _strike, _wrap, _shrink, _stacked;
+        private bool? _bold, _italic, _underline, _double, _strike, _wrap, _shrink, _stacked, _repeat;
+        private int? _script;
         private double? _size, _rotation, _indent;
         private string? _color, _fill, _textAlign, _alignSource, _verticalAlign, _font;
         private CellBorder? _left, _right, _top, _bottom, _diagonalUp, _diagonalDown;
+
+        /// <summary>What the printer doesn't draw, by attribute: whether the style asks for it.</summary>
+        private readonly Dictionary<XName, bool> _undrawn = [];
 
         public void Apply(XElement style)
         {
@@ -474,6 +478,20 @@ internal sealed class OdsReader
                     _italic = italic is "italic" or "oblique";
                 if (Attr(text, Style + "text-underline-style") is { } underline)
                     _underline = underline != "none";
+                if (Attr(text, Style + "text-underline-type") is { } lines)
+                    _double = lines == "double";
+                if (Attr(text, Style + "text-position") is { } position)
+                    _script = position.Split(' ')[0] switch
+                    {
+                        "super" => 1,
+                        "sub" => -1,
+                        var raised => double.TryParse(raised.TrimEnd('%'), NumberStyles.Float, CultureInfo.InvariantCulture, out var percent) && double.IsFinite(percent) ? Math.Sign(percent) : 0,
+                    };
+                foreach (var (name, neutral) in Undrawn)
+                {
+                    if (Attr(text, name) is { } value)
+                        _undrawn[name] = !neutral.Contains(value);
+                }
                 if (Attr(text, Style + "text-line-through-style") is { } strike)
                     _strike = strike != "none";
                 if (Points(Attr(text, Fo + "font-size")) is { } size)
@@ -497,6 +515,10 @@ internal sealed class OdsReader
                 if (Attr(cell, Fo + "wrap-option") is { } wrap)
                     _wrap = wrap == "wrap";
                 _alignSource = Attr(cell, Style + "text-align-source") ?? _alignSource;
+                if (Attr(cell, Style + "repeat-content") is { } repeat)
+                    _repeat = repeat == "true";
+                if (Attr(cell, Style + "print-content") is { } printed)
+                    _undrawn[Style + "print-content"] = printed == "false";
                 if (Attr(cell, Style + "shrink-to-fit") is { } shrink)
                     _shrink = shrink == "true";
                 if (double.TryParse(Attr(cell, Style + "rotation-angle")?.TrimEnd('d', 'e', 'g'), NumberStyles.Float, CultureInfo.InvariantCulture, out var angle))
@@ -512,7 +534,14 @@ internal sealed class OdsReader
                 _indent = margin;
         }
 
-        /// <summary>What is set, for a conditional format (which changes neither size, font nor alignment in Excel).</summary>
+        /// <summary>Text properties the printer doesn't draw, with the values that ask for nothing.</summary>
+        private static readonly (XName Name, string[] Neutral)[] Undrawn =
+        [
+            (Fo + "text-shadow", ["none"]), (Style + "text-outline", ["false"]), (Style + "text-overline-style", ["none"]), (Style + "font-relief", ["none"]),
+            (Style + "text-emphasize", ["none"]), (Fo + "letter-spacing", ["normal", "0", "0cm", "0in", "0mm", "0pt"]), (Style + "text-scale", ["100%"]),
+        ];
+
+        /// <summary>What is set, for a conditional format.</summary>
         public DifferentialStyle ToDifferentialStyle() => new()
         {
             Fill = _fill,
@@ -525,7 +554,42 @@ internal sealed class OdsReader
             Right = _right,
             Top = _top,
             Bottom = _bottom,
+            FontName = _font,
+            FontSize = _size,
+            Align = _alignSource is null && _textAlign is null ? null : Align,
+            SpecialAlign = _repeat is null && _textAlign is null ? null : SpecialAlign,
+            DoubleUnderline = _double,
+            Script = _script,
+            Incomplete = _undrawn.ContainsValue(true),
+            VerticalAlign = _verticalAlign is null ? null : VerticalAlign,
+            Wrap = _wrap,
+            Shrink = _shrink,
+            Indent = _indent is null ? null : Indent,
+            Rotation = _stacked is null && _rotation is null ? null : _stacked == true ? CellStyle.Stacked : Rotation(_rotation),
+            DiagonalUp = _diagonalUp,
+            DiagonalDown = _diagonalDown,
         };
+
+        // "value-type" = Calc's automatic alignment (numbers right, text left), like Excel's General.
+        private CellAlign Align => _alignSource == "value-type" ? CellAlign.General : _textAlign switch
+        {
+            "start" or "left" or "justify" => CellAlign.Left,
+            "center" => CellAlign.Center,
+            "end" or "right" => CellAlign.Right,
+            _ => CellAlign.General,
+        };
+
+        private CellSpecialAlign SpecialAlign => _repeat == true ? CellSpecialAlign.Fill : _textAlign == "justify" ? CellSpecialAlign.Justify : CellSpecialAlign.None;
+
+        private CellVerticalAlign VerticalAlign => _verticalAlign switch
+        {
+            "top" => CellVerticalAlign.Top,
+            "middle" => CellVerticalAlign.Center,
+            _ => CellVerticalAlign.Bottom,
+        };
+
+        // Excel's indent level is three spaces (about 7.5 pt of Calibri 11).
+        private int Indent => _indent is > 0 and < 2000 ? (int)Math.Round(_indent.Value / 7.5) : 0;
 
         public CellStyle ToCellStyle() => new()
         {
@@ -536,26 +600,15 @@ internal sealed class OdsReader
             FontSize = _size,
             Color = _color,
             Fill = _fill,
-            // "value-type" = Calc's automatic alignment (numbers right, text left), like Excel's General.
-            Align = _alignSource == "value-type" ? CellAlign.General : _textAlign switch
-            {
-                "start" or "left" or "justify" => CellAlign.Left,
-                "center" => CellAlign.Center,
-                "end" or "right" => CellAlign.Right,
-                _ => CellAlign.General,
-            },
-            VerticalAlign = _verticalAlign switch
-            {
-                "top" => CellVerticalAlign.Top,
-                "middle" => CellVerticalAlign.Center,
-                _ => CellVerticalAlign.Bottom,
-            },
+            Align = Align,
+            VerticalAlign = VerticalAlign,
             Wrap = _wrap ?? false,
             Shrink = _shrink ?? false,
             FontName = _font,
-            SpecialAlign = _textAlign == "justify" ? CellSpecialAlign.Justify : CellSpecialAlign.None,
-            // Excel's indent level is three spaces (about 7.5 pt of Calibri 11).
-            Indent = _indent is > 0 and < 2000 ? (int)Math.Round(_indent.Value / 7.5) : 0,
+            DoubleUnderline = _underline == true && _double == true,
+            Script = _script ?? 0,
+            SpecialAlign = SpecialAlign,
+            Indent = Indent,
             Rotation = _stacked == true ? CellStyle.Stacked : Rotation(_rotation),
             DiagonalUp = _diagonalUp ?? CellBorder.None,
             DiagonalDown = _diagonalDown ?? CellBorder.None,

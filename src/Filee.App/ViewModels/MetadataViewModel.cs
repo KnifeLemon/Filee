@@ -3,9 +3,10 @@
 // removed or added and Remove location / Remove everything clear many at once. Saving starts an ordinary conversion
 // (MetadataTool) that writes only the metadata, into a copy or in the original's place, shown in the toast. ExifTool runs
 // apart, under limits, and stops when the window closes, as a file can make a reader hang or fill the memory. Without it
-// the window offers it, and shows the common fields of the pictures Filee reads itself (MetadataReader, under limits of
-// its own), says that the file can hold more, and lets those of a JPEG, PNG or WebP be changed (MetadataWriter). Remove
-// location and Remove everything are there too, for the pictures Filee cleans itself (MetadataCleaner).
+// the window offers it, and shows the common fields of the pictures and PDFs Filee reads itself (MetadataReader, under
+// limits of its own), says that the file can hold more, and lets those of a JPEG, PNG, WebP or PDF be changed
+// (MetadataWriter). Remove location and Remove everything are there too, for the pictures Filee cleans itself
+// (MetadataCleaner) and for the PDFs it changes.
 
 using System.Collections.ObjectModel;
 using System.Text.RegularExpressions;
@@ -392,7 +393,7 @@ public sealed partial class MetadataViewModel : ObservableObject, IDisposable
         _holdsMore = _look?.HoldsMore ?? ExifTool.HoldsMore(fields);
         EmbeddedNotice = _holdsMore ? _loc.Format("metadata.embedded", _loc["preset.remove_metadata"]) : "";
         // A picture Filee can't clean it doesn't change either.
-        CanEdit = exifTool is not null ? !IsUnwritable : own is { CanWrite: true } && _look is not null;
+        CanEdit = exifTool is not null ? !IsUnwritable : own is { CanWrite: true } && (_look is not null || !MetadataCleaner.Handles(_formatId));
         CanClear = CanEdit || _look is not null;
         _outOfReach = CanEdit && own is null ? ExifTool.LocationOutOfReach(fields) : [];
         _cutShort = CanEdit && own is null ? ExifTool.CutShortLists(fields) : [];
@@ -429,7 +430,7 @@ public sealed partial class MetadataViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>The common fields of a picture Filee reads itself, or null: another kind of file, or one it can't read.</summary>
+    /// <summary>The common fields of a picture or PDF Filee reads itself, or null: another kind of file, or one it can't read.</summary>
     private async Task<OwnFields?> ReadOwnAsync(string path)
     {
         if (_closed || !MetadataReader.Handles(_formatId))

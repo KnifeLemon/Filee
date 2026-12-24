@@ -292,7 +292,7 @@ internal sealed partial class XlsbReader
     /// <summary>A BrtBeginSparklineGroup: what its sparklines have in common; null for a type that isn't one.</summary>
     private SparklineGroup? ReadSparklineGroup(Fields fields)
     {
-        Future(ref fields);
+        var (_, formulas) = Future(ref fields);
         var flags = fields.U16();
         bool On(int bit) => (flags >> bit & 1) != 0;
         var colors = new string?[8]; // series, negative, axis, markers, first, last, high, low
@@ -322,6 +322,7 @@ internal sealed partial class XlsbReader
             Hidden = On(10),
             RightToLeft = On(15),
             ByDate = On(0),
+            Dates = formulas is [var dates, ..] ? FormulaText(dates.Rgce, default) : null,
         };
     }
 

@@ -18,6 +18,39 @@ change, a language may repeat; a language without lines shows the English ones):
 
 Rename this heading to the version number when you release it.
 
+### Documents
+
+- **UYAP documents (`.udf`) print closer to the UYAP editor**: line height, merged cells, cell margins and the page
+  number in the footer follow a PDF the editor made. (#1338)
+
+### Spreadsheets
+
+- **Pictures inside shapes print as Excel shows them**. A picture that fills an oval, a star or any other preset shape
+  is cut to that shape, and a picture set to tile repeats, turned with the shape or not as the file says. Pictures
+  inside a group now come along to Word, HWPX and ODT too, at their size. Freeform shapes are still left out. (#2461)
+- **XLS files keep their own theme colours**. Cells and conditional formats in a colour of the workbook's theme take
+  that colour, not the nearest of the 56 old ones or Office's default.
+- **Conditional formats in ODS files change more than colours**. A rule's font, text size, alignment, wrapping and
+  rotation print too, and a shadow or outline Filee can't draw is named in the file's notice.
+- **More conditional formats and sparklines print**. Rules may look values up with VLOOKUP, HLOOKUP, INDEX and MATCH,
+  rules in XLS files may use the workbook's names, and sparklines with a date axis have their points where the days are.
+- **Pictures placed in cells of XLSB files show**, as they do for XLSX (#2408), and a picture cropped in WPS is cut the
+  same way.
+
+### PDF
+
+- **PDF title, author, subject and keywords without ExifTool.** The Metadata window and metadata presets read and change
+  them themselves, in the document information and the XMP metadata alike. A PDF/A stays one. Signed and encrypted PDFs
+  are shown but not changed.
+- **PDF → SVG and PDF → PowerPoint draw comments and form fields**: stamps, highlights, filled-in values and checked boxes
+  are where the PDF has them. Forms placed at another size are no longer cut away, and an SVG leaves out layers that are off.
+- **Hatches and other patterns keep their colour in PDF → SVG and PDF → PowerPoint**: patterns coloured where they are
+  used came out black, and text filled with a gradient or pattern was painted wrong on slides.
+- **PDF → SVG keeps the outline of text that is both filled and outlined**, and PDF → PowerPoint no longer loses the
+  outlines of letters a picture or colour shows through.
+- **Grayscale PDFs read press and scanner colour profiles**: colours, spot colours and pictures with one become as light as
+  the profile says for their rendering intent. Black text stays black.
+
 ## 2.8.0
 
 <!-- update

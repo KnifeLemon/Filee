@@ -242,6 +242,129 @@ public class PdfGrayContentTests(EngineFixture fx) : IClassFixture<EngineFixture
         Assert.Equal(128, gray.GetPixel(60, 180).Red, 1.0);
     }
 
+    // ───────────────────────── ICC profiles with a table for each rendering intent ─────────────────────────
+
+    /// <summary>L* of a full first channel under each intent (AToB0 perceptual, AToB1 colorimetric, AToB2 saturation), and of black.</summary>
+    private static readonly double[] Lightness = [70, 50, 30];
+
+    private const double Black = 10;
+
+    /// <summary>
+    /// A profile of three lut16 tables on a grid of 2: the first channel goes from white to its intent's lightness, a
+    /// CMYK one's black ink to <see cref="Black"/>. An RGB one is black at 0 0 0 and that light at 1 0 0, else white.
+    /// </summary>
+    private static byte[] IntentProfile(bool cmyk, int tables = 3)
+    {
+        var channels = cmyk ? 4 : 3;
+        var tags = new List<(string, byte[])>();
+        for (var t = 0; t < tables; t++)
+        {
+            var lut = new List<byte>([.. "mft2"u8, 0, 0, 0, 0, (byte)channels, 3, 2, 0]);
+            void Word(double value) => lut.AddRange([(byte)((int)value >> 8), (byte)(int)value]);
+            for (var i = 0; i < 9; i++)
+                lut.AddRange([0, (byte)(i % 4 == 0 ? 1 : 0), 0, 0]);
+            Word(2);
+            Word(2);
+            for (var i = 0; i < channels; i++)
+            {
+                Word(0);
+                Word(65535);
+            }
+            for (var corner = 0; corner < 1 << channels; corner++)
+            {
+                var l = cmyk ? (corner & 1) == 1 ? Black : (corner & 8) == 8 ? Lightness[t] : 100
+                    : corner == 0 ? Black : corner == 4 ? Lightness[t] : 100;
+                Word(Math.Round(l * 652.8));
+                Word(0x8000);
+                Word(0x8000);
+            }
+            for (var i = 0; i < 3; i++)
+            {
+                Word(0);
+                Word(65535);
+            }
+            tags.Add(($"A2B{t}", [.. lut]));
+        }
+        return XpsTests.Icc(cmyk ? "prtr" : "scnr", cmyk ? "CMYK" : "RGB ", "Lab ", 2, [.. tags]);
+    }
+
+    /// <summary>The gray of a lightness after black point compensation.</summary>
+    private static double GrayOf(double lightness)
+    {
+        static double Y(double l) => l > 8 ? Math.Pow((l + 16) / 116, 3) : l * 27 / 24389;
+        return PdfGray.Encode((Y(lightness) - Y(Black)) / (1 - Y(Black)));
+    }
+
+    [Fact]
+    public async Task Colours_of_a_profile_are_as_light_as_its_table_for_the_rendering_intent_says()
+    {
+        var (perceptual, colorimetric, saturation) = (GrayOf(70), GrayOf(50), GrayOf(30));
+        (string Code, double Gray)[] colours =
+        [
+            ("/Icc cs 1 0 0 0 scn", colorimetric), // the default
+            ("0.5 0 0 0 scn", GrayOf(75)),
+            ("0 0 0 1 scn", 0), ("0 0 0 0 scn", 1), // black ink is black, paper white
+            ("q /Perceptual ri 1 0 0 0 scn", perceptual), ("Q 1 0 0 0 scn", colorimetric), // Q brings the intent back
+            ("/Sat gs 1 0 0 0 scn", saturation),
+            ("/AbsoluteColorimetric ri 1 0 0 0 scn", colorimetric),
+            ("/Unheard ri 1 0 0 0 scn", colorimetric),
+            ("/Saturation ri /Spot cs 1 scn", saturation), // the tint's colour in the alternate space
+            ("0.5 scn", GrayOf(65)),
+            ("/Two cs 1 0 scn", saturation),
+            ("/Idx cs 1 sc", saturation),
+            ("/Perceptual ri /Scan cs 1 0 0 sc", perceptual),
+            ("/Curves cs 1 0 0 sc", PdfGray.Of(1.0, 0, 0)), // no tables: as sRGB
+        ];
+        var pdf = new Raw(string.Concat(colours.Select((c, i) => $"{c.Code} {i * 13} 0 13 60 re f\n")) + "1 0 0 RG q 60 0 0 60 0 100 cm /Im Do Q q 60 0 0 60 100 100 cm 0 0 1 1 re W n /Sh sh Q");
+        var icc = pdf.Add("/N 4/Alternate/DeviceCMYK", IntentProfile(cmyk: true));
+        var scan = pdf.Add("/N 3", IntentProfile(cmyk: false));
+        var srgb = pdf.Add("/N 3", SrgbBytes());
+        var two = pdf.Add("/FunctionType 4/Domain[0 1 0 1]/Range[0 1 0 1 0 1 0 1]", "{ pop 0 0 0 }");
+        var image = pdf.Add($"/Type/XObject/Subtype/Image/Width 2/Height 1/BitsPerComponent 8/ColorSpace[/ICCBased {icc}]/Intent/Perceptual", [255, 0, 0, 0, 0, 0, 0, 255]);
+        const string ToCyan = "<</FunctionType 2/Domain[0 1]/C0[0 0 0 0]/C1[1 0 0 0]/N 1>>";
+        pdf.Resources = $"/ExtGState<</Sat<</RI/Saturation>>>>/XObject<</Im {image}>>"
+            + $"/ColorSpace<</Icc[/ICCBased {icc}]/Scan[/ICCBased {scan}]/Curves[/ICCBased {srgb}]/Spot[/Separation/Cyan[/ICCBased {icc}]{ToCyan}]"
+            + $"/Two[/DeviceN[/A/B][/ICCBased {icc}]{two}]/Idx[/Indexed[/ICCBased {icc}]1<00000000FF000000>]>>"
+            + $"/Shading<</Sh<</ShadingType 2/ColorSpace[/ICCBased {icc}]/Coords[0 0 1 0]/Function{ToCyan}>>>>";
+
+        var (_, after, notice) = await GrayAsync(pdf);
+
+        Assert.Null(notice);
+        using var gray = Draw(after);
+        double At(double x, double y) => gray.GetPixel((int)(x * gray.Width / 200), (int)((200 - y) * gray.Height / 200)).Red;
+        for (var i = 0; i < colours.Length; i++)
+            Assert.True(Math.Abs(At(i * 13 + 6, 30) - colours[i].Gray * 255) <= 1.5, $"{colours[i].Code}: {At(i * 13 + 6, 30)}, not {colours[i].Gray * 255:0.#}");
+        Assert.Equal(perceptual * 255, At(5, 130), 1.5);
+        Assert.Equal(0, At(55, 130), 1.5);
+        Assert.Equal(255, At(101, 130), 4.0);
+        Assert.Equal(colorimetric * 255, At(159, 130), 4.0);
+    }
+
+    [Fact]
+    public void A_profile_that_cant_be_used_leaves_its_colours_to_the_device_space()
+    {
+        var profile = IntentProfile(cmyk: true);
+        Assert.NotNull(PdfIccGray.Create(profile, 4, PdfIntent.Saturation));
+        // One table for all intents.
+        var one = PdfIccGray.Create(IntentProfile(cmyk: true, tables: 1), 4, PdfIntent.Saturation);
+        Assert.Equal(GrayOf(70), one!.Gray([1, 0, 0, 0]), 0.001);
+        Assert.Equal(1, one.Gray([double.NaN, -3]), 0.001);
+        Assert.Equal(0, one.Gray([0, 0, 0, 7]), 0.001);
+
+        Assert.Null(PdfIccGray.Create(profile, 3, default)); // of another colour space than the PDF says
+        Assert.Null(PdfIccGray.Create(SrgbBytes(), 3, default)); // curves and a matrix
+        Assert.Null(PdfIccGray.Create([], 4, default));
+        profile = IntentProfile(cmyk: false, tables: 1);
+        for (var length = 0; length < profile.Length; length += 7)
+            PdfIccGray.Create(profile[..length], 3, default);
+        for (var i = 0; i < profile.Length; i++)
+        {
+            var damaged = (byte[])profile.Clone();
+            damaged[i] ^= 0xFF;
+            PdfIccGray.Create(damaged, 3, default);
+        }
+    }
+
     [Fact]
     public async Task Damage_in_the_content_is_stepped_over()
     {

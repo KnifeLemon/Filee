@@ -29,7 +29,8 @@
 //
 // What UYAP has no place for: the paper is A4 (the only size Filee has seen, mediaSizeName 1) turned for landscape;
 // one header and one footer (the first section's, both-pages before odd before even); later sections start on a new
-// page; page-number fields are left out (the editor keeps its page numbers on the footer, in a form not known yet);
+// page; a footer line with nothing but the page number becomes the
+// footer's pageNumber-spec, and other page-number fields are left out;
 // a list's start number goes; notes become numbers in the text with their text after the section's body; text boxes
 // become their paragraphs after the paragraph they were in; shapes, bookmarks and link targets go (link text stays).
 // Merged rows become cells under the first one without the borders between them (UYAP merges columns only); nested
@@ -85,6 +86,7 @@ internal sealed class UyapWriter
     private int _objects;
     private int _pictures;
     private int _width;
+    private bool _inCell;
     private bool _firstBlock = true;
 
     /// <summary>Notes of the section being written, written after its body.</summary>
@@ -312,7 +314,20 @@ internal sealed class UyapWriter
     private void Story(string name, List<HBlock> blocks)
     {
         Element();
-        Xml($"<{name} background=\"-1\" foreground=\"-16777216\" >");
+        // The editor draws the page number itself, in the middle of the footer's last line: a line holding nothing but
+        // the number becomes that (and an empty line for it); a number inside a text can't be kept.
+        var number = blocks.OfType<HParagraph>().LastOrDefault(IsPageNumber);
+        var spec = "";
+        if (number?.Inlines.OfType<HField>().First().Format is { } format)
+        {
+            spec = $" pageNumber-spec=\"BSP32_40\" pageNumber-color=\"{JavaColor(format.Color is { Length: 7 } color ? color : "#000000")}\""
+                   + $" pageNumber-fontFace=\"{Escape(format.Font is { Length: > 0 } font ? font : "Times New Roman")}\""
+                   + $" pageNumber-fontSize=\"{Math.Clamp((format.Size ?? 1200) / 100, 1, 999)}\" pageNumber-foreStr=\"\" pageNumber-pageStartNumStr=\"\"";
+            // The number stands on the last line: its own when it came last, else the text's.
+            if (blocks[^1] != number && blocks.Count > 1)
+                blocks = [.. blocks.Where(b => b != number)];
+        }
+        Xml($"<{name} background=\"-1\" foreground=\"-16777216\"{spec} >");
         var first = _firstBlock;
         _firstBlock = true;
         Blocks(blocks, 1);
@@ -320,6 +335,11 @@ internal sealed class UyapWriter
         _firstBlock = first;
         Xml($"</{name}>");
     }
+
+    /// <summary>A paragraph holding a page number and nothing else to see.</summary>
+    private static bool IsPageNumber(HParagraph paragraph) =>
+        paragraph.Inlines.Count(i => i is HField { Kind: HFieldKind.PageNumber, Stored: null or "" }) == 1
+        && paragraph.Inlines.All(i => i is HTab or HField { Kind: HFieldKind.PageNumber } || i is HText text && string.IsNullOrWhiteSpace(text.Text));
 
     /// <summary>A page break: the editor's page-break element with its own (empty) paragraph.</summary>
     private void PageBreak()
@@ -561,6 +581,11 @@ internal sealed class UyapWriter
             left = 1800 * (Math.Clamp(list.Level, 0, 8) + 1);
             firstLine ??= list.Numbered ? -1800 : 0;
         }
+        // The editor's cells have no margins: it keeps the text off the border with these indents.
+        if (_inCell && left is null or 0 && firstLine is null or >= 0)
+            left = 300;
+        if (_inCell && f.Right is null or 0)
+            f = f with { Right = 100 };
         // Indents of 0 are left out, as the editor does.
         if (left is { } start && start != 0)
             sb.Append($" LeftIndent=\"{Points(start)}\"");
@@ -736,14 +761,28 @@ internal sealed class UyapWriter
         // Per column: the cell spanning rows down over it, its first column and its last row.
         var spans = new (HCell Cell, int Column, int LastRow)?[columns];
         var outerWidth = _width;
+
+        // A row with merged cells names its cells' widths, as the editor's does; the loop below makes the same cells.
+        string RowSpans(int r, List<(HCell Cell, int Column)> cells)
+        {
+            var shares = new List<string>();
+            for (var column = 0; column < columns;)
+            {
+                var cell = cells.Find(p => p.Column == column).Cell ?? (spans[column] is { } s && s.Column == column && s.LastRow >= r ? s.Cell : null);
+                var colSpan = Math.Clamp(cell?.ColSpan ?? 1, 1, columns - column);
+                shares.Add(Points(Math.Max(100, widths.Skip(column).Take(colSpan).Sum())));
+                column += colSpan;
+            }
+            return shares.Count == columns ? "" : $" columnSpans=\"{string.Join(',', shares)}\"";
+        }
         for (var r = 0; r < placed.Count; r++)
         {
             _token.ThrowIfCancellationRequested();
             var row = table.Rows[r];
             Element();
             var height = row.Height is > 0 and var h ? $" height=\"{Points(h)}\"" : "";
-            Xml($"<row rowName=\"row{r + 1}\" rowType=\"{(row.Header ? "headerRow" : "dataRow")}\"{height} >");
             var cells = placed[r].OrderBy(p => p.Column).ToList();
+            Xml($"<row rowName=\"row{r + 1}\" rowType=\"{(row.Header ? "headerRow" : "dataRow")}\"{height}{RowSpans(r, cells)} >");
             var next = 0;
             var column = 0;
             while (column < columns)
@@ -819,12 +858,13 @@ internal sealed class UyapWriter
         }
         sb.Append(" >");
         Xml(sb.ToString());
-        var first = _firstBlock;
+        var (first, inCell) = (_firstBlock, _inCell);
+        _inCell = true;
         if (blocks.Count == 0)
             Paragraph(new HParagraph { MarkFormat = cell is null ? default : FirstMark(cell) }, depth + 1);
         else
             Blocks(blocks, depth + 1);
-        _firstBlock = first;
+        (_firstBlock, _inCell) = (first, inCell);
         Xml("</cell>");
     }
 

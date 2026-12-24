@@ -196,7 +196,7 @@ jobs:
           echo "$RUNNER_TEMP/exiftool" >> "$GITHUB_PATH"
 
       - name: Test
-        run: dotnet test tests/Filee.Engines.Tests -c Release --filter "FullyQualifiedName~MetadataTests"
+        run: dotnet test tests/Filee.Engines.Tests -c Release --filter "FullyQualifiedName~MetadataTests|FullyQualifiedName~OwnPdfFieldsTests"
 
       # Exact seeks (#1205): every frame of numbered MP4, MPEG-TS, MPEG-PS and open-GOP HEVC videos, and clips, playback
       # and Live Photos from MPEG-TS. FILEE_TEST_FFMPEG=required makes a missing FFmpeg fail them instead of skipping.

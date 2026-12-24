@@ -54,6 +54,12 @@ internal static class XlsReader
         if (layout.Sheets.Count == 0)
             book.Sheets.Add(new Worksheet("Sheet")); // chart sheets only, or nothing at all
         shown.Add(book.Sheets.Count);
+        foreach (var (name, formula) in layout.Names)
+            book.Names[name] = formula;
+        // Hidden sheets are read only when a conditional format's formula points to them (through a name).
+        var hidden = layout.Sheets.Where(s => s.Hidden is not null).Select(s => s.Hidden!.Value).ToList();
+        if (hidden.Count > 0 && layout.ReadHidden is { } read && ConditionalFormatting.SheetsPointedTo(book) is { Count: > 0 } wanted)
+            book.FormulaSheets.AddRange(hidden.Where(sheet => wanted.Contains(sheet.Name)).Select(read));
         // Chart sheets print between the worksheets around them.
         foreach (var chartSheet in layout.ChartSheets)
         {
