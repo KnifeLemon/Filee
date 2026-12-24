@@ -115,6 +115,10 @@ zh: 图片预设可以在每张图片上加上你的标志，并按所在位置�
   became one JPG (or PNG, …) per layer, and a PDF a page per layer. It now becomes one picture of the whole image, as
   Photoshop shows it; the pages of a multi-page TIFF are still converted one by one.
 
+- **Word text with a phonetic guide no longer disappears**. Words with small letters over them, such as Japanese kanji
+  with furigana, went missing when Filee converted a DOCX. The words are there now; the small letters over them are still
+  left out.
+
 - **PDF tables with emoji or long text stay tables** (by @HarryHeYu, #1311). Text running over the edge of its cell
   made Filee drop the whole table and write its words as paragraphs. It now stays in the cell it starts in.
 
