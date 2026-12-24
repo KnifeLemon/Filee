@@ -49,7 +49,7 @@ Rename this heading to the version number when you release it.
 - **PDF → SVG and PDF → PowerPoint draw the text inside patterns and masks**, and a mask of one shape, such as a round
   photo frame, cuts to that shape again.
 - **PDF → PowerPoint keeps slanted text at any angle**. Text that didn't run at a whole degree was lost. Coloured glyphs
-  of fonts drawn by the PDF itself (Type 3) are on the slide too.
+  of fonts drawn by the PDF itself (Type 3) are on the slide too, and text seen through larger letters is cut by them.
 - **PDF → SVG, PDF → PowerPoint and grayscale PDFs follow RGB colour profiles** such as Adobe RGB and Display P3: colours,
   gradients and photos in one look as they should instead of duller.
 - **PDF → SVG and PDF → PowerPoint show form fields that only have a value**, as forms filled in by a script do: text,
