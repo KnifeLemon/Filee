@@ -66,11 +66,12 @@ public sealed class PdfiumConverter : IConverter, IImageTransformer
                 }
                 else
                 {
+                    var renderProfile = cmyk.OutputProfile ?? cmyk.EmbeddedProfile;
                     IReadOnlyList<string> files = [];
                     try
                     {
                         files = await GhostscriptConverter.RenderCmykAsync(gs, step.InputPath, pages.Count < pageCount ? pages : null, dpi,
-                            cmyk.OutputProfile, step.WorkDirectory, cancellationToken, progress is null ? null : new SubProgress(progress, 0, 0.6));
+                            renderProfile, step.WorkDirectory, cancellationToken, progress is null ? null : new SubProgress(progress, 0, 0.6));
                     }
                     catch (InvalidOperationException)
                     {
@@ -78,6 +79,7 @@ public sealed class PdfiumConverter : IConverter, IImageTransformer
                     }
                     if (files.Count == pages.Count)
                     {
+                        // Only an output intent profile is written into the picture; an embedded colour-space profile is not.
                         var frames = files.Select(file => ReadCmyk(file, dpi, cmyk.OutputProfile));
                         return Encode(step, pages, dpi, frames, progress is null ? null : new SubProgress(progress, 0.6, 0.4), cancellationToken);
                     }

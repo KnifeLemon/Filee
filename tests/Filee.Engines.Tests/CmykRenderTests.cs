@@ -1,6 +1,7 @@
 // CMYK print files (issue #1027): a PDF or Illustrator file drawn in CMYK comes out as a CMYK JPG or TIFF with its ink
 // values when Ghostscript is installed (those tests are skipped without it); RGB documents and other targets keep
-// PDFium's RGB rendering. The documents are written with PDFsharp in CMYK colour mode, so their fills use the k operator.
+// PDFium's RGB rendering. The documents are written with PDFsharp in CMYK colour mode, so their fills use the k operator;
+// ICCBased colours embed a four-channel profile in the page's colour space instead.
 
 using Filee.Core.Conversion;
 using Filee.Core.Presets;
@@ -50,6 +51,39 @@ public class CmykRenderTests(EngineFixture fx) : IClassFixture<EngineFixture>
         }
         if (outputProfile is not null)
             AddOutputIntent(document, outputProfile);
+        var path = Path.Combine(folder, name);
+        document.Save(path);
+        return path;
+    }
+
+    /// <summary>
+    /// A 200 x 100 pt PDF whose fills are ICCBased CMYK colours (issue #1027: Illustrator print files) with
+    /// <paramref name="profile"/> embedded in the colour space and no output intent.
+    /// </summary>
+    private static string MakeIccPdf(string folder, string name, byte[]? profile = null, byte[]? secondProfile = null)
+    {
+        using var document = new PdfDocument();
+        var page = document.AddPage();
+        page.Width = XUnit.FromPoint(200);
+        page.Height = XUnit.FromPoint(100);
+        var spaces = new PdfDictionary(document);
+        var icc = new PdfDictionary(document);
+        icc.CreateStream(profile ?? ColorProfiles.CoatedFOGRA39.ToByteArray());
+        icc.Elements.SetInteger("/N", 4);
+        document.Internals.AddObject(icc);
+        spaces.Elements["/CS0"] = new PdfArray(document, new PdfName("/ICCBased"), icc.Reference!);
+        var content = "/CS0 cs 0 1 1 0 scn 0 0 100 100 re f 0 0 0 1 scn 100 0 100 100 re f";
+        if (secondProfile is not null)
+        {
+            var second = new PdfDictionary(document);
+            second.CreateStream(secondProfile);
+            second.Elements.SetInteger("/N", 4);
+            document.Internals.AddObject(second);
+            spaces.Elements["/CS1"] = new PdfArray(document, new PdfName("/ICCBased"), second.Reference!);
+            content += " /CS1 cs 0.2 0.3 0.4 0.5 scn 0 0 20 20 re f";
+        }
+        page.Resources.Elements["/ColorSpace"] = spaces;
+        page.Contents.AppendContent().CreateStream(System.Text.Encoding.ASCII.GetBytes(content));
         var path = Path.Combine(folder, name);
         document.Save(path);
         return path;
@@ -111,6 +145,50 @@ public class CmykRenderTests(EngineFixture fx) : IClassFixture<EngineFixture>
         // No output intent: untagged, not Ghostscript's own default profile.
         Assert.Null(image.GetColorProfile());
         Assert.Null(job.Files.Single().NoticeKey);
+    }
+
+    [Fact]
+    public async Task Embedded_cmyk_profile_keeps_icc_ink_values_without_an_output_intent()
+    {
+        Assert.SkipUnless(GhostscriptInstalled, NoGhostscript);
+        var dir = fx.NewFolder();
+        var pdf = MakeIccPdf(dir, "icc.pdf");
+
+        var job = await fx.ConvertAsync([pdf], new Preset { TargetFormat = "jpg", Pdf = { RenderDpi = 72 }, Image = { Quality = 95 } });
+
+        AssertDone(job);
+        using var image = new MagickImage(job.Outputs.Single());
+        Assert.Equal(ColorSpace.CMYK, image.ColorSpace);
+        AssertInk(image, 50, 50, [0, 1, 1, 0]);
+        AssertInk(image, 150, 50, [0, 0, 0, 1]);
+        // An embedded colour space is not an output intent: the result stays untagged.
+        Assert.Null(image.GetColorProfile());
+    }
+
+    [Fact]
+    public void One_embedded_cmyk_profile_is_found_for_icc_colours()
+    {
+        var dir = fx.NewFolder();
+        var fogra = ColorProfiles.CoatedFOGRA39.ToByteArray();
+        var pdf = MakeIccPdf(dir, "icc.pdf", fogra);
+
+        var found = PdfCmykContent.Inspect(pdf, [0]);
+
+        Assert.True(found.UsesCmyk);
+        Assert.Equal(fogra, found.EmbeddedProfile);
+        Assert.Null(found.OutputProfile);
+    }
+
+    [Fact]
+    public void Several_embedded_cmyk_profiles_are_not_guessed()
+    {
+        var dir = fx.NewFolder();
+        var pdf = MakeIccPdf(dir, "two.pdf", ColorProfiles.CoatedFOGRA39.ToByteArray(), ColorProfiles.USWebCoatedSWOP.ToByteArray());
+
+        var found = PdfCmykContent.Inspect(pdf, [0]);
+
+        Assert.True(found.UsesCmyk);
+        Assert.Null(found.EmbeddedProfile);
     }
 
     [Fact]
