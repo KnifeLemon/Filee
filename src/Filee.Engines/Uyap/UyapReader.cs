@@ -26,14 +26,17 @@
 // elements name (their resolver, "hvl-default": Times New Roman 12 pt); Java's logical fonts (Dialog, Serif, ...)
 // become the fonts Java draws them with on Windows. Text is drawn without kerning, as Java draws it.
 //
-// Lines are as high as Java makes them (FontMetrics: the ascent rounded up, then descent and leading rounded up
-// together), for the fonts UYAP documents use, as an "at least" height: a 12 pt Calibri line is 15 pt, as in the PDF the
-// editor prints, so pages break where they break there. Swing's default tab stops are every 72 pt.
+// Lines are as high as the editor makes them (ascent, descent and leading together, rounded up to a point), for the
+// fonts UYAP documents use, as an "at least" height: 14 pt for 12 pt Times New Roman and 15 pt for 12 pt Calibri, as in
+// the PDFs the editor prints, so pages break where they break there. Swing's default tab stops are every 72 pt.
 //
 // Lists: paragraphs with the same ListId are items of one list, each level numbered as its first item says
 // (NumberType: digits, letters or Roman numerals followed by "." or ")"; BulletType: the bullet's shape). Cells: a
 // headerRow repeats as a header, borderSpec names the sides drawn (1 top, 2 right, 4 bottom, 8 left), white fills
-// are none.
+// are none. The text starts at the cell's border: the editor keeps it off with the paragraph's indents. A row with
+// merged cells has its own columnSpans, one share of the table's width per cell.
+//
+// The page number is an attribute of the footer (pageNumber-spec, seen as "BSP32_40": centred on the footer's last line).
 //
 // ".udf" also names Universal Disk Format disc images. Which one a file is, is told by its content (IsUyap): a ZIP
 // whose content.xml has a <template> root. A disc image given to a document route is refused with
@@ -261,12 +264,42 @@ internal sealed class UyapReader
                         var breakBefore = _breakBefore;
                         Blocks(element, part.Blocks, null, depth);
                         _breakBefore = breakBefore;
+                        PageNumber(element, part.Blocks, section.Page);
                         if (part.Blocks.Count > 0)
                             (element.Name.LocalName == "header" ? section.Headers : section.Footers).Add(part);
                         break;
                     }
             }
         }
+    }
+
+    /// <summary>
+    /// The page number the editor draws in the middle of the footer's (or header's) last line when the element has a
+    /// pageNumber-spec: at a centred tab after that line's text, or on a line of its own when the line isn't set from
+    /// the left or has tabs. pageNumber-foreStr is the text before the number.
+    /// </summary>
+    private void PageNumber(XElement element, List<HBlock> blocks, HPage page)
+    {
+        if (string.IsNullOrWhiteSpace(Attr(element, "pageNumber-spec")))
+            return;
+        var size = Number(element, "pageNumber-fontSize") is > 0 and < 1000 and var points ? points : 12;
+        var format = new HCharFormat(Size: (int)Math.Round(size * 100), Font: FontName(Attr(element, "pageNumber-fontFace")),
+            Color: Color(element, "pageNumber-color") ?? "#000000", Layout: NoKerning);
+        _budget.Paragraph();
+        List<HInline> number = Attr(element, "pageNumber-foreStr") is { Length: > 0 and <= 200 } before
+            ? [new HText(before, format), new HField(HFieldKind.PageNumber, format)]
+            : [new HField(HFieldKind.PageNumber, format)];
+        if (blocks.LastOrDefault() is HParagraph { List: null } last && last.Format is { Align: HAlign.Left, Tabs: null }
+            && last.Inlines.All(i => i is HText))
+        {
+            last.Format = last.Format with { Tabs = [new HTabStop(page.TextWidth / 2 - (last.Format.Left ?? 0), HTabKind.Center, "NONE")] };
+            last.Inlines.Add(new HTab(format));
+            last.Inlines.AddRange(number);
+            return;
+        }
+        var line = new HParagraph { MarkFormat = format, Format = ParaFormat(null, [format]) with { Align = HAlign.Center } };
+        line.Inlines.AddRange(number);
+        blocks.Add(line);
     }
 
     // ───────────────────────── Lists ─────────────────────────
@@ -442,7 +475,7 @@ internal sealed class UyapReader
         }
         _budget.Object();
         var limits = _budget.Limits;
-        var table = new HTable { PageBreakBefore = _breakBefore };
+        var table = new HTable { PageBreakBefore = _breakBefore, CellMargin = default(HInsets) };
         _breakBefore = false;
         var bordered = Attr(element, "border") is not { } border || !border.Contains("none", StringComparison.OrdinalIgnoreCase);
         table.Borders = bordered ? HBorders.Grid : HBorders.Empty;
@@ -486,13 +519,59 @@ internal sealed class UyapReader
         columns = Math.Clamp(Math.Max(columns, (int)Math.Clamp(Number(element, "columnCount") ?? 0, 0, limits.MaxTableColumns)), 1, limits.MaxTableColumns);
         table.ColumnCount = columns;
         // columnSpans: the columns' widths, taken as shares of the text width.
+        if (Shares(element, columns) is { } spans && spans.Length == columns)
+            table.RelativeWidths = spans;
+        MergedCells(table, rows, limits.MaxTableColumns);
+        output.Add(table);
+    }
+
+    /// <summary>
+    /// The columns the cells of a row with fewer cells than the table has columns take: the editor gives such a row its
+    /// own columnSpans, a share of the table's width per cell, whose edges are the columns' nearest ones. Without
+    /// usable shares the last cell takes the rest. Rows whose cells say their span themselves keep it, and a table with
+    /// cells over several rows is left as it is.
+    /// </summary>
+    private static void MergedCells(HTable table, List<XElement> rows, int maxColumns)
+    {
+        if (table.Rows.Any(r => r.Cells.Any(c => c.RowSpan > 1)))
+            return;
+        var widths = table.RelativeWidths ?? [.. Enumerable.Repeat(1.0 / table.ColumnCount, table.ColumnCount)];
+        var filled = rows.Where(r => Children(r, "cell").Any()).ToList();
+        for (var i = 0; i < table.Rows.Count; i++)
+        {
+            var cells = table.Rows[i].Cells;
+            if (cells.Sum(c => c.ColSpan) >= table.ColumnCount || cells.Any(c => c.ColSpan > 1))
+                continue;
+            var shares = Shares(filled[i], maxColumns);
+            var column = 0;
+            var edge = 0.0;
+            var right = 0.0;
+            for (var c = 0; c < cells.Count; c++)
+            {
+                // At least one column a cell, and one left for each cell after it.
+                var most = table.ColumnCount - column - (cells.Count - 1 - c);
+                var span = c == cells.Count - 1 ? most : 1;
+                right += widths[column];
+                if (c < cells.Count - 1 && shares.Length == cells.Count)
+                {
+                    edge += shares[c];
+                    while (span < most && Math.Abs(right + widths[column + span] - edge) < Math.Abs(right - edge))
+                        right += widths[column + span++];
+                }
+                cells[c].ColSpan = span;
+                column += span;
+            }
+        }
+    }
+
+    /// <summary>An element's columnSpans as shares of 1; empty when it has none that make sense.</summary>
+    private static double[] Shares(XElement element, int most)
+    {
         var spans = (Attr(element, "columnSpans") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Take(columns)
+            .Take(most)
             .Select(s => double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && v > 0 && double.IsFinite(v) ? v : 0)
             .ToArray();
-        if (spans.Length == columns && spans.Sum() is > 0 and var total)
-            table.RelativeWidths = [.. spans.Select(s => s / total)];
-        output.Add(table);
+        return spans.Sum() is > 0 and var total && double.IsFinite(total) ? [.. spans.Select(s => s / total)] : [];
     }
 
     /// <summary>
@@ -643,8 +722,9 @@ internal sealed class UyapReader
     }
 
     /// <summary>
-    /// The height Java gives a line of these runs (HWPUNIT): the tallest of ascent rounded up plus descent and leading
-    /// rounded up, as FontMetrics.getHeight does; null when a run's font has no metrics here.
+    /// The height the editor gives a line of these runs (HWPUNIT): the tallest of ascent, descent and leading together,
+    /// rounded up to a point; null when a run's font has no metrics here. Measured in PDFs the editor printed: 14 pt for
+    /// Times New Roman and Arial at 12 pt, 15 pt for Calibri at 12 pt and 17 pt for Times New Roman at 14 pt.
     /// </summary>
     internal static int? JavaLineHeight(IReadOnlyList<HCharFormat> formats)
     {
@@ -654,8 +734,7 @@ internal sealed class UyapReader
             if (format.Font is not { } font || !JavaMetrics.TryGetValue(font, out var metrics))
                 return null;
             var size = (format.Size ?? 1200) / 100.0;
-            var ascent = (int)(0.95 + metrics.Ascent * size);
-            tallest = Math.Max(tallest, ascent + (int)(0.95 + (metrics.Descent + metrics.Gap) * size));
+            tallest = Math.Max(tallest, (int)Math.Ceiling((metrics.Ascent + metrics.Descent + metrics.Gap) * size - 0.01));
         }
         return tallest > 0 ? tallest * 100 : null;
     }

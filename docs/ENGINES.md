@@ -2777,10 +2777,10 @@ library learns `.udf` through a settings migration).
 - **Lists**: `Numbered` / `Bulleted` paragraphs with the same `ListId` are one list, at `ListLevel`; each level is
   numbered as its first item says (`NumberType`: digits, small or capital letters, small or capital Roman numerals,
   each followed by "." or ")"; `BulletType`: ellipse, rectangle, arrow, diamonds, triangle, open rectangle).
-- **Line height**: Java's (`FontMetrics.getHeight`: the ascent rounded up, descent and leading rounded up together),
-  for the fonts UYAP documents use (Times New Roman, Calibri, Arial, Courier New, Tahoma, Verdana, Cambria, Georgia,
-  Segoe UI), as an "at least" height: a 12 pt Calibri or Times New Roman line is 15 pt as in the PDF the editor
-  prints, so pages break where they break there. Other fonts take their own single line height.
+- **Line height**: the font's ascent, descent and leading together, rounded up to a point, for the fonts UYAP documents
+  use (Times New Roman, Calibri, Arial, Courier New, Tahoma, Verdana, Cambria, Georgia, Segoe UI), as an "at least"
+  height, so pages break where they break in the PDF the editor prints. Measured in five such PDFs: at 12 pt a line is
+  14 pt in Times New Roman and Arial and 15 pt in Calibri. Other fonts take their own single line height.
 - **Page**: A4 (`mediaSizeName` 1, and every other value until a file shows what it means), landscape for Java's
   orientations 0 and 2; margins in points, the header and footer distances (`headerFOffset`, `footerFOffset`) as the
   top of the header and footer areas.
@@ -2788,9 +2788,13 @@ library learns `.udf` through a settings migration).
   `borderNone` without lines, cell spans (`colspan`), fill (`fillColor`, white is none) and vertical alignment
   (`align` top, vcenter, bottom) where a cell gives them, the sides `borderSpec` names (1 top, 2 right, 4 bottom,
   8 left) in `borderStyle`, `borderWidth` and `borderColor`; a `headerRow` repeats as a header row, a row `height` is
-  its least height; tables nested past `Nesting.MaxDepth` become plain paragraphs. **Pictures** (`<image imageData>`, Base64 in the XML): PNG, JPEG, GIF and BMP up to 32 MB
+  its least height; tables nested past `Nesting.MaxDepth` become plain paragraphs. A row with merged cells has fewer
+  cells and its own `columnSpans`, a share of the table's width each. Cells have no margins; the editor indents their
+  paragraphs instead. **Pictures** (`<image imageData>`, Base64 in the XML): PNG, JPEG, GIF and BMP up to 32 MB
   each and 2,000 a document, left out when their header claims more pixels than `DocumentLimits` allows.
-  **Page breaks**, **headers and footers** (paragraphs in `<header>` / `<footer>`) and page-number fields are read.
+  **Page breaks**, **headers and footers** (paragraphs in `<header>` / `<footer>`) and page-number fields are read. The number the editor
+  draws itself (`pageNumber-spec` on the footer, with its font, size, colour and the text before it) stands in the
+  middle of the footer's last line.
 - **The other `.udf`**: a Universal Disk Format disc image has the same extension. The content tells them apart
   (`UyapReader.IsUyap`): a ZIP whose `content.xml` has a `<template>` root is UYAP. Given to a document route, a disc
   is refused with `error.udf_not_uyap`, which points to Extract; the archive engine has a UDF → folder edge (Extract

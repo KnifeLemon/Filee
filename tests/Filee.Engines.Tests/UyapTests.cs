@@ -115,7 +115,7 @@ public sealed class UyapTests(EngineFixture fx) : IClassFixture<EngineFixture>, 
         Assert.Equal(1400, titleText.Format.Size);
         Assert.Equal("Calibri", titleText.Format.Font);
         Assert.False(titleText.Format.Layout?.Kerning); // Java draws without kerning
-        // Java's line height of 14 pt Calibri: ascent 10.5 → 11, descent and leading 6.59 → 7 (pt, ×100).
+        // The line height of 14 pt Calibri: ascent, descent and leading are 17.09 pt, rounded up (×100).
         Assert.Equal(new HLineSpacing(HLineSpacingKind.AtLeast, 1800), title.Format.LineSpacing);
 
         var label = paragraphs[1];
@@ -212,6 +212,61 @@ public sealed class UyapTests(EngineFixture fx) : IClassFixture<EngineFixture>, 
         Assert.Equal((HBorderStyle.Dash, HBorderStyle.Dash, HBorderStyle.None, HBorderStyle.None), (dashed.Top.Style, dashed.Bottom.Style, dashed.Left.Style, dashed.Right.Style));
         Assert.Equal(("#FF0000", 0.35), (dashed.Top.Color, dashed.Top.WidthMm));
         Assert.Null(row.Cells[2].Fill); // white is the editor's no fill
+    }
+
+    [Theory]
+    [InlineData("Times New Roman", 12, 14)]
+    [InlineData("Times New Roman", 14, 17)]
+    [InlineData("Arial", 12, 14)]
+    [InlineData("Calibri", 12, 15)]
+    public void Lines_are_as_high_as_in_the_PDFs_the_editor_prints(string font, int size, int height) =>
+        Assert.Equal(height * 100, UyapReader.JavaLineHeight([new HCharFormat(Font: font, Size: size * 100)]));
+
+    [Theory]
+    [InlineData("columnSpans=\"100\"", 1, new[] { 4 })]            // as the editor writes a row merged into one cell
+    [InlineData("columnSpans=\"50,150,200\"", 3, new[] { 1, 1, 2 })]
+    [InlineData("columnSpans=\"200,200\"", 2, new[] { 2, 2 })]
+    [InlineData("columnSpans=\"300,100\"", 2, new[] { 3, 1 })]
+    [InlineData("", 2, new[] { 1, 3 })]                             // no widths: the last cell takes the rest
+    [InlineData("columnSpans=\"x,-1\"", 2, new[] { 1, 3 })]
+    [InlineData("", 4, new[] { 1, 1, 1, 1 })]
+    public void Merged_cells_take_the_columns_their_row_gives_them(string attributes, int cells, int[] spans)
+    {
+        var folder = fx.NewFolder();
+        var path = MakeUdf(folder, "merged.udf", [], extraWithText: text =>
+        {
+            string Row(string row, int count) => $"<row {row}>"
+                + string.Concat(Enumerable.Range(0, count).Select(i => "<cell>" + Paragraph(text, new Para("", ($"c{i}", ""))) + "</cell>")) + "</row>";
+            return $"<table columnCount=\"4\" columnSpans=\"100,100,100,100\" border=\"borderCell\">{Row(attributes, cells)}{Row("", 4)}</table>";
+        });
+
+        var table = Assert.IsType<HTable>(Assert.Single(Assert.Single(UyapReader.Read(path, folder).Sections).Blocks));
+
+        Assert.Equal(spans, table.Rows[0].Cells.Select(c => c.ColSpan));
+        Assert.All(table.Rows[1].Cells, c => Assert.Equal(1, c.ColSpan));
+        Assert.Equal(default(HInsets), table.CellMargin); // the editor's cells have no margins
+    }
+
+    [Theory]
+    [InlineData("Alignment=\"0\"", 1)] // in the middle of the text's own line
+    [InlineData("Alignment=\"1\"", 2)] // the text is there already: a line of its own
+    public void The_page_number_the_editor_draws_on_the_footer_is_read(string attributes, int lines)
+    {
+        var folder = fx.NewFolder();
+        var path = MakeUdf(folder, "numbered.udf", [new("", ("Body", ""))], extraWithText: text =>
+            "<footer pageNumber-spec=\"BSP32_40\" pageNumber-color=\"-65536\" pageNumber-fontFace=\"Arial\" pageNumber-fontSize=\"11\" pageNumber-foreStr=\"\" pageNumber-pageStartNumStr=\"\">"
+            + Paragraph(text, new Para(attributes, ("Left text", ""))) + "</footer>");
+
+        var section = Assert.Single(UyapReader.Read(path, folder).Sections);
+
+        var blocks = Assert.Single(section.Footers).Blocks.Cast<HParagraph>().ToList();
+        Assert.Equal(lines, blocks.Count);
+        var number = Assert.IsType<HField>(blocks[^1].Inlines[^1]);
+        Assert.Equal((HFieldKind.PageNumber, "Arial", 1100, "#FF0000"), (number.Kind, number.Format.Font, number.Format.Size, number.Format.Color));
+        if (lines == 1)
+            Assert.Equal(new HTabStop(section.Page.TextWidth / 2, HTabKind.Center, "NONE"), Assert.Single(blocks[0].Format.Tabs!));
+        else
+            Assert.Equal(HAlign.Center, blocks[1].Format.Align);
     }
 
     [Fact]
