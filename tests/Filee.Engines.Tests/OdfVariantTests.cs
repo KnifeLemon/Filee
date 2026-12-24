@@ -441,20 +441,11 @@ public class OdfVariantTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 }
 
-[Collection("EngineEnvironment")] // the Filee renderer's switch is process-wide
-public sealed class OdfVariantRouteTests(EngineFixture fx) : IClassFixture<EngineFixture>, IDisposable
+public sealed class OdfVariantRouteTests(EngineFixture fx) : IClassFixture<EngineFixture>
 {
-    public void Dispose()
-    {
-        EngineEnvironment.FileeRenderer = false;
-        fx.Catalog.Refresh();
-    }
-
     [Fact]
     public void Routes_take_the_built_in_engines_before_libreoffice()
     {
-        EngineEnvironment.FileeRenderer = true;
-        fx.Catalog.Refresh();
         var planner = fx.Catalog.CreatePlanner(["libreoffice"]);
         string[] Engines(string from, string to) => [.. planner.Plan(from, to)!.Steps.Select(s => s.Converter.Id)];
 

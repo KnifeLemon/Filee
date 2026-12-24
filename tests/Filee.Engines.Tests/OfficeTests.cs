@@ -352,7 +352,6 @@ public class OfficeTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [Fact]
     public async Task Pptx_to_pdf_without_powerpoint()
     {
-        Assert.SkipUnless(fx.Converters.Any(c => c.Id == "rhwp" && fx.Catalog.StatusOf(c).IsAvailable), "rhwp not found");
         var pptx = new PptxBuilder();
         pptx.Slide(pptx.Title("첫 장"));
         pptx.Slide(pptx.Title("둘째 장"));
@@ -375,23 +374,23 @@ public class OfficeTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [InlineData("csv", "hwpx", "hwpx-writer")]
     [InlineData("pptx", "hwpx", "hwpx-writer")]
     [InlineData("xlsx", "pdf", "sheet-print")]
-    [InlineData("csv", "pdf", "hwpx-writer,rhwp")]
-    [InlineData("pptx", "pdf", "hwpx-writer,rhwp")]
-    [InlineData("docx", "pdf", "hwpx-writer,rhwp")]
-    [InlineData("odt", "pdf", "hwpx-writer,rhwp")]
+    [InlineData("csv", "pdf", "layout")]
+    [InlineData("pptx", "pdf", "layout")]
+    [InlineData("docx", "pdf", "layout")]
+    [InlineData("odt", "pdf", "layout")]
     [InlineData("odt", "docx", "docx-writer")]
     [InlineData("docx", "odt", "odt-writer")]
-    [InlineData("doc", "pdf", "hwpx-writer,rhwp")]
+    [InlineData("doc", "pdf", "layout")]
     [InlineData("doc", "docx", "docx-writer")]
     [InlineData("doc", "odt", "odt-writer")]
     [InlineData("doc", "hwpx", "hwpx-writer")]
     [InlineData("dot", "docx", "docx-writer")]
-    [InlineData("wps", "pdf", "hwpx-writer,rhwp")]
-    public void Office_files_convert_without_optional_engines(string from, string to, string engines)
+    [InlineData("wps", "pdf", "layout")]
+    public void Office_files_convert_without_optional_engines(string from, string to, string engine)
     {
-        Assert.Equal(engines.Split(','), BuiltInPlanner("rhwp").Plan(from, to)!.Steps.Select(s => s.Converter.Id));
+        Assert.Equal(engine, Assert.Single(BuiltInPlanner().Plan(from, to)!.Steps).Converter.Id);
         // Built-in conversions win even when LibreOffice is installed.
-        var withLibreOffice = fx.Catalog.CreatePlanner(["libreoffice", "rhwp"]).Plan(from, to)!.Steps;
+        var withLibreOffice = fx.Catalog.CreatePlanner(["libreoffice"]).Plan(from, to)!.Steps;
         Assert.DoesNotContain(withLibreOffice, s => s.Converter.Id == "libreoffice");
     }
 
@@ -401,8 +400,8 @@ public class OfficeTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [InlineData("pub", "pdf")]
     public void Rare_formats_need_libreoffice(string from, string to)
     {
-        Assert.Null(BuiltInPlanner("rhwp").Plan(from, to));
-        if (fx.Catalog.CreatePlanner(["libreoffice", "rhwp"]).Plan(from, to) is { } route)
+        Assert.Null(BuiltInPlanner().Plan(from, to));
+        if (fx.Catalog.CreatePlanner(["libreoffice"]).Plan(from, to) is { } route)
             Assert.Contains(route.Steps, s => s.Converter.Id == "libreoffice");
     }
 }

@@ -157,12 +157,12 @@ public class MhtmlTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [Fact]
     public void Every_html_target_is_reachable_without_optional_engines()
     {
-        var planner = BuiltInPlanner("rhwp");
+        var planner = BuiltInPlanner();
 
         Assert.Equal("email", Assert.Single(planner.Plan("mhtml", "html")!.Steps).Converter.Id);
         Assert.Equal("docx-writer", Assert.Single(planner.Plan("mhtml", "docx")!.Steps).Converter.Id);
         Assert.Equal("hwpx-writer", Assert.Single(planner.Plan("mhtml", "hwpx")!.Steps).Converter.Id);
-        Assert.Equal(["hwpx-writer", "rhwp"], planner.Plan("mhtml", "pdf")!.Steps.Select(s => s.Converter.Id));
+        Assert.Equal("layout", Assert.Single(planner.Plan("mhtml", "pdf")!.Steps).Converter.Id);
         foreach (var target in new[] { "txt", "md", "epub", "hwp" })
             Assert.NotNull(planner.Plan("mhtml", target));
     }
@@ -380,8 +380,6 @@ public class MhtmlTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Contains("큰 제목", xml);
         Assert.DoesNotContain("injected", xml);
 
-        var rhwp = fx.Converters.Single(c => c.Id == "rhwp");
-        Assert.SkipUnless(fx.Catalog.StatusOf(rhwp).IsAvailable, "rhwp not found (pwsh build/fetch-engines.ps1 -Only rhwp)");
         var pdf = await ConvertAsync(archive, "pdf");
         Assert.Equal("%PDF", Encoding.ASCII.GetString((await File.ReadAllBytesAsync(pdf, TestContext.Current.CancellationToken))[..4]));
     }

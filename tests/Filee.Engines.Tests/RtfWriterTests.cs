@@ -375,8 +375,8 @@ public class RtfWriterTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [Fact]
     public void Documents_go_to_rtf_through_the_built_in_writer()
     {
-        var builtIn = new ConverterCatalog(fx.Converters.Where(c => !OptionalEngines.Contains(c.Id))) { Priority = fx.Catalog.Priority }.CreatePlanner(["rhwp"]);
-        var all = fx.Catalog.CreatePlanner(["pandoc", "libreoffice", "rhwp"]);
+        var builtIn = new ConverterCatalog(fx.Converters.Where(c => !OptionalEngines.Contains(c.Id))) { Priority = fx.Catalog.Priority }.CreatePlanner();
+        var all = fx.Catalog.CreatePlanner(["pandoc", "libreoffice"]);
         foreach (var from in new[] { "docx", "odt", "hwp", "hwpx", "md", "html", "txt", "doc" })
         {
             Assert.Equal("rtf-writer", Assert.Single(builtIn.Plan(from, "rtf")!.Steps).Converter.Id);

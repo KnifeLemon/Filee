@@ -19,19 +19,12 @@ using PigDocument = UglyToad.PdfPig.PdfDocument;
 
 namespace Filee.Engines.Tests;
 
-[Collection("EngineEnvironment")] // the conversion test turns the Filee renderer on, which is process-wide
-public sealed class PptReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>, IDisposable
+public sealed class PptReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
 {
     private static readonly XNamespace P = "http://schemas.openxmlformats.org/presentationml/2006/main";
     private static readonly XNamespace A = "http://schemas.openxmlformats.org/drawingml/2006/main";
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
-
-    public void Dispose()
-    {
-        EngineEnvironment.FileeRenderer = false;
-        fx.Catalog.Refresh();
-    }
 
     /// <summary>An OfficeArtCOLORREF of an RRGGBB colour (red in the low byte).</summary>
     internal static uint Rgb(uint rrggbb) => (rrggbb >> 16 & 0xFF) | (rrggbb & 0xFF00) | (rrggbb & 0xFF) << 16;
@@ -251,8 +244,6 @@ public sealed class PptReaderTests(EngineFixture fx) : IClassFixture<EngineFixtu
     [Fact]
     public async Task A_ppt_converts_to_pdf_with_the_renderer_and_to_pptx_and_docx_without_libreoffice()
     {
-        EngineEnvironment.FileeRenderer = true;
-        fx.Catalog.Refresh();
         var source = Save(RichDeck());
         var planner = fx.Catalog.CreatePlanner();
         Assert.Equal("layout", Assert.Single(planner.Plan("ppt", "pdf")!.Steps).Converter.Id);

@@ -7,7 +7,6 @@ using Filee.Core.Presets;
 using Filee.Core.Settings;
 using Filee.Engines.Hwp.Hwpx;
 using Filee.Engines.Hwp.Hwpx.Docx;
-using Filee.Engines.Infrastructure;
 using PigDocument = UglyToad.PdfPig.PdfDocument;
 
 namespace Filee.Engines.Tests;
@@ -47,8 +46,7 @@ internal static class MarkupTestKit
 
     /// <summary>
     /// The file converts to DOCX, HWPX, HTML, Markdown and PDF without Pandoc, and each result holds
-    /// <paramref name="expected"/>. PDF is laid out by the Filee renderer (the test class must be in the
-    /// "EngineEnvironment" collection).
+    /// <paramref name="expected"/>. PDF is laid out by the Filee renderer.
     /// </summary>
     public static async Task ConvertsEverywhereWithoutPandocAsync(EngineFixture fx, string source, params string[] expected)
     {
@@ -67,25 +65,14 @@ internal static class MarkupTestKit
                 Assert.True(text.Contains(part, StringComparison.Ordinal), $"{target} lacks \"{part}\": {text}");
         }
 
-        var renderer = EngineEnvironment.FileeRenderer;
-        EngineEnvironment.FileeRenderer = true;
-        try
-        {
-            catalog.Refresh();
-            var pdf = await ConvertAsync(catalog, source, "pdf");
-            using var document = PigDocument.Open(pdf);
-            // Letters and digits only: spaces and punctuation come out of a PDF's text differently with the fonts
-            // each platform has.
-            static string Letters(string s) => new([.. s.Where(char.IsLetterOrDigit)]);
-            var raw = string.Join("\n", document.GetPages().Select(p => p.Text));
-            var text = Letters(raw);
-            foreach (var part in expected)
-                Assert.True(text.Contains(Letters(part), StringComparison.Ordinal), $"PDF lacks \"{part}\": {raw}");
-        }
-        finally
-        {
-            EngineEnvironment.FileeRenderer = renderer;
-            fx.Catalog.Refresh();
-        }
+        var pdf = await ConvertAsync(catalog, source, "pdf");
+        using var document = PigDocument.Open(pdf);
+        // Letters and digits only: spaces and punctuation come out of a PDF's text differently with the fonts each
+        // platform has.
+        static string Letters(string s) => new([.. s.Where(char.IsLetterOrDigit)]);
+        var raw = string.Join("\n", document.GetPages().Select(p => p.Text));
+        var letters = Letters(raw);
+        foreach (var part in expected)
+            Assert.True(letters.Contains(Letters(part), StringComparison.Ordinal), $"PDF lacks \"{part}\": {raw}");
     }
 }

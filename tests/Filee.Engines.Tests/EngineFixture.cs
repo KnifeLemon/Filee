@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 using Filee.Core.Conversion;
 using Filee.Core.Presets;
 using Filee.Core.Settings;
@@ -16,11 +18,18 @@ public sealed class EngineFixture : IDisposable
         var env = new EngineEnvironment(Path.Combine(Root, "data"));
         Converters = EngineRegistry.CreateAll(env);
         Catalog = new ConverterCatalog(Converters) { Priority = new AppSettings().EnginePriority };
+        RhwpCatalog = new ConverterCatalog(Converters.Where(c => c.Id != "layout")) { Priority = Catalog.Priority };
     }
 
     public string Root { get; } = Path.Combine(Path.GetTempPath(), "filee-engine-tests", Guid.NewGuid().ToString("N")[..8]);
     public IReadOnlyList<IConverter> Converters { get; }
     public ConverterCatalog Catalog { get; }
+
+    /// <summary>
+    /// The engines without the Filee renderer, as with its switch in Settings → Engines off: documents go to PDF through
+    /// the HWPX writer and rhwp. Only for tests about that route; a test about a document uses <see cref="Catalog"/>.
+    /// </summary>
+    public ConverterCatalog RhwpCatalog { get; }
 
     /// <summary>Writes a small 한글 document with the built-in HWPX writer (no external engine needed).</summary>
     public async Task<string> MakeHwpxAsync(string folder)
@@ -88,4 +97,15 @@ public sealed class EngineFixture : IDisposable
     {
         try { Directory.Delete(Root, true); } catch (IOException) { }
     }
+}
+
+/// <summary>
+/// The engine tests convert as the app does by default: the Filee renderer is on for all of them, set before any test
+/// starts. A test about the route without it uses <see cref="EngineFixture.RhwpCatalog"/>.
+/// </summary>
+internal static class FileeRendererOn
+{
+    [ModuleInitializer]
+    [SuppressMessage("Usage", "CA2255", Justification = "The tests read no settings, where the renderer is on by default.")]
+    internal static void Initialize() => EngineEnvironment.FileeRenderer = true;
 }

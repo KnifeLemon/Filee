@@ -21,7 +21,6 @@ using PigDocument = UglyToad.PdfPig.PdfDocument;
 
 namespace Filee.Engines.Tests;
 
-[Collection("EngineEnvironment")]
 public class StarOfficeTests(EngineFixture fx) : IClassFixture<EngineFixture>
 {
     private static readonly XNamespace Office = OdfNamespaces.Office;
@@ -213,26 +212,15 @@ public class StarOfficeTests(EngineFixture fx) : IClassFixture<EngineFixture>
     {
         var source = Save(StarOfficeBuilder.Slide(presentation), presentation ? "garden.sxi" : "garden.sxd");
         var catalog = WithoutPandoc(fx);
-        var renderer = Infrastructure.EngineEnvironment.FileeRenderer;
-        Infrastructure.EngineEnvironment.FileeRenderer = true;
-        try
+        foreach (var target in presentation ? new[] { "pdf", "png", "odp", "docx" } : ["pdf", "png", "svg", "odg"])
         {
-            catalog.Refresh();
-            foreach (var target in presentation ? new[] { "pdf", "png", "odp", "docx" } : ["pdf", "png", "svg", "odg"])
+            var output = await ConvertAsync(catalog, source, target);
+            Assert.True(new FileInfo(output).Length > 0, target);
+            if (target == "pdf")
             {
-                var output = await ConvertAsync(catalog, source, target);
-                Assert.True(new FileInfo(output).Length > 0, target);
-                if (target == "pdf")
-                {
-                    using var pdf = PigDocument.Open(output);
-                    Assert.Contains(title.Replace(" ", "", StringComparison.Ordinal), pdf.GetPage(1).Text.Replace(" ", "", StringComparison.Ordinal), StringComparison.Ordinal);
-                }
+                using var pdf = PigDocument.Open(output);
+                Assert.Contains(title.Replace(" ", "", StringComparison.Ordinal), pdf.GetPage(1).Text.Replace(" ", "", StringComparison.Ordinal), StringComparison.Ordinal);
             }
-        }
-        finally
-        {
-            Infrastructure.EngineEnvironment.FileeRenderer = renderer;
-            fx.Catalog.Refresh();
         }
     }
 

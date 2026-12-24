@@ -62,8 +62,7 @@ public class RtfToTextTests(EngineFixture fx) : IClassFixture<EngineFixture>
 }
 
 /// <summary>RTF → TXT without LibreOffice or Pandoc: RtfReader's document, a line per paragraph.</summary>
-[Collection("EngineEnvironment")] // the Filee renderer is on, as in the app, so the route through a PDF is there to lose
-public sealed class RtfToBuiltInTextTests(EngineFixture fx) : IClassFixture<EngineFixture>, IDisposable
+public sealed class RtfToBuiltInTextTests(EngineFixture fx) : IClassFixture<EngineFixture>
 {
     // Plain code from TextEdit (Helvetica): a \tab, runs of spaces, an empty paragraph, a \line and a trailing space.
     private const string PlainCode = """
@@ -85,15 +84,8 @@ public sealed class RtfToBuiltInTextTests(EngineFixture fx) : IClassFixture<Engi
         }
         """;
 
-    public void Dispose()
-    {
-        EngineEnvironment.FileeRenderer = false;
-        fx.Catalog.Refresh();
-    }
-
     private async Task<string> ConvertAsync(string rtf)
     {
-        EngineEnvironment.FileeRenderer = true;
         var catalog = new ConverterCatalog(fx.Converters.Where(c => c.Id is not ("libreoffice" or "pandoc")))
         {
             Priority = new AppSettings().EnginePriority,

@@ -1419,8 +1419,9 @@ low-level objects (option B).**
 lays it out and writes the PDF in one step, in-process. Settings → Engines → *Use the Filee renderer* turns it on and
 off (`AppSettings.FileeRenderer`, on by default; settings schema 202 turned it on once for everyone, as it had been a
 preview of unreleased builds). Off, it has no edges and is shown as off, and documents → PDF go through the HWPX
-writer and rhwp again. The engine tests read no settings: there `EngineEnvironment.FileeRenderer` is off unless a
-test turns it on.
+writer and rhwp again. The engine tests read no settings: `FileeRendererOn` (EngineFixture.cs) turns
+`EngineEnvironment.FileeRenderer` on for the whole run, and a test of the route through rhwp plans with
+`EngineFixture.RhwpCatalog`, the engines without the renderer.
 
 - **What it takes:** HWPX and HWP (read with 한글's stored line layout; HWP through the [HWP reader](#hwp-reader)),
   Word documents (DOCX, DOCM, DOTX, DOTM, and DOC, DOT, WPS through the [DOC reader](#doc-reader)), ODT, RTF, text,

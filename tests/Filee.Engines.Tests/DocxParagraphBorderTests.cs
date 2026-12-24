@@ -124,9 +124,6 @@ public class DocxParagraphBorderTests(EngineFixture fx) : IClassFixture<EngineFi
     [InlineData(true)]
     public async Task Word_rules_reach_the_pdf_with_their_spacing(bool firstPageHeader)
     {
-        var rhwp = fx.Converters.Single(c => c.Id == "rhwp");
-        Assert.SkipUnless(fx.Catalog.StatusOf(rhwp).IsAvailable, "rhwp not found (pwsh build/fetch-engines.ps1 -Only rhwp)");
-
         static string Bottom(string color, int space) => $"<w:bottom w:val=\"single\" w:sz=\"8\" w:space=\"{space}\" w:color=\"{color}\"/>";
         static string Bordered(string text, string edges) => P(R(text), $"<w:pBdr>{edges}</w:pBdr>");
         const string between = "<w:between w:val=\"single\" w:sz=\"8\" w:color=\"FF00FF\"/>";
@@ -145,8 +142,7 @@ public class DocxParagraphBorderTests(EngineFixture fx) : IClassFixture<EngineFi
             .Paragraph(P(R("Second"), "<w:pStyle w:val=\"Ruled\"/>"));
 
         var source = docx.Save(Path.Combine(fx.NewFolder(), "rules.docx"));
-        var catalog = new ConverterCatalog(fx.Converters.Where(c => c.Id is "hwpx-writer" or "rhwp"));
-        var job = await fx.ConvertAsync([source], new Preset { TargetFormat = "pdf" }, catalog);
+        var job = await fx.ConvertAsync([source], new Preset { TargetFormat = "pdf" });
         Assert.Equal(JobState.Completed, job.State);
         using var pdf = PdfDocument.Open(Assert.Single(job.Outputs));
         var page = Assert.Single(pdf.GetPages());

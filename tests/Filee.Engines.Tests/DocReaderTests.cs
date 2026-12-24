@@ -278,8 +278,8 @@ public class DocReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [InlineData("wps")]
     public void Word_97_files_take_the_built_in_reader_with_and_without_libreoffice(string format)
     {
-        var builtIn = Planner("rhwp");
-        var withLibreOffice = Planner("rhwp", "libreoffice");
+        var builtIn = Planner();
+        var withLibreOffice = Planner("libreoffice");
         foreach (var target in new[] { "pdf", "docx", "odt", "hwpx", "txt", "md", "html" })
         {
             var route = builtIn.Plan(format, target);

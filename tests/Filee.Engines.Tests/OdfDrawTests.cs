@@ -622,20 +622,11 @@ public sealed class OdfDrawTests : IDisposable
 }
 
 /// <summary>Routes and whole conversions of OpenDocument presentations and drawings through the built-in engines.</summary>
-[Collection("EngineEnvironment")] // FileeRenderer is process-wide
-public sealed class OdfDrawRouteTests(EngineFixture fx) : IClassFixture<EngineFixture>, IDisposable
+public sealed class OdfDrawRouteTests(EngineFixture fx) : IClassFixture<EngineFixture>
 {
-    public void Dispose()
-    {
-        Infrastructure.EngineEnvironment.FileeRenderer = false;
-        fx.Catalog.Refresh();
-    }
-
     [Fact]
-    public async Task With_the_renderer_on_a_presentation_is_drawn_by_the_slide_renderer()
+    public async Task A_presentation_is_drawn_by_the_slide_renderer()
     {
-        Infrastructure.EngineEnvironment.FileeRenderer = true;
-        fx.Catalog.Refresh();
         var planner = fx.Catalog.CreatePlanner();
         foreach (var format in OdfDrawReader.Presentations)
         {

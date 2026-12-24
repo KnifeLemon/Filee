@@ -1,5 +1,4 @@
-// The older e-book formats → PDF without calibre: through the Filee renderer, which needs no engine outside the app
-// (the default route, HWPX writer → rhwp, is checked in LegacyEbookTests when rhwp is installed).
+// The older e-book formats → PDF without calibre: through the Filee renderer, which needs no engine outside the app.
 
 using Filee.Core.Conversion;
 using Filee.Core.Presets;
@@ -8,22 +7,14 @@ using PigDocument = UglyToad.PdfPig.PdfDocument;
 
 namespace Filee.Engines.Tests;
 
-[Collection("EngineEnvironment")] // FileeRenderer is process-wide
-public sealed class LegacyEbookPdfTests(EngineFixture fx) : IClassFixture<EngineFixture>, IDisposable
+public sealed class LegacyEbookPdfTests(EngineFixture fx) : IClassFixture<EngineFixture>
 {
     private static readonly string[] OptionalEngines = ["pandoc", "libreoffice", "calibre", "rhwp"];
-
-    public void Dispose()
-    {
-        EngineEnvironment.FileeRenderer = false;
-        fx.Catalog.Refresh();
-    }
 
     [Theory]
     [MemberData(nameof(LegacyEbookTests.Formats), MemberType = typeof(LegacyEbookTests))]
     public async Task Converts_to_pdf_with_the_filee_renderer(string kind)
     {
-        EngineEnvironment.FileeRenderer = true;
         var catalog = new ConverterCatalog(fx.Converters.Where(c => !OptionalEngines.Contains(c.Id))) { Priority = fx.Catalog.Priority };
         var book = LegacyEbookTests.Book(fx.NewFolder(), kind);
         await using var queue = new JobQueue(catalog);

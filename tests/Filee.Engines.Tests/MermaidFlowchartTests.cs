@@ -17,7 +17,6 @@ using PigDocument = UglyToad.PdfPig.PdfDocument;
 
 namespace Filee.Engines.Tests;
 
-[Collection("EngineEnvironment")]
 public class MermaidFlowchartTests(EngineFixture fx) : IClassFixture<EngineFixture>
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -405,19 +404,7 @@ public class MermaidFlowchartTests(EngineFixture fx) : IClassFixture<EngineFixtu
 
     private async Task WithRenderer(Func<ConverterCatalog, Task> run)
     {
-        var renderer = EngineEnvironment.FileeRenderer;
-        EngineEnvironment.FileeRenderer = true;
-        try
-        {
-            var catalog = WithoutPandoc(fx);
-            catalog.Refresh();
-            await run(catalog);
-        }
-        finally
-        {
-            EngineEnvironment.FileeRenderer = renderer;
-            fx.Catalog.Refresh();
-        }
+        await run(WithoutPandoc(fx));
     }
 
     [Fact]
