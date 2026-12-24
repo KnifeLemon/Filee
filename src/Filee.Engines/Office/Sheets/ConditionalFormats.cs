@@ -22,6 +22,30 @@ internal sealed record DifferentialStyle
     public CellBorder? Right { get; init; }
     public CellBorder? Top { get; init; }
     public CellBorder? Bottom { get; init; }
+
+    // What only OpenDocument's rules change: Excel's have neither font, size nor alignment.
+    public string? FontName { get; init; }
+
+    /// <summary>Font size in points.</summary>
+    public double? FontSize { get; init; }
+    public bool? DoubleUnderline { get; init; }
+
+    /// <summary>As <see cref="CellStyle.Script"/>.</summary>
+    public int? Script { get; init; }
+    public CellAlign? Align { get; init; }
+    public CellVerticalAlign? VerticalAlign { get; init; }
+    public CellSpecialAlign? SpecialAlign { get; init; }
+    public bool? Wrap { get; init; }
+    public bool? Shrink { get; init; }
+    public int? Indent { get; init; }
+
+    /// <summary>As <see cref="CellStyle.Rotation"/>.</summary>
+    public int? Rotation { get; init; }
+    public CellBorder? DiagonalUp { get; init; }
+    public CellBorder? DiagonalDown { get; init; }
+
+    /// <summary>It also changes something the printer doesn't draw (shadow, outline, spacing, ...): the rule is named as left out.</summary>
+    public bool Incomplete { get; init; }
 }
 
 /// <summary>One point of a colour scale: cfvo type ("min", "max", "num", "percent", "percentile"), its value and colour.</summary>

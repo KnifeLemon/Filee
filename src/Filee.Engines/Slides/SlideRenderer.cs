@@ -147,7 +147,7 @@ internal sealed partial class SlideRenderer : IDisposable
     }
 
     /// <summary>The lighter or darker parts of 3D-looking presets: a white or black veil over the fill.</summary>
-    private static void Veil(SKCanvas canvas, SlidePath path)
+    internal static void Veil(SKCanvas canvas, SlidePath path)
     {
         var veil = path.Fill switch
         {

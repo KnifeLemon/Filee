@@ -31,6 +31,23 @@ internal sealed class OoxmlColors
         ["folHlink"] = "#954F72",
     };
 
+    /// <summary>The colours of Office 2007's and 2010's default theme.</summary>
+    public static readonly OoxmlColors Office2007 = new(new Dictionary<string, string>
+    {
+        ["dk1"] = "#000000",
+        ["lt1"] = "#FFFFFF",
+        ["dk2"] = "#1F497D",
+        ["lt2"] = "#EEECE1",
+        ["accent1"] = "#4F81BD",
+        ["accent2"] = "#C0504D",
+        ["accent3"] = "#9BBB59",
+        ["accent4"] = "#8064A2",
+        ["accent5"] = "#4BACC6",
+        ["accent6"] = "#F79646",
+        ["hlink"] = "#0000FF",
+        ["folHlink"] = "#800080",
+    });
+
     /// <summary>Excel's legacy indexed colours 0-63 (8-63 is the default 56-colour palette).</summary>
     private static readonly string[] Indexed =
     [

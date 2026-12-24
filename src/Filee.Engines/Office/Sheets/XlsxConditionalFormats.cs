@@ -98,6 +98,7 @@ internal sealed class XlsxConditionalFormats(OoxmlColors colors, IReadOnlyList<D
             Hidden = On("displayHidden"),
             RightToLeft = On("rightToLeft"),
             ByDate = On("dateAxis"),
+            Dates = group.Element(Xm + "f")?.Value,
         };
     }
 

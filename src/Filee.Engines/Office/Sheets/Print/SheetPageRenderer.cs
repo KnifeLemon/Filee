@@ -33,6 +33,9 @@ internal sealed class SheetPageRenderer
     private readonly IReadOnlyList<(SheetDrawing Drawing, SKImage? Image)> _drawings;
     private readonly float _scale;
     private readonly Func<CellPicture, SKImage?> _cellPicture;
+
+    /// <summary>The decoded pictures that fill shapes.</summary>
+    private readonly SlideImages _fills;
     private ChartFonts? _charts;
 
     /// <summary>Characters "fill" alignment repeats a cell's text to at most (Excel's limit for a cell's text).</summary>
@@ -42,10 +45,13 @@ internal sealed class SheetPageRenderer
     private const float MinHeadingLabel = 1f;
 
     /// <param name="cellPicture">The image of a picture in a cell, or null when it can't be decoded.</param>
+    /// <param name="fills">Decodes the pictures that fill shapes; must outlive the pages.</param>
     public SheetPageRenderer(Workbook book, SheetPrintPlan plan, SheetIndex index, SheetFonts fonts,
-        ConditionalLook conditional, SparklineLook sparklines, IReadOnlyList<(SheetDrawing, SKImage?)> drawings, Func<CellPicture, SKImage?> cellPicture)
+        ConditionalLook conditional, SparklineLook sparklines, IReadOnlyList<(SheetDrawing, SKImage?)> drawings, Func<CellPicture, SKImage?> cellPicture,
+        SlideImages fills)
     {
         _cellPicture = cellPicture;
+        _fills = fills;
         _book = book;
         _plan = plan;
         _index = index;
@@ -1206,7 +1212,7 @@ internal sealed class SheetPageRenderer
             {
                 canvas.ClipRect(area);
                 foreach (var (drawing, image, rect) in run)
-                    Draw(canvas, drawing, image, rect, s);
+                    Draw(canvas, drawing, image, rect, s, _fills);
             });
             if (run[^1] is (SheetShape { Text: { } text } shape, _, var box))
                 DrawShapeText(page, shape, text, box, area, s);
@@ -1369,7 +1375,7 @@ internal sealed class SheetPageRenderer
     }
 
     /// <summary>One picture or shape in its anchor's box, turned and mirrored about the box's centre.</summary>
-    private static void Draw(SKCanvas canvas, SheetDrawing drawing, SKImage? image, SKRect anchor, float scale)
+    private static void Draw(SKCanvas canvas, SheetDrawing drawing, SKImage? image, SKRect anchor, float scale, SlideImages fills)
     {
         var (w, h) = (anchor.Width, anchor.Height);
         if (drawing.Part is null && AnchoredTurned(drawing, w, h))
@@ -1387,7 +1393,7 @@ internal sealed class SheetPageRenderer
                 DrawPicture(canvas, picture, image, box);
                 break;
             case SheetShape shape:
-                DrawShape(canvas, shape, box, scale);
+                DrawShape(canvas, shape, box, scale, fills);
                 break;
         }
         canvas.Restore();
@@ -1430,10 +1436,60 @@ internal sealed class SheetPageRenderer
         canvas.DrawImage(image, shown, target, new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear), paint);
     }
 
-    /// <summary>A preset or freeform shape in <paramref name="box"/> (page points), filled and outlined.</summary>
-    private static void DrawShape(SKCanvas canvas, SheetShape shape, SKRect box, float scale)
+    /// <summary>
+    /// The picture that fills <paramref name="shape"/>, cut to its outline, as a PNG for a box of the given size in
+    /// points (transparent outside the outline), for documents that place pictures but not shapes; null when there is
+    /// nothing to draw.
+    /// </summary>
+    /// <param name="maxPixels">Pixels of the PNG at most; a larger box gets fewer per point (3 otherwise).</param>
+    public static byte[]? FillPicture(SheetShape shape, double width, double height, double maxPixels)
     {
-        if (shape.Fill is null && shape.Line is null)
+        if (shape.Picture is null || !(width > 0 && height > 0))
+            return null;
+        var scale = Math.Min(3, Math.Sqrt(maxPixels / (width * height)));
+        var (w, h) = ((int)Math.Clamp(Math.Round(width * scale), 1, 20_000), (int)Math.Clamp(Math.Round(height * scale), 1, 20_000));
+        using var surface = SKSurface.Create(new SKImageInfo(w, h, SKColorType.Rgba8888, SKAlphaType.Premul));
+        if (surface is null)
+            return null;
+        using var fills = new SlideImages();
+        surface.Canvas.Clear(SKColors.Transparent);
+        surface.Canvas.Scale((float)(w / width), (float)(h / height));
+        DrawShape(surface.Canvas, shape with { Line = null, Rotation = 0, FlipH = false, FlipV = false }, new SKRect(0, 0, (float)width, (float)height), 1, fills);
+        using var image = surface.Snapshot();
+        using var png = image.Encode(SKEncodedImageFormat.Png, 100);
+        return png?.ToArray();
+    }
+
+    /// <summary>
+    /// A shape's picture fill, cut to <paramref name="path"/>, on a canvas already turned and mirrored with the shape
+    /// about the middle of its box (0, 0, <paramref name="width"/>, <paramref name="height"/>).
+    /// </summary>
+    private static void FillWithPicture(SKCanvas canvas, SheetShape shape, PictureFill picture, SKPath path, float width, float height, float scale, SlideImages fills)
+    {
+        canvas.Save();
+        canvas.ClipPath(path, antialias: true);
+        var box = new SKRect(0, 0, width, height);
+        if (shape.PictureUpright && (shape.Rotation != 0 || shape.FlipH || shape.FlipV))
+        {
+            // Back upright, over the box the turned shape covers.
+            var (sin, cos) = Math.SinCos(shape.Rotation * Math.PI / 180);
+            var (w, h) = ((float)(Math.Abs(width * cos) + Math.Abs(height * sin)), (float)(Math.Abs(width * sin) + Math.Abs(height * cos)));
+            canvas.Translate(width / 2, height / 2);
+            if (shape.FlipH || shape.FlipV)
+                canvas.Scale(shape.FlipH ? -1 : 1, shape.FlipV ? -1 : 1);
+            canvas.RotateDegrees((float)-shape.Rotation);
+            box = new SKRect(-w / 2, -h / 2, w / 2, h / 2);
+        }
+        // Tiles and their offsets are in points: scaled with the page.
+        canvas.Scale(scale);
+        SlidePaint.Picture(canvas, picture, new SKRect(box.Left / scale, box.Top / scale, box.Right / scale, box.Bottom / scale), fills);
+        canvas.Restore();
+    }
+
+    /// <summary>A preset or freeform shape in <paramref name="box"/> (page points), filled and outlined.</summary>
+    private static void DrawShape(SKCanvas canvas, SheetShape shape, SKRect box, float scale, SlideImages fills)
+    {
+        if (shape.Fill is null && shape.Line is null && shape.Picture is null)
             return;
         GeometryResult geometry;
         if (shape.Geometry is { } outline)
@@ -1457,11 +1513,18 @@ internal sealed class SheetPageRenderer
         try
         {
             canvas.Translate(box.Left, box.Top);
-            if (shape.Gradient is { } gradient)
+            if (shape.Picture is { } picture)
             {
-                using var images = new SlideImages();
                 foreach (var path in geometry.Paths.Where(p => p.Fill != PathFill.None))
-                    SlidePaint.Fill(canvas, path.Path, gradient, new SKRect(0, 0, box.Width, box.Height), images);
+                {
+                    FillWithPicture(canvas, shape, picture, path.Path, box.Width, box.Height, scale, fills);
+                    SlideRenderer.Veil(canvas, path);
+                }
+            }
+            else if (shape.Gradient is { } gradient)
+            {
+                foreach (var path in geometry.Paths.Where(p => p.Fill != PathFill.None))
+                    SlidePaint.Fill(canvas, path.Path, gradient, new SKRect(0, 0, box.Width, box.Height), fills);
             }
             else if (shape.Fill is { } color)
             {

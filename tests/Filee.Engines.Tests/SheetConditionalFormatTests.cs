@@ -137,7 +137,7 @@ public sealed class SheetConditionalFormatTests(EngineFixture fx) : IClassFixtur
     [Fact]
     public void Conditions_of_open_document_and_excel_97_files_are_found()
     {
-        const string map = "<style:style style:name=\"ce1\" style:family=\"table-cell\"><style:map style:condition=\"cell-content()&gt;VLOOKUP([.A1];[.A1:.B5];2)\" style:apply-style-name=\"Bad\"/></style:style>";
+        const string map = "<style:style style:name=\"ce1\" style:family=\"table-cell\"><style:map style:condition=\"cell-content()&gt;CHOOSE([.A1];2;3)\" style:apply-style-name=\"Bad\"/></style:style>";
         Assert.Equal(new SheetLeftOut(1, 0), Check(Ods(map)));
         Assert.Equal(new SheetLeftOut(2, 1), Check(Ods(map,
             "<calcext:conditional-formats><calcext:conditional-format calcext:target-range-address=\"Data.A1:Data.A5\"><calcext:condition calcext:apply-style-name=\"Bad\" calcext:value=\"some-new-thing(3)\" calcext:base-cell-address=\"Data.A1\"/>" +
@@ -159,7 +159,7 @@ public sealed class SheetConditionalFormatTests(EngineFixture fx) : IClassFixtur
         Assert.Equal(new SheetLeftOut(0, 3), Check(path));
         var (_, leftOut, _) = await ConvertAsync(path);
         Assert.Equal(new LeftOutPart("notice.renderer_left_out.sparklines", 3), Assert.Single(leftOut!.Parts));
-        // Points spaced by dates.
+        // Points spaced by dates, without the cells these are in.
         Assert.Equal(new SheetLeftOut(0, 1), Check(Xlsx(SparklineGroups(Sparkline("Data!A1:A4", "B1"), "dateAxis=\"1\""))));
     }
 
@@ -526,6 +526,43 @@ public sealed class SheetConditionalFormatTests(EngineFixture fx) : IClassFixtur
         Assert.All(look.Styles.Values, s => Assert.True(s.Bold));
     }
 
+    /// <summary>A style with <paramref name="cell"/> and <paramref name="text"/> properties and alignment, given to A4 and A5 by a map.</summary>
+    private static string Restyled(string cell, string text, string paragraph = "") =>
+        $"<style:style style:name=\"Big\" style:family=\"table-cell\"><style:table-cell-properties {cell}/><style:paragraph-properties {paragraph}/><style:text-properties {text}/></style:style>" +
+        "<style:style style:name=\"ce1\" style:family=\"table-cell\"><style:table-cell-properties style:vertical-align=\"top\"/><style:paragraph-properties fo:text-align=\"center\"/>" +
+        $"<style:text-properties fo:font-size=\"9pt\" style:font-name=\"Arial\"/>{Map("cell-content()>3", "Big")}</style:style>";
+
+    [Fact]
+    public void Open_document_conditions_change_font_size_and_alignment_too()
+    {
+        var look = OdsLook(Restyled("style:text-align-source=\"fix\" fo:wrap-option=\"wrap\" style:rotation-angle=\"45\" style:diagonal-bl-tr=\"0.5pt solid #ff0000\"",
+            "fo:font-size=\"18pt\" style:font-name=\"Georgia\" style:text-underline-style=\"solid\" style:text-underline-type=\"double\" style:text-position=\"super 58%\"",
+            "fo:text-align=\"end\" fo:margin-left=\"15pt\""));
+
+        Assert.Equal(("A4 A5", 0), (Rows(look), look.LeftOut));
+        var style = look.Styles[(3, 0)];
+        Assert.Equal(("Georgia", 18, true, true, 1), (style.FontName, style.FontSize, style.Underline, style.DoubleUnderline, style.Script));
+        Assert.Equal((CellAlign.Right, true, 2, 45), (style.Align, style.Wrap, style.Indent, style.Rotation));
+        Assert.Equal("#FF0000", style.DiagonalUp.Color);
+        Assert.Equal(CellVerticalAlign.Top, style.VerticalAlign); // the cell's own: the rule's style has none
+
+        var others = OdsLook(Restyled("style:repeat-content=\"true\" style:vertical-align=\"middle\" style:shrink-to-fit=\"true\"", "")).Styles[(4, 0)];
+        Assert.Equal((CellSpecialAlign.Fill, CellVerticalAlign.Center, true, CellAlign.Center, 9), (others.SpecialAlign, others.VerticalAlign, others.Shrink, others.Align, others.FontSize));
+    }
+
+    [Theory]
+    [InlineData("", "fo:text-shadow=\"1pt 1pt\"", 1)]
+    [InlineData("", "style:text-outline=\"true\" fo:letter-spacing=\"2pt\"", 1)]
+    [InlineData("style:print-content=\"false\"", "", 1)]
+    [InlineData("style:print-content=\"true\"", "fo:text-shadow=\"none\" style:text-outline=\"false\" fo:letter-spacing=\"normal\" style:text-scale=\"100%\"", 0)]
+    public void What_an_open_document_condition_changes_and_the_printer_does_not_draw_is_named(string cell, string text, int leftOut)
+    {
+        var styles = Restyled(cell, text + " fo:font-size=\"18pt\"");
+        var look = OdsLook(styles);
+        Assert.Equal(("A4 A5", leftOut), (Rows(look), look.LeftOut)); // the rest of it is applied
+        Assert.Equal(new SheetLeftOut(leftOut, 0), Check(Ods(styles)));
+    }
+
     private static string Entry(string type, string value) => $"<calcext:formatting-entry calcext:value=\"{value}\" calcext:type=\"{type}\"/>";
 
     /// <summary>A colour scale, a data bar, an icon set and a rule about days, as Calc writes them.</summary>
@@ -587,6 +624,41 @@ public sealed class SheetConditionalFormatTests(EngineFixture fx) : IClassFixtur
         Assert.Equal((false, false, false), (second.Italic, second.Strike, second.Underline));
     }
 
+    /// <summary>A NAME record for cells of the sheet a link points to: <paramref name="sheet"/> is the one it belongs to (from 1), 0 for all.</summary>
+    private static (int, byte[]) Name(string name, int sheet, byte[] formula) =>
+        (0x0018, [0, 0, 0, (byte)name.Length, .. XlsBuilder.U16(formula.Length), 0, 0, .. XlsBuilder.U16(sheet), 0, 0, 0, 0, 0, .. System.Text.Encoding.Latin1.GetBytes(name), .. formula]);
+
+    private static byte[] Column3d(int link, int top, int bottom) =>
+        [0x3B, .. XlsBuilder.U16(link), .. XlsBuilder.U16(top), .. XlsBuilder.U16(bottom), .. XlsBuilder.U16(0), .. XlsBuilder.U16(0)];
+
+    [Fact]
+    public void Names_in_rules_of_excel_97_files_are_looked_up()
+    {
+        // ISNUMBER(MATCH(A1,<name>,0)) for a name by its number.
+        static byte[] IsIn(int name) => [0x4C, 0, 0, 0, 0xC0, 0x23, .. XlsBuilder.U32(name), 0x1E, 0, 0, 0x42, 3, .. XlsBuilder.U16(64), 0x41, .. XlsBuilder.U16(128)];
+        var book = new XlsBuilder();
+        // This workbook and another one; the hidden sheet of the first, and one of the other.
+        book.Globals.Add((0x01AE, [.. XlsBuilder.U16(2), 0x01, 0x04]));
+        book.Globals.Add((0x01AE, [.. XlsBuilder.U16(1), 1, 0, 0, (byte)'x']));
+        book.Globals.Add((0x0017, [.. XlsBuilder.U16(2), .. XlsBuilder.U16(0), .. XlsBuilder.U16(1), .. XlsBuilder.U16(1), .. XlsBuilder.U16(1), .. XlsBuilder.U16(0), .. XlsBuilder.U16(0)]));
+        book.Globals.Add(Name("Wanted", 0, Column3d(0, 0, 2)));
+        book.Globals.Add(Name("Limit", 1, [0x1E, 4, 0]));
+        book.Globals.Add(Name("Elsewhere", 0, Column3d(1, 0, 2)));
+        var sheet = book.Sheet("Data");
+        for (var r = 0; r < 5; r++)
+            sheet.Number(r, 0, r + 1);
+        sheet.After([CondFmt(3, 0, 0, 4, 0), (0x01B1, Cf(2, 0, RedFill, IsIn(1))), (0x01B1, Cf(1, 5, Blue, [0x23, .. XlsBuilder.U32(2)])), (0x01B1, Cf(2, 0, RedFill, IsIn(3)))]);
+        book.Sheet("Lists", hidden: true).Number(0, 0, 2).Number(1, 0, 4);
+        var read = SpreadsheetConverter.Read(book.Save(Path.Combine(fx.NewFolder(), "book.xls")), "xls", cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(["Data"], read.Sheets.Select(s => s.Name));
+        Assert.Equal(["Lists"], read.FormulaSheets.Select(s => s.Name));
+        var look = Look(read);
+        Assert.Equal(("A2 A4 A5", 1), (Rows(look), look.LeftOut)); // the other workbook's cells aren't there
+        Assert.Equal(["#FF0000", "#FF0000", null], look.Styles.OrderBy(s => s.Key).Select(s => s.Value.Fill));
+        Assert.True(look.Styles[(4, 0)].Bold);
+    }
+
     /// <summary>The records of a rule Excel 2007 adds to, and a data bar, a colour scale and an icon set only it has.</summary>
     private static (int, byte[])[] LaterRecords()
     {
@@ -646,6 +718,34 @@ public sealed class SheetConditionalFormatTests(EngineFixture fx) : IClassFixtur
         book.Sheet("Other", Row(1, Number("A1", 7)) + "<row r=\"2\" hidden=\"1\">" + Number("A2", 8) + "</row>" + Row(3, Number("A3", 9)), hidden: true);
         var read = XlsxReader.Read(book.Save(Path.Combine(fx.NewFolder(), "book.xlsx")));
         Assert.Equal("7..9: 7 9", Figures(Sparklines(read).Drawn[(0, 1)]));
+    }
+
+    /// <summary>A sheet with values in A1:A5, their days in B1:B5 (not in order, the last one missing) and a sparkline in C1.</summary>
+    private Workbook Dated(string attributes)
+    {
+        var book = new XlsxBuilder { Styles = Styles };
+        double[] days = [11, 1, 3, 3];
+        book.Sheet("Data", string.Concat(Enumerable.Range(1, 5).Select(r => Row(r, Number($"A{r}", r) + (r <= days.Length ? Number($"B{r}", 45_000 + days[r - 1]) : "")))),
+            after: SparklineGroups(Sparkline("Data!A1:A5", "C1"), "dateAxis=\"1\" " + attributes).Replace("<x14:sparklines>", "<xm:f>Data!B1:B5</xm:f><x14:sparklines>", StringComparison.Ordinal));
+        return XlsxReader.Read(book.Save(Path.Combine(fx.NewFolder(), "book.xlsx")));
+    }
+
+    [Fact]
+    public void Sparklines_by_date_have_their_points_where_the_days_are()
+    {
+        var look = Sparklines(Dated(""));
+        Assert.Equal(0, look.LeftOut);
+        var figures = look.Drawn[(0, 2)];
+        Assert.Equal("1..4: 2 3 4 1", Figures(figures));
+        Assert.Equal([0, 0.2, 0.2, 1], figures.Places!);
+        Assert.Equal(0.2, figures.Step, 6);
+
+        // Six slots of two days in a cell 48 points wide: columns in the first, second and last.
+        var blue = new SKColor(0x37, 0x60, 0x92);
+        var page = Page(Dated("type=\"column\" minAxisType=\"custom\" manualMin=\"0\""));
+        Assert.Equal((blue, blue, SKColors.White, SKColors.White, blue), (page(96 + 6, 12), page(96 + 13, 12), page(96 + 20, 12), page(96 + 34, 12), page(96 + 42, 12)));
+        var backwards = Page(Dated("type=\"column\" rightToLeft=\"1\" minAxisType=\"custom\" manualMin=\"0\""));
+        Assert.Equal((blue, SKColors.White, blue, blue), (backwards(96 + 6, 12), backwards(96 + 13, 12), backwards(96 + 35, 12), backwards(96 + 42, 12)));
     }
 
     [Fact]

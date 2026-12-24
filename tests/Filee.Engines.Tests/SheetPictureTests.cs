@@ -71,17 +71,107 @@ public class SheetPictureTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Contains(page.Pixels, p => p == SKColors.Red);
     }
 
-    [Fact]
-    public void A_shape_of_another_form_filled_with_a_picture_is_named_as_not_drawn()
-    {
-        var path = Save(FilledShape.Replace("prst=\"rect\"", "prst=\"ellipse\""), cells: "");
+    private const string Ellipse = "prst=\"ellipse\"", Rect = "prst=\"rect\"";
 
-        Assert.Equal("picture fills", SheetCapabilities.FirstUnsupported(path, "xlsx"));
+    private static SKBitmap Page(string path)
+    {
+        var book = XlsxReader.Read(path);
+        using var printed = SheetPrinter.Print(book, new SheetPrintSource("pictures.xlsx", "C:\\"), DocumentLimits.Default, DateTime.Now, null, TestContext.Current.CancellationToken);
+        return printed.Pages[0].Render(72);
     }
 
-    private string Save(string shape, string cells, string format = "png")
+    /// <summary>The box the red (or blue) pixels of a page take.</summary>
+    private static SKRectI Drawn(SKBitmap page)
     {
-        using var png = new MagickImage(MagickColors.Red, 40, 20);
+        var box = SKRectI.Empty;
+        for (var y = 0; y < page.Height; y++)
+            for (var x = 0; x < page.Width; x++)
+                if (page.GetPixel(x, y) is var p && (p == SKColors.Red || p == SKColors.Blue))
+                    box = box.IsEmpty ? new SKRectI(x, y, x + 1, y + 1) : SKRectI.Union(box, new SKRectI(x, y, x + 1, y + 1));
+        return box;
+    }
+
+    [Fact]
+    public void A_picture_fill_is_cut_to_the_shape()
+    {
+        var path = Save(FilledShape.Replace(Rect, Ellipse), cells: "");
+
+        Assert.Null(SheetCapabilities.FirstUnsupported(path, "xlsx"));
+        using var page = Page(path);
+        var box = Drawn(page);
+        Assert.Equal(SKColors.Red, page.GetPixel(box.MidX, box.MidY));
+        Assert.Equal(SKColors.White, page.GetPixel(box.Left + 3, box.Top + 3));
+        Assert.Equal(SKColors.White, page.GetPixel(box.Right - 4, box.Bottom - 4));
+
+        // The documents get the picture as the shape cuts it.
+        var image = Images(path).Single();
+        using var cut = SKBitmap.Decode(image.Path);
+        Assert.Equal(0, cut.GetPixel(1, 1).Alpha);
+        Assert.Equal(SKColors.Red, cut.GetPixel(cut.Width / 2, cut.Height / 2));
+        Assert.Equal((int)Math.Round(Width / 127.0), image.Width);
+    }
+
+    [Theory]
+    [InlineData("none", 96, 15)]
+    [InlineData("none", 192, 7.5)]  // the file's resolution gives the tile its size
+    [InlineData("x", 96, 15)]
+    public void A_tiled_picture_fill_repeats_at_the_pictures_size(string flip, int dpi, double half)
+    {
+        // Red on the left, blue on the right, 40 x 20 pixels.
+        using var picture = new MagickImage(MagickColors.Red, 40, 20) { Density = new Density(dpi) };
+        using (var blue = new MagickImage(MagickColors.Blue, 20, 20))
+            picture.Composite(blue, 20, 0, CompositeOperator.Over);
+        var path = Save(FilledShape.Replace("<a:stretch><a:fillRect/></a:stretch>", $"<a:tile tx=\"0\" ty=\"0\" sx=\"100000\" sy=\"100000\" flip=\"{flip}\" algn=\"tl\"/>"),
+            cells: "", picture: picture);
+
+        Assert.Null(SheetCapabilities.FirstUnsupported(path, "xlsx"));
+        using var page = Page(path);
+        var box = Drawn(page);
+        SKColor At(double tile) => page.GetPixel((int)(box.Left + tile * half), box.MidY);
+        Assert.Equal(SKColors.Red, At(0.5));
+        Assert.Equal(SKColors.Blue, At(1.5));
+        Assert.Equal(flip == "x" ? SKColors.Blue : SKColors.Red, At(2.5));
+        Assert.Equal(flip == "x" ? SKColors.Red : SKColors.Blue, At(3.5));
+    }
+
+    [Theory]
+    [InlineData("1", false)]
+    [InlineData("0", true)]
+    public void A_picture_fill_turns_with_the_shape_or_stays_upright(string rotateWithShape, bool redOnTop)
+    {
+        // Red above blue, in a shape turned upside down.
+        using var picture = new MagickImage(MagickColors.Red, 40, 20);
+        using (var blue = new MagickImage(MagickColors.Blue, 40, 10))
+            picture.Composite(blue, 0, 10, CompositeOperator.Over);
+        var path = Save(FilledShape.Replace("<a:xfrm>", "<a:xfrm rot=\"10800000\">").Replace("<a:blipFill>", $"<a:blipFill rotWithShape=\"{rotateWithShape}\">"),
+            cells: "", picture: picture);
+
+        using var page = Page(path);
+        var box = Drawn(page);
+        Assert.Equal(redOnTop ? SKColors.Red : SKColors.Blue, page.GetPixel(box.MidX, box.Top + 5));
+        Assert.Equal(redOnTop ? SKColors.Blue : SKColors.Red, page.GetPixel(box.MidX, box.Bottom - 6));
+    }
+
+    [Fact]
+    public void Pictures_in_a_group_reach_the_documents_at_their_share_of_its_size()
+    {
+        // The group is 5 cm x 2.5 cm over a child space twice that; the inner group halves its child once more.
+        const string Transform = "<a:off x=\"0\" y=\"0\"/><a:ext cx=\"1800000\" cy=\"900000\"/><a:chOff x=\"0\" y=\"0\"/>";
+        static string Group(string transform, string children) =>
+            $"<xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id=\"9\" name=\"Group\"/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr><xdr:grpSpPr><a:xfrm>{transform}</a:xfrm></xdr:grpSpPr>{children}</xdr:grpSp>";
+        var path = Save(Group(Transform + "<a:chExt cx=\"3600000\" cy=\"1800000\"/>",
+            Picture + Group(Transform + "<a:chExt cx=\"3600000\" cy=\"1800000\"/>", FilledShape)), cells: "");
+
+        Assert.Equal([(7087, 3543), (3543, 1772)], Images(path).Select(i => (i.Width!.Value, i.Height!.Value)));
+    }
+
+    private List<HImage> Images(string path) =>
+        [.. SheetDocument.Build(XlsxReader.Read(path), fx.NewFolder()).Sections.Single().Blocks.OfType<HParagraph>().SelectMany(p => p.Inlines).OfType<HImage>()];
+
+    private string Save(string shape, string cells, string format = "png", MagickImage? picture = null)
+    {
+        using var red = new MagickImage(MagickColors.Red, 40, 20);
+        var png = picture ?? red;
         var path = Path.Combine(fx.NewFolder(), "pictures.xlsx");
         OpcWriter.Save(path, new Dictionary<string, string>
         {

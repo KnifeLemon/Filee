@@ -286,6 +286,8 @@ internal static class SlidePaint
             var size = images.Size(picture.Image)!.Value;
             var tileWidth = size.Width * tile.ScaleX;
             var tileHeight = size.Height * tile.ScaleY;
+            if (!(Math.Abs(tileWidth) >= 0.01f && Math.Abs(tileHeight) >= 0.01f))
+                return;
             var (ax, ay) = tile.Align switch
             {
                 "t" => (0.5f, 0f),

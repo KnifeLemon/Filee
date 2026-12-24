@@ -71,6 +71,9 @@ internal sealed partial class XlsbReader
     private const int Border = 46;
     private const int Xf = 47;
     private const int StyleRecord = 48;
+    private const int ValueMeta = 50;
+    private const int Mdb = 51;
+    private const int BeginFmd = 52;
     private const int ColInfo = 60;
     private const int CellRString = 62;
     private const int BeginWsView = 137;
@@ -83,6 +86,10 @@ internal sealed partial class XlsbReader
     private const int BeginDXFs = 505;
     private const int EndDXFs = 506;
     private const int DXF = 507;
+    private const int Mdtinfo = 335;
+    private const int BeginEsmdb = 337;
+    private const int BeginEsfmd = 339;
+    private const int BeginRichValueBlock = 5002;
     private const int BeginList = 343;
     private const int BeginListCol = 347;
     private const int TableStyleRecord = 512;
@@ -141,6 +148,7 @@ internal sealed partial class XlsbReader
 
     private readonly OpcPackage _package;
     private readonly DocumentLimits _limits;
+    private CellPictures? _cellPictures;
     private readonly List<(string Text, IReadOnlyList<CellRun>? Runs)> _sharedStrings = [];
     private readonly List<(CellStyle Style, string Format)> _cellFormats = [];
     private readonly List<FontInfo> _fonts = [];
@@ -380,6 +388,7 @@ internal sealed partial class XlsbReader
     {
         var part = ReadWorkbookPart(workbookPath);
         _part = part;
+        _cellPictures = new CellPictures(_package, workbookPath, ValueMetadata);
         _date1904 = part.Date1904;
         _formatter = new NumberFormatter(_date1904);
         _theme = _package.TargetOfType(workbookPath, "/theme") is { } theme ? _package.Part(theme) : null;
@@ -443,6 +452,7 @@ internal sealed partial class XlsbReader
             _all?.Add((index, relationship.Target, entry.State != 0));
         }
         XlsxDrawing.LinkTexts(result);
+        result.CellPicturesLeftOut = _cellPictures.LeftOut;
         // Hidden sheets are read only when a conditional format's formula points to them.
         if (hidden.Count > 0 && ConditionalFormatting.SheetsPointedTo(result) is { Count: > 0 } wanted)
         {
@@ -455,6 +465,65 @@ internal sealed partial class XlsbReader
         }
         return result;
     }
+
+    // ───────────────────────── Metadata ─────────────────────────
+
+    /// <summary>
+    /// The rich value (of the richData parts) each value metadata block names, -1 for the blocks that name none: a block
+    /// (BrtMdb) has the type and the number of a record in the type's future metadata, where XLRICHVALUE records hold it.
+    /// </summary>
+    private List<int> ValueMetadata(string partPath)
+    {
+        using var stream = _package.OpenPart(partPath);
+        if (stream is null)
+            return [];
+        var types = new List<string?>();
+        var blocks = new List<List<(int Type, uint Record)>>();
+        var values = new List<int>();
+        var (rich, ofValues) = (false, false);
+        var records = new Records(stream, partPath, this);
+        while (records.Next())
+        {
+            switch (records.Type)
+            {
+                case Mdtinfo:
+                    var type = records.Fields();
+                    type.Skip(8); // flags and the version of Excel
+                    types.Add(type.String());
+                    break;
+                case BeginEsfmd:
+                    var store = records.Fields();
+                    store.U32();
+                    rich = store.String() == RichValues;
+                    break;
+                case BeginFmd when rich:
+                    values.Add(-1);
+                    break;
+                case BeginRichValueBlock when rich && values.Count > 0:
+                    var value = records.Fields();
+                    value.U32(); // FRTBlank
+                    values[^1] = value.U32() is <= int.MaxValue and var index ? (int)index : -1;
+                    break;
+                case BeginEsmdb:
+                    var collection = records.Fields();
+                    collection.U32();
+                    ofValues = collection.U32() == 0;
+                    break;
+                case Mdb when ofValues:
+                    var block = records.Fields();
+                    var entries = new List<(int, uint)>();
+                    for (var count = block.U32(); count > 0 && block.Left >= 8; count--)
+                        entries.Add((block.I32(), block.U32()));
+                    blocks.Add(entries);
+                    break;
+            }
+        }
+        var richType = types.IndexOf(RichValues) + 1;
+        return blocks.ConvertAll(entries => entries.Where(e => e.Type == richType && e.Record < values.Count).Select(e => values[(int)e.Record]).FirstOrDefault(-1));
+    }
+
+    /// <summary>The metadata type of rich values.</summary>
+    private const string RichValues = "XLRICHVALUE";
 
     // ───────────────────────── Shared strings ─────────────────────────
 
@@ -986,6 +1055,7 @@ internal sealed partial class XlsbReader
         string? notes = null;
         var inListParts = false;
         var tableParts = new List<string>();
+        var metadata = 0;
 
         var formats = new SheetFormats(this, sheet);
         var records = new Records(stream, partPath, this);
@@ -998,9 +1068,13 @@ internal sealed partial class XlsbReader
                 case RowHdr:
                     row = ReadRow(records.Fields(), sheet);
                     break;
+                case ValueMeta:
+                    metadata = records.Fields().I32();
+                    break;
                 case >= CellBlank and <= FmlaError or CellRString:
                     if (row >= 0)
-                        ReadCell(records.Type, records.Fields(), row, sheet);
+                        ReadCell(records.Type, records.Fields(), row, sheet, metadata);
+                    metadata = 0; // it is the one cell's after it
                     break;
                 case WsProp:
                     fitToPage = (records.Fields().U16() & 0x100) != 0;
@@ -1432,7 +1506,8 @@ internal sealed partial class XlsbReader
         return r;
     }
 
-    private void ReadCell(int type, Fields fields, int row, Worksheet sheet)
+    /// <param name="metadata">The cell's value metadata block, from 1; 0 for none.</param>
+    private void ReadCell(int type, Fields fields, int row, Worksheet sheet, int metadata)
     {
         var column = fields.U32();
         var s = (int)(fields.U32() & 0xFFFFFF);
@@ -1454,10 +1529,15 @@ internal sealed partial class XlsbReader
                 : new SheetCell("", style),
             _ => RichCell(ref fields, style),
         };
+        var text = cell.Text;
+        cell = _cellPictures?.Apply(metadata, null, cell) ?? cell;
+        // A height Excel stored without marking it as set: nothing would measure it again for a picture.
+        if (cell.Picture is not null && sheet.AutoRowHeights.TryGetValue(row, out var stored))
+            sheet.RowHeights[row] = stored;
         if (cell.HasContent)
             sheet.Set(row, (int)column, cell);
         // Text of no characters: what a formula gives for "nothing".
-        if (cell is { Text.Length: 0, Picture: null })
+        if (cell is { Text.Length: 0, Picture: null } && text.Length == 0)
             sheet.EmptyTexts.Add((row, (int)column));
     }
 
