@@ -416,7 +416,8 @@ public sealed class PresetAvailability
         if (copiesUnturned)
             return new(PresetUse.Unusable, _loc["error.cannot_turn"]);
         return packageEnabling(Possible) is { } package
-            ? new(PresetUse.NeedsPackage, _loc.Format("engine.reason.needs_package", package.Name))
+            ? new(PresetUse.NeedsPackage, (package.Package.Id == "mayo" ? package.InstallGuidance : null)
+                ?? _loc.Format("engine.reason.needs_package", package.Name))
             // A JSON on "JSON": nothing is missing, there is only nothing to do (#2257). A preset that does more than convert
             // (Clean scan, Half size) has something to do, and no engine for it.
             : formats.All(f => f.Id == preset.TargetFormat && !preset.RecognizesTextOf(f.Id) && !preset.TranslatesDocument(f.Id))

@@ -78,6 +78,13 @@
       "size": 296718336,
       "kind": "msi"
     },
+    "mayo": {
+      "version": "0.10.0",
+      "url": "https://github.com/fougue/mayo/releases/download/v0.10.0/Mayo-0.10.0-win64-binaries.zip",
+      "sha256": "4CD2DF02E0D5B113873515B0E222E9944629D432FE731537204A119C3B6D74B2",
+      "size": 45691166,
+      "kind": "zip"
+    },
     "weasyprint": {
       "version": "70.0",
       "url": "https://github.com/Kozea/WeasyPrint/releases/download/v70.0/weasyprint-windows-onedir.zip",

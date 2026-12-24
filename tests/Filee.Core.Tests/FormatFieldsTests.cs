@@ -34,7 +34,7 @@ public class FormatFieldsTests
         "mod", "mol", "mp2", "mpc", "mrpack", "msi", "msix", "musicxml", "mxf", "nex", "nov", "nupkg", "obj", "oeb", "omv",
         "org", "osm", "otf", "pal", "pam", "pcd", "pcx", "pdb", "pdn", "pes", "pfm", "phy", "plist", "plt", "ply", "pml", "ppm", "prc", "ps", "psb", "psd",
         "psw", "qoi", "ras", "raw", "rb", "rm", "rpm", "rst", "rtz", "s3m", "scc", "scel", "sda", "sdc", "sdw", "sgi", "shp", "smd", "snb", "spx",
-        "ssa", "stl", "sub", "sup", "swf", "tak", "tar", "tar7z", "tbz2", "tcr", "tex", "textile", "tgz", "tlz", "toml",
+        "ssa", "step", "stl", "sub", "sup", "swf", "tak", "tar", "tar7z", "tbz2", "tcr", "tex", "textile", "tgz", "tlz", "toml",
         "tta", "ttc", "ttf", "ttml", "txtz", "txz", "typ", "tz", "tzst", "usm", "vob", "voc", "vpk", "vtf", "w64", "wbmp", "wmf", "woff", "woff2",
         "wpd", "wtv", "wv", "xbm", "xcf", "xlt", "xm", "xpm", "xz", "yaml", "z", "zst", "zxp"
     ];
@@ -68,8 +68,8 @@ public class FormatFieldsTests
 
     public static TheoryData<string, string[]> FieldMembers => new()
     {
-        { "cad", ["3mf", "cal", "dwfx", "dwg", "dxf", "gcode", "gerber", "obj", "stl"] },
-        { "model3d", ["3ds", "3mf", "fbx", "gcode", "glb", "gltf", "obj", "ply", "stl"] },
+        { "cad", ["3mf", "cal", "dwfx", "dwg", "dxf", "gcode", "gerber", "obj", "step", "stl"] },
+        { "model3d", ["3ds", "3mf", "fbx", "gcode", "glb", "gltf", "obj", "ply", "step", "stl"] },
         { "geo", ["fit", "geojson", "gpkg", "gpx", "hgt", "kml", "kmz", "osm", "rtz", "shp"] },
         { "font", ["eot", "fon", "otf", "ttc", "ttf", "woff", "woff2"] },
         { "game", ["aseprite", "bik", "blp", "bsp", "cue", "dds", "flc", "gma", "ilbm", "it", "mcaddon", "mcpack", "mctemplate", "mcworld", "mdl", "mrpack", "pal", "smd", "tga", "usm", "vpk", "vtf", "xm"] },
@@ -145,7 +145,7 @@ public class FormatFieldsTests
             {
                 [FormatGrade.Everyday] = 19,
                 [FormatGrade.General] = 108,
-                [FormatGrade.Specialist] = 165,
+                [FormatGrade.Specialist] = 166,
                 [FormatGrade.Legacy] = 55,
             },
             counts);

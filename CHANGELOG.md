@@ -31,6 +31,13 @@ zh: 单元格里有表情符号或过长文字时，PDF 中的表格转换到 Wo
 zh: 在 Linux 的 Hyprland 上，启动 Filee 后第一次打开的圆环会出现在光标处，而不是屏幕角落
 -->
 
+### New tools and features
+
+- **Convert STEP models (.step, .stp)** (by @thegr8dooma, #793) to STL, 3MF, OBJ, PLY, GLB, glTF, SMD, a picture or PDF.
+  This needs Mayo, a free program: on Windows x64, install it under Settings → Engines; elsewhere, choose your own copy
+  there with **Use my copy…**. A preset's new **Mesh quality** sets how closely curves are followed. A STEP file that
+  refers to other files is refused.
+
 ### Fixes
 
 - **Compress PDF makes drawings smaller** (by @cre8ive-marketing, #2405). Design programs write the curves of a

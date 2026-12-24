@@ -89,6 +89,7 @@ Downloaded from their official release pages when the user chooses to install th
 | Microsoft Visual C++ Redistributable (for Ghostscript and Upscayl, conda-forge `vc14_runtime` and `vcomp14`) | Microsoft Visual C++ Redistributable license | https://github.com/conda-forge/vc-feedstock |
 | FFmpeg 9.1 (gyan.dev "full_build-shared" Windows build; ffmpeg.exe, ffprobe.exe and their libraries, incl. x264, x265, libvpx, LAME, Opus, Vorbis, Theora, OpenCORE AMR) | GPL-3.0-or-later (the build is configured with `--enable-gpl --enable-version3`); FFmpeg itself LGPL-2.1-or-later | https://ffmpeg.org, build: https://www.gyan.dev/ffmpeg/builds/ (source: https://github.com/GyanD/codexffmpeg) |
 | calibre (ebook-convert) | GPL-3.0 | https://calibre-ebook.com |
+| Mayo 0.10.0 (Windows x64) | BSD-2-Clause (Mayo) | [Mayo download and bundled component notices](#mayo-windows-x64-download) |
 | WeasyPrint 70.0 (Windows "onedir" build, `weasyprint-windows-onedir.zip`: `weasyprint.exe` with its `_internal` folder, built with PyInstaller on MSYS2 UCRT64; it embeds Python 3.14, Pango, HarfBuzz, FreeType, Fontconfig, FriBidi, GLib, libthai, Pillow, fontTools, Pyphen, pydyf, tinycss2, cssselect2, Brotli, Zopfli, OpenSSL, zlib, libpng, Expat and the MinGW runtime) | BSD-3-Clause (WeasyPrint); PSF-2.0 (Python); LGPL-2.1-or-later (Pango, GLib, FriBidi, libthai); MIT (HarfBuzz, Fontconfig, fontTools, Brotli, Expat); FreeType License; HPND (Pillow); GPL/LGPL/MPL tri-licence (Pyphen); BSD-3-Clause (pydyf, tinycss2, cssselect2); Apache-2.0 (Zopfli, OpenSSL); GCC Runtime Library Exception (MinGW runtime); zlib and libpng licences | https://github.com/Kozea/WeasyPrint |
 | Tesseract OCR 5.4 (UB Mannheim Windows build, with Leptonica and the MinGW libraries it ships; their notices are in its `doc` folder) | Apache-2.0 (Tesseract); Leptonica BSD-2-Clause; others as listed in the build | https://github.com/tesseract-ocr/tesseract, build: https://github.com/UB-Mannheim/tesseract |
 | Tesseract language data (tessdata_fast 4.1.0), downloaded per language when used | Apache-2.0 | https://github.com/tesseract-ocr/tessdata_fast |
@@ -107,6 +108,27 @@ Downloaded from their official release pages when the user chooses to install th
 | 4xHFA2k (`4xHFA2k`, Philip Hofmann / Phhofm) | CC-BY-4.0 | https://github.com/upscayl/custom-models, https://openmodeldb.info/models/4x-HFA2k |
 
 These programs run as separate processes. Their source code is available from the linked projects.
+
+### Mayo Windows x64 download
+
+This inventory covers the `Mayo-0.10.0-win64-binaries.zip` downloaded for STEP conversion. The original archive
+contains no standalone licence texts.
+
+| Files or component | Licence and source |
+| --- | --- |
+| Mayo 0.10.0 (`mayo.exe`, `mayo-conv.exe`, application resources and package configuration `qt.conf` and `opencascade.conf`) | [BSD-2-Clause](https://github.com/fougue/mayo/blob/v0.10.0/LICENSE.txt), Fougue SAS |
+| Mayo source dependencies in the executables | fast_float (Apache-2.0), fmt (MIT with its compilation exception), GSL, KDBindings, magic_enum and miniply (MIT), and code from occt-samples-qt (MIT). [Mayo's third-party notices](https://github.com/fougue/mayo/blob/v0.10.0/doc/3rdparty_licenses.md) |
+| Open CASCADE Technology 7.9.3 (`TK*.dll`, `OpenCascade/` shaders, messages, resource tables, textures and XML schemas) | LGPL-2.1 with the [Open CASCADE exception](https://github.com/Open-Cascade-SAS/OCCT/blob/V7_9_3/OCCT_LGPL_EXCEPTION.txt). `TKDEGLTF.dll` embeds [RapidJSON](https://github.com/Tencent/rapidjson/blob/master/license.txt) (MIT) and [Draco](https://github.com/google/draco/blob/main/LICENSE) (Apache-2.0). |
+| Qt 5.15.18 (`Qt5Core.dll`, `Qt5Gui.dll`, `Qt5Svg.dll`, `Qt5Widgets.dll`, `Qt5WinExtras.dll`, and `QtPlugins/` with `qsvgicon.dll`, `qsvg.dll`, `qwindows.dll`) | LGPL-3.0. Confirmed embedded components include zlib (Zlib), PCRE2 10.44 (BSD-3-Clause with the binary-like packages exception), HarfBuzz and TinyCBOR (MIT), libpng (libpng licence), and the sRGB profile (International Color Consortium licence). [Qt 5.15 notices](https://doc.qt.io/archives/qt-5.15/licenses-used-in-qt.html) |
+| FreeImage 3.18.0 (`FreeImage.dll`, `FreeImagePlus.dll`) | [FreeImage Public License (FIPL) 1.0](https://freeimage.sourceforge.io/freeimage-license.txt), the licence relied on for this download. [Source and component notices](https://freeimage.sourceforge.io/download.html) |
+| FreeImage's embedded image codecs | IJG libjpeg (Independent JPEG Group licence), libpng (libpng licence), zlib (Zlib), libtiff (libtiff licence), OpenEXR with IlmBase (BSD-3-Clause), OpenJPEG (BSD-2-Clause), libwebp (BSD-3-Clause), LibJXR (BSD-2-Clause) and LibRawLite ([LGPL-2.1 or CDDL-1.0](https://github.com/LibRaw/LibRaw/blob/0.19.0/COPYRIGHT)). The LibRaw notices also credit dcraw, DCB and FBDD (BSD-style three-clause), X3F (BSD-style), and code from Adobe DNG SDK (MIT). See the [FreeImage release and sources](https://freeimage.sourceforge.io/download.html). |
+| FFmpeg 3.3.4 (`avcodec-57.dll`, `avdevice-57.dll`, `avfilter-6.dll`, `avformat-57.dll`, `avutil-55.dll`, `swscale-4.dll`) | [LGPL-2.1-or-later](https://ffmpeg.org/legal.html), as reported by the DLLs. [FFmpeg 3.3.4 source](https://ffmpeg.org/releases/ffmpeg-3.3.4.tar.xz) |
+| FreeType 2.13.3 (`freetype.dll`) | [FreeType License](https://freetype.org/license.html) |
+| oneTBB 2021.13.0 (`tbb12.dll`, `tbbmalloc.dll`, `tbbmalloc_proxy.dll`) | [Apache-2.0](https://github.com/oneapi-src/oneTBB/blob/v2021.13.0/LICENSE.txt) |
+| jemalloc (`jemalloc.dll`) | [BSD-2-Clause](https://github.com/jemalloc/jemalloc/blob/dev/COPYING) |
+| OpenVR 1.14.15 (`openvr_api.dll`) | [BSD-3-Clause](https://github.com/ValveSoftware/openvr/blob/v1.14.15/LICENSE) |
+| Assimp 6.0.5 (`assimp-vc143-mt.dll`) | [BSD-3-Clause](https://github.com/assimp/assimp/blob/v6.0.5/LICENSE). Confirmed embedded components include [Clipper](https://github.com/assimp/assimp/blob/v6.0.5/contrib/clipper/License.txt) (Boost Software License 1.0), [Poly2Tri](https://github.com/assimp/assimp/blob/v6.0.5/contrib/poly2tri/LICENSE) (BSD-3-Clause), [RapidJSON](https://github.com/assimp/assimp/blob/v6.0.5/contrib/rapidjson/license.txt) and [OpenDDLParser](https://github.com/assimp/assimp/blob/v6.0.5/contrib/openddlparser/LICENSE) and [pugixml](https://github.com/assimp/assimp/blob/v6.0.5/contrib/pugixml/LICENSE.md) (MIT), and [zlib and Minizip](https://github.com/assimp/assimp/tree/v6.0.5/contrib/zlib) (Zlib with MiniZip attribution). |
+| Microsoft Visual C++ runtime (`concrt140.dll`, `msvcp140*.dll`, `vccorlib140.dll`, `vcomp140.dll`, `vcruntime140*.dll`) | [Microsoft Software License Terms for Visual C++ redistributable files](https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files) |
 
 ## Windows 11 Explorer menu (FileeExplorerMenu.dll)
 

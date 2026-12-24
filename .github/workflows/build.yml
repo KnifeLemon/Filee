@@ -57,11 +57,11 @@ jobs:
           path: build/.cache/zig-x86_64-windows-0.16.0
           key: zig-0.16.0-x86_64-windows
 
-      # rhwp, Pandoc, 7-Zip, ExifTool and WeasyPrint are small; with them the HWP/HWPX, archive, metadata and WeasyPrint
-      # engine tests run too, WeasyPrint's against the pinned Windows build (LibreOffice is skipped to save time).
-      - name: Fetch rhwp, Pandoc, 7-Zip, ExifTool and WeasyPrint for engine tests
+      # rhwp, Pandoc, 7-Zip, ExifTool, WeasyPrint and Mayo are small; with them the HWP/HWPX, archive, metadata, WeasyPrint
+      # and STEP engine tests run too, the last two against the pinned Windows builds (LibreOffice is skipped to save time).
+      - name: Fetch rhwp, Pandoc, 7-Zip, ExifTool, WeasyPrint and Mayo for engine tests
         shell: pwsh
-        run: ./build/fetch-engines.ps1 -Only rhwp,pandoc,7zip,exiftool,weasyprint
+        run: ./build/fetch-engines.ps1 -Only rhwp,pandoc,7zip,exiftool,weasyprint,mayo
 
       # "Re-run failed jobs" restarts the job from the top. A re-run keeps the run id (a new commit gets a new one), so a
       # marker saved under it after the tests passed is found on a re-run only, and the tests are skipped then.

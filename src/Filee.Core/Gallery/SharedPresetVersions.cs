@@ -88,6 +88,8 @@ internal static class SharedPresetVersions
         ["presets[].trace.limitPathCommands"] = "2.7.0",
         ["presets[].pdf.editableSlides"] = "2.7.0",
         ["presets[].media.readPictureSubtitles"] = "2.8.0",
+        ["presets[].model"] = Next,
+        ["presets[].model.meshQuality"] = Next,
     };
 
     /// <summary>Formats added after <see cref="First"/>, by id: a preset's target, or a donut's extension of theirs.</summary>
@@ -116,6 +118,7 @@ internal static class SharedPresetVersions
         ["smd"] = "2.6.0",
         ["wbk"] = "2.6.0",
         ["3ds"] = "2.6.0",
+        ["step"] = Next,
         ["ppsm"] = "2.6.0",
         ["omv"] = "2.6.0",
         ["msi"] = "2.6.0",

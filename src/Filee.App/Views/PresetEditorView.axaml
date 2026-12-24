@@ -974,6 +974,20 @@
       </StackPanel>
     </Border>
 
+    <!-- Solid STEP models need a mesh before they can be converted or drawn. -->
+    <Border x:Name="StepCard" Classes="card" IsVisible="{Binding ShowStep}" Padding="14">
+      <StackPanel Spacing="10">
+        <TextBlock Classes="h2" Text="STEP" />
+        <Grid ColumnDefinitions="*,12,*">
+          <StackPanel>
+            <TextBlock Classes="label" Text="{DynamicResource presets.model_mesh_quality}" />
+            <ComboBox ItemsSource="{Binding ModelMeshQualities}" SelectedItem="{Binding ModelMeshQuality}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.model_mesh_quality}" />
+          </StackPanel>
+        </Grid>
+        <TextBlock Classes="caption" Text="{DynamicResource presets.model_mesh_quality_hint}" TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
+
     <TextBlock Text="{Binding CopyHint}" IsVisible="{Binding IsCopyToFolder}" TextWrapping="Wrap" />
 
     <!-- Output -->
