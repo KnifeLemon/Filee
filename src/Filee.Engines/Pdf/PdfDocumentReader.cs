@@ -173,6 +173,12 @@ internal sealed partial class PdfDocumentReader
         /// start a line, so one alone moves on with the character before it).
         /// </summary>
         public double Start { get; init; } = Right - Left;
+
+        /// <summary>The word of the page this is a piece of, and which: the pieces of one word are joined without a space.</summary>
+        public (int Word, int Index)? Piece { get; init; }
+
+        public bool Continues(TextWord other) =>
+            Piece is { } piece && other.Piece is { } before && piece.Word == before.Word && Math.Abs(piece.Index - before.Index) == 1;
     }
 
     /// <summary>A text line (or the part of it in one column).</summary>
@@ -404,11 +410,12 @@ internal sealed partial class PdfDocumentReader
         List<RuledTable> tables = [];
         if (!_textOnly)
         {
-            (tables, _) = RuledTables(rules, shades, words);
-            DarkenLightText(words, shades);
+            tables = RuledTables(rules, shades, words);
+            var backgrounds = new Lazy<List<PdfRectangle>>(() => Backgrounds(page));
+            DarkenLightText(words, backgrounds);
             // A cell without a fill is as white as the page (its table lay on a band or a page-wide background).
             foreach (var cell in tables.SelectMany(t => t.Cells).Where(c => c.Fill is null))
-                DarkenLightText(cell.Words, shades);
+                DarkenLightText(cell.Words, backgrounds);
             UnderlineWordsOverRules(words, rules);
         }
         content.Items = words.Count > 0 ? TextItems(words) : [];
@@ -442,6 +449,7 @@ internal sealed partial class PdfDocumentReader
                 .Select(w => new PageWord(w.Text, w.BoundingBox, w.Letters, w.Letters[0]));
 
         var words = new List<TextWord>();
+        var source = 0;
         foreach (var word in pageWords)
         {
             // Only words of real characters or no-break spaces are read; a word of plain blanks is dropped.
@@ -457,7 +465,7 @@ internal sealed partial class PdfDocumentReader
             if (!_textOnly && !_ocrLayer && invisible)
                 continue;
 
-            void Add(List<Letter> part, string text, bool wholeWord)
+            void Add(List<Letter> part, string text, bool wholeWord, (int, int)? piece = null)
             {
                 var lead = wholeWord && !string.IsNullOrWhiteSpace(word.Lead.Value) ? word.Lead : part[0];
                 var box = wholeWord ? word.Box : Bounds(part);
@@ -470,13 +478,14 @@ internal sealed partial class PdfDocumentReader
                     format = format with { Font = null, Bold = false, Italic = false };
                 words.Add(new TextWord(CleanText(text), box.Left, box.Right, box.Top, box.Bottom,
                     lead.StartBaseLine.Y, Math.Max(1, size), format, link, word.DrawnForward)
-                { Start = StartWidth(part, box) });
+                { Start = StartWidth(part, box), Piece = piece });
             }
 
             // A word whose letters differ in colour (a dark label glued to a white entry: CJK text without spaces
             // is one word to the extractor) is written as several words; the first letter's colour would paint
             // over the rest, a white entry would come out dark. A word cut by a column edge is split there first.
             // The word's own text is in reading order; the letters of a split piece are only its own characters.
+            var pieces = 0;
             foreach (var part in SplitAtRules(letters, vertical))
             {
                 var runs = ColourRuns(part);
@@ -484,10 +493,12 @@ internal sealed partial class PdfDocumentReader
                     Add(letters, word.Text, true);
                 else
                     foreach (var run in runs)
-                        Add(run, string.Concat(run.Select(l => l.Value)), false);
+                        Add(run, string.Concat(run.Select(l => l.Value)), false, (source, pieces++));
             }
+            source++;
         }
-        return words;
+        // Nothing but no-break spaces: a page without text (a scan, a drawing).
+        return words.TrueForAll(w => string.IsNullOrWhiteSpace(w.Text)) ? [] : words;
     }
 
     /// <summary>
@@ -535,7 +546,8 @@ internal sealed partial class PdfDocumentReader
             {
                 runs.Add([letter]);
                 color = next;
-            }        }
+            }
+        }
         return runs;
     }
 
@@ -617,33 +629,35 @@ internal sealed partial class PdfDocumentReader
 
     /// <summary>
     /// Text too light for the white paper (white, yellow, "#D9D9D9" and lighter: luminance ≥ 0.85) that was drawn
-    /// against a dark background — a colour band filled in as vectors, that a text page never writes — would come out
-    /// invisible, so it is written in the automatic colour instead: readable and editable, though the band is lost as
-    /// it is for every page. Light text with no dark filled rectangle behind it (a placeholder for a stamp or a
-    /// signature, say) was drawn not to be seen and stays invisible, as in the PDF. Runs after
+    /// against a background a text page never writes (<see cref="Backgrounds"/>: a colour band, a picture) would come
+    /// out invisible, so it is written in the automatic colour instead: readable and editable, though the band is lost
+    /// as it is for every page. Light text with nothing behind it (a placeholder for a stamp or a signature, say) was
+    /// drawn not to be seen and stays invisible, as in the PDF. Runs after
     /// <see cref="RuledTables"/>, so words in a shaded cell keep their colour (the fill is written with them).
     /// </summary>
-    private static void DarkenLightText(List<TextWord> words, List<(PdfRectangle Bounds, string Color)> shades)
+    private static void DarkenLightText(List<TextWord> words, Lazy<List<PdfRectangle>> backgrounds)
     {
         for (var i = 0; i < words.Count; i++)
         {
             var word = words[i];
-            if (word.Format.Color is { } color && Luminance(color) >= 0.85 && DarkCover(word, shades))
+            if (word.Format.Color is { } color && Luminance(color) >= LightText && OnBackground(word))
                 words[i] = word with { Format = word.Format with { Color = null } };
+        }
+
+        bool OnBackground(TextWord word)
+        {
+            var center = new PdfPoint((word.Left + word.Right) / 2, (word.Top + word.Bottom) / 2);
+            return backgrounds.Value.Any(b => Inside(b, center));
         }
     }
 
-    /// <summary>Whether a dark filled rectangle of the page lies behind the middle of <paramref name="word"/>.</summary>
-    private static bool DarkCover(TextWord word, List<(PdfRectangle Bounds, string Color)> shades)
-    {
-        var center = new PdfPoint((word.Left + word.Right) / 2, (word.Top + word.Bottom) / 2);
-        return shades.Any(s => Luminance(s.Color) < 0.5 && Inside(s.Bounds, center));
-    }
+    /// <summary>Text (and shapes) this bright can't be seen on white paper.</summary>
+    private const double LightText = 0.85;
 
     /// <summary>
-    /// The words a thin horizontal rule runs under (a signature line under a placeholder: the rule starts and ends
-    /// with the word and touches its baseline) are underlined — the rule is that text's underline, and the table's
-    /// rules have already taken their words. A rule under several words of one line underlines them all.
+    /// The words a thin horizontal rule runs right under are underlined when the rule starts and ends with them (a
+    /// signature line under a placeholder): it is their underline. A longer one is a line of the page, such as the one
+    /// under a running head. The words of tables are already taken out.
     /// </summary>
     private static void UnderlineWordsOverRules(List<TextWord> words, List<Rule> rules)
     {
@@ -651,18 +665,17 @@ internal sealed partial class PdfDocumentReader
         {
             if (!rule.Horizontal || rule.Thickness > 4)
                 continue;
-            for (var i = 0; i < words.Count; i++)
-            {
-                var word = words[i];
-                if (word.Format.Underline == true)
-                    continue;
-                // The word sits on the rule: within a point above it, and not wider than the rule is.
-                var onTheRule = word.Bottom >= rule.Position - 1 && word.Bottom - rule.Position < 0.8 * word.Size
-                                && word.Left >= rule.Start - 2 && word.Right <= rule.End + 2
-                                && Math.Max(word.Left, rule.Start) < Math.Min(word.Right, rule.End);
-                if (onTheRule)
-                    words[i] = word with { Format = word.Format with { Underline = true } };
-            }
+            // The words that sit on the rule: from a descender's depth below it to a little above it.
+            var over = Enumerable.Range(0, words.Count).Where(i => words[i] is var word
+                && word.Bottom - rule.Position > -0.3 * word.Size && word.Bottom - rule.Position < 0.5 * word.Size
+                && word.Baseline > rule.Position && word.Left >= rule.Start - 2 && word.Right <= rule.End + 2).ToList();
+            if (over.Count == 0)
+                continue;
+            var slack = over.Max(i => words[i].Size);
+            if (over.Min(i => words[i].Left) - rule.Start > slack || rule.End - over.Max(i => words[i].Right) > slack)
+                continue;
+            foreach (var i in over)
+                words[i] = words[i] with { Format = words[i].Format with { Underline = true } };
         }
     }
 
@@ -1255,7 +1268,7 @@ internal sealed partial class PdfDocumentReader
                     {
                         // Not between two Chinese or Japanese words: an OCR layer (Tesseract's) puts a space after
                         // every word it found, also inside a sentence of Han characters (#691). Korean keeps them.
-                        if (previousText != "\t" && !(IsCjk(previousText[^1]) && IsCjk(text[0])))
+                        if (previousText != "\t" && !(IsCjk(previousText[^1]) && IsCjk(text[0])) && !word.Continues(words[w - 1]))
                             pieces[^1] = (previousText + " ", previousFormat, previousLink);
                     }
                     else if (previousText.EndsWith('-') && previousText.Length > 1 && char.IsLetter(previousText[^2]) && text.Length > 0 && char.IsLower(text[0]))

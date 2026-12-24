@@ -131,7 +131,14 @@ internal sealed partial class PdfDocumentReader
             if (row[i].Left - row[i - 1].Right > 1.5 * Math.Min(row[i].Size, row[i - 1].Size))
                 parts.Add(i);
         }
-        return parts.Count >= 2 && row[0].Text.Any(IsCjk) ? parts : [];
+        return parts.Count >= 2 && row[0].Text.Any(IsCjk) && !SpacedOut() ? parts : [];
+
+        // A title set wide ("合　同　书"): every part is one character.
+        bool SpacedOut() => Enumerable.Range(0, parts.Count + 1).All(p =>
+        {
+            var (start, end) = (p == 0 ? 0 : parts[p - 1], p == parts.Count ? row.Count : parts[p]);
+            return end - start == 1 && row[start].Text.Length == 1;
+        });
     }
 
     /// <summary>

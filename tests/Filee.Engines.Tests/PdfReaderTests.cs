@@ -525,6 +525,59 @@ public class PdfReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Contains(texts, t => t.Text.Trim() == "Shown on the page");
     }
 
+    /// <summary>White text on a picture or a coloured shape shows in the PDF, so it must show without them too.</summary>
+    [Fact]
+    public async Task White_text_on_a_picture_or_a_coloured_band_is_written_in_the_automatic_colour()
+    {
+        var dir = fx.NewFolder();
+        var pdf = new PdfBuilder().NewPage();
+        pdf.Picture(PdfBuilder.Photo(dir, "photo", MagickFormat.Jpeg), 40, 80, 300, 60);
+        pdf.Bar(40, 200, 300, 40, (240, 140, 40));
+        pdf.Line("On a photo", 11, pdf.Font(), 60, 110, (255, 255, 255));
+        pdf.Line("On an orange band", 11, pdf.Font(), 60, 222, (255, 255, 255));
+        pdf.Line("Plain text", 11, pdf.Font(), 60, 300);
+
+        var docx = await ConvertAsync(pdf.Save(Path.Combine(dir, "cover.pdf")), "docx");
+
+        var texts = Paragraphs(Assert.Single(ReadBack(docx).Sections).Blocks).SelectMany(p => p.Inlines.OfType<HText>()).ToList();
+        Assert.Contains(texts, t => t.Text.Contains("photo"));
+        Assert.Contains(texts, t => t.Text.Contains("orange"));
+        Assert.All(texts, t => Assert.NotEqual("#FFFFFF", t.Format.Color));
+    }
+
+    [Fact]
+    public async Task A_word_in_two_colours_stays_one_word()
+    {
+        var pdf = new PdfBuilder().NewPage();
+        pdf.Line("The logo says Fil", 11, pdf.Font(), 50, 100);
+        pdf.Line("ee here", 11, pdf.Font(), 50 + pdf.Width("The logo says Fil", 11, pdf.Font()), 100, (200, 0, 0));
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "logo.pdf"));
+
+        var texts = Paragraphs(Assert.Single(ReadBack(await ConvertAsync(path, "docx")).Sections).Blocks)
+            .SelectMany(p => p.Inlines.OfType<HText>()).ToList();
+
+        Assert.Equal("The logo says Filee here", string.Concat(texts.Select(t => t.Text)).Trim());
+        Assert.Contains(texts, t => t.Text.StartsWith("ee") && t.Format.Color == "#C80000");
+        Assert.Contains("says Filee here", await File.ReadAllTextAsync(await ConvertAsync(path, "txt"), TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Only_a_line_as_long_as_the_words_above_it_underlines_them()
+    {
+        var pdf = new PdfBuilder().NewPage();
+        pdf.Line("Running head", 11, pdf.Font(), 50, 60);
+        pdf.Rule(50, 63, 545, 63);
+        pdf.Line("Signed here", 11, pdf.Font(), 50, 200);
+        pdf.Rule(50, 203, 50 + pdf.Width("Signed here", 11, pdf.Font()), 203);
+        pdf.Line("Plain text", 11, pdf.Font(), 50, 300);
+
+        var docx = await ConvertAsync(pdf.Save(Path.Combine(fx.NewFolder(), "lines.pdf")), "docx");
+
+        var texts = Paragraphs(Assert.Single(ReadBack(docx).Sections).Blocks).SelectMany(p => p.Inlines.OfType<HText>()).ToList();
+        Assert.Contains(texts, t => t.Text.Contains("Signed") && t.Format.Underline == true);
+        Assert.DoesNotContain(texts, t => !t.Text.Contains("Signed") && t.Format.Underline == true);
+    }
+
     /// <summary>
     /// The white words of a shaded table header sit on a fill the table keeps, so they are left alone: the table
     /// stays a table (not a page picture) and its header keeps its fill.
@@ -796,6 +849,20 @@ public class PdfReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
             "申請書",
             "大同公司：ABC123456\t李三：2025-11-10\t電話：0411-8888",
         ], text1.TrimStart('\uFEFF').Split("\r\n", StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    [Fact]
+    public async Task A_title_set_wide_gets_no_tabs()
+    {
+        var font = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "malgun.ttf");
+        Assert.SkipUnless(File.Exists(font), "no font with Han characters (Malgun Gothic) on this system");
+        var pdf = new PdfBuilder().NewPage();
+        var han = pdf.TrueType(await File.ReadAllBytesAsync(font, TestContext.Current.CancellationToken));
+        for (var i = 0; i < 3; i++)
+            pdf.Line("申請書"[i].ToString(), 14, han, 200 + i * 60, 120);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "title.pdf"));
+
+        Assert.DoesNotContain("\t", await File.ReadAllTextAsync(await ConvertAsync(path, "txt"), TestContext.Current.CancellationToken));
     }
 
     /// <summary>TCPDF names the plain font it embeds "…,Italic" when a style is asked for: the page shows upright text (#1311).</summary>

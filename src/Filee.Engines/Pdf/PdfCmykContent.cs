@@ -144,7 +144,15 @@ internal static class PdfCmykContent
             return false;
         if (profiles is not null && profiles.Count < 2 && Resolve(pdf, array[1]) is StreamToken stream)
         {
-            var bytes = stream.Decode(pdf.Structure.FilterProvider, pdf.Structure.TokenScanner).ToArray();
+            byte[] bytes;
+            try
+            {
+                bytes = stream.Decode(pdf.Structure.FilterProvider, pdf.Structure.TokenScanner).ToArray();
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                return true; // CMYK all the same, with Ghostscript's own profile
+            }
             if (IsCmykProfile(bytes) && !profiles.Any(profile => profile.AsSpan().SequenceEqual(bytes)))
                 profiles.Add(bytes);
         }
