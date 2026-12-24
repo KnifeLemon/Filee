@@ -122,7 +122,9 @@ public sealed class ConversionJob
     }
 
     public string Id { get; } = Guid.NewGuid().ToString("N")[..10];
-    public DateTime CreatedAt { get; } = DateTime.Now;
+    public DateTime CreatedAt { get; internal init; } = DateTime.Now;
+    internal bool RecordBatchProgress { get; init; }
+    internal JobQueue.RecoveryRun? Recovery { get; init; }
 
     /// <summary>The source files, as <see cref="FileResult.SourcePath"/> currently names them.</summary>
     public IReadOnlyList<string> Sources => Files.Select(f => f.SourcePath).ToList();

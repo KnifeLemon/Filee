@@ -91,7 +91,7 @@ public sealed class ConversionService
     /// <param name="toClipboard">The results go on the clipboard when the job has finished (the clipboard shortcut).</param>
     /// <returns>The job's view model, or null when there was nothing to convert.</returns>
     public JobViewModel? Start(IReadOnlyList<string> files, Preset preset, bool showInToast = true, WebDrop? web = null,
-        bool toClipboard = false)
+        bool toClipboard = false, bool recoverable = true)
     {
         if (files.Count == 0 || preset.IsGroup || preset.IsTool && !preset.IsCopyToFolder || preset.IsCopyToFolder && preset.Output.AskEveryTime)
         {
@@ -125,7 +125,8 @@ public sealed class ConversionService
             preset = Filee.Core.Formats.DvdVideoFolders.ForDiscs(preset, files, _platform.DownloadsFolder);
         }
         var folders = files.Where(Directory.Exists).ToHashSet(Filee.Core.Platform.FileSystemPaths.Comparer);
-        var job = _queue.Enqueue(files, preset, _loc.DisplayName(preset), fetcher, folders, AskArchivePassword);
+        var job = _queue.Enqueue(files, preset, _loc.DisplayName(preset), fetcher, folders, AskArchivePassword,
+            recoverable: recoverable && web is null && !toClipboard);
         if (toClipboard)
         {
             _clipboardJobs[job.Id] = 0;
@@ -271,7 +272,7 @@ public sealed class ConversionService
     {
         var vm = await Dispatcher.UIThread.InvokeAsync(() =>
         {
-            var started = Start(files, preset);
+            var started = Start(files, preset, recoverable: watchRuleId is null);
             if (started is not null && watchRuleId is not null)
                 _watchJobs[started.Job.Id] = watchRuleId;
             return started;
