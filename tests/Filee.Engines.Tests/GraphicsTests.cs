@@ -125,7 +125,7 @@ public class GraphicsTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     /// <summary>A 120x80 TIFF as Photoshop saves it: the flattened picture (red, a blue box at 60,20) and its two layers in tag 37724.</summary>
-    private static string LayeredTiff(string dir)
+    internal static string LayeredTiff(string dir)
     {
         var path = Path.Combine(dir, "layers.tif");
         using (var layers = new MagickImageCollection())

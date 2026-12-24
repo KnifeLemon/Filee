@@ -41,7 +41,7 @@ public static class CropService
     private static MagickReadSettings CreateReadSettings(string inputPath)
     {
         var ext = Path.GetExtension(inputPath).TrimStart('.').ToLowerInvariant();
-        var settings = new MagickReadSettings();
+        var settings = ImageReader.WithoutTiffLayers();
         if (ImageEncoder.ExplicitCoder.Contains(ext))
             settings.Format = ImageEncoder.ToMagickFormat(ext);
         return settings;
@@ -55,9 +55,7 @@ public static class CropService
             throw new NotSupportedException("Animated PNG files cannot be cropped interactively.");
 
         var readSettings = CreateReadSettings(inputPath);
-        var infos = readSettings.Format != MagickFormat.Unknown
-            ? MagickImageInfo.ReadCollection(inputPath, readSettings).ToList()
-            : MagickImageInfo.ReadCollection(inputPath).ToList();
+        var infos = MagickImageInfo.ReadCollection(inputPath, readSettings).ToList();
 
         if (infos.Count > 1)
             throw new NotSupportedException("Multi-frame / animated images cannot be cropped interactively.");

@@ -218,6 +218,17 @@ internal static class ImageReader
         }
     }
 
+    /// <summary>
+    /// Photoshop keeps a TIFF's layers in tag 37724 beside the flattened picture; read as frames they'd each become a
+    /// file or a page (#2508). This reads the picture and the real pages only. Other formats ignore the define.
+    /// </summary>
+    internal static MagickReadSettings WithoutTiffLayers(MagickReadSettings? settings = null)
+    {
+        settings ??= new MagickReadSettings();
+        settings.SetDefine(MagickFormat.Tiff, "ignore-layers", "true");
+        return settings;
+    }
+
     /// <summary>Read settings per source format.</summary>
     internal static MagickReadSettings Settings(string formatId, Preset preset)
     {
@@ -237,9 +248,7 @@ internal static class ImageReader
                 settings.FrameCount = 1;
                 break;
             case "tiff":
-                // Photoshop keeps a TIFF's layers in tag 37724 beside the flattened picture; read as frames they'd
-                // each become a file (#2508). Pages stay.
-                settings.SetDefine(MagickFormat.Tiff, "ignore-layers", "true");
+                WithoutTiffLayers(settings);
                 break;
             case "emf":
             case "wmf":

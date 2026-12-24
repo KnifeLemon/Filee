@@ -44,4 +44,30 @@ public sealed class MultiPageTiffTests(EngineFixture engines) : IClassFixture<En
             try { Directory.Delete(folder, true); } catch (IOException) { }
         }
     }
+
+    [Fact]
+    public async Task A_tiff_with_photoshop_layers_becomes_one_page_not_one_per_layer()
+    {
+        // #2508: the layers in tag 37724 aren't pages.
+        var folder = Directory.CreateTempSubdirectory("filee-tiff-").FullName;
+        try
+        {
+            var layered = GraphicsTests.LayeredTiff(folder);
+            var png = Path.Combine(folder, "z.png");
+            using (var image = new MagickImage(MagickColors.Lime, 40, 30))
+                image.Write(png, MagickFormat.Png);
+
+            var job = await engines.ConvertAsync([layered, png],
+                new Preset { Name = "TIFF", TargetFormat = "tiff", Image = { MultiPageTiff = true } });
+
+            Assert.Equal(JobState.Completed, job.State);
+            using var result = new MagickImageCollection(Assert.Single(job.Outputs));
+            Assert.Equal(2, result.Count); // the flattened picture, then the PNG
+            Assert.Equal(120u, result[0].Width);
+        }
+        finally
+        {
+            try { Directory.Delete(folder, true); } catch (IOException) { }
+        }
+    }
 }
