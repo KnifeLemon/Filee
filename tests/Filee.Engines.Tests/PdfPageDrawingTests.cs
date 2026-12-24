@@ -333,6 +333,23 @@ public class PdfPageDrawingTests(EngineFixture fx) : IClassFixture<EngineFixture
         Shows(page, 325, 125, Blue); // Q ends the clip
     }
 
+    [Theory]
+    [InlineData("svg")]
+    [InlineData("pptx")]
+    public async Task Pictures_and_text_show_through_text_that_clips(string format)
+    {
+        // The "I" as above, a picture (red left of x = 142, blue right of it) through it up to y = 150, large letters above.
+        var pdf = Page("q BT /F1 300 Tf 7 Tr 100 60 Td (I) Tj ET q 84 0 0 150 100 0 cm /Im Do Q 0 0 1 rg BT 0 Tr /F1 200 Tf 100 170 Td (HH) Tj ET Q",
+            "/XObject<</Im 6 0 R>>", more: RawPdf.Stream("/Type/XObject/Subtype/Image/Width 84/Height 1/BitsPerComponent 8/ColorSpace/DeviceRGB/Filter/ASCIIHexDecode",
+                string.Concat(Enumerable.Repeat("FF0000", 42)) + string.Concat(Enumerable.Repeat("0000FF", 42)) + ">"));
+
+        using var page = await DrawnAsync(pdf, format);
+
+        // The "H" has its left stem from x = 116 to 135 and its bar from y = 233 to 250 across the "I".
+        foreach (var (x, y, color) in new[] { (134, 100, Red), (150, 100, Blue), (110, 100, White), (170, 100, White), (142, 240, Blue), (142, 200, White), (120, 200, White) })
+            Shows(page, x, y, color);
+    }
+
     [Fact]
     public async Task Filled_and_stroked_text_keeps_its_outline_in_an_SVG()
     {

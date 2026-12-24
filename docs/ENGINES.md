@@ -2987,8 +2987,8 @@ each paragraph keeps its place on the page instead of joining a document's flow.
   (`/AP /N`, the state `/AS` picks) lie on top of the page as a viewer shows them, stretched onto their rectangles:
   rectangles and lines as shapes, their text and pictures drawn. Not hidden and no-view ones, popups, those on a layer
   that is off, or ones without an appearance (`/NeedAppearances` forms filled in by a program that wrote none).
-- **Text rendering modes** (`Tr`, PDF → SVG too): text that clips (4 to 7) is drawn, and what is painted after it shows
-  through its letters; filled and stroked text (2, 6) has both in an SVG, on a slide a text box of mode 2 has the fill only.
+- **Text rendering modes** (`Tr`, PDF → SVG too): text that clips (4 to 7) is drawn, and what is painted after it (other text
+  too) shows through its letters; filled and stroked text (2, 6) has both in an SVG, on a slide a text box of mode 2 has the fill only.
 - **Text inside pattern cells, mask groups and Type 3 procedures** (PDF → SVG too) is drawn into them, at most 20,000 glyphs
   a page (`MaxNestedLetters`); their outlines are kept for the page.
 - **Type 3 glyphs** on the page stay text in a substitute font when they have a character, so it can be edited; one painted in

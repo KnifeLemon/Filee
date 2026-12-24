@@ -1641,7 +1641,8 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
     /// <summary>
     /// Whether a text box can show a glyph painted now with its middle at <paramref name="center"/> (slide
     /// coordinates): not when the clipping path leaves it out or it only clips, nor when it is faint (a watermark),
-    /// filled with a pattern, under a soft mask other than a constant alpha, or also clips (a picture seen through it).
+    /// seen through other letters, filled with a pattern, under a soft mask other than a constant alpha, or also clips
+    /// (a picture seen through it).
     /// Invisible text (an OCR layer) is left to the reader, which reads it only when asked.
     /// </summary>
     private PdfGlyphFate Fate(CurrentGraphicsState state, SKPoint center)
@@ -1651,6 +1652,8 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
             return PdfGlyphFate.Hidden;
         if (mode == TextRenderingMode.Neither)
             return PdfGlyphFate.Shown;
+        if (_clip is { Text: true })
+            return PdfGlyphFate.Drawn; // seen through other letters: pieces of it
         var (clip, mask) = Through(state, null);
         if (clip?.Contains(center.X, center.Y) == false)
             return PdfGlyphFate.Hidden;
