@@ -2,7 +2,9 @@
 // ExifTool, for the formats it cleans (MetadataCleaner): those edges take only a conversion that asks for nothing else
 // (ConversionEdge.RemovesOnly). One that changes a field goes to ExifTool, which knows far more of them and takes the
 // location out as well; without it the common fields of a JPEG, PNG or WebP are changed here (MetadataWriter), by edges
-// that cost more. A file Filee refuses (its EXIF, segments or boxes don't add up) goes to ExifTool, when there is one.
+// that cost more. A file Filee refuses (its EXIF, segments or boxes don't add up) goes to ExifTool, when there is one, and
+// so does a file with values of its own ("Shift dates"): they were worked out from fields as ExifTool prints them, which
+// only ExifTool can read again to see that the file still holds them.
 
 using Filee.Core.Conversion;
 using Filee.Core.Presets;
@@ -37,8 +39,12 @@ public sealed class MetadataCleanerConverter : IConverter
 
     public async Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken)
     {
-        if (step.Preset.Metadata is not { IsEmpty: false } edits)
+        if (step.Preset.Metadata is not { IsEmpty: false } job)
             throw new InvalidOperationException("No metadata changes to write.");
+        var source = step.OriginalSourcePath ?? step.InputPath;
+        var edits = job.ForFile(source) ?? throw new InvalidOperationException("No metadata changes to write for this file.");
+        if (job.ChangedSinceRead(source))
+            throw new ConversionRefusedException(ExifToolConverter.FileChangedKey);
         // The file's own extension (".jpeg" stays ".jpeg"): the copy is the same file but for its metadata.
         var extension = Path.GetExtension(step.InputPath).TrimStart('.');
         // Null: a file is there already and the output rule skips it.
@@ -46,6 +52,8 @@ public sealed class MetadataCleanerConverter : IConverter
             return [];
         try
         {
+            if (edits.ReadFields is not null)
+                throw new MetadataRefusedException("Values worked out from the file's fields are written by ExifTool.");
             var left = edits.RemovesOnly ? await MetadataCleaner.CleanAsync(step.InputPath, output, edits.RemoveAll, cancellationToken, progress)
                 : await MetadataWriter.WriteAsync(step.InputPath, output, edits, cancellationToken, progress);
             // The window says it beforehand, but a preset can start the conversion without it.
@@ -63,6 +71,10 @@ public sealed class MetadataCleanerConverter : IConverter
             catch (IOException again) when (again is MetadataRefusedException or MetadataTooLargeException)
             {
                 throw new ConversionRefusedException("error.metadata_refused", again.Message);
+            }
+            catch (FileChangedException)
+            {
+                throw new ConversionRefusedException(ExifToolConverter.FileChangedKey);
             }
         }
         progress?.Report(1);

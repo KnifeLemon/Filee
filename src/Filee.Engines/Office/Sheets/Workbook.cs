@@ -388,7 +388,7 @@ internal abstract record SheetDrawing(int Row, int Column, double OffsetX, doubl
     public bool FlipV { get; init; }
 
     /// <summary>
-    /// The unturned width and height (a:xfrm ext, any unit: only the proportion counts). Excel anchors a turned
+    /// The unturned width and height in points (a:xfrm ext). Excel anchors a turned
     /// drawing by the box it covers, so a picture turned 90° has an anchor as wide as the picture is tall; this tells
     /// the two apart. Null when the file doesn't say.
     /// </summary>

@@ -1001,6 +1001,8 @@ internal sealed partial class DocxReader
         private readonly int _heading;
         private readonly HListRef? _list;
         private readonly ParaProps _props;
+        private readonly bool _hiddenMark;
+        private bool _broken;
         private bool _pageBroken;
         private readonly Stack<List<HInline>> _sinks = new();
 
@@ -1011,6 +1013,7 @@ internal sealed partial class DocxReader
             _output = output;
             _format = reader.ParaFormat(props, textSize ?? mark.Size);
             _mark = reader.CharFormat(mark);
+            _hiddenMark = mark.Hidden == true;
             _heading = reader.HeadingLevel(props, pPr);
             var ilvl = Math.Clamp(props.Ilvl ?? 0, 0, 8);
             _list = reader.Numbering(props.NumId) is { } numbering
@@ -1078,6 +1081,7 @@ internal sealed partial class DocxReader
                 Current.PageBreakBefore = _pageBroken = true;
             else
                 Current.ColumnBreakBefore = true;
+            _broken = true;
         }
 
         /// <summary>Continues in a new paragraph right under this one (the next line of a long equation).</summary>
@@ -1094,6 +1098,10 @@ internal sealed partial class DocxReader
         /// <param name="endsSection">The paragraph holds a section's properties (its section ends here).</param>
         public void Finish(bool endsSection = false)
         {
+            // Word draws nothing, not even the list number, for a paragraph whose mark and text are all hidden (#2481).
+            // A page or column break in it that isn't hidden still breaks.
+            if (_hiddenMark && !_broken && Current.Inlines.All(i => i is HBookmark))
+                return;
             // Word keeps the mark of a paragraph that ends right after a page break on the old page: the new page starts
             // with the next paragraph, not with an empty line and the paragraph's space after.
             if (_pageBroken && Current.Inlines.Count == 0 && Current.List is not { Numbered: true } && !endsSection)

@@ -61,7 +61,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | Calibre | **optional download** (~297 MB on Windows, 660 MB on disk) | rare e-book formats: LIT, LRF → EPUB (CHM, PDB, PML, RB, SNB, TCR, OEB too, below the built-in readers); EPUB → LIT, LRF (MOBI, AZW3, PDB, PML, RB, SNB, TCR too, below the built-in writers); e-books → PDF (ranked above the HWPX writer with the Filee renderer off, see below) |
 | WeasyPrint | **optional download** (Windows only for now; ~32 MB, 65 MB on disk) | **HTML, Markdown, EML, MSG, MHTML → PDF** laid out as a browser prints them (headings, tables, bold, Arabic and Indic shaping), instead of the built-in route; nothing changes without it (see below) |
 | Whisper | **optional download** on Windows (~157 MB with model, ~160 MB on disk); on Linux and macOS your own `whisper-cli` and model | **Speech-to-text transcription**: video and audio → SRT subtitles or plain TXT in ~100 languages using OpenAI Whisper (whisper.cpp); runs locally and offline; needs FFmpeg |
-| ExifTool | **optional download** (~11 MB on Windows, ~8 MB elsewhere; 30 MB on disk) | **the Metadata tool**: reads every metadata field of pictures, PDFs, video and sound, and writes changes into a copy in the file's own format without re-encoding it (JPG, PNG, TIFF, WEBP, HEIC, AVIF, JPEG XL, GIF, PSD, camera RAW, PDF, MP4, MOV, M4A, 3GP, …; not MP3, FLAC, WAV, MKV, AVI or BMP, which it shows read-only). Without it the Metadata tool shows the common fields of pictures and offers it |
+| ExifTool | **optional download** (~11 MB on Windows, ~8 MB elsewhere; 30 MB on disk) | **the Metadata tool**: reads every metadata field of pictures, PDFs, video and sound, and writes changes into a copy in the file's own format without re-encoding it (JPG, PNG, TIFF, WEBP, HEIC, AVIF, JPEG XL, GIF, PSD, camera RAW, PDF, MP4, MOV, M4A, 3GP, …; not MP3, FLAC, WAV, MKV, AVI or BMP, which it shows read-only). Without it the Metadata tool shows the common fields of pictures and offers it **Shift dates** reads and writes the dates of photos through it too (100 files to a read, a run that fails read again a file at a time; EXIF, XMP and IPTC dates and their zones, years 1 to 9999; never GPS dates, maker notes or videos; the dates on disk only with *Replace the original*; see ARCHITECTURE.md, *Shift dates tool*); without it that window offers it the same way. |
 | **Metadata** | built in | **Remove location** and **Remove everything** of the Metadata tool for **JPG, PNG, APNG, WEBP, GIF, HEIC and AVIF**, with or without ExifTool, the picture's bytes unchanged (see [Removing the location or all metadata](#removing-the-location-or-all-metadata)); without ExifTool also the **common fields** of these and TIFF, which it changes in **JPG, PNG, APNG and WEBP** (see [The common fields without ExifTool](#the-common-fields-without-exiftool)) |
 | 7-Zip | **optional download** (~2 MB; ~2.5 MB on disk on Windows, ~6.5 MB elsewhere; not suggested) | **rare archive variants** the archive engine's own readers leave out: 7Z with PPMd and other uncommon methods, Quantum CABs, LHA methods other than -lh0-/-lz4-/-lh4- to -lh7-, multi-volume ARJ, classic HFS and sealed APFS volumes in disk images, damaged archives it can read past (see [Archives](#archives)). Without it these are refused with "Install 7-Zip in Settings → Engines"; every common archive works without it |
 
@@ -1195,8 +1195,9 @@ services (FontResolver with font fallback, the HarfBuzz shaper, the UAX #14 line
   _xlnm.Print_Area and _xlnm.Print_Titles (rows and columns), manual rowBreaks / colBreaks, sheetFormatPr,
   stored row heights, rightToLeft, font names, superscript / subscript, double underline, pattern and gradient
   fills, diagonal borders, the whole alignment, rich text, dxf styles with conditionalFormatting, and pictures of
-  the sheet's drawing (one-cell, two-cell and absolute anchors). A pageSetup without paperSize means Letter (the
-  schema's default, as Excel reads it); a sheet without pageSetup gets the region's paper (A4, or Letter where the
+  the sheet's drawing (one-cell, two-cell and absolute anchors), one that fills a rectangle too, TIFF read as PNG
+  (#2461; DOCX, HWPX and ODT get those outside groups after the sheet's table, `SheetDocument`). A pageSetup without
+  paperSize means Letter (the schema's default, as Excel reads it); a sheet without pageSetup gets the region's paper (A4, or Letter where the
   region measures in inches). XLS (BIFF8): FONT, XF and PALETTE for every cell (blank cells with fills or borders
   too), SETUP, the margin records, HCENTER / VCENTER, PRINTGRIDLINES / PRINTHEADERS, HEADER / FOOTER, page
   breaks, WSBOOL fit to page, the Print_Area and Print_Titles names, DEFCOLWIDTH / STANDARDWIDTH / DEFAULTROWHEIGHT
@@ -1331,7 +1332,7 @@ low-level objects (option B).**
 
 `Typesetting/FileeRendererConverter.cs` (id `layout`, "Filee renderer") reads a document into the document model,
 lays it out and writes the PDF in one step, in-process. Settings → Engines → *Use the Filee renderer* turns it on and
-off (`AppSettings.FileeRenderer`, on by default; settings schema 149 turned it on once for everyone, as it had been a
+off (`AppSettings.FileeRenderer`, on by default; settings schema 152 turned it on once for everyone, as it had been a
 preview of unreleased builds). Off, it has no edges and is shown as off, and documents → PDF go through the HWPX
 writer and rhwp again. The engine tests read no settings: there `EngineEnvironment.FileeRenderer` is off unless a
 test turns it on.
@@ -1360,7 +1361,7 @@ test turns it on.
   the renderer: LibreOffice takes them only at its fallback cost, so left out they would go to the HWPX writer and
   rhwp, as they did before the renderer. Without LibreOffice the switches change
   nothing. *Use LibreOffice for presentations* was on by default when the alternative was the HWPX writer and rhwp;
-  settings schema 149 turned it off once, so decks reach the slide renderer, and it is off for new users. The other two
+  settings schema 152 turned it off once, so decks reach the slide renderer, and it is off for new users. The other two
   were always off by default and are left as the user set them. Tests: `FileeRendererConverterTests`
   (`Libreoffice_chosen_for_*`), `RoutePlannerTests` (the costs).
 - **The check before converting** (`ConversionEdge.Checked`, `ICapabilityCheck`): the engine looks through an HWPX, Word
@@ -1859,7 +1860,7 @@ use: it turns a deck into flowing pages of text boxes, which is right for DOCX o
 a slide.
 
 - **Cost 0:** with the priority list's penalty it would tie LibreOffice's slides edge (0 when Settings → Engines →
-  *Use LibreOffice for presentations → PDF* is on; off by default since settings schema 149) at the bottom of the list.
+  *Use LibreOffice for presentations → PDF* is on; off by default since settings schema 152) at the bottom of the list.
   While that switch is on and LibreOffice is installed, the renderer leaves the decks out, so LibreOffice takes them.
 - **Slide model** (`SlideModel.cs`): the deck's size and slides; each slide's background and elements in drawing order
   (the master's and layout's own shapes first). Elements have a box in their parent's coordinates, a rotation and
@@ -1984,7 +1985,7 @@ chart templates are drawn on their own (`ChartTemplate`).
   [drawing engine](#drawings-visio-odg) on a 5 × 3 in page to PDF, SVG and PNG. Radar, bubble, stock, surface,
   bar-of-pie and `chartex` templates are refused with `error.chart_template_unsupported`. Read within
   `DocumentLimits` and the chart limits, charged to a `ChartBudget`. Tests: `ChartTemplateTests`, `CrtxSettingsTests`
-  (settings v156: existing vector donuts learn `.crtx`).
+  (settings v159: existing vector donuts learn `.crtx`).
 - **OpenDocument charts** (`OdfChartReader`): an embedded object whose content is `office:chart`, its values from
   the chart's own table (`table:table` inside `chart:chart`; a range into a Calc sheet falls back to the series'
   column, or row, of that table). Bar (stacked, percent, horizontal), line (symbols, curves), area, pie (`circle`),
@@ -3146,6 +3147,51 @@ now), JPEGs whose `/ColorTransform` contradicts their own marker. Tests: `PdfGra
 object, drawn by PDFium before and after, every pixel gray and as light as its colour), `PdfGrayscaleTests` (the preset
 with the other options).
 
+## Cleaning up a PDF
+
+"Clean up PDF" (#2091, `PdfOptions.CleanUp`) takes out what a PDF holds that isn't drawn on its pages.
+`Pdf/PdfCleanUp.cs` does it with PDFsharp, as the first part of the PDF finishing (`PdfFinishing`), so it runs on every
+PDF the preset writes, whichever engine made it, and once on a merged PDF. PDF → PDF with nothing else to do opens the
+whole document (as *Remove metadata* does), so the form and bookmarks are still there to be cleaned.
+
+- **What goes**: the document information and every XMP packet (`StripMetadata`), attachments (the `EmbeddedFiles` name
+  tree, associated files `/AF`, file attachment notes, portfolios), JavaScript and every action (document, page, field
+  and annotation actions, `/AA`), links and comments (every annotation that isn't a form field's widget), form values
+  (`/V`, `/RV`, `/DV`, `/I`, XFA), page thumbnails, article threads and the apps' private data (`/PieceInfo`). PDFsharp
+  writes the file again whole with only the objects still referred to, so earlier saved versions (incremental updates)
+  go too, and its own name is blanked (`PdfScrub`).
+- **What stays**: the pages, form fields (empty: check boxes and radio buttons off, text and list fields without the
+  drawing of their value and `/NeedAppearances` set) and bookmarks and an opening view that jump to a place in the
+  document (`/GoTo`); a bookmark's link out of the document goes.
+- **The check** (`PdfCleanUp.Leftover`): the saved copy is read again, every object in it, before it replaces the
+  output. One `startxref` only, no document information but the time of the save, no XMP packet but the one PDFsharp
+  writes on every save, none of the catalog and page entries above, no annotation but widgets, no action but jumps, no attachment, signature or field value. Anything found refuses
+  the file (`error.pdf_clean_leftover`, with what was found), and the job writes nothing.
+- **Signed PDFs**: cleaning breaks a signature, so the donut asks first (`AskedSignatures`,
+  `clean_up_pdf.signed_warning`); yes sets `PdfOptions.RemoveSignatures` for that conversion only (never saved), no
+  leaves the signed files out. Watch folders and the command line can't ask: a signed PDF is refused there
+  (`error.pdf_clean_signed`).
+- **Locked PDFs**: one locked against changes (an owner password; it opens without one) can only be copied page by page,
+  without the lock: it is cleaned and the file says so (`notice.pdf_clean_unlocked`). One that needs a password to open
+  fails as other PDF conversions do.
+- Not covered: hidden layers (optional content), text drawn off the page or in white, the EXIF data inside a photo on a
+  page, and what the pages themselves show; that is the Black box's (#2091).
+
+## Rasterizing a PDF
+
+"Rasterize PDF" (#2417, `PdfOptions.Rasterize`) turns every page into one picture and writes the pictures into a new PDF,
+so its text can't be selected or copied. `PdfSharpConverter.RasterizeThenConvertAsync` does it with PDFium and PDFsharp.
+
+- **The page** keeps the size it shows: its crop box, turned by `/Rotate`. Annotations and form fields are drawn in.
+- **The picture** is drawn at the preset's DPI (150) and kept lossless, or as a JPEG at quality 90 when that is less than
+  half the size, as it is for photos and scans.
+- **What goes**: the text layer, form fields, links, comments, attachments and signatures; none of them is copied.
+- The preset's other options (page range, splitting, sheets, grayscale, compression) run on the new PDF. A text
+  watermark or page numbers are written afterwards, as text.
+- **Limits**: 14,400 points and 65,535 pixels a side, 256 megapixels a page, and 1 GB of encoded pictures, which PDFsharp
+  holds in memory until it saves. The number of pages isn't limited.
+- It isn't copy protection: text recognition (OCR) reads the pictures again.
+
 ## PDF compression
 
 "Compress PDF" (and any PDF → PDF preset with *Compress* set, also with a page range or split into files) makes a
@@ -3566,7 +3612,7 @@ browser, nothing from the web.
 `.sxw` / `.stw` (text), `.sxc` / `.stc` (sheets), `.sxi` / `.sti` (presentations) and `.sxd` / `.std` (drawings), #2057:
 what StarOffice 6 / 7 and OpenOffice.org 1.x saved before OpenDocument, which grew out of this XML. Four read-only
 formats (`sxw`, `sxc`, `sxi`, `sxd`; a template has its document's format id) of the *Older formats* field, on the donuts
-of ODT, ODS, ODP and ODG (settings v164). Neither LibreOffice nor Pandoc has an edge from them.
+of ODT, ODS, ODP and ODG (settings v167). Neither LibreOffice nor Pandoc has an edge from them.
 
 `Odf/StarOfficePackage.cs` turns the ZIP into the OpenDocument package it became and `Odf/StarOfficeXml.cs` its XML parts
 into OpenDocument XML; Filee's OpenDocument readers read the result like the package of a flat file
@@ -4098,7 +4144,7 @@ Built in (#1665), in `Whiteboard/`, read by the drawing engine (`DrawingFormats`
 model, so they become **PDF, SVG and PNG** (JPG and the other pictures from PNG) like the other drawings, and, through
 `DrawingFormat.ReadSlides`, **ODP** (OdpWriter) and **PPTX, PPSX, POTX** and their macro-enabled kinds
 ([PptxDeckWriter](#decks-as-pptx)), shapes and text to edit in both. These edges are DirectOnly at the ODP writer's cost
-(8). Presentations donut; settings v162 teaches existing libraries `.iwb` and `.notebook`.
+(8). Presentations donut; settings v165 teaches existing libraries `.iwb` and `.notebook`.
 
 For PowerPoint's formats the pages are read to be edited (`editable`): what an IWB file shows on every page and its
 background are the slide master; a turned rectangle, ellipse, polygon or path is that shape and a turn, a rounded
@@ -4203,7 +4249,7 @@ output's SVG writer.
 - Tests: `XpsTests` (packages built in code by `XpsBuilder`, checked as pixels at 96 dpi, one pixel per XPS unit, and
   as PDF text), `JpegXrDecoderTests` (pictures of Windows' own encoder in every overlap mode, 4:2:0 / 4:2:2 / 4:4:4,
   spatial and frequency order, tiles, planar and interleaved alpha, compared with Windows' decoding: exact except the
-  chroma upsampling the spec leaves open), `XpsSettingsTests` (settings v152: existing documents donuts learn `.xps` and `.oxps`). Compared by eye
+  chroma upsampling the spec leaves open), `XpsSettingsTests` (settings v155: existing documents donuts learn `.xps` and `.oxps`). Compared by eye
   with WPF's own rendering of documents its XPS writer saved (text in Latin, Korean, Japanese, Arabic and Hebrew,
   gradients, pictures at 96 and 192 dpi, dashes, transparency, clips, tiled image and visual brushes, opacity masks).
 
@@ -4811,7 +4857,7 @@ files); the e-book writers write it out:
   the document's summary (else its first heading, else the file name) and the language guessed from its text.
 
 The edges cost what Unhwp's did (TXT and Markdown 10, HTML 14) and the engine took Unhwp's place in the engine order
-(settings schema 147 renames `unhwp` to `hwp-text`), so every route keeps its cost.
+(settings schema 150 renames `unhwp` to `hwp-text`), so every route keeps its cost.
 
 **RTF, Word and ODT → TXT** (#1204) go through the same engine: the RTF, DOCX, [DOC](#doc-reader) and
 ODT readers read the document model and `PlainTextWriter.WriteLines` writes it as Word and LibreOffice save plain
@@ -5487,7 +5533,7 @@ stay, although Filee writes a PDF of every format they are about:
 - LibreOffice doesn't open HWP or HWPX: Filee reads them itself ([HWP reader](#hwp-reader), [HWPX
   reader](#hwpx-reader)) and writes DOCX, ODT, RTF, HWPX, TXT, Markdown, HTML and EPUB with its own writers; PDF is the
   Filee renderer's (rhwp's with it off), and RTF with the [RTF writer](#rtf-writer). Until settings
-  schema 148 LibreOffice opened HWP with the H2Orestart extension (GPL, Java) and a Java runtime downloaded with it
+  schema 151 LibreOffice opened HWP with the H2Orestart extension (GPL, Java) and a Java runtime downloaded with it
   (about 50 MB, 130 MB on disk); Filee removes the copies an earlier version installed (`EngineInstaller.RemoveRetired`,
   at start-up), and whoever had *Use LibreOffice for HWP·HWPX → PDF* on gets the Filee renderer instead.
 - Before every start the profile's `user/registrymodifications.xcu` gets Filee's settings (`LibreOfficeProfile`): no
@@ -5732,7 +5778,7 @@ back as the same equations; `MarkupWriterLimitTests` puts the four writers throu
 templates `.mmat`) maps. **→ PDF, SVG, PNG** the map is drawn (`MindMaps/`, through the drawing converter, below); everywhere else it is an **outline**: its topics
 become the document's structure, so every document writer takes it (DOCX, ODT, HWPX, slides) and `MarkupConverter`
 writes it as Markdown, HTML, TXT and OPML. All are read only (`Writable: false`, rule 5 of
-[FORMAT-RULES](FORMAT-RULES.md)) and sit on the documents donut (settings v155, MindManager v165).
+[FORMAT-RULES](FORMAT-RULES.md)) and sit on the documents donut (settings v158, MindManager v168).
 
 - The central topic is heading 1 and the document's title, its main topics heading 2, their subtopics heading 3;
   deeper topics are bulleted lists, a level deeper per topic (past nine levels they stay at the ninth). Into OPML every
@@ -5909,7 +5955,7 @@ SRT or SAMI file in CP949 comes out as UTF-8).
 ## DjVu
 
 Built in (#346), in `Djvu/`, written from the DjVu v3 specification (engine id `djvu`, format id `djvu` for `.djvu`
-and `.djv`, and `.iw4` / `.iw44` for standalone IW44 pictures, documents donut; settings v163 teaches existing
+and `.djv`, and `.iw4` / `.iw44` for standalone IW44 pictures, documents donut; settings v166 teaches existing
 libraries the two picture extensions). `DjvuConverter` turns a DjVu document into **PDF** (every page) and into **PNG, JPG and
 TIFF** pictures of its pages (the PDF options' page range, each page at its own resolution, then the image options;
 TIFF holds every page in one file). Other targets (DOCX, TXT, …) go on from the PDF.

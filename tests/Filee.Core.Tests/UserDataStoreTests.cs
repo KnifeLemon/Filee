@@ -1688,10 +1688,10 @@ public partial class UserDataStoreTests
     [InlineData("""["magick", "rhwp", "unhwp", "markdown", "hwpx-writer", "libreoffice"]""", new[] { "magick", "rhwp", "hwp-text", "markdown", "hwpx-writer", "libreoffice" })]
     [InlineData("""["unhwp", "magick", "hwp-text", "libreoffice"]""", new[] { "magick", "hwp-text", "libreoffice" })]
     [InlineData("""["magick", "libreoffice"]""", new[] { "magick", "libreoffice" })]
-    public void Version_146_settings_put_the_built_in_hwp_text_engine_where_unhwp_was(string order, string[] expected)
+    public void Version_149_settings_put_the_built_in_hwp_text_engine_where_unhwp_was(string order, string[] expected)
     {
         using var dir = new TempDir();
-        File.WriteAllText(Path.Combine(dir.Path, "settings.json"), $$"""{ "schemaVersion": 146, "enginePriority": {{order}} }""");
+        File.WriteAllText(Path.Combine(dir.Path, "settings.json"), $$"""{ "schemaVersion": 149, "enginePriority": {{order}} }""");
 
         var store = new UserDataStore(dir.Path);
         store.Load();
@@ -1704,12 +1704,12 @@ public partial class UserDataStoreTests
     [InlineData(true, false)]
     [InlineData(false, false)]
     [InlineData(false, true)]
-    public void Version_147_settings_drop_libreoffice_for_hwp_and_end_with_the_filee_renderer_on(bool libreOfficeForHwp, bool renderer)
+    public void Version_150_settings_drop_libreoffice_for_hwp_and_end_with_the_filee_renderer_on(bool libreOfficeForHwp, bool renderer)
     {
-        // v148 turned the renderer on for whoever sent HWP through LibreOffice; v149 turns it on for everyone.
+        // v151 turned the renderer on for whoever sent HWP through LibreOffice; v152 turns it on for everyone.
         using var dir = new TempDir();
         File.WriteAllText(Path.Combine(dir.Path, "settings.json"),
-            $$"""{ "schemaVersion": 147, "libreOfficeForHwp": {{(libreOfficeForHwp ? "true" : "false")}}, "fileeRenderer": {{(renderer ? "true" : "false")}} }""");
+            $$"""{ "schemaVersion": 150, "libreOfficeForHwp": {{(libreOfficeForHwp ? "true" : "false")}}, "fileeRenderer": {{(renderer ? "true" : "false")}} }""");
 
         var store = new UserDataStore(dir.Path);
         store.Load();
@@ -1721,13 +1721,13 @@ public partial class UserDataStoreTests
     }
 
     [Theory]
-    [InlineData(146)] // main's last schema: no renderer switch in the file
-    [InlineData(148)] // built-in engines builds: the renderer a preview, off unless turned on
-    public void Settings_before_149_turn_the_filee_renderer_on_and_libreoffice_for_presentations_off_once(int schema)
+    [InlineData(149)] // main's last schema: no renderer switch in the file
+    [InlineData(151)] // built-in engines builds: the renderer a preview, off unless turned on
+    public void Settings_before_152_turn_the_filee_renderer_on_and_libreoffice_for_presentations_off_once(int schema)
     {
         using var dir = new TempDir();
         var path = Path.Combine(dir.Path, "settings.json");
-        var renderer = schema >= 147 ? """, "fileeRenderer": false""" : "";
+        var renderer = schema >= 150 ? """, "fileeRenderer": false""" : "";
         File.WriteAllText(path,
             $$"""{ "schemaVersion": {{schema}}, "libreOfficeForSlides": true, "libreOfficeForDocuments": true, "libreOfficeForSheets": false{{renderer}} }""");
 
@@ -1749,6 +1749,61 @@ public partial class UserDataStoreTests
         again.Load();
         Assert.True(again.Settings.LibreOfficeForSlides);
         Assert.False(again.Settings.FileeRenderer);
+    }
+
+    [Fact]
+    public void A_library_saved_by_Filee_2_8_0_learns_what_the_built_in_engines_open()
+    {
+        var presets = BuiltInData.CreatePresets();
+        var profiles = BuiltInData.CreateProfiles();
+        string[] learned = ["udf", "crtx", "otg", "djvu", "iwb", "iw4", "sxw", "mmap"];
+        foreach (var profile in profiles)
+            profile.Extensions.RemoveAll(learned.Contains);
+        presets.RemoveAll(p => p.Id == BuiltInData.ShiftDatesId); // deleted by the user in 2.8.0
+
+        Assert.True(SettingsMigrations.ApplyToLibrary(149, presets, profiles));
+
+        Assert.All(learned, extension => Assert.Single(profiles, p => p.Extensions.Contains(extension)));
+        Assert.DoesNotContain(presets, p => p.Id == BuiltInData.ShiftDatesId);
+        Assert.False(SettingsMigrations.ApplyToLibrary(AppSettings.CurrentSchemaVersion, presets, profiles));
+    }
+
+    [Theory]
+    [InlineData(163, true, true)]
+    [InlineData(164, false, true)]
+    [InlineData(165, false, false)]
+    public void Libraries_of_built_in_engines_builds_before_2_8_0_get_its_tools_and_only_the_steps_they_miss(int schema, bool learnsStarOffice, bool learnsMindManager)
+    {
+        // Those builds numbered their steps three lower, over 2.8.0's 147 to 149.
+        string[] tools = [BuiltInData.RasterizePdfId, BuiltInData.CleanUpPdfId, BuiltInData.ShiftDatesId];
+        var presets = BuiltInData.CreatePresets();
+        var order = presets.Select(p => p.Id).ToList();
+        presets.RemoveAll(p => tools.Contains(p.Id));
+        var profiles = BuiltInData.CreateProfiles();
+        foreach (var profile in profiles)
+            profile.Extensions.RemoveAll(e => e is "iw4" or "sxw" or "mmap"); // taken off by the user, or not learned yet
+
+        Assert.True(SettingsMigrations.ApplyToLibrary(schema, presets, profiles));
+
+        Assert.Equal(order, presets.Select(p => p.Id));
+        bool Has(string extension) => profiles.Any(p => p.Extensions.Contains(extension));
+        Assert.False(Has("iw4"));
+        Assert.Equal(learnsStarOffice, Has("sxw"));
+        Assert.Equal(learnsMindManager, Has("mmap"));
+    }
+
+    [Fact]
+    public void Settings_of_built_in_engines_builds_before_2_8_0_keep_their_engine_choices()
+    {
+        using var dir = new TempDir();
+        File.WriteAllText(Path.Combine(dir.Path, "settings.json"), """{ "schemaVersion": 165, "libreOfficeForSlides": true, "fileeRenderer": false }""");
+
+        var store = new UserDataStore(dir.Path);
+        store.Load();
+
+        Assert.True(store.Settings.LibreOfficeForSlides);
+        Assert.False(store.Settings.FileeRenderer);
+        Assert.Equal(AppSettings.CurrentSchemaVersion, store.Settings.SchemaVersion);
     }
 
     [Fact]

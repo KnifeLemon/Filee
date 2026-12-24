@@ -46,6 +46,9 @@ public sealed class CropCanvas : Control
     public static readonly StyledProperty<bool> IsPerspectiveProperty =
         AvaloniaProperty.Register<CropCanvas, bool>(nameof(IsPerspective));
 
+    public static readonly StyledProperty<bool> IsCircleProperty =
+        AvaloniaProperty.Register<CropCanvas, bool>(nameof(IsCircle));
+
     public static readonly StyledProperty<CropQuad> NormalizedCornersProperty =
         AvaloniaProperty.Register<CropCanvas, CropQuad>(nameof(NormalizedCorners), CropQuad.Full);
 
@@ -108,6 +111,7 @@ public sealed class CropCanvas : Control
     public IBrush? ChipForeground { get => GetValue(ChipForegroundProperty); set => SetValue(ChipForegroundProperty, value); }
     public bool PlayAnimations { get => GetValue(PlayAnimationsProperty); set => SetValue(PlayAnimationsProperty, value); }
     public bool IsPerspective { get => GetValue(IsPerspectiveProperty); set => SetValue(IsPerspectiveProperty, value); }
+    public bool IsCircle { get => GetValue(IsCircleProperty); set => SetValue(IsCircleProperty, value); }
     public CropQuad NormalizedCorners { get => GetValue(NormalizedCornersProperty); set => SetValue(NormalizedCornersProperty, value); }
     public int SelectedCorner { get => GetValue(SelectedCornerProperty); set => SetValue(SelectedCornerProperty, value); }
 
@@ -125,6 +129,7 @@ public sealed class CropCanvas : Control
     // The frame being moved sits on the picture's vertical / horizontal centre line: its guide is drawn.
     private bool _snappedX, _snappedY;
     private const double MinSizePx = 24.0;
+    private static readonly CropHandle[] EdgeHandles = [CropHandle.Top, CropHandle.Right, CropHandle.Bottom, CropHandle.Left];
 
     // ───── Motion: tweens evaluated against the clock at each render, so a lost frame never leaves one half done ─────
 
@@ -173,7 +178,7 @@ public sealed class CropCanvas : Control
     {
         AffectsRender<CropCanvas>(SourceImageProperty, NormalizedCropRectProperty, AspectRatioProperty, ImagePaddingProperty,
             SizeTextProperty, AccentBrushProperty, StageBrushProperty, ChipBackgroundProperty, ChipForegroundProperty,
-            IsPerspectiveProperty, NormalizedCornersProperty, SelectedCornerProperty);
+            IsPerspectiveProperty, IsCircleProperty, NormalizedCornersProperty, SelectedCornerProperty);
         FocusableProperty.OverrideDefaultValue<CropCanvas>(false);
     }
 
@@ -241,6 +246,13 @@ public sealed class CropCanvas : Control
             h = w / ratio;
         }
 
+        // Grow the shorter edge to the handle minimum without changing the chosen ratio.
+        if (Math.Min(w, h) < MinSizePx)
+        {
+            w = MinSizePx * Math.Max(1, ratio);
+            h = w / ratio;
+        }
+
         if (w > imgBounds.Width)
         {
             w = imgBounds.Width;
@@ -252,13 +264,11 @@ public sealed class CropCanvas : Control
             w = h * ratio;
         }
 
-        w = Math.Max(MinSizePx, w);
-        h = Math.Max(MinSizePx, h);
-
         var x = SafeClamp(current.Center.X - w / 2.0, imgBounds.Left, Math.Max(imgBounds.Left, imgBounds.Right - w));
         var y = SafeClamp(current.Center.Y - h / 2.0, imgBounds.Top, Math.Max(imgBounds.Top, imgBounds.Bottom - h));
 
-        SetCropFromScreen(new Rect(x, y, w, h), imgBounds, animate: true);
+        SetRect(new Rect((x - imgBounds.Left) / imgBounds.Width, (y - imgBounds.Top) / imgBounds.Height,
+            w / imgBounds.Width, h / imgBounds.Height), animate: true);
     }
 
     /// <summary>Moves the frame by whole pixels of the picture (arrow keys; the window passes 10 with Shift).</summary>
@@ -279,7 +289,8 @@ public sealed class CropCanvas : Control
         var area = new Rect(Bounds.Size).Deflate(ImagePadding);
         if (area.Width <= 0 || area.Height <= 0)
             area = new Rect(Bounds.Size);
-        var imgSize = SourceImage.Size;
+        var imgSize = PixelSize.Width > 0 && PixelSize.Height > 0
+            ? new Size(PixelSize.Width, PixelSize.Height) : SourceImage.Size;
         var scale = Math.Min(area.Width / imgSize.Width, area.Height / imgSize.Height);
         var w = imgSize.Width * scale;
         var h = imgSize.Height * scale;
@@ -291,16 +302,27 @@ public sealed class CropCanvas : Control
 
     public Rect GetScreenCropRect(Rect imgBounds) => ToScreen(NormalizedCropRect, imgBounds);
 
-    private static Rect ToScreen(Rect norm, Rect imgBounds) => new(
+    private Rect ToScreen(Rect norm, Rect imgBounds) => new(
         imgBounds.X + norm.X * imgBounds.Width,
         imgBounds.Y + norm.Y * imgBounds.Height,
-        Math.Max(MinSizePx, norm.Width * imgBounds.Width),
-        Math.Max(MinSizePx, norm.Height * imgBounds.Height));
+        Math.Max(IsCircle ? 0 : MinSizePx, norm.Width * imgBounds.Width),
+        Math.Max(IsCircle ? 0 : MinSizePx, norm.Height * imgBounds.Height));
 
     private void SetCropFromScreen(Rect screenCrop, Rect imgBounds, bool animate = false)
     {
         if (imgBounds.Width <= 0 || imgBounds.Height <= 0)
             return;
+
+        if (IsCircle)
+        {
+            var side = Math.Max(MinSizePx, Math.Min(screenCrop.Width, screenCrop.Height));
+            side = Math.Min(side, Math.Min(imgBounds.Width, imgBounds.Height));
+            var left = Math.Clamp(screenCrop.X, imgBounds.Left, Math.Max(imgBounds.Left, imgBounds.Right - side));
+            var top = Math.Clamp(screenCrop.Y, imgBounds.Top, Math.Max(imgBounds.Top, imgBounds.Bottom - side));
+            SetRect(new Rect((left - imgBounds.Left) / imgBounds.Width, (top - imgBounds.Top) / imgBounds.Height,
+                side / imgBounds.Width, side / imgBounds.Height), animate);
+            return;
+        }
 
         var x = SafeClamp(screenCrop.X, imgBounds.Left, Math.Max(imgBounds.Left, imgBounds.Right - MinSizePx));
         var y = SafeClamp(screenCrop.Y, imgBounds.Top, Math.Max(imgBounds.Top, imgBounds.Bottom - MinSizePx));
@@ -344,7 +366,7 @@ public sealed class CropCanvas : Control
     {
         // A drag pressed in one mode or on one picture means nothing in the other (a frame body is no corner, a
         // corner's delta would move the frame being restored or the next picture's fresh corners): let go of it.
-        if ((change.Property == IsPerspectiveProperty || change.Property == SourceImageProperty)
+        if ((change.Property == IsPerspectiveProperty || change.Property == IsCircleProperty || change.Property == SourceImageProperty)
             && _activeHandle != CropHandle.None)
             _dragPointer?.Capture(null);
 
@@ -490,12 +512,20 @@ public sealed class CropCanvas : Control
         }
 
         // Inside: the picture itself.
-        var crop = ToScreen(ShownCropRect, imgBounds);
-        using (context.PushClip(crop))
+        var crop = ToScreen(IsCircle ? NormalizedCropRect : ShownCropRect, imgBounds);
+        using (IsCircle ? context.PushGeometryClip(new EllipseGeometry(crop)) : context.PushClip(crop))
         using (context.PushRenderOptions(new RenderOptions { BitmapInterpolationMode = BitmapInterpolationMode.HighQuality }))
             context.DrawImage(SourceImage, source, imgBounds);
+        if (IsCircle)
+        {
+            using var clip = context.PushGeometryClip(new EllipseGeometry(crop));
+            DrawGrid(context, crop, _grid.Value(now));
+        }
+        else
+        {
+            DrawGrid(context, crop, _grid.Value(now));
+        }
 
-        DrawGrid(context, crop, _grid.Value(now));
         DrawCentreGuides(context, imgBounds);
         DrawFrame(context, crop, now);
         DrawSizeChip(context, crop, imgBounds, bounds);
@@ -567,24 +597,32 @@ public sealed class CropCanvas : Control
     private void DrawFrame(DrawingContext context, Rect crop, long now)
     {
         var accent = AccentBrush ?? Brushes.MediumPurple;
-        context.DrawRectangle(null, FrameShadowPen, crop);
-        context.DrawRectangle(null, new Pen(accent, 2), crop);
-
         var pop = EaseOutBack(_handlePop.Value(now));
-        foreach (var handle in new[] { CropHandle.TopLeft, CropHandle.TopRight, CropHandle.BottomRight, CropHandle.BottomLeft })
+        if (IsCircle)
         {
-            var grow = handle == _poppedHandle ? pop : 0;
-            DrawDot(context, accent, HandlePoint(crop, handle), 6.5 + 2.5 * grow);
+            context.DrawEllipse(null, FrameShadowPen, crop);
+            context.DrawEllipse(null, new Pen(accent, 2), crop);
+        }
+        else
+        {
+            context.DrawRectangle(null, FrameShadowPen, crop);
+            context.DrawRectangle(null, new Pen(accent, 2), crop);
+            foreach (var handle in new[] { CropHandle.TopLeft, CropHandle.TopRight, CropHandle.BottomRight, CropHandle.BottomLeft })
+            {
+                var grow = handle == _poppedHandle ? pop : 0;
+                DrawDot(context, accent, HandlePoint(crop, handle), 6.5 + 2.5 * grow);
+            }
         }
 
         // Pills on the edges, where the frame is long enough for them to stay apart from the corners.
-        foreach (var handle in new[] { CropHandle.Top, CropHandle.Right, CropHandle.Bottom, CropHandle.Left })
+        foreach (var handle in EdgeHandles)
         {
             var horizontal = handle is CropHandle.Top or CropHandle.Bottom;
-            if ((horizontal ? crop.Width : crop.Height) < 90)
-                continue;
             var grow = handle == _poppedHandle ? pop : 0;
-            DrawPill(context, accent, HandlePoint(crop, handle), horizontal, 22 + 8 * grow);
+            if ((horizontal ? crop.Width : crop.Height) >= 90)
+                DrawPill(context, accent, HandlePoint(crop, handle), horizontal, 22 + 8 * grow);
+            else if (IsCircle)
+                DrawDot(context, accent, HandlePoint(crop, handle), 4 + 2 * grow);
         }
     }
 
@@ -755,6 +793,18 @@ public sealed class CropCanvas : Control
             return CropHandle.None;
         }
 
+        if (IsCircle)
+        {
+            foreach (var handle in EdgeHandles)
+            {
+                if (Distance(pt, HandlePoint(crop, handle)) <= Math.Min(hitTol, crop.Width / 4))
+                    return handle;
+            }
+            if (Distance(pt, crop.Center) <= crop.Width / 2)
+                return CropHandle.Body;
+            return imgBounds.Contains(pt) ? CropHandle.CreateNew : CropHandle.None;
+        }
+
         if (Distance(pt, crop.TopLeft) <= hitTol) return CropHandle.TopLeft;
         if (Distance(pt, crop.TopRight) <= hitTol) return CropHandle.TopRight;
         if (Distance(pt, crop.BottomLeft) <= hitTol) return CropHandle.BottomLeft;
@@ -897,6 +947,24 @@ public sealed class CropCanvas : Control
         // Active handle resizing
         var dxRes = pt.X - _dragStartPoint.X;
         var dyRes = pt.Y - _dragStartPoint.Y;
+
+        // Ctrl or Alt resizes the circle about its centre. Both, because some Linux desktops take Alt+drag to move
+        // the window and macOS reads Ctrl+click as a right click.
+        if (IsCircle && (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Alt)) != 0)
+        {
+            var c = _dragStartCrop.Center;
+            var grow = _activeHandle switch
+            {
+                CropHandle.Right => dxRes,
+                CropHandle.Left => -dxRes,
+                CropHandle.Bottom => dyRes,
+                _ => -dyRes,
+            };
+            var max = 2 * Math.Min(Math.Min(c.X - imgBounds.Left, imgBounds.Right - c.X), Math.Min(c.Y - imgBounds.Top, imgBounds.Bottom - c.Y));
+            var d = SafeClamp(_dragStartCrop.Width + 2 * grow, MinSizePx, Math.Max(MinSizePx, max));
+            SetCropFromScreen(new Rect(c.X - d / 2, c.Y - d / 2, d, d), imgBounds);
+            return;
+        }
 
         if (AspectRatio <= 0)
         {
@@ -1112,7 +1180,7 @@ public sealed class CropCanvas : Control
 
         if (AspectRatio > 0)
         {
-            newW = crop.Width * zoomFactor;
+            newW = Math.Max(MinSizePx * Math.Max(1, AspectRatio), crop.Width * zoomFactor);
             newH = newW / AspectRatio;
             if (newW > imgBounds.Width || newH > imgBounds.Height)
             {
