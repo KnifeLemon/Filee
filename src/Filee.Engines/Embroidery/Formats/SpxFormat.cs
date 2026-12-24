@@ -45,6 +45,8 @@ internal static class SpxFormat
                 break;
             var dx = x - xx;
             var dy = y - yy;
+
+            // Nine-byte records hold two ignored bytes, -dy, dx, a zero correction and two pad bytes.
             buf.WriteBytes([0x00, 0x00]);
             buf.WriteU16BE(-dy & 0xffff);
             buf.WriteU16BE(dx & 0xffff);
@@ -52,6 +54,8 @@ internal static class SpxFormat
             xx = x;
             yy = y;
         }
+
+        // EOF ends the stitch stream; no explicit terminator exists.
         return buf.ToArray();
     }
 }

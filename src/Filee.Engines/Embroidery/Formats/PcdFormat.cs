@@ -68,6 +68,7 @@ internal static class PcdFormat
         return new EmbroideryPattern(stitches.ToArray(), stitches.Count, rawThreads.Take(Math.Max(1, colorChangeCount + 1)).ToList());
     }
 
+    // Sixteen fixed colour slots precede absolute 24-bit records around pad bytes.
     public static byte[] Write(EmbroideryPattern pattern, string? variant = null)
     {
         var buf = new EmbroideryByteWriter(4 + ColorSlots * 4 + 2 + pattern.StitchCount * 9);
@@ -117,6 +118,7 @@ internal static class PcdFormat
         return buf.ToArray();
     }
 
+    // Pfaff internal coordinates divide by 5/3 and negate Y on write.
     private static void WriteRecord(EmbroideryByteWriter buf, double x, double y, int ctrl)
     {
         var px = RoundInt(x / PcScale);

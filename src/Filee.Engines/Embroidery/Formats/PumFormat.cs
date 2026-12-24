@@ -67,6 +67,7 @@ internal static class PumFormat
         return new EmbroideryPattern(stitches.ToArray(), stitches.Count, threads);
     }
 
+    // 512-byte header stores a record count before 3-byte delta records.
     public static byte[] Write(EmbroideryPattern pattern, string? variant = null)
     {
         var records = new EmbroideryByteWriter(Math.Max(64, pattern.StitchCount * RecordSize));
@@ -101,6 +102,8 @@ internal static class PumFormat
             PushRecord(dx, dy, cmd);
         }
         PushSpecial(SpecialStart);
+
+        // Special 0x80 boundary records carry start, trim, colour change and end.
         for (var i = 0; i < pattern.StitchCount; i++)
         {
             var idx = i * StitchStride;
@@ -159,6 +162,7 @@ internal static class PumFormat
         return header.ToArray();
     }
 
+    // The final move before the end marker is a position, never a stitch.
     private static void PushEnd(EmbroideryStitchBuffer stitches, double x, double y)
     {
         if (stitches.Count > 0)

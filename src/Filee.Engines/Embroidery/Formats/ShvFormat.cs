@@ -85,10 +85,13 @@ internal static class ShvFormat
             stitchesSinceStop++;
             stitches.Push(x, y, inJump ? EmbroideryCommand.Jump : EmbroideryCommand.Stitch);
         }
+
+        // Short deltas and 0x80 escape codes make up the SHV stitch stream.
         stitches.Push(x, y, EmbroideryCommand.End);
         return new EmbroideryPattern(stitches.ToArray(), stitches.Count, threads, metadata);
     }
 
+    // Per-colour record counts in the header precede the stitch stream.
     public static byte[] Write(EmbroideryPattern pattern, string? variant = null)
     {
         var colorRecords = new List<int>();
@@ -114,6 +117,8 @@ internal static class ShvFormat
                 threadIdx++;
                 currentRecords = 0;
             }
+
+            // Jumps emit 0x80 0x01 with 16-bit deltas; stitches use signed bytes.
             var dx = x - xx;
             var dy = y - yy;
             switch (command)
@@ -192,10 +197,14 @@ internal static class ShvFormat
             buf.WriteU8(colorIndices[i]);
             buf.WritePadding(9);
         }
+
+        // Header and stitch stream overlap by two bytes.
         var header = buf.ToArray();
         var body = stream.ToArray();
         var output = new byte[header.Length - 2 + body.Length];
         Array.Copy(header, output, header.Length - 2);
+
+        // The stitch stream overwrites the header's final two bytes.
         Array.Copy(body, 0, output, header.Length - 2, body.Length);
         return output;
     }

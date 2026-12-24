@@ -17,6 +17,8 @@ internal static class Vp3Format
         var threads = new List<EmbroideryThread>();
         var metadata = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         var stitches = new EmbroideryStitchBuffer(50000);
+
+        // Header skips producer and note strings before reaching the colour count.
         var pos = 6;
         pos = SkipString(data, pos);
         pos += 7;
@@ -70,6 +72,8 @@ internal static class Vp3Format
                     absX += ReadS16BE(data, si);
                     absY += ReadS16BE(data, si + 2);
                     si += 6;
+
+                    // Escape 0x80 0x03 sets trim state so the next move reads as a jump.
                     stitches.Push(absX, absY, justTrimmed ? EmbroideryCommand.Jump : EmbroideryCommand.Stitch);
                     justTrimmed = false;
                 }
@@ -122,6 +126,7 @@ internal static class Vp3Format
         return buf.ToArray();
     }
 
+    // Scaled coordinates use 1/100 mm units and truncate rather than round.
     private static int Trunc(double value) => (int)Math.Truncate(value);
 
     private static int SkipString(byte[] data, int pos)
@@ -160,6 +165,7 @@ internal static class Vp3Format
             catalog.Value.Length > 0 ? catalog.Value : null, brand.Value.Length > 0 ? brand.Value : null), pos);
     }
 
+    // VP3 strings store UTF-16BE width in a U16BE byte count.
     private static void WriteString16(EmbroideryByteWriter buf, string s)
     {
         buf.WriteU16BE(s.Length * 2);
@@ -215,6 +221,7 @@ internal static class Vp3Format
         return blocks;
     }
 
+    // Signed byte deltas stay short; 0x80 0x01 escapes carry long moves.
     private static void WriteStitchBlock(
         EmbroideryByteWriter buf,
         List<(double X, double Y, EmbroideryCommand Command)> stitches,
@@ -268,6 +275,7 @@ internal static class Vp3Format
         buf.PatchDistanceBE(len);
     }
 
+    // Long deltas use 0x80 0x01, U16BE x, U16BE y and 0x80 0x02.
     private static void WriteDelta(EmbroideryByteWriter buf, int dx, int dy)
     {
         if (dx is >= -127 and <= 127 && dy is >= -127 and <= 127)
@@ -314,6 +322,7 @@ internal static class Vp3Format
         buf.PatchDistanceBE(len);
     }
 
+    // Design block records the hoop centre and extents relative to it.
     private static void WriteDesignBlock(EmbroideryByteWriter buf, List<ColorBlock> blocks, EmbroideryBounds bounds)
     {
         buf.WriteBytes([0x00, 0x03, 0x00]);
@@ -351,4 +360,6 @@ internal static class Vp3Format
         }
         buf.PatchDistanceBE(len);
     }
+
+    // Leaf block length is closed here; Write patches the outer file block length.
 }

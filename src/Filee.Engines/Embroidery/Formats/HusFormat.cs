@@ -35,6 +35,7 @@ internal static class HusFormat
         if (commandOffset < 36 || commandOffset > xOffset || xOffset > yOffset || yOffset > data.Length)
             throw new InvalidDataException("Invalid HUS stream offsets.");
 
+        // Three LZ/Huffman streams hold commands, X deltas and Y deltas.
         var cmdStream = EmbroideryLzHuffman.Expand(data[commandOffset..xOffset], stitchCount);
         var xStream = EmbroideryLzHuffman.Expand(data[xOffset..yOffset], stitchCount);
         var yStream = EmbroideryLzHuffman.Expand(data[yOffset..], stitchCount);
@@ -71,6 +72,8 @@ internal static class HusFormat
             }
             absX += dx;
             absY += dy;
+
+            // 0x80 stitches, 0x81 jumps, 0x84 colour changes and 0x88 trims.
             stitches.Push(absX, absY, move.Value);
         }
         stitches.Push(absX, absY, EmbroideryCommand.End);
@@ -139,6 +142,8 @@ internal static class HusFormat
                     xList.Add(0);
                     yList.Add(0);
                     break;
+
+                // 0x90 ends the stream; 0x88 trims and 0x84 changes colour.
                 case EmbroideryCommand.End:
                     cmdList.Add(0x90);
                     xList.Add(0);
@@ -155,6 +160,8 @@ internal static class HusFormat
 
         var cmdEncoded = EmbroideryLzHuffman.EncodeLiteralStream(cmdList.ToArray());
         var xEncoded = EmbroideryLzHuffman.EncodeLiteralStream(xList.ToArray());
+
+        // Each stream compresses independently before the header is assembled.
         var yEncoded = EmbroideryLzHuffman.EncodeLiteralStream(yList.ToArray());
         var commandOffset = 42 + colorCount * 2;
         var xOffset = commandOffset + cmdEncoded.Length;

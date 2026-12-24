@@ -48,13 +48,17 @@ internal static class MaxFormat
             var command = (EmbroideryCommand)pattern.Stitches[idx + 2];
             if (command is EmbroideryCommand.End or EmbroideryCommand.SequinMode)
                 continue;
+
+            // Absolute coordinates convert from tenths of mm by dividing by MaxScale.
             var rawX = RoundInt(pattern.Stitches[idx] / MaxScale);
             var rawY = RoundInt(pattern.Stitches[idx + 1] / MaxScale);
             buf.WriteU24LE(EmbroideryWriterHelpers.EncodeSigned24(rawX));
             buf.WriteU8(0);
+
+            // Y is already up in MAX, unlike the other Pfaff formats.
             buf.WriteU24LE(EmbroideryWriterHelpers.EncodeSigned24(rawY));
             buf.WriteU8(0);
         }
-        return buf.ToArray();
+        return buf.ToArray(); // No trailer follows the absolute records.
     }
 }

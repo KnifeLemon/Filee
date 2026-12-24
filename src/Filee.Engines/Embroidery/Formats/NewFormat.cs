@@ -41,6 +41,7 @@ internal static class NewFormat
         return new EmbroideryPattern(stitches.ToArray(), stitches.Count);
     }
 
+    // Sign flags travel in ctrl; magnitudes cap at 255 per axis.
     public static byte[] Write(EmbroideryPattern pattern, string? variant = null)
     {
         var buf = new EmbroideryByteWriter(4096);
@@ -80,6 +81,8 @@ internal static class NewFormat
                 case EmbroideryCommand.Stop:
                     buf.WriteBytes([0x00, 0x00, 0x02]);
                     break;
+
+                // 0x00 0x00 0x11 ends the design.
                 case EmbroideryCommand.End:
                     buf.WriteBytes([0x00, 0x00, 0x11]);
                     return buf.ToArray();
@@ -98,6 +101,8 @@ internal static class NewFormat
             ctrl |= 0x20;
         buf.WriteU8(Math.Abs(dx));
         buf.WriteU8(Math.Abs(dy));
+
+        // Bit 0x40 negates X; bit 0x20 flips the default negative Y.
         buf.WriteU8(ctrl);
     }
 }

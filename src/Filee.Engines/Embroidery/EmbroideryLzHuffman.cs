@@ -44,6 +44,9 @@ internal static class EmbroideryLzHuffman
             _table = table.ToArray();
         }
 
+        // Canonical Huffman codes fill contiguous slots per bit length, MSB first.
+
+        // Canonical Huffman codes fill contiguous slots per bit length, MSB first.
         public (int Symbol, int Bits) Lookup(int byteLookup)
         {
             if (_table is null || _lengths is null)
@@ -83,6 +86,7 @@ internal static class EmbroideryLzHuffman
             return value;
         }
 
+        // Variable-length integers read three bits, then unary ones past seven.
         public int ReadVariableLength()
         {
             var m = Pop(3);
@@ -103,6 +107,8 @@ internal static class EmbroideryLzHuffman
     {
         private BitStream _stream = null!;
         private int _blockRemaining = -1;
+
+        // Each block declares its token count then three Huffman tables.
         private HuffmanTable _charHuffman = null!;
         private HuffmanTable _distHuffman = null!;
 
@@ -126,6 +132,7 @@ internal static class EmbroideryLzHuffman
             return h;
         }
 
+        // Literal code lengths decode through the length Huffman table.
         private HuffmanTable LoadCharHuffman(HuffmanTable lenHuffman)
         {
             var count = _stream.Pop(9);
@@ -166,11 +173,14 @@ internal static class EmbroideryLzHuffman
             var lengths = new int[count];
             for (var i = 0; i < count; i++)
                 lengths[i] = _stream.ReadVariableLength();
+
+            // Literal code lengths decode through the length Huffman table.
             var h = new HuffmanTable(lengths);
             h.Build();
             return h;
         }
 
+        // Each block declares its token count then three Huffman tables.
         private void LoadBlock()
         {
             _blockRemaining = _stream.Pop(16);
@@ -199,6 +209,7 @@ internal static class EmbroideryLzHuffman
             return (1 << exp) + _stream.Pop(exp);
         }
 
+        // Copy-and-extend handles overlapping lookbacks when expanding blocks.
         public List<int> Decompress(byte[] data, int? maxSize = null)
         {
             _stream = new BitStream(data);
@@ -243,12 +254,18 @@ internal static class EmbroideryLzHuffman
         }
     }
 
+    // Literal-only blocks assemble MSB-first bytes for the compressed streams.
     private sealed class BitWriter
     {
         private int _pending;
         private int _pendingCount;
         private readonly List<byte> _out = [];
 
+        // Literal-only blocks use canonical nine-bit codes for bytes and END.
+
+        // Bits accumulate MSB first and flush complete bytes as they fill.
+
+        // Literal-only blocks assemble MSB-first bytes.
         public void WriteBits(int value, int count)
         {
             for (var i = count - 1; i >= 0; i--)
@@ -288,10 +305,13 @@ internal static class EmbroideryLzHuffman
         bw.WriteBits(0, 1);
     }
 
+    // All 256 byte values plus END map to nine-bit canonical codes.
     private static void WriteLiteralBlock(BitWriter bw, ReadOnlySpan<byte> data, bool includeEnd)
     {
         var n = data.Length;
         bw.WriteBits(n + (includeEnd ? 1 : 0), 16);
+
+        // All 256 byte values plus END map to nine-bit canonical codes.
         bw.WriteBits(12, 5);
         WriteVariableLength(bw, 0);
         WriteVariableLength(bw, 0);
@@ -314,6 +334,7 @@ internal static class EmbroideryLzHuffman
             bw.WriteBits(256, 9);
     }
 
+    // Blocks chain so streams larger than 65,534 tokens still encode.
     public static byte[] EncodeLiteralStream(byte[] data)
     {
         var bw = new BitWriter();
@@ -329,5 +350,7 @@ internal static class EmbroideryLzHuffman
             WriteLiteralBlock(bw, data.AsSpan(offset, end - offset), end == data.Length);
         }
         return bw.Flush();
+
+        // Empty streams still emit a valid terminal literal block.
     }
 }

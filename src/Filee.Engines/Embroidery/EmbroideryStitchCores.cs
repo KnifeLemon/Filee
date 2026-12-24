@@ -17,6 +17,7 @@ internal static class DstStitches
     private static readonly sbyte[] DyB1 = BuildTable([(0x20, 27), (0x10, -27), (0x80, 3), (0x40, -3)]);
     private static readonly sbyte[] DyB2 = BuildTable([(0x20, 81), (0x10, -81)]);
 
+    // Lookup tables replace ten bit tests with three byte lookups per record.
     private static sbyte[] BuildTable((int Bit, int Delta)[] pairs)
     {
         var table = new sbyte[256];
@@ -52,6 +53,8 @@ internal static class DstStitches
         if (y > 13) { b1 |= 0x20; y -= 27; }
         if (y < -13) { b1 |= 0x10; y += 27; }
         if (y > 4) { b0 |= 0x20; y -= 9; }
+
+        // Y axis sums the upper nibble and top bit pair, negated on read.
         if (y < -4) { b0 |= 0x10; y += 9; }
         if (y > 1) { b1 |= 0x80; y -= 3; }
         if (y < -1) { b1 |= 0x40; y += 3; }
@@ -60,6 +63,7 @@ internal static class DstStitches
         return (b0, b1, b2);
     }
 
+    // Deltas above 121 split into intermediate jumps before the final record.
     private static void WriteDelta(EmbroideryByteWriter buf, int dx, int dy, bool isJump) =>
         EmbroideryWriterHelpers.ForEachSplitDelta(dx, dy, MaxDelta, isJump, (sx, sy, jump) =>
         {
@@ -105,6 +109,8 @@ internal static class DstStitches
                         WriteDelta(buf, dx, dy, true);
                     }
                     break;
+
+                // Trim emits a zigzag jump pair; colour change emits 0x00 0x00 0xC3.
                 case EmbroideryCommand.Trim:
                     SetSequinMode(false);
                     buf.WriteBytes([0x00, 0x00, 0x43]);
@@ -142,6 +148,7 @@ internal static class DstStitches
         buf.WriteBytes([0x00, 0x00, 0xf3]);
     }
 
+    // DST flags in b2 distinguish end, colour change, sequin mode, jump and stitch.
     public static void ParseStitches(byte[] data, EmbroideryStitchBuffer stitches, int startOffset = 512)
     {
         var offset = startOffset;
@@ -222,6 +229,7 @@ internal static class DszStitches
         WriteRecord(buf, dx, dy, finalCmd);
     }
 
+    // DSZ records carry absolute magnitudes plus sign bits in the control byte.
     public static void WriteStitches(EmbroideryByteWriter buf, float[] stitches, int stitchCount)
     {
         int xx = 0, yy = 0, needle = 0;
@@ -258,6 +266,8 @@ internal static class DszStitches
                     }
                     buf.WriteBytes([0x00, 0x00, 0x82]);
                     break;
+
+                // ZSK needle controls 0x83-0x9A cycle through 24 needles.
                 case EmbroideryCommand.ColorChange:
                     if (dx != 0 || dy != 0)
                     {
@@ -275,6 +285,8 @@ internal static class DszStitches
                     break;
                 case EmbroideryCommand.SequinMode:
                     break;
+
+                // The 0x90 0x1A terminator ends DSZ stitch data.
                 case EmbroideryCommand.End:
                     buf.WriteBytes([0x00, 0x00, 0x90, 0x1a]);
                     return;
@@ -300,6 +312,8 @@ internal static class DszStitches
             if ((ctrl & 0x20) != 0)
                 dy = -dy;
             var cmd = ctrl & 0x1f;
+
+            // A trailing [0, 0, 0] sentinel ends the DSZ stream without a stitch.
             if (cmd == 0)
             {
                 if (ctrl == 0 && dx == 0 && dy == 0 && pos >= data.Length)
@@ -332,6 +346,8 @@ internal static class DszStitches
                 stitches.Push(x, y, EmbroideryCommand.Trim);
                 continue;
             }
+
+            // Needle changes 0x83-0x9A are tracked separately from stitches.
             if (ctrl is >= 0x83 and <= 0x9a)
             {
                 if (hasStitched)
@@ -349,6 +365,7 @@ internal static class ExpStitches
 {
     private const int MaxDelta = 127;
 
+    // EXP prefixes large or jump displacements with a 0x80 0x04 control pair.
     private static void WriteExpDelta(EmbroideryByteWriter buf, int dx, int dy, bool isJump) =>
         EmbroideryWriterHelpers.ForEachSplitDelta(dx, dy, MaxDelta, isJump, (sx, sy, jump) =>
         {
@@ -371,6 +388,8 @@ internal static class ExpStitches
             var dy = y - yy;
             switch (command)
             {
+
+                // Normal EXP stitches are two signed bytes; jumps carry control prefixes.
                 case EmbroideryCommand.Stitch:
                     xx = x;
                     yy = y;
@@ -402,6 +421,7 @@ internal static class ExpStitches
         }
     }
 
+    // Control byte 0x80 introduces jump, trim and colour-change records.
     public static void ParseStitches(byte[] data, EmbroideryStitchBuffer stitches, int startOffset = 0)
     {
         int x = 0, y = 0, offset = startOffset;
@@ -444,6 +464,8 @@ internal static class ExpStitches
                 stitches.Push(x, y, EmbroideryCommand.Jump);
                 continue;
             }
+
+            // Colour change applies any encoded displacement before the command.
             if (ctrl == 0x01)
             {
                 stitches.Push(x, y, EmbroideryCommand.ColorChange);

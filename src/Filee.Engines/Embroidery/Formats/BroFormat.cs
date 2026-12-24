@@ -67,6 +67,7 @@ internal static class BroFormat
         return new EmbroideryPattern(stitches.ToArray(), stitches.Count);
     }
 
+    // Stitches are signed bytes; controls use a 0x80 lead with 16-bit jump deltas.
     public static byte[] Write(EmbroideryPattern pattern, string? variant = null)
     {
         var buf = new EmbroideryByteWriter(8192);
@@ -131,6 +132,8 @@ internal static class BroFormat
                     yy = y;
                     WriteJump(buf, dx, dy);
                     break;
+
+                // 0x80 0x00 0x02 ends the BRO stream.
                 case EmbroideryCommand.End:
                     buf.WriteBytes([0x80, 0x00, 0x02]);
                     return buf.ToArray();

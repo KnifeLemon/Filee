@@ -86,6 +86,7 @@ internal static class DsbFormat
         return buf.ToArray();
     }
 
+    // Bit 0x40 makes Y positive; bit 0x20 makes X negative.
     private static int BuildCtrl(int dx, int dy, int cmd)
     {
         var ctrl = 0x80 | cmd;
@@ -116,6 +117,7 @@ internal static class DsbFormat
         WriteRecord(buf, dx, dy, finalCmd);
     }
 
+    // Control 0xF8 terminates DSB records.
     private static void ParseStitches(byte[] data, EmbroideryStitchBuffer stitches)
     {
         var pos = HeaderSize;
@@ -164,6 +166,8 @@ internal static class DsbFormat
             }
             break;
         }
+
+        // Always close the stream with an explicit End record.
         stitches.Push(x, y, EmbroideryCommand.End);
     }
 }

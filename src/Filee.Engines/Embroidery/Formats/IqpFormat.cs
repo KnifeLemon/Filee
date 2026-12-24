@@ -62,6 +62,7 @@ internal static class IqpFormat
         return new EmbroideryPattern(stitches.ToArray(), stitches.Count);
     }
 
+    // Coordinate segments become typeId 7 blocks of inch-based float32 pairs.
     public static byte[] Write(EmbroideryPattern pattern, string? variant = null)
     {
         var buf = new EmbroideryByteWriter();
@@ -106,6 +107,8 @@ internal static class IqpFormat
         }
         buf.WriteS32LE(2);
         buf.WriteS32LE(0);
+
+        // TypeId 2 with zero length terminates the file.
         return buf.ToArray();
     }
 }

@@ -33,6 +33,8 @@ internal static class EmbroideryBridge
         var threadIndex = 0;
         List<(int X, int Y)>? run = null;
         int x = 0, y = 0;
+
+        // A run begins at the needle's previous position when a stitch follows a jump.
         for (var i = 0; i < pattern.StitchCount; i++)
         {
             var idx = i * StitchStride;
@@ -58,6 +60,8 @@ internal static class EmbroideryBridge
                     run = null;
                     continue;
                 case EmbroideryCommand.ColorChange:
+
+                // Stop and colour change both advance the thread slot.
                 case EmbroideryCommand.Stop:
                     run = null;
                     threadIndex++;

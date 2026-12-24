@@ -49,6 +49,8 @@ internal static class PhbFormat
         buf.WriteU8(colorCount);
         buf.WritePadding(colorCount);
         buf.WritePadding(21);
+
+        // Pointer B stays at 4 so the reader reaches the colour count and PEC stream.
         EmbroideryPecCore.WriteStitches(buf, pattern);
         return buf.ToArray();
     }

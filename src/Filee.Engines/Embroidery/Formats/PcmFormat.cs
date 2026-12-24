@@ -75,6 +75,7 @@ internal static class PcmFormat
         return new EmbroideryPattern(stitches.ToArray(), stitches.Count, rawThreads.Take(Math.Max(1, colorChangeCount + 1)).ToList());
     }
 
+    // Sixteen U16BE palette indices precede big-endian 24-bit absolute records.
     public static byte[] Write(EmbroideryPattern pattern, string? variant = null)
     {
         var buf = new EmbroideryByteWriter(4 + ColorSlots * 2 + 2 + pattern.StitchCount * 9);
@@ -106,6 +107,8 @@ internal static class PcmFormat
                 EmbroideryCommand.Jump or EmbroideryCommand.Trim or EmbroideryCommand.SequinEject => 0x04,
                 _ => 0x00,
             };
+
+            // Layout is x24, pad, y24, pad, ctrl with absolute scaled coordinates.
             buf.WriteU24BE(EmbroideryWriterHelpers.EncodeSigned24(px));
             buf.WriteU8(0x00);
             buf.WriteU24BE(EmbroideryWriterHelpers.EncodeSigned24(py));

@@ -71,6 +71,8 @@ internal static class DatFormat
                     break;
                 case EmbroideryCommand.SequinMode:
                     break;
+
+                // 0x98 ends the Barudan DAT stitch stream.
                 case EmbroideryCommand.End:
                     buf.WriteBytes([0x98, 0x00, 0x00]);
                     return buf.ToArray();
@@ -110,6 +112,7 @@ internal static class DatFormat
         WriteRecord(buf, dx, dy, finalCmd);
     }
 
+    // Bit 7 must be set on every Barudan control byte.
     private static bool ParseBarudan(byte[] data, EmbroideryStitchBuffer stitches)
     {
         if (data.Length < 3 || (data[0] & 0x80) == 0)
@@ -188,6 +191,7 @@ internal static class DatFormat
         return true;
     }
 
+    // Sunstar DAT stores records starting at 0x100 after a zero header.
     private static void ParseSunstar(byte[] data, EmbroideryStitchBuffer stitches)
     {
         if (data.Length <= SunstarOffset + 2)
@@ -232,6 +236,8 @@ internal static class DatFormat
                 }
                 continue;
             }
+
+            // Control 0x87 carries a colour change and optional repositioning.
             if (ctrl == 0x87)
             {
                 stitches.Push(x, y, EmbroideryCommand.ColorChange);
@@ -245,6 +251,8 @@ internal static class DatFormat
             }
             break;
         }
+
+        // Sunstar stream ends at control 0x00 or EOF.
         stitches.Push(x, y, EmbroideryCommand.End);
     }
 }

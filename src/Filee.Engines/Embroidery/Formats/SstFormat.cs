@@ -40,6 +40,7 @@ internal static class SstFormat
         return new EmbroideryPattern(stitches.ToArray(), stitches.Count);
     }
 
+    // Bit 0x10 marks positive Y and bit 0x40 marks negative X.
     public static byte[] Write(EmbroideryPattern pattern, string? variant = null)
     {
         var output = new EmbroideryByteWriter(1024 + pattern.StitchCount * 3);
@@ -72,6 +73,8 @@ internal static class SstFormat
             var dx = x - px;
             var dy = y - py;
             var baseCtrl = command is EmbroideryCommand.Stitch or EmbroideryCommand.SequinEject ? 0 : 0x02;
+
+            // Long moves split into jump prefix records before the final command.
             while (Math.Abs(dx) > MaxDelta || Math.Abs(dy) > MaxDelta)
             {
                 var sx = Math.Clamp(dx, -MaxDelta, MaxDelta);

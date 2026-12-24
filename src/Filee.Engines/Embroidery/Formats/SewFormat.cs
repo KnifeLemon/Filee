@@ -66,6 +66,7 @@ internal static class SewFormat
         return new EmbroideryPattern(stitches.ToArray(), stitches.Count, threads);
     }
 
+    // The 0x1D78 stitch offset follows the U16LE palette index table.
     public static byte[] Write(EmbroideryPattern pattern, string? variant = null)
     {
         var buf = new EmbroideryByteWriter(StitchOffset + pattern.StitchCount * 4);
@@ -141,10 +142,15 @@ internal static class SewFormat
         return buf.ToArray();
     }
 
+    // 0x80 0x02 prefixes signed jump deltas with negated Y.
     private static void WriteJump(EmbroideryByteWriter buf, int dx, int dy)
     {
         buf.WriteBytes([0x80, 0x02]);
         buf.WriteS8(dx);
+
+        // Y is negated relative to the internal pattern axes.
         buf.WriteS8(-dy);
+
+        // The 0x02 control selects an unstitched jump.
     }
 }

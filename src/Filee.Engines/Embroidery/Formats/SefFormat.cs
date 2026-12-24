@@ -70,6 +70,7 @@ internal static class SefFormat
         return new EmbroideryPattern(stitches.ToArray(), stitches.Count, threads);
     }
 
+    // Header, thread colours and a fixed 256-entry palette precede the token stream.
     public static byte[] Write(EmbroideryPattern pattern, string? variant = null)
     {
         var colorChanges = 0;
@@ -127,6 +128,8 @@ internal static class SefFormat
                     px = x;
                     py = y;
                     break;
+
+                // Colour-change commands use 1-based thread codes clamped to the palette.
                 case EmbroideryCommand.ColorChange:
                     changes++;
                     var code = Math.Clamp(changes + 1, 1, threadCount);
@@ -152,6 +155,8 @@ internal static class SefFormat
             }
         }
         tokens.WriteBytes([0x80, CmdEnd, 0x00, 0x00]);
+
+        // Section offset points past the colour table and 1024-byte palette.
         var body = tokens.ToArray();
         var colorsEnd = HeaderSize + threadCount * 4;
         var sectionOffset = colorsEnd + PaletteEntries * 4;
@@ -183,7 +188,7 @@ internal static class SefFormat
         output.WriteU16LE(body.Length);
         output.WriteU16LE(0);
         output.WriteBytes(body);
-        return output.ToArray();
+        return output.ToArray(); // Token stream follows the 15-byte section prefix.
     }
 
     private static void WriteStitch(EmbroideryByteWriter tokens, int dx, int dy)
@@ -199,6 +204,8 @@ internal static class SefFormat
         do
         {
             var sx = Math.Clamp(cx, -MaxDelta, MaxDelta);
+
+            // Oversized jumps split into 0x80 0x00 prefix records.
             var sy = Math.Clamp(cy, -MaxDelta, MaxDelta);
             tokens.WriteBytes([0x80, CmdJump]);
             WriteStitch(tokens, sx, sy);

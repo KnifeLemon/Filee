@@ -62,6 +62,7 @@ internal static class Mitsubishi101Format
         return new EmbroideryPattern(stitches.ToArray(), stitches.Count, threads);
     }
 
+    // Sign-magnitude axis bytes use 0x80 plus magnitude for negative deltas.
     public static byte[] Write(EmbroideryPattern pattern, string? variant = null)
     {
         var output = new EmbroideryByteWriter(8 + pattern.StitchCount * 4);
@@ -113,6 +114,7 @@ internal static class Mitsubishi101Format
         return output.ToArray();
     }
 
+    // Offset-magnitude encoding puts the sign in bit 7 of each axis byte.
     private static int AxisDelta(byte value) => value >= 0x80 ? -(value - 0x80) : value;
 
     private static int AxisByte(int delta) =>

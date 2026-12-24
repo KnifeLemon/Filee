@@ -52,6 +52,9 @@ internal sealed class EmbroideryPattern
     public Dictionary<string, string?> Metadata { get; }
     public EmbroideryBounds Bounds { get; }
 
+    // The design name is stored alongside the other header metadata.
+
+    // The design name is stored alongside the other header metadata.
     public string Name
     {
         get => Metadata.TryGetValue("name", out var name) ? name ?? "" : "";

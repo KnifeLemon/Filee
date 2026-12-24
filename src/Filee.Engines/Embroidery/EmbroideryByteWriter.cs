@@ -15,6 +15,7 @@ internal sealed class EmbroideryByteWriter
 
     public int Position => _pos;
 
+    // Every primitive grows the backing buffer on demand and writes in its byte order.
     public void WriteU8(int value)
     {
         Ensure(1);
@@ -53,6 +54,9 @@ internal sealed class EmbroideryByteWriter
         _data[_pos++] = (byte)(value >> 16);
     }
 
+    // Four-byte primitives write unsigned values in their byte order.
+
+    // Four-byte primitives write unsigned values in their byte order.
     public void WriteU32LE(long value)
     {
         Ensure(4);
@@ -98,12 +102,14 @@ internal sealed class EmbroideryByteWriter
         _pos += count;
     }
 
+    // Patch methods backfill header fields once their final lengths are known.
     public void PatchU8(int offset, int value)
     {
         CheckPatch(offset, 1);
         _data[offset] = (byte)value;
     }
 
+    // Patch methods backfill header fields once their final lengths are known.
     public void PatchU16LE(int offset, int value)
     {
         CheckPatch(offset, 2);
@@ -137,6 +143,7 @@ internal sealed class EmbroideryByteWriter
         _data[offset + 3] = (byte)value;
     }
 
+    // Distance patches store the byte count from the placeholder to the block end.
     public void PatchDistanceBE(int offset) => PatchU32BE(offset, _pos - offset - 4);
 
     public byte[] ToArray() => _data[.._pos];
@@ -202,6 +209,7 @@ internal static class EmbroideryWriterHelpers
         return bestIdx;
     }
 
+    // The 512-byte header carries name, counts, extents and optional author or copyright lines.
     public static void WriteDstHeader(EmbroideryByteWriter buf, EmbroideryPattern pattern)
     {
         var rawName = pattern.Name ?? "";
@@ -247,6 +255,8 @@ internal static class EmbroideryWriterHelpers
         pattern.Metadata.TryGetValue("copyright", out var copyrightValue);
         var author = authorValue is null ? "" : authorValue.Length > 16 ? authorValue[..16] : authorValue;
         var copyright = copyrightValue is null ? "" : copyrightValue.Length > 16 ? copyrightValue[..16] : copyrightValue;
+
+        // Optional author and copyright lines precede the 0x1A terminator and space padding.
         var extras = (author.Length > 0 ? $"AU:{author.PadRight(16)}\r" : "") +
             (copyright.Length > 0 ? $"CP:{copyright.PadRight(16)}\r" : "");
         buf.WriteString(header + extras);
@@ -255,6 +265,7 @@ internal static class EmbroideryWriterHelpers
             buf.WriteU8(0x20);
     }
 
+    // ST counts written records, including any split steps.
     public static void PatchDstStitchCount(EmbroideryByteWriter buf, int records)
     {
         var text = Math.Max(0, records).ToString().PadLeft(7)[^7..];
@@ -274,6 +285,8 @@ internal static class EmbroideryWriterHelpers
         var maxAbs = Math.Max(Math.Abs(dx), Math.Abs(dy));
         if (maxAbs <= maxDelta)
         {
+
+            // Small deltas emit as a single step without splitting.
             emit(dx, dy, isJump);
             return;
         }
@@ -283,9 +296,13 @@ internal static class EmbroideryWriterHelpers
         {
             var curX = EmbroideryHelpers.Round(dx * s / steps);
             var curY = EmbroideryHelpers.Round(dy * s / steps);
+
+            // Intermediate chunks become jumps; the last keeps the final command.
             emit(curX - prevX, curY - prevY, s < steps || isJump);
             prevX = curX;
             prevY = curY;
         }
+
+        // Subsequent chunks become jumps; only the last step keeps the final command.
     }
 }

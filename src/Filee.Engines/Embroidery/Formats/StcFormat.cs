@@ -39,6 +39,7 @@ internal static class StcFormat
         return new EmbroideryPattern(stitches.ToArray(), stitches.Count);
     }
 
+    // Control 0x01 stitches, 0x00 jumps, 25 ends and higher values select needles.
     public static byte[] Write(EmbroideryPattern pattern, string? variant = null)
     {
         var buf = new EmbroideryByteWriter(4096);
@@ -69,6 +70,8 @@ internal static class StcFormat
                         dx -= px;
                         dy -= py;
                     }
+
+                    // A final control byte of 1 stitches, 0 jumps and higher values change colour.
                     if (command != EmbroideryCommand.Jump || dx != 0 || dy != 0)
                     {
                         buf.WriteS8(dx);

@@ -73,6 +73,7 @@ internal static class JpxFormat
         return new EmbroideryPattern(stitches.ToArray(), stitches.Count, threads);
     }
 
+    // Header stores JEF palette indices at 0x3C followed by two-byte stitch tokens.
     public static byte[] Write(EmbroideryPattern pattern, string? variant = null)
     {
         var buf = new EmbroideryByteWriter(4096);
@@ -137,6 +138,7 @@ internal static class JpxFormat
         return buf.ToArray();
     }
 
+    // 0x80 0x02 prefixes jumps; 0x80 0x10 ends the stream.
     private static void WriteJump(EmbroideryByteWriter buf, int dx, int dy)
     {
         buf.WriteBytes([0x80, 0x02]);

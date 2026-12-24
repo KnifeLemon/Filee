@@ -89,6 +89,7 @@ internal static class EmbroideryHelpers
 
     public static int ReadS32BE(byte[] data, int offset) => unchecked((int)ReadU32BE(data, offset));
 
+    // Fixed-width Latin1 strings stop at the first null byte.
     public static string ReadString(byte[] data, int offset, int length)
     {
         var span = Check(data, offset, length);
@@ -99,6 +100,7 @@ internal static class EmbroideryHelpers
         return Encoding.Latin1.GetString(span, offset, end - offset);
     }
 
+    // Packed 12-bit and 7-bit displacements need sign extension.
     public static int Signed12(int value)
     {
         value &= 0xfff;
@@ -107,6 +109,7 @@ internal static class EmbroideryHelpers
 
     public static int Signed7(int value) => value > 63 ? value - 128 : value;
 
+    // Non-hex and multicolor values resolve safely to black or their first stop.
     public static (int R, int G, int B) HexToRgb(string? hex)
     {
         var raw = hex ?? "";
@@ -146,6 +149,7 @@ internal static class EmbroideryHelpers
 
     public static string ColorOf(EmbroideryThread thread) => thread.Color;
 
+    // DST-style headers use two-letter prefixes on CR or LF terminated lines.
     public static void ParseDstHeader(byte[] data, Dictionary<string, string?> metadata, List<EmbroideryThread> threads)
     {
         var start = 0;
@@ -154,6 +158,8 @@ internal static class EmbroideryHelpers
         {
             if (data[i] != 13 && data[i] != 10)
                 continue;
+
+            // DST-style headers use two-letter prefixes on CR or LF terminated lines.
             if (i > start)
             {
                 var line = Encoding.UTF8.GetString(data, start, i - start).Trim();
@@ -181,6 +187,7 @@ internal static class EmbroideryHelpers
         }
     }
 
+    // Bounds use positional stitches only; End and Trim can carry stale coordinates.
     public static EmbroideryBounds CalcBounds(float[] stitches, int count)
     {
         if (count == 0)
@@ -247,12 +254,16 @@ internal sealed class EmbroideryStitchBuffer
             var nextLength = Math.Min(Data.Length * 2L, MaxCapacity);
             if (nextLength <= Data.Length)
                 throw new InvalidDataException($"Stitch buffer exceeded maximum of {MaxCapacity / EmbroideryHelpers.StitchStride} stitches.");
+
+            // Buffer doubles until it reaches the 50M stitch cap.
             var grown = new float[(int)nextLength];
             Array.Copy(Data, grown, Data.Length);
             Data = grown;
         }
         var idx = Count * EmbroideryHelpers.StitchStride;
         Data[idx] = (float)x;
+
+        // Triplets store x, y and the command code as floats.
         Data[idx + 1] = (float)y;
         Data[idx + 2] = (int)command;
         Count++;

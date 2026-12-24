@@ -94,6 +94,7 @@ internal static class PmuFormat
         return new EmbroideryPattern(stitches.ToArray(), stitches.Count, threads);
     }
 
+    // Five-byte records follow a fixed header and blank preview block.
     public static byte[] Write(EmbroideryPattern pattern, string? variant = null)
     {
         var records = new EmbroideryByteWriter(Math.Max(64, pattern.StitchCount * RecordSize));
@@ -120,6 +121,8 @@ internal static class PmuFormat
             }
             PushRaw(dx, dy, cmd);
         }
+
+        // Special records use 0x80 cmd with subtype and parameter words.
         for (var i = 0; i < pattern.StitchCount; i++)
         {
             var idx = i * StitchStride;
@@ -183,6 +186,8 @@ internal static class PmuFormat
         output.WriteU32LE(90);
         output.WriteBytes([0x01, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00]);
         output.WriteU32LE(PreviewSize);
+
+        // A 256-entry BGRX display palette fills the fixed header slot.
         output.WritePadding(0x465 - 0x45c);
         output.WriteU8(1);
         output.WritePadding(0x46c - 0x466);
@@ -194,6 +199,8 @@ internal static class PmuFormat
             output.WriteU8(0);
         }
         output.WritePadding(PreviewSize, 0x0f);
+
+        // Preview area uses a blank 0x0F background before records.
         output.WriteBytes(records.ToArray());
         return output.ToArray();
     }

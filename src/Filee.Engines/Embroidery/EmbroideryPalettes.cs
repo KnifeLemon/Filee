@@ -103,6 +103,8 @@ internal static class EmbroideryPalettes
         T("#ff00ff", "Purple"), T("#ffff00", "Yellow"), T("#7f7f7f", "Gray"), T("#339aff", "Light Blue"),
         T("#00ff00", "Light Green"), T("#ff7f00", "Orange"), T("#ffa0b4", "Pink"), T("#994b00", "Brown"),
         T("#ffffff", "White"), T("#000000", "Black"), T("#000000", "Black"), T("#000000", "Black"),
+
+        // Unused SHV colour slots resolve to black.
         T("#000000", "Black"), T("#000000", "Black"), T("#000000", "Black"), T("#ff7f7f", "Light Red"),
         T("#ff7fff", "Light Purple"), T("#ffff99", "Light Yellow"), T("#c0c0c0", "Light Gray"), T("#000000", "Black"),
         T("#000000", "Black"), T("#ffa541", "Light Orange"), T("#ffcccc", "Light Pink"), T("#af5a0a", "Light Brown"),

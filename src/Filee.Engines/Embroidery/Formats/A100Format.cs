@@ -39,6 +39,7 @@ internal static class A100Format
         return new EmbroideryPattern(stitches.ToArray(), stitches.Count);
     }
 
+    // Stitches use 0x61, jumps 0x01 and colour changes four zero bytes.
     public static byte[] Write(EmbroideryPattern pattern, string? variant = null)
     {
         var buf = new EmbroideryByteWriter(4096);
@@ -77,6 +78,8 @@ internal static class A100Format
                     }
                     buf.WriteBytes([0x00, 0x00, 0x00, 0x00]);
                     break;
+
+                // The stream ends at the End command with no explicit terminator.
                 case EmbroideryCommand.End:
                     return buf.ToArray();
             }
@@ -98,6 +101,8 @@ internal static class A100Format
             dx -= px;
             dy -= py;
         }
+
+        // Magnitudes fit seven bits; Y is negated on write.
         buf.WriteBytes([(byte)finalCmd, 0x00, (byte)EncodeSignMag(dx), (byte)EncodeSignMag(-dy)]);
     }
 }

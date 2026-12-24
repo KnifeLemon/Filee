@@ -61,6 +61,8 @@ internal static class CsdFormat
             var b = DecodeByte(offset + 2, data[offset + 2], type, sub, xor);
             palette[i] = new EmbroideryThread(RgbToHex(r, g, b));
         }
+
+        // Two unknown bytes precede the 14-entry colour order map.
         var pos = Signature.Length + ThreadSlots * 3 + 2;
         var order = new int[ColorOrderSize];
         for (var i = 0; i < ColorOrderSize; i++)
@@ -128,6 +130,7 @@ internal static class CsdFormat
         for (var i = 0; i < ColorOrderSize; i++)
             output.WriteU8(i);
 
+        // Bits 0x40 and 0x20 encode Cartesian Y-up signs.
         void Push(int flags, int dx, int dy)
         {
             var fileDy = -dy;
@@ -154,6 +157,8 @@ internal static class CsdFormat
 
         int px = 0, py = 0;
         var ended = false;
+
+        // Relative moves split into records with magnitudes at most 127.
         for (var i = 0; i < pattern.StitchCount && !ended; i++)
         {
             var idx = i * StitchStride;
@@ -223,6 +228,7 @@ internal static class CsdFormat
         return (sub, xor);
     }
 
+    // Type I files shuffle mask indices through a fixed decrypt table.
     private static int RemapOffset(int offset, int type)
     {
         if (type == 0)
@@ -244,6 +250,8 @@ internal static class CsdFormat
 
     private static int DecodeByte(int offset, byte value, int type, byte[] sub, byte[] xor)
     {
+
+        // Decode subtracts the LCG mask bytes then XORs them back out.
         var index = RemapOffset(offset, type);
         return (value ^ xor[index % XorMaskSize]) - sub[index % SubMaskSize] & 0xff;
     }

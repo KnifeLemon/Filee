@@ -88,6 +88,8 @@ internal static class XxxFormat
             var dy = y - yy;
             switch (command)
             {
+
+                // Colour changes and stops emit a 0x7F 0x08 control record.
                 case EmbroideryCommand.ColorChange:
                 case EmbroideryCommand.Stop:
                     WriteJumpSplit(buf, dx, dy, 0x08);
@@ -130,6 +132,7 @@ internal static class XxxFormat
         return Finalize(buf, endOfStitchesOffset, pattern.Threads);
     }
 
+    // Long jumps split into 0x7F 0x01 chunks capped at 124 units.
     private static void WriteJumpSplit(EmbroideryByteWriter buf, int dx, int dy, int control)
     {
         while (Math.Abs(dx) > MaxSmallDelta || Math.Abs(dy) > MaxSmallDelta)
@@ -147,6 +150,7 @@ internal static class XxxFormat
         buf.WriteS8(-dy);
     }
 
+    // End-of-stitches offset is patched before the END marker and colour table.
     private static byte[] Finalize(EmbroideryByteWriter buf, int endOffset, List<EmbroideryThread> threads)
     {
         buf.PatchU32LE(endOffset, buf.Position);
@@ -202,6 +206,8 @@ internal static class XxxFormat
             var b4 = ReadU8(data, pos++);
             var sx = b3 > 127 ? b3 - 256 : b3;
             var sy = b4 > 127 ? b4 - 256 : b4;
+
+            // 0x7F control codes distinguish jumps, trims, colour changes and end.
             if (b2 == 0x01)
             {
                 absX += sx;

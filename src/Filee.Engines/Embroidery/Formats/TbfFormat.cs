@@ -96,6 +96,7 @@ internal static class TbfFormat
         }
         stitches.Push(x, y, EmbroideryCommand.End);
 
+        // Thread order maps the used colour stops through the machine rack.
         var order = threadOrder.ToArray();
         var usedCount = Math.Max(1, colorChangeCount + 1);
         var activeThreads = threads.Count > usedCount
@@ -108,6 +109,7 @@ internal static class TbfFormat
         return new EmbroideryPattern(stitches.ToArray(), stitches.Count, activeThreads, metadata);
     }
 
+    // 0x000-0x5FF holds version, header, DO order, DA colours and padding.
     public static byte[] Write(EmbroideryPattern pattern, string? variant = null)
     {
         var stitchOnly = 0;
@@ -157,6 +159,8 @@ internal static class TbfFormat
         buf.WriteString("DO:");
         var threadOrder = new byte[256];
         var needleIdx = 0;
+
+        // DO needle order records every colour change across 15 wrapping needles.
         for (var i = 0; i < pattern.StitchCount && needleIdx < 256; i++)
         {
             if ((EmbroideryCommand)pattern.Stitches[i * StitchStride + 2] == EmbroideryCommand.ColorChange)
@@ -226,6 +230,7 @@ internal static class TbfFormat
         return buf.ToArray();
     }
 
+    // Three-byte records hold signed X, negated signed Y and a control code.
     private static void WriteRecord(EmbroideryByteWriter buf, int dx, int dy, int cmd)
     {
         buf.WriteU8(dx & 0xff);

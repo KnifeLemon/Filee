@@ -73,6 +73,7 @@ internal static class Vp4Format
         return new EmbroideryPattern(stitches.ToArray(), stitches.Count, design.Threads, metadata);
     }
 
+    // Header, info, hoop and sbds/sbdn nodes mirror the shipped VP4 layout.
     public static byte[] Write(EmbroideryPattern pattern, string? variant = null)
     {
         var blocks = SplitBlocks(pattern);
@@ -118,6 +119,7 @@ internal static class Vp4Format
         sbdn.WriteBytes(design);
         var sbdnBody = sbdn.ToArray();
 
+        // sbds wraps the sbdn body, which holds the node table and design section.
         var sbds = new EmbroideryByteWriter(sbdnBody.Length + 16);
         sbds.WriteU16LE(1);
         sbds.WriteString("sbdn");
@@ -164,6 +166,7 @@ internal static class Vp4Format
         return true;
     }
 
+    // VP4 strings store a U16BE length before Latin1 characters.
     private static bool TryReadString(byte[] data, int offset, int end, out string value, out int next)
     {
         value = "";
@@ -208,6 +211,7 @@ internal static class Vp4Format
         return null;
     }
 
+    // Design section starts with block count and origin, then thrd nodes and bodies.
     private static (List<DecodedBlock> Blocks, List<EmbroideryThread> Threads)? ParseDesignSection(byte[] data, int basePos)
     {
         if (basePos + 8 > data.Length)
@@ -266,6 +270,7 @@ internal static class Vp4Format
         return (blocks, threads);
     }
 
+    // Escapes 0x80 0x01 carry long moves, 0x80 0x03 trims and 0x80 0x02 is skipped.
     private static float[]? DecodeBlock(byte[] data, int start, int end, int x, int y)
     {
         var buffer = new EmbroideryStitchBuffer(256);
@@ -315,6 +320,7 @@ internal static class Vp4Format
         return best;
     }
 
+    // Signed byte deltas stay in range; long moves use 0x80 0x01 escapes.
     private static void WriteDelta(EmbroideryByteWriter buf, int dx, int dy)
     {
         while (Math.Abs(dx) > MaxLong || Math.Abs(dy) > MaxLong)
@@ -358,6 +364,8 @@ internal static class Vp4Format
             var py = RoundInt(pattern.Stitches[baseIdx + 1]);
             if (command == EmbroideryCommand.Trim)
             {
+
+                // A trim without an active block opens one at the current needle.
                 if (current is null)
                 {
                     current = new Block((x, y), []);
@@ -391,6 +399,7 @@ internal static class Vp4Format
         return blocks;
     }
 
+    // Thrd nodes store brand, catalog, name and a 24-bit RGB colour.
     private static void WriteThreadNode(EmbroideryByteWriter output, EmbroideryThread thread)
     {
         var brand = Ascii(thread.Brand ?? "", 64);
@@ -425,6 +434,8 @@ internal static class Vp4Format
             WriteThreadNode(output, i < threads.Count ? threads[i] : new EmbroideryThread("#000000"));
             var body = new EmbroideryByteWriter(block.Records.Count * 6 + 8);
             int x = block.Start.X, y = block.Start.Y;
+
+            // Trims emit 0x80 0x03; moves encode signed deltas from the block start.
             foreach (var move in block.Records)
             {
                 if (move.Trim)
@@ -439,6 +450,8 @@ internal static class Vp4Format
             var bytes = body.ToArray();
             output.WriteU32LE(bytes.Length);
             output.WriteBytes(bytes);
+
+            // Block starts bridge consecutive colour sections.
             if (i + 1 < blocks.Count)
             {
                 output.WriteU16LE(blocks[i + 1].Start.X & 0xffff);

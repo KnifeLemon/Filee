@@ -48,6 +48,9 @@ internal static class ZxyFormat
         return new EmbroideryPattern(stitches.ToArray(), stitches.Count);
     }
 
+    // Bit 0x04 flips the default negative Y; bit 0x08 negates X.
+
+    // Three-byte header stores the stitch start distance in big-endian U16.
     public static byte[] Write(EmbroideryPattern pattern, string? variant = null)
     {
         var buf = new EmbroideryByteWriter(4096);
@@ -86,6 +89,8 @@ internal static class ZxyFormat
                 case EmbroideryCommand.Stop:
                     buf.WriteBytes([0x20, 0x00, 0x00]);
                     break;
+
+                // A 0xFF delta byte with control 0x20 marks end of data.
                 case EmbroideryCommand.End:
                     buf.WriteBytes([0x20, 0xff, 0x00]);
                     return buf.ToArray();
@@ -97,6 +102,8 @@ internal static class ZxyFormat
 
     private static void WriteRecord(EmbroideryByteWriter buf, int dx, int dy, int cmd)
     {
+
+        // Bit 0x08 negates X; bit 0x04 flips the default negative Y.
         var ctrl = cmd;
         if (dx < 0)
             ctrl |= 0x08;

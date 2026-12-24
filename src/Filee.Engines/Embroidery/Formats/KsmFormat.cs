@@ -77,6 +77,7 @@ internal static class KsmFormat
         return new EmbroideryPattern(stitches.ToArray(), stitches.Count);
     }
 
+    // KSM writes a DST header then 3-byte records starting at 0x200.
     public static byte[] Write(EmbroideryPattern pattern, string? variant = null)
     {
         var buf = new EmbroideryByteWriter(8192);
@@ -115,6 +116,8 @@ internal static class KsmFormat
                     }
                     WriteMove(buf, dx, dy);
                     break;
+
+                // Trim emits 0x07 and marks following moves as jumps.
                 case EmbroideryCommand.Trim:
                     if (!trimmed)
                     {
@@ -163,6 +166,8 @@ internal static class KsmFormat
                     break;
                 case EmbroideryCommand.SequinMode:
                     break;
+
+                // 0x00 0x00 0x08 terminates the design.
                 case EmbroideryCommand.End:
                     buf.WriteBytes([0x00, 0x00, 0x08]);
                     EmbroideryWriterHelpers.PatchDstStitchCount(buf, (buf.Position - StitchOffset) / 3);
@@ -174,6 +179,7 @@ internal static class KsmFormat
         return buf.ToArray();
     }
 
+    // Bit 0x40 negates X; bit 0x20 flips the default negative Y.
     private static int BuildCtrl(int dx, int dy, int cmd)
     {
         var ctrl = cmd;
@@ -196,6 +202,8 @@ internal static class KsmFormat
             dx -= px;
             dy -= py;
         }
+
+        // Magnitudes cap at 255 with sign bits in the control byte.
         buf.WriteU8(Math.Abs(dy));
         buf.WriteU8(Math.Abs(dx));
         buf.WriteU8(BuildCtrl(dx, dy, 0x00));

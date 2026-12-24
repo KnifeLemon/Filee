@@ -77,6 +77,8 @@ internal static class U01Format
                 }
                 continue;
             }
+
+            // Needle codes 0x09-0x17 select thread colours; 0x18 ends the stream.
             if (cmd is >= 0x09 and <= 0x17)
             {
                 stitches.Push(x, y, EmbroideryCommand.ColorChange);
@@ -122,6 +124,8 @@ internal static class U01Format
         buf.WritePadding(HeaderSize - buf.Position);
 
         int xx = 0, yy = 0, needle = 1;
+
+        // Needle numbers wrap from 14 back to 1 on colour changes.
         for (var i = 0; i < pattern.StitchCount; i++)
         {
             var idx = i * StitchStride;
@@ -174,6 +178,7 @@ internal static class U01Format
         return buf.ToArray();
     }
 
+    // Bit 0x40 marks positive Y and bit 0x20 marks negative X.
     private static int BuildCmd(int dx, int dy, int flag)
     {
         var cmd = 0x80 | flag;

@@ -60,6 +60,7 @@ internal static class Z01Format
         return new EmbroideryPattern(stitches.ToArray(), stitches.Count, used.ToList());
     }
 
+    // 0x1CD header holds name, version and machine label before 76-byte colour entries.
     public static byte[] Write(EmbroideryPattern pattern, string? variant = null)
     {
         var colors = pattern.Threads.Take(MaxColors).ToList();
@@ -89,6 +90,8 @@ internal static class Z01Format
             WriteColorEntry(output, i + 1, EmbroideryWriterHelpers.ThreadToRgb(colors[i]), colors[i].Name ?? "");
 
         int px = 0, py = 0, needle = 2;
+
+        // Control 0x20 flags needle changes, trims and the 0xFF end marker.
         void PushMove(int dx, int dy, bool jump)
         {
             var ctrl = jump ? 0x02 : 0x00;
@@ -113,6 +116,8 @@ internal static class Z01Format
             }
             if (command is EmbroideryCommand.ColorChange or EmbroideryCommand.Stop)
             {
+
+                // Needle numbers cycle from 2 through 15 and back to 1.
                 output.WriteBytes([0x20, 0x00, (byte)needle]);
                 needle = needle >= MaxColors ? 1 : needle + 1;
                 continue;
@@ -158,6 +163,7 @@ internal static class Z01Format
         return new EmbroideryThread(RgbToHex(r, g, b), name.Length > 0 ? name : $"Thread {ReadU16BE(data, offset + 4)}");
     }
 
+    // Each colour entry begins with F0 00 49 02 and a U16BE needle number.
     private static void WriteColorEntry(EmbroideryByteWriter output, int index, (int R, int G, int B) rgb, string name)
     {
         output.WriteBytes([0xf0, 0x00, 0x49, 0x02]);

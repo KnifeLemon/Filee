@@ -50,6 +50,7 @@ internal static class MitFormat
         return new EmbroideryPattern(stitches.ToArray(), stitches.Count);
     }
 
+    // Five-bit magnitudes and control bits pack into two-byte records scaled by two.
     public static byte[] Write(EmbroideryPattern pattern, string? variant = null)
     {
         var buf = new EmbroideryByteWriter(pattern.StitchCount * 4);
@@ -118,6 +119,8 @@ internal static class MitFormat
         var b1 = Math.Abs(dyEnc) & 0x1f;
         if (dxEnc < 0)
             b0 |= 0x80;
+
+        // Reader defaults to negative Y, so positive Y sets bit 0x80.
         if (dyEnc > 0)
             b1 |= 0x80;
         b0 |= ((ctrl >> 2) & 0x03) << 5;

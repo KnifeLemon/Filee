@@ -55,6 +55,7 @@ internal static class EmdFormat
         return new EmbroideryPattern(stitches.ToArray(), stitches.Count);
     }
 
+    // Control 0x80 prefixes jumps and colour, trim and end codes.
     public static byte[] Write(EmbroideryPattern pattern, string? variant = null)
     {
         var buf = new EmbroideryByteWriter(4096);
@@ -113,6 +114,8 @@ internal static class EmdFormat
                     break;
                 case EmbroideryCommand.SequinMode:
                     break;
+
+                // 0x80 0xFD closes the design.
                 case EmbroideryCommand.End:
                     buf.WriteBytes([0x80, 0xfd]);
                     return buf.ToArray();

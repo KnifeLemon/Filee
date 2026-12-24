@@ -71,6 +71,8 @@ internal static class ZhsFormat
             if (xd <= -63) xd--;
             if (yd >= 63) yd++;
             if (yd <= -63) yd--;
+
+            // Deltas accumulate until a stitch, jump or colour-change control.
             accX += xd;
             accY += yd;
             if (ctrl == 0x41)
@@ -98,6 +100,7 @@ internal static class ZhsFormat
         return new EmbroideryPattern(stitches.ToArray(), stitches.Count, threads);
     }
 
+    // Records interleave X and Y bits across two bytes after a 24-byte header.
     public static byte[] Write(EmbroideryPattern pattern, string? variant = null)
     {
         var stitchBuf = new EmbroideryByteWriter();
@@ -179,6 +182,7 @@ internal static class ZhsFormat
         return output.ToArray();
     }
 
+    // Bit interleaving puts X-even and Y-odd bits into the first byte.
     private static void WriteRecord(EmbroideryByteWriter buf, int ctrl, int dx, int dy)
     {
         int xRaw = dx >= 63 ? dx - 1 : dx <= -63 ? dx + 1 : dx;
@@ -204,6 +208,8 @@ internal static class ZhsFormat
             dx -= px;
             dy -= py;
         }
+
+        // Oversized moves chain 0x41 accumulation records before the final command.
         WriteRecord(buf, ctrl, dx, dy);
     }
 }

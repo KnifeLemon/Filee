@@ -44,6 +44,7 @@ internal static class InbFormat
         return new EmbroideryPattern(stitches.ToArray(), stitches.Count);
     }
 
+    // Record [dx, dy, ctrl] starts at 0x200 with sign bits in ctrl.
     public static byte[] Write(EmbroideryPattern pattern, string? variant = null)
     {
         var buf = new EmbroideryByteWriter(16384);
@@ -89,6 +90,8 @@ internal static class InbFormat
             }
         }
         buf.WriteBytes([0x00, 0x00, 0x04]);
+
+        // Fallback end marker when no End command was present.
         return buf.ToArray();
     }
 
@@ -97,6 +100,8 @@ internal static class InbFormat
         var ctrl = cmd;
         if (dx < 0)
             ctrl |= 0x40;
+
+        // Bit 0x20 flips the default negative Y to positive.
         if (dy >= 0)
             ctrl |= 0x20;
         buf.WriteU8(Math.Abs(dx));

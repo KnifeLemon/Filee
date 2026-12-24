@@ -65,6 +65,7 @@ internal static class EmbroideryStitchTools
             jumpDx += dx;
             jumpDy += dy;
 
+            // Trims land at the needle position before a long jump run.
             if (!trimmed)
             {
                 var countHit = maxJumps == jumpCount;
@@ -99,6 +100,8 @@ internal static class EmbroideryStitchTools
         double maxSingleDelta)
     {
         EmbroideryStitchBuffer? buf = null;
+
+        // Only the first mismatch between raw jumps and merged stitches allocates a new buffer.
         var penDown = false;
         double px = 0, py = 0;
 
@@ -143,7 +146,7 @@ internal static class EmbroideryStitchTools
                     }
                 }
 
-                // Preserve authentic travel jumps untouched.
+                // Authentic travel jumps end with a zero lock stitch and stay untouched.
                 for (var k = i; k < j; k++)
                 {
                     var b = k * StitchStride;
@@ -179,6 +182,7 @@ internal static class EmbroideryStitchTools
         return buf;
     }
 
+    // Split long stitches move monotonically along each axis from start to end.
     private static bool SameAxisSign(double step, double total) =>
         total == 0 ? step == 0 : total > 0 ? step >= 0 : step <= 0;
 
@@ -218,6 +222,8 @@ internal static class EmbroideryStitchTools
                 return false;
             if (!SameAxisSign(jx, totDx) || !SameAxisSign(jy, totDy))
                 return false;
+
+            // Evenly split steps may differ by one unit along either axis.
             minX = Math.Min(minX, jx);
             maxX = Math.Max(maxX, jx);
             minY = Math.Min(minY, jy);

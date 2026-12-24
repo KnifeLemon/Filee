@@ -17,6 +17,7 @@ internal static class A10oFormat
         return new EmbroideryPattern(stitches.ToArray(), stitches.Count);
     }
 
+    // Headered files start stitches at 0x100 with a 0x8A start marker.
     public static byte[] Write(EmbroideryPattern pattern, string? variant = null)
     {
         var buf = new EmbroideryByteWriter(4096);
@@ -73,6 +74,8 @@ internal static class A10oFormat
                     break;
                 case EmbroideryCommand.SequinMode:
                     break;
+
+                // 0x87 terminates the stitch stream.
                 case EmbroideryCommand.End:
                     buf.WriteBytes([0x87, 0x00, 0x00]);
                     return buf.ToArray();
@@ -87,6 +90,8 @@ internal static class A10oFormat
         var stitches = new EmbroideryStitchBuffer(Math.Max(1000, (int)Math.Ceiling((data.Length - start) / 3.0 * 1.1)));
         var pos = start;
         int x = 0, y = 0;
+
+        // Records use [ctrl, abs(dy), abs(dx)] with sign bits in ctrl.
         while (pos + 2 < data.Length)
         {
             var ctrl = data[pos];
@@ -105,6 +110,8 @@ internal static class A10oFormat
                 stitches.Push(x, y, cmd == 0x00 ? EmbroideryCommand.Stitch : EmbroideryCommand.Jump);
                 continue;
             }
+
+            // The 0x8A start marker carries no geometry.
             if (ctrl == 0x8a)
                 continue;
             var control = ctrl switch

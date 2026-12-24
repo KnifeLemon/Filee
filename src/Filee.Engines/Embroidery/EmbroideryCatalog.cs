@@ -46,11 +46,13 @@ internal static class EmbroideryCatalog
         Codec("max", "Pfaff MAX", "max", MaxFormat.Read, MaxFormat.Write),
         Codec("mit", "Mitsubishi MIT", "mit", MitFormat.Read, MitFormat.Write),
         Codec("new", "NEW", "new", NewFormat.Read, NewFormat.Write),
-        Codec("pcd", "Pfaff PCD", "pcd", PcdFormat.Read, PcdFormat.Write),
+        Codec("emb-pcd", "Pfaff PCD (Embroidery)", "pcd", PcdFormat.Read, PcdFormat.Write),
         Codec("pcq", "Pfaff PCQ", "pcq", PcdFormat.Read, PcdFormat.Write),
         Codec("pcm", "Pfaff PCM", "pcm", PcmFormat.Read, PcmFormat.Write),
         Codec("pcs", "Pfaff PCS", "pcs", PcdFormat.Read, PcdFormat.Write),
         Codec("pec", "Brother PEC", "pec", PecFormat.Read, PecFormat.Write),
+
+        // Brother PHB, PHC and PEC all decode through the shared PEC stitch core.
         Codec("phb", "Brother PHB", "phb", PhbFormat.Read, PhbFormat.Write),
         Codec("phc", "Brother PHC", "phc", PhcFormat.Read, PhcFormat.Write),
         Codec("pmu", "Proel ProWin PMU", "pmu", PmuFormat.Read, PmuFormat.Write),

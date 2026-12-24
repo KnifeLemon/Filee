@@ -42,6 +42,7 @@ internal static class PhcFormat
         return new EmbroideryPattern(stitches.ToArray(), stitches.Count, threads, metadata);
     }
 
+    // The pointer chain and colour table precede PEC stitch records at a 4-byte boundary.
     public static byte[] Write(EmbroideryPattern pattern, string? variant = null)
     {
         var buf = new EmbroideryByteWriter();
@@ -50,6 +51,8 @@ internal static class PhcFormat
         buf.WritePadding(0x30 - 0x2c);
         buf.WriteU16LE(0);
         buf.WritePadding(Math.Max(0, 0x4d - buf.Position));
+
+        // Palette indices at 0x4F feed the pointer chain to the PEC stitch block.
         var colorCount = pattern.Threads.Count;
         buf.WriteU16LE(colorCount);
         foreach (var thread in pattern.Threads)

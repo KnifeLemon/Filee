@@ -63,6 +63,7 @@ internal static class VipFormat
         if (stitchCount <= 0 || attrOffset < 46 || xOffset < attrOffset || yOffset < xOffset || yOffset > data.Length)
             throw new InvalidDataException("Corrupt VIP stream offsets.");
 
+        // Four-byte XOR-chained colour records start right after the 46-byte header.
         var threads = new List<EmbroideryThread>();
         var pos = 46;
         byte previous = 0;
@@ -115,6 +116,7 @@ internal static class VipFormat
         return new EmbroideryPattern(stitches.ToArray(), stitches.Count, threads, metadata);
     }
 
+    // Three LZ/Huffman streams encode attributes, X deltas and Y deltas.
     public static byte[] Write(EmbroideryPattern pattern, string? variant = null)
     {
         var colorCount = Math.Clamp(pattern.Threads.Count > 0 ? pattern.Threads.Count : 1, 1, MaxColors);
@@ -193,6 +195,7 @@ internal static class VipFormat
         buf.WriteU16LE(0);
         buf.WriteU32LE(commentOffset);
 
+        // Colour records XOR against the fixed table and the previous encoded byte.
         byte previous = 0;
         for (var i = 0; i < colorCount; i++)
         {
@@ -210,6 +213,8 @@ internal static class VipFormat
             buf.WriteU32LE(1);
         buf.WriteU32LE(1);
         buf.WriteU16LE(0);
+
+        // Streams follow the header, colour block, order words and empty comment.
         buf.WriteBytes(attrEncoded);
         buf.WriteBytes(xEncoded);
         buf.WriteBytes(yEncoded);

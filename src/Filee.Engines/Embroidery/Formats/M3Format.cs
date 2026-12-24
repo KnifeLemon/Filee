@@ -65,6 +65,7 @@ internal static class M3Format
         return new EmbroideryPattern(stitches.ToArray(), stitches.Count);
     }
 
+    // Header line is followed by 0x80 control tokens and even-magnitude deltas.
     public static byte[] Write(EmbroideryPattern pattern, string? variant = null)
     {
         var output = new EmbroideryByteWriter(1024 + pattern.StitchCount * 4);
@@ -105,6 +106,7 @@ internal static class M3Format
         return output.ToArray();
     }
 
+    // Bit 7 signs each delta byte; bits 0-6 hold magnitude.
     private static int SignMagnitude(byte value) => (value & 0x80) != 0 ? -(value & 0x7f) : value;
 
     private static int FindHeader(byte[] data)
@@ -141,6 +143,8 @@ internal static class M3Format
     {
         var rawX = fromRawX;
         var rawY = fromRawY;
+
+        // Moves split into 62-unit chunks so each byte stays even and in range.
         for (;;)
         {
             var remX = toRawX - rawX;
@@ -152,6 +156,8 @@ internal static class M3Format
                 WriteDelta(output, stepX, stepY);
                 return (rawX + stepX, rawY + stepY);
             }
+
+            // Chunk progress is guaranteed on the dominant axis.
             var sx = Math.Clamp(EvenRound(remX / 2.0), -MaxChunk, MaxChunk);
             var sy = Math.Clamp(EvenRound(remY / 2.0), -MaxChunk, MaxChunk);
             if (sx == 0 && sy == 0)

@@ -52,6 +52,7 @@ internal static class PecFormat
         EmbroideryPecCore.ParseStitches(data, offset, stitches);
     }
 
+    // Standalone PEC files resolve colour indices directly through Brother's chart.
     private static void MapPecColors(ReadOnlySpan<byte> colorBytes, List<EmbroideryThread> loadedThreads)
     {
         var palette = EmbroideryPalettes.Pec;
