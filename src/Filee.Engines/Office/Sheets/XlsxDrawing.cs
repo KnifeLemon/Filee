@@ -4,9 +4,9 @@
 // style's, through the slide renderer's preset definitions) with their text (paragraphs and runs of the txBody with
 // their bullets, indents and line spacing, the body's anchor, insets, wrap, vertical text and saved autofit shrink;
 // text linked to a cell is that cell's text, LinkTexts), and groups of both, each child placed in its share of the
-// group's anchor. A shape filled with a picture (one pasted into it, #2461) has that picture under its outline and text;
-// a TIFF is read as PNG. What the printer doesn't draw is named instead: charts, SmartArt, embedded objects, ink, freeform
-// shapes, gradient and pattern fills, picture fills tiled or cut to a shape other than a rectangle, arrowheads, turned
+// group's anchor. A shape filled with a picture (one pasted into it, #2461) has that picture under its outline and text,
+// stretched or tiled and cut to the shape's outline; a TIFF is read as PNG. What the printer doesn't draw is named
+// instead: charts, SmartArt, embedded objects, ink, freeform shapes, gradient and pattern fills, arrowheads, turned
 // groups, EMF / WMF and linked pictures. SheetCapabilities asks for that name, so such a workbook can go to LibreOffice where it is installed.
 // Charts are read from their chart part (ChartReader, with the workbook's theme) and drawn, Office 2016 charts
 // (chartex) too; those ChartReader doesn't draw (region maps) are named "charts" and Excel's fallback is drawn instead.
@@ -71,6 +71,9 @@ internal sealed class XlsxDrawing
     private readonly ChartBudget? _charts;
     private readonly bool _read;
     private readonly XElement? _theme;
+
+    /// <summary>The picture files read, by part, so that shapes sharing one share its bytes.</summary>
+    private readonly Dictionary<string, byte[]?> _pictures = new(StringComparer.Ordinal);
 
     /// <summary>The namespace of the objects' own elements: the spreadsheet drawing's, or the chart drawing's.</summary>
     private readonly XNamespace _ns = Xdr;
@@ -150,6 +153,9 @@ internal sealed class XlsxDrawing
     /// </summary>
     private readonly record struct Space(double X, double Y, double Width, double Height, double Left, double Top, double Right, double Bottom)
     {
+        /// <summary>The size of the anchor's whole box in points, as the outermost group gives it; 0 when it doesn't.</summary>
+        public (double Width, double Height) Whole { get; init; }
+
         public (double Left, double Top, double Right, double Bottom) Map(double x, double y, double width, double height)
         {
             var sx = (Right - Left) / Width;
@@ -350,31 +356,19 @@ internal sealed class XlsxDrawing
             return;
         // The group's own box: the whole anchor at the top, its share of the outer group inside one.
         var (left, top, right, bottom) = space is { } outer && extX > 0 && extY > 0 ? outer.Map(offX, offY, extX, extY) : (0.0, 0.0, 1.0, 1.0);
-        var inner = new Space(chOffX, chOffY, chExtX, chExtY, left, top, right, bottom);
+        var inner = new Space(chOffX, chOffY, chExtX, chExtY, left, top, right, bottom)
+        {
+            Whole = space?.Whole ?? (Math.Max(0, extX) * PointsPerEmu, Math.Max(0, extY) * PointsPerEmu),
+        };
         foreach (var child in group.Elements().Where(IsObject))
             Object(child, box, inner, depth + 1);
     }
 
     // ───────────────────────── Pictures ─────────────────────────
 
-    /// <summary>A picture, or the picture that fills a shape: its blipFill, and the spPr that places it.</summary>
     private void Picture(XElement? fill, XElement? properties, Box box, Space? space)
     {
-        var blip = fill?.Element(A + "blip");
-        var target = _package.Target(_part, (string?)blip?.Attribute(R + "embed"));
-        if (target is null)
-        {
-            if (blip?.Attribute(R + "link") is not null)
-                LeftOut("linked pictures");
-            return;
-        }
-        var extension = Path.GetExtension(target).ToLowerInvariant();
-        if (extension is ".emf" or ".wmf" or ".emz" or ".wmz")
-        {
-            LeftOut("EMF and WMF pictures");
-            return;
-        }
-        if (!_read || _package.Bytes(target, MaxPictureBytes) is not { } file || (extension is ".tif" or ".tiff" ? Png(file) : file) is not { } data)
+        if (PictureFile(fill) is not { } data)
             return;
         var crop = fill?.Element(A + "srcRect");
         var drawing = new SheetPicture(data, box.Row, box.Column, box.X, box.Y, box.Width, box.Height)
@@ -382,6 +376,62 @@ internal sealed class XlsxDrawing
             Crop = (Fraction(crop?.Attribute("l")), Fraction(crop?.Attribute("t")), Fraction(crop?.Attribute("r")), Fraction(crop?.Attribute("b"))),
         };
         Add(Placed(drawing, box, space, properties?.Element(A + "xfrm")));
+    }
+
+    /// <summary>
+    /// The picture file of a blipFill, a TIFF as PNG; null when there is none, only the check was asked for, or the
+    /// printer doesn't draw it (which is named).
+    /// </summary>
+    private byte[]? PictureFile(XElement? fill)
+    {
+        var blip = fill?.Element(A + "blip");
+        var target = _package.Target(_part, (string?)blip?.Attribute(R + "embed"));
+        if (target is null)
+        {
+            if (blip?.Attribute(R + "link") is not null)
+                LeftOut("linked pictures");
+            return null;
+        }
+        var extension = Path.GetExtension(target).ToLowerInvariant();
+        if (extension is ".emf" or ".wmf" or ".emz" or ".wmz")
+        {
+            LeftOut("EMF and WMF pictures");
+            return null;
+        }
+        if (_pictures.TryGetValue(target, out var known))
+            return known;
+        return _pictures[target] = !_read || _package.Bytes(target, MaxPictureBytes) is not { } file ? null : extension is ".tif" or ".tiff" ? Png(file) : file;
+    }
+
+    /// <summary>The picture that fills a shape (a:blipFill of its spPr); null when it has none the printer draws.</summary>
+    private PictureFill? PictureFill(XElement? fill)
+    {
+        if (fill is null || PictureFile(fill) is not { } data || !SlideImages.CanDraw(data, DocumentLimits.Default))
+            return null;
+        // Tiles have the picture's own size: by the resolution the fill gives, else the file's, else 96 dpi.
+        var dpi = fill.Element(A + "tile") is null ? 96 : Unsigned(fill.Attribute("dpi")) is > 0 and var given ? given : Resolution(data);
+        return PptxSlideReader.PictureFill(fill, data, _colors, Math.Clamp(dpi, 1, 10_000));
+    }
+
+    /// <summary>The pixels per inch a picture file states, or 96.</summary>
+    private static double Resolution(byte[] data)
+    {
+        try
+        {
+            var density = new MagickImageInfo(data).Density;
+            var perInch = density?.Units switch
+            {
+                DensityUnit.PixelsPerInch => density.X,
+                DensityUnit.PixelsPerCentimeter => density.X * 2.54,
+                _ => 0,
+            };
+            // PNG counts pixels per metre: 96 dpi comes back as 95.99.
+            return perInch >= 1 ? Math.Round(perInch) : 96;
+        }
+        catch (MagickException ex) when (ex is not MagickResourceLimitErrorException)
+        {
+            return 96;
+        }
     }
 
     /// <summary>A TIFF's first page as PNG; null when it can't be read or claims too many pixels.</summary>
@@ -426,13 +476,8 @@ internal sealed class XlsxDrawing
         // Text linked to a cell (textlink="$A$1") shows the cell's text: the readers put it in once the sheets are read.
         var link = (string?)shape.Attribute("textlink") is { Length: > 0 and <= MaxLinkLength } linked ? linked : null;
 
-        if (properties?.Element(A + "blipFill") is { } pictured)
-        {
-            if (preset != "rect" || pictured.Element(A + "tile") is not null)
-                LeftOut("picture fills");
-            Picture(pictured, properties, box, space);
-        }
-
+        var pictured = properties?.Element(A + "blipFill");
+        var picture = PictureFill(pictured);
         var style = shape.Element(_ns + "style");
         var fill = Fill(properties, style?.Element(A + "fillRef"));
         var (line, width, dash) = Outline(properties?.Element(A + "ln"), style?.Element(A + "lnRef"));
@@ -446,6 +491,8 @@ internal sealed class XlsxDrawing
         {
             Adjust = adjust is { Count: > 0 } ? adjust : null,
             Fill = fill,
+            Picture = picture,
+            PictureUpright = (string?)pictured?.Attribute("rotWithShape") is "0" or "false",
             Line = line,
             LineWidth = width,
             Dash = dash,
@@ -741,7 +788,7 @@ internal sealed class XlsxDrawing
             case "pattFill":
                 LeftOut("pattern fills");
                 return _colors.Color(fill.Element(A + "fgClr"));
-            case "blipFill" or "grpFill": // a picture is drawn under the shape
+            case "blipFill" or "grpFill": // a picture is SheetShape.Picture
                 return null;
         }
         // The theme's fill style the shape refers to (idx 0 = none), in the colour given with the reference.
@@ -819,7 +866,7 @@ internal sealed class XlsxDrawing
 
     /// <summary>
     /// The drawing with its turn and mirroring, and its share of the anchor's box inside a group (whose child
-    /// coordinates are its unturned box) or, at the top, its unturned size.
+    /// coordinates are its unturned box), with its unturned size.
     /// </summary>
     private static SheetDrawing Placed(SheetDrawing drawing, Box box, Space? space, XElement? xfrm)
     {
@@ -828,7 +875,11 @@ internal sealed class XlsxDrawing
         var (x, y) = (Signed(xfrm?.Element(A + "off")?.Attribute("x")), Signed(xfrm?.Element(A + "off")?.Attribute("y")));
         var (cx, cy) = (Signed(xfrm?.Element(A + "ext")?.Attribute("cx")), Signed(xfrm?.Element(A + "ext")?.Attribute("cy")));
         if (space is { } inside)
-            return drawing with { Part = inside.Map(x, y, Math.Max(cx, 0), Math.Max(cy, 0)) };
+        {
+            var part = inside.Map(x, y, Math.Max(cx, 0), Math.Max(cy, 0));
+            var (width, height) = ((part.Right - part.Left) * inside.Whole.Width, (part.Bottom - part.Top) * inside.Whole.Height);
+            return drawing with { Part = part, Size = width > 0 && height > 0 ? (width, height) : null };
+        }
         return cx > 0 && cy > 0 ? drawing with { Size = (cx * PointsPerEmu, cy * PointsPerEmu) } : drawing;
     }
 

@@ -50,6 +50,9 @@ internal static class SheetPrinter
         public List<SKImage> Images { get; } = [];
         public SheetFonts? Fonts { get; set; }
 
+        /// <summary>The pictures that fill shapes.</summary>
+        public Engines.Slides.SlideImages Fills { get; } = new();
+
         /// <summary>The conditional formats not applied to printed cells and the sparklines not drawn in them.</summary>
         public SheetLeftOut LeftOut { get; set; }
 
@@ -57,6 +60,7 @@ internal static class SheetPrinter
         {
             foreach (var image in Images)
                 image.Dispose();
+            Fills.Dispose();
             Fonts?.Dispose();
         }
     }
@@ -110,7 +114,7 @@ internal static class SheetPrinter
                 }
                 var drawings = Drawings(sheet, printed.Images);
                 var headerPictures = HeaderPictures(sheet, printed.Images);
-                var renderer = new SheetPageRenderer(book, plan, index, fonts, conditional, sparklines, drawings, CellImage);
+                var renderer = new SheetPageRenderer(book, plan, index, fonts, conditional, sparklines, drawings, CellImage, printed.Fills);
                 if (sheet.PageSetup.FirstPageNumber is { } first)
                     number = first;
                 renderer.FirstPageNumber = number;

@@ -50,6 +50,23 @@ internal static class SheetDocument
     {
         private readonly CellPictureFiles _files = new();
 
+        /// <summary>Pixels drawn for picture fills cut to a shape or tiled at most; the ones past it are left as they are.</summary>
+        private double _pixels = 200_000_000;
+        private const double MaxPixels = 4_000_000;
+
+        /// <summary>The picture of a shape's picture fill as the shape shows it, and the crop still to apply.</summary>
+        public (string Path, HCrop? Crop) Fill(SheetShape shape, double width, double height)
+        {
+            var fill = shape.Picture!;
+            var plain = shape.Preset == "rect" && shape.Geometry is null && fill is { Tile: null, Effects: null } && fill.Stretch == SkiaSharp.SKRect.Empty;
+            if (!plain && _pixels > 0 && SheetPageRenderer.FillPicture(shape, width, height, MaxPixels) is { } drawn)
+            {
+                _pixels -= Math.Min(MaxPixels, width * height * 9);
+                return (File(new CellPicture(drawn, 0, 0)), null);
+            }
+            return (File(new CellPicture(fill.Image.Data, 0, 0)), CropOf(fill.Crop.Left, fill.Crop.Top, fill.Crop.Right, fill.Crop.Bottom));
+        }
+
         public string File(CellPicture picture)
         {
             var known = _files.Files.Count;
@@ -147,15 +164,21 @@ internal static class SheetDocument
     }
 
     /// <summary>
-    /// The pictures over the sheet's cells whose size the file gives, with it in points; those inside groups, whose size
-    /// is a share of the group's, are left out.
+    /// The pictures over the sheet's cells, and shapes filled with one, whose size the file gives, with it in points
+    /// (inside a group, their share of the group's).
     /// </summary>
-    private static IEnumerable<(SheetPicture Picture, double Width, double Height)> Placed(Worksheet sheet) =>
-        from picture in sheet.Drawings.OfType<SheetPicture>()
-        where picture.Part is null
-        let size = picture.Size ?? (picture.Width, picture.Height)
+    private static IEnumerable<(SheetDrawing Drawing, double Width, double Height)> Placed(Worksheet sheet) =>
+        from drawing in sheet.Drawings
+        where drawing is SheetPicture or SheetShape { Picture: not null }
+        let part = drawing.Part ?? (0, 0, 1, 1)
+        let size = drawing.Size ?? (drawing.Width * (part.Right - part.Left), drawing.Height * (part.Bottom - part.Top))
         where size.Width > 0 && size.Height > 0
-        select (picture, size.Width, size.Height);
+        select (drawing, size.Width, size.Height);
+
+    private static HCrop? CropOf(double left, double top, double right, double bottom) =>
+        left >= 0 && top >= 0 && right >= 0 && bottom >= 0 && left + top + right + bottom > 0 && left + right < 1 && top + bottom < 1
+            ? new HCrop(left, top, right, bottom)
+            : null;
 
     /// <summary>
     /// The sheet's pictures, top to bottom and left to right by the cell they start in, one paragraph each, at their
@@ -166,18 +189,19 @@ internal static class SheetDocument
     {
         if (pictures is null)
             return;
-        foreach (var (picture, points, high) in Placed(sheet).OrderBy(p => p.Picture.Row).ThenBy(p => p.Picture.Column))
+        foreach (var (drawing, points, high) in Placed(sheet).OrderBy(p => p.Drawing.Row).ThenBy(p => p.Drawing.Column))
         {
             var (width, height) = (points * 100 * scale, high * 100 * scale); // 100 HWPUNIT per point
             var fit = Math.Min(1.0, page.TextWidth / width);
-            var (left, top, right, bottom) = picture.Crop;
+            var (path, crop) = drawing is SheetPicture picture
+                ? (pictures.File(new CellPicture(picture.Data, 0, 0)), CropOf(picture.Crop.Left, picture.Crop.Top, picture.Crop.Right, picture.Crop.Bottom))
+                : pictures.Fill((SheetShape)drawing, points, high);
             var paragraph = new HParagraph { Format = new HParaFormat(Before: 200) };
-            paragraph.Inlines.Add(new HImage(pictures.File(new CellPicture(picture.Data, 0, 0)))
+            paragraph.Inlines.Add(new HImage(path)
             {
                 Width = Math.Max(1, (int)Math.Round(width * fit)),
                 Height = Math.Max(1, (int)Math.Round(height * fit)),
-                Crop = left >= 0 && top >= 0 && right >= 0 && bottom >= 0 && left + top + right + bottom > 0 && left + right < 1 && top + bottom < 1
-                    ? new HCrop(left, top, right, bottom) : null,
+                Crop = crop,
             });
             section.Blocks.Add(paragraph);
         }

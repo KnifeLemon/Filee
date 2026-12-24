@@ -18,6 +18,12 @@ change, a language may repeat; a language without lines shows the English ones):
 
 Rename this heading to the version number when you release it.
 
+### Spreadsheets
+
+- **Pictures inside shapes print as Excel shows them**. A picture that fills an oval, a star or any other preset shape
+  is cut to that shape, and a picture set to tile repeats, turned with the shape or not as the file says. Pictures
+  inside a group now come along to Word, HWPX and ODT too, at their size. Freeform shapes are still left out. (#2461)
+
 ## 2.8.0
 
 <!-- update

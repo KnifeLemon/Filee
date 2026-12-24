@@ -1195,8 +1195,9 @@ services (FontResolver with font fallback, the HarfBuzz shaper, the UAX #14 line
   _xlnm.Print_Area and _xlnm.Print_Titles (rows and columns), manual rowBreaks / colBreaks, sheetFormatPr,
   stored row heights, rightToLeft, font names, superscript / subscript, double underline, pattern and gradient
   fills, diagonal borders, the whole alignment, rich text, dxf styles with conditionalFormatting, and pictures of
-  the sheet's drawing (one-cell, two-cell and absolute anchors), one that fills a rectangle too, TIFF read as PNG
-  (#2461; DOCX, HWPX and ODT get those outside groups after the sheet's table, `SheetDocument`). A pageSetup without
+  the sheet's drawing (one-cell, two-cell and absolute anchors), those that fill a shape too, stretched or tiled and
+  cut to its outline, TIFF read as PNG (#2461; DOCX, HWPX and ODT get them after the sheet's table, `SheetDocument`,
+  those in groups at their share of the group's size, a tiled or cut fill drawn as a PNG). A pageSetup without
   paperSize means Letter (the schema's default, as Excel reads it); a sheet without pageSetup gets the region's paper (A4, or Letter where the
   region measures in inches). XLS (BIFF8): FONT, XF and PALETTE for every cell (blank cells with fills or borders
   too), SETUP, the margin records, HCENTER / VCENTER, PRINTGRIDLINES / PRINTHEADERS, HEADER / FOOTER, page
