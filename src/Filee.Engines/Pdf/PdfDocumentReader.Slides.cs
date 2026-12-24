@@ -38,11 +38,12 @@
 // - Drawing order on the slide: the PDF's own (PdfSlideDrawing records it): text boxes, tables, shapes and pictures
 //   stack as the page paints them. Drawn graphics share a picture as long as nothing painted between them overlaps
 //   them.
+// - The appearances of annotations and form fields (a stamp, a filled-in value, a checked box) lie on top: shapes where
+//   they are rectangles and lines, their text and pictures drawn, so a value never runs into the text around it.
 // - Speaker notes: the contents of the page's comment annotations (sticky notes, free text, highlights and other
 //   text markup), top to bottom, with their author.
 //
-// Not rebuilt (left for later): form fields, the appearance of annotations, text inside pattern cells, vertical CJK
-// writing. Blends past the page's backdrop budget (MaxBackdropPaints earlier paints drawn under them, MaxBackdropArea of
+// Not rebuilt (left for later): form fields' values as text boxes, text inside pattern cells, vertical CJK writing. Blends past the page's backdrop budget (MaxBackdropPaints earlier paints drawn under them, MaxBackdropArea of
 // their area) see only their own picture's graphics.
 
 using System.Text.RegularExpressions;
@@ -282,11 +283,12 @@ internal sealed partial class PdfDocumentReader
         // Text PdfPig can't read would be lost on a rebuilt slide: the page is shown as it is.
         if (drawing.UnreadText)
             return PdfSlidePage.Picture;
-        var hidden = Hidden(drawing);
+        var hidden = _layers?.Hidden(drawing) ?? (_ => false);
         _hiddenPictures = [.. drawing.Paints.OfType<PdfPaintedImage>().Where(i => hidden(i.Order))];
         drawing.Paints.RemoveAll(p => p is not PdfPaintedImage && hidden(p.Order));
         drawing.Letters.RemoveAll(l => hidden(l.Order));
         var (leftOut, drawnGlyphs) = GlyphFates(page, drawing, hidden);
+        drawnGlyphs.UnionWith(drawing.Letters.Where(l => l.Order >= drawing.AnnotationsFrom).Select(l => l.Order));
         _leftOut = leftOut;
         PageContent content;
         try
@@ -374,20 +376,6 @@ internal sealed partial class PdfDocumentReader
 
     /// <summary>Symbol fonts that come with Windows and Office, whose characters are in the private use area.</summary>
     internal static readonly Regex SymbolFont = new("Symbol|Wingdings|Webdings|Marlett", RegexOptions.CultureInvariant);
-
-    /// <summary>Whether the paint with this order is on a layer that is off where the PDF opens.</summary>
-    private Func<int, bool> Hidden(PdfSlideDrawing drawing)
-    {
-        if (_layers is not { } defaults || drawing.Layers.Count == 0)
-            return _ => false;
-        var off = new bool[drawing.Layers.Count];
-        for (var i = 0; i < off.Length; i++)
-        {
-            var layer = drawing.Layers[i];
-            off[i] = (layer.Parent >= 0 && off[layer.Parent]) || defaults.IsOff(layer.Properties);
-        }
-        return order => drawing.LayerOf(order) is >= 0 and var layer && off[layer];
-    }
 
     /// <summary>
     /// The page's letters that are no text of the slide, and the paint order of the glyphs to draw instead. Hidden in
@@ -1158,6 +1146,16 @@ internal sealed partial class PdfDocumentReader
                 }
                 continue;
             }
+            if (image.Order >= drawing.AnnotationsFrom)
+            {
+                // In an annotation's appearance, whose pictures ReadPage doesn't read: drawn.
+                var area = SKRect.Intersect(shown, page);
+                if (image.Clip is { } cut)
+                    area.Intersect(cut.Bounds);
+                if (!_hiddenPictures.Contains(image) && area.Width > 0 && area.Height > 0)
+                    entries.Add(new Entry(image.Order, null, image, area));
+                continue;
+            }
             // ReadPage's box of the picture is PdfPig's (PDF coordinates, y up, within the page): the upright box of the
             // unit square under the matrix for most pictures, but for some turned ones the box of two corners or of
             // PdfPig's turned rectangle. Any of them finds the picture.
@@ -1385,7 +1383,7 @@ internal sealed partial class PdfDocumentReader
                         var bounds = path.Outline.TightBounds;
                         var half = path.Stroke is null ? 0 : Math.Max(0.5f, path.LineWidth / 2);
                         var area = SKRect.Inflate(bounds, half, half);
-                        if (!path.Curved && tables.FindIndex(t => Within(bounds, t, 3 + path.LineWidth)) is >= 0 and var table)
+                        if (!path.Curved && path.Order < drawing.AnnotationsFrom && tables.FindIndex(t => Within(bounds, t, 3 + path.LineWidth)) is >= 0 and var table)
                         {
                             tableOrders[table] ??= path.Order;
                             continue;
@@ -2032,6 +2030,20 @@ internal sealed class PdfLayerDefaults
         {
             return null;
         }
+    }
+
+    /// <summary>Whether the paint of <paramref name="drawing"/> with an order is on a layer that is off where the PDF opens.</summary>
+    public Func<int, bool> Hidden(PdfSlideDrawing drawing)
+    {
+        if (drawing.Layers.Count == 0)
+            return _ => false;
+        var off = new bool[drawing.Layers.Count];
+        for (var i = 0; i < off.Length; i++)
+        {
+            var layer = drawing.Layers[i];
+            off[i] = (layer.Parent >= 0 && off[layer.Parent]) || IsOff(layer.Properties);
+        }
+        return order => drawing.LayerOf(order) is >= 0 and var layer && off[layer];
     }
 
     /// <summary>Whether content marked with <paramref name="properties"/> (BDC /OC) is hidden where the PDF opens.</summary>

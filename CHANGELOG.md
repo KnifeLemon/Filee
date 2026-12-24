@@ -21,6 +21,8 @@ Rename this heading to the version number when you release it.
 - **PDF title, author, subject and keywords without ExifTool.** The Metadata window and metadata presets read and change
   them themselves, in the document information and the XMP metadata alike. A PDF/A stays one. Signed and encrypted PDFs
   are shown but not changed.
+- **PDF → SVG and PDF → PowerPoint draw comments and form fields**: stamps, highlights, filled-in values and checked boxes
+  are where the PDF has them. Forms placed at another size are no longer cut away, and an SVG leaves out layers that are off.
 
 ## 2.8.0
 

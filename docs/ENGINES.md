@@ -2970,7 +2970,11 @@ each paragraph keeps its place on the page instead of joining a document's flow.
   (`error.document_too_complex`); in a PDF at most `MaxGraphicsPixels` (25 million) pixels a picture. Code-blocks
   and wavelet lines are decoded on all cores; a 2400 × 1800 RGB picture takes 2–5 s (lossy or lossless, measured on
   a machine busy with other builds), slower than OpenJPEG.
-- **Not rebuilt yet**: form fields and annotations, text inside pattern cells, vertical CJK writing. PDF → DOCX stays the route for a document that
+- **Annotations and form fields** (`PdfSlideDrawingProcessor.DrawAnnotations`, PDF → SVG too): their appearances
+  (`/AP /N`, the state `/AS` picks) lie on top of the page as a viewer shows them, stretched onto their rectangles:
+  rectangles and lines as shapes, their text and pictures drawn. Not hidden and no-view ones, popups, those on a layer
+  that is off, or ones without an appearance (`/NeedAppearances` forms filled in by a program that wrote none).
+- **Not rebuilt yet**: form values as text boxes, text inside pattern cells, vertical CJK writing. PDF → DOCX stays the route for a document that
   should flow.
 
 **Pictures of the pages** (the preset option *Editable slides* turned off, `PdfOptions.EditableSlides`) makes the earlier

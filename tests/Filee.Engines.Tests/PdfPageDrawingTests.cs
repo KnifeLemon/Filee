@@ -1,0 +1,154 @@
+// What the page recorder (PdfSlideDrawing) draws beyond a page's own paths and text, looked at as pixels both ways it is
+// used: PDF → SVG and PDF → PPTX, each made a picture again by Filee. The PDFs are raw objects in points, so every
+// place looked at is where the content stream paints.
+
+using Filee.Core.Conversion;
+using Filee.Core.Presets;
+using Filee.Engines.Slides;
+using SkiaSharp;
+
+namespace Filee.Engines.Tests;
+
+public class PdfPageDrawingTests(EngineFixture fx) : IClassFixture<EngineFixture>
+{
+    private const int Width = 400, Height = 300;
+
+    private static readonly SKColor White = SKColors.White, Red = new(255, 0, 0), Blue = new(0, 0, 255);
+
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    /// <summary>A page of <paramref name="content"/> with Helvetica as /F1; <paramref name="more"/> are objects 6 and on.</summary>
+    private string Page(string content, string resources = "", string entries = "", string catalog = "", params string[] more) =>
+        RawPdf.Write(Path.Combine(fx.NewFolder(), "page.pdf"),
+        [
+            $"<</Type/Catalog/Pages 2 0 R{catalog}>>", "<</Type/Pages/Kids[3 0 R]/Count 1>>",
+            $"<</Type/Page/Parent 2 0 R/MediaBox[0 0 {Width} {Height}]/Contents 5 0 R/Resources<</Font<</F1 4 0 R>>{resources}>>{entries}>>",
+            "<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>", RawPdf.Stream("", content), .. more,
+        ]);
+
+    private static string Form(string box, string content, string more = "") =>
+        RawPdf.Stream($"/Type/XObject/Subtype/Form/BBox[{box}]/Resources<</Font<</F1 4 0 R>>>>{more}", content);
+
+    private async Task<string> ConvertAsync(string path, string format)
+    {
+        var file = Assert.Single((await fx.ConvertAsync([path], new Preset { TargetFormat = format })).Files);
+        Assert.Equal((FileState.Done, null), (file.State, file.ErrorKey));
+        return Assert.Single(file.Outputs);
+    }
+
+    /// <summary>The PDF through <paramref name="format"/> as a picture.</summary>
+    private async Task<SKBitmap> DrawnAsync(string pdf, string format)
+    {
+        var drawn = await ConvertAsync(pdf, format);
+        if (format == "pptx")
+            return SlideOutput.ToBitmaps(PptxSlideReader.Read(drawn, cancellationToken: Token), 144, cancellationToken: Token).Single();
+        return SKBitmap.Decode(await ConvertAsync(drawn, "png"));
+    }
+
+    /// <summary>The colour at a place of the page (points, y up), on white.</summary>
+    private static SKColor At(SKBitmap page, double x, double y)
+    {
+        var color = page.GetPixel((int)(x * page.Width / Width), (int)((Height - y) * page.Height / Height));
+        byte Over(byte value) => (byte)(value * color.Alpha / 255 + 255 - color.Alpha);
+        return new SKColor(Over(color.Red), Over(color.Green), Over(color.Blue));
+    }
+
+    private static void Shows(SKBitmap page, double x, double y, SKColor expected)
+    {
+        var actual = At(page, x, y);
+        Assert.True(Math.Abs(actual.Red - expected.Red) < 40 && Math.Abs(actual.Green - expected.Green) < 40 && Math.Abs(actual.Blue - expected.Blue) < 40,
+            $"{actual} at {x}, {y}, not {expected}");
+    }
+
+    /// <summary>Pixels in a box of the page (points, y up) close to <paramref name="color"/>.</summary>
+    private static int Count(SKBitmap page, SKRect box, SKColor color)
+    {
+        var count = 0;
+        for (var x = box.Left; x < box.Right; x += 0.5f)
+        {
+            for (var y = box.Top; y < box.Bottom; y += 0.5f)
+            {
+                var c = At(page, x, y);
+                if (Math.Abs(c.Red - color.Red) < 60 && Math.Abs(c.Green - color.Green) < 60 && Math.Abs(c.Blue - color.Blue) < 60)
+                    count++;
+            }
+        }
+        return count;
+    }
+
+    // ───────── Annotations and form fields ─────────
+
+    [Theory]
+    [InlineData("svg")]
+    [InlineData("pptx")]
+    public async Task The_appearances_of_annotations_and_form_fields_are_drawn_as_a_viewer_shows_them(string format)
+    {
+        string[] annotations =
+        [
+            "/Subtype/Widget/FT/Tx/Rect[100 240 280 265]/F 4/AP<</N 7 0 R>>",
+            // The state /AS picks; one without /AS is off.
+            "/Subtype/Widget/FT/Btn/Rect[100 200 120 220]/AS/Yes/AP<</N<</Yes 8 0 R/Off 9 0 R>>>>",
+            "/Subtype/Widget/FT/Btn/Rect[140 200 160 220]/AS/Off/AP<</N<</Yes 8 0 R/Off 9 0 R>>>>",
+            "/Subtype/Widget/FT/Btn/Rect[180 200 200 220]/AP<</N<</Yes 8 0 R/Off 9 0 R>>>>",
+            // Turned by its matrix and stretched onto its rectangle.
+            "/Subtype/Stamp/Rect[300 200 340 280]/AP<</N 10 0 R>>",
+            // Hidden, no-view, on a layer that is off, a popup, a broken one: none of them.
+            "/Subtype/Stamp/Rect[20 20 60 60]/F 2/AP<</N 8 0 R>>",
+            "/Subtype/Stamp/Rect[80 20 120 60]/F 32/AP<</N 8 0 R>>",
+            "/Subtype/Stamp/Rect[140 20 180 60]/OC 11 0 R/AP<</N 8 0 R>>",
+            "/Subtype/Popup/Rect[200 20 240 60]/AP<</N 8 0 R>>",
+            "/Subtype/Stamp/Rect[260 20 300 60]/AP<</N 12 0 R>>",
+            // Drawn although the page left a clip open and one before it is broken.
+            "/Subtype/Stamp/Rect[320 20 360 60]/AP<</N 8 0 R>>",
+        ];
+        var pdf = Page("BT /F1 14 Tf 40 250 Td (Name:) Tj ET q 0 0 10 10 re W n", catalog: "/OCProperties<</OCGs[11 0 R]/D<</OFF[11 0 R]>>>>", entries: "/Annots 6 0 R",
+            more:
+            [
+                $"[{string.Concat(annotations.Select(a => $"<</Type/Annot{a}>>"))}]",
+                Form("0 0 180 25", "0.8 0.9 1 rg 0 0 180 25 re f q BT /F1 20 Tf 1 0 0 rg 4 6 Td (Jane) Tj ET Q"),
+                Form("0 0 10 10", "1 0 0 rg 0 0 40 40 re f"),
+                Form("0 0 10 10", "0 0 1 rg 0 0 40 40 re f"),
+                Form("0 0 20 10", "1 0 0 rg 0 0 10 10 re f 0 0 1 rg 10 0 10 10 re f", "/Matrix[0 1 -1 0 0 0]"),
+                "<</Type/OCG/Name(Off)>>",
+                "<</Type/XObject/Subtype/Form/BBox[0 0 10]>>",
+            ]);
+
+        using var page = await DrawnAsync(pdf, format);
+
+        Shows(page, 270, 252, new SKColor(204, 230, 255));
+        Assert.InRange(Count(page, new SKRect(102, 242, 160, 264), Red), 60, 1500);
+        foreach (var (x, y, color) in new[]
+                 {
+                     (110, 210, Red), (150, 210, Blue), (190, 210, Blue), (320, 220, Red), (320, 260, Blue), (320, 285, White), (345, 240, White),
+                     (40, 40, White), (100, 40, White), (160, 40, White), (220, 40, White), (280, 40, White), (340, 40, Red), (365, 40, White),
+                 })
+            Shows(page, x, y, color);
+    }
+
+    [Theory]
+    [InlineData("svg")]
+    [InlineData("pptx")]
+    public async Task A_form_is_cut_by_its_box_where_it_is_drawn(string format)
+    {
+        var pdf = Page("q 10 0 0 10 50 50 cm /X Do Q", "/XObject<</X 6 0 R>>", more: Form("0 0 10 10", "1 0 0 rg 0 0 20 20 re f"));
+
+        using var page = await DrawnAsync(pdf, format);
+
+        Shows(page, 100, 100, Red);
+        Shows(page, 170, 100, White);
+        Shows(page, 100, 170, White);
+    }
+
+    [Fact]
+    public async Task Layers_that_are_off_are_not_in_an_SVG()
+    {
+        var pdf = Page("/OC /L BDC 1 0 0 rg 50 50 50 50 re f BT /F1 14 Tf 60 200 Td (Secret) Tj ET EMC 0 0 1 rg 150 50 50 50 re f", "/Properties<</L 6 0 R>>",
+            catalog: "/OCProperties<</OCGs[6 0 R]/D<</OFF[6 0 R]>>>>", more: "<</Type/OCG/Name(Off)>>");
+
+        using var page = await DrawnAsync(pdf, "svg");
+
+        Shows(page, 75, 75, White);
+        Shows(page, 175, 75, Blue);
+        Assert.DoesNotContain("Secret", await File.ReadAllTextAsync(Directory.GetFiles(Path.GetDirectoryName(pdf)!, "*.svg").Single(), Token), StringComparison.Ordinal);
+    }
+}

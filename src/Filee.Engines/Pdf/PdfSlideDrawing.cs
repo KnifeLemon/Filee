@@ -20,7 +20,9 @@
 //   an alpha gradient (from its luminosity); any other group, or one with a transfer function (TR) or a backdrop (BC)
 //   other than black, is drawn (its paths, shadings and pictures) into a picture of its alpha or luminosity over its
 //   box (over the drawing's area when the mask isn't 0 outside the box), at most MaskSide pixels a side and
-//   MaxMaskPixels a page.
+//   MaxMaskPixels a page;
+// - after the page's content the appearance of its annotations and form fields (/AP /N, the state /AS picks), as a
+//   viewer shows them: not hidden or no-view ones, nor popups. One without an appearance isn't drawn.
 //
 // Function-based and mesh shadings are drawn into pictures when they are met (PdfShadingPictures), with the gradient
 // they look like when they are close to one.
@@ -254,7 +256,11 @@ internal sealed record PdfLayer(UglyToad.PdfPig.Tokens.DictionaryToken Propertie
 /// A glyph's text (painted or not) and where it starts and ends on its baseline, in slide coordinates, with its size in
 /// points (<see cref="PdfSlideDrawingProcessor.RecordsText"/>: PDF → SVG's text layer).
 /// </summary>
-internal readonly record struct PdfGlyphText(string Unicode, SKPoint Start, SKPoint End, double Size);
+internal readonly record struct PdfGlyphText(string Unicode, SKPoint Start, SKPoint End, double Size)
+{
+    /// <summary>When the glyph is drawn (<see cref="PdfPaint.Order"/>).</summary>
+    public int Order { get; init; }
+}
 
 /// <summary>What a page's drawing may still take, shared with the pattern cells and soft mask groups drawn for it.</summary>
 internal sealed class PdfDrawingBudget
@@ -289,6 +295,9 @@ internal sealed class PdfSlideDrawing : IDisposable
 
     /// <summary>The glyphs as painted (at most <see cref="PdfSlideDrawingProcessor.MaxLetters"/>), for the backdrop of blends.</summary>
     public List<PdfPaintedGlyph> Letters { get; } = [];
+
+    /// <summary>The paint order the appearances of the page's annotations and form fields start at (their glyphs aren't in <see cref="Glyphs"/>).</summary>
+    public int AnnotationsFrom { get; set; } = int.MaxValue;
 
     /// <summary>The page's glyphs as text, when the processor records it (at most <see cref="PdfSlideDrawingProcessor.MaxGlyphs"/>).</summary>
     public List<PdfGlyphText> Texts { get; } = [];
@@ -349,7 +358,9 @@ internal sealed class PdfSlideDrawingFactory(IPdfTokenScanner pdfScanner, IResou
         var width = (float)cropBox.GetVisibleBounds(rotation).Width;
         var processor = new PdfSlideDrawingProcessor(pageNumber, ResourceStore, PdfScanner, PageContentParser, FilterProvider, cropBox, userSpaceUnit,
             rotation, initialMatrix, ParsingOptions, toSlide, 0, new PdfDrawingBudget(), new SKRect(0, 0, width, height));
-        return processor.Process(pageNumber, operations);
+        var drawing = processor.Process(pageNumber, operations);
+        processor.DrawAnnotations(dictionary);
+        return drawing;
     }
 }
 
@@ -386,12 +397,18 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
 
     private const int MaxTileSide = 1024;
 
-    private readonly PdfSlideDrawing _drawing = new();
+    /// <summary>Annotations of one page looked at, at most.</summary>
+    internal const int MaxAnnotations = 10_000;
+
+    private PdfSlideDrawing _drawing = new();
     private readonly SKMatrix _toSlide;
     private readonly int _depth;
 
     /// <summary>The drawing is a Type 3 glyph's procedure: the text it shows is drawn among its paints.</summary>
     private readonly bool _glyphProcedure;
+
+    /// <summary>The drawing is an annotation's appearance, into the page's own drawing.</summary>
+    private bool _annotation;
 
     /// <summary>The page's glyphs are kept as text too (<see cref="PdfSlideDrawing.Texts"/>), invisible ones included.</summary>
     internal bool RecordsText { get; init; }
@@ -411,6 +428,9 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
     private FillingRule? _clipping;
     private PdfClip? _clip;
     private readonly Stack<PdfClip?> _clips = new();
+
+    /// <summary>The page's default space.</summary>
+    private readonly TransformationMatrix _initial;
 
     /// <summary>The space patterns are defined in: the page's default space, or that of the form being drawn.</summary>
     private TransformationMatrix _patternSpace;
@@ -466,7 +486,7 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
         _cropBox = cropBox;
         _userSpaceUnit = userSpaceUnit;
         _rotation = rotation;
-        _patternSpace = initialMatrix;
+        _patternSpace = _initial = initialMatrix;
     }
 
     public override PdfSlideDrawing Process(int pageNumberCurrent, IReadOnlyList<IGraphicsStateOperation> operations)
@@ -476,6 +496,100 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
         _path?.Dispose();
         _path = null;
         return _drawing;
+    }
+
+    // ───────────────────────── Annotations and form fields ─────────────────────────
+
+    /// <summary>Draws the appearances of the annotations and form fields of <paramref name="page"/> over its content, which has been processed.</summary>
+    public void DrawAnnotations(DictionaryToken page)
+    {
+        _marked.Clear(); // marked content the page left open doesn't go on in them
+        NoteLayer();
+        _drawing.AnnotationsFrom = _order;
+        if (Resolved(page, "Annots") is not ArrayToken annotations)
+            return;
+        foreach (var item in annotations.Data.Take(MaxAnnotations))
+        {
+            try
+            {
+                if (Resolved(item) is DictionaryToken annotation && Appearance(annotation) is { } appearance)
+                    DrawAppearance(annotation, appearance);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+            {
+                // A broken one is left out, not the page.
+            }
+            NoteLayer();
+        }
+    }
+
+    /// <summary>The appearance a viewer shows of an annotation; null when it shows none.</summary>
+    private StreamToken? Appearance(DictionaryToken annotation)
+    {
+        const int Hidden = 1 << 1, NoView = 1 << 5;
+        var flags = Resolved(annotation, "F") is NumericToken number ? number.Int : 0;
+        if ((flags & (Hidden | NoView)) != 0 || Resolved(annotation, "Subtype") is NameToken { Data: "Popup" } || Resolved(annotation, "AP") is not DictionaryToken appearances)
+            return null;
+        return Resolved(appearances, "N") switch
+        {
+            StreamToken stream => stream,
+            DictionaryToken states => Resolved(states, (Resolved(annotation, "AS") as NameToken)?.Data ?? "Off") as StreamToken,
+            _ => null,
+        };
+    }
+
+    /// <summary>
+    /// An appearance on its annotation's rectangle (ISO 32000-1 12.5.5): its box as its matrix turns it, stretched onto
+    /// the rectangle. shortcut: NoZoom and NoRotate (a note's icon upright on a turned page) aren't followed.
+    /// </summary>
+    private void DrawAppearance(DictionaryToken annotation, StreamToken appearance)
+    {
+        if (Box(annotation, "Rect") is not { } rect || Box(appearance.StreamDictionary, "BBox") is not { Width: > 0, Height: > 0 } box)
+            return;
+        var shown = Matrix(appearance.StreamDictionary, NameToken.Matrix) is var m
+            ? new SKMatrix((float)m.A, (float)m.C, (float)m.E, (float)m.B, (float)m.D, (float)m.F, 0, 0, 1).MapRect(box) : box;
+        if (shown.Width < 1e-6f || shown.Height < 1e-6f)
+            return;
+        double sx = rect.Width / shown.Width, sy = rect.Height / shown.Height;
+        var place = TransformationMatrix.FromValues(sx, 0, 0, sy, rect.Left - shown.Left * sx, rect.Top - shown.Top * sy);
+        // A state of its own: the page may have left some open, or a clip.
+        var drawn = new PdfSlideDrawingProcessor(PageNumber, ResourceStore, PdfScanner, PageContentParser, FilterProvider, _cropBox, _userSpaceUnit,
+            _rotation, place.Multiply(_initial), ParsingOptions, _toSlide, 0, _budget, _area)
+        {
+            _drawing = _drawing,
+            _order = _order,
+            _annotation = true,
+            RecordsText = RecordsText,
+        };
+        try
+        {
+            if (Resolved(annotation, "OC") is DictionaryToken layer)
+                drawn.BeginMarkedContent(NameToken.Create("OC"), null, layer);
+            drawn.ProcessFormXObject(appearance, NameToken.Create("FileeAppearance"));
+        }
+        finally
+        {
+            drawn._path?.Dispose();
+            _order = drawn._order;
+        }
+    }
+
+    private IToken? Resolved(DictionaryToken dictionary, string key) => dictionary.TryGet(NameToken.Create(key), out var token) ? Resolved(token) : null;
+
+    private IToken? Resolved(IToken token) => token is IndirectReferenceToken reference ? PdfScanner.Get(reference.Data)?.Data : token;
+
+    /// <summary>A rectangle of the PDF (y up: Top is its lower edge), its corners in order.</summary>
+    private SKRect? Box(DictionaryToken dictionary, string key)
+    {
+        if (Resolved(dictionary, key) is not ArrayToken { Length: 4 } array)
+            return null;
+        Span<float> v = stackalloc float[4];
+        for (var i = 0; i < 4; i++)
+        {
+            if (Resolved(array.Data[i]) is not NumericToken number || !float.IsFinite(v[i] = (float)number.Double))
+                return null;
+        }
+        return new SKRect(Math.Min(v[0], v[2]), Math.Min(v[1], v[3]), Math.Max(v[0], v[2]), Math.Max(v[1], v[3]));
     }
 
     // ───────────────────────── State ─────────────────────────
@@ -682,13 +796,15 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
 
     public override void ModifyClippingIntersect(FillingRule clippingRule) => _clipping = clippingRule;
 
+    /// <summary>Clips by a form's box, which PdfPig gives in the form's own space.</summary>
     protected override void ClipToRectangle(PdfRectangle rectangle, FillingRule clippingRule)
     {
+        var space = ToSlide(CurrentTransformationMatrix);
         using var path = new SKPath();
-        path.MoveTo(_toSlide.MapPoint((float)rectangle.TopLeft.X, (float)rectangle.TopLeft.Y));
-        path.LineTo(_toSlide.MapPoint((float)rectangle.TopRight.X, (float)rectangle.TopRight.Y));
-        path.LineTo(_toSlide.MapPoint((float)rectangle.BottomRight.X, (float)rectangle.BottomRight.Y));
-        path.LineTo(_toSlide.MapPoint((float)rectangle.BottomLeft.X, (float)rectangle.BottomLeft.Y));
+        path.MoveTo(space.MapPoint((float)rectangle.TopLeft.X, (float)rectangle.TopLeft.Y));
+        path.LineTo(space.MapPoint((float)rectangle.TopRight.X, (float)rectangle.TopRight.Y));
+        path.LineTo(space.MapPoint((float)rectangle.BottomRight.X, (float)rectangle.BottomRight.Y));
+        path.LineTo(space.MapPoint((float)rectangle.BottomLeft.X, (float)rectangle.BottomLeft.Y));
         path.Close();
         Intersect(path, SKPathFillType.Winding, 4);
     }
@@ -1243,27 +1359,33 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
         var mode = currentState.FontState.TextRenderingMode;
         if (mode is TextRenderingMode.FillClip or TextRenderingMode.StrokeClip or TextRenderingMode.FillThenStrokeClip or TextRenderingMode.NeitherClip)
             AddToTextClip(font, code, unicode, ToSlide(renderingMatrix.Multiply(textMatrix).Multiply(transformationMatrix)), characterBoundingBox);
-        if (_depth == 0 && _drawing.Glyphs.Count < MaxGlyphs)
+        if (_depth == 0 && (_annotation ? _drawing.Texts.Count : _drawing.Glyphs.Count) < MaxGlyphs)
         {
             var origin = transformationMatrix.Transform(textMatrix.Transform(renderingMatrix.Transform(new PdfPoint(0, 0))));
             var along = transformationMatrix.Transform(textMatrix.Transform(renderingMatrix.Transform(new PdfPoint(1, 0))));
             var (dx, dy) = (along.X - origin.X, along.Y - origin.Y);
             var glyphAdvance = characterBoundingBox.Width is var advanceWidth && double.IsFinite(advanceWidth) && Math.Abs(advanceWidth) < 100 ? (float)advanceWidth : 0;
             var center = ToSlide(renderingMatrix.Multiply(textMatrix).Multiply(transformationMatrix)).MapPoint(glyphAdvance / 2, 0.3f);
-            _drawing.Glyphs.Add(new PdfGlyphOrder(origin.X, origin.Y, _order, dx <= 0 || Math.Abs(dy) > 0.02 * dx)
+            if (!_annotation)
             {
-                Fate = Fate(currentState, center),
-                Center = center,
-                Layer = Layer,
-                NoCharacter = NoCharacter(font, code),
-            });
+                _drawing.Glyphs.Add(new PdfGlyphOrder(origin.X, origin.Y, _order, dx <= 0 || Math.Abs(dy) > 0.02 * dx)
+                {
+                    Fate = Fate(currentState, center),
+                    Center = center,
+                    Layer = Layer,
+                    NoCharacter = NoCharacter(font, code),
+                });
+            }
             if (RecordsText)
             {
                 // Invisible text too (an OCR layer): where it starts and ends on its baseline, as PdfPig's letters.
                 var width = double.IsFinite(characterBoundingBox.Width) ? characterBoundingBox.Width : 0;
                 var end = transformationMatrix.Transform(textMatrix.Transform(renderingMatrix.Transform(new PdfPoint(width, 0))));
                 _drawing.Texts.Add(new PdfGlyphText(unicode, _toSlide.MapPoint((float)origin.X, (float)origin.Y), _toSlide.MapPoint((float)end.X, (float)end.Y),
-                    pointSize));
+                    pointSize)
+                {
+                    Order = _order,
+                });
             }
             if (_drawing.Letters.Count < MaxLetters
                 && Letter(font, currentState, code, unicode, renderingMatrix, textMatrix, transformationMatrix, characterBoundingBox) is { } letter)
