@@ -666,7 +666,8 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
 
     /// <summary>
     /// An appearance on its annotation's rectangle (ISO 32000-1 12.5.5): its box as its matrix turns it, stretched onto
-    /// the rectangle. shortcut: NoZoom and NoRotate (a note's icon upright on a turned page) aren't followed.
+    /// the rectangle. With NoRotate (a note's icon) it stands upright on a turned page, about the rectangle's upper left
+    /// corner; NoZoom changes nothing here, as the page is drawn at its own size.
     /// </summary>
     private void DrawAppearance(DictionaryToken annotation, StreamToken appearance)
     {
@@ -678,6 +679,13 @@ internal sealed class PdfSlideDrawingProcessor : BaseStreamProcessor<PdfSlideDra
             return;
         double sx = rect.Width / shown.Width, sy = rect.Height / shown.Height;
         var place = TransformationMatrix.FromValues(sx, 0, 0, sy, rect.Left - shown.Left * sx, rect.Top - shown.Top * sy);
+        const int NoRotate = 1 << 4;
+        if (_rotation.Value % 360 != 0 && Resolved(annotation, "F") is NumericToken flags && (flags.Int & NoRotate) != 0)
+        {
+            var (sin, cos) = ((_rotation.Value % 360 + 360) % 360) switch { 90 => (1, 0), 180 => (0, -1), _ => (-1, 0) };
+            var (x, y) = (rect.Left, rect.Bottom);
+            place = place.Multiply(TransformationMatrix.FromValues(cos, sin, -sin, cos, x - (cos * x - sin * y), y - (sin * x + cos * y)));
+        }
         // A state of its own: the page may have left some open, or a clip.
         var drawn = new PdfSlideDrawingProcessor(PageNumber, ResourceStore, PdfScanner, PageContentParser, FilterProvider, _cropBox, _userSpaceUnit,
             _rotation, place.Multiply(_initial), ParsingOptions, _toSlide, 0, _budget, _area)

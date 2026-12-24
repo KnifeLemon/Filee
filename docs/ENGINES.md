@@ -2984,7 +2984,8 @@ each paragraph keeps its place on the page instead of joining a document's flow.
   and wavelet lines are decoded on all cores; a 2400 × 1800 RGB picture takes 2–5 s (lossy or lossless, measured on
   a machine busy with other builds), slower than OpenJPEG.
 - **Annotations and form fields** (`PdfSlideDrawingProcessor.DrawAnnotations`, PDF → SVG too): their appearances
-  (`/AP /N`, the state `/AS` picks) lie on top of the page as a viewer shows them, stretched onto their rectangles:
+  (`/AP /N`, the state `/AS` picks) lie on top of the page as a viewer shows them, stretched onto their rectangles
+  (one that doesn't turn with the page, NoRotate, upright on a turned one):
   rectangles and lines as shapes, their text and pictures drawn. Not hidden and no-view ones, popups, those on a layer
   that is off, or ones without an appearance other than form fields (below).
 - **Text rendering modes** (`Tr`, PDF → SVG too): text that clips (4 to 7) is drawn, and what is painted after it (other text

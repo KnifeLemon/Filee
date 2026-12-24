@@ -77,6 +77,30 @@ public class PdfPageDrawingTests(EngineFixture fx) : IClassFixture<EngineFixture
         return count;
     }
 
+    [Theory]
+    [InlineData(90)]
+    [InlineData(180)]
+    [InlineData(270)]
+    public async Task An_annotation_that_doesnt_turn_with_the_page_stays_upright(int turn)
+    {
+        // Red on the left, blue on the right as shown on a page that isn't turned; its upper left corner is at (200, 150).
+        var pdf = Page("0 1 0 rg 10 10 10 10 re f", "", $"/Rotate {turn}/Annots[<</Type/Annot/Subtype/Stamp/F 20/Rect[200 130 240 150]/AP<</N 6 0 R>>>>]", "",
+            Form("0 0 40 20", "1 0 0 rg 0 0 20 20 re f 0 0 1 rg 20 0 20 20 re f"));
+
+        using var page = SKBitmap.Decode(await ConvertAsync(await ConvertAsync(pdf, "svg"), "png"));
+
+        // The corner on the turned page, from its upper left.
+        var (width, height) = turn == 180 ? (Width, Height) : (Height, Width);
+        var (x, y) = turn switch { 90 => (150, 200), 180 => (200, 150), _ => (150, 200) };
+        var scale = page.Width / (double)width;
+        Assert.Equal(height * scale, page.Height, 2.0);
+        SKColor Shown(double right, double down) => page.GetPixel((int)((x + right) * scale), (int)((y + down) * scale));
+        Assert.Equal(Red, Shown(10, 10));
+        Assert.Equal(Blue, Shown(30, 10));
+        Assert.NotEqual(Red, Shown(10, 25));
+        Assert.NotEqual(Red, Shown(-5, 10));
+    }
+
     // ───────── Form fields without an appearance ─────────
 
     /// <summary>A page of form fields (each the entries of a widget after its rectangle), objects 6 and on.</summary>
