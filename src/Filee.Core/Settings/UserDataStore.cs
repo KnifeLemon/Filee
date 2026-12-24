@@ -19,6 +19,7 @@ public sealed class UserDataStore
 {
     private readonly ILogger _log;
     private readonly object _saveLock = new();
+    private int _batchHistoryGeneration;
 
     public UserDataStore(string directory, ILogger<UserDataStore>? log = null)
     {
@@ -62,14 +63,81 @@ public sealed class UserDataStore
     /// <summary>Raised after a history entry was added or changed, or the history cleared.</summary>
     public event EventHandler? HistoryChanged;
 
+    /// <summary>
+    /// The folder in the data folder that keeps the copies of watermark logos (<see cref="WatermarkLogos"/>).
+    /// </summary>
+    public const string WatermarkFolderName = "watermarks";
+
+    /// <summary>Where this data folder keeps the copies of watermark logos.</summary>
+    public string WatermarkFolder => Path.Combine(Directory, WatermarkFolderName);
+
+    /// <summary>
+    /// Makes this data folder's copies the watermark logos every conversion of this process reads
+    /// (<see cref="WatermarkLogos.Folder"/>): the app and the command line, each at its start.
+    /// </summary>
+    public void UseWatermarkLogos() => WatermarkLogos.Folder = WatermarkFolder;
+
+    /// <summary>
+    /// Removes the copies of watermark logos no preset and no history entry uses (a logo replaced, a preset deleted)
+    /// and that nothing used in the last 30 days (<see cref="WatermarkLogos.RemoveUnused"/>). Run once at start, before
+    /// any conversion: a conversion started before a logo was replaced still reads the old one. Nothing is removed when
+    /// the presets or the history couldn't be read: read as the defaults they name no copy, and restored they would
+    /// name ones gone.
+    /// </summary>
+    public void RemoveUnusedWatermarkLogos()
+    {
+        if (_unreadable.Contains(PresetsPath) || _unreadable.Contains(HistoryPath))
+            return;
+        WatermarkLogos.RemoveUnused(WatermarkFolder, Presets.Concat(History.Select(entry => entry.Preset).OfType<Preset>())
+            .Select(preset => preset.Image.Watermark?.Logo));
+    }
+
+    /// <summary>
+    /// The files <see cref="Load"/> found but couldn't read (kept as <c>.broken</c>; the defaults used instead).
+    /// </summary>
+    private readonly HashSet<string> _unreadable = [];
+
     private string SettingsPath => Path.Combine(Directory, "settings.json");
     private string PresetsPath => Path.Combine(Directory, "presets.json");
     private string ProfilesPath => Path.Combine(Directory, "profiles.json");
     private string HistoryPath => Path.Combine(Directory, "history.json");
 
     /// <summary>Starts a recovery journal beside history.json, only while recent conversions are enabled.</summary>
-    public BatchProgressJournal? StartBatchProgress(Preset preset, IReadOnlyList<BatchProgressSource> sources) =>
-        BatchProgressJournal.Start(Directory, preset, sources, () => Settings.KeepHistory);
+    public BatchProgressJournal? StartBatchProgress(Preset preset, IReadOnlyList<BatchProgressSource> sources)
+        => StartBatchProgress(preset, sources, default, null);
+
+    internal BatchProgressJournal? StartBatchProgress(Preset preset, IReadOnlyList<BatchProgressSource> sources,
+        DateTime createdAt, string? presetDisplayName)
+    {
+        lock (_saveLock)
+            return BatchProgressJournal.Start(Directory, preset, sources, BatchHistoryAllowed(), createdAt, presetDisplayName);
+    }
+
+    internal BatchProgressJournal? ReopenBatchProgress(Guid id, out SavedBatchProgress? saved)
+    {
+        lock (_saveLock)
+            return BatchProgressJournal.Reopen(BatchProgressPath(id), BatchHistoryAllowed(), out saved);
+    }
+
+    internal string BatchProgressPath(Guid id) => Path.Combine(Directory, $"batch-progress-{id:N}.journal");
+
+    internal IEnumerable<Guid> BatchProgressIds()
+    {
+        if (!System.IO.Directory.Exists(Directory))
+            yield break;
+        foreach (var path in System.IO.Directory.EnumerateFiles(Directory, "batch-progress-*.journal"))
+        {
+            var name = Path.GetFileNameWithoutExtension(path);
+            if (Guid.TryParseExact(name["batch-progress-".Length..], "N", out var id))
+                yield return id;
+        }
+    }
+
+    private Func<bool> BatchHistoryAllowed()
+    {
+        var generation = _batchHistoryGeneration;
+        return () => Settings.KeepHistory && Volatile.Read(ref _batchHistoryGeneration) == generation;
+    }
 
     /// <summary>Loads everything from disk, falling back to defaults for missing or corrupt files.</summary>
     public void Load()
@@ -107,6 +175,11 @@ public sealed class UserDataStore
     {
         if (PortableMode.IsEnabled)
             PortableMode.DisableIntegration(Settings);
+        if (!Settings.KeepHistory)
+        {
+            lock (_saveLock)
+                ClearBatchProgress();
+        }
         Write(SettingsPath, Settings, FileeJsonContext.Default.AppSettings);
         SettingsChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -223,9 +296,32 @@ public sealed class UserDataStore
     public void ClearHistory()
     {
         lock (_saveLock)
+        {
             History.Clear();
+            ClearBatchProgress();
+        }
         Write(HistoryPath, History, FileeJsonContext.Default.ListHistoryEntry);
         HistoryChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void ClearBatchProgress()
+    {
+        Interlocked.Increment(ref _batchHistoryGeneration);
+        try
+        {
+            foreach (var id in BatchProgressIds())
+            {
+                try { File.Delete(BatchProgressPath(id)); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    _log.LogWarning(ex, "Could not remove batch progress from history");
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _log.LogWarning(ex, "Could not list batch progress to clear history");
+        }
     }
 
     /// <summary>
@@ -391,6 +487,8 @@ public sealed class UserDataStore
         {
             // A path to a picture in someone else's bundle is not one of ours to open (a network share, say).
             preset.Image.ForgetBackdropPictures();
+            // A watermark logo is a copy in the Filee folder of the computer that made the bundle.
+            preset.ForgetWatermarkLogo();
             // Sending originals to the Recycle Bin / Trash is on only where this user ticked it on this PC (#1387).
             preset.Output.TrashOriginalAfterConvert = false;
             Presets.RemoveAll(p => p.Id == preset.Id);
@@ -462,6 +560,7 @@ public sealed class UserDataStore
         {
             // Keep the broken file for inspection and continue with defaults.
             _log.LogWarning(ex, "Could not read {Path}; using defaults", path);
+            _unreadable.Add(path);
             try
             {
                 File.Copy(path, path + ".broken", overwrite: true);
@@ -1535,6 +1634,12 @@ internal static class SettingsMigrations
         // v153: VBScript files (#2510) and patches (#2500) learn the text donut; custom claims stay put.
         if (from < 153)
             changed |= LearnExtensions(profiles, out _, ["vbs", "patch", "diff"]);
+        // v154: STEP models (#793) learn the 3D models donut; custom claims stay put.
+        if (from < 154)
+            changed |= LearnExtensions(profiles, out _, ["step", "stp"]);
+        // v155: Excalidraw drawings (.excalidraw, #2480) learn the vector donut; custom claims stay put.
+        if (from < 155)
+            changed |= LearnExtensions(profiles, out _, ["excalidraw"]);
         return changed;
     }
 

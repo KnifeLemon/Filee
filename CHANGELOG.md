@@ -28,6 +28,9 @@ ko: 셀을 넘치는 긴 글이나 이모지가 있어도 PDF의 표가 워드�
 ko: 인쇄용 PDF의 CMYK 색이 JPG와 TIFF에서 그대로 유지돼요
 ko: DPX 이미지와 Y4M, IVF, NUT 동영상을 열고 저장하고, OpenRaster 그림(.ora)을 열 수 있어요
 ko: 리눅스 Hyprland에서 Filee를 켠 뒤 처음 여는 도넛이 화면 구석이 아니라 커서 위치에 열려요
+ko: STEP 모델(.step, .stp)을 STL, 3MF, 이미지 등으로 변환해요 (윈도우에서 Mayo 설치 필요)
+ko: Excalidraw 그림(.excalidraw)을 SVG, PDF와 이미지로 변환할 수 있어요
+ko: 사진 프리셋에 로고 워터마크를 넣을 수 있어요. 사진이 밝은지 어두운지 보고 로고를 흰색이나 검은색으로 맞춰요
 en: In File Explorer, Ctrl + Alt + Space no longer leaves out one of the selected files
 en: Conversions no longer wait forever after the history could not be saved
 en: A TIFF saved with layers in Photoshop becomes one picture, not one per layer
@@ -36,6 +39,9 @@ en: Tables in a PDF stay tables in Word when a cell holds emoji or text too long
 en: CMYK colours of print PDFs stay as they are in JPG and TIFF
 en: Opens and saves DPX pictures and Y4M, IVF and NUT videos, and opens OpenRaster art (.ora)
 en: On Linux with Hyprland, the first donut after Filee starts opens at the cursor, not in the corner of the screen
+en: STEP models (.step, .stp) convert to STL, 3MF, pictures and more, with Mayo installed on Windows
+en: Excalidraw drawings (.excalidraw) convert to SVG, PDF and pictures
+en: Picture presets can put your logo on every picture, white or black to stand out where it lands
 zh: 在资源管理器中按 Ctrl + Alt + Space 打开圆环时，不再漏掉一个选中的文件
 zh: 历史记录无法保存后，后续转换不再一直等待
 zh: Photoshop 保存的分层 TIFF 会转换成一张图片，不再每个图层一张
@@ -44,6 +50,9 @@ zh: 单元格里有表情符号或过长文字时，PDF 中的表格转换到 Wo
 zh: 印刷用 PDF 的 CMYK 颜色在 JPG 和 TIFF 中保持不变
 zh: 可打开和保存 DPX 图片以及 Y4M、IVF、NUT 视频，并可打开 OpenRaster 图画（.ora）
 zh: 在 Linux 的 Hyprland 上，启动 Filee 后第一次打开的圆环会出现在光标处，而不是屏幕角落
+zh: STEP 模型（.step、.stp）可转换为 STL、3MF、图片等（Windows 上需安装 Mayo）
+zh: Excalidraw 绘图（.excalidraw）可转换为 SVG、PDF 和图片
+zh: 图片预设可以在每张图片上加上你的标志，并按所在位置的明暗自动用白色或黑色
 -->
 
 ### New formats
@@ -61,6 +70,23 @@ zh: 在 Linux 的 Hyprland 上，启动 Filee 后第一次打开的圆环会出�
 - **Patches (`.patch`, `.diff`) and VBScript (`.vbs`) convert like text** (#2500, #2510): to TXT, PDF, Word and the
   other text targets. Scripts are read as their source and never run.
 
+- **Excalidraw drawings** (`.excalidraw`, by @HarryHeYu, #2480). `.excalidraw` files convert to SVG, PDF, PNG and the
+  other vector targets. Filee draws rectangles, ellipses, diamonds, sticky notes, lines,
+  arrows, freehand strokes, text and embedded pictures in their saved order, keeping rotation, colours, opacity,
+  dashes, text alignment and picture crops; clean strokes and flat fills replace the rough.js hand-drawn look. Frame
+  children are clipped to their frame and take its opacity; unknown elements and missing or damaged pictures are left
+  out with a notice.
+
+### New tools and features
+
+- **Logo watermark for pictures** (by @lightscape-jm, #2093). Picture presets have a **Watermark** card: choose a
+  PNG, WebP or SVG logo and its place (nine spots, with the arrow keys too), size and margin (as parts of each
+  picture's shorter side, so a logo looks the same on tall and wide pictures), opacity and colour. **Automatic** makes
+  a white, grey or black logo white or black, whichever stands out on the part of each picture it lands on; a logo in
+  colour stays as it is, also on a black-and-white preset. Filee keeps its own copy of the logo, so the preset works
+  from the donut, watch folders and the command line. A preset shared in the gallery comes without the logo, and
+  you choose your own. PDFs keep their own text watermark.
+
 - **Convert STEP models (.step, .stp)** (by @thegr8dooma, #793) to STL, 3MF, OBJ, PLY, GLB, glTF, SMD, a picture or
   PDF. Install Mayo under Settings → Engines on Windows x64, Windows 11 on ARM, or Linux x64 and ARM64.
   To use an existing copy, choose **Use my copy…** there. A preset's new **Mesh quality** sets how closely curves
@@ -71,6 +97,9 @@ zh: 在 Linux 的 Hyprland 上，启动 Filee 后第一次打开的圆环会出�
 - **The shortcut takes every selected file** (#2509). In File Explorer, **Ctrl + Alt + Space** also deselected the
   file with the focus, the first one after **Ctrl + A**, so the donut opened with one file fewer: merging four PDFs
   gave a PDF of three.
+
+- **The donut opens over Arke with a version in its name** (#2394). Arke started from its download is called `arke-0.13.2`, and Filee only
+  knew `arke`. File managers with a version in their file name now count under **File managers and desktop**.
 
 - **Conversions no longer stop until Filee is restarted**. When a program such as a virus scanner held Filee's history
   file, or the disk was full, just as a conversion ended, every conversion after it waited forever. They now run, and
@@ -99,7 +128,6 @@ zh: 在 Linux 的 Hyprland 上，启动 Filee 后第一次打开的圆环会出�
 - **Linux: the first donut opens at the cursor** (by @hemanthexe, #1905). On Hyprland, the
   first donut after Filee started could open in the top left corner of the screen.
 
-||||||| d166e1938
 ## 2.8.0
 
 <!-- update

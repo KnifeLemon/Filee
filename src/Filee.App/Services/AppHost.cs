@@ -60,7 +60,8 @@ public static class AppHost
             EngineRegistry.FindTiffMerger(sp.GetRequiredService<IReadOnlyList<IConverter>>()),
             EngineRegistry.FindMediaJoiner(sp.GetRequiredService<IReadOnlyList<IConverter>>()),
             sp.GetRequiredService<IPlatformServices>().MoveToTrash,
-            sp.GetRequiredService<ImageMemoryGate>()));
+            sp.GetRequiredService<ImageMemoryGate>(),
+            sp.GetRequiredService<UserDataStore>()));
 
         // Files dragged from a browser with only an address are downloaded without the browser's cookies.
         services.AddSingleton(_ => new WebDownloader(userAgent: $"Filee/{typeof(AppHost).Assembly.GetName().Version?.ToString(3)}"));

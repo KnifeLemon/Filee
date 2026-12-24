@@ -7,7 +7,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 |---|---|---|
 | ImageMagick (Magick.NET) | built in (library) | JPG, PNG, WEBP, TIFF, BMP, GIF, ICO, AVIF, JPEG XL, JPEG 2000, PSD/PSB, TGA, PPM, MNG, QOI, DDS, PCX, CUR, XPM, XBM, WBMP, PAM, PFM, SGI, Sun Raster, MIFF, DPX ↔ each other, and **APNG** (Filee's own reader and writer); HEIC (written with FFmpeg), camera RAW (LibRaw), DICOM (uncompressed ones by Filee's own reader), **FITS** (Filee's own reader; TIFF at the file's own depth by Filee's own writer), **SRTM elevation tiles (`.hgt`)** (Filee's own reader; signed 16-bit GeoTIFF by Filee's own writer), **CALS raster (`.cal`, `.cals`)** (Filee's own Type 1 reader wrapping CCITT Group 4 into TIFF), Photo CD, OpenEXR, Radiance HDR, EMF/WMF (Windows), the photo of an iPhone LIVP, the merged picture of a Krita KRA or an OpenRaster ORA, a **Paint.NET PDN** (Filee's own reader and writer: layers merged as Paint.NET shows them, or kept between PDN and PSD/PSB), a **GIMP XCF** (Filee's own reader and writer: layers merged as GIMP shows them, or kept between XCF, PDN and PSD/PSB), a **Valve Texture VTF** (Filee's own reader and writer, for the Source engine and Garry's Mod), a **Blizzard Texture BLP** (Filee's own reader, for Warcraft III and World of Warcraft), **IFF ILBM / PBM** (`.lbm`, `.ilbm`, `.iff`; Filee's own reader, for Deluxe Paint on Amiga and MS-DOS), **Aseprite sprites (`.aseprite`)** (Filee's own reader: RGBA, grayscale or indexed pixels; layers and groups with their blend modes and opacity; cels clipped to the canvas; frame durations kept for GIF and other animated formats), the icon of a Windows program or library (EXE, DLL) and a Windows **animated cursor** (ANI, Filee's own reader) read |
 | Windows Imaging Component | part of Windows (Windows only) | **JPEG XR** (JXR, WDP, HDP; HDR screenshots of Windows) → the images ImageMagick writes, and PDF, ICNS, HEIC and SVG through PNG; HDR tone-mapped to SDR |
-| Vector graphics | built in (Svg.Skia, SkiaSharp, ACadSharp) | **SVG/SVGZ → PDF (vector) and images**, SVG ↔ SVGZ, **SVG → DXF** (→ DWG with the CAD engine), **raster images → SVG (tracing)**, PDF-compatible AI/AIT → PDF, **HP-GL / HP-GL/2 plot files (PLT) → SVG**, PDF and images (pen moves, packed PE polylines, arcs and filled polygons; text labels are not drawn), **Tajima DST, Janome JEF and Brother PES embroidery → SVG** (stitches shaded like thread and DST sequins as discs, or plain lines above 5,000 stitches, a sequin counting as 8, and for DXF / DWG; DST has no thread colours, so a palette colour per thread, JEF and PES in their threads' Janome and Brother chart colours; → PNG, JPG, PDF from there) **and into each other** (Filee's own writers: each thread in the nearest chart colour, a JEF centred in its hoop; DST loses the colours, and its sequins aren't written to JEF or PES), **Obsidian boards (JSON Canvas `.canvas`) → SVG** (→ PDF, PNG, … from there) **and Markdown** (→ DOCX, HTML, TXT, … from there), **XMind mind maps (`.xmind`) → SVG** (laid out by Filee itself, sheets stacked; → PNG, JPG, DXF, … from there) **and multi-page PDF** (one sheet per page), **draw.io diagrams (`.drawio`, `.dio`) → SVG** (the first page with something on it; → PNG, JPG, DXF, … from there) **and multi-page PDF**, **MOL chemical structures (V2000 `.mol`) → PNG, SVG** (→ PDF, JPG, … from there), **Gerber PCB layers → SVG** (RS-274X / X2, see [below](#gerber-pcb-layers); → PDF, PNG, DXF from there) |
+| Vector graphics | built in (Svg.Skia, SkiaSharp, ACadSharp) | **SVG/SVGZ → PDF (vector) and images**, SVG ↔ SVGZ, **SVG → DXF** (→ DWG with the CAD engine), **raster images → SVG (tracing)**, PDF-compatible AI/AIT → PDF, **HP-GL / HP-GL/2 plot files (PLT) → SVG**, PDF and images (pen moves, packed PE polylines, arcs and filled polygons; text labels are not drawn), **Tajima DST, Janome JEF and Brother PES embroidery → SVG** (stitches shaded like thread and DST sequins as discs, or plain lines above 5,000 stitches, a sequin counting as 8, and for DXF / DWG; DST has no thread colours, so a palette colour per thread, JEF and PES in their threads' Janome and Brother chart colours; → PNG, JPG, PDF from there) **and into each other** (Filee's own writers: each thread in the nearest chart colour, a JEF centred in its hoop; DST loses the colours, and its sequins aren't written to JEF or PES), **Obsidian boards (JSON Canvas `.canvas`) → SVG** (→ PDF, PNG, … from there) **and Markdown** (→ DOCX, HTML, TXT, … from there), **Excalidraw drawings (`.excalidraw`) → SVG** (→ PDF, PNG, … from there), **XMind mind maps (`.xmind`) → SVG** (laid out by Filee itself, sheets stacked; → PNG, JPG, DXF, … from there) **and multi-page PDF** (one sheet per page), **draw.io diagrams (`.drawio`, `.dio`) → SVG** (the first page with something on it; → PNG, JPG, DXF, … from there) **and multi-page PDF**, **MOL chemical structures (V2000 `.mol`) → PNG, SVG** (→ PDF, JPG, … from there), **Gerber PCB layers → SVG** (RS-274X / X2, see [below](#gerber-pcb-layers); → PDF, PNG, DXF from there) |
 | ICNS | built in | images → ICNS (16–1024 px), ICNS → images |
 | XPS reader | built in (SkiaSharp) | **XPS and OpenXPS → PDF** (vector, text kept as text; → images through PDFium), see [below](#xps-reader) |
 | PDFsharp | built in (library) | images → PDF (CMYK pictures stay CMYK; CALS raster embeds its CCITT Group 4 stream directly), merge, split, page ranges, page organising, lossless rotate and crop-box edits, pages per sheet (N-up), spreadsheet print-studio assembly, **compression** (smaller PDFs, see below), PDFs without their metadata |
@@ -441,6 +441,41 @@ so a separate ARM64 one would break their updates.
 - **Rotate and flip** happen after the EXIF orientation is applied, in the one step of a route that turns images
   (`IImageTransformer`). There is no lossless JPEG rotation: a turned JPEG is re-encoded, at its own estimated quality
   when that is lower than the preset's, so a phone photo saved at 75 doesn't come back bigger at 95.
+- **Logo watermark** (preset card *Watermark*, `ImageOptions.Watermark`, #2093; `Magick/Watermarker.cs`) puts a logo on
+  every picture a preset writes, in the same step of the route as rotate and flip, after the picture is upright, resized
+  and made black and white, before a background or frame is added. The card is offered where the editor shows the image
+  options (a picture target, not a tool, GeoTIFF bands split or Live Photo), and a shared preset of another kind comes
+  in without it. A file whose route has no step that changes pictures fails rather than being written without the logo
+  ("works on images only"). PDFs keep their own text watermark.
+  - **The logo** is a PNG, WebP or SVG file of at most 32 MB and 3000 × 3000 pixels (an SVG is drawn at 3000 pixels
+    on its longer side when it is chosen, and kept as that picture; an animated WebP is refused). When it is chosen,
+    Filee copies it into the `watermarks` folder of its data folder, named by its content (the first 16 bytes of its
+    SHA-256), and the preset names only that copy: moving or deleting the original doesn't break the preset, and the
+    preset says nothing about where one's files are. When the app starts it removes copies that no preset and no
+    history entry names and that no conversion has used for 30 days, and removes none while the presets or history
+    can't be read. A preset shared, exported or installed from the gallery keeps its watermark settings but not the
+    logo; its pictures fail ("the watermark logo is missing") until a logo is chosen. A logo that can't be read also
+    fails the picture rather than writing it without the watermark. A portable Filee's first start copies the logos
+    with the presets or history; the command line reads the logos of the data folder it uses.
+  - **Place and size** are parts of each picture's shorter side, so a logo looks the same on tall, wide and panorama
+    pictures: its longer side is 2–60 % of the shorter side (25 % by default), placed at one of nine places with a
+    margin of 0–20 % (4 %), and always kept inside the picture. Opacity is 5–100 % (85 %).
+  - **Colour.** *Automatic* (the default) turns a white, grey or black logo into whichever of white and black stands
+    out against the part of the picture under it: black when that part's mean relative luminance is above
+    √(1.05 × 0.05) − 0.05 ≈ 0.18, where the two have the same WCAG contrast. Transparent parts count as the preset's
+    background colour, or as Add background's colour (the middle of its gradient) when the picture is set on one; a
+    picture behind isn't read for this. A logo in colour (more than 1 in 20 of its visible pixels with channels more
+    than 24 apart) keeps its colours, also on a black-and-white preset; so does one with both light and dark parts
+    (more than 1 in 20 of its visible pixels each in the top and bottom thirds of brightness), such as a mark on white
+    saved without transparency, which one colour would make a solid block. *White* and *Black* make any logo that
+    colour. An animation gets one colour, judged on its first frame, so the logo doesn't flicker; the pages of a
+    document each get their own.
+  - **Colours of the picture.** The logo's sRGB colours are brought into a picture's own colour profile (Adobe RGB, a
+    CMYK print profile such as FOGRA39) before it is laid on, so a brand colour stays that colour; a CMYK picture
+    without a profile gets ImageMagick's plain conversion.
+  - **One watermark per picture written:** each page of a PDF or multi-page TIFF turned into pictures, each frame of an
+    animation, one on a picture merged from several. "Only if smaller" never keeps the original in place of a
+    watermarked result, since the original has no watermark; the compression window's estimate says so too.
 - **Layered files.** PSD/PSB convert from Photoshop's composite (ImageMagick merges the layers when a file was saved
   without "maximize compatibility"). GIMP's XCF and Paint.NET's PDN are read by Filee itself (below).
 - **LIVP** (an iPhone Live Photo as iCloud downloads it: a ZIP of the photo, HEIC or JPEG, and its MOV) is read as its
@@ -626,6 +661,21 @@ so a separate ARM64 one would break their updates.
   px a side, 100,000 characters a card, an SVG of at most 96 MB): a `.canvas` without a `nodes` or `edges` array is
   refused as not a canvas, one without cards as empty, a damaged one with a clear error. Cards of an unknown type and
   lines to a missing card are left out, as Obsidian does.
+- **Excalidraw drawings** (`.excalidraw`, #2480, read only; `Vector/Excalidraw/`) are read by Filee itself and drawn as
+  SVG (then PDF, PNG and the other pictures through the vector engine). The JSON scene's elements are drawn in their
+  saved z-order: rectangles, ellipses (whole or wedges), diamonds, sticky notes, lines, arrows, freehand strokes,
+  text and embedded pictures. Position, rotation, stroke and fill colours, opacity, dashes, arrow heads (other
+  arrow-head kinds fall back to a plain arrow), text alignment (left to right) and picture crops, flips and
+  transparency are kept; clean vector strokes and flat fills replace
+  rough.js's hand-drawn jitter and hachure texture, and the Excalidraw fonts fall back to Filee's installed sans-serif
+  and CJK fonts. Sticky notes keep their box and text, without the fold, shadow or date footer. Frames are containers:
+  their outlines and names aren't drawn, their children are clipped to the frame and take its opacity, and arrows and
+  arrow labels aren't clipped. Element types Filee doesn't know yet and missing or damaged embedded pictures are left
+  out with a notice (a supported element left in the output is never silently dropped). Files are checked before
+  drawing (32 MB, 10,000 elements, 1,000,000 path points, coordinates within ±1,000,000, 200,000 px extent, 100,000
+  characters of text, an SVG of at most 96 MB); embedded PNG, JPEG, WebP and GIF data URLs are checked before
+  decoding (16,384 px a side and 100 megapixels all pictures together, 64 MB stored together), other URLs are never
+  read or fetched, and the output is written through a sibling temp file.
 - **MOL chemical structures** (`.mol`, MDL CTfile V2000, #954, read only; `Vector/Chemistry/`) are read by Filee itself
   and rendered directly to **PNG** and **SVG** with SkiaSharp (PDF and other picture formats follow from there). The
   file's 2D coordinates (Z ignored) are scaled so the median bond length is 60 px on a white background with black

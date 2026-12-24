@@ -90,6 +90,15 @@ internal static class SharedPresetVersions
         ["presets[].media.readPictureSubtitles"] = "2.8.0",
         ["presets[].model"] = Next,
         ["presets[].model.meshQuality"] = Next,
+        // The logo watermark (#2093).
+        ["presets[].image.watermark"] = Next,
+        ["presets[].image.watermark.logo"] = Next,
+        ["presets[].image.watermark.logoName"] = Next,
+        ["presets[].image.watermark.position"] = Next,
+        ["presets[].image.watermark.size"] = Next,
+        ["presets[].image.watermark.margin"] = Next,
+        ["presets[].image.watermark.opacity"] = Next,
+        ["presets[].image.watermark.colour"] = Next,
     };
 
     /// <summary>Formats added after <see cref="First"/>, by id: a preset's target, or a donut's extension of theirs.</summary>
@@ -151,6 +160,7 @@ internal static class SharedPresetVersions
         ["ivf"] = Next,
         ["nut"] = Next,
         ["ora"] = Next,
+        ["excalidraw"] = Next,
     };
 
     /// <summary>
