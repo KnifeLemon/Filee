@@ -110,7 +110,8 @@ public class PandocMarkupTests(EngineFixture fx) : IClassFixture<EngineFixture>
         // PDF: not through slides and LibreOffice's PPTX → PDF. Markdown's own PDF routes are in MarkdownTests and
         // WeasyPrintTests.
         Assert.Equal("layout", Assert.Single(planner.Plan("org", "pdf")!.Steps).Converter.Id);
-        Assert.Contains(planner.Plan("md", "pdf")!.Steps[^1].Converter.Id, new[] { "layout", "weasyprint" });
+        Assert.Equal(fx.Catalog.StatusOf(fx.Converters.Single(c => c.Id == "weasyprint")).IsAvailable ? "weasyprint" : "layout",
+            planner.Plan("md", "pdf")!.Steps[^1].Converter.Id);
         Assert.SkipUnless(PandocConverter.Locate() is not null, "Pandoc not found (pwsh build/fetch-engines.ps1 -Only pandoc)");
         Assert.Equal("layout", Assert.Single(planner.Plan("typ", "pdf")!.Steps).Converter.Id);
     }

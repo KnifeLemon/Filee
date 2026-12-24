@@ -55,6 +55,15 @@ public sealed partial class FileeRendererConverter : IConverter, ICapabilityChec
     /// </summary>
     private const int IntermediateCost = 10;
 
+    /// <summary>
+    /// Cost of a web page, a saved one and Markdown: 30 with the 9 of an engine left out of the priority list. Above
+    /// WeasyPrint wherever it stands there (29 at most, after MHTML → HTML), which follows a page's CSS and is only there
+    /// when the user installed it for these files; below the HWPX writer and rhwp (31).
+    /// </summary>
+    private const int PageCost = 21;
+
+    private static readonly string[] Pages = ["html", "mhtml", "md"];
+
     /// <summary>Package parts read for the check at most, against a file built to make the check slow.</summary>
     private const long MaxScannedBytes = 64 * 1024 * 1024;
 
@@ -112,7 +121,7 @@ public sealed partial class FileeRendererConverter : IConverter, ICapabilityChec
                 return [];
             return Documents.Where(DocumentReaders.BuiltInFormats.Contains)
                 .Concat((_pandoc ??= PandocConverter.Locate() is not null) ? DocumentReaders.PandocFormats : [])
-                .Select(from => new ConversionEdge(from, "pdf", Cost, Checked: true, DrawsNamed: true))
+                .Select(from => new ConversionEdge(from, "pdf", Pages.Contains(from) ? PageCost : Cost, Checked: true, DrawsNamed: true))
                 .Concat(Slides.SelectMany(from => SlideFormats.Targets.Select(to => new ConversionEdge(from, to, 0, Checked: true, DrawsNamed: true))))
                 .Concat(Intermediates.Select(i => new ConversionEdge(i.Format, "pdf", IntermediateCost, Sources: i.Sources)))
                 .ToList();

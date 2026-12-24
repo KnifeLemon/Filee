@@ -1436,7 +1436,8 @@ writer and rhwp again. The engine tests read no settings: `FileeRendererOn` (Eng
 - **What keeps its route:** workbooks ([Spreadsheet printing](#spreadsheet-printing)), other presentations (Keynote,
   WPS Presentation, StarImpress), drawings ([Drawings](#drawings-visio-odg)) and PDF.
 - **Cost 1:** it wins over rhwp and the HWPX writer whatever their place in the priority list (1 + at most 9 against
-  about 31).
+  about 31). HTML, MHTML and Markdown cost 21 (30 with the 9): WeasyPrint, which the user installs for these files, still
+  makes their PDFs (29 at most).
 - **What another engine makes a document of first** (`Intermediates`): data files and maps as CSV, e-mails as HTML,
   TeX, AsciiDoc, Typst and man pages as Pandoc's Markdown, and Word backups (`.wbk`) as DOCX are laid out here too, by
   edges at cost 10 for those sources only (`ConversionEdge.Sources`), so no other file takes a detour through the
@@ -5223,7 +5224,8 @@ never switches engines by itself.
 
 WeasyPrint (BSD-3-Clause, `Text/WeasyPrintConverter.cs`) is an optional download that makes PDFs of HTML the way a
 browser prints it, with Pango and HarfBuzz: headings, tables, bold, links, and Arabic, Hebrew or Indic text shaped and
-in the right order. The built-in route (HWPX writer → rhwp) keeps structure only and draws unshaped text (#1403).
+in the right order. Without it these files are the [Filee renderer](#filee-renderer-pdf-output)'s, which follows less of a page's CSS
+(#1403).
 
 - **Download**: Windows only for now, WeasyPrint's own "onedir" build (`weasyprint-windows-onedir.zip`, pinned in
   `engines.json`): `weasyprint.exe` with an `_internal` folder holding Python, Pango, HarfBuzz, Fontconfig, ... The
