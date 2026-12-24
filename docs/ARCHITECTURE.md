@@ -26,7 +26,7 @@
             │   · HWP text                                                                       │
             │ Bundled: rhwp (HWP→PDF, HWP↔HWPX) · Markdig                                        │
             │ Optional: FFmpeg · LibreOffice · calibre · Ghostscript · Pandoc · 7-Zip            │
-            │   · WeasyPrint                                                                     │
+            │   · WeasyPrint · Mayo (STEP to GLB)                                                │
             └────────────────────────────────────────────────────────────────────────────────────┘
 ```
 

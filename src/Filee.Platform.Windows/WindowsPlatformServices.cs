@@ -69,7 +69,21 @@ public sealed class WindowsPlatformServices : IPlatformServices
     /// <summary>True for a top-level window of Explorer, the desktop or another file manager.</summary>
     public static bool IsFileManager(string? windowClass, string? processName) =>
         windowClass is not null && FileManagerClasses.Contains(windowClass)
-        || processName is not null && FileManagerProcesses.Contains(processName);
+        || processName is not null
+            && (FileManagerProcesses.Contains(processName) || FileManagerProcesses.Contains(WithoutVersion(processName)));
+
+    /// <summary>
+    /// "arke-0.13.2" as "arke": a program run from the file it was downloaded as has its version in its name (#2394).
+    /// </summary>
+    private static string WithoutVersion(string processName)
+    {
+        var name = processName.TrimEnd("0123456789.".ToCharArray());
+        if (name.Length == processName.Length)
+            return processName;
+        if (name.EndsWith('v') || name.EndsWith('V'))
+            name = name[..^1];
+        return name.Length > 1 && name[^1] is '-' or '_' or ' ' ? name[..^1] : processName;
+    }
 
     public string? ProcessNameAt(int x, int y)
     {

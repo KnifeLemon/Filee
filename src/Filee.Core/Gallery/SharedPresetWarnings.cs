@@ -1,8 +1,9 @@
 // The warnings of a shared preset (#1530): settings the gallery allows that touch the installer's files (replacing,
 // trashing or moving originals, overwriting files, writing or removing metadata, a fixed AI model, edits drawn into
-// every file). The check derives them from preset.json; the gallery's CI copies the codes into meta.json and index.json
-// for the site, and the app derives them again from the file it installs, never trusting the index. The codes are a
-// contract with the site and the gallery's repository: add new ones, never rename one.
+// every file, a watermark whose logo the installer chooses). The check derives them from preset.json; the gallery's CI
+// copies the codes into meta.json and index.json for the site, and the app derives them again from the file it
+// installs, never trusting the index. The codes are a contract with the site and the gallery's repository: add new
+// ones, never rename one.
 
 using Filee.Core.Presets;
 
@@ -22,6 +23,7 @@ public static class SharedPresetWarnings
         ("copies_to_folder", Medium, "Copies files into a folder; you choose the folder after installing."),
         ("edits_metadata", Medium, "Writes metadata fields into the files it converts."),
         ("fixed_edits", Medium, "Draws the same marks, hidden areas, background or clip into every file it converts."),
+        ("watermark_logo", Medium, "Puts a logo watermark on every picture it converts. Choose your own logo in the preset after installing."),
         ("strips_metadata", Info, "Removes metadata (such as camera details, dates or location) from the files it converts."),
         ("uses_translate_model", Info, "Translates with a particular AI model, which you may need to download in Ollama."),
     ];
@@ -63,6 +65,8 @@ public static class SharedPresetWarnings
             yield return "edits_metadata";
         if (preset.Image.HasAnnotations || preset.Image.HidesAreas || preset.Image.AddsBackdrop || preset.Media.Clip is { Parts.Count: > 0 })
             yield return "fixed_edits";
+        if (preset.Image.HasWatermark && preset.ShowsWatermarkCard)   // elsewhere it is left out when installed
+            yield return "watermark_logo";
         if (!preset.Image.KeepMetadata || preset.Pdf.RemoveMetadata || preset.Pdf.CleanUp || preset.Media.RemoveMetadata
             || preset.Metadata is { Remove.Count: > 0 } or { RemoveLocation: true } or { RemoveAll: true })
             yield return "strips_metadata";

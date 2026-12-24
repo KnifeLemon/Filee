@@ -85,6 +85,7 @@ public sealed class EngineEnvironment(string dataDirectory)
         ["ghostscript"] = [windows ? "gswin64c.exe" : "gs"],
         ["ffmpeg"] = windows ? ["ffmpeg.exe", "ffprobe.exe"] : ["ffmpeg", "ffprobe"],
         ["calibre"] = [windows ? "ebook-convert.exe" : "ebook-convert"],
+        ["mayo"] = [windows ? "mayo-conv.exe" : "mayo-conv"],
         ["weasyprint"] = [windows ? "weasyprint.exe" : "weasyprint"],
         ["rhwp"] = [windows ? "rhwp.exe" : "rhwp"],
         ["7zip"] = [windows ? "7z.exe" : "7zz"],
@@ -162,11 +163,12 @@ public sealed class EngineEnvironment(string dataDirectory)
 
     /// <summary>
     /// Engines never taken from the PC: WeasyPrint, used only as Filee's copy or one the user picked (an old copy on
-    /// the PATH may not know --allowed-protocols, #1403), rhwp, used only as Filee's bundled copy, and 7-Zip (see
+    /// the PATH may not know --allowed-protocols, #1403), Mayo, for the same reason (its settings are known from 0.10),
+    /// rhwp, used only as Filee's bundled copy, and 7-Zip (see
     /// <see cref="UsesSystemCopy"/>). Settings → Engines doesn't report a copy of these found on the PC either, since it
     /// would never be used.
     /// </summary>
-    private static readonly HashSet<string> NeverFromSystem = ["weasyprint", "rhwp", "7zip"];
+    private static readonly HashSet<string> NeverFromSystem = ["weasyprint", "mayo", "rhwp", "7zip"];
 
     /// <summary>A program of the copy of package <paramref name="id"/> on the PC, or null.</summary>
     public static string? SystemProgram(string id, string program) =>

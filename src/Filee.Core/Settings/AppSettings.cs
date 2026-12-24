@@ -214,7 +214,7 @@ public sealed class DonutSettings
 public sealed class AppSettings
 {
     /// <summary>Current schema version. Increase when the format changes and add a migration.</summary>
-    public const int CurrentSchemaVersion = 168;
+    public const int CurrentSchemaVersion = 218;
 
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
 
@@ -382,7 +382,7 @@ public sealed class AppSettings
     public string? PreferredTranslateModel => AiServer == AiServerKind.Ollama ? PreferredOllamaModel : null;
 
     /// <summary>
-    /// Settings before schema 151 only: HWP / HWPX → PDF through LibreOffice and H2Orestart instead of rhwp. LibreOffice
+    /// Settings before schema 201 only: HWP / HWPX → PDF through LibreOffice and H2Orestart instead of rhwp. LibreOffice
     /// no longer opens HWP; the migration turns <see cref="FileeRenderer"/> on for whoever chose this (the other way
     /// around rhwp) and clears it, so it is never written again.
     /// </summary>
@@ -391,7 +391,7 @@ public sealed class AppSettings
 
     /// <summary>
     /// Filee's own renderer lays HWP, HWPX, documents read into Filee's document model and PowerPoint decks out to PDF
-    /// (on by default; schema 152 turned it on once for everyone). Off, they go through the HWPX writer and rhwp. A
+    /// (on by default; schema 202 turned it on once for everyone). Off, they go through the HWPX writer and rhwp. A
     /// document or deck with what it doesn't draw yet goes to LibreOffice when that is installed, else through those too.
     /// </summary>
     public bool FileeRenderer { get; set; } = true;

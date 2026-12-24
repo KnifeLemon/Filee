@@ -307,6 +307,128 @@
       </StackPanel>
     </Border>
 
+    <!-- Watermark (#2093): a logo of one's own on every picture the preset writes. Off until a logo is chosen; then
+         its place (a 3 × 3 picker, laid out left to right in every language, as the picture is), size, margin and
+         opacity as parts of each picture's shorter side, its colour, and a preview on a tall dark and a wide light
+         picture drawn by the converter's own code. -->
+    <Border x:Name="WatermarkCard" Classes="card" IsVisible="{Binding ShowImage}" Padding="14">
+      <StackPanel Spacing="10">
+        <StackPanel Spacing="10" DataContext="{Binding LogoWatermark}" x:DataType="vm:WatermarkCardViewModel">
+          <TextBlock Classes="h2" Text="{DynamicResource watermark.title}" />
+          <StackPanel Spacing="4">
+            <TextBlock Classes="label" Text="{DynamicResource watermark.logo}" />
+            <DockPanel>
+              <Border DockPanel.Dock="Left" Width="44" Height="32" CornerRadius="4" Background="#55606B" Margin="0,0,10,0"
+                      IsVisible="{Binding HasLogo}">
+                <Image Source="{Binding LogoThumbnail}" Stretch="Uniform" RenderOptions.BitmapInterpolationMode="HighQuality" />
+              </Border>
+              <!-- Choose… then ✕, in the order they read (Tab follows it). -->
+              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6" Margin="8,0,0,0">
+                <Button x:Name="WatermarkChoose" Content="{DynamicResource background.choose}" Click="OnChooseWatermarkLogo" />
+                <Button x:Name="WatermarkRemove" Content="✕" Padding="9,5" IsVisible="{Binding IsOn}" Click="OnRemoveWatermark"
+                        ToolTip.Tip="{DynamicResource watermark.remove}" AutomationProperties.Name="{DynamicResource watermark.remove}" />
+              </StackPanel>
+              <TextBlock Classes="caption" Text="{Binding LogoName}" IsVisible="{Binding HasLogo}" VerticalAlignment="Center"
+                         TextTrimming="CharacterEllipsis" />
+              <TextBlock Classes="caption" Text="{DynamicResource watermark.intro}" IsVisible="{Binding !IsOn}"
+                         VerticalAlignment="Center" TextWrapping="Wrap" />
+            </DockPanel>
+            <TextBlock x:Name="WatermarkChooseError" Classes="caption danger" Text="{Binding ChooseError}" TextWrapping="Wrap"
+                       IsVisible="{Binding ChooseError, Converter={x:Static ObjectConverters.IsNotNull}}"
+                       AutomationProperties.LiveSetting="Polite" />
+            <TextBlock x:Name="WatermarkMissing" Classes="caption danger" Text="{DynamicResource watermark.missing}" TextWrapping="Wrap"
+                       IsVisible="{Binding LogoMissing}" AutomationProperties.LiveSetting="Polite" />
+          </StackPanel>
+          <Grid ColumnDefinitions="Auto,18,*" IsVisible="{Binding IsOn}">
+            <StackPanel Spacing="4">
+              <TextBlock Classes="label" Text="{DynamicResource watermark.position}" />
+              <Border FlowDirection="LeftToRight" CornerRadius="6" BorderThickness="1" BorderBrush="{DynamicResource SubtleBorderBrush}"
+                      HorizontalAlignment="Left">
+                <ListBox x:Name="WatermarkSpots" ItemsSource="{Binding Spots}" SelectedItem="{Binding SelectedSpot}" Background="Transparent"
+                         Margin="3" AutomationProperties.Name="{DynamicResource watermark.position}">
+                  <ListBox.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <UniformGrid Rows="3" Columns="3" />
+                    </ItemsPanelTemplate>
+                  </ListBox.ItemsPanel>
+                  <ListBox.Styles>
+                    <Style Selector="ListBoxItem" x:DataType="vm:WatermarkSpot">
+                      <Setter Property="Padding" Value="0" />
+                      <Setter Property="Width" Value="26" />
+                      <Setter Property="Height" Value="24" />
+                      <Setter Property="CornerRadius" Value="4" />
+                      <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
+                      <Setter Property="ToolTip.Tip" Value="{Binding Name}" />
+                    </Style>
+                    <Style Selector="ListBoxItem:selected /template/ ContentPresenter">
+                      <Setter Property="Background" Value="Transparent" />
+                    </Style>
+                  </ListBox.Styles>
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:WatermarkSpot">
+                      <Panel>
+                        <Ellipse Width="6" Height="6" Fill="{DynamicResource SubtleBorderBrush}" IsVisible="{Binding !$parent[ListBoxItem].IsSelected}"
+                                 HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        <Ellipse Width="10" Height="10" Fill="{DynamicResource AccentBrush}" IsVisible="{Binding $parent[ListBoxItem].IsSelected}"
+                                 HorizontalAlignment="Center" VerticalAlignment="Center" />
+                      </Panel>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+              </Border>
+              <TextBlock Classes="label" Text="{DynamicResource watermark.colour}" Margin="0,6,0,0" />
+              <ComboBox ItemsSource="{Binding Colours}" SelectedItem="{Binding Colour}" MinWidth="130"
+                        AutomationProperties.Name="{DynamicResource watermark.colour}" />
+            </StackPanel>
+            <StackPanel Grid.Column="2" Spacing="6">
+              <StackPanel Spacing="2">
+                <DockPanel>
+                  <TextBlock DockPanel.Dock="Right" Text="{Binding SizeText}" FontWeight="SemiBold" />
+                  <TextBlock Classes="label" Text="{DynamicResource watermark.size}" />
+                </DockPanel>
+                <Slider Minimum="2" Maximum="60" Value="{Binding Size}" TickFrequency="1" IsSnapToTickEnabled="True"
+                        AutomationProperties.Name="{DynamicResource watermark.size}" />
+              </StackPanel>
+              <StackPanel Spacing="2">
+                <DockPanel>
+                  <TextBlock DockPanel.Dock="Right" Text="{Binding MarginText}" FontWeight="SemiBold" />
+                  <TextBlock Classes="label" Text="{DynamicResource watermark.margin}" />
+                </DockPanel>
+                <Slider Minimum="0" Maximum="20" Value="{Binding Margin}" TickFrequency="1" IsSnapToTickEnabled="True"
+                        AutomationProperties.Name="{DynamicResource watermark.margin}" />
+              </StackPanel>
+              <StackPanel Spacing="2">
+                <DockPanel>
+                  <TextBlock DockPanel.Dock="Right" Text="{Binding OpacityText}" FontWeight="SemiBold" />
+                  <TextBlock Classes="label" Text="{DynamicResource watermark.opacity}" />
+                </DockPanel>
+                <Slider Minimum="5" Maximum="100" Value="{Binding Opacity}" TickFrequency="1" IsSnapToTickEnabled="True"
+                        AutomationProperties.Name="{DynamicResource watermark.opacity}" />
+              </StackPanel>
+            </StackPanel>
+          </Grid>
+          <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource watermark.colour_hint}" IsVisible="{Binding IsOn}" />
+          <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource watermark.size_hint}" IsVisible="{Binding IsOn}" />
+          <StackPanel Spacing="4" IsVisible="{Binding IsOn}">
+            <TextBlock Classes="label" Text="{DynamicResource watermark.preview}" />
+            <!-- Both pictures have the same shorter side and share the width 1 : 2 at one scale, so their logos are the
+                 same size, as the hint above says. -->
+            <Grid ColumnDefinitions="*,10,2*" MaxWidth="460" HorizontalAlignment="Center" FlowDirection="LeftToRight">
+              <Border CornerRadius="4" ClipToBounds="True" VerticalAlignment="Center">
+                <Image x:Name="WatermarkPreviewTall" Source="{Binding TallPreview}" Stretch="Uniform" RenderOptions.BitmapInterpolationMode="HighQuality" />
+              </Border>
+              <Border Grid.Column="2" CornerRadius="4" ClipToBounds="True" VerticalAlignment="Center">
+                <Image x:Name="WatermarkPreviewWide" Source="{Binding WidePreview}" Stretch="Uniform" RenderOptions.BitmapInterpolationMode="HighQuality" />
+              </Border>
+            </Grid>
+          </StackPanel>
+        </StackPanel>
+        <TextBlock Classes="caption danger" TextWrapping="Wrap" Text="{DynamicResource watermark.originals_hint}"
+                   IsVisible="{Binding ShowWatermarkOriginalsHint}" />
+        <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource watermark.logo_hint}" />
+      </StackPanel>
+    </Border>
+
     <!-- Camera RAW (#1551): which picture of a RAW is used and, for its RAW data, the settings set in "Develop RAW" on
          a RAW of one's own (in a line here); whether each dropped RAW opens "Develop RAW" first. -->
     <Border x:Name="CameraRawCard" Classes="card" IsVisible="{Binding ShowCameraRaw}" Padding="14">
@@ -971,6 +1093,20 @@
           </StackPanel>
         </Grid>
         <TextBlock Classes="caption" Text="{DynamicResource presets.gcode_view_hint}" TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
+
+    <!-- Solid STEP models need a mesh before they can be converted or drawn. -->
+    <Border x:Name="StepCard" Classes="card" IsVisible="{Binding ShowStep}" Padding="14">
+      <StackPanel Spacing="10">
+        <TextBlock Classes="h2" Text="STEP" />
+        <Grid ColumnDefinitions="*,12,*">
+          <StackPanel>
+            <TextBlock Classes="label" Text="{DynamicResource presets.model_mesh_quality}" />
+            <ComboBox ItemsSource="{Binding ModelMeshQualities}" SelectedItem="{Binding ModelMeshQuality}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.model_mesh_quality}" />
+          </StackPanel>
+        </Grid>
+        <TextBlock Classes="caption" Text="{DynamicResource presets.model_mesh_quality_hint}" TextWrapping="Wrap" />
       </StackPanel>
     </Border>
 

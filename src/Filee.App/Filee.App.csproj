@@ -70,7 +70,8 @@
       <_Parameter2>$(FileeRepositoryUrl)</_Parameter2>
     </AssemblyAttribute>
     <!-- Published builds (installer, portable zip) set -p:FileeRelease=true: only they register Explorer and startup
-         entries (UpdateService.IsReleaseBuild), so running from source leaves the user's system alone. -->
+         entries and check for updates automatically (UpdateService.IsReleaseBuild), so running from source leaves
+         the user's system alone and never nags about public releases. -->
     <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute" Condition="'$(FileeRelease)' == 'true'">
       <_Parameter1>FileeRelease</_Parameter1>
       <_Parameter2>true</_Parameter2>
