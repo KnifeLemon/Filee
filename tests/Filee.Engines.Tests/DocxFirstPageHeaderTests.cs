@@ -25,8 +25,6 @@ public class DocxFirstPageHeaderTests(EngineFixture fx) : IClassFixture<EngineFi
 
     private async Task<List<(string Text, List<UglyToad.PdfPig.Content.Word> Words)>> PagesAsync(DocxBuilder docx)
     {
-        var rhwp = fx.Converters.Single(c => c.Id == "rhwp");
-        Assert.SkipUnless(fx.Catalog.StatusOf(rhwp).IsAvailable, "rhwp not found (pwsh build/fetch-engines.ps1 -Only rhwp)");
         var job = await fx.ConvertAsync([docx.Save(Path.Combine(fx.NewFolder(), "source.docx"))], new Preset { TargetFormat = "pdf" });
         Assert.True(job.State == JobState.Completed, string.Join("; ", job.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
         using var document = PdfDocument.Open(job.Outputs.Single());
@@ -82,20 +80,20 @@ public class DocxFirstPageHeaderTests(EngineFixture fx) : IClassFixture<EngineFi
     }
 
     [Fact]
-    public async Task Page_numbers_are_live_in_a_paragraph_and_Words_own_in_a_table()
+    public async Task Page_numbers_are_live_in_a_paragraph_and_in_a_table()
     {
-        // rhwp leaves a page number in a table in a text box blank.
+        // Not the numbers Word stored when it saved: 77, 88 and 99. (rhwp leaves a page number in a table in a text box
+        // blank, so an HWPX still gets Word's: ReportedCasesTests.Issue1152_page_x_of_y_in_a_first_page_header_table_...)
         var docx = new DocxBuilder();
-        var first = docx.Header(P(R("Live ") + Field("PAGE", "77")) + Table(P(R("Kept ") + Field("PAGE", "88") + R(" of ") + Field("NUMPAGES", "99"))) + P(""));
+        var first = docx.Header(P(R("Live ") + Field("PAGE", "77")) + Table(P(R("Table ") + Field("PAGE", "88") + R(" of ") + Field("NUMPAGES", "99"))) + P(""));
         docx.Paragraph(Body());
         docx.SectionProperties = Reference(first, "first") + DefaultPage + TitlePage;
 
-        var words = (await PagesAsync(docx))[0].Words.Select(w => w.Text).ToList();
+        var pages = await PagesAsync(docx);
+        var words = pages[0].Words.Select(w => w.Text).ToList();
 
-        Assert.DoesNotContain("77", words);
-        Assert.Contains("1", words);
-        Assert.Contains("88", words);
-        Assert.Contains("99", words);
+        Assert.True(pages.Count > 1);
+        Assert.Equal(["Live", "1", "Table", "1", "of", $"{pages.Count}"], words.Take(6));
     }
 
     [Fact]

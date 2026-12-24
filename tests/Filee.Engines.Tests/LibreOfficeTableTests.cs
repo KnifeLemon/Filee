@@ -14,26 +14,15 @@ using Filee.Engines.Typesetting;
 
 namespace Filee.Engines.Tests;
 
-[Collection("EngineEnvironment")] // FileeRenderer is process-wide; the table is about an app with it on, the default
-public sealed class LibreOfficeTableTests : IClassFixture<EngineFixture>, IDisposable
+public sealed class LibreOfficeTableTests(EngineFixture fx) : IClassFixture<EngineFixture>
 {
-    private readonly EngineFixture _fx;
-
-    public LibreOfficeTableTests(EngineFixture fx)
-    {
-        _fx = fx;
-        EngineEnvironment.FileeRenderer = true;
-    }
-
-    public void Dispose() => EngineEnvironment.FileeRenderer = false;
-
     /// <summary>Engines that are downloads or belong to the system: the table is about Filee's own code and LibreOffice.</summary>
     private static readonly HashSet<string> Optional =
         ["pandoc", "calibre", "weasyprint", "ghostscript", "ffmpeg", "tesseract", "whisper", "vision", "windows", "wic", "upscaler", "translator", "exiftool", "image3d"];
 
     private RoutePlanner Planner(bool libreOffice)
     {
-        var converters = _fx.Converters.Where(c => c.Id != "libreoffice" && !Optional.Contains(c.Id))
+        var converters = fx.Converters.Where(c => c.Id != "libreoffice" && !Optional.Contains(c.Id))
             .Select(c => c.Id == "layout" ? new FileeRendererConverter(() => libreOffice) : c).ToList();
         if (libreOffice)
             converters.Add(new Installed(LibreOfficeConverter.BuildEdges()));

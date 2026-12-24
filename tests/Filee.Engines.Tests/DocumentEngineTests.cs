@@ -1,5 +1,5 @@
-// Tests for engines that are downloaded or bundled separately (LibreOffice, rhwp).
-// They skip automatically when the engine is not available, so CI stays green without them.
+// Documents through Filee's own engines, and through those downloaded or bundled separately (LibreOffice, rhwp): the
+// tests of the latter skip when the engine is not available, so CI stays green without them.
 
 using System.IO.Compression;
 using Filee.Core.Conversion;
@@ -54,7 +54,6 @@ public class DocumentEngineTests(EngineFixture fx) : IClassFixture<EngineFixture
     [Fact]
     public async Task Hwpx_to_pdf()
     {
-        Assert.SkipUnless(fx.Converters.Any(c => c.Id is "rhwp" or "libreoffice" && fx.Catalog.StatusOf(c).IsAvailable), "no HWPX renderer");
         var hwpx = await fx.MakeHwpxAsync(fx.NewFolder());
 
         var job = await fx.ConvertAsync([hwpx], new Preset { TargetFormat = "pdf" });
@@ -64,9 +63,8 @@ public class DocumentEngineTests(EngineFixture fx) : IClassFixture<EngineFixture
     }
 
     [Fact]
-    public async Task Rhwp_converts_between_hwpx_and_hwp()
+    public async Task Hwpx_becomes_hwp_and_comes_back()
     {
-        SkipUnlessAvailable("rhwp");
         var hwpx = await fx.MakeHwpxAsync(fx.NewFolder());
 
         var hwp = await fx.ConvertAsync([hwpx], new Preset { TargetFormat = "hwp" });
@@ -79,7 +77,8 @@ public class DocumentEngineTests(EngineFixture fx) : IClassFixture<EngineFixture
 
         var back = await fx.ConvertAsync([hwp.Outputs.Single()], new Preset { TargetFormat = "hwpx" });
         Assert.Equal(JobState.Completed, back.State);
-        // Back to HWPX with Filee's own HWP reader, ranked above rhwp's export-hwpx.
+        // Both ways with Filee's own HWP writer and reader, ranked above rhwp's convert and export-hwpx.
+        Assert.Equal("hwpx-writer", Assert.Single(fx.Catalog.CreatePlanner().Plan("hwpx", "hwp")!.Steps).Converter.Id);
         Assert.Equal("hwpx-writer", Assert.Single(fx.Catalog.CreatePlanner().Plan("hwp", "hwpx")!.Steps).Converter.Id);
         Assert.Contains("두 번째 문단입니다", HwpxAssert.ReadBackText(back.Outputs.Single()));
     }
@@ -152,13 +151,12 @@ public class DocumentEngineTests(EngineFixture fx) : IClassFixture<EngineFixture
     }
 
     [Fact]
-    public async Task Csv_to_pdf_with_rhwp()
+    public async Task Csv_to_pdf()
     {
-        SkipUnlessAvailable("rhwp");
         var dir = fx.NewFolder();
         var csv = Path.Combine(dir, "재고.csv");
         await File.WriteAllLinesAsync(csv, ["품명,수량,단가", .. Enumerable.Range(1, 120).Select(i => $"부품 {i},{i},\"{i * 1000:N0}\"")], TestContext.Current.CancellationToken);
-        Assert.Equal(["hwpx-writer", "rhwp"], fx.Catalog.CreatePlanner(["rhwp"]).Plan("csv", "pdf")!.Steps.Select(s => s.Converter.Id));
+        Assert.Equal("layout", Assert.Single(fx.Catalog.CreatePlanner().Plan("csv", "pdf")!.Steps).Converter.Id);
 
         var job = await fx.ConvertAsync([csv], new Preset { TargetFormat = "pdf" });
 
@@ -167,4 +165,18 @@ public class DocumentEngineTests(EngineFixture fx) : IClassFixture<EngineFixture
             Assert.True(PDFtoImage.Conversion.GetPageCount(await File.ReadAllBytesAsync(job.Outputs.Single(), TestContext.Current.CancellationToken)) >= 2);
     }
 
+    [Fact]
+    public async Task With_the_renderer_off_a_document_goes_to_pdf_through_rhwp()
+    {
+        SkipUnlessAvailable("rhwp");
+        Assert.Equal(["hwpx-writer", "rhwp"], fx.RhwpCatalog.CreatePlanner().Plan("docx", "pdf")!.Steps.Select(s => s.Converter.Id));
+        Assert.Equal("rhwp", Assert.Single(fx.RhwpCatalog.CreatePlanner().Plan("hwpx", "pdf")!.Steps).Converter.Id);
+        var docx = new DocxBuilder().Paragraph(DocxBuilder.P(DocxBuilder.R("Through rhwp"))).Save(Path.Combine(fx.NewFolder(), "note.docx"));
+
+        var job = await fx.ConvertAsync([docx], new Preset { TargetFormat = "pdf" }, fx.RhwpCatalog);
+
+        Assert.True(job.State == JobState.Completed, string.Join("; ", job.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
+        using var pdf = UglyToad.PdfPig.PdfDocument.Open(job.Outputs.Single());
+        Assert.Contains("rhwp", pdf.GetPage(1).Text);
+    }
 }

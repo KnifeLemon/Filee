@@ -83,13 +83,13 @@ public class LegacyEbookWriterTests(EngineFixture fx) : IClassFixture<EngineFixt
     [Fact]
     public void Legacy_formats_are_written_without_calibre_and_calibre_ranked_first_takes_epub()
     {
-        var builtIn = new ConverterCatalog(fx.Converters.Where(c => !OptionalEngines.Contains(c.Id))) { Priority = fx.Catalog.Priority }.CreatePlanner(["rhwp"]);
+        var builtIn = new ConverterCatalog(fx.Converters.Where(c => !OptionalEngines.Contains(c.Id))) { Priority = fx.Catalog.Priority }.CreatePlanner();
         foreach (var to in EbookConverter.LegacyWriters)
             foreach (var from in new[] { "epub", "mobi", "azw3", "fb2", "htmlz", "chm", "pdb", "pml", "tcr", "rb", "snb", "oeb", "md", "html", "txt", "docx" })
                 if (from != to)
                     Assert.Equal("ebook", Assert.Single(builtIn.Plan(from, to)!.Steps).Converter.Id);
 
-        var withCalibre = fx.Catalog.CreatePlanner(["calibre", "rhwp"]);
+        var withCalibre = fx.Catalog.CreatePlanner(["calibre"]);
         foreach (var to in EbookConverter.LegacyWriters)
             Assert.Equal("ebook", Assert.Single(withCalibre.Plan("epub", to)!.Steps).Converter.Id);
 

@@ -1,5 +1,6 @@
-// Routes with LibreOffice installed and the Filee renderer off: the built-in route keeps what it can do, text rhwp can't
-// shape goes to LibreOffice, and HWP and HWPX never need it. With the renderer on: LibreOfficeHandOverTests.
+// Routes with LibreOffice installed: the built-in route keeps what it can do, and HWP and HWPX never need it. With the
+// Filee renderer off, text rhwp can't shape goes to LibreOffice. Files the renderer names something in:
+// LibreOfficeHandOverTests.
 
 using Filee.Core.Conversion;
 using Filee.Core.Settings;
@@ -28,7 +29,7 @@ public class LibreOfficeRouteTests(EngineFixture fx) : IClassFixture<EngineFixtu
         // With every optional engine there.
         var planner = Planner();
         Assert.DoesNotContain(fx.Converters.Single(c => c.Id == "libreoffice").Edges, e => e.From is "hwp" or "hwpx");
-        Assert.Equal("rhwp", Assert.Single(planner.Plan(from, "pdf")!.Steps).Converter.Id);
+        Assert.Equal("layout", Assert.Single(planner.Plan(from, "pdf")!.Steps).Converter.Id);
         Assert.Equal("docx-writer", Assert.Single(planner.Plan(from, "docx")!.Steps).Converter.Id);
         Assert.Equal("odt-writer", Assert.Single(planner.Plan(from, "odt")!.Steps).Converter.Id);
         foreach (var to in new[] { "pdf", "png", "docx", "odt", "hwp", "hwpx", "txt", "md", "html", "epub" }.Where(to => to != from))
@@ -41,16 +42,16 @@ public class LibreOfficeRouteTests(EngineFixture fx) : IClassFixture<EngineFixtu
     }
 
     [Theory]
-    [InlineData("docx", "hwpx-writer,rhwp")]
-    [InlineData("pptx", "hwpx-writer,rhwp")]
-    [InlineData("md", "hwpx-writer,rhwp")]
-    [InlineData("tsv", "hwpx-writer,rhwp")]
+    [InlineData("docx", "layout")]
+    [InlineData("pptx", "layout")]
+    [InlineData("md", "layout")]
+    [InlineData("tsv", "layout")]
     [InlineData("xlsx", "sheet-print")]
     [InlineData("xls", "sheet-print")]
     [InlineData("ods", "sheet-print")]
     [InlineData("xlsb", "sheet-print")]
     public void Office_files_go_the_built_in_way_with_libreoffice_installed(string from, string builtIn) =>
-        Assert.Equal(builtIn.Split(','), Planner().Plan(from, "pdf")!.Steps.Select(s => s.Converter.Id));
+        Assert.Equal(builtIn, Assert.Single(Planner().Plan(from, "pdf")!.Steps).Converter.Id);
 
     [Fact]
     public void Rtf_goes_to_txt_through_the_built_in_reader()
@@ -72,15 +73,16 @@ public class LibreOfficeRouteTests(EngineFixture fx) : IClassFixture<EngineFixtu
     [InlineData("html")]
     [InlineData("pptx")]
     [InlineData("hwpx")]
-    public void Text_that_needs_shaping_goes_to_libreoffice(string from)
+    public void With_the_renderer_off_text_that_needs_shaping_goes_to_libreoffice(string from)
     {
         // Issues #185 and #202: rhwp draws Gujarati and Arabic unshaped, so such a document never takes a route through it.
-        var route = Planner().Plan(from, "pdf", shaping: true);
+        var planner = Planner(without: "layout");
+        var route = planner.Plan(from, "pdf", shaping: true);
 
         Assert.NotNull(route);
         Assert.DoesNotContain(route.Steps, s => s.Converter.Id == "rhwp");
         Assert.Contains(route.Steps, s => s.Converter.Id == "libreoffice");
-        Assert.DoesNotContain(Planner().Plan(from, "png", shaping: true)!.Steps, s => s.Converter.Id == "rhwp");
+        Assert.DoesNotContain(planner.Plan(from, "png", shaping: true)!.Steps, s => s.Converter.Id == "rhwp");
     }
 
     [Theory]
@@ -94,10 +96,10 @@ public class LibreOfficeRouteTests(EngineFixture fx) : IClassFixture<EngineFixtu
     }
 
     [Fact]
-    public void Html_that_needs_shaping_reaches_libreoffice_as_docx()
+    public void With_the_renderer_off_html_that_needs_shaping_reaches_libreoffice_as_docx()
     {
         // Issue #1957: LibreOffice's own HTML import printed hidden text and cut tables off at the page edge.
-        var route = Planner().Plan("html", "pdf", shaping: true)!;
+        var route = Planner(without: "layout").Plan("html", "pdf", shaping: true)!;
         Assert.Equal(["docx-writer", "libreoffice"], route.Steps.Select(s => s.Converter.Id));
         Assert.DoesNotContain(LibreOfficeConverter.BuildEdges(), e => e.From == "html" && e.To == "pdf");
     }

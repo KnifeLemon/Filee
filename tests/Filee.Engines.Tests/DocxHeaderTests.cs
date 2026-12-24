@@ -41,8 +41,6 @@ public class DocxHeaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
 
     private async Task<string> PdfAsync(DocxBuilder docx)
     {
-        var rhwp = fx.Converters.Single(c => c.Id == "rhwp");
-        Assert.SkipUnless(fx.Catalog.StatusOf(rhwp).IsAvailable, "rhwp not found (pwsh build/fetch-engines.ps1 -Only rhwp)");
         var job = await fx.ConvertAsync([docx.Save(Path.Combine(fx.NewFolder(), "source.docx"))], new Preset { TargetFormat = "pdf" });
         Assert.True(job.State == JobState.Completed, string.Join("; ", job.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
         return job.Outputs.Single();

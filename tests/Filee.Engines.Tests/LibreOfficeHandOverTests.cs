@@ -12,27 +12,16 @@ using Filee.Engines.Typesetting;
 
 namespace Filee.Engines.Tests;
 
-[Collection("EngineEnvironment")] // FileeRenderer is process-wide
-public sealed class LibreOfficeHandOverTests : IClassFixture<EngineFixture>, IDisposable
+public sealed class LibreOfficeHandOverTests(EngineFixture fx) : IClassFixture<EngineFixture>
 {
     private const string DocxObject = "<w:p><w:r><w:object><o:OLEObject xmlns:o=\"urn:schemas-microsoft-com:office:office\" Type=\"Embed\" ProgID=\"Package\"/></w:object></w:r></w:p>";
     private const string OdfObject = "<draw:frame svg:width=\"5cm\" svg:height=\"5cm\"><draw:object-ole xlink:href=\"./Object 2\"/></draw:frame>";
     private const string SlideWarp = "<p:sp><p:spPr/><p:txBody><a:bodyPr><a:prstTxWarp prst=\"textArchUp\"/></a:bodyPr></p:txBody></p:sp>";
 
-    private readonly EngineFixture _fx;
-
-    public LibreOfficeHandOverTests(EngineFixture fx)
-    {
-        _fx = fx;
-        EngineEnvironment.FileeRenderer = true;
-    }
-
-    public void Dispose() => EngineEnvironment.FileeRenderer = false;
-
     /// <summary>A file of <paramref name="format"/>, with something the built-in engine can't draw when <paramref name="refused"/>.</summary>
     private string Make(string format, bool refused)
     {
-        var path = Path.Combine(_fx.NewFolder(), "file." + format);
+        var path = Path.Combine(fx.NewFolder(), "file." + format);
         switch (format)
         {
             case "docx" or "docm":
@@ -89,7 +78,7 @@ public sealed class LibreOfficeHandOverTests : IClassFixture<EngineFixture>, IDi
     private ConverterCatalog Catalog(bool installed, bool rhwp = true, Exception? failure = null)
     {
         var office = new StandIn("libreoffice", LibreOfficeConverter.BuildEdges(), failure);
-        var converters = _fx.Converters.Where(c => c.Id is not ("libreoffice" or "rhwp" or "pandoc" or "weasyprint" or "calibre")).Select(c => c.Id switch
+        var converters = fx.Converters.Where(c => c.Id is not ("libreoffice" or "rhwp" or "pandoc" or "weasyprint" or "calibre")).Select(c => c.Id switch
         {
             "layout" => new FileeRendererConverter(() => installed),
             "sheet-print" => new SheetPrintConverter { Fallback = (step, progress, token) => installed ? office.ConvertAsync(step, progress, token) : null },
@@ -105,7 +94,7 @@ public sealed class LibreOfficeHandOverTests : IClassFixture<EngineFixture>, IDi
     /// <summary>The engine that wrote the file: a stand-in's name, or "Filee" for a real PDF or PNG of Filee's own.</summary>
     private async Task<(string Engine, FileResult File)> ConvertAsync(string source, ConverterCatalog catalog, string target = "pdf")
     {
-        var job = await _fx.ConvertAsync([source], new Preset { TargetFormat = target }, catalog);
+        var job = await fx.ConvertAsync([source], new Preset { TargetFormat = target }, catalog);
         Assert.True(job.State == JobState.Completed, string.Join("; ", job.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
         var written = await File.ReadAllBytesAsync(Assert.Single(job.Outputs), TestContext.Current.CancellationToken);
         return (written.AsSpan().StartsWith("%PDF"u8) || written.AsSpan(1).StartsWith("PNG"u8) ? "Filee" : System.Text.Encoding.UTF8.GetString(written), job.Files.Single());
@@ -176,16 +165,16 @@ public sealed class LibreOfficeHandOverTests : IClassFixture<EngineFixture>, IDi
     public async Task A_file_only_libreoffice_reads_fails_with_its_reason(string format)
     {
         // Word 6.0 and PowerPoint 95: with LibreOffice failing on it the advice to install LibreOffice would be wrong.
-        var path = Path.Combine(_fx.NewFolder(), "old." + format);
+        var path = Path.Combine(fx.NewFolder(), "old." + format);
         await File.WriteAllBytesAsync(path, format == "doc"
             ? HwpBuilder.Cfb([("WordDocument", [0xDC, 0xA5, 0x65, 0x00, .. new byte[600]])])
             : HwpBuilder.Cfb([("PP40", new byte[600])]), TestContext.Current.CancellationToken);
 
-        var failing = await _fx.ConvertAsync([path], new Preset { TargetFormat = "pdf" }, Catalog(installed: true, failure: new InvalidOperationException("LibreOffice stopped")));
+        var failing = await fx.ConvertAsync([path], new Preset { TargetFormat = "pdf" }, Catalog(installed: true, failure: new InvalidOperationException("LibreOffice stopped")));
         Assert.Equal("LibreOffice stopped", failing.Files.Single().ErrorDetail);
         Assert.Equal("libreoffice", (await ConvertAsync(path, Catalog(installed: true))).Engine);
 
-        var without = (await _fx.ConvertAsync([path], new Preset { TargetFormat = "pdf" }, Catalog(installed: false))).Files.Single();
+        var without = (await fx.ConvertAsync([path], new Preset { TargetFormat = "pdf" }, Catalog(installed: false))).Files.Single();
         Assert.Equal(FileState.Failed, without.State);
         Assert.True(without.ErrorKey == "error.old_ppt_needs_libreoffice" || without.ErrorDetail!.Contains("Install LibreOffice", StringComparison.Ordinal), without.ErrorKey);
     }
@@ -195,7 +184,7 @@ public sealed class LibreOfficeHandOverTests : IClassFixture<EngineFixture>, IDi
     [InlineData(false)]
     public async Task A_damaged_file_and_one_with_a_password_keep_their_reason(bool installed)
     {
-        var folder = _fx.NewFolder();
+        var folder = fx.NewFolder();
         var locked = Path.Combine(folder, "locked.hwp");
         await File.WriteAllBytesAsync(locked, new HwpBuilder { Flags = 2 }.PlainDocInfo().SectionStart().Build(), TestContext.Current.CancellationToken);
         var damaged = Path.Combine(folder, "damaged.docx");
@@ -206,7 +195,7 @@ public sealed class LibreOfficeHandOverTests : IClassFixture<EngineFixture>, IDi
 
         foreach (var path in new[] { locked, damaged, encrypted })
         {
-            var file = (await _fx.ConvertAsync([path], new Preset { TargetFormat = "pdf" }, Catalog(installed, failure: new InvalidOperationException("LibreOffice stopped")))).Files.Single();
+            var file = (await fx.ConvertAsync([path], new Preset { TargetFormat = "pdf" }, Catalog(installed, failure: new InvalidOperationException("LibreOffice stopped")))).Files.Single();
             Assert.Equal(FileState.Failed, file.State);
             Assert.NotEqual("LibreOffice stopped", file.ErrorDetail);
             Assert.Empty(file.Outputs);
@@ -219,7 +208,7 @@ public sealed class LibreOfficeHandOverTests : IClassFixture<EngineFixture>, IDi
     [InlineData("eml", "From: a@example.com\r\nTo: b@example.com\r\nSubject: Filee\r\nContent-Type: text/plain\r\n\r\nHello\r\n")]
     public async Task A_file_another_engine_makes_a_document_of_is_drawn_by_the_renderer(string format, string content)
     {
-        var path = Path.Combine(_fx.NewFolder(), "file." + format);
+        var path = Path.Combine(fx.NewFolder(), "file." + format);
         await File.WriteAllTextAsync(path, content, TestContext.Current.CancellationToken);
 
         Assert.Equal("Filee", (await ConvertAsync(path, Catalog(installed: false))).Engine);
@@ -236,7 +225,7 @@ public sealed class LibreOfficeHandOverTests : IClassFixture<EngineFixture>, IDi
         {
             foreach (var others in new[] { false, true })
             {
-                var engines = _fx.Converters.Where(c => c.Id is not ("libreoffice" or "rhwp") && (others || !optional.Contains(c.Id))).ToList();
+                var engines = fx.Converters.Where(c => c.Id is not ("libreoffice" or "rhwp") && (others || !optional.Contains(c.Id))).ToList();
                 engines.Add(new StandIn("rhwp", new Hwp.RhwpConverter().Edges));
                 if (office)
                     engines.Add(new StandIn("libreoffice", LibreOfficeConverter.BuildEdges()));

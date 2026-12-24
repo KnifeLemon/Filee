@@ -71,7 +71,7 @@ public sealed class EngineEnvironment(string dataDirectory)
     /// <summary>
     /// Filee's own renderer lays documents out to PDF (Settings → Engines). Re-check the engines after a change.
     /// The app and the command line set it from the settings, where it is on by default; off here for a host that reads
-    /// no settings (the engine tests, which turn it on where they test it).
+    /// no settings. The engine tests turn it on for the whole run (FileeRendererOn).
     /// </summary>
     public static bool FileeRenderer { get; set; }
 

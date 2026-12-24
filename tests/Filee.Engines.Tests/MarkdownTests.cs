@@ -69,8 +69,7 @@ public class MarkdownTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal("markdown", Assert.Single(planner.Plan("md", "html")!.Steps).Converter.Id);
         Assert.Equal("markdown", Assert.Single(planner.Plan("md", "txt")!.Steps).Converter.Id);
         Assert.Equal("hwpx-writer", Assert.Single(planner.Plan("md", "hwpx")!.Steps).Converter.Id);
-        // PDF: the built-in HWPX writer, then rhwp (bundled with the installer).
-        Assert.Equal(["hwpx-writer", "rhwp"], BuiltInPlanner("rhwp").Plan("md", "pdf")!.Steps.Select(s => s.Converter.Id));
+        Assert.Equal("layout", Assert.Single(planner.Plan("md", "pdf")!.Steps).Converter.Id);
     }
 
     [Fact]
@@ -324,12 +323,10 @@ public class MarkdownTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Null(body[1].Element(w + "pPr")?.Element(w + "pBdr"));
     }
 
-    /// <summary>The issue itself: what rhwp puts on the page, a grey bar taller than a line beside the quote's background.</summary>
+    /// <summary>The issue itself: what is on the page, a grey bar taller than a line beside the quote's background.</summary>
     [Fact]
     public async Task A_block_quote_is_drawn_in_the_pdf()
     {
-        var rhwp = fx.Converters.Single(c => c.Id == "rhwp");
-        Assert.SkipUnless(fx.Catalog.StatusOf(rhwp).IsAvailable, "rhwp not found (pwsh build/fetch-engines.ps1 -Only rhwp)");
         var input = Path.Combine(fx.NewFolder(), "quote.md");
         await File.WriteAllTextAsync(input, $"# Title\n\n > {QuoteLine}{QuoteLine}{QuoteLine}{QuoteLine}\n\nAfter", TestContext.Current.CancellationToken);
 
@@ -425,8 +422,6 @@ public class MarkdownTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [Fact]
     public async Task Markdown_to_pdf_with_built_in_engines()
     {
-        var rhwp = fx.Converters.Single(c => c.Id == "rhwp");
-        Assert.SkipUnless(fx.Catalog.StatusOf(rhwp).IsAvailable, "rhwp not found (pwsh build/fetch-engines.ps1 -Only rhwp)");
         var dir = fx.NewFolder();
         var md = await WriteSampleAsync(dir);
 

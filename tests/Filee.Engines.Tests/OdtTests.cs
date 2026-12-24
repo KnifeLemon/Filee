@@ -558,10 +558,10 @@ public class OdtTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [Fact]
     public void Odt_routes_need_no_optional_engine()
     {
-        var builtIn = BuiltInPlanner("rhwp");
+        var builtIn = BuiltInPlanner();
         Assert.Equal("docx-writer", Assert.Single(builtIn.Plan("odt", "docx")!.Steps).Converter.Id);
         Assert.Equal("hwpx-writer", Assert.Single(builtIn.Plan("odt", "hwpx")!.Steps).Converter.Id);
-        Assert.Equal(["hwpx-writer", "rhwp"], builtIn.Plan("odt", "pdf")!.Steps.Select(s => s.Converter.Id));
+        Assert.Equal("layout", Assert.Single(builtIn.Plan("odt", "pdf")!.Steps).Converter.Id);
         foreach (var to in new[] { "md", "html", "epub", "txt" })
             Assert.DoesNotContain(builtIn.Plan("odt", to)!.Steps, s => OptionalEngines.Contains(s.Converter.Id));
         foreach (var from in new[] { "docx", "md", "html", "hwpx", "pdf", "xlsx", "pptx" })
@@ -569,7 +569,7 @@ public class OdtTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Null(builtIn.Plan("odt", "odt"));
 
         // The built-in reader and writer win when Pandoc and LibreOffice are installed too.
-        var all = fx.Catalog.CreatePlanner(["pandoc", "libreoffice", "rhwp"]);
+        var all = fx.Catalog.CreatePlanner(["pandoc", "libreoffice"]);
         Assert.Equal("docx-writer", Assert.Single(all.Plan("odt", "docx")!.Steps).Converter.Id);
         Assert.Equal("odt-writer", Assert.Single(all.Plan("docx", "odt")!.Steps).Converter.Id);
         Assert.Equal("odt-writer", Assert.Single(all.Plan("md", "odt")!.Steps).Converter.Id);

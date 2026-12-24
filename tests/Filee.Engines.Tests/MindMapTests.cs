@@ -16,7 +16,6 @@ using static Filee.Engines.Tests.MarkupTestKit;
 
 namespace Filee.Engines.Tests;
 
-[Collection("EngineEnvironment")] // the PDF check turns the Filee renderer on, which is process-wide
 public class MindMapTests(EngineFixture fx) : IClassFixture<EngineFixture>
 {
     /// <summary>A Freeplane map: icons, rich text, notes, details, attributes, a Markdown note, links, five levels.</summary>
@@ -312,20 +311,9 @@ public class MindMapTests(EngineFixture fx) : IClassFixture<EngineFixture>
                 Assert.Equal(engine, Assert.Single(planner.Plan(format, to)!.Steps).Converter.Id);
         }
 
-        // PDF draws the map (MindMapDrawingTests), with the Filee renderer on too.
-        var renderer = EngineEnvironment.FileeRenderer;
-        EngineEnvironment.FileeRenderer = true;
-        try
-        {
-            fx.Catalog.Refresh();
-            foreach (var format in MindMapReader.Formats)
-                Assert.Equal("drawing", Assert.Single(fx.Catalog.CreatePlanner().Plan(format, "pdf")!.Steps).Converter.Id);
-        }
-        finally
-        {
-            EngineEnvironment.FileeRenderer = renderer;
-            fx.Catalog.Refresh();
-        }
+        // PDF draws the map (MindMapDrawingTests), not the renderer its outline.
+        foreach (var format in MindMapReader.Formats)
+            Assert.Equal("drawing", Assert.Single(fx.Catalog.CreatePlanner().Plan(format, "pdf")!.Steps).Converter.Id);
     }
 
     [Fact]

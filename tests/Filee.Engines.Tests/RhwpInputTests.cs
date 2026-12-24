@@ -168,16 +168,18 @@ public class RhwpInputTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.NotNull(zip.GetEntry(RhwpInput.Hwp5OriginMarker)); // rhwp still reads the rest like the HWP it came from
     }
 
-    [Fact]
-    public async Task The_table_floating_in_a_cell_stays_above_the_next_paragraph_in_the_pdf()
+    [Theory]
+    [InlineData("rhwp")]
+    [InlineData("layout")]
+    public async Task The_table_floating_in_a_cell_stays_above_the_next_paragraph_in_the_pdf(string engine)
     {
-        var rhwp = fx.Converters.Single(c => c.Id == "rhwp");
-        Assert.SkipUnless(fx.Catalog.StatusOf(rhwp).IsAvailable, "rhwp not found (pwsh build/fetch-engines.ps1 -Only rhwp)");
+        var converter = fx.Converters.Single(c => c.Id == engine);
+        Assert.SkipUnless(fx.Catalog.StatusOf(converter).IsAvailable, "rhwp not found (pwsh build/fetch-engines.ps1 -Only rhwp)");
         var dir = fx.NewFolder();
         var hwpx = await MakeFormAsync(dir, fromHwp: true);
         var pdf = Path.Combine(dir, "form.pdf");
 
-        await rhwp.ConvertAsync(new ConversionStep(hwpx, "hwpx", "pdf", new Preset(), new HwpxAssert.FixedPath(pdf), dir), null, TestContext.Current.CancellationToken);
+        await converter.ConvertAsync(new ConversionStep(hwpx, "hwpx", "pdf", new Preset(), new HwpxAssert.FixedPath(pdf), dir), null, TestContext.Current.CancellationToken);
 
         using var document = PdfDocument.Open(pdf);
         var words = document.GetPage(1).GetWords().ToDictionary(w => w.Text, w => w.BoundingBox);
@@ -236,15 +238,17 @@ public class RhwpInputTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Null(RhwpInput.Prepare(copy, dir, HalfEm)); // nothing left to do
     }
 
-    [Fact]
-    public async Task The_title_of_a_title_slide_stays_above_its_subtitle_in_the_pdf()
+    [Theory]
+    [InlineData("rhwp")]
+    [InlineData("layout")]
+    public async Task The_title_of_a_title_slide_stays_above_its_subtitle_in_the_pdf(string engine)
     {
-        var rhwp = fx.Converters.Single(c => c.Id == "rhwp");
-        Assert.SkipUnless(fx.Catalog.StatusOf(rhwp).IsAvailable, "rhwp not found (pwsh build/fetch-engines.ps1 -Only rhwp)");
+        var converter = fx.Converters.Single(c => c.Id == engine);
+        Assert.SkipUnless(fx.Catalog.StatusOf(converter).IsAvailable, "rhwp not found (pwsh build/fetch-engines.ps1 -Only rhwp)");
         var dir = fx.NewFolder();
         var pdf = Path.Combine(dir, "title.pdf");
 
-        await rhwp.ConvertAsync(new ConversionStep(TitleSlideHwpx(dir), "hwpx", "pdf", new Preset(), new HwpxAssert.FixedPath(pdf), dir), null, TestContext.Current.CancellationToken);
+        await converter.ConvertAsync(new ConversionStep(TitleSlideHwpx(dir), "hwpx", "pdf", new Preset(), new HwpxAssert.FixedPath(pdf), dir), null, TestContext.Current.CancellationToken);
 
         using var document = PdfDocument.Open(pdf);
         var page = document.GetPage(1);

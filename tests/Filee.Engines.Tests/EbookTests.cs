@@ -36,8 +36,6 @@ public class EbookTests(EngineFixture fx) : IClassFixture<EngineFixture>
         return job.Files.Single().ErrorDetail ?? "";
     }
 
-    private bool HasRhwp => fx.Catalog.StatusOf(fx.Converters.Single(c => c.Id == "rhwp")).IsAvailable;
-
     private bool HasCalibre => fx.Catalog.StatusOf(fx.Converters.Single(c => c.Id == "calibre")).IsAvailable;
 
     private static int PdfPages(string pdf)
@@ -55,11 +53,11 @@ public class EbookTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [Fact]
     public void E_book_routes_use_the_built_in_engine()
     {
-        var planner = BuiltInPlanner("rhwp");
+        var planner = BuiltInPlanner();
 
         // E-book readers are also registered with the HWPX writer, which comes first in the default engine order.
-        Assert.Equal(["hwpx-writer", "rhwp"], planner.Plan("epub", "pdf")!.Steps.Select(s => s.Converter.Id));
-        Assert.Equal(["hwpx-writer", "rhwp", "pdfium"], planner.Plan("mobi", "png")!.Steps.Select(s => s.Converter.Id));
+        Assert.Equal("layout", Assert.Single(planner.Plan("epub", "pdf")!.Steps).Converter.Id);
+        Assert.Equal(["layout", "pdfium"], planner.Plan("mobi", "png")!.Steps.Select(s => s.Converter.Id));
         foreach (var (from, to) in new[] { ("mobi", "epub"), ("azw3", "epub"), ("fb2", "epub"), ("epub", "fb2"), ("md", "epub"), ("docx", "epub"), ("epub", "txt"), ("cbr", "pdf"), ("pdf", "cbz"), ("azw4", "pdf"), ("htmlz", "txtz") })
             Assert.Equal("ebook", Assert.Single(planner.Plan(from, to)!.Steps).Converter.Id);
         Assert.Equal("ebook", Assert.Single(planner.Plan("epub", "mobi")!.Steps).Converter.Id); // MobiWriter, no calibre
@@ -88,13 +86,13 @@ public class EbookTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
-    public void Calibre_makes_e_book_pdfs_only_when_ranked_above_the_hwpx_writer()
+    public void With_the_renderer_off_calibre_makes_e_book_pdfs_only_when_ranked_above_the_hwpx_writer()
     {
         string[] installed = ["calibre", "rhwp", "pandoc", "libreoffice"];
         var writer = fx.Catalog.Priority.ToList().IndexOf("hwpx-writer");
         RoutePlanner Planner(IReadOnlyList<string> priority) =>
-            new ConverterCatalog(fx.Converters) { Priority = priority }.CreatePlanner(installed);
-        var byDefault = fx.Catalog.CreatePlanner(installed);
+            new ConverterCatalog(fx.Converters.Where(c => c.Id != "layout")) { Priority = priority }.CreatePlanner(installed);
+        var byDefault = fx.RhwpCatalog.CreatePlanner(installed);
         var belowWriter = Planner(CalibreAt(writer + 1));
         var aboveWriter = Planner(CalibreAt(writer));
         var first = Planner(CalibreAt(0));
@@ -114,6 +112,19 @@ public class EbookTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal("calibre", Assert.Single(byDefault.Plan("lit", "pdf")!.Steps).Converter.Id);
         // Other documents keep their engines.
         Assert.DoesNotContain("calibre", first.Plan("docx", "pdf")!.Steps.Select(s => s.Converter.Id));
+    }
+
+    [Fact]
+    public void The_renderer_makes_e_book_pdfs_wherever_calibre_is_ranked()
+    {
+        foreach (var at in new[] { 0, fx.Catalog.Priority.Count - 1 })
+        {
+            var planner = new ConverterCatalog(fx.Converters) { Priority = CalibreAt(at) }.CreatePlanner(["calibre"]);
+            foreach (var from in CalibreConverter.PdfInputs.Except(CalibreConverter.OnlyCalibreReads))
+                Assert.Equal("layout", Assert.Single(planner.Plan(from, "pdf")!.Steps).Converter.Id);
+            foreach (var from in CalibreConverter.OnlyCalibreReads)
+                Assert.Equal("calibre", Assert.Single(planner.Plan(from, "pdf")!.Steps).Converter.Id);
+        }
     }
 
     // ───────────────────────── EPUB ─────────────────────────
@@ -168,7 +179,6 @@ public class EbookTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [Fact]
     public async Task Epub_to_pdf_puts_every_chapter_on_its_own_page()
     {
-        Assert.SkipUnless(HasRhwp, "rhwp not found (pwsh build/fetch-engines.ps1 -Only rhwp)");
         var pdf = await ConvertAsync(EbookBuilders.Epub(fx.NewFolder()), "pdf");
 
         Assert.True(PdfPages(pdf) >= 3);
@@ -679,7 +689,8 @@ public class EbookTests(EngineFixture fx) : IClassFixture<EngineFixture>
     {
         Assert.SkipUnless(HasCalibre, "calibre not found (pwsh build/fetch-engines.ps1 -Only calibre)");
         var epub = EbookBuilders.Epub(fx.NewFolder());
-        var catalog = new ConverterCatalog(fx.Converters) { Priority = CalibreAt(0) };
+        // Without the renderer, which would make the PDF itself.
+        var catalog = new ConverterCatalog(fx.Converters.Where(c => c.Id != "layout")) { Priority = CalibreAt(0) };
         await using var queue = new JobQueue(catalog);
         var job = new ConversionJob([epub], new Preset { TargetFormat = "pdf" }, "pdf");
 

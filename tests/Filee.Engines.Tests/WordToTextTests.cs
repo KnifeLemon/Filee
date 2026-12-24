@@ -13,8 +13,7 @@ using static Filee.Engines.Tests.DocxBuilder;
 
 namespace Filee.Engines.Tests;
 
-[Collection("EngineEnvironment")] // the Filee renderer is on, as in the app, so the route through a PDF is there to lose
-public sealed class WordToBuiltInTextTests(EngineFixture fx) : IClassFixture<EngineFixture>, IDisposable
+public sealed class WordToBuiltInTextTests(EngineFixture fx) : IClassFixture<EngineFixture>
 {
     /// <summary>What every document here comes out as.</summary>
     private static readonly string[] Expected =
@@ -39,15 +38,8 @@ public sealed class WordToBuiltInTextTests(EngineFixture fx) : IClassFixture<Eng
         "",
     ];
 
-    public void Dispose()
-    {
-        EngineEnvironment.FileeRenderer = false;
-        fx.Catalog.Refresh();
-    }
-
     private async Task<string> ConvertAsync(string source, string format)
     {
-        EngineEnvironment.FileeRenderer = true;
         var catalog = new ConverterCatalog(fx.Converters.Where(c => c.Id is not ("libreoffice" or "pandoc")))
         {
             Priority = new AppSettings().EnginePriority,

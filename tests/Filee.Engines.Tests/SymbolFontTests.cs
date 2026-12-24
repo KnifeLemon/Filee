@@ -5,6 +5,7 @@
 using Filee.Core.Conversion;
 using Filee.Core.Presets;
 using Filee.Engines.Hwp.Hwpx;
+using Filee.Engines.Typesetting;
 using UglyToad.PdfPig;
 using static Filee.Engines.Tests.DocxBuilder;
 using static Filee.Engines.Tests.HwpxAssert;
@@ -122,11 +123,10 @@ public class SymbolFontTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
-    public async Task Rhwp_draws_the_check_boxes_in_the_pdf()
+    public async Task The_check_boxes_are_drawn_in_the_pdf()
     {
-        var rhwp = fx.Converters.Single(c => c.Id == "rhwp");
-        Assert.SkipUnless(fx.Catalog.StatusOf(rhwp).IsAvailable, "rhwp not found (pwsh build/fetch-engines.ps1 -Only rhwp)");
-
+        // A Linux computer with only Latin text fonts has nothing to draw them with.
+        Assert.SkipWhen("☑☐☒✓✗α≥".Any(c => SystemFonts.Instance.ForCharacter(c, FontStyle.Regular, null) is null), "no font with check boxes on this computer");
         var pdf = await ConvertAsync(SymbolDocument(), "pdf");
         using var document = PdfDocument.Open(pdf);
         var letters = document.GetPages().SelectMany(p => p.Letters).ToList();

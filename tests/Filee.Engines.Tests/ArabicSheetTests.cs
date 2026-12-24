@@ -114,8 +114,8 @@ public class ArabicSheetTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [Fact]
     public async Task A_persian_number_format_is_never_drawn_unshaped()
     {
-        // The sheet print engine shapes it; rhwp, which can't, is never the route.
-        var planned = fx.Catalog.CreatePlanner(["rhwp"]).Plan("xlsx", "pdf", shaping: true)!;
+        // The sheet print engine shapes it.
+        var planned = fx.Catalog.CreatePlanner().Plan("xlsx", "pdf", shaping: true)!;
         Assert.Equal("sheet-print", Assert.Single(planned.Steps).Converter.Id);
 
         var job = await fx.ConvertAsync([NumberWithFormat("rial.xlsx", "ریال")], new Preset { TargetFormat = "pdf" });
@@ -130,7 +130,7 @@ public class ArabicSheetTests(EngineFixture fx) : IClassFixture<EngineFixture>
     public async Task An_arabic_sheet_is_never_drawn_unshaped(string format)
     {
         var path = format == "xlsx" ? Xlsx("statement.xlsx", Statement) : Xls("statement.xls", Statement);
-        var planned = fx.Catalog.CreatePlanner(["rhwp"]).Plan(format, "pdf", shaping: true)!;
+        var planned = fx.Catalog.CreatePlanner().Plan(format, "pdf", shaping: true)!;
         Assert.Equal("sheet-print", Assert.Single(planned.Steps).Converter.Id);
 
         var job = await fx.ConvertAsync([path], new Preset { TargetFormat = "pdf" });

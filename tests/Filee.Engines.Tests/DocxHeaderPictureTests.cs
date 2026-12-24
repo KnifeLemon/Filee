@@ -1,4 +1,4 @@
-// A floating logo in the header of a Word document, through rhwp to PDF (issue #1152).
+// A floating logo in the header of a Word document, to PDF (issue #1152).
 
 using System.IO.Compression;
 using Filee.Core.Conversion;
@@ -25,9 +25,6 @@ public class DocxHeaderPictureTests(EngineFixture fx) : IClassFixture<EngineFixt
 
     private async Task<string> PdfAsync(string header)
     {
-        var rhwp = fx.Converters.Single(c => c.Id == "rhwp");
-        Assert.SkipUnless(fx.Catalog.StatusOf(rhwp).IsAvailable, "rhwp not found (pwsh build/fetch-engines.ps1 -Only rhwp)");
-
         var docx = new DocxBuilder().Paragraph(P(R("Body")));
         docx.SectionProperties = $"<w:headerReference w:type=\"default\" r:id=\"{docx.Header(header)}\"/>{DefaultPage}";
         var path = docx.Save(Path.Combine(fx.NewFolder(), "source.docx"));

@@ -1213,7 +1213,7 @@ public class PresetAvailabilityTests
         {
             new FakeWbkOpener(),
             new FakeConverter("hwpx-writer", ("docx", "hwpx")),
-            new FakeConverter("rhwp", ("hwpx", "pdf")),
+            new FakeConverter("layout", ("hwpx", "pdf")),
             new FakeConverter("pdfium", ("pdf", "png")),
             new FakeConverter("document-tables", [new ConversionEdge("docx", "xlsx", DirectOnly: true)]),
             new FakeConverter("translator", [new ConversionEdge("docx", "docx", Translate: true)]),
@@ -1251,7 +1251,7 @@ public class PresetAvailabilityTests
         {
             new FakeBakOpener(),
             new FakeConverter("hwpx-writer", ("docx", "hwpx")),
-            new FakeConverter("rhwp", ("hwpx", "pdf")),
+            new FakeConverter("layout", ("hwpx", "pdf")),
             new FakeConverter("pdfium", ("pdf", "tiff")),
             new FakeConverter("document-tables", [new ConversionEdge("docx", "xlsx", DirectOnly: true)]),
             new FakeConverter("translator", [new ConversionEdge("docx", "docx", Translate: true)]),

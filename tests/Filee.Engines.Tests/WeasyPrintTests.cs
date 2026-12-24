@@ -38,9 +38,9 @@ public sealed partial class WeasyPrintTests(EngineFixture fx) : IClassFixture<En
     // ───────────────────────── Routes ─────────────────────────
 
     [Fact]
-    public void WeasyPrint_makes_the_pdfs_of_pages_markdown_and_e_mails()
+    public void With_the_renderer_off_weasyprint_makes_the_pdfs_of_pages_markdown_and_e_mails()
     {
-        var planner = fx.Catalog.CreatePlanner([.. Others, "weasyprint"]);
+        var planner = fx.RhwpCatalog.CreatePlanner([.. Others, "weasyprint"]);
 
         Assert.Equal(["weasyprint"], Ids(planner.Plan("html", "pdf")));
         Assert.Equal(["markdown", "weasyprint"], Ids(planner.Plan("md", "pdf")));
@@ -53,13 +53,13 @@ public sealed partial class WeasyPrintTests(EngineFixture fx) : IClassFixture<En
     }
 
     [Fact]
-    public void WeasyPrint_wins_wherever_it_is_in_the_engine_order()
+    public void With_the_renderer_off_weasyprint_wins_wherever_it_is_in_the_engine_order()
     {
         foreach (var index in new[] { 0, fx.Catalog.Priority.Count })
         {
             var order = fx.Catalog.Priority.Where(id => id != "weasyprint").ToList();
             order.Insert(Math.Min(index, order.Count), "weasyprint");
-            var planner = new ConverterCatalog(fx.Converters) { Priority = order }.CreatePlanner([.. Others, "weasyprint"]);
+            var planner = new ConverterCatalog(fx.Converters.Where(c => c.Id != "layout")) { Priority = order }.CreatePlanner([.. Others, "weasyprint"]);
             foreach (var from in WeasyPrintConverter.Sources)
                 Assert.Equal("weasyprint", Ids(planner.Plan(from, "pdf")).Last());
         }
@@ -321,7 +321,7 @@ public sealed partial class WeasyPrintTests(EngineFixture fx) : IClassFixture<En
 
     private async Task<string> ToPdfAsync(string input)
     {
-        var job = await fx.ConvertAsync([input], new Preset { TargetFormat = "pdf" });
+        var job = await fx.ConvertAsync([input], new Preset { TargetFormat = "pdf" }, fx.RhwpCatalog);
         Assert.True(job.State == JobState.Completed, string.Join("; ", job.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
         return job.Outputs.Single();
     }
