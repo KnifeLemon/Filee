@@ -3,11 +3,7 @@
 # layout of installer/macos/dmg, built with dmgbuild, pinned in installer/macos/dmg/requirements.txt). The image
 # itself is not signed, and neither it nor the app is notarized here.
 #
-# Linux packages must run on Ubuntu 22.04 (glibc 2.35). rhwp's Linux release needs a newer glibc, so CI builds it from
-# source on Ubuntu 22.04 (build/build-native.py) and passes it in:
-#   -RhwpOverride <dir>     a folder with the rhwp program (rhwp's release archive layout) used instead of the rhwp
-#                           download pinned in engines.json
-# Without it (local builds) the package uses the download, which needs a newer glibc.
+# Linux packages must run on Ubuntu 22.04 (glibc 2.35). No package contains a conversion engine; the app downloads them.
 #
 # macOS packages must run on macOS 13 (LSMinimumSystemVersion). Magick.NET's own macOS ImageMagick library needs a
 # newer macOS, and Magick.NET 15 has none for Intel Macs, so the same Magick.Native release built for macOS 13
@@ -20,8 +16,7 @@ param(
     [string]$Version,
     [string]$OutputDir = (Join-Path $PSScriptRoot '../Releases'),
     [string]$SigningIdentity = '-',
-    [switch]$SkipFonts,
-    [string]$RhwpOverride
+    [switch]$SkipFonts
 )
 
 $ErrorActionPreference = 'Stop'
@@ -38,15 +33,6 @@ if ($Runtime.StartsWith('osx-')) {
     python3 -c 'import dmgbuild' 2>$null
     if ($LASTEXITCODE -ne 0) {
         throw 'The disk image needs dmgbuild: install installer/macos/dmg/requirements.txt into an active virtual environment (CONTRIBUTING.md).'
-    }
-}
-if ($RhwpOverride -and -not $Runtime.StartsWith('linux-')) {
-    throw '-RhwpOverride is for Linux packages.'
-}
-if ($RhwpOverride) {
-    $RhwpOverride = (Resolve-Path -LiteralPath $RhwpOverride).Path
-    if (-not (Test-Path -LiteralPath (Join-Path $RhwpOverride 'rhwp') -PathType Leaf)) {
-        throw "-RhwpOverride: $RhwpOverride has no rhwp program."
     }
 }
 if (-not $Version) {
@@ -92,16 +78,6 @@ foreach ($project in @('Filee.App', 'Filee.Cli')) {
         dotnet publish (Join-Path $root "src/$project/$project.csproj") -c Release -r $Runtime --self-contained true `
             "-p:Version=$Version" -p:FileeRelease=true -p:PublishReadyToRun=false -o $publish
     }
-}
-$engines = Join-Path $publish 'engines'
-if ($RhwpOverride) {
-    New-Item -ItemType Directory -Force -Path $engines | Out-Null
-    Copy-Item -LiteralPath $RhwpOverride -Destination (Join-Path $engines 'rhwp') -Recurse
-    Invoke-Checked 'rhwp permissions' { chmod +x (Join-Path $engines 'rhwp/rhwp') }
-    Write-Host "rhwp from $RhwpOverride"
-}
-else {
-    & (Join-Path $PSScriptRoot 'fetch-portable-engines.ps1') -Runtime $Runtime -Destination $engines
 }
 foreach ($name in @('Filee', 'filee-cli')) {
     $executable = Join-Path $publish $name

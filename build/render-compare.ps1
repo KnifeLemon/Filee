@@ -4,8 +4,8 @@
 
 .DESCRIPTION
   The corpus is a folder (searched recursively) of documents next to the PDF 한글 printed of each: doc.hwpx + doc.pdf,
-  or doc.hwp + doc.pdf. Nothing of it is copied into the repository. Every document is rendered by rhwp (fetch it with
-  build/fetch-engines.ps1 -Only rhwp) and, once one is registered, by Filee's layout engine; each rendering is compared
+  or doc.hwp + doc.pdf. Nothing of it is copied into the repository. Every document is rendered by Filee and, as a
+  yardstick, by rhwp when it is there (for the tests only: build/fetch-engines.ps1 -Only rhwp); each rendering is compared
   with 한글's PDF (page count, line breaks, baselines, per-page SSIM at 100 dpi) and read back (text, overlapping
   glyphs, glyphs outside the page, embedded fonts). The results go to an HTML report with the page that differs most of
   each document side by side.

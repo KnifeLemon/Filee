@@ -98,7 +98,7 @@ jobs:
         shell: pwsh
         run: ./build/build-explorer-menu.ps1 -Version ${{ steps.version.outputs.value }}
 
-      # Same engines as CI, so the release runs the same tests (they are not part of the installer).
+      # As in CI, so the release runs the same tests (none is part of the installer; rhwp only checks Filee's HWP files).
       - name: Fetch rhwp, Pandoc and 7-Zip for engine tests
         shell: pwsh
         run: ./build/fetch-engines.ps1 -Only rhwp,pandoc,7zip
@@ -127,9 +127,8 @@ jobs:
           path: TestResults/
           if-no-files-found: ignore
 
-      # Publishes the app (Release, self-contained, ReadyToRun) with the Explorer menu extension, the bundled rhwp
-      # and the Microsoft C++ runtime, publishes Setup (one self-contained file), appends the app to it as a
-      # checked payload and zips the portable copy.
+      # Publishes the app (Release, self-contained, ReadyToRun) with the Explorer menu extension, publishes
+      # Setup (one self-contained file), appends the app to it as a checked payload and zips the portable copy.
       - name: Build installer and portable zip
         shell: pwsh
         run: ./build/build-installer.ps1 -Version ${{ steps.version.outputs.value }} -Portable
@@ -150,8 +149,8 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-  # Windows on ARM64, built and tested natively like CI's build (win-arm64) job: the app, Setup, the Explorer menu DLL
-  # and rhwp are ARM64 builds (rhwp from the pin in build/fetch-engines.ps1; 7-Zip too, for the archive tests).
+  # Windows on ARM64, built and tested natively like CI's build (win-arm64) job: the app, Setup and the Explorer
+  # menu DLL are ARM64 builds (7-Zip too, for the archive tests).
   windows-arm64:
     needs: portable
     runs-on: windows-11-arm
@@ -172,17 +171,11 @@ jobs:
           $version = '${{ github.ref_name }}'.TrimStart('v')
           "value=$version" >> $env:GITHUB_OUTPUT
 
-      # CI builds without them (and skips their tests); a release doesn't.
-      - name: ARM64 pins
-        run: |
-          $missing = @(./build/fetch-engines.ps1 -Runtime win-arm64 -MissingPins)
-          if ($missing) { throw "Not pinned for win-arm64: $($missing -join ', ') (build/fetch-engines.ps1)." }
-
       - name: Fonts
         run: ./build/fetch-fonts.ps1
 
       - name: Fetch engines for engine tests
-        run: ./build/fetch-engines.ps1 -Runtime win-arm64 -Only pandoc,7zip,rhwp
+        run: ./build/fetch-engines.ps1 -Runtime win-arm64 -Only pandoc,7zip
 
       - name: Build
         run: dotnet build Filee.slnx -c Release

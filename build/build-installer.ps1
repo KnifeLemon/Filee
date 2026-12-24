@@ -5,9 +5,8 @@
 
 .DESCRIPTION
   Without -PublishDir the app is published first (Release, self-contained, -p:FileeRelease=true) into
-  publish/win-x64, together with the Windows 11 Explorer menu extension (build-explorer-menu.ps1), the bundled
-  small rhwp and the Microsoft C++ runtime DLLs next to rhwp.exe (fetch-engines.ps1); the other engines (7-Zip too)
-  are downloaded by the app (engines.json).
+  publish/win-x64, together with the Windows 11 Explorer menu extension (build-explorer-menu.ps1). No conversion
+  engine is bundled: the app downloads them (engines.json).
 
   Setup itself (src/Filee.Setup) is published as one self-contained, trimmed program (no .NET needed on the PC);
   build/tools/make-setup.cs appends the publish folder to it as an LZMA payload with a SHA-256 manifest, and the
@@ -16,10 +15,8 @@
 
 .PARAMETER Runtime
   win-x64 (default) or win-arm64. The ARM64 build (Filee-<version>-win-arm64-Setup.exe and -Portable.zip) has an ARM64
-  Setup, Explorer menu DLL and rhwp (fetch-engines.ps1 -Runtime win-arm64, which fails while the ARM64 rhwp
-  build is not pinned yet). It links the C runtime statically: no Microsoft C++ runtime DLLs are copied. With
-  -PublishDir and -SetupProgram from an ARM64 build it signs and packs on an x64 PC too (build/sign-release.ps1);
-  -CheckOnly runs the ARM64 Setup, so it needs Windows on ARM.
+  Setup and Explorer menu DLL. With -PublishDir and -SetupProgram from an ARM64 build it signs and packs on an
+  x64 PC too (build/sign-release.ps1); -CheckOnly runs the ARM64 Setup, so it needs Windows on ARM.
 
 .PARAMETER CertificateThumbprint
   Signs the release (build/sign-windows.ps1): the programs in the publish folder that come unsigned, the Setup
@@ -71,10 +68,9 @@ if ($CheckOnly) {
     $check = Join-Path $cache 'installer-check'
     Remove-Item $check -Recurse -Force -ErrorAction SilentlyContinue
     $PublishDir = Join-Path $check 'app'
-    New-Item -ItemType Directory -Force -Path (Join-Path $PublishDir 'cli'), (Join-Path $PublishDir 'engines\rhwp') | Out-Null
+    New-Item -ItemType Directory -Force -Path (Join-Path $PublishDir 'cli') | Out-Null
     Set-Content (Join-Path $PublishDir 'Filee.exe') 'stub' -NoNewline
     Set-Content (Join-Path $PublishDir 'cli\filee.cmd') "@`"%~dp0..\filee-cli.exe`" %*" -Encoding ascii
-    Set-Content (Join-Path $PublishDir 'engines\rhwp\rhwp.exe') 'stub' -NoNewline
     $OutputDir = $check
 }
 elseif (-not $PublishDir) {
@@ -98,20 +94,10 @@ elseif (-not $PublishDir) {
     # Next to Filee.exe: the Explorer menu package's external location is the install folder.
     $architecture = $Runtime.Substring(4)
     & (Join-Path $PSScriptRoot 'build-explorer-menu.ps1') -Destination $PublishDir -Version $Version -Architecture $architecture
-    # Only the small rhwp is bundled; the app downloads the others (7-Zip too) when the user picks them. The Microsoft
-    # C++ runtime goes next to rhwp.exe, so it doesn't need the Visual C++ Redistributable (#248). Nothing loaded into
-    # Filee.exe imports it. The ARM64 builds need none.
-    & (Join-Path $PSScriptRoot 'fetch-engines.ps1') -Runtime $Runtime -Only rhwp -Destination (Join-Path $PublishDir 'engines')
 }
 $PublishDir = (Resolve-Path $PublishDir).Path
 if (-not (Test-Path (Join-Path $PublishDir 'Filee.exe'))) { throw "Filee.exe is missing in $PublishDir" }
 if (-not $CheckOnly) {
-    # Without them rhwp fails on PCs without the Visual C++ Redistributable (#248). They go into the payload and the
-    # portable zip; Setup checks again after unpacking (RuntimeCheck) on the user's PC.
-    $required = if ($Runtime -eq 'win-x64') { 'engines\rhwp\msvcp140.dll', 'engines\rhwp\vcruntime140.dll' } else { @() }
-    foreach ($dll in $required) {
-        if (-not (Test-Path (Join-Path $PublishDir $dll))) { throw "$dll is missing in $PublishDir (see fetch-engines.ps1)" }
-    }
     # A leftover from a run of the old installer or of Setup would make the zip an "installed" copy.
     foreach ($file in 'uninstall.exe', 'uninstall.json', 'unins000.exe') {
         if (Test-Path (Join-Path $PublishDir $file)) { throw "$file must not be in $PublishDir" }
@@ -167,7 +153,7 @@ if ($CheckOnly) {
     }
     $installed = Join-Path $sandbox 'Program Files\Filee'
     Invoke-Setup $setupExe @('/MERGETASKS=desktopicon')
-    foreach ($file in 'Filee.exe', 'cli\filee.cmd', 'engines\rhwp\rhwp.exe', 'uninstall.exe', 'uninstall.json') {
+    foreach ($file in 'Filee.exe', 'cli\filee.cmd', 'uninstall.exe', 'uninstall.json') {
         if (-not (Test-Path (Join-Path $installed $file))) { throw "Setup did not install $file" }
     }
     $registry = Get-Content (Join-Path $sandbox 'registry.json') -Raw

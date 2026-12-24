@@ -62,8 +62,9 @@ jobs:
           path: build/.cache/zig-x86_64-windows-0.16.0
           key: zig-0.16.0-x86_64-windows
 
-      # rhwp, Pandoc, 7-Zip, ExifTool, WeasyPrint and Mayo are small; with them the HWP/HWPX, archive, metadata, WeasyPrint
-      # and STEP engine tests run too, the last two against the pinned Windows builds (LibreOffice is skipped to save time).
+      # Pandoc, 7-Zip, ExifTool, WeasyPrint and Mayo are small; with them the document, archive, metadata, WeasyPrint and STEP
+      # engine tests run too, the last two against the pinned Windows builds (LibreOffice is skipped to save time). rhwp isn't
+      # part of Filee: the tests let it read the HWP and HWPX files Filee writes, as a second opinion.
       - name: Fetch rhwp, Pandoc, 7-Zip, ExifTool, WeasyPrint and Mayo for engine tests
         shell: pwsh
         run: ./build/fetch-engines.ps1 -Only rhwp,pandoc,7zip,exiftool,weasyprint,mayo
@@ -131,11 +132,9 @@ jobs:
             tests/Filee.Setup.Tests/bin/Release/net10.0/screenshots/
           if-no-files-found: ignore
 
-  # Windows on ARM64 (#236), built and tested natively: the Explorer menu DLL, Setup and rhwp are ARM64 builds (7-Zip
+  # Windows on ARM64 (#236), built and tested natively: the Explorer menu DLL and Setup are ARM64 builds (7-Zip
   # too, for the archive tests; the app downloads the x64 one), the downloaded engines (Pandoc and Mayo here) x64 ones under
-  # emulation. rhwp comes from a pinned build of
-  # .github/workflows/windows-arm64-native.yml (build/fetch-engines.ps1). Until it is pinned, its tests skip and no
-  # package is built; once it is, the job also builds the win-arm64 Setup and portable zip to try out.
+  # emulation. The job also builds the win-arm64 Setup and portable zip to try out.
   build-arm64:
     name: build (win-arm64)
     if: ${{ inputs.arm64 }}
@@ -151,27 +150,14 @@ jobs:
         with:
           global-json-file: global.json
 
-      - name: ARM64 pins
-        id: pins
-        run: |
-          $missing = @(./build/fetch-engines.ps1 -Runtime win-arm64 -MissingPins)
-          if ($missing) {
-            Write-Host "::warning::Not pinned yet for win-arm64: $($missing -join ', '). Their tests skip and no package is built (build/fetch-engines.ps1)."
-          }
-          "ready=$(([string](-not $missing)).ToLowerInvariant())" >> $env:GITHUB_OUTPUT
-
       - name: Restore
         run: dotnet restore Filee.slnx
 
       - name: Fonts
         run: ./build/fetch-fonts.ps1
 
-      # The pinned rhwp build when there is one, as for the package.
       - name: Fetch engines for engine tests
-        run: |
-          $only = @('pandoc', '7zip', 'mayo')
-          if ('${{ steps.pins.outputs.ready }}' -eq 'true') { $only += @('rhwp') }
-          ./build/fetch-engines.ps1 -Runtime win-arm64 -Only $only
+        run: ./build/fetch-engines.ps1 -Runtime win-arm64 -Only pandoc,7zip,mayo
 
       - name: Build
         run: dotnet build Filee.slnx --no-restore -c Release
@@ -224,11 +210,9 @@ jobs:
         run: ./build/build-installer.ps1 -CheckOnly -Runtime win-arm64
 
       - name: Build package
-        if: steps.pins.outputs.ready == 'true'
         run: ./build/build-installer.ps1 -Runtime win-arm64 -Portable
 
       - name: Upload package
-        if: steps.pins.outputs.ready == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: windows-arm64-package
