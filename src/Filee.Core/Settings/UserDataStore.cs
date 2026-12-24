@@ -1600,6 +1600,9 @@ internal static class SettingsMigrations
         // v154: STEP models (#793) learn the 3D models donut; custom claims stay put.
         if (from < 154)
             changed |= LearnExtensions(profiles, out _, ["step", "stp"]);
+        // v155: Excalidraw drawings (.excalidraw, #2480) learn the vector donut; custom claims stay put.
+        if (from < 155)
+            changed |= LearnExtensions(profiles, out _, ["excalidraw"]);
         return changed;
     }
 
