@@ -56,8 +56,8 @@ public class SnapGeneDnaFormatTests
         Assert.DoesNotContain(BuiltInData.CreateProfiles(),
             p => p.PresetIds.Contains("to-gb") || p.BackPresetIds?.Contains("to-gb") == true);
 
-        Assert.Equal(SharedPresetVersions.Next, SharedPresetVersions.Formats["dna"]);
-        Assert.Equal(SharedPresetVersions.Next, SharedPresetVersions.Formats["gb"]);
+        Assert.Equal("2.8.0", SharedPresetVersions.Formats["dna"]);
+        Assert.Equal("2.8.0", SharedPresetVersions.Formats["gb"]);
     }
 
     [Fact]
