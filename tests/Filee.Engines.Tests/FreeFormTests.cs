@@ -619,6 +619,41 @@ public class FreeFormTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public void Arrowheads_come_from_the_line_style_of_the_theme()
+    {
+        static string Line(int id, string preset, string style, string ln = "") =>
+            $"<p:cxnSp><p:nvCxnSpPr><p:cNvPr id=\"{id}\" name=\"C\"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr><p:spPr><a:xfrm><a:off x=\"0\" y=\"{id * 500000}\"/><a:ext cx=\"2540000\" cy=\"400000\"/></a:xfrm>" +
+            $"<a:prstGeom prst=\"{preset}\"><a:avLst/></a:prstGeom>{ln}</p:spPr><p:style><a:lnRef idx=\"{style}\"><a:srgbClr val=\"000000\"/></a:lnRef></p:style></p:cxnSp>";
+        var pptx = new PptxBuilder();
+        pptx.Slide(Line(2, "straightConnector1", "2") + Line(3, "bentConnector3", "2") + Line(4, "straightConnector1", "1")
+            + Line(5, "line", "2", "<a:ln w=\"12700\"><a:headEnd type=\"none\"/><a:tailEnd type=\"oval\"/></a:ln>") + Line(6, "line", "9"));
+        var folder = fx.NewFolder();
+        var path = pptx.Save(Path.Combine(folder, "theme.pptx"));
+        SetLineStyles(path, "<a:ln w=\"6350\"/><a:ln w=\"12700\"><a:headEnd type=\"diamond\"/><a:tailEnd type=\"stealth\" w=\"lg\" len=\"sm\"/></a:ln>");
+
+        // The slide's background is a rectangle.
+        var lines = All<HShape>(PptxReader.Read(path, Path.Combine(folder, "media"))).Where(s => s.Kind is HShapeKind.Line or HShapeKind.Path);
+
+        var stealth = new HArrow(HArrowKind.Stealth, HArrowSize.Large, HArrowSize.Small);
+        Assert.Equal([(new HArrow(HArrowKind.Diamond), stealth), (new HArrow(HArrowKind.Diamond), stealth), (null, null), (null, new HArrow(HArrowKind.Oval)), (null, null)],
+            lines.Select(l => (l.Head, l.Tail)));
+    }
+
+    /// <summary>Puts line styles into the theme of a presentation or document.</summary>
+    private static void SetLineStyles(string package, string styles)
+    {
+        using var zip = ZipFile.Open(package, ZipArchiveMode.Update);
+        var entry = zip.Entries.First(e => e.FullName.Contains("/theme/theme", StringComparison.Ordinal));
+        string xml;
+        using (var reader = new StreamReader(entry.Open()))
+            xml = reader.ReadToEnd();
+        var name = entry.FullName;
+        entry.Delete();
+        using var writer = new StreamWriter(zip.CreateEntry(name).Open());
+        writer.Write(xml.Replace("<a:lnStyleLst/>", $"<a:lnStyleLst>{styles}</a:lnStyleLst>", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void A_connector_no_preset_draws_keeps_its_route()
     {
         // Leaves downwards, bends outside the box of its ends, and slants: each is a connector without a preset.

@@ -327,6 +327,7 @@ internal sealed partial class DocxReader
         // A line's flips say which corners it joins (FlipHorizontal / FlipVertical); mirroring it again would undo them.
         if (line && transform is not null)
             transform = transform.Rotation == 0 ? null : new HTransform(transform.Rotation);
+        var (head, tail) = line ? Ends(ln, style) : (null, null);
         return [new HShape(kind.Value)
         {
             Width = width,
@@ -339,8 +340,8 @@ internal sealed partial class DocxReader
             FlipHorizontal = Attr(xfrm, "flipH") is "1" or "true",
             FlipVertical = Attr(xfrm, "flipV") is "1" or "true",
             Transform = transform,
-            Head = line ? LineEnd(ln?.Element(A + "headEnd")) : null,
-            Tail = line ? LineEnd(ln?.Element(A + "tailEnd")) : null,
+            Head = head,
+            Tail = tail,
         }];
     }
 
@@ -355,6 +356,7 @@ internal sealed partial class DocxReader
         if (preset is null || OpenPaths.PresetGeometry(Attr(preset, "prst"), width, height, Adjust(preset.Element(A + "avLst")), flipH, flipV) is not { } geometry)
             return null;
         var ln = spPr?.Element(A + "ln");
+        var (head, tail) = Ends(ln, style);
         return new HShape(HShapeKind.Path)
         {
             Width = width,
@@ -363,8 +365,8 @@ internal sealed partial class DocxReader
             Geometry = geometry,
             Line = Line(ln, style),
             Transform = rotation,
-            Head = LineEnd(ln?.Element(A + "headEnd")),
-            Tail = LineEnd(ln?.Element(A + "tailEnd")),
+            Head = head,
+            Tail = tail,
         };
     }
 
@@ -397,7 +399,7 @@ internal sealed partial class DocxReader
             var layer = layers[i];
             var geometry = new HGeometry(width, height, Path: OpenPaths.Mirrored(layer.Path, width, height, flipH, flipV));
             var outline = layer.Stroked ? line : HBorder.None;
-            var (head, tail) = layer.Path.Filled ? (null, null) : (LineEnd(ln?.Element(A + "headEnd")), LineEnd(ln?.Element(A + "tailEnd")));
+            var (head, tail) = layer.Path.Filled ? (null, null) : Ends(ln, style);
             if (content is not null && i == layers.Count - 1)
             {
                 var box = TextBox(wsp, content, width, height, place, layer.Fill(fill));
@@ -442,6 +444,24 @@ internal sealed partial class DocxReader
         }
         return result;
     }
+
+    /// <summary>
+    /// The arrowheads at a line's start and end: each its own (a:ln's a:headEnd / a:tailEnd, "none" being none), else its
+    /// style's: line style lnRef idx (from 1) of the theme's a:lnStyleLst.
+    /// </summary>
+    internal static (HArrow? Head, HArrow? Tail) LineEnds(XElement? ln, XElement? lnRef, XElement? lineStyles)
+    {
+        var index = Long(lnRef, "idx") is > 0 and <= 100 and var idx ? (int)idx - 1 : -1;
+        var styled = index < 0 ? null : lineStyles?.Elements(A + "ln").ElementAtOrDefault(index);
+        HArrow? End(string name) => LineEnd(ln?.Element(A + name) ?? styled?.Element(A + name));
+        return (End("headEnd"), End("tailEnd"));
+    }
+
+    /// <summary>The line styles of a theme (a:fmtScheme's a:lnStyleLst).</summary>
+    internal static XElement? LineStyles(XElement? theme) =>
+        theme?.Element(A + "themeElements")?.Element(A + "fmtScheme")?.Element(A + "lnStyleLst");
+
+    private (HArrow? Head, HArrow? Tail) Ends(XElement? ln, XElement? style) => LineEnds(ln, style?.Element(A + "lnRef"), LineStyles(_theme));
 
     /// <summary>
     /// An arrowhead from a:headEnd / a:tailEnd: type (triangle, stealth, diamond, oval, arrow; none), w and len (sm,

@@ -1031,7 +1031,9 @@ angles, ARC for curves) in HWPX, `draw:connector` with its route in ODT, the pre
   formatting, print areas and page breaks.
 - **PPTX** (`Hwp/Hwpx/Pptx`): one page per slide, sized like the slide, with every object floating at its place:
   placeholders inherit position and text style from the layout and master, text with bullets and numbering,
-  shapes (rectangles, rounded rectangles, ellipses, lines) with solid or gradient fills and outlines, pictures,
+  shapes (rectangles, rounded rectangles, ellipses, lines, connectors, free-forms as DOCX has them) with solid or
+  gradient fills, outlines and arrowheads (a line's own, else those of the theme's line style its `lnRef` names, as in
+  DOCX), pictures,
   tables with PowerPoint's default table style, groups, master decorations and the slide background. Not
   converted: charts, SmartArt, rotation, effects (shadows, glow), picture cropping, animations, notes and hidden
   slides.

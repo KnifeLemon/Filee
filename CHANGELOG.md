@@ -139,6 +139,7 @@ zh: 图片预设可以在每张图片上加上你的标志，并按所在位置�
   PowerPoint, ODT and RTF files were left out; they now show in the PDF and go to Word, HWPX, ODT and RTF.
 - **Curves and arcs of HWP and HWPX files go to Word, ODT and RTF**, with their fill, arrowheads and text.
 - **Connectors stay connectors in ODT files**, and those of ODT, HWP and HWPX files in Word, where they were loose lines.
+- **Arrows that a PowerPoint or Word theme gives its lines** come along to other document formats.
 - **Free-form shapes with text keep both**. Word files lost the outline of such a shape and ODT files its text.
 
 ### Spreadsheets
