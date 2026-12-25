@@ -67,9 +67,15 @@ internal static partial class XlsxWriter
         var drawings = sheets.Select(s => Drawing(s, pictures)).ToList();
         var cluster = 1; // of VML shape ids: each thousand belongs to one drawing
         var headers = sheets.Select(s => HeaderPictures(book, s, pictures, ref cluster)).ToList();
-        var sheetXml = sheets.Select((s, i) => SheetXml(s, styles, digit, selected: i == active, s.Formulas.Count > 0 ? new SheetFormulas(book, s, links, ods: false) : null,
-            Links(book, s, links, external[i]) + Page(book, s)
-            + (drawings[i] is null ? "" : "<drawing r:id=\"rId1\"/>") + (notes[i].Count > 0 ? "<legacyDrawing r:id=\"rIdNotes\"/>" : "") + (headers[i] is null ? "" : "<legacyDrawingHF r:id=\"rIdHeaders\"/>"))).ToList();
+        var sheetXml = sheets.Select((s, i) =>
+        {
+            var formulas = new SheetFormulas(book, s, links, ods: false);
+            var (rules, extended) = ConditionalFormats(book, s, styles, formulas);
+            var rest = rules + Links(book, s, links, external[i]) + Page(book, s)
+                + (drawings[i] is null ? "" : "<drawing r:id=\"rId1\"/>") + (notes[i].Count > 0 ? "<legacyDrawing r:id=\"rIdNotes\"/>" : "") + (headers[i] is null ? "" : "<legacyDrawingHF r:id=\"rIdHeaders\"/>")
+                + Extensions(extended, Sparklines(book, s, links));
+            return SheetXml(s, styles, digit, selected: i == active, s.Formulas.Count > 0 ? formulas : null, rest);
+        }).ToList();
         var definedNames = new StringBuilder();
         for (var i = 0; i < sheets.Count; i++)
             PrintNames(definedNames, book, sheets[i], i, names[i]);
@@ -241,7 +247,7 @@ internal static partial class XlsxWriter
     }
 
     /// <param name="digit">The width of the default font's digits in pixels, for sheets whose widths are lengths.</param>
-    /// <param name="rest">What follows the merged cells: links, the page setup and drawings.</param>
+    /// <param name="rest">What follows the merged cells: conditional formats, links, the page setup, drawings and extensions.</param>
     private static string SheetXml(Worksheet sheet, StyleTable styles, int digit, bool selected, SheetFormulas? formulas, string rest)
     {
         var sb = new StringBuilder("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
@@ -315,7 +321,9 @@ internal static partial class XlsxWriter
         else if (number is { } value && double.IsFinite(value))
             sb.Append(CultureInfo.InvariantCulture, $"<c r=\"{reference}\"{s}>{f}<v>{value.ToString("R", CultureInfo.InvariantCulture)}</v></c>");
         else if (f.Length > 0) // the text or error the formula gave
-            sb.Append(CultureInfo.InvariantCulture, $"<c r=\"{reference}\"{s} t=\"{(cell.IsError ? "e" : "str")}\">{f}<v>{Escape(cell.Text)}</v></c>");
+            sb.Append(CultureInfo.InvariantCulture, $"<c r=\"{reference}\"{s} t=\"{(IsError(cell) ? "e" : "str")}\">{f}<v>{Escape(cell.Text)}</v></c>");
+        else if (IsError(cell))
+            sb.Append(CultureInfo.InvariantCulture, $"<c r=\"{reference}\"{s} t=\"e\"><v>{cell.Text}</v></c>");
         else if (cell.Text.Length == 0)
             sb.Append(CultureInfo.InvariantCulture, $"<c r=\"{reference}\"{s}/>");
         else if (CellRuns.Of(cell) is { } runs)
@@ -327,6 +335,9 @@ internal static partial class XlsxWriter
         else
             sb.Append(CultureInfo.InvariantCulture, $"<c r=\"{reference}\"{s} t=\"inlineStr\"><is><t xml:space=\"preserve\">{Escape(cell.Text)}</t></is></c>");
     }
+
+    /// <summary>One of Excel's error values; what other programs call an error is a text here.</summary>
+    private static bool IsError(SheetCell cell) => cell.IsError && XlsWriter.ErrorCode(cell.Text) is not null;
 
     /// <summary>Rich text as runs (r).</summary>
     /// <param name="always">Pieces in the cell's own font say so too.</param>
@@ -388,6 +399,8 @@ internal static partial class XlsxWriter
         private readonly Dictionary<string, int> _formats = [];
         private readonly List<string> _fonts = [];
         private readonly List<string> _fills = ["""<fill><patternFill patternType="none"/></fill>""", """<fill><patternFill patternType="gray125"/></fill>"""];
+        private readonly List<string> _differentials = [];
+        private readonly Dictionary<DifferentialStyle, int?> _differentialIndexes = [];
         private readonly List<string> _borders = ["<border><left/><right/><top/><bottom/><diagonal/></border>"];
 
         public StyleTable(Workbook book)
@@ -458,7 +471,51 @@ internal static partial class XlsxWriter
             sb.Append(CultureInfo.InvariantCulture, $"<borders count=\"{_borders.Count}\">{string.Concat(_borders)}</borders>");
             sb.Append("""<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>""");
             sb.Append(CultureInfo.InvariantCulture, $"<cellXfs count=\"{_xfXml.Count}\">{string.Concat(_xfXml)}</cellXfs>");
-            sb.Append("""<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>""");
+            sb.Append("""<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>""");
+            if (_differentials.Count > 0)
+                sb.Append(CultureInfo.InvariantCulture, $"<dxfs count=\"{_differentials.Count}\">{string.Concat(_differentials.Select(d => $"<dxf>{d}</dxf>"))}</dxfs>");
+            return sb.Append("</styleSheet>").ToString();
+        }
+
+        /// <summary>The dxf of a conditional format's look; null for one that changes nothing Excel's rules can.</summary>
+        public int? DifferentialIndex(DifferentialStyle? style)
+        {
+            if (style is null)
+                return null;
+            if (!_differentialIndexes.TryGetValue(style, out var index))
+            {
+                if (Differential(style) is { Length: > 0 } xml)
+                {
+                    _differentials.Add(xml);
+                    index = _differentials.Count - 1;
+                }
+                _differentialIndexes[style] = index;
+            }
+            return index;
+        }
+
+        /// <summary>What a conditional format's look changes: font, number format, fill and borders, all that Excel's rules can.</summary>
+        public string Differential(DifferentialStyle? style)
+        {
+            if (style is null)
+                return "";
+            static string Switch(string name, bool? on) => on is null ? "" : on == true ? $"<{name}/>" : $"<{name} val=\"0\"/>";
+            var sb = new StringBuilder();
+            var font = Switch("b", style.Bold) + Switch("i", style.Italic) + Switch("strike", style.Strike) +
+                (style.Underline switch { null => "", false => "<u val=\"none\"/>", _ => style.DoubleUnderline == true ? "<u val=\"double\"/>" : "<u/>" }) +
+                (style.Color is { } color ? $"<color rgb=\"{Argb(color)}\"/>" : "");
+            if (font.Length > 0)
+                sb.Append("<font>").Append(font).Append("</font>");
+            if (style.NumberFormat is { Length: > 0 and <= 255 } format)
+                sb.Append(CultureInfo.InvariantCulture, $"<numFmt numFmtId=\"{(BuiltInIds.TryGetValue(format, out var builtIn) ? builtIn : FormatId(format))}\" formatCode=\"{Escape(format)}\"/>");
+            // A differential fill has its colour in the background.
+            if (style.Gradient is not null)
+                sb.Append(Fill(new CellStyle { Gradient = style.Gradient, Fill = style.Fill }));
+            else if (style.Fill is { } fill)
+                sb.Append(CultureInfo.InvariantCulture, $"<fill><patternFill patternType=\"solid\"><fgColor rgb=\"{Argb(fill)}\"/><bgColor rgb=\"{Argb(fill)}\"/></patternFill></fill>");
+            var sides = new[] { ("left", style.Left), ("right", style.Right), ("top", style.Top), ("bottom", style.Bottom) }.Where(side => side.Item2 is not null).ToList();
+            if (sides.Count > 0)
+                sb.Append("<border>").Append(string.Concat(sides.Select(side => Side(side.Item1, side.Item2!.Value)))).Append("</border>");
             return sb.ToString();
         }
 
@@ -516,7 +573,7 @@ internal static partial class XlsxWriter
             border.IsVisible ? $"<{name} style=\"{(XlsWriter.BorderStyles.ContainsKey(border.Style) ? border.Style : "thin")}\"><color rgb=\"{Argb(border.Color ?? "#000000")}\"/></{name}>" : $"<{name}/>";
 
         /// <summary>"#1F4E79" → "FF1F4E79".</summary>
-        private static string Argb(string color) => "FF" + color.TrimStart('#').ToUpperInvariant();
+        public static string Argb(string color) => "FF" + color.TrimStart('#').ToUpperInvariant();
 
         private static int Add(List<string> list, string xml)
         {

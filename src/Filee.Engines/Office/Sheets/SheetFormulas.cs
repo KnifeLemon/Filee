@@ -129,6 +129,12 @@ internal sealed class SheetFormulas(Workbook book, Worksheet sheet, IReadOnlyDic
         return null;
     }
 
+    /// <summary>A formula of something other than a cell (a rule, a name) in the grammar of the output; null for one that can't be written.</summary>
+    /// <param name="from">The cell its relative references are written for.</param>
+    /// <param name="to">The cell the output writes them for.</param>
+    public string? Rewrite(string text, (int Row, int Column) from, (int Row, int Column) to) =>
+        text.Trim().TrimStart('=') is { Length: > 0 and <= MaxLength } formula ? Write(new SheetFormula(formula, from.Row, from.Column), to.Row, to.Column) : null;
+
     /// <summary>Counts a link of a cell whose formula was written: OpenDocument links texts, not what formulas give.</summary>
     public void LeaveOutLink() => book.LeaveOut(SheetLinks.Part);
 

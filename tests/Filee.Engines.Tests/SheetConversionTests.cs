@@ -805,8 +805,8 @@ public partial class SheetConversionTests(EngineFixture fx) : IClassFixture<Engi
 
         sheet.Drawings.Add(new SheetPicture([], 0, 0, 0, 0, 1, 1));
         sheet.Drawings.Add(new SheetShape("rect", 0, 0, 0, 0, 1, 1));
-        sheet.ConditionalFormats.Add(new ConditionalFormat([new CellRange(0, 0, 1, 1)], "expression", 1));
         book.LeaveOut("charts", 2);
+        book.LeaveOut("conditional_formats");
         book.LeaveOut("links");
         book.LeaveOut("comments", 4);
         book.LeaveOut("validation", 5);

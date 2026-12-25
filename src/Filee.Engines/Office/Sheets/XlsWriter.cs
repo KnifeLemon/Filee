@@ -80,6 +80,7 @@ internal static class XlsWriter
             context.Collect(sheet);
             // Formulas are values here: BIFF8 holds them as tokens, which would have to be worked out from the text.
             book.LeaveOut(SheetFormulas.Part, sheet.Formulas.Count);
+            book.LeaveOut(SheetRules.SparklinesPart, sheet.Sparklines.Count);
             var own = SheetNotes.Of(book, sheet, MaxRows, MaxColumns);
             if (own.Count > 0 && notes.Count(n => n.Count > 0) >= XlsNotes.MaxDrawings)
             {
@@ -89,6 +90,11 @@ internal static class XlsWriter
             foreach (var note in own)
                 context.NoteRuns(note);
             notes.Add(own);
+        }
+        foreach (var style in sheets.SelectMany(s => s.ConditionalFormats).Select(rule => rule.Style).OfType<DifferentialStyle>())
+        {
+            foreach (var color in new[] { style.Fill, style.Color, style.Left?.Color, style.Right?.Color, style.Top?.Color, style.Bottom?.Color })
+                context.Styles.Palette.Use(color);
         }
         context.Styles.Palette.Assign();
 
@@ -159,7 +165,7 @@ internal static class XlsWriter
     }
 
     /// <summary>The BErr code of an error value's text, or null for text Excel has no error for.</summary>
-    private static byte? ErrorCode(string text) => text switch
+    public static byte? ErrorCode(string text) => text switch
     {
         "#NULL!" => 0x00,
         "#DIV/0!" => 0x07,
@@ -544,6 +550,8 @@ internal static class XlsWriter
         var merges = sheet.Merges.Select(Clip).OfType<CellRange>().Where(m => m.Bottom > m.Top || m.Right > m.Left).ToList();
         foreach (var chunk in merges.Chunk(1026))
             w.Record(0x00E5, [.. U16(chunk.Length), .. chunk.SelectMany(m => (byte[])[.. U16(m.Top), .. U16(m.Bottom), .. U16(m.Left), .. U16(m.Right)])]); // MERGECELLS
+        foreach (var (id, data) in new BiffConditionalFormatWriter(context.Styles.Palette.Index).Records(book, sheet, new SheetFormulas(book, sheet, names, ods: false), Clip))
+            w.Record(id, data);
         Links(w, book, sheet, names);
         w.Record(Eof, []);
 
@@ -1027,6 +1035,9 @@ internal static class XlsWriter
              int.Parse(color.AsSpan(3, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture),
              int.Parse(color.AsSpan(5, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture));
     }
+
+    /// <summary>The six digits of a colour, or null for something else.</summary>
+    public static string? HexColor(string? color) => Palette.Normalize(color)?[1..];
 
     private static byte[] Rgb(string color)
     {

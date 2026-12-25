@@ -62,10 +62,10 @@ public sealed class SpreadsheetConverter : IConverter
         Add("notice.renderer_left_out.charts", charts + book.ChartSheets.Count + Of(ChartsPart));
         Add("notice.renderer_left_out.pictures", cellPictures + pictures + Of(PicturesPart));
         Add("notice.sheets_left_out.formulas", Of(SheetFormulas.Part));
-        Add("notice.renderer_left_out.conditional_formats", book.Sheets.Sum(s => s.ConditionalFormats.Count));
+        Add("notice.renderer_left_out.conditional_formats", Of(SheetRules.Part));
         Add("notice.renderer_left_out.shapes_left_out", drawings.Count - charts - pictures + Of(ShapesPart));
         Add("notice.renderer_left_out.form_controls", Of(ControlsPart));
-        Add("notice.renderer_left_out.sparklines", book.Sheets.Sum(s => s.Sparklines.Count));
+        Add("notice.renderer_left_out.sparklines", Of(SheetRules.SparklinesPart));
         Add("notice.sheets_left_out.links", Of(SheetLinks.Part));
         Add("notice.sheets_left_out.comments", Of(SheetNotes.Part));
         if (Of(ValidationPart) > 0)

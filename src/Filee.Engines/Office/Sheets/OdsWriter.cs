@@ -38,11 +38,11 @@ internal static partial class OdsWriter
     private const int SheetColumns = 1024;
 
     /// <summary>The workbook's default font, so a workbook from Excel keeps its proportions (LibreOffice's own default is 10 pt).</summary>
-    private static string StylesXml(Workbook book, PageStyles pages) => Declaration +
+    private static string StylesXml(Workbook book, AutomaticStyles styles, PageStyles pages) => Declaration +
         $"<office:document-styles {Namespaces} office:version=\"{Version}\"><office:styles>" +
         $"<style:default-style style:family=\"table-cell\"><style:text-properties{FontName(book.DefaultFontName)}{FontSize(book.DefaultFontSize)}/></style:default-style>" +
         "<style:style style:name=\"Default\" style:family=\"table-cell\"/>" +
-        $"</office:styles>{pages.Xml()}</office:document-styles>";
+        $"{styles.Named()}</office:styles>{pages.Xml()}</office:document-styles>";
 
     private static string FontName(string name) =>
         Escape(name.Contains(' ') ? $"'{name.Trim()}'" : name) is { Length: > 0 } clean ? $" fo:font-family=\"{clean}\" style:font-family-asian=\"{clean}\" style:font-family-complex=\"{clean}\"" : "";
@@ -67,7 +67,11 @@ internal static partial class OdsWriter
         var written = SheetLinks.Names(sheets, names);
         var active = Worksheet.Active(sheets);
         for (var i = 0; i < sheets.Count; i++)
-            Table(body, sheets[i], names[i], styles.Table(i != active && sheets[i].Visibility != SheetVisibility.Visible, sheets[i].RightToLeft, pages.Master(sheets[i].PageSetup)), styles, pictures, digit, sheets[i].Formulas.Count > 0 ? new SheetFormulas(book, sheets[i], written, ods: true) : null, Links(book, sheets[i], written), SheetNotes.Of(book, sheets[i]).ToDictionary(n => (n.Row, n.Column)));
+        {
+            var formulas = new SheetFormulas(book, sheets[i], written, ods: true);
+            Table(body, sheets[i], names[i], styles.Table(i != active && sheets[i].Visibility != SheetVisibility.Visible, sheets[i].RightToLeft, pages.Master(sheets[i].PageSetup)), styles, pictures, digit, sheets[i].Formulas.Count > 0 ? formulas : null, Links(book, sheets[i], written), SheetNotes.Of(book, sheets[i]).ToDictionary(n => (n.Row, n.Column)));
+            body.Append(ConditionalFormats(book, sheets[i], names[i], styles, formulas)).Append(Sparklines(book, sheets[i], names[i], written)).Append("</table:table>");
+        }
 
         var content = Declaration +
                       $"<office:document-content {Namespaces} office:version=\"{Version}\"><office:automatic-styles>{styles.Xml()}</office:automatic-styles>" +
@@ -78,7 +82,7 @@ internal static partial class OdsWriter
         // OpenDocument rule: "mimetype" first and stored uncompressed, so the type can be read at a fixed offset.
         Add(zip, "mimetype", MimeType, CompressionLevel.NoCompression);
         Add(zip, "content.xml", content);
-        Add(zip, "styles.xml", StylesXml(book, pages));
+        Add(zip, "styles.xml", StylesXml(book, styles, pages));
         var settings = frozen.Count > 0 || active > 0;
         if (settings)
             Add(zip, "settings.xml", Settings(frozen, active > 0 ? names[active] : null));
@@ -129,6 +133,7 @@ internal static partial class OdsWriter
     /// <summary>Where a cell's link goes and its tooltip.</summary>
     private sealed record Link(string Target, string? Tooltip);
 
+    /// <summary>A table up to its end tag.</summary>
     /// <param name="style">The table style, from <see cref="AutomaticStyles.Table"/>.</param>
     /// <param name="digit">The width of the default font's digits in pixels: Excel counts column widths in them.</param>
     private static void Table(StringBuilder sb, Worksheet sheet, string name, string style, AutomaticStyles styles, CellPictureFiles pictures, int digit, SheetFormulas? formulas,
@@ -230,7 +235,6 @@ internal static partial class OdsWriter
             r++;
             sb.Append(rows.Close(r));
         }
-        sb.Append("</table:table>");
     }
 
     private static bool IsEmptyRow(Worksheet sheet, int row, HashSet<int> full) => !sheet.Rows.ContainsKey(row) && !full.Contains(row);
@@ -598,6 +602,58 @@ internal static partial class OdsWriter
             _cells.Append("</style:style>");
             return name;
         }
+
+        private readonly StringBuilder _named = new();
+        private readonly Dictionary<DifferentialStyle, string> _namedNames = [];
+
+        /// <summary>
+        /// The style a conditional format gives its cells: one with a name of its own in office:styles, as conditions
+        /// can only point to those, with nothing but what the look changes.
+        /// </summary>
+        public string Conditional(DifferentialStyle? style)
+        {
+            style ??= new DifferentialStyle();
+            if (_namedNames.TryGetValue(style, out var name))
+                return name;
+            var number = (_namedNames.Count + 1).ToString(CultureInfo.InvariantCulture);
+            _namedNames[style] = name = "Conditional" + number;
+            string? data = null;
+            if (style.NumberFormat is { Length: > 0 and <= 255 } format && OdsNumberStyles.ToOdf(format, "CN" + number) is var (xml, _))
+            {
+                _named.Append(xml);
+                data = "CN" + number;
+            }
+            var cell = new StringBuilder();
+            if (style.Fill is { } fill)
+                cell.Append(CultureInfo.InvariantCulture, $" fo:background-color=\"{fill}\"");
+            foreach (var (side, border) in new[] { ("left", style.Left), ("right", style.Right), ("top", style.Top), ("bottom", style.Bottom) })
+            {
+                if (border is { } line)
+                    cell.Append(CultureInfo.InvariantCulture, $" fo:border-{side}=\"{(line.IsVisible ? Border(line) : "none")}\"");
+            }
+            var text = new StringBuilder();
+            foreach (var (attribute, on, value) in new[] { ("font-weight", "bold", style.Bold), ("font-style", "italic", style.Italic) })
+            {
+                var word = value == true ? on : "normal";
+                if (value is not null)
+                    text.Append(CultureInfo.InvariantCulture, $" fo:{attribute}=\"{word}\" style:{attribute}-asian=\"{word}\" style:{attribute}-complex=\"{word}\"");
+            }
+            text.Append(style.Underline switch
+            {
+                true => $"{(style.DoubleUnderline == true ? " style:text-underline-type=\"double\"" : "")} style:text-underline-style=\"solid\" style:text-underline-width=\"auto\" style:text-underline-color=\"font-color\"",
+                false => " style:text-underline-style=\"none\"",
+                _ => "",
+            });
+            text.Append(style.Strike switch { true => " style:text-line-through-style=\"solid\" style:text-line-through-type=\"single\"", false => " style:text-line-through-style=\"none\"", _ => "" });
+            if (style.Color is { } color)
+                text.Append(CultureInfo.InvariantCulture, $" fo:color=\"{color}\"");
+            _named.Append(CultureInfo.InvariantCulture, $"<style:style style:name=\"{name}\" style:family=\"table-cell\" style:parent-style-name=\"Default\"{(data is null ? "" : $" style:data-style-name=\"{data}\"")}>")
+                .Append(cell.Length == 0 ? "" : $"<style:table-cell-properties{cell}/>").Append(text.Length == 0 ? "" : $"<style:text-properties{text}/>").Append("</style:style>");
+            return name;
+        }
+
+        /// <summary>The styles of conditional formats, for office:styles.</summary>
+        public string Named() => _named.ToString();
 
         /// <summary>The style of a piece of rich text.</summary>
         public string Text(CellStyle font)
