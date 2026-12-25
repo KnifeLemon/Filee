@@ -20,6 +20,10 @@ public sealed class FileeRendererConverterTests(EngineFixture fx) : IClassFixtur
 
     private static readonly string[] Decks = ["pptx", "pptm", "potx", "potm", "ppsx"];
 
+    /// <summary>The engines without WeasyPrint, which makes the PDFs of web pages and Markdown where it is installed (WeasyPrintTests).</summary>
+    private ConverterCatalog WithoutWeasyPrint { get; } =
+        new(fx.Converters.Where(c => c.Id != "weasyprint")) { Priority = fx.Catalog.Priority };
+
     /// <summary>
     /// The engines with a LibreOffice that is installed (or not), in the default engine order (or
     /// with LibreOffice moved to its top, or to <paramref name="libreOfficeAt"/>).
@@ -47,7 +51,7 @@ public sealed class FileeRendererConverterTests(EngineFixture fx) : IClassFixtur
     [Fact]
     public void Documents_go_to_pdf_through_it_and_sheets_and_pdf_keep_their_routes()
     {
-        var planner = fx.Catalog.CreatePlanner();
+        var planner = WithoutWeasyPrint.CreatePlanner();
 
         foreach (var format in Documents)
             Assert.Equal("layout", Assert.Single(planner.Plan(format, "pdf")!.Steps).Converter.Id);
@@ -78,7 +82,7 @@ public sealed class FileeRendererConverterTests(EngineFixture fx) : IClassFixtur
     [InlineData("xls", "sheet-print")]
     public void Each_kind_of_document_goes_to_pdf_in_one_step(string from, string engine)
     {
-        var step = Assert.Single(fx.Catalog.CreatePlanner().Plan(from, "pdf")!.Steps);
+        var step = Assert.Single(WithoutWeasyPrint.CreatePlanner().Plan(from, "pdf")!.Steps);
         Assert.Equal(engine, step.Converter.Id);
         Assert.Equal(engine == "layout", step.Checked);
     }
@@ -232,7 +236,7 @@ public sealed class FileeRendererConverterTests(EngineFixture fx) : IClassFixtur
         var source = Path.Combine(dir, "note.md");
         await File.WriteAllTextAsync(source, "# 제목\n\nFilee renders this paragraph itself. 한글 문단입니다.\n", TestContext.Current.CancellationToken);
 
-        var job = await fx.ConvertAsync([source], new Preset { TargetFormat = "pdf" });
+        var job = await fx.ConvertAsync([source], new Preset { TargetFormat = "pdf" }, WithoutWeasyPrint);
 
         Assert.Equal(JobState.Completed, job.State);
         using var pdf = PigDocument.Open(job.Outputs.Single());
