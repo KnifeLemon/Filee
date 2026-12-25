@@ -991,4 +991,46 @@ public class MusicXmlToMidiTests(EngineFixture fx) : IClassFixture<EngineFixture
         Assert.Equal([new TestTempo(0, 1_000_000)], midi.Tempos);
         Assert.Equal(2, midi.Notes.Count);
     }
+
+    [Fact]
+    public async Task Repeated_sections_reemit_tempo_and_time_at_each_occurrence()
+    {
+        var xml = Score(Part("P1",
+            Measure(Attributes("4") + "<barline><repeat direction=\"forward\"/></barline><direction><sound tempo=\"120\"/></direction>" + Note(60, 4), "1") +
+            Measure("<direction><sound tempo=\"90\"/></direction>" + Note(62, 4) + "<barline><repeat direction=\"backward\"/></barline>", "2")));
+        var midi = ParseMidi(await ConvertAsync("repeat-meta.musicxml", Encoding.UTF8.GetBytes(xml)));
+        Assert.Equal([(60, 0L), (62, 960), (60, 1920), (62, 2880)], midi.Notes.Select(n => (n.Pitch, n.StartTick)));
+        Assert.Equal([new TestTempo(0, 500000), new TestTempo(960, 666667), new TestTempo(1920, 500000), new TestTempo(2880, 666667)], midi.Tempos);
+        Assert.Equal([0L, 1920L], midi.TimeSignatures.Select(t => t.Tick));
+    }
+
+    [Fact]
+    public async Task F_horn_transpose_with_octave_change_moves_key_and_pitch()
+    {
+        var xml = Score(Part("P1", Measure(Attributes("4", extra: "<key><fifths>0</fifths><mode>major</mode></key><transpose><diatonic>-4</diatonic><chromatic>-7</chromatic><octave-change>1</octave-change></transpose>") + Note(72, 4))));
+        var midi = ParseMidi(await ConvertAsync("horn.musicxml", Encoding.UTF8.GetBytes(xml)));
+        Assert.Equal([new TestKeySignature(0, -1, false)], midi.KeySignatures);
+        AssertNote(midi, 1, 77, 0, 960);
+    }
+
+    [Fact]
+    public async Task Conflicting_time_signatures_on_one_tick_keep_the_last_with_notice()
+    {
+        var xml = Score(Part("P1", Measure(
+            "<attributes><divisions>4</divisions><time><beats>3</beats><beat-type>4</beat-type></time><time><beats>2</beats><beat-type>4</beat-type></time></attributes>" +
+            Note(60, 4))));
+        var path = Path.Combine(fx.NewFolder(), "time-collision.musicxml");
+        await File.WriteAllTextAsync(path, xml, TestContext.Current.CancellationToken);
+        var score = MusicXmlToMidi.Read(path, "musicxml", MusicXmlLimits.Default, TestContext.Current.CancellationToken, out var simplified);
+        Assert.True(simplified);
+        Assert.Equal([new MidiTimeSignature(0, 2, 4)], score.TimeSignatures);
+        Assert.Single(Assert.Single(score.Tracks).Notes);
+    }
+
+    [Fact]
+    public async Task A_score_with_only_unpitched_notes_reports_empty()
+    {
+        var xml = Score(Part("P1", Measure(Attributes("4") + "<note><unpitched><display-step>E</display-step><display-octave>4</display-octave></unpitched><duration>4</duration><voice>1</voice></note>")));
+        await ExpectRefusedTextAsync("unpitched-only.musicxml", xml, "error.musicxml_empty");
+    }
 }
