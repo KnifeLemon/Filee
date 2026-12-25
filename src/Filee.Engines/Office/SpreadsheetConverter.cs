@@ -56,7 +56,7 @@ public sealed class SpreadsheetConverter : IConverter
     {
         int Of(string kind) => book.LeftOut.GetValueOrDefault(kind);
         // What the writers of the others can't write they count.
-        var drawings = (format == "xls" ? book.Sheets.SelectMany(s => s.Drawings) : []).Concat(book.ChartSheets.SelectMany(s => s.Sheet.Drawings)).ToList();
+        var drawings = (format is "xls" or "xlt" ? book.Sheets.SelectMany(s => s.Drawings) : []).Concat(book.ChartSheets.SelectMany(s => s.Sheet.Drawings)).ToList();
         var charts = drawings.Count(d => d is SheetChart);
         var pictures = drawings.Count(d => d is SheetPicture);
         var parts = new List<LeftOutPart>();
@@ -80,12 +80,25 @@ public sealed class SpreadsheetConverter : IConverter
         Say("notice.sheets_left_out.validation", ValidationPart);
         Say("notice.sheets_left_out.filters", SheetFilters.Part);
         Add("notice.sheets_left_out.tables", Of(SheetFilters.TablesPart));
+        // XLS has no tables: they are named above.
+        if (format is not ("xls" or "xlt") && book.Sheets.Any(s => s.DataTables.Exists(t => t.Styled)))
+            parts.Add(new LeftOutPart("notice.sheets_left_out.table_styles", 0));
         Add("notice.sheets_left_out.pivots", Of(SheetFilters.PivotsPart));
         Add("notice.sheets_left_out.names", Of(SheetNames.Part));
         Say("notice.sheets_left_out.protection", ProtectionPart);
+        Say("notice.sheets_left_out.protection_password", Sheets.SheetProtection.PasswordPart);
+        Say("notice.sheets_left_out.protection_rules", Sheets.SheetProtection.RulesPart);
+        Say("notice.sheets_left_out.external", SheetLosses.ExternalPart);
+        Say("notice.sheets_left_out.connections", SheetLosses.ConnectionsPart);
+        Say("notice.sheets_left_out.scenarios", SheetLosses.ScenariosPart);
+        Say("notice.sheets_left_out.history", SheetLosses.HistoryPart);
+        Say("notice.sheets_left_out.properties", SheetLosses.PropertiesPart);
+        Say("notice.sheets_left_out.phonetic", SheetLosses.PhoneticPart);
+        Add("notice.sheets_left_out.sheets", Of(SheetLosses.SheetsPart));
         Say("notice.sheets_left_out.macros", MacrosPart);
         Say("notice.sheets_left_out.fills", FillsPart);
         Say("notice.sheets_left_out.print_settings", PrintPart);
+        Say("notice.sheets_left_out.view", SheetView.Part);
         return parts.Count == 0 ? null : new("notice.sheets_left_out", parts);
 
         void Add(string key, int count)

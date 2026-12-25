@@ -1,6 +1,7 @@
 // Text art bent into a shape (HTextWarp): where a point of the unbent text goes, and glyph outlines taken there. Both the
 // text and the shape are in the unit square, y down. Straight pieces of an outline are cut short enough to bend with the
-// shape, curves cut into shorter ones whose control points are moved.
+// shape, curves cut into shorter ones whose control points are moved. Slides' WordArt (Slides/TextWarps) is bent the
+// same way.
 
 using Filee.Engines.Hwp.Hwpx;
 using SkiaSharp;
@@ -91,15 +92,21 @@ internal static class TextWarp
     }
 
     /// <summary><paramref name="outlines"/>, whose text spans <paramref name="from"/>, bent into the shape in <paramref name="into"/>.</summary>
-    public static SKPath Bend(SKPath outlines, SKRect from, HTextWarp warp, SKRect into)
+    public static SKPath Bend(SKPath outlines, SKRect from, HTextWarp warp, SKRect into) => Bend(outlines, from, (u, v) =>
+    {
+        var (x, y) = Map(warp, u, v);
+        return new SKPoint((float)(into.Left + x * into.Width), (float)(into.Top + y * into.Height));
+    });
+
+    /// <summary>
+    /// <paramref name="outlines"/>, whose text spans <paramref name="from"/>, with every point where
+    /// <paramref name="map"/> puts what is that share of the span across and down.
+    /// </summary>
+    public static SKPath Bend(SKPath outlines, SKRect from, Func<double, double, SKPoint> map)
     {
         var bent = new SKPath { FillType = outlines.FillType };
         var whole = outlines.PointCount > MaxPoints;
-        SKPoint To(SKPoint p)
-        {
-            var (x, y) = Map(warp, (p.X - from.Left) / from.Width, (p.Y - from.Top) / from.Height);
-            return new SKPoint((float)(into.Left + x * into.Width), (float)(into.Top + y * into.Height));
-        }
+        SKPoint To(SKPoint p) => map((p.X - from.Left) / from.Width, (p.Y - from.Top) / from.Height);
         int Pieces(ReadOnlySpan<SKPoint> points, int most)
         {
             if (whole)

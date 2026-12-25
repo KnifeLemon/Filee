@@ -288,7 +288,7 @@ internal sealed class XlsbBuilder
 
     private static byte[] Xf(int parent, (int Format, int Font, int Fill, int Border, int Rotation, int Indent, int Horizontal, int Vertical, bool Wrap, bool Shrink) xf)
     {
-        var alignment = (ushort)(xf.Horizontal | xf.Vertical << 3 | (xf.Wrap ? 0x40 : 0) | (xf.Shrink ? 0x100 : 0));
+        var alignment = (ushort)(xf.Horizontal | xf.Vertical << 3 | (xf.Wrap ? 0x40 : 0) | (xf.Shrink ? 0x100 : 0) | 0x1000); // locked
         return [.. U16((ushort)parent), .. U16((ushort)xf.Format), .. U16((ushort)xf.Font), .. U16((ushort)xf.Fill), .. U16((ushort)xf.Border),
             (byte)xf.Rotation, (byte)xf.Indent, .. U16(alignment), .. U16(0)];
     }
@@ -810,6 +810,9 @@ internal sealed class XlsbSheet(XlsbBuilder book, string name, int state)
     /// <summary>Records written into the sheet data after the cells (for hostile tests).</summary>
     public List<byte[]> ExtraRecords { get; } = [];
 
+    /// <summary>The records from BrtWsProp to BrtEndWsView instead of the usual ones.</summary>
+    public List<byte[]>? Window { get; set; }
+
     public XlsbSheet Text(int row, int column, string text, int xf = XlsbBuilder.Plain) => Cell(row, column, Kind.Shared, xf, book.StringIndex(text));
 
     public XlsbSheet Rich(int row, int column, string text, params (int Start, int Font)[] runs) =>
@@ -888,14 +891,19 @@ internal sealed class XlsbSheet(XlsbBuilder book, string name, int state)
         var w = new RecordWriter();
         w.Record(129, []); // BrtBeginSheet
         var fit = PageSetup is { Fit: true } ? 0x100 : 0;
-        w.Record(147, [.. XlsbBuilder.U16((ushort)(0x04C0 | fit)), 0, .. XlsbColor.Auto.Bytes(), .. XlsbBuilder.U32(0xFFFFFFFF), .. XlsbBuilder.U32(0xFFFFFFFF), .. XlsbBuilder.U32(0)]); // BrtWsProp
-        w.Record(133, []); // BrtBeginWsViews
-        w.Record(137, [.. XlsbBuilder.U16((ushort)(0x03DC | (RightToLeft ? 0x20 : 0))), .. XlsbBuilder.U32(0), .. XlsbBuilder.U32(0), .. XlsbBuilder.U32(0), 64, 0,
-            .. XlsbBuilder.U16(0), .. XlsbBuilder.U16(100), .. XlsbBuilder.U16(0), .. XlsbBuilder.U16(0), .. XlsbBuilder.U16(0), .. XlsbBuilder.U32(0)]);
-        if (FrozenRows > 0)
-            w.Record(151, [.. XlsbBuilder.F64(0), .. XlsbBuilder.F64(FrozenRows), .. XlsbBuilder.U32((uint)FrozenRows), .. XlsbBuilder.U32(0), .. XlsbBuilder.U32(2), 0x02]);
-        w.Record(138, []);
-        w.Record(134, []);
+        foreach (var record in Window ?? [])
+            w.Raw(record);
+        if (Window is null)
+        {
+            w.Record(147, [.. XlsbBuilder.U16((ushort)(0x04C0 | fit)), 0, .. XlsbColor.Auto.Bytes(), .. XlsbBuilder.U32(0xFFFFFFFF), .. XlsbBuilder.U32(0xFFFFFFFF), .. XlsbBuilder.U32(0)]); // BrtWsProp
+            w.Record(133, []); // BrtBeginWsViews
+            w.Record(137, [.. XlsbBuilder.U16((ushort)(0x03DC | (RightToLeft ? 0x20 : 0))), .. XlsbBuilder.U32(0), .. XlsbBuilder.U32(0), .. XlsbBuilder.U32(0), 64, 0,
+                .. XlsbBuilder.U16(0), .. XlsbBuilder.U16(100), .. XlsbBuilder.U16(0), .. XlsbBuilder.U16(0), .. XlsbBuilder.U16(0), .. XlsbBuilder.U32(0)]);
+            if (FrozenRows > 0)
+                w.Record(151, [.. XlsbBuilder.F64(0), .. XlsbBuilder.F64(FrozenRows), .. XlsbBuilder.U32((uint)FrozenRows), .. XlsbBuilder.U32(0), .. XlsbBuilder.U32(2), 0x02]);
+            w.Record(138, []);
+            w.Record(134, []);
+        }
         w.Record(485, [.. XlsbBuilder.U32(0xFFFFFFFF), .. XlsbBuilder.U16(8), .. XlsbBuilder.U16(300), .. XlsbBuilder.U16(0), 0, 0]); // BrtWsFmtInfo
         if (_columns.Count > 0)
         {

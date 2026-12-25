@@ -573,16 +573,31 @@ internal sealed partial class SlideRenderer
         // Letters: their sides and back under them, the light and shade of their bevels over them.
         if (Front(letters, size.Width, size.Height) is { } face)
             front = front is { } outer ? outer.PreConcat(face) : face;
-        var runs = text.Items.OfType<GlyphItem>().Select(g => g.Run).Where(r => r.Glyphs.Length > 0).ToList();
+        var items = text.Items.Where(i => i is GlyphItem { Run: { Glyphs.Length: > 0, Color.Alpha: > 1 } } or DrawingItem { Letters: not null }).ToList();
         var outlines = new List<List<SKPoint>>();
         var colors = new List<SKColor>();
-        foreach (var run in runs)
+        foreach (var item in items)
         {
             _cancellationToken.ThrowIfCancellationRequested();
-            using var path = SlideOutput.Outline(run);
-            var polygons = Outlines([path], MaxLetterPoints - outlines.Sum(o => o.Count) + 1);
-            outlines.AddRange(polygons);
-            colors.AddRange(Enumerable.Repeat(letters.Color ?? run.Color, polygons.Count));
+            SKPath path;
+            SKColor color;
+            if (item is GlyphItem { Run: var run })
+            {
+                (path, color) = (SlideOutput.Outline(run), run.Color);
+            }
+            else
+            {
+                var drawing = (DrawingItem)item;
+                path = new SKPath(drawing.Letters!.Path);
+                path.Transform(drawing.Place);
+                color = SlidePaint.Representative(drawing.Letters.Fill ?? drawing.Letters.Line?.Fill ?? new SolidFill(SKColors.Gray));
+            }
+            using (path)
+            {
+                var polygons = Outlines([path], MaxLetterPoints - outlines.Sum(o => o.Count) + 1);
+                outlines.AddRange(polygons);
+                colors.AddRange(Enumerable.Repeat(letters.Color ?? color, polygons.Count));
+            }
         }
         if (outlines.Sum(o => o.Count) > MaxLetterPoints)
             letters = letters with { Depth = 0, ContourWidth = 0 };
@@ -590,20 +605,27 @@ internal sealed partial class SlideRenderer
         var place = turned is null || Front(turned, size.Width, size.Height) is not { } bodyTurn ? upright : upright.PreConcat(bodyTurn);
         var words = new Solid3D(this, letters, size, place, outlines, canvas =>
         {
-            foreach (var run in runs)
-                SlideOutput.DrawOutlines(canvas, run, SKColors.Black);
+            foreach (var item in items)
+                Ink(canvas, item, SKColors.Black);
         }, i => colors[i], 0);
         var turnedText = new PageContent(page.Width, page.Height);
         Turned(turnedText, text, upright, front);
         result.Draw(canvas => words.Under(canvas));
         foreach (var item in turnedText.Items)
             result.Add(item);
-        result.Draw(canvas => words.Over(canvas));
+        // (An SVG knows no perspective: the light on such letters is a picture there.)
+        result.Draw(canvas =>
+        {
+            if (Layers || words.IsAffine)
+                words.Over(canvas);
+            else
+                Bake(canvas, words.Bounds(new SKRect(0, 0, size.Width, size.Height)), 0, words.Over);
+        });
         return result;
     }
 
     /// <summary>Puts laid-out text (box coordinates) on the page through its face's projection.</summary>
-    private static void Turned(PageContent page, PageContent text, SKMatrix upright, SKMatrix? front)
+    private void Turned(PageContent page, PageContent text, SKMatrix upright, SKMatrix? front)
     {
         if (front is not { } face)
         {
@@ -621,8 +643,10 @@ internal sealed partial class SlideRenderer
             var layer = new PageContent(page.Width, page.Height);
             if (item is not GlyphItem { Run: { Glyphs.Length: > 0 } run })
             {
-                layer.Add(item);
-                page.Add(layer, item is GlyphItem ? upright : upright.PreConcat(face));
+                // Letters and lines take the projection themselves: a canvas that writes SVG has none.
+                var projected = item is DrawingItem drawing && HasOutline(item) ? Projected(drawing, face) : null;
+                layer.Add(projected ?? item);
+                page.Add(layer, item is GlyphItem || projected is not null ? upright : upright.PreConcat(face));
                 continue;
             }
             foreach (var part in Clusters(run))
@@ -634,6 +658,15 @@ internal sealed partial class SlideRenderer
                 page.Add(layer, upright.PreConcat(Near(face, middle)));
             }
         }
+    }
+
+    private DrawingItem Projected(DrawingItem drawing, SKMatrix face)
+    {
+        var matrix = face.PreConcat(drawing.Place);
+        var path = drawing.Letters is { } own ? new SKPath(own.Path) : Path(drawing.Bars!, SKMatrix.Identity);
+        path.Transform(matrix);
+        return Inked(drawing.Letters is { } letters ? letters with { Path = path, Box = matrix.MapRect(letters.Box) }
+            : new SlideLetters(path, new SolidFill(drawing.Bars!.Count > 0 ? drawing.Bars[0].Color : SKColors.Transparent), null, path.Bounds), drawing.Effects);
     }
 
     /// <summary>A run cluster by cluster; the run itself when its clusters don't run forward.</summary>

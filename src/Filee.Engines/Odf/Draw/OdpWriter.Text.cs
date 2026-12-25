@@ -305,8 +305,11 @@ internal sealed partial class OdpWriter
             a.Append(" style:text-position=\"sub 58%\"");
         else if (f.Superscript == false || f.Subscript == false)
             a.Append(" style:text-position=\"0% 100%\"");
-        if (OdfNames.Color(f.Color) is { } color)
+        var outlined = f.Layout?.Paint is { } paint && IsOutlined(paint);
+        if ((outlined ? Hex(Slides.SlidePaint.Representative(f.Layout!.Paint!.Line!.Fill)) : OdfNames.Color(f.Color)) is { } color)
             a.Append($" fo:color=\"{color}\"");
+        if (outlined)
+            a.Append(" style:text-outline=\"true\"");
         if (f.Shade is not null)
             a.Append($" fo:background-color=\"{OdfNames.Color(f.Shade) ?? "transparent"}\"");
         if (f.Spacing is { } spacing && spacing != 0)

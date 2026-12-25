@@ -57,6 +57,7 @@ namespace Filee.Engines.Hwp.Hwpx;
 /// The shadow, glow, reflection and other effects of a slide's text (DrawingML a:effectLst of a:rPr): the slide renderer
 /// draws them and the PPTX deck writer writes them; the document writers have no use for them.
 /// </param>
+/// <param name="Paint">How the letters of a slide's text are filled and outlined where one colour doesn't say it; used as the effects are.</param>
 internal sealed record HCharLayout(
     HLanguageSlots? Slots = null,
     HWordFonts? WordFonts = null,
@@ -75,7 +76,8 @@ internal sealed record HCharLayout(
     bool? Across = null,
     string? Style = null,
     HRevision? Inserted = null,
-    Slides.SlideEffects? Effects = null)
+    Slides.SlideEffects? Effects = null,
+    Slides.SlideTextPaint? Paint = null)
 {
     /// <summary>This layout with the members it leaves open taken from <paramref name="baseline"/>.</summary>
     public HCharLayout Over(HCharLayout? baseline) => baseline is null ? this : new HCharLayout(
@@ -96,7 +98,8 @@ internal sealed record HCharLayout(
         Across ?? baseline.Across,
         Style,
         Inserted,
-        Effects ?? baseline.Effects);
+        Effects ?? baseline.Effects,
+        Paint ?? baseline.Paint);
 
     /// <summary>Whether the run named <paramref name="family"/> itself (<see cref="NamedFonts"/>).</summary>
     public bool Named(string? family) =>

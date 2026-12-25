@@ -77,6 +77,7 @@ internal sealed partial class OdpWriter
                     Shape(sb, shape, matrix);
                 break;
             case SlideTable table:
+                BehindTable(sb, table, parent);
                 Table(sb, table, matrix);
                 break;
         }
@@ -152,6 +153,11 @@ internal sealed partial class OdpWriter
         var text = shape.Text is { IsEmpty: false } frame ? frame : null;
         if (shape.Fill is null && shape.Line is null && text is null)
             return;
+        if (fade is null && text is { IsBent: true })
+        {
+            Bent(sb, shape, text, matrix);
+            return;
+        }
         var effects = fade is null ? EffectAttributes(shape.Effects) : "";
         var three = fade is null && shape.ThreeD is { IsFlat: false } turned ? turned : null;
         // An extrusion turns about x and y only, after the shape's own turn on its plane.
@@ -364,20 +370,22 @@ internal sealed partial class OdpWriter
             var column = _styles.Add("table-column", "co", "", $"<style:table-column-properties style:column-width=\"{Pt(Math.Max(0, width) * scaleX)}\"/>");
             sb.Append($"<table:table-column table:style-name=\"{column}\"/>");
         }
-        foreach (var row in table.Rows)
+        for (var r = 0; r < table.Rows.Count; r++)
         {
+            var row = table.Rows[r];
             _token.ThrowIfCancellationRequested();
             var rowStyle = _styles.Add("table-row", "ro", "", $"<style:table-row-properties style:row-height=\"{Pt(Math.Max(0, row.Height) * scaleY)}\"/>");
             sb.Append($"<table:table-row table:style-name=\"{rowStyle}\">");
-            foreach (var cell in row.Cells.Take(table.Columns.Length))
+            for (var c = 0; c < Math.Min(row.Cells.Count, table.Columns.Length); c++)
             {
+                var cell = row.Cells[c];
                 if (cell.Covered)
                 {
                     sb.Append("<table:covered-table-cell/>");
                     continue;
                 }
                 var frame = cell.Text;
-                var graphic = Fill(cell.Fill, 1, 1) +
+                var graphic = Fill(Bevelled(table, cell, r, c) ?? cell.Fill, 1, 1) +
                               $" fo:padding-left=\"{Pt(frame.InsetLeft)}\" fo:padding-right=\"{Pt(frame.InsetRight)}\" fo:padding-top=\"{Pt(frame.InsetTop)}\" fo:padding-bottom=\"{Pt(frame.InsetBottom)}\"" +
                               $" draw:textarea-vertical-align=\"{Anchor(frame.Anchor)}\"";
                 var borders = $" fo:border-left=\"{Border(cell.Left)}\" fo:border-right=\"{Border(cell.Right)}\" fo:border-top=\"{Border(cell.Top)}\" fo:border-bottom=\"{Border(cell.Bottom)}\"";

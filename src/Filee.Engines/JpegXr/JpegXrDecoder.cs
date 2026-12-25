@@ -58,6 +58,25 @@ internal static class JpegXrDecoder
         return new JpegXrImage(width, height, bgra, alpha is not null, dpiX ?? dpiY ?? 96, dpiY ?? dpiX ?? 96, icc);
     }
 
+    /// <summary>The size of a file's picture by its headers; null when they are damaged, or the picture is of a kind or size <see cref="Decode"/> doesn't read.</summary>
+    public static (int Width, int Height)? Size(byte[] file, long maxPixels)
+    {
+        try
+        {
+            if (!IsJpegXr(file) || file.Length < 8)
+                return null;
+            var tags = Tags(file, BinaryPrimitives.ReadUInt32LittleEndian(file.AsSpan(4)));
+            if (!tags.TryGetValue(0xBCC0, out var offset) || !tags.TryGetValue(0xBCC1, out var bytes))
+                return null;
+            var (_, header, _, _) = Headers(file, offset, bytes, maxPixels);
+            return (header.Width, header.Height);
+        }
+        catch (Exception ex) when (ex is InvalidDataException or NotSupportedException or IndexOutOfRangeException or OverflowException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>A decoded plane's samples after output formatting (see <see cref="JpegXrOutput"/>).</summary>
     internal sealed record Plane(JpegXrPlane Coded, int Width, int Height);
 
@@ -65,6 +84,17 @@ internal static class JpegXrDecoder
 
     /// <summary>Parses and reconstructs one codestream (the picture, or a planar alpha).</summary>
     private static Coded Codestream(byte[] file, ulong offset, ulong length, long maxPixels)
+    {
+        var (bits, header, primary, alpha) = Headers(file, offset, length, maxPixels);
+        var tiles = new JpegXrTiles(header, primary, alpha, bits);
+        tiles.Read();
+        primary.Reconstruct();
+        alpha?.Reconstruct();
+        return new Coded(header, new Plane(primary, header.Width, header.Height), alpha is null ? null : new Plane(alpha, header.Width, header.Height));
+    }
+
+    /// <summary>One codestream's headers, checked against what the decoder makes room for.</summary>
+    private static (JpegXrBits Bits, JpegXrHeader Header, JpegXrPlane Primary, JpegXrPlane? Alpha) Headers(byte[] file, ulong offset, ulong length, long maxPixels)
     {
         if (offset >= (ulong)file.Length || length == 0)
             throw new InvalidDataException("The JPEG XR file's picture lies outside it.");
@@ -87,11 +117,7 @@ internal static class JpegXrDecoder
         var macroblocks = (long)header.MbWidth * header.MbHeight * (alpha is null ? 1 : 2);
         if ((long)(end - bits.BytePosition) * 8 < macroblocks)
             throw new InvalidDataException("The JPEG XR picture's data is too short for its size: the file is damaged.");
-        var tiles = new JpegXrTiles(header, primary, alpha, bits);
-        tiles.Read();
-        primary.Reconstruct();
-        alpha?.Reconstruct();
-        return new Coded(header, new Plane(primary, header.Width, header.Height), alpha is null ? null : new Plane(alpha, header.Width, header.Height));
+        return (bits, header, primary, alpha);
     }
 
     /// <summary>The first IFD's entries whose value is a number (BYTE, USHORT, ULONG), by tag.</summary>

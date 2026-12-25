@@ -1122,7 +1122,7 @@ the text the spreadsheet shows, the value behind it and its Excel number format.
 |---|---|---|
 | XLSX | own reader: values, formulas, hyperlinks, notes, number formats, rich text, fonts, fills, borders, alignment, merges, widths, heights, hidden rows / columns / sheets, frozen rows, print titles; for printing the page setup, print areas, page breaks, headers and footers, conditional formats and pictures; filters, tables, data validations and defined names | every sheet (hidden ones hidden), numbers and dates as numbers with their formats, formulas, booleans, rich text, hyperlinks, notes, styles, merges, widths, heights, hidden rows / columns, frozen rows, page setup with headers and footers, conditional formats, sparklines, pictures, shapes, charts, filters, tables, data validations, defined names |
 | XLSB (Excel binary workbook) | own reader from [MS-XLSB] (`XlsbReader.cs`): the BIFF12 records of the workbook, shared strings, styles and sheets give what the XLSX reader gives (values, formulas, hyperlinks, number formats, rich text, fonts, fills, borders, alignment, merges, widths, heights, hidden rows / columns / sheets, frozen rows, print areas and titles, page setup, breaks, headers and footers, pictures, conditional formats, chart sheets, tables with their table style, notes on cells, filters, data validations, defined names) | no |
-| XLS (Excel 97–2003, also Excel 2 to 95) | own reader from [MS-XLS], [MS-CFB] and [MS-OFFCRYPTO] and the published description of the older versions (`XlsFile.cs`, `XlsCells.cs`, `XlsLayout.cs`, one walk through the BIFF records): values, formulas and their results, rich text, hyperlinks, notes, number formats, merges, alignment, widths, heights, hidden rows / columns / sheets, frozen rows, conditional formats, charts, filters, data validations, defined names and the page setup; fonts, fills and borders from BIFF8; files encrypted with Excel's default password open (`XlsDecryption.cs`, `PackageDecryption.cs`) | own writer from [MS-XLS] and [MS-CFB] (`XlsWriter.cs`, also XLT): every sheet (hidden ones hidden), numbers and dates as numbers with their formats, booleans, errors, text in the shared string table with its formatting runs, hyperlinks, notes, fonts, fills, borders, alignment, merges, widths, heights, hidden rows / columns, frozen rows, page setup, print areas and titles, page breaks, conditional formats, data validations, names of cells; BIFF8 holds 65,536 rows, 256 columns and 32,767 characters a cell, what doesn't fit is left out with a note |
+| XLS (Excel 97–2003, also Excel 2 to 95) | own reader from [MS-XLS], [MS-CFB] and [MS-OFFCRYPTO] and the published description of the older versions (`XlsFile.cs`, `XlsCells.cs`, `XlsLayout.cs`, one walk through the BIFF records): values, formulas and their results, rich text, hyperlinks, notes, number formats, merges, alignment, widths, heights, hidden rows / columns / sheets, frozen rows, conditional formats, charts, filters, data validations, defined names and the page setup; fonts, fills and borders from BIFF8; files encrypted with Excel's default password open (`XlsDecryption.cs`, `PackageDecryption.cs`) | own writer from [MS-XLS] and [MS-CFB] (`XlsWriter.cs`, also XLT): every sheet (hidden ones hidden), numbers and dates as numbers with their formats, formulas with their values, booleans, errors, text in the shared string table with its formatting runs, hyperlinks, notes, fonts, fills, borders, alignment, merges, widths, heights, hidden rows / columns, frozen rows, page setup, print areas and titles, page breaks, conditional formats, data validations, names of cells; BIFF8 holds 65,536 rows, 256 columns and 32,767 characters a cell, what doesn't fit is left out with a note |
 | ODS | own reader (`content.xml`, `styles.xml`, `settings.xml`): repeated rows / columns (the empty repeats up to the end of the sheet are skipped), spans, every value type, the text Calc shows (`text:p`) with its spans, formulas, hyperlinks, annotations, data styles as Excel codes, cell styles, widths, heights, hidden rows / columns / sheets, frozen and header rows, page styles, conditional formats, pictures, shapes, charts, filters, validations, names | every sheet (hidden ones hidden), typed cells (float, percentage, currency, date, time, boolean) with data styles and the shown text, formulas, rich text, hyperlinks, annotations, styles, merges, widths, heights, hidden rows / columns, frozen rows, page styles with headers and footers, conditional formats, sparklines, pictures, shapes, charts, filters and tables (database ranges), validations, defined names |
 | CSV / TSV | delimiter (CSV: comma, semicolon or tab; TSV: tab) and encoding (UTF-8 / UTF-16 with BOM, CP949 when it looks Korean or on Korean Windows, else the PC's code page) | UTF-8 with BOM, CRLF, one file per sheet |
 | OMV (jamovi, `.omv`, #1818) | own reader (`OmvReader.cs`): single sheet with column names on row 1 and data rows below (`meta` / `META-INF/MANIFEST.MF`, `metadata.json`, `xdata.json`, column-major `data.bin`, `strings.bin`); integer and decimal columns stay real numbers, nominal/ordinal text uses `xdata.json` labels, ID text reads UTF-8 strings from `strings.bin`, missing values stay blank; Filter columns, analyses and results are ignored (every row is kept) | no |
@@ -1158,7 +1158,14 @@ the text the spreadsheet shows, the value behind it and its Excel number format.
   names that aren't one fixed place. Between Excel and OpenDocument also functions the two work out differently (TEXT,
   CEILING, FLOOR, ...). Workbooks with dates from 1904, precision as displayed or iteration keep values. OpenDocument sets
   per workbook how text is compared: `OdsWriter` writes Excel's rules, and `OdsReader` keeps formulas that compare or look
-  up text only from files that have them. XLS is written with values. A text that starts with "=" stays a text.
+  up text only from files that have them. A text that starts with "=" stays a text.
+- Formulas in XLS (`CellFormulaTokens.cs`, `XlsFormulas.cs`): the same text becomes the tokens of [MS-XLS] 2.5.198 in a FORMULA
+  record with its value, array formulas an ARRAY record, constants in braces a PtgExtraArray. References to other sheets go through
+  EXTERNSHEET. Each formula is read back with `FormulaTokens` before it counts, and stays a value when the text differs. So do
+  functions of Excel 2007 and of add-ins (IFERROR, SUMIFS, EDATE, ...), references past 65,536 rows or 256 columns, and formulas past
+  the limits of [MS-XLS] (30 arguments, 8 functions inside each other, 1,800 bytes). A token says whether a reference, one value or
+  an array is meant; where Excel's choice isn't certain (`SUM(A1:A3*2)` or `LOOKUP(2,1/(...))` that aren't array formulas) the value
+  stays as well. A row holds up to 40,000 bytes of formulas and array formulas up to 65,536 cells a sheet.
 - Looks of cells: rotation, indent, shrink to fit, the rarer alignments, patterns and diagonal borders are written to
   XLSX, XLS and ODS, gradients to XLSX. OpenDocument has one colour a cell, so patterns and gradients become one there, as
   gradients do in XLS; both are counted.
@@ -1167,6 +1174,13 @@ the text the spreadsheet shows, the value behind it and its Excel number format.
 - Page setup (`XlsxWriter.Page.cs`, `OdsWriter.Page.cs`): paper, orientation, margins, scale or fit, print areas,
   titles, breaks, order, centring, gridlines, headings, and headers and footers with their fonts, fields, pictures and own
   first and even pages. XLS has those of first and even pages in a HeaderFooter record; pictures in them are counted.
+- Windows and outlines (`SheetView.cs`), from XLSX, XLSB, XLS and ODS to XLSX, XLS and ODS: frozen rows and columns, the zoom,
+  gridlines, headings and zeros shown or not, sheets from right to left, the cells in the corners, the active cell and
+  selection, tab colours, the open sheet, and the groups of rows and columns with their levels, summaries and folded state.
+  OpenDocument keeps the active cell without the rest of a selection and not whether summaries come first, which isn't named;
+  its settings hide headings and zeros for a whole file and place split panes in pixels nothing documents, so split panes, and
+  headings that only some sheets hide, are counted. Two groups of a level side by side are two in OpenDocument and one in
+  Excel: counted, as is a sheet that hides every row it doesn't list. Page break previews open as normal views.
 - Conditional formats (`XlsxWriter.Rules.cs`, `OdsWriter.Rules.cs`, `BiffConditionalFormatWriter.cs`): XLSX with the
   Excel 2010 parts, ODS as LibreOffice's `calcext` elements (other programs don't show them), XLS as CF, CFEX and CF12.
   Rules about standard deviations aren't in ODS and XLS; data bars and icon sets Excel 2007 didn't have take its form in
@@ -1185,10 +1199,22 @@ the text the spreadsheet shows, the value behind it and its Excel number format.
 - Defined names (`SheetNames.cs`), of the workbook or a sheet: written like formulas, part by part, so names of other
   workbooks, DDE, macros and unknown functions are left out and counted, as are Auto_Open and its kind. XLS gets names of
   one fixed range. Formulas have the places instead of the names.
-- `SpreadsheetConverter.NotKept` names what was lost or counted in the notice `notice.sheets_left_out`. Only named:
-  pivot tables (their cells stay), macros, and protection: which cells were unlocked isn't kept, so protecting the sheet
-  again would lock them. Neither kept nor named: links to other workbooks and data connections (the values stay), zoom,
-  tab colours, hidden gridlines on screen, frozen columns, outline groups, custom views and scenarios.
+- Protection (`SheetProtection.cs`), of sheets and of the workbook's structure and windows: which cells, rows and columns
+  are open to typing and which hide their formula, and in XLSX and XLS what a protected sheet still allows (15 settings).
+  OpenDocument has words for none of those settings but selecting cells, nor for locked windows: counted. The check of the
+  password goes along where both formats have the same kind: the 16-bit verifier of XLS, XLSB and XLSX, the salted hash of
+  XLSB and XLSX, and OpenDocument's digest. One can't be made from another, and Filee neither guesses nor recovers
+  passwords: the sheet stays protected, anyone can lift it, and the notice says that the password is gone. Ranges that open with
+  their own password, the element Calc keeps such settings in (nothing documents it), files that ask to be opened read-only,
+  the open cells of Excel 2 to 95 files, and open columns past the 1,024th, where Filee's ODS sheets end, are left out and
+  named.
+- `SpreadsheetConverter.NotKept` names what was lost or counted in the notice `notice.sheets_left_out`. Only named
+  (`SheetLosses.cs`; the values and cells stay): pivot tables, macros, links to other workbooks and programs, queries, data
+  connections and the data model, scenarios and custom views, the change history of shared workbooks, the style of a table
+  (its cells have its looks), pictures behind the cells of a sheet, document properties (title, subject, keywords, comments,
+  category and custom ones), phonetic guides, and dialog sheets, chart sheets without a chart Filee reads and sheets whose part
+  is missing. Neither kept nor named: the author and dates of the file, which nearly every workbook has, page break previews
+  and several sheets selected at once.
 - Checked with tests that write, read back and compare (drawings by the printed page), with the Open XML validator and against
   the specifications. Not opened in Excel or LibreOffice.
 
@@ -1449,7 +1475,7 @@ lays it out and writes the PDF in one step, in-process. It is always there and h
   or ODT package (an HWP as the HWPX package it becomes, a DOC as the DOCX package it becomes) for what it doesn't draw yet — OLE objects (other than Word's embedded equations), charts
   other than the DrawingML ones the [chart drawer](#charts) draws (Word charts, HWPX `hp:chart` parts) and the ODF ones
   `OdfChartReader` reads (ODT chart objects), form controls it doesn't draw (ActiveX, ODF controls), videos, SmartArt without Word's drawing of it — and a deck for what the slide
-  renderer doesn't draw (charts the chart drawer doesn't draw without a stored picture, shadows and other effects, 3D, WordArt warps, presets it lacks, ...) — and `JobQueue` plans again
+  renderer doesn't draw (charts the chart drawer doesn't draw without a stored picture, SmartArt without its drawing, presets and text warps it lacks, ...) — and `JobQueue` plans again
   without it (logged). With LibreOffice installed, a Word document, ODT or deck then goes to it: its `HandedOver` edges
   exist only for that second plan, at cost 0 (DOC and PPT at 24, so a DOC → DOCX still goes to LibreOffice
   directly and not over a PDF). A checked edge is only ever a route's first step, where the
@@ -2049,9 +2075,10 @@ a slide.
   stopping short under a pointed head. Pictures are decoded once per deck and keep their encoded data (a JPEG goes
   into the PDF as it is); EMF / WMF through the [metafile renderer](#emf--wmf-renderer). Text is laid out by
   `ParagraphLayouter` (shaping, font fallback, bidi, line breaking, tabs, alignment). Tables: rows as high as their
-  text needs at least, fills, text, then borders.
-- **Effects** (`SlideRenderer.Effects.cs`, `DistanceField.cs`, ECMA-376 Part 1, 20.1.8), of shapes, pictures, groups
-  and runs of text, through an effect list, the theme's effect styles, or an `effectDag` that says no more than a list
+  text needs at least, the fill behind all cells (`tblPr`, or the style's `tblBg`), the cells' fills with their bevels
+  (`cell3D`; a cell without a fill shows none), text, then borders.
+- **Effects** (`SlideRenderer.Effects.cs`, `DistanceField.cs`, ECMA-376 Part 1, 20.1.8), of shapes, pictures, groups,
+  tables, slide backgrounds and runs of text (an equation has those of its first run, over its bars and roots too), through an effect list, the theme's effect styles, or an `effectDag` that says no more than a list
   could: outer shadows (scaled, leaning, aligned, a second one), the 20 preset shadows, inner shadows, glow, soft edges,
   reflections, blur and fill overlays. A shape without a fill gives its effects to its text, and a reflection shows the
   shape's text too. The text of a filled shape stays sharp under the shape's soft edges and blur. What needs no pixels
@@ -2059,7 +2086,8 @@ a slide.
   the blur needs, at most 6 million pixels, coarser once a deck's pictures came to 4 billion. Groups
   with effects inside each other are drawn with them three deep, from the outside in; the note names the rest. Letters that are
   blurred, softened or overlaid are a picture with the text over it, invisible, so it can be searched and copied. The
-  standard gives the preset shadows names, not sizes: their scale and lean are Filee's own.
+  standard gives the preset shadows names, not sizes: their scale and lean are Filee's own. A background's effects are
+  drawn about the slide's own edge, so an outer shadow of it doesn't show; how PowerPoint draws them wasn't compared.
 - **3D** (`SlideRenderer.ThreeD.cs`, `SlideCamera.cs`, 20.1.5): the shape's face turned by its camera (a preset, its own
   rotation, a field of view; parallel, oblique or in perspective) with fills, pictures, lines and text on it, all vector
   and the text still text; the extrusion's sides and back in its colour, the contour, the front edge's bevel in its 12
@@ -2068,17 +2096,44 @@ a slide.
   and shade and the profiles' curves are Filee's own, set so that a flat face square to the viewer keeps its colour. They
   were not compared with PowerPoint or LibreOffice. Clear and translucent powder are drawn as an opacity. Not drawn: the
   back edge's bevel, a camera's zoom, `flatTx`, a shape's height above the ground (`z`).
+- **Letters as outlines** (`SlideRenderer.Letters.cs`): a run's outline (`a:ln`, with its dashes, caps and colour; nothing
+  inside it with `a:noFill`), and its gradient, pattern, picture or see-through colour. A gradient or picture spans all
+  the text of its frame that has it. PowerPoint's own span isn't documented and wasn't compared. Letters outlined over an
+  opaque colour stay text with the outline over them; the others are outlines with the text over them, invisible, so it
+  can be searched and copied. Double lines are drawn as one.
+- **WordArt** (`TextWarps.cs`, `a:prstTxWarp`): the 40 text shapes of ECMA-376's `presetTextWarpDefinitions` with their adjust
+  values, evaluated as preset shapes are. The text's outlines go between the shape's two edges (20.1.9.19), several
+  lines sharing the height, or dealt out where the shape has more than one band; fills, lines, underlines, effects and
+  letters as solids go along. `textArchUp`, `textArchDown`, `textCircle` and `textButton` have single lines, and the standard
+  doesn't say how text uses them: the letters run along the line in their own size, smaller only when they don't fit.
+  Bent text isn't wrapped or set in columns. All 40 were compared by eye with the pictures in the standard, none with
+  PowerPoint.
+- **Ink** (`InkReader.cs`, `InkOutlines.cs`; InkML 1.0, W3C 2011). PowerPoint keeps a picture of ink beside its strokes, and that
+  picture is drawn. Where there is none the strokes are: traces with explicit values, first and second differences and
+  wildcards, trace formats with the units and resolution of X, Y and pressure, contexts, groups and brushes with their
+  inheritance; the brush's width, height, colour, transparency, round or flat tip, `fitToCurve`, `ignorePressure`, and
+  `maskPen` (a highlighter), which is multiplied with what is under it. Two things no published document says, so they are
+  assumptions: the box of the ink is that of its points, and pressure makes a stroke half to one and a half times its
+  brush's width. Not read: canvas transforms, trace views, the pen's tilt and the other raster operations. Written to PPTX
+  and ODP the strokes are shapes, a highlighter's half see-through, which the note names among the effects.
+  ODF has no ink of its own; programs put pictures or lines there. Checked with InkML's own example and decks written in
+  the tests, not with files of a pen computer.
+- **TIFF and JPEG XR** (`SlidePictures.cs`): a TIFF's first page through ImageMagick, JPEG XR (PowerPoint's HD Photo parts)
+  through Filee's own decoder (`JpegXr/`), both as sRGB, as PNG inside a PDF or SVG. The size is read from the header first; a
+  deck's have at most 2^30 pixels together, those after that are left out. Written to PPTX and ODP a TIFF stays a TIFF, a JPEG XR
+  becomes a PNG.
 - **Pictures of slides:** the PDF options' page range and resolution (`RenderDpi`, lowered so one picture stays within
   200 million pixels), then the image options (`ImageEncoder.ApplyOptions`), one file per slide (`_p2`, ...).
 - **The check** (`SlideCapabilities.cs`) looks at the shown slides and the layouts and masters they use, leaving out
   what a fallback replaces, and names: charts the chart drawer doesn't draw without a stored picture, SmartArt without its drawing, OLE objects and
-  other embedded content without a picture, ink, an `effectDag` that says more than a list of effects, solids drawn as
-  wire frames (`legacyWireframe`), WordArt warps, outlined text, preset names outside ST_ShapeType, and TIFF and JPEG XR
-  pictures. Effects of tables, of the background and of equations, and bevelled table cells, are only counted for the
-  note: they are not drawn, but don't send a deck to LibreOffice.
+  other embedded content without a picture, ink without a picture whose strokes can't all be read, an `effectDag` that says more than a list of effects, solids drawn as
+  wire frames (`legacyWireframe`), names of text warps and preset shapes the standard doesn't have, and TIFF and JPEG XR
+  pictures that can't be read.
 - **Hostile input:** parts through `DocumentPackage` (part and package sizes, inflate ratio, XML depth and elements),
   `DocumentBudget` for paragraphs, objects and group nesting, pictures whose header claims more than
-  `MaxPicturePixels` left out, slide sizes clamped to PowerPoint's range; a file that is no deck, or a damaged part, is
+  `MaxPicturePixels` left out, slide sizes clamped to PowerPoint's range; text of more than 1,000 letters isn't bent, and
+  after 2 million points of letter outlines a deck's text is drawn plain; an ink part has at most 500,000 points and
+  50,000 strokes and a deck shows 2 million points of ink; a file that is no deck, or a damaged part, is
   `InvalidDataException`. `DocumentFuzzTests` fuzzes the reader, the check and the renderer together.
 - **Font styles:** the slide work found that `FontStyle.Regular` (`new()` of a record struct with a defaulted
   primary constructor) had weight 0, so a family name with a style word ("Calibri Light", Office's heading font) never
@@ -2095,8 +2150,9 @@ Every slide's text reads back, nothing is outside a slide, every font is embedde
 Effects and 3D are tested in `SlideEffectsTests` as pixels, model values, routes and hostile values; their look was
 judged by eye on decks written in code, as neither PowerPoint nor LibreOffice was at hand.
 
-Not yet: WordArt warps and text outlines; effects of tables, backgrounds and equations;
-gradient-filled text (the first stop's colour); tiled pictures at their own resolution (taken as 96 dpi); a gradient
+`SlideWordArtTests` does the same for WordArt and outlined and filled letters.
+
+Not yet: tiled pictures at their own resolution (taken as 96 dpi); a gradient
 that doesn't turn with its shape; 3D and other charts the chart drawer doesn't draw; notes pages and handouts.
 
 ## Charts
@@ -2467,8 +2523,8 @@ PPT → PPTX the translated package as it is (cost 8, `Checked`). A `.ppt` that 
   older presentation"), so they take LibreOffice when it is installed; without it the reader refuses them with
   `error.old_ppt_needs_libreoffice` ("PowerPoint 95 and older presentations are converted by LibreOffice. Install it in
   Settings → Engines, or save the file again in a newer PowerPoint").
-- **The check:** what the translation leaves out that would show (freeform shapes, WordArt, OLE objects without a
-  preview picture) is named, and such a deck keeps its usual route; else `SlideCapabilities` looks through the
+- **The check:** what the translation leaves out that would show (freeform shapes it can't read, PICT pictures, OLE
+  objects without a preview picture) is named, and such a deck keeps its usual route; else `SlideCapabilities` looks through the
   translated package as through any PPTX.
 - **Hostile input:** records are read only where they fit in what holds them, persist ids only when the directory
   lists them; `DocumentBudget` for objects and group nesting; pictures within `MaxPartBytes`, the package within
@@ -2477,8 +2533,7 @@ PPT → PPTX the translated package as it is (cost 8, `Checked`). A `.ppt` that 
 - Tests: `PptReaderTests` with decks built in code (`PptBuilder`): the package against the Open XML SDK validator,
   the slide model, pixels, the routes (PPT → PDF, PPTX, DOCX), the refusals and hostile files.
 
-Not yet: freeform shapes (custom geometry from the vertices), WordArt, gradient and pattern fills, adjust values,
-shadows, tables as tables (they are drawn as the shape groups PowerPoint 97–2003 saves), slide headers and footers,
+Not yet: adjust values, tables as tables (they are drawn as the shape groups PowerPoint 97–2003 saves), slide headers and footers,
 automatic numbering, hyperlinks, animations, sound and media, notes formatting, the document's title and author.
 Checked against decks built from the specification, not against files PowerPoint saved.
 
@@ -2519,6 +2574,10 @@ decks and documents reach ODP through the [ODP writer](#odp-writer).
 - **Effects and 3D** (`OdfDrawReader.Effects.cs`): shadows with LibreOffice's blur, a run's `fo:text-shadow`, glow, soft
   edges, and extrusions of custom shapes with their turn, projection, depth and colour. A viewpoint straight in front is
   the field of view; other viewpoints and the extrusion's own lights are not read.
+- **Fontwork** (`draw:text-path`) is WordArt whose edges are the lines of the shape's own path: pairs of them have the
+  text between them, an odd number, or `draw:text-path-mode="normal"`, has it run along each; the letters take the shape's
+  fill and line. `style:text-outline` is hollow letters. ODF gives that outline no width: a fortieth of the letters' size
+  is Filee's choice. Scaling (`draw:text-path-scale`) and equal letter heights are not read.
 - **3D scenes** (`OdfDrawReader.Scene3D.cs`): cubes, spheres, extruded and turned outlines as faces lit by the scene's
   lights and drawn back to front. Smooth surfaces (`gouraud`, `phong` or no shade mode) are lit at their corners and filled
   with the gradient that fits, in pieces where a highlight (`dr3d:specular-color`, `dr3d:shininess`) needs them; `flat`
@@ -2529,8 +2588,8 @@ decks and documents reach ODP through the [ODP writer](#odp-writer).
   the pages with their own shapes only; which placeholder a shape is, empty ones too; names, descriptions, links of
   shapes, the shapes a connector joins; slide numbers as fields. Animations, transitions and videos are counted.
 - **The check** (`FirstUnsupported`, a pass of the reader that draws nothing) names the first chart it doesn't draw,
-  OLE or other embedded object, Fontwork, form control, shape type without a preset, or SVG / TIFF
-  picture on a shown page, so such a file keeps LibreOffice's route.
+  OLE or other embedded object, Fontwork without a path, form control, shape type without a preset, or SVG
+  picture (or a TIFF or JPEG XR that can't be read) on a shown page, so such a file keeps LibreOffice's route.
 - **Hostile input:** pages up to `MaxPages`; `DocumentBudget` for paragraphs, objects and nesting (groups, links,
   lists and tables, 32 levels); a limit for the whole deck on path commands, points and equation evaluations (2
   million; a master's shapes count again for every page on it); per shape at most 100,000 path tokens and 4,096
@@ -2540,7 +2599,7 @@ decks and documents reach ODP through the [ODP writer](#odp-writer).
 - Tests: `OdfDrawTests` (decks and drawings built in code by `OdpBuilder`, checked as model values and as pixels at
   72 dpi) and `OdfDrawRouteTests`.
 
-Not yet: charts `OdfChartReader` doesn't draw, OLE objects, Fontwork, form controls (named by the check) and animations.
+Not yet: charts `OdfChartReader` doesn't draw, OLE objects, form controls (named by the check) and animations.
 
 ## PPTX writer
 
@@ -2630,18 +2689,20 @@ shape by shape and as pictures. The package is the other PPTX writers' (`Present
   slide, since PowerPoint has none in groups. Pictures keep crop, mirroring and recolouring as settings.
 - **Fills, lines, effects:** solid, gradients (an ellipsoid one as a circular one), patterns, pictures stretched or tiled;
   dashes as the preset or their lengths, caps, joins, compound lines, arrowheads in the nearest of three sizes; every
-  effect of shapes, groups and text, and 3D with its camera, light rig, material, bevels, contour and extrusion. A second
+  effect of shapes, groups, tables, backgrounds and text, and 3D with its camera, light rig, material, bevels, contour and extrusion. A second
   shadow is a preset shadow, which has no blur. ODF's 3D scenes are their faces as shapes.
 - **Text:** bullets and numbers as `buChar` and `buAutoNum` against the first run's size and colour (`startAt` where the
   count doesn't go on), indents, spacing, line heights, tabs, right to left, vertical text and columns; links to web and
   mail addresses, and to other slides by name; anything else a link names is dropped and its text stays. Formula
-  objects are Office Math with a picture for readers without it.
-- **Tables** in the plain table style, each cell with its own fill, borders, margins and spans.
+  objects are Office Math with a picture for readers without it. Letters keep their outline and fill, and WordArt its
+  shape; Fontwork becomes the text shape with the same edges, and flat text (named) when there is none.
+- **Tables** in the plain table style, each cell with its own fill, bevel, borders, margins and spans, over the table's
+  fill.
 - **Charts** (`Charts/OoxmlChartWriter.cs`) are chart parts with their workbook: every kind the chart model has but Office
   2016's, combinations, 3D, trendlines, error bars, data labels, axes and legend. A pie runs clockwise, as Office's always
   do, whichever way LibreOffice drew it.
 - **Size.** Slides of a size PowerPoint doesn't take (1 to 56 inches a side) are scaled, text and lines with them.
-- **Left out:** animations and slide transitions, videos and sounds, form controls, Fontwork's curve, embedded objects
+- **Left out:** animations and slide transitions, videos and sounds, form controls, the curve of Fontwork no text shape has, embedded objects
   (their picture stays), the actions of shapes other than a link to a slide. The check names them
   (`OdfDrawReader.FirstUnsupported`, editable), so such a deck takes LibreOffice's route where it is installed. Without
   LibreOffice the check names nothing, because the next route leads through a Word document and would keep only text and
@@ -2691,9 +2752,12 @@ same model, which the tests check shape by shape and as pictures.
   edges as attributes, a run's plain shadow as `fo:text-shadow`, a turn and extrusion as `draw:extrusion-*`, a scene
   read from ODF as a `dr3d:scene` again (its faces when its group is turned, mirrored or has effects). What ODF has no
   words for is a picture in a group with the shape: behind it scaled, leaning and second shadows, reflections and
-  contours, over it inner shadows and bevels, and in its place a blurred or overlaid body. Text stays text. Lost, and named in the
-  result: inner shadows, blur, soft edges, overlays and depth of letters; glow and reflection of text in tables and on
-  turned solids; the inner effects of groups; bevels, contours and materials of turned or extruded shapes. Light rigs
+  contours, over it inner shadows and bevels, and in its place a blurred or overlaid body. A bevelled cell and a
+  background with effects have a picture as their fill. WordArt that looks the same
+  throughout is Fontwork (`draw:text-path`), a filled shape's in a group on it; other WordArt is a picture with its words as
+  the description, which the result names. Flat text stays text, hollow letters with `style:text-outline`. Lost, and named in the
+  result: gradients, patterns, transparency and other outlines of flat letters; inner shadows, blur, soft edges, overlays and depth of letters; glow and reflection of text in tables and on
+  turned solids; the inner effects of groups and tables; bevels, contours and materials of turned or extruded shapes. Light rigs
   aren't written, so an extrusion is lit as the program that opens it does.
 - **Charts** as chart objects with their picture beside them ([Charts](#charts)); kinds ODF doesn't have stay their picture.
 - **Pictures:** PNG, JPEG, GIF, BMP, TIFF, EMF and WMF as they are, others as PNG, each stored once; a cropped,
@@ -2716,7 +2780,7 @@ same model, which the tests check shape by shape and as pictures.
   97–2003 deck's transitions and animated shapes are named as well, in PPT → PPTX too. LibreOffice is only recommended for
   what the check would leave to it. Not named: comments, custom shows.
 - **Routes.** Its edges cost 8, as the PPTX writer's, below LibreOffice's fallback (25), and are `DirectOnly`. Deck
-  edges are checked with the renderer's capability check (charts without a picture, WordArt, …), so such
+  edges are checked with the renderer's capability check (charts without a picture, SmartArt without its drawing, …), so such
   a deck keeps LibreOffice's route where it is installed; animations and videos alone don't send it there. Every source also goes to OTP and FODP: the writer
   writes the ODP and turns it into the template or the flat file (`Odf/OdfVariants.cs`), since a `DirectOnly`
   edge can't lead on. OpenDocument presentations (ODP, OTP, FODP) are not sources: they become each other through

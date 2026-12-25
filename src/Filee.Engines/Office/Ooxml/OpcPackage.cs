@@ -45,6 +45,9 @@ internal sealed class OpcPackage : IDisposable
         _unpack = UnpackLimit.For(path);
     }
 
+    /// <summary>Whether the package has a part.</summary>
+    public bool Exists(string path) => Entry(path) is not null;
+
     private ZipArchiveEntry? Entry(string path) => _limited is not null ? _limited.GetEntry(path) : _zip!.GetEntry(path);
 
     private XDocument Load(ZipArchiveEntry entry)

@@ -277,8 +277,6 @@ internal sealed partial class PptxDeckWriter
             camera = $"<a:camera prst=\"{(three.Perspective ? "perspectiveFront" : "orthographicFront")}\"{field}>" +
                      $"<a:rot lat=\"{N(Angle(latitude))}\" lon=\"{N(Angle(longitude))}\" rev=\"{N(Angle(revolution))}\"/></a:camera>";
         }
-        var rig = $"<a:lightRig rig=\"{Name(three.Light?.Rig, "threePt")}\" dir=\"{Name(three.Light?.Direction, "t")}\"";
-        rig += three.Light is { Turn: not 0 } light ? $"><a:rot lat=\"0\" lon=\"0\" rev=\"{N(Angle(light.Turn))}\"/></a:lightRig>" : "/>";
 
         var attributes = new StringBuilder();
         if (float.IsFinite(three.Elevation) && three.Elevation != 0)
@@ -293,15 +291,21 @@ internal sealed partial class PptxDeckWriter
         foreach (var (name, bevel) in new[] { ("bevelT", three.BevelTop), ("bevelB", three.BevelBottom) })
         {
             if (bevel is not null)
-                children.Append($"<a:{name} w=\"{N(Size(bevel.Width))}\" h=\"{N(Size(bevel.Height))}\" prst=\"{Name(bevel.Preset, "circle")}\"/>");
+                children.Append(Bevel(name, bevel));
         }
         if (three.Color is { } own)
             children.Append($"<a:extrusionClr>{Color(own)}</a:extrusionClr>");
         if (three.ContourColor is { } contour)
             children.Append($"<a:contourClr>{Color(contour)}</a:contourClr>");
         var solid = attributes.Length == 0 && children.Length == 0 ? "" : $"<a:sp3d{attributes}" + (children.Length == 0 ? "/>" : $">{children}</a:sp3d>");
-        return $"<a:scene3d>{camera}{rig}</a:scene3d>{solid}";
+        return $"<a:scene3d>{camera}{LightRig(three.Light)}</a:scene3d>{solid}";
     }
+
+    private string Bevel(string name, SlideBevel bevel) =>
+        $"<a:{name} w=\"{N(Size(bevel.Width))}\" h=\"{N(Size(bevel.Height))}\" prst=\"{Name(bevel.Preset, "circle")}\"/>";
+
+    private static string LightRig(SlideLight? light) => $"<a:lightRig rig=\"{Name(light?.Rig, "threePt")}\" dir=\"{Name(light?.Direction, "t")}\"" +
+        (light is { Turn: not 0 } ? $"><a:rot lat=\"0\" lon=\"0\" rev=\"{N(Angle(light.Turn))}\"/></a:lightRig>" : "/>");
 
     /// <summary>The names DrawingML has for light rigs, their directions, materials and bevels (20.1.10).</summary>
     private static readonly HashSet<string> ThreeDNames =
@@ -319,6 +323,7 @@ internal sealed partial class PptxDeckWriter
 
     private readonly Dictionary<byte[], string?> _stored = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<string, string> _media = new(StringComparer.Ordinal);
+    private readonly SlidePictures _pictures = new();
     private long _mediaBytes;
 
     /// <summary>The name of a picture in ppt/media, stored once; null for one that can't be read.</summary>
@@ -330,6 +335,12 @@ internal sealed partial class PptxDeckWriter
         if (OdpWriter.Media.Kind(data) is { } kind)
         {
             name = Store(data, kind.Extension, kind.MediaType);
+        }
+        else if (SlidePictures.IsConverted(data))
+        {
+            // JPEG XR, which few programs but PowerPoint show.
+            if (_pictures.Png(data, _limits.MaxPicturePixels) is { } png)
+                name = Store(png, "png", "image/png");
         }
         else if (data.Length > 0)
         {

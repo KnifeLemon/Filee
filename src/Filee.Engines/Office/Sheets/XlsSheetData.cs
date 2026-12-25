@@ -81,7 +81,7 @@ internal static class XlsSheetData
 
     /// <summary>A Dv record; null for one that ends too early or says nothing known.</summary>
     /// <param name="words">Puts a formula into words, for the cell its relative references count from.</param>
-    public static SheetValidation? Validation(ReadOnlySpan<byte> data, Func<byte[], (int Row, int Column), string?> words)
+    public static SheetValidation? Validation(ReadOnlySpan<byte> data, Func<byte[], byte[], (int Row, int Column), string?> words)
     {
         if (data.Length < 4)
             return null;
@@ -125,7 +125,7 @@ internal static class XlsSheetData
         if (ranges.Count == 0)
             return null;
         var from = SheetRules.Corner(ranges);
-        string? Words(byte[] formula) => formula.Length == 0 ? null : words(formula, from);
+        string? Words(byte[] formula) => formula.Length == 0 ? null : words(formula, [], from);
         return SheetValidations.Create(flags, ranges, Words(formulas[0]), Words(formulas[1]), from, (texts[0], texts[2]), (texts[1], texts[3]));
     }
 

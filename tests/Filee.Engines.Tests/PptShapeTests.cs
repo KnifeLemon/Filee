@@ -195,15 +195,14 @@ public sealed class PptShapeTests(EngineFixture fx) : IClassFixture<EngineFixtur
     }
 
     [Fact]
-    public void Warped_or_outlined_wordart_is_named_for_the_check()
+    public void Warped_and_outlined_wordart_is_drawn()
     {
         var arch = Save(Deck(WordArt(3001, 144, "Arch", 0x0066CC)));
         Assert.Equal("textArchUp", (string?)Slide(arch).Descendants(A + "prstTxWarp").Single().Attribute("prst"));
-        Assert.Equal("WordArt text warp", Check(arch));
-        // Without LibreOffice the renderer still draws the text, unwarped.
-        Assert.Contains(PptxSlideReader.Read(arch, cancellationToken: Token).Slides[0].Elements.OfType<SlideShape>(), s => s.Text is { IsEmpty: false });
+        Assert.Null(Check(arch));
+        Assert.Contains(PptxSlideReader.Read(arch, cancellationToken: Token).Slides[0].Elements.OfType<SlideShape>(), s => s.Text is { IsEmpty: false, Warp.Name: "textArchUp" });
 
-        Assert.Equal("outlined text", Check(Save(Deck(WordArt(3001, 136, "Lined", 0x0066CC, outline: true)))));
+        Assert.Null(Check(Save(Deck(WordArt(3001, 136, "Lined", 0x0066CC, outline: true)))));
     }
 
     // ───────────────────────── Fills and shadows ─────────────────────────

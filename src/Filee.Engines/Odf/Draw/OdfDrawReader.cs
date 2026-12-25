@@ -547,12 +547,14 @@ internal sealed partial class OdfDrawReader
                 _geometries[geometryElement] = geometry = OdfEnhancedGeometry.Parse(geometryElement);
             if (geometry.Extruded)
                 shape.ThreeD = Extrusion(geometryElement, props, Math.Max(shape.Bounds.Width, shape.Bounds.Height));
-            if (geometry.Fontwork)
+            if (geometry.Fontwork && !geometry.HasPath)
                 Unsupported("Fontwork", "wordart", element);
-            if (!geometry.HasPath && OdfEnhancedGeometry.Preset(geometry.Type) is null)
+            else if (!geometry.HasPath && OdfEnhancedGeometry.Preset(geometry.Type) is null)
                 Unsupported($"the shape {geometry.Type}", "shapes", element);
             Commands(geometry.Cost);
             var result = geometry.Evaluate(shape.Bounds.Width, shape.Bounds.Height, shape.Fill is not null, shape.Line is not null);
+            if (geometry is { Fontwork: true, HasPath: true })
+                return Fontwork(shape, geometry, result, element, chain, context, scope);
             shape.Paths = result.Paths;
             shape.Preset = OdfPresets.Candidate(geometry.Type, geometry.Modifiers, shape.Bounds.Width, shape.Bounds.Height);
             textArea = result.TextRect;
@@ -568,6 +570,76 @@ internal sealed partial class OdfDrawReader
         }
         shape.Text = TextFrame(element, chain, context, scope, textArea, textRotation);
         return shape.Fill is null && shape.Line is null && shape.Text is null ? null : shape;
+    }
+
+    /// <summary>
+    /// Text along or between the lines of a shape's path, in the shape's fill and line (draw:text-path); null without
+    /// text. An odd number of lines, or draw:text-path-mode="normal", has a line of text run along each.
+    /// </summary>
+    private SlideShape? Fontwork(SlideShape shape, OdfEnhancedGeometry geometry, GeometryResult result, XElement element, List<XElement> chain, PageContext context, OdfScope scope)
+    {
+        var lines = result.Paths.SelectMany(p => Contours(p.Path)).ToList();
+        if (lines.Count == 0)
+        {
+            Unsupported("Fontwork", "wordart", element);
+            return null;
+        }
+        _fontwork = new SlideTextPaint(shape.Fill, shape.Line, Hollow: shape.Fill is null);
+        try
+        {
+            shape.Text = TextFrame(element, chain, context, scope, null, 0);
+        }
+        finally
+        {
+            _fontwork = null;
+        }
+        if (shape.Text is not { } text || shape.Fill is null && shape.Line is null)
+            return null;
+        text.Edges = new SlideTextEdges(lines, lines.Count % 2 == 1 || geometry.FollowsPath);
+        (text.InsetLeft, text.InsetTop, text.InsetRight, text.InsetBottom, text.Wrap) = (0, 0, 0, 0, false);
+        // An extrusion is the letters'.
+        (text.ThreeD, shape.ThreeD) = (shape.ThreeD, null);
+        (shape.Fill, shape.Line, shape.Preset, shape.Paths) = (null, null, null, []);
+        return shape;
+    }
+
+    /// <summary>The contours of a path, each as one of its own.</summary>
+    private static IEnumerable<SKPath> Contours(SKPath path)
+    {
+        var contours = new List<SKPath>();
+        var points = new SKPoint[4];
+        using var iterator = path.CreateRawIterator();
+        SKPathVerb verb;
+        while ((verb = iterator.Next(points)) != SKPathVerb.Done)
+        {
+            if (verb == SKPathVerb.Move)
+            {
+                contours.Add(new SKPath());
+                contours[^1].MoveTo(points[0]);
+            }
+            else if (contours.Count > 0)
+            {
+                switch (verb)
+                {
+                    case SKPathVerb.Line:
+                        contours[^1].LineTo(points[1]);
+                        break;
+                    case SKPathVerb.Quad:
+                        contours[^1].QuadTo(points[1], points[2]);
+                        break;
+                    case SKPathVerb.Conic:
+                        contours[^1].ConicTo(points[1], points[2], iterator.ConicWeight());
+                        break;
+                    case SKPathVerb.Cubic:
+                        contours[^1].CubicTo(points[1], points[2], points[3]);
+                        break;
+                    case SKPathVerb.Close:
+                        contours[^1].Close();
+                        break;
+                }
+            }
+        }
+        return contours.Where(c => c.VerbCount > 1);
     }
 
     private SlideShape? BasicShape(XElement element, PageContext context, OdfScope scope)

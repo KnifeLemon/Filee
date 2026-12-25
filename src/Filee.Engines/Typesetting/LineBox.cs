@@ -55,6 +55,9 @@ internal sealed record PlacedRun(PageFont Font, float Size, ushort[] Glyphs, SKP
     /// <summary>A slide's text effects (TextStyle.Effects).</summary>
     public Slides.SlideEffects? Effects { get; init; }
 
+    /// <summary>The fill and outline of a slide's letters (TextStyle.Paint).</summary>
+    public Slides.SlideTextPaint? Paint { get; init; }
+
     public GlyphRun At(float x, float y) => new(Font, Size, Glyphs, [.. Positions.Select(p => new SKPoint(p.X + x, p.Y + y))], Text, Clusters)
     {
         Color = Color,
@@ -63,6 +66,7 @@ internal sealed record PlacedRun(PageFont Font, float Size, ushort[] Glyphs, SKP
         SkewX = Slant ? GlyphRun.SyntheticSlant : 0,
         Across = Across,
         Effects = Effects,
+        Paint = Paint,
     };
 }
 
@@ -89,6 +93,9 @@ internal readonly record struct Decoration(DecorationKind Kind, float Left, floa
 {
     /// <summary>The effects of the text a line belongs to (TextStyle.Effects).</summary>
     public Slides.SlideEffects? Effects { get; init; }
+
+    /// <summary>The fill and outline of the text a line belongs to (TextStyle.Paint).</summary>
+    public Slides.SlideTextPaint? Paint { get; init; }
 }
 
 /// <summary>A link area on a line: from <c>Left</c> to <c>Right</c>, the line's height.</summary>
@@ -222,7 +229,7 @@ internal sealed class LineBox
         SKRect? clip = ClipTop is { } cutAt ? new SKRect(x - ClipReach, top + cutAt, x + ClipReach, top + cutAt + ClipReach) : null;
         var fills = Decorations.Where(d => d.Kind == DecorationKind.Fill).ToList();
         if (fills.Count > 0)
-            page.Draw(canvas => DrawDecorations(canvas, fills, x, baseline, clip));
+            page.Add(new DrawingItem(canvas => DrawDecorations(canvas, fills, x, baseline, clip)) { Bars = Bars(fills, x, baseline) });
         foreach (var item in Objects)
         {
             var area = item.Area;
@@ -238,10 +245,15 @@ internal sealed class LineBox
         }
         foreach (var run in Runs)
             page.DrawGlyphs(run.At(x, baseline) with { Clip = clip });
-        foreach (var group in Decorations.Where(d => d.Kind != DecorationKind.Fill).GroupBy(d => d.Effects))
+        foreach (var group in Decorations.Where(d => d.Kind != DecorationKind.Fill).GroupBy(d => (d.Effects, d.Paint)))
         {
             var lines = group.ToList();
-            page.Add(new DrawingItem(canvas => DrawDecorations(canvas, lines, x, baseline, clip)) { Effects = group.Key });
+            page.Add(new DrawingItem(canvas => DrawDecorations(canvas, lines, x, baseline, clip))
+            {
+                Effects = group.Key.Effects,
+                Paint = group.Key.Paint,
+                Bars = lines.All(l => l.Kind == DecorationKind.Line) ? Bars(lines, x, baseline) : null,
+            });
         }
         foreach (var link in Links)
         {
@@ -254,6 +266,10 @@ internal sealed class LineBox
         foreach (var (position, name) in Bookmarks)
             page.Destination(new SKPoint(x + position, top), name);
     }
+
+    /// <summary>The rectangles <see cref="DrawDecorations"/> fills for shades and solid lines.</summary>
+    private static List<TextBar> Bars(List<Decoration> decorations, float x, float y) => [.. decorations.Select(d => new TextBar(
+        new SKRect(x + d.Left, y + d.Top, x + d.Right, y + (d.Kind == DecorationKind.Fill ? d.Bottom : d.Top + Math.Max(0.25f, d.Bottom - d.Top))), d.Color))];
 
     private static void DrawDecorations(SKCanvas canvas, List<Decoration> decorations, float x, float y, SKRect? clip)
     {

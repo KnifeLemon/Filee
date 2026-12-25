@@ -57,6 +57,7 @@ internal readonly record struct TextSpan(int Start, int Length, HCharFormat Form
 /// </param>
 /// <param name="Across">Set across in vertical text (HCharLayout.Across, VerticalText).</param>
 /// <param name="Effects">A slide's text effects (HCharLayout.Effects).</param>
+/// <param name="Paint">The fill and outline of a slide's letters (HCharLayout.Paint).</param>
 internal sealed record TextStyle(
     string? Family,
     FontStyle Style,
@@ -76,7 +77,8 @@ internal sealed record TextStyle(
     string? Symbol = null,
     bool Named = false,
     bool Across = false,
-    Slides.SlideEffects? Effects = null);
+    Slides.SlideEffects? Effects = null,
+    Slides.SlideTextPaint? Paint = null);
 
 /// <summary>A paragraph's text with the character format of each piece.</summary>
 internal sealed class ParagraphText
@@ -141,8 +143,9 @@ internal sealed class ParagraphText
     /// The pieces an inline equation's lines may break between (ParagraphLayout.Equations.cs), each its own U+FFFC; null
     /// (or null for an equation) keeps it one object.
     /// </param>
+    /// <param name="linearEquations">Equations are their text in one line, not objects.</param>
     public static ParagraphText From(HParagraph paragraph, string? marker = null, Func<HField, string>? fields = null, Func<HNote, string>? notes = null,
-        string? noteNumber = null, Func<HEquation, IReadOnlyList<HEquation>?>? pieces = null)
+        string? noteNumber = null, Func<HEquation, IReadOnlyList<HEquation>?>? pieces = null, bool linearEquations = false)
     {
         var text = new StringBuilder();
         var spans = new List<TextSpan>();
@@ -183,7 +186,7 @@ internal sealed class ParagraphText
             {
                 switch (inline)
                 {
-                    case HText { Whole: false } run:
+                    case HText run when !run.Whole || linearEquations && run is HEquation:
                         // Paragraph and line feeds inside a run are line breaks; other controls are left out.
                         Add(Clean(run.Text), run.Format, link);
                         break;
@@ -431,7 +434,8 @@ internal sealed class ParagraphText
             format.Layout?.Symbol?.Font,
             format.Layout?.Named(family) == true,
             format.Layout?.Across == true,
-            format.Layout?.Effects);
+            format.Layout?.Effects,
+            format.Layout?.Paint);
     }
 
     /// <summary>A "#RRGGBB" colour, or null for none or an unreadable one.</summary>

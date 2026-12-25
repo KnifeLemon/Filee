@@ -83,6 +83,8 @@ internal sealed partial class XlsbReader
     private const int EndWsView = 138;
     private const int WsProp = 147;
     private const int Pane = 151;
+    private const int Sel = 152;
+    private const int BookView = 158;
     private const int WbProp = 153;
     private const int BundleSh = 156;
     private const int MergeCell = 176;
@@ -263,8 +265,20 @@ internal sealed partial class XlsbReader
         /// <summary>Every defined name in order, with the sheet it belongs to (null for the workbook) and its formula.</summary>
         public List<(string Name, int? Sheet, byte[] Rgce, uint Flags)> Names { get; } = [];
 
-        /// <summary>The workbook's sheets can't be moved or renamed, or its windows.</summary>
-        public bool Protected { get; set; }
+        /// <summary>The place of the sheet the workbook opens with (BrtBookView itabCur).</summary>
+        public uint? Active { get; set; }
+
+        public BookProtection? Protection { get; set; }
+
+        /// <summary>The salted check of its password, which comes before it, and whether that was damaged.</summary>
+        public PasswordCheck? Password { get; set; }
+        public bool BadPassword { get; set; }
+
+        /// <summary>The file asks to be opened to read only, or for a password to write it.</summary>
+        public bool Shared { get; set; }
+
+        /// <summary>Users of the workbook have views of their own.</summary>
+        public bool UserViews { get; set; }
     }
 
     /// <summary>The sheets the workbook part lists, in order (for SheetCapabilities, which reads no cells).</summary>
@@ -300,13 +314,33 @@ internal sealed partial class XlsbReader
                     var relationship = sheet.String(nullable: true);
                     result.Sheets.Add(new SheetEntry(state, relationship, sheet.String() ?? ""));
                     break;
+                case BookView when result.Active is null:
+                    var window = records.Fields();
+                    window.Skip(24); // its place and size, the tabs' share, the first tab
+                    result.Active = window.U32();
+                    break;
                 case Name:
                     DefinedName(records.Fields(), result);
                     break;
-                case BookProtection:
+                case BookLocks:
                     var locks = records.Fields();
-                    locks.Skip(4); // the hashes of two passwords
-                    result.Protected = (locks.U16() & 0x03) != 0;
+                    var verifier = locks.U16();
+                    locks.Skip(2); // the one for the change history
+                    if ((locks.U16() & 0x03) is > 0 and var locked)
+                        result.Protection = new BookProtection((locked & 1) != 0, (locked & 2) != 0, result.Password ?? PasswordCheck.OfVerifier(verifier));
+                    break;
+                case BookLocksIso:
+                    var strong = records.Fields();
+                    var spins = strong.U32();
+                    strong.Skip(4 + 2); // those of the change history's password; the flags follow again
+                    result.Password = ReadPassword(ref strong, spins, out var damaged);
+                    result.BadPassword = damaged;
+                    break;
+                case UserBookView:
+                    result.UserViews = true;
+                    break;
+                case FileSharing or FileSharingIso:
+                    result.Shared = true;
                     break;
                 case SupBookSrc or SupSelf or SupSame or SupAddin:
                     result.Links.Add(records.Type == SupSelf);
@@ -427,8 +461,15 @@ internal sealed partial class XlsbReader
         {
             if (_package.Relationships(workbookPath).Values.Any(r => r.Type.EndsWith("/vbaProject", StringComparison.Ordinal) || r.Type.EndsWith("Macrosheet", StringComparison.OrdinalIgnoreCase)))
                 result.LeaveOut(SpreadsheetConverter.MacrosPart);
-            if (part.Protected)
-                result.LeaveOut(SpreadsheetConverter.ProtectionPart);
+            SheetLosses.Of(result, _package.Relationships(workbookPath).Values);
+            SheetLosses.Properties(result, _package);
+            if (part.UserViews)
+                result.LeaveOut(SheetLosses.ScenariosPart);
+            result.Protection = part.Protection;
+            if (part.Protection is not null && part.BadPassword)
+                result.LeaveOut(SheetProtection.PasswordPart);
+            if (part.Shared)
+                result.LeaveOut(SpreadsheetConverter.ProtectionPart); // opens to read only, or asks for a password to write
         }
         foreach (var name in part.Names.Where(n => n.Sheet is null))
             Named(name, result.Names, result.HiddenNames);
@@ -449,19 +490,34 @@ internal sealed partial class XlsbReader
                 hidden.Add(entry);
             if (leave || entry.RelationshipId is null || !relationships.TryGetValue(entry.RelationshipId, out var relationship)
                 || relationship.External)
+            {
+                if (_whole)
+                    result.LeaveOut(SheetLosses.SheetsPart);
                 continue; // hidden sheets
+            }
             if (relationship.Type.EndsWith("/chartsheet", StringComparison.Ordinal))
             {
                 if (_all is not null)
                     continue;
                 if (ReadChartSheet(entry.Name.Length > 0 ? entry.Name : "Chart", relationship.Target) is { } chartSheet)
                     result.ChartSheets.Add((result.Sheets.Count, chartSheet));
+                else if (_whole)
+                    result.LeaveOut(SpreadsheetConverter.ChartsPart);
                 continue;
             }
             if (!relationship.Type.EndsWith("/worksheet", StringComparison.Ordinal))
-                continue; // dialog and macro sheets
+            {
+                // Dialog and macro sheets; macros are counted above.
+                if (_whole && !relationship.Type.EndsWith("Macrosheet", StringComparison.OrdinalIgnoreCase))
+                    result.LeaveOut(SheetLosses.SheetsPart);
+                continue;
+            }
+            if (_whole && !_package.Exists(relationship.Target))
+                result.LeaveOut(SheetLosses.SheetsPart); // an empty sheet stands for it
             var sheet = ReadSheet(entry.Name.Length > 0 ? entry.Name : "Sheet", relationship.Target);
             ShareFormulas(sheet);
+            if (index == part.Active)
+                result.ActiveSheet = sheet;
             sheet.Visibility = entry.State switch { 0 => SheetVisibility.Visible, 2 => SheetVisibility.VeryHidden, _ => SheetVisibility.Hidden };
             if (part.Titles.TryGetValue(index, out var titles))
             {
@@ -579,6 +635,8 @@ internal sealed partial class XlsbReader
     {
         var flags = fields.U8();
         var text = fields.String() ?? "";
+        if (_whole && (flags & 2) != 0)
+            _book.LeaveOut(SheetLosses.PhoneticPart);
         if ((flags & 1) == 0)
             return (text, null);
         var count = fields.U32();
@@ -845,6 +903,8 @@ internal sealed partial class XlsbReader
                 VerticalJustify = vertical is 3 or 4,
                 Wrap = (alignment & 0x40) != 0,
                 Shrink = (alignment & 0x100) != 0,
+                Unlocked = _whole && (alignment & 0x1000) == 0,
+                HidesFormula = _whole && (alignment & 0x2000) != 0,
                 Indent = Math.Min(indent, 250),
                 Rotation = XlsxReader.Rotation(rotation),
                 Left = border.Left,
@@ -1087,6 +1147,7 @@ internal sealed partial class XlsbReader
         var inListParts = false;
         var tableParts = new List<string>();
         var metadata = 0;
+        PasswordCheck? password = null; // comes before the protection
         var filter = _whole ? new FilterRecords(_book) : null;
 
         var formats = new SheetFormats(this, sheet);
@@ -1098,7 +1159,7 @@ internal sealed partial class XlsbReader
             switch (records.Type)
             {
                 case RowHdr:
-                    row = ReadRow(records.Fields(), sheet);
+                    row = ReadRow(records.Fields(), sheet, _whole);
                     break;
                 case ValueMeta:
                     metadata = records.Fields().I32();
@@ -1109,7 +1170,18 @@ internal sealed partial class XlsbReader
                     metadata = 0; // it is the one cell's after it
                     break;
                 case WsProp:
-                    fitToPage = (records.Fields().U16() & 0x100) != 0;
+                    var properties = records.Fields();
+                    var sheetFlags = properties.U16();
+                    fitToPage = (sheetFlags & 0x100) != 0;
+                    if (_whole)
+                    {
+                        (sheet.RowOutline.SummaryBefore, sheet.ColumnOutline.SummaryBefore) = ((sheetFlags & 0x40) == 0, (sheetFlags & 0x80) == 0);
+                        if (properties.Left >= 9)
+                        {
+                            properties.U8();
+                            sheet.TabColor = Color(ref properties);
+                        }
+                    }
                     break;
                 case WsFmtInfo:
                     ReadFormatInfo(records.Fields(), sheet);
@@ -1118,18 +1190,40 @@ internal sealed partial class XlsbReader
                     // The first view is the one Excel opens with.
                     inView = views++ == 0;
                     if (inView)
-                        sheet.RightToLeft = (records.Fields().U16() & 0x20) != 0;
+                    {
+                        var window = records.Fields();
+                        var shows = window.U16();
+                        sheet.RightToLeft = (shows & 0x20) != 0;
+                        if (_whole && window.Left >= 20)
+                            sheet.View = Window(shows, window);
+                    }
                     break;
                 case EndWsView:
                     inView = false;
                     break;
                 case Pane when inView:
                     var pane = records.Fields();
-                    pane.F64(); // xnumXSplit: columns (the spec's prose swaps the two; the order is BIFF8 PANE's x, y)
+                    var beside = pane.F64(); // xnumXSplit: columns (the spec's prose swaps the two; the order is BIFF8 PANE's x, y)
                     var frozen = pane.F64();
-                    pane.Skip(12);
-                    if ((pane.U8() & 0x03) != 0 && double.IsFinite(frozen) && frozen is >= 0 and <= SheetPagination.MaxRow)
+                    var (paneRow, paneColumn, activePane) = (pane.U32(), pane.U32(), pane.U32());
+                    var freezes = (pane.U8() & 0x03) != 0;
+                    if (freezes && double.IsFinite(frozen) && frozen is >= 0 and <= SheetPagination.MaxRow)
                         sheet.FrozenRows = (int)frozen;
+                    if (_whole)
+                    {
+                        sheet.View = sheet.View with
+                        {
+                            FrozenColumns = freezes && beside is >= 1 and <= SheetPagination.MaxColumn ? (int)beside : 0,
+                            Split = freezes ? default : (beside is > 0 and < 100_000 ? beside / 20 : 0, frozen is > 0 and < 100_000 ? frozen / 20 : 0),
+                            PaneTopLeft = paneRow <= SheetPagination.MaxRow && paneColumn <= SheetPagination.MaxColumn ? ((int)paneRow, (int)paneColumn) : null,
+                            ActivePane = SheetView.PaneOf(activePane),
+                        };
+                    }
+                    break;
+                case Sel when inView && _whole:
+                    var chosen = records.Fields();
+                    if (chosen.U32() == (uint)(sheet.View.ActivePane ?? SheetPane.TopLeft))
+                        sheet.View = Selected(sheet.View, chosen);
                     break;
                 case ColInfo:
                     ReadColumns(records.Fields(), sheet);
@@ -1149,11 +1243,25 @@ internal sealed partial class XlsbReader
                 case DVal or DVal14 when _whole:
                     SheetValidations.Add(_book, sheet, ReadValidation(records.Fields(), future: records.Type == DVal14));
                     break;
-                case SheetProtection when _whole:
-                    var protection = records.Fields();
-                    protection.Skip(2); // the password's hash
-                    if (protection.U32() != 0)
-                        _book.LeaveOut(SpreadsheetConverter.ProtectionPart);
+                case SheetLocksIso when _whole:
+                    var iso = records.Fields();
+                    var times = iso.U32();
+                    iso.Skip(16 * 4); // what is locked, which the next record says again
+                    password = ReadPassword(ref iso, times, out var damaged);
+                    if (damaged)
+                        _book.LeaveOut(SheetProtection.PasswordPart);
+                    break;
+                case SheetLocks when _whole:
+                    sheet.Protection = ReadProtection(records.Fields(), password);
+                    break;
+                case BeginScenMan or BeginUserShViews when _whole:
+                    _book.LeaveOut(SheetLosses.ScenariosPart);
+                    break;
+                case BkHim when _whole:
+                    _book.LeaveOut(SpreadsheetConverter.PicturesPart); // behind the cells, in the window only
+                    break;
+                case EditableRange or EditableRangeIso when _whole:
+                    _book.LeaveOut(SheetProtection.RulesPart);
                     break;
                 case ShrFmla when _whole && _shared is { } group:
                     var formula = records.Fields();
@@ -1238,19 +1346,22 @@ internal sealed partial class XlsbReader
         {
             if (++_tables <= SheetTables.MaxTables && _package.Target(partPath, relation) is { } tablePart && ReadTable(tablePart, sheet) is { } table)
                 tables.Add(table);
+            else if (_whole)
+                _book.LeaveOut(SheetFilters.TablesPart);
         }
+        if (_whole)
+            SheetLosses.Of(_book, _package.Relationships(partPath).Values);
         SheetTables.Apply(sheet, tables, TableStyleOf, _normal, _tableBudget);
         var pivots = new List<SheetPivot>();
         foreach (var relationship in _package.Relationships(partPath).Values)
         {
             // The PivotTable parts are implicit relationships of the sheet ([MS-XLSB] 2.1.7.40: …/PivotTable).
-            if (!relationship.External && relationship.Type.EndsWith("/pivotTable", StringComparison.OrdinalIgnoreCase)
-                && ++_pivots <= SheetPivots.MaxPivots && ReadPivot(relationship.Target) is { } pivot)
-            {
+            if (relationship.External || !relationship.Type.EndsWith("/pivotTable", StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (_whole)
+                _book.LeaveOut(SheetFilters.PivotsPart);
+            if (++_pivots <= SheetPivots.MaxPivots && ReadPivot(relationship.Target) is { } pivot)
                 pivots.Add(pivot);
-                if (_whole)
-                    _book.LeaveOut(SheetFilters.PivotsPart);
-            }
         }
         SheetPivots.Apply(sheet, pivots, PivotStyleOf, _normal, _tableBudget);
         if (_package.TargetOfType(partPath, "/comments") is { } commentsPart)
@@ -1377,7 +1488,7 @@ internal sealed partial class XlsbReader
         SheetTable Done(SheetTable read)
         {
             if (_whole)
-                sheet.DataTables.Add(new SheetDataTable(tableName, read.Range, read.HeaderRows, read.TotalRows) { Filter = filter!.Filter });
+                sheet.DataTables.Add(new SheetDataTable(tableName, read.Range, read.HeaderRows, read.TotalRows) { Filter = filter!.Filter, Styled = read.StyleName is { Length: > 0 } });
             return read;
         }
     }
@@ -1563,17 +1674,92 @@ internal sealed partial class XlsbReader
             fillsPage: false, _theme?.Root, _charts);
     }
 
-    /// <summary>A BrtRowHdr: the row's height and visibility; returns the row (or -1 for one beyond the sheet).</summary>
-    private static int ReadRow(Fields fields, Worksheet sheet)
+    /// <summary>What a BrtBeginWsView says after its flags: the cell in the corner and the zoom.</summary>
+    private static SheetView Window(int flags, Fields fields)
+    {
+        var pageBreaks = fields.U32() != 0; // or the page layout: their zoom isn't the cells'
+        var (row, column) = (fields.U32(), fields.U32());
+        fields.U32(); // icvHdr
+        var (zoom, normal) = (fields.U16(), fields.U16());
+        return new SheetView
+        {
+            GridLines = (flags & 0x04) != 0,
+            Headings = (flags & 0x08) != 0,
+            Zeros = (flags & 0x10) != 0,
+            TopLeft = row <= SheetPagination.MaxRow && column <= SheetPagination.MaxColumn ? ((int)row, (int)column) : default,
+            Zoom = SheetView.ZoomOf(pageBreaks ? normal : zoom),
+        };
+    }
+
+    /// <summary>A BrtSel after its pane: the active cell and the selected ranges.</summary>
+    private static SheetView Selected(SheetView view, Fields fields)
+    {
+        var (row, column) = (fields.U32(), fields.U32());
+        if (row > SheetPagination.MaxRow || column > SheetPagination.MaxColumn)
+            return view;
+        fields.U32(); // which of the ranges has it
+        var ranges = new List<CellRange>();
+        var count = fields.U32();
+        for (var i = 0; i < count && count <= SheetView.MaxSelection && fields.Left >= 16; i++)
+        {
+            var (top, bottom, left, right) = (fields.U32(), fields.U32(), fields.U32(), fields.U32());
+            if (top <= bottom && left <= right && bottom <= SheetPagination.MaxRow && right <= SheetPagination.MaxColumn)
+                ranges.Add(new CellRange((int)top, (int)left, (int)bottom, (int)right));
+        }
+        return view with { ActiveCell = ((int)row, (int)column), Selection = ranges };
+    }
+
+    /// <summary>Whether cells of a format can be changed on a protected sheet.</summary>
+    private bool IsUnlocked(uint format) => format < _cellFormats.Count && _cellFormats[(int)format].Style.Unlocked;
+
+    /// <summary>A BrtSheetProtection: the password's verifier, whether the sheet is protected, and what it allows in the order of <see cref="SheetAllowed"/>.</summary>
+    private static SheetProtection? ReadProtection(Fields fields, PasswordCheck? password)
+    {
+        var verifier = fields.U16();
+        if (fields.U32() == 0)
+            return null;
+        var allowed = SheetAllowed.None;
+        for (var i = 0; i < 15; i++)
+        {
+            if (fields.U32() != 0)
+                allowed |= (SheetAllowed)(1 << i);
+        }
+        return new SheetProtection(allowed, password ?? PasswordCheck.OfVerifier(verifier));
+    }
+
+    /// <summary>An IsoPasswordData: a hash, its salt and the algorithm; null for no password.</summary>
+    /// <param name="damaged">There is one, but not one that can be used.</param>
+    private static PasswordCheck? ReadPassword(ref Fields fields, uint spins, out bool damaged)
+    {
+        static byte[]? Bytes(ref Fields fields)
+        {
+            var length = (int)Math.Min(fields.U32(), int.MaxValue);
+            var bytes = fields.Bytes(length); // refuses more than the record has
+            return length <= PasswordCheck.MaxBytes ? bytes.ToArray() : null;
+        }
+        var hash = Bytes(ref fields);
+        var salt = Bytes(ref fields);
+        var algorithm = fields.String(nullable: true);
+        var check = PasswordCheck.OfSalted(algorithm, hash, salt, spins);
+        damaged = check is null && hash is not { Length: 0 };
+        return check;
+    }
+
+    /// <summary>A BrtRowHdr: the row's height, visibility and outline level; returns the row (or -1 for one beyond the sheet).</summary>
+    private int ReadRow(Fields fields, Worksheet sheet, bool whole)
     {
         var row = fields.U32();
-        fields.U32(); // ixfe
+        var look = fields.U32();
         var height = fields.U16();
         fields.U8();
         var flags = fields.U8();
         if (row > SheetPagination.MaxRow)
             return -1;
         var r = (int)row;
+        if (whole)
+            sheet.RowOutline.Set(r, flags & 0x07, (flags & 0x08) != 0);
+        if (whole && (flags & 0x40) != 0) // fGhostDirty: the row has a format
+            sheet.LockRow(r, IsUnlocked(look));
         if ((flags & 0x10) != 0) // fDyZero
             sheet.HiddenRows.Add(r);
         // miyRw in twips: the custom height (fUnsynced), else the height Excel last fitted the row to.
@@ -1615,7 +1801,7 @@ internal sealed partial class XlsbReader
         // A height Excel stored without marking it as set: nothing would measure it again for a picture.
         if (cell.Picture is not null && sheet.AutoRowHeights.TryGetValue(row, out var stored))
             sheet.RowHeights[row] = stored;
-        if (cell.HasContent)
+        if (cell.HasContent || _whole && style.Unlocked != sheet.IsUnlocked(row, (int)column))
             sheet.Set(row, (int)column, cell);
         if (_whole && cell.Picture is null && type is FmlaNum or FmlaString or FmlaBool or FmlaError)
             ReadFormula(ref fields, row, (int)column, sheet, style);
@@ -1700,7 +1886,7 @@ internal sealed partial class XlsbReader
     };
 
     /// <summary>A BrtWsFmtInfo: the default column width (or Excel's base width) and the default row height.</summary>
-    private static void ReadFormatInfo(Fields fields, Worksheet sheet)
+    private void ReadFormatInfo(Fields fields, Worksheet sheet)
     {
         var width = fields.U32();
         var baseWidth = fields.U16();
@@ -1716,6 +1902,8 @@ internal sealed partial class XlsbReader
         }
         if (height is > 0 and <= 8190)
             sheet.DefaultRowHeight = height / 20.0;
+        if (_whole && fields.Left > 0 && (fields.U8() & 0x02) != 0)
+            _book.LeaveOut(SheetView.Part); // every row the file doesn't list is hidden
     }
 
     /// <summary>A BrtColInfo: the width (in characters × 256) and visibility of a range of columns.</summary>
@@ -1724,8 +1912,9 @@ internal sealed partial class XlsbReader
         var first = fields.U32();
         var last = Math.Min(fields.U32(), (uint)SheetPagination.MaxColumn);
         var width = Math.Min(fields.U32(), 65535) / 256.0; // Excel's widest column is 255 characters
-        fields.U32(); // ixfe
-        var hidden = (fields.U16() & 0x01) != 0 || width == 0;
+        var unlocked = IsUnlocked(fields.U32());
+        var flags = fields.U16();
+        var hidden = (flags & 0x01) != 0 || width == 0;
         if (first > last)
             return;
         if ((_columnEntries += (int)(last - first + 1)) > MaxColumnEntries)
@@ -1735,6 +1924,10 @@ internal sealed partial class XlsbReader
             sheet.ColumnWidths[c] = width;
             if (hidden)
                 sheet.HiddenColumns.Add(c);
+            if (unlocked)
+                sheet.UnlockedColumns.Add(c);
+            if (_whole)
+                sheet.ColumnOutline.Set(c, flags >> 8 & 0x07, (flags & 0x1000) != 0 && c == (sheet.ColumnOutline.SummaryBefore ? (int)last : (int)first));
         }
     }
 

@@ -18,6 +18,42 @@ internal static class XlsxSheetData
     private static double? Number(XAttribute? number) =>
         double.TryParse(number?.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) && double.IsFinite(value) ? value : null;
 
+    /// <summary>The window of a sheetView: panes, zoom, what shows and the selection of the active pane.</summary>
+    public static SheetView View(XElement? view)
+    {
+        if (view is null)
+            return SheetView.Default;
+        bool Shown(string name) => view.Attribute(name)?.Value is not ("0" or "false");
+        static (int Row, int Column)? Cell(XAttribute? cell) => CellRange.Parse(cell?.Value) is { } at && SheetFilters.OnSheet(at) ? (at.Top, at.Left) : null;
+        var pane = view.Element(S + "pane");
+        var frozen = (string?)pane?.Attribute("state") is "frozen" or "frozenSplit";
+        var (x, y) = (Number(pane?.Attribute("xSplit")) ?? 0, Number(pane?.Attribute("ySplit")) ?? 0);
+        // Without a name the active pane is the upper left one.
+        var active = (string?)pane?.Attribute("activePane") ?? "topLeft";
+        var selections = view.Elements(S + "selection").Take(8).ToList();
+        var selection = selections.Find(s => ((string?)s.Attribute("pane") ?? "topLeft") == active) ?? selections.FirstOrDefault();
+        // The zoom of the other views (page breaks, page layout) isn't the one of the cells.
+        var normal = (string?)view.Attribute("view") is null or "normal" ? Number(view.Attribute("zoomScale")) : Number(view.Attribute("zoomScaleNormal"));
+        return new SheetView
+        {
+            Zoom = SheetView.ZoomOf(normal ?? 0),
+            GridLines = Shown("showGridLines"),
+            Headings = Shown("showRowColHeaders"),
+            Zeros = Shown("showZeros"),
+            TopLeft = Cell(view.Attribute("topLeftCell")) ?? default,
+            FrozenColumns = frozen && x is >= 1 and <= SheetPagination.MaxColumn ? (int)x : 0,
+            Split = frozen ? default : (x is > 0 and < 100_000 ? x / 20 : 0, y is > 0 and < 100_000 ? y / 20 : 0),
+            PaneTopLeft = Cell(pane?.Attribute("topLeftCell")),
+            ActivePane = pane is null ? null : active switch { "bottomRight" => SheetPane.BottomRight, "topRight" => SheetPane.TopRight, "bottomLeft" => SheetPane.BottomLeft, _ => SheetPane.TopLeft },
+            ActiveCell = Cell(selection?.Attribute("activeCell")) ?? default,
+            Selection = SheetView.Ranges((string?)selection?.Attribute("sqref")),
+        };
+    }
+
+    /// <summary>The outline level of a row or col element, and whether the group it sums up is folded away.</summary>
+    public static (int Level, bool Collapsed) Level(XElement element) =>
+        (element.Attribute("outlineLevel") is { } level ? (int)Math.Clamp(Number(level) ?? 0, 0, SheetOutline.MaxLevel) : 0, On(element.Attribute("collapsed")));
+
     /// <summary>An autoFilter element with the criteria that are known; the others are counted.</summary>
     public static SheetFilter? Filter(Workbook book, XElement? filter)
     {

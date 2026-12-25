@@ -15,6 +15,7 @@
 // - Fonts: the run's Latin, East Asian and complex-script typefaces are the layout engine's Word fonts (FontSlots
 //   picks by character); theme references resolve against the theme's font scheme, an empty East Asian font to the
 //   theme's font for the run's language (Hang, Jpan, Hans, Hant). Symbol fonts become the Unicode characters they show.
+// - Letters filled with anything but one opaque colour, or outlined (a:ln), carry it as their paint (SlideTextPaint).
 // - Hyperlinks take the theme's hyperlink colour and are underlined; slide number fields show the slide's number.
 
 using System.Globalization;
@@ -111,6 +112,10 @@ internal sealed partial class PptxSlideReader
         };
 
         frame.ThreeD = ThreeD(context, properties, null);
+        // A placeholder's shape is bent as its layout says, unless it says that it isn't.
+        if (properties.Select(p => p.Element(A + "prstTxWarp")).FirstOrDefault(w => w is not null) is { } warp && (string?)warp.Attribute("prst") is { } bend
+            && TextWarps.Find(bend) is not null)
+            frame.Warp = Preset(bend, warp);
 
         // Autofit: the shape's own setting, else the placeholders'.
         var autofit = properties.Select(p => p.Elements().FirstOrDefault(e => e.Name.LocalName is "normAutofit" or "spAutoFit" or "noAutofit")).FirstOrDefault(e => e is not null);
@@ -266,7 +271,10 @@ internal sealed partial class PptxSlideReader
             var link = new HLink(target);
             // Links are in the theme's colour, unless the file says to keep the text's (PowerPoint 2019's extension).
             var ownColor = rPr!.Element(A + "hlinkClick")!.Descendants(LinkColor + "hlinkClr").Any(c => (string?)c.Attribute("val") == "tx");
-            link.Content.AddRange(SymbolFonts.Runs(text, format with { Color = ownColor ? format.Color : Hex(context.Colors.Scheme("hlink")), Underline = true }));
+            var linked = format with { Underline = true };
+            if (!ownColor)
+                linked = linked with { Color = Hex(context.Colors.Scheme("hlink")), Layout = Outlined(format.Layout) };
+            link.Content.AddRange(SymbolFonts.Runs(text, linked));
             paragraph.Inlines.Add(link);
         }
         return paragraph;
@@ -279,6 +287,9 @@ internal sealed partial class PptxSlideReader
     private void Equations(SlideContext context, string part, XElement math, XElement? pPr, LevelStyles styles, XElement? fontRef, double fontScale, HParagraph paragraph)
     {
         var format = Format(context, part, math.Descendants(A + "rPr").FirstOrDefault(), pPr, styles, fontRef, fontScale, "");
+        // Hollow signs: the lines of roots and fractions are in the outline's colour.
+        if (format.Layout?.Paint is { Hollow: true, Line: { } outline })
+            format = format with { Color = Hex(SlidePaint.Representative(outline.Fill)) };
         foreach (var content in math.Elements())
         {
             var display = content.Name.LocalName == "oMathPara";
@@ -367,7 +378,7 @@ internal sealed partial class PptxSlideReader
             bulletSize = (int)Math.Clamp(Number(size.Attribute("val"), bulletSize), 100, 400000);
         var bulletColor = color?.Name.LocalName == "buClr" && context.Colors.Color(color) is { } c2 ? Hex(c2) : text.Color;
         var format = new HCharFormat(Size: bulletSize, Color: bulletColor, Font: bulletFont ?? text.Font, EastAsianFont: bulletFont ?? text.EastAsianFont,
-            Layout: bulletFont is null ? text.Layout : new HCharLayout(WordFonts: new HWordFonts(bulletFont, bulletFont, bulletFont, bulletFont)));
+            Layout: bulletFont is null ? color?.Name.LocalName == "buClr" ? Outlined(text.Layout) : text.Layout : new HCharLayout(WordFonts: new HWordFonts(bulletFont, bulletFont, bulletFont, bulletFont)));
         paragraph.Inlines.Add(new HText(label, format));
         // A hanging bullet is followed by a tab to the text's indent; one without a hanging indent by a space.
         paragraph.Inlines.Add(indent < 0 ? new HTab(format) : new HText(" ", format));
@@ -388,6 +399,7 @@ internal sealed partial class PptxSlideReader
         string? Attribute(string name) => chain.Select(e => (string?)e.Attribute(name)).FirstOrDefault(v => v is not null);
 
         SKColor? color = null;
+        XElement? filled = null;
         for (var i = 0; i <= chain.Count && color is null; i++)
         {
             if (i == specific && fontRef is not null && context.Colors.Color(fontRef) is { } styleColor)
@@ -397,14 +409,20 @@ internal sealed partial class PptxSlideReader
             }
             if (i == chain.Count)
                 break;
-            var fill = chain[i].Elements().FirstOrDefault(e => e.Name.LocalName is "solidFill" or "gradFill" or "noFill");
+            var fill = chain[i].Elements().FirstOrDefault(e => e.Name.LocalName is "solidFill" or "gradFill" or "noFill" or "pattFill" or "blipFill");
+            filled = fill;
             color = fill?.Name.LocalName switch
             {
                 "solidFill" => context.Colors.Color(fill),
                 "gradFill" => context.Colors.Color(fill.Element(A + "gsLst")?.Element(A + "gs")),
                 "noFill" => SKColors.Transparent,
+                // One colour for a pattern or a picture, where only one can be had.
+                "pattFill" => context.Colors.Color(fill.Element(A + "fgClr")) ?? SKColors.Black,
+                "blipFill" => context.Colors.Scheme("tx1"),
                 _ => null,
             };
+            if (color is null)
+                filled = null;
         }
         color ??= context.Colors.Scheme("tx1");
 
@@ -446,7 +464,47 @@ internal sealed partial class PptxSlideReader
             Shade: highlight is not null && context.Colors.Color(highlight) is { } shade ? Hex(shade) : null,
             Layout: new HCharLayout(WordFonts: new HWordFonts(latin, latin, eastAsian, complex),
                 LetterSpacing: spacing != 0 ? (int)Math.Clamp(spacing, -400000, 400000) : null,
-                Effects: Effects(context, part, chain.Select(EffectElement).FirstOrDefault(e => e is not null), null)));
+                Effects: Effects(context, part, chain.Select(EffectElement).FirstOrDefault(e => e is not null), null),
+                Paint: Paint(context, part, filled, color.Value, chain.Select(e => e.Element(A + "ln")).OfType<XElement>().ToList())));
+    }
+
+    /// <summary>A layout whose letters are in the run's colour again, with the outline they have.</summary>
+    private static HCharLayout? Outlined(HCharLayout? layout) =>
+        layout?.Paint is { } paint ? layout with { Paint = paint.Line is null ? null : new SlideTextPaint(null, paint.Line) } : layout;
+
+    /// <summary>The paints of the deck's text, by what the elements they are read from say: runs that look alike share one.</summary>
+    private readonly Dictionary<string, SlideTextPaint?> _paints = new(StringComparer.Ordinal);
+
+    /// <summary>A number for each context and element of a paint, the same for elements that say the same.</summary>
+    private readonly Dictionary<object, int> _paintKeys = new(ReferenceEqualityComparer.Instance);
+
+    private readonly Dictionary<string, int> _paintTexts = new(StringComparer.Ordinal);
+
+    /// <summary>How a run's letters are drawn where its colour doesn't say it (a gradient, a pattern, a picture, see-through, nothing) or they have an outline; null for others.</summary>
+    private SlideTextPaint? Paint(SlideContext context, string part, XElement? fill, SKColor color, List<XElement> lines)
+    {
+        var plain = fill is null || fill.Name.LocalName == "solidFill" && color.Alpha == 255;
+        if (plain && !lines.Any(l => l.HasElements))
+            return null;
+        int Id(object key)
+        {
+            if (_paintKeys.TryGetValue(key, out var id))
+                return id;
+            // (Each element's text is kept once: many runs can share one long outline of a style.)
+            var says = key is XElement element ? element.ToString(SaveOptions.DisableFormatting) : $"{_paintKeys.Count}";
+            if (!_paintTexts.TryGetValue(says, out id))
+                _paintTexts[says] = id = _paintTexts.Count;
+            return _paintKeys[key] = id;
+        }
+        List<XElement> elements = plain ? lines : [fill!, .. lines];
+        var look = $"{(plain ? "" : "f")}{Id(context)} {string.Join(' ', elements.Select(Id))} {part}";
+        if (_paints.TryGetValue(look, out var paint))
+            return paint;
+        var line = Line(context, part, lines, null);
+        SlideFill? own = null;
+        if (!plain)
+            FillOf(context, part, fill!, null, null, out own);
+        return _paints[look] = plain && line is null ? null : new SlideTextPaint(own, line, fill?.Name.LocalName == "noFill");
     }
 
     /// <summary>All capitals or small capitals (cap="all" / "small") as upper-case text.</summary>

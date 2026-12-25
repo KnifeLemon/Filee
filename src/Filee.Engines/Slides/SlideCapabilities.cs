@@ -2,18 +2,18 @@
 // FileeRendererConverter): such a deck takes the route it would take without the renderer (LibreOffice). Only the
 // shown slides and the layouts and masters they use are looked at, as the reader reads them.
 //
-// Named: charts ChartReader doesn't draw (3D, radar, stock, ..., and chartex) without a stored picture, SmartArt without its stored drawing, OLE objects and other embedded content
-// without a picture, ink, effect DAGs that say more than a list of effects could (PptxSlideReader.SimpleDag; every
-// effect of a list is drawn, on shapes, pictures, groups and text), solids drawn as wire frames, WordArt warps, outlined
-// text, preset shapes not in PresetShapes, and pictures Skia can't decode (TIFF, JPEG XR). Only counted for the note, as
-// no other converter here does better: effects of tables, of the background and of equations, and bevelled table cells.
+// Named: charts ChartReader doesn't draw (3D plots mixed with flat ones, maps) without a stored picture, SmartArt without
+// its stored drawing, OLE objects and other embedded content without a picture, ink without a picture that InkReader
+// can't read whole, effect DAGs that say more than a list of effects could (PptxSlideReader.SimpleDag; every
+// effect of a list is drawn, on shapes, pictures, groups, tables, backgrounds and text), solids drawn as wire frames,
+// text warps not in TextWarps, preset shapes not in PresetShapes, and TIFF and JPEG XR pictures that can't be read.
 //
 // For a deck written as another one (editable) hidden slides are looked at too, and its note also counts what a picture
 // of the slides doesn't show: animations and transitions, videos and sounds (their picture stays) and form controls.
 // What the ODP writer loses of effects and 3D it says itself (OdpWriter.LosesEffects).
 //
 // A PowerPoint 97–2003 deck is looked through as the PPTX package it translates to, after what the translation leaves
-// out (Office/Ppt: freeforms, WordArt, ...); a PowerPoint 95 file is named as such.
+// out (Office/Ppt: damaged freeforms, PICT pictures, objects without a picture); a PowerPoint 95 file is named as such.
 //
 // Each slide, layout and master is looked through once, in one pass over its elements, however often the presentation
 // lists it or slides use it; the scan stops when the conversion is cancelled.
@@ -33,8 +33,6 @@ internal static class SlideCapabilities
     private static readonly XNamespace P = "http://schemas.openxmlformats.org/presentationml/2006/main";
     private static readonly XNamespace A = DrawingColors.A;
     private static readonly XNamespace R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-
-    private static readonly XNamespace M = "http://schemas.openxmlformats.org/officeDocument/2006/math";
 
     /// <summary>The first thing in the deck the renderer doesn't draw; null when it draws everything (or the file can't be read).</summary>
     /// <param name="editable">For a deck written as another one, its hidden slides too.</param>
@@ -165,7 +163,7 @@ internal static class SlideCapabilities
                     foreach (var data in choice.Descendants().Where(d => d.Name.LocalName == "graphicData").Take(1))
                         yield return data;
                 }
-                below = below.Where(e => e.Name.LocalName != "Choice");
+                below = PptxSlideReader.InkChoice(element) is { } ink ? [ink] : below.Where(e => e.Name.LocalName != "Choice");
             }
             open.Push(below.GetEnumerator());
         }
@@ -189,7 +187,7 @@ internal static class SlideCapabilities
             var finding = element.Name.LocalName switch
             {
                 "graphicData" => Graphic(package, part, element),
-                "contentPart" => new Finding("ink", "ink"),
+                "contentPart" => Ink(package, part, element, editable, cancellationToken),
                 "effectLst" when element.HasElements && !Effective(element.Parent) => new Finding(null, "effects"),
                 "effectDag" when element.HasElements && !Effective(element.Parent) => new Finding(null, "effects"),
                 "effectDag" when PptxSlideReader.SimpleDag(element) is null => new Finding("shadows and effects", "effects"),
@@ -197,10 +195,7 @@ internal static class SlideCapabilities
                 "effectRef" when int.TryParse((string?)element.Attribute("idx"), out var index) && themedEffects.Contains(index) =>
                     new Finding("shadows and effects", "effects"),
                 "sp3d" when (string?)element.Attribute("prstMaterial") == "legacyWireframe" => new Finding("3D effects", "effects"),
-                "cell3D" => new Finding(null, "effects"),
-                "prstTxWarp" when (string?)element.Attribute("prst") is { } warp && warp != "textNoShape" => new Finding("WordArt text warp", "wordart"),
-                "ln" when element.Parent?.Name.LocalName is "rPr" or "defRPr" or "endParaRPr" && element.Elements().Any(e => e.Name.LocalName != "noFill") =>
-                    new Finding("outlined text", "effects"),
+                "prstTxWarp" when (string?)element.Attribute("prst") is { } warp && !TextWarps.Known(warp) => new Finding($"the text warp {warp}", "wordart"),
                 "prstGeom" when (string?)element.Attribute("prst") is { } preset && !PresetShapes.Known(preset) =>
                     new Finding($"the preset shape {preset}", "shapes"),
                 "blip" => Picture(package, part, element),
@@ -218,17 +213,16 @@ internal static class SlideCapabilities
         return first;
     }
 
-    /// <summary>Whether the effects in <paramref name="properties"/> are drawn: a shape's, a group's or a run's, but not an equation's.</summary>
+    /// <summary>Whether the effects in <paramref name="properties"/> are drawn: a shape's, a group's, a table's, the background's or a run's.</summary>
     private static bool Effective(XElement? properties) => properties?.Name.LocalName switch
     {
-        "spPr" or "grpSpPr" => true,
-        "rPr" or "defRPr" or "endParaRPr" => properties.Parent?.Name.Namespace != M,
+        "spPr" or "grpSpPr" or "tblPr" or "bgPr" or "rPr" or "defRPr" or "endParaRPr" => true,
         _ => false,
     };
 
-    /// <summary>Whether <paramref name="properties"/> are those of a group in so many groups with effects that its own aren't drawn.</summary>
-    private static bool IsDeep(XElement? properties) => properties?.Name.LocalName == "grpSpPr"
-        && properties.Ancestors(P + "grpSp").Skip(1).Count(g => g.Element(P + "grpSpPr")?.Elements().Any(e => e.Name.LocalName is "effectLst" or "effectDag" && e.HasElements) == true)
+    /// <summary>Whether <paramref name="properties"/> are those of a group or table in so many groups with effects that its own aren't drawn.</summary>
+    private static bool IsDeep(XElement? properties) => properties?.Name.LocalName is "grpSpPr" or "tblPr"
+        && properties.Ancestors(P + "grpSp").Skip(properties.Name.LocalName == "tblPr" ? 0 : 1).Count(g => g.Element(P + "grpSpPr")?.Elements().Any(e => e.Name.LocalName is "effectLst" or "effectDag" && e.HasElements) == true)
             >= SlideRenderer.MaxEffectGroups;
 
     /// <summary>
@@ -266,15 +260,21 @@ internal static class SlideCapabilities
         return new Finding(uri.EndsWith("/ole", StringComparison.Ordinal) ? "OLE objects" : "embedded objects", "objects");
     }
 
+    /// <summary>Ink without a picture is drawn from its strokes; written as shapes a highlighter's only let through what is under them.</summary>
+    private static Finding Ink(SlidePackage package, string part, XElement content, bool editable, CancellationToken cancellationToken) =>
+        package.Ink(part, content, cancellationToken) is not { IsWhole: true } ink ? new Finding("ink", "ink")
+        : editable && ink.HasMarker ? new Finding(null, "effects") : default;
+
     private static Finding Picture(SlidePackage package, string part, XElement blip)
     {
         var target = package.Target(part, (string?)blip.Attribute(R + "embed"));
-        var extension = target is null ? "" : DocumentPackage.SafeExtension(target);
-        return extension switch
+        // Both are read by their header here; one that is damaged or larger than allowed is LibreOffice's to try.
+        var kind = target is null ? null : DocumentPackage.SafeExtension(target) switch
         {
-            ".tif" or ".tiff" => new Finding("TIFF pictures", "pictures"),
-            ".wdp" or ".jxr" or ".hdp" => new Finding("JPEG XR pictures", "pictures"),
-            _ => default,
+            ".tif" or ".tiff" => "TIFF pictures",
+            ".wdp" or ".jxr" or ".hdp" => "JPEG XR pictures",
+            _ => null,
         };
+        return kind is not null && package.Bytes(target) is { } bytes && !SlideImages.CanDraw(bytes, package.Limits) ? new Finding(kind, "pictures") : default;
     }
 }

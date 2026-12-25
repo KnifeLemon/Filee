@@ -16,7 +16,7 @@ public sealed class LibreOfficeHandOverTests(EngineFixture fx) : IClassFixture<E
 {
     private const string DocxObject = "<w:p><w:r><w:object><o:OLEObject xmlns:o=\"urn:schemas-microsoft-com:office:office\" Type=\"Embed\" ProgID=\"Package\"/></w:object></w:r></w:p>";
     private const string OdfObject = "<draw:frame svg:width=\"5cm\" svg:height=\"5cm\"><draw:object-ole xlink:href=\"./Object 2\"/></draw:frame>";
-    private const string SlideWarp = "<p:sp><p:spPr/><p:txBody><a:bodyPr><a:prstTxWarp prst=\"textArchUp\"/></a:bodyPr></p:txBody></p:sp>";
+    private const string SlideWarp = "<p:sp><p:spPr/><p:txBody><a:bodyPr><a:prstTxWarp prst=\"textSpiral\"/></a:bodyPr></p:txBody></p:sp>";
 
     /// <summary>A file of <paramref name="format"/>, with something the built-in engine can't draw when <paramref name="refused"/>.</summary>
     private string Make(string format, bool refused)

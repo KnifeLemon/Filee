@@ -211,7 +211,7 @@ public sealed class FileeRendererConverterTests(EngineFixture fx) : IClassFixtur
     [InlineData("<p:sp><p:spPr><a:prstGeom prst=\"rect\"/><a:effectLst><a:outerShdw blurRad=\"40000\"/><a:glow rad=\"40000\"/></a:effectLst></p:spPr></p:sp>", null)]
     [InlineData("<p:sp><p:spPr/><p:style><a:effectRef idx=\"3\"/></p:style></p:sp>", null)] // the theme's outer shadow is drawn
     [InlineData("<p:sp><p:spPr/><p:txBody><a:bodyPr vert=\"eaVert\"/></p:txBody></p:sp>", null)] // drawn with its CJK upright
-    [InlineData("<p:sp><p:spPr/><p:txBody><a:bodyPr><a:prstTxWarp prst=\"textArchUp\"/></a:bodyPr></p:txBody></p:sp>", "WordArt text warp")]
+    [InlineData("<p:sp><p:spPr/><p:txBody><a:bodyPr><a:prstTxWarp prst=\"textSpiral\"/></a:bodyPr></p:txBody></p:sp>", "the text warp textSpiral")]
     [InlineData("<p:sp><p:spPr><a:prstGeom prst=\"rect\"/><a:sp3d extrusionH=\"76200\"/></p:spPr></p:sp>", null)]
     [InlineData("<p:sp><p:spPr><a:prstGeom prst=\"rect\"/><a:sp3d prstMaterial=\"metal\"><a:bevelT prst=\"circle\"/></a:sp3d></p:spPr></p:sp>", null)]
     [InlineData("<p:sp><p:spPr><a:prstGeom prst=\"rect\"/><a:sp3d prstMaterial=\"legacyWireframe\"/></p:spPr></p:sp>", "3D effects")]

@@ -313,7 +313,7 @@ internal sealed class XpsDocument : IFixedPages, IXpsPageOwner
             {
                 var settings = new MagickReadSettings { Format = MagickFormat.Tiff };
                 var info = new MagickImageInfo(bytes, settings);
-                if ((long)info.Width * info.Height > maxPixels || info.Width == 0 || info.Height == 0)
+                if ((ulong)info.Width * info.Height > (ulong)maxPixels || info.Width == 0 || info.Height == 0)
                     return null;
                 using var tiff = new MagickImage(bytes, settings);
                 var dpi = Resolution(tiff.Density);

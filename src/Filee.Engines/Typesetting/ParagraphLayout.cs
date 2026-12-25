@@ -300,7 +300,7 @@ internal sealed partial class ParagraphLayouter
         string? noteNumber)
     {
         var format = paragraph.Format;
-        var source = ParagraphText.From(paragraph, marker, fields, notes, noteNumber, WordEquations ? EquationPieces : null);
+        var source = ParagraphText.From(paragraph, marker, fields, notes, noteNumber, WordEquations ? EquationPieces : null, LinearEquations);
         var text = source.Text;
         var language = FontSubstitution.Language(text);
         var rightToLeft = format.RightToLeft ?? BidiAlgorithm.IsRightToLeft(text);
@@ -781,13 +781,27 @@ internal sealed partial class ParagraphLayouter
         if (item is not HEquation equation)
             return (page, area) => FloatingObjects.Draw(page, item, area, Stack);
         var box = edge ?? Equation(equation);
+        var (effects, paint) = (equation.Format.Layout?.Effects, equation.Format.Layout?.Paint);
         // In 한글's box on its baseline (its own box: on the line's), centred across, and narrowed to the box when 한글
         // laid it out narrower (its glyphs take less room than the fonts' advances).
         return (page, area) =>
         {
             var baseline = equation is { Height: { } height } ? area.Top + height / 100f * (equation.BaseLine ?? 85) / 100f : area.Top + box.Ascent;
             var scale = box.Width > area.Width && area.Width > 0 ? Math.Max(0.7f, area.Width / box.Width) : 1;
-            box.Paint(page, area.Left + (area.Width - box.Width * scale) / 2, baseline, scale);
+            var target = effects is null && paint is null ? page : new PageContent(page.Width, page.Height);
+            box.Paint(target, area.Left + (area.Width - box.Width * scale) / 2, baseline, scale);
+            if (target == page)
+                return;
+            // A slide's equation: its signs have the effects and the paint of its text.
+            foreach (var part in target.Items)
+            {
+                page.Add(part switch
+                {
+                    GlyphItem glyphs => new GlyphItem(glyphs.Run with { Effects = effects, Paint = paint }),
+                    DrawingItem drawing => drawing with { Effects = effects, Paint = paint },
+                    _ => part,
+                });
+            }
         };
     }
 
@@ -1331,6 +1345,7 @@ internal sealed partial class ParagraphLayouter
                     Slant = part.Item.Font.SyntheticItalic,
                     Across = style.Across,
                     Effects = style.Effects,
+                    Paint = style.Paint,
                 }));
                 Decorate(part, x0, x, fills, strokes);
             }
@@ -1403,13 +1418,13 @@ internal sealed partial class ParagraphLayouter
         if (style.Underline)
         {
             var position = metrics.UnderlinePosition != 0 ? -metrics.UnderlinePosition * scale : style.Size / 8;
-            strokes.Add(new Decoration(DecorationKind.Line, x0, x1, position - style.Rise, position - style.Rise + thickness, style.Color) { Effects = style.Effects });
+            strokes.Add(new Decoration(DecorationKind.Line, x0, x1, position - style.Rise, position - style.Rise + thickness, style.Color) { Effects = style.Effects, Paint = style.Paint });
         }
         if (style.Strike)
         {
             var strike = metrics.StrikeoutThickness > 0 ? metrics.StrikeoutThickness * scale : thickness;
             var position = metrics.StrikeoutPosition != 0 ? metrics.StrikeoutPosition * scale : style.Size * 0.3f;
-            strokes.Add(new Decoration(DecorationKind.Line, x0, x1, -position - style.Rise, -position - style.Rise + strike, style.Color) { Effects = style.Effects });
+            strokes.Add(new Decoration(DecorationKind.Line, x0, x1, -position - style.Rise, -position - style.Rise + strike, style.Color) { Effects = style.Effects, Paint = style.Paint });
         }
     }
 

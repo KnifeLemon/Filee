@@ -103,8 +103,9 @@ public sealed partial class DrawingConverter : IConverter, IImageTransformer, IC
             var deck = (pptx ? format.ReadSlides! : format.Read!)(step.InputPath, cancellationToken);
             if (deck.Slides.Count == 0)
                 throw new InvalidDataException("The drawing has no pages.");
-            if (deck.LeftOut.Count > 0)
-                step.LeftOut?.Invoke(new LeftOutNotice("notice.renderer_left_out", deck.LeftOut));
+            var left = pptx ? PptxDeckWriter.LeftOut(deck) : step.To == "odp" ? OdpWriter.LeftOut(deck) : deck.LeftOut;
+            if (left.Count > 0)
+                step.LeftOut?.Invoke(new LeftOutNotice("notice.renderer_left_out", left));
             progress?.Report(0.2);
             if (pptx || step.To == "odp")
             {

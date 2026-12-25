@@ -57,6 +57,9 @@ internal sealed record GlyphRun(PageFont Font, float Size, ushort[] Glyphs, SKPo
     /// <summary>A slide's text effects, drawn by the slide renderer about the run; the run itself is drawn without them.</summary>
     public Slides.SlideEffects? Effects { get; init; }
 
+    /// <summary>How a slide's letters are filled and outlined, drawn by the slide renderer in place of the run's colour.</summary>
+    public Slides.SlideTextPaint? Paint { get; init; }
+
     /// <summary>
     /// Sets <paramref name="canvas"/> up to draw the run's positions: clipped to <see cref="Clip"/> (in its own frame),
     /// then through <see cref="Transform"/>. The caller saves and restores the canvas around it.
@@ -173,7 +176,7 @@ internal sealed class PageContent(float width, float height)
                     canvas.Concat(in transform);
                     drawing.Drawing(canvas);
                 })
-                { Effects = drawing.Effects },
+                { Effects = drawing.Effects, Paint = drawing.Paint, Bars = drawing.Bars, Letters = drawing.Letters, Place = transform.PreConcat(drawing.Place) },
                 UrlLinkItem link => new UrlLinkItem(transform.MapRect(link.Area), link.Url),
                 DestinationLinkItem link => new DestinationLinkItem(transform.MapRect(link.Area), link.Name),
                 DestinationItem destination => new DestinationItem(transform.MapPoint(destination.Point), destination.Name),
@@ -364,7 +367,22 @@ internal sealed record DrawingItem(Action<SKCanvas> Drawing) : PageItem
 {
     /// <summary>The effects of the text the drawing belongs to (an underline), as <see cref="GlyphRun.Effects"/>.</summary>
     public Slides.SlideEffects? Effects { get; init; }
+
+    /// <summary>The paint of that text, as <see cref="GlyphRun.Paint"/>.</summary>
+    public Slides.SlideTextPaint? Paint { get; init; }
+
+    /// <summary>What the drawing is, when it is nothing but rectangles (underlines, shades), in the coordinates <see cref="Place"/> maps.</summary>
+    public IReadOnlyList<TextBar>? Bars { get; init; }
+
+    /// <summary>What the drawing is, when it is letters drawn as outlines by the slide renderer.</summary>
+    public Slides.SlideLetters? Letters { get; init; }
+
+    /// <summary>The coordinates of <see cref="Bars"/> and <see cref="Letters"/> → the page's.</summary>
+    public SKMatrix Place { get; init; } = SKMatrix.Identity;
 }
+
+/// <summary>A filled rectangle that belongs to text: an underline, a strike-through or a shade.</summary>
+internal readonly record struct TextBar(SKRect Area, SKColor Color);
 
 internal sealed record UrlLinkItem(SKRect Area, string Url) : PageItem;
 

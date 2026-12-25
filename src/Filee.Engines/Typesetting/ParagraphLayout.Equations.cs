@@ -31,6 +31,9 @@ internal sealed partial class ParagraphLayouter
     /// </summary>
     public bool WordEquations { get; set; }
 
+    /// <summary>Equations are set as their text in one line, as a file holds them that can't hold equations.</summary>
+    public bool LinearEquations { get; set; }
+
     private readonly ConditionalWeakTable<HEquation, HText> _numbers = [];
 
     /// <summary>

@@ -20,11 +20,13 @@ internal static class PresetMatch
     /// <summary>The geometry of <paramref name="preset"/> at the size of a shape in points; null for a name Filee doesn't know.</summary>
     public static GeometryResult? Evaluate(SlidePreset preset, float width, float height)
     {
-        if (PresetShapes.Find(preset.Name) is not { } definition)
-            return null;
-        var adjust = preset.Adjust?.ToDictionary(a => a.Key, a => "val " + a.Value.ToString("0", CultureInfo.InvariantCulture), StringComparer.Ordinal);
-        return ShapeGeometry.Evaluate(definition, width * EmuPerPoint, height * EmuPerPoint, adjust, 1 / EmuPerPoint);
+        return PresetShapes.Find(preset.Name) is { } definition ? Evaluate(definition, preset.Adjust, width, height) : null;
     }
+
+    /// <summary>A geometry with these adjust values at a size in points.</summary>
+    public static GeometryResult Evaluate(GeometryDefinition definition, IReadOnlyDictionary<string, double>? adjust, float width, float height) =>
+        ShapeGeometry.Evaluate(definition, width * EmuPerPoint, height * EmuPerPoint,
+            adjust?.ToDictionary(a => a.Key, a => "val " + a.Value.ToString("0", CultureInfo.InvariantCulture), StringComparer.Ordinal), 1 / EmuPerPoint);
 
     /// <summary>
     /// The geometry of <paramref name="preset"/> when it draws <paramref name="paths"/> in a box of
@@ -34,17 +36,23 @@ internal static class PresetMatch
     {
         if (paths.Count == 0 || !(width > 0 && height > 0) || Evaluate(preset, width, height) is not { } geometry || geometry.Paths.Count != paths.Count)
             return null;
-        // Half a point, or a hundredth of a large shape's longer side: what a curve and its pieces may be apart.
-        var tolerance = Math.Max(0.5f, Math.Max(width, height) * 0.008f);
         for (var i = 0; i < paths.Count; i++)
         {
             var (own, other) = (paths[i], geometry.Paths[i]);
             if (own.Fill != other.Fill || own.Stroke != other.Stroke)
                 return null;
-            if (Flatten(own.Path) is not { } a || Flatten(other.Path) is not { } b || !Within(a, b, tolerance) || !Within(b, a, tolerance))
+            if (!Same(own.Path, other.Path, Math.Max(width, height)))
                 return null;
         }
         return geometry;
+    }
+
+    /// <summary>Whether two outlines of a shape with a longer side <paramref name="side"/> are the same line.</summary>
+    internal static bool Same(SKPath own, SKPath other, float side)
+    {
+        // Half a point, or a hundredth of a large shape's longer side: what a curve and its pieces may be apart.
+        var tolerance = Math.Max(0.5f, side * 0.008f);
+        return Flatten(own) is { } a && Flatten(other) is { } b && Within(a, b, tolerance) && Within(b, a, tolerance);
     }
 
     /// <summary>

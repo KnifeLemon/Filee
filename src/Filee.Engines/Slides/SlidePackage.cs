@@ -23,6 +23,7 @@ internal sealed class SlidePackage : IDisposable
     private readonly Dictionary<string, Dictionary<string, PartRelationship>> _relationships = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, byte[]?> _binaries = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string?> _diagramDrawings = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Ink?> _inks = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The package is someone else's (a Word document's, for its SmartArt): not closed with this.</summary>
     private bool _borrowed;
@@ -91,6 +92,24 @@ internal sealed class SlidePackage : IDisposable
         var bytes = _package.GetEntry(name) is { } entry ? _package.ReadBytes(entry, _package.Limits.MaxPartBytes) : null;
         _binaries[name] = bytes;
         return bytes;
+    }
+
+    /// <summary>The ink a p:contentPart of <paramref name="part"/> shows, read once; null when it has no box or its part can't be drawn.</summary>
+    public Ink? Ink(string part, XElement content, CancellationToken cancellationToken = default)
+    {
+        if (!content.Elements().Any(e => e.Name.LocalName == "xfrm") || Target(part, (string?)content.Attribute(OfficeRelationships + "id")) is not { } target)
+            return null;
+        if (_inks.TryGetValue(target, out var known))
+            return known;
+        try
+        {
+            return _inks[target] = InkReader.Read(Part(target), cancellationToken);
+        }
+        catch (InvalidDataException)
+        {
+            // Damaged XML: a drawing less, not a deck less.
+            return _inks[target] = null;
+        }
     }
 
     /// <summary>The relationships of a part ("" = the package's own), by id.</summary>
