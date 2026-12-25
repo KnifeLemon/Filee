@@ -334,7 +334,7 @@ public class SelectionCopierTests
         Assert.Equal(LateCopy.None, await copy!.Late!);
         Assert.Equal(["snapshot", "sending", "send"], fake.Calls);
         Assert.Equal(1, Assert.Single(fake.Snapshots).Disposed);
-        Assert.InRange(fake.Waited, 5000, 7000);
+        Assert.InRange(fake.Waited, 2500, 4000);
     }
 
     [Fact]

@@ -72,8 +72,11 @@ internal sealed class SelectionCopier(ISelectionCopySystem system)
     /// <summary>Shift, Ctrl, Alt and the two Windows keys: Ctrl + C with one of them held is another command.</summary>
     private static readonly int[] ModifierKeys = [0x10, 0x11, 0x12, 0x5B, 0x5C];
 
-    /// <summary>How often, and how many times, the sequence number is looked at for a late copy (about 5 s).</summary>
-    private const int LatePollMilliseconds = 100, LatePolls = 50;
+    /// <summary>
+    /// How often, and how many times, the sequence number is looked at for a late copy (about 2 s). A copy the user makes
+    /// in the file manager meanwhile looks the same and is undone too, so this is short.
+    /// </summary>
+    private const int LatePollMilliseconds = 100, LatePolls = 20;
 
     private int _running;
 
