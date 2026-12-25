@@ -162,6 +162,7 @@ internal static class SharedPresetVersions
         ["ora"] = Next,
         ["excalidraw"] = Next,
         ["aup4"] = Next,
+        ["ris"] = Next,
     };
 
     /// <summary>

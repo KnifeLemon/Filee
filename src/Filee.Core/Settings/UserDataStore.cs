@@ -1643,6 +1643,9 @@ internal static class SettingsMigrations
         // v156: Audacity projects (.aup4, .aup3, #1767) learn the audio donut; custom claims stay put.
         if (from < 156)
             changed |= LearnExtensions(profiles, out _, ["aup4", "aup3"]);
+        // v157: RIS references (.ris, #2386) learn the data donut; custom claims stay put.
+        if (from < 157)
+            changed |= LearnExtensions(profiles, out _, ["ris"]);
         return changed;
     }
 
