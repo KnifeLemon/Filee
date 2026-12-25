@@ -172,9 +172,10 @@ public sealed class FolderWatcher : IAsyncDisposable
         try
         {
             var now = _time.GetUtcNow();
-            foreach (var (path, candidate) in _pending)
+            // A file that belongs to another one here (the .sub of an .idx) has its turn with it.
+            foreach (var path in CompanionFiles.WithoutCompanions([.. _pending.Keys]))
             {
-                var current = candidate.Refresh(path, now);
+                var current = _pending[path].Refresh(path, now);
                 // Checked again now: a file can be swapped for a link while it waits, also for its second turn.
                 if (!current.Exists || _results.Contains(path) || IsLinkNow(path))
                 {
@@ -182,11 +183,12 @@ public sealed class FolderWatcher : IAsyncDisposable
                     continue;
                 }
                 _pending[path] = current;
-                // A main file waits for the files that belong to it: an .idx is complete long before its .sub.
-                if (!IsComplete(path, current, now) || CompanionFiles.Of(path).Any(own =>
-                        _pending.TryGetValue(own, out var part) && !IsComplete(own, part.Refresh(own, now), now)))
+                string[] files = [path, .. CompanionFiles.Of(path)];
+                if (now - current.StableSince < _settleTime || files.Any(file => !CanOpenExclusively(file) || IsBeingCopiedByFinder(file)
+                    || now - current.StableSince < NoDataLimit && !HasDataAtStart(file)))
                     continue;
-                _pending.TryRemove(path, out _);
+                foreach (var file in files)
+                    _pending.TryRemove(file, out _);
                 // A file that was converted before (same size and time) is not converted again.
                 if (_handled.Add(current.Key(path)))
                 {
@@ -422,11 +424,6 @@ public sealed class FolderWatcher : IAsyncDisposable
         }
     }
 
-    /// <summary>True for a file that has settled and that no program is still writing, as far as can be told.</summary>
-    private bool IsComplete(string path, Candidate file, DateTimeOffset now) =>
-        now - file.StableSince >= _settleTime && CanOpenExclusively(path) && !IsBeingCopiedByFinder(path)
-        && (now - file.StableSince >= NoDataLimit || HasDataAtStart(path));
-
     /// <summary>A writer still holding the file (download, copy) makes an exclusive open fail.</summary>
     private static bool IsBeingCopiedByFinder(string path)
     {
@@ -497,14 +494,18 @@ public sealed class FolderWatcher : IAsyncDisposable
         _busy.Release();
     }
 
-    /// <summary>Size and time of a pending file, and since when they have not changed.</summary>
+    /// <summary>
+    /// Size and time of a pending file with its companions, and since when they have not changed: an .idx is there long
+    /// before the last byte of its .sub.
+    /// </summary>
     private readonly record struct Candidate(bool Exists, long Length, DateTime LastWriteUtc, DateTimeOffset StableSince)
     {
         public static Candidate Of(string path, DateTimeOffset now)
         {
             var info = new FileInfo(path);
+            FileInfo[] files = [info, .. CompanionFiles.Of(path).Select(own => new FileInfo(own)).Where(own => own.Exists)];
             return info.Exists
-                ? new Candidate(true, info.Length, info.LastWriteTimeUtc, now)
+                ? new Candidate(true, files.Sum(file => file.Length), files.Max(file => file.LastWriteTimeUtc), now)
                 : new Candidate(false, 0, default, now);
         }
 

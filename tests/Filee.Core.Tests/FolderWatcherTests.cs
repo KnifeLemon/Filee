@@ -390,31 +390,39 @@ public class FolderWatcherTests
 
     /// <summary>
     /// The small .idx is there long before the last byte of its .sub. Converted at once, it would give only the captions
-    /// that have arrived, and the .sub would be moved away while it is being written.
+    /// that have arrived, and the .sub would be moved away while it is being written. The same for a companion the
+    /// folder doesn't take by itself: a .dbf, or a .sub when the rule asks for *.idx.
     /// </summary>
-    [Fact]
-    public async Task A_file_waits_for_a_companion_that_is_still_arriving()
+    [Theory]
+    [InlineData("film.idx", "film.sub", null)]
+    [InlineData("film.idx", "film.sub", "*.idx")]
+    [InlineData("roads.shp", "roads.dbf", null)]
+    public async Task A_file_waits_for_a_companion_that_is_still_arriving(string main, string companion, string? include)
     {
         using var dir = new TempDir();
-        var rule = new WatchRule { Folder = dir.Path, Originals = AfterConversion.MoveToOriginals };
-        var (watcher, time, jobs, queue) = Create(rule, new FakeConverter("magick", new ConversionEdge("idx", "png")));
+        var rule = new WatchRule { Folder = dir.Path, Originals = AfterConversion.MoveToOriginals, Include = include is null ? [] : [include] };
+        var edge = new ConversionEdge(Path.GetExtension(main)[1..], "png");
+        var (watcher, time, jobs, queue) = Create(rule, new FakeConverter("magick", edge));
         await using var _ = queue;
         await using var __ = watcher;
-        var index = dir.File("film.idx");
-        var pictures = dir.File("film.sub");
-        watcher.Notice(index);
-        watcher.Notice(pictures);
+        var source = dir.File(main);
+        var part = dir.File(companion);
+        watcher.Notice(source);
+        watcher.Notice(part);
 
         time.Advance(3);
-        File.AppendAllText(pictures, "more pictures");
+        File.AppendAllText(part, "more");
         Assert.Equal(0, await watcher.ProcessPendingAsync());
-        Assert.True(File.Exists(index));
+        time.Advance(1);
+        Assert.Equal(0, await watcher.ProcessPendingAsync());
+        Assert.True(File.Exists(source));
 
-        time.Advance(3);
-        Assert.Equal(2, await watcher.ProcessPendingAsync());
-        Assert.Equal(index, Assert.Single(Assert.Single(jobs).Files).SourcePath);
-        Assert.True(File.Exists(Path.Combine(rule.OriginalsFolder, "film.idx")));
-        Assert.True(File.Exists(Path.Combine(rule.OriginalsFolder, "film.sub")));
+        time.Advance(2);
+        Assert.Equal(1, await watcher.ProcessPendingAsync());
+        Assert.Equal(source, Assert.Single(Assert.Single(jobs).Files).SourcePath);
+        Assert.True(File.Exists(Path.Combine(rule.OriginalsFolder, main)));
+        Assert.True(File.Exists(Path.Combine(rule.OriginalsFolder, companion)));
+        Assert.Equal(0, await watcher.ProcessPendingAsync());
     }
 
     [Fact]

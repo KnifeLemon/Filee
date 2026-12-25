@@ -1,7 +1,7 @@
 // Files that only work next to another file: a Shapefile is a .shp with its .shx, .dbf, .prj, .cpg and index and
-// metadata files of the same name, and VobSub subtitles are an .idx with their pictures in a .sub. They travel with the
-// .shp or .idx (into an archive, or into a watch folder's originals folder) and, when they are dropped together with it,
-// they are part of it rather than files of their own (no donut for unknown files, no failures).
+// metadata files of the same name. They travel with the .shp (packed into an archive with it) and, when they are dropped
+// together with it, they are part of it rather than files of their own (no donut for unknown files, no failures).
+// The same goes for VobSub subtitles: an .idx, with its pictures in a .sub.
 
 namespace Filee.Core.Formats;
 
@@ -9,14 +9,15 @@ namespace Filee.Core.Formats;
 public static class CompanionFiles
 {
     /// <summary>
-    /// By the main file's extension, what may follow its name ("roads" + "." + part), in the order they are listed. For a
-    /// Shapefile: the parts the format needs, the code page, ESRI's and QGIS's spatial indexes and metadata.
+    /// What may follow a Shapefile's name ("roads" + "." + part), in the order they are listed: the parts the format
+    /// needs, the code page, ESRI's and QGIS's spatial indexes and metadata.
     /// </summary>
-    private static readonly Dictionary<string, string[]> Parts = new(StringComparer.OrdinalIgnoreCase)
-    {
-        [".shp"] = ["shx", "dbf", "prj", "cpg", "sbn", "sbx", "fbn", "fbx", "ain", "aih", "atx", "ixs", "mxs", "qix", "qmd", "qpj", "shp.xml"],
-        [".idx"] = ["sub"],
-    };
+    private static readonly string[] ShapefileParts =
+        ["shx", "dbf", "prj", "cpg", "sbn", "sbx", "fbn", "fbx", "ain", "aih", "atx", "ixs", "mxs", "qix", "qmd", "qpj", "shp.xml"];
+
+    /// <summary>By the main file's extension, what may follow its name.</summary>
+    private static readonly Dictionary<string, string[]> Parts =
+        new(StringComparer.OrdinalIgnoreCase) { [".shp"] = ShapefileParts, [".idx"] = ["sub"] };
 
     /// <summary>The companion files of <paramref name="path"/> that exist next to it; none for a file of another format.</summary>
     public static IReadOnlyList<string> Of(string path)
