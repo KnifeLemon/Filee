@@ -342,7 +342,7 @@ internal sealed partial class PdfDocumentReader
 
         var gutters = Gutters(items, areaLeft, areaRight);
         if (gutters.Count == 0)
-            return [.. items.OrderByDescending(i => i.Top).ThenBy(i => i.Left)];
+            return [.. items.OrderByDescending(i => i.ReadingTop).ThenBy(i => i.Left)];
 
         // Column bounds between the gutters.
         var edges = new List<double> { areaLeft };
@@ -372,14 +372,14 @@ internal sealed partial class PdfDocumentReader
         // Spanning items split the page into bands; each band is read column by column.
         var result = new List<Item>();
         var remaining = columnItems.ToList();
-        foreach (var separator in items.Where(Spans).OrderByDescending(i => i.Top))
+        foreach (var separator in items.Where(Spans).OrderByDescending(i => i.ReadingTop))
         {
-            var above = remaining.Where(i => i.Top > separator.Top).ToList();
-            result.AddRange(above.OrderBy(ColumnOf).ThenByDescending(i => i.Top));
+            var above = remaining.Where(i => i.ReadingTop > separator.ReadingTop).ToList();
+            result.AddRange(above.OrderBy(ColumnOf).ThenByDescending(i => i.ReadingTop));
             remaining.RemoveAll(above.Contains);
             result.Add(separator);
         }
-        result.AddRange(remaining.OrderBy(ColumnOf).ThenByDescending(i => i.Top));
+        result.AddRange(remaining.OrderBy(ColumnOf).ThenByDescending(i => i.ReadingTop));
         return result;
     }
 

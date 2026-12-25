@@ -241,6 +241,13 @@ internal sealed partial class PdfDocumentReader
         public double Right => Box?.Right ?? Lines.Max(l => l.Right);
         public double Top => Box?.Top ?? Lines[0].Top;
         public double Bottom => Box?.Bottom ?? Lines[^1].Bottom;
+
+        /// <summary>
+        /// The top that reading order compares: a text item's first line about 0.95 em above its baseline (as in
+        /// <see cref="SpaceBefore"/>), and a picture or table's own top. A formula's or superscript's font box can reach
+        /// far higher than its glyphs, which would lift a line below the line it follows (#1829).
+        /// </summary>
+        public double ReadingTop => Lines.Count == 0 ? Top : Lines[0].Baseline + 0.95 * Size;
         public double Width => Right - Left;
         public bool IsPicture => PicturePath is not null;
         public bool IsTable => Table is not null;
