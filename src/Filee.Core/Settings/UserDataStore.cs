@@ -1654,6 +1654,9 @@ internal static class SettingsMigrations
                 changed |= AddLikeNewLibrary(presets, "to-mid");
             changed |= LearnExtensions(profiles, out _, ["mxl"]);
         }
+        // v161: DVD rips' picture subtitles (.idx, #2057) learn the subtitles donut; custom claims stay put.
+        if (from < 161)
+            changed |= LearnExtensions(profiles, out _, ["idx"]);
         return changed;
     }
 

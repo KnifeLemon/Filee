@@ -45,6 +45,18 @@ public class OutputPathResolverTests
     }
 
     [Fact]
+    public void Overwrite_never_replaces_the_pictures_of_the_dvd_subtitles_being_read()
+    {
+        using var dir = new TempDir();
+        var source = dir.File("film.idx");
+        dir.File("film.sub");
+
+        var path = OutputPathResolver.Resolve(new OutputRule { Conflict = ConflictPolicy.Overwrite }, Tokens(source), "sub", File.Exists);
+
+        Assert.Equal(Path.Combine(dir.Path, "film (2).sub"), path);
+    }
+
+    [Fact]
     public void Two_part_extensions_are_one_extension()
     {
         using var dir = new TempDir();

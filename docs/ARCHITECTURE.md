@@ -781,8 +781,9 @@ a put-off card back while Filee keeps running in the tray, with no timer of its 
   the bundled engines; its name can't be `filee.exe` next to `Filee.exe` on a case-insensitive file system.
 - `Filee.Core/Watching/FolderWatcher` watches one `WatchRule` with a `FileSystemWatcher` and converts a file once it
   has kept its size and time for a moment, opens without sharing and has data at its start (downloads and copies in
-  progress are skipped). A file that didn't convert gets one more turn after 10 seconds. Temporary files, unknown
-  formats and dedicated output and originals folders are ignored. Links (junctions, mount points, symbolic links to
+  progress are skipped). A Shapefile or a VobSub `.idx` waits for its companion files (`CompanionFiles`), and they move
+  to the originals folder with it. A file that didn't convert gets one more turn after 10 seconds. Temporary files,
+  unknown formats and dedicated output and originals folders are ignored. Links (junctions, mount points, symbolic links to
   folders or files) are never followed or converted, neither as they arrive, nor in the scan of what is already there
   (`FolderWatcher.FilesInside`), nor when a file gets its second turn; other reparse points, such as OneDrive's
   online-only files, are converted like any file. A rule may also write

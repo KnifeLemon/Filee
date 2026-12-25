@@ -167,6 +167,8 @@
   "error.ocr_language_download": "Не удалось скачать язык для OCR",
   "error.ocr_needs_tesseract": "Apple Vision не читает этот язык. Установите Tesseract в разделе «Настройки → Движки»",
   "error.sup_no_captions": "В этом файле нет субтитров Blu-ray (.sup), которые Filee может прочитать.",
+  "error.idx_no_captions": "В этом файле нет субтитров DVD (.idx вместе с .sub), которые Filee может прочитать",
+  "error.idx_no_sub": "Нет файла .sub с изображениями этих субтитров. Положите его рядом с файлом .idx под тем же именем",
   "error.too_many_frames": "Слишком много кадров для сохранения картинками — увеличьте «Каждый N-й кадр»",
   "error.step_invalid_header": "Filee не может прочитать этот файл как STEP.",
   "error.step_no_mesh": "В этом файле STEP нет поверхностей или твёрдых тел для конвертации.",

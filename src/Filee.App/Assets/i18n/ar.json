@@ -159,6 +159,8 @@
   "error.ocr_language_download": "تعذّر تنزيل لغة التعرّف الضوئي OCR",
   "error.ocr_needs_tesseract": "لا يستطيع Apple Vision قراءة هذه اللغة. ثبّت Tesseract من الإعدادات ← المحركات",
   "error.sup_no_captions": "لا يحتوي هذا الملف على ترجمة Blu-ray (.sup) يمكن لـ Filee قراءتها.",
+  "error.idx_no_captions": "لا يحتوي هذا الملف على ترجمة DVD (.idx مع .sub) يمكن لـ Filee قراءتها",
+  "error.idx_no_sub": "ملف .sub الذي يحتوي على صور هذه الترجمة مفقود. ضعه بجانب ملف .idx وبالاسم نفسه",
   "error.too_many_frames": "عدد الإطارات كبير جدًا لحفظها كصور. زِد قيمة «كل إطار رقم N»",
   "error.step_invalid_header": "لا يمكن لـ Filee قراءة هذا الملف بصيغة STEP.",
   "error.step_no_mesh": "لا يحتوي ملف STEP هذا على أسطح أو أجسام صلبة للتحويل.",

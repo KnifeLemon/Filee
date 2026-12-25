@@ -19,7 +19,7 @@ internal static partial class SubtitleReader
     public static SubtitleDocument Read(string format, byte[] bytes)
     {
         if (format == "sub" && LooksBinary(bytes))
-            throw new InvalidDataException("This .sub file holds VobSub picture subtitles (from a DVD), not MicroDVD text. Picture subtitles can't be turned into text without OCR.");
+            throw new InvalidDataException("This .sub file holds VobSub picture subtitles (from a DVD), not MicroDVD text. Convert the .idx file next to it instead: Filee reads the pictures with OCR.");
         if (format == "krc")
             bytes = UnpackKrc(bytes);
         var text = SubtitleEncoding.Decode(bytes).Replace("\r\n", "\n").Replace('\r', '\n');
@@ -411,7 +411,7 @@ internal static partial class SubtitleReader
             lines.Add((start, end, body));
         }
         if (lines.Count == 0)
-            throw new InvalidDataException("This .sub file is not a MicroDVD subtitle ({frame}{frame}text lines). SubViewer and VobSub .sub files are not supported.");
+            throw new InvalidDataException("This .sub file is not a MicroDVD subtitle ({frame}{frame}text lines). SubViewer .sub files are not supported.");
 
         TimeSpan FrameTime(long frame) => TimeSpan.FromSeconds(frame / fps);
         for (var i = 0; i < lines.Count; i++)

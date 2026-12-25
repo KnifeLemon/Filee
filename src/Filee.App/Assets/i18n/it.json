@@ -158,6 +158,8 @@
 "error.ocr_language_download": "Impossibile scaricare la lingua OCR",
 "error.ocr_needs_tesseract": "Apple Vision non riesce a leggere questa lingua. Installa Tesseract in Impostazioni → Motori",
   "error.sup_no_captions": "Questo file non contiene sottotitoli Blu-ray (.sup) che Filee può leggere.",
+  "error.idx_no_captions": "Questo file non contiene sottotitoli DVD (.idx con .sub) che Filee può leggere",
+  "error.idx_no_sub": "Manca il file .sub con le immagini di questi sottotitoli. Mettilo accanto al file .idx, con lo stesso nome",
 "error.too_many_frames": "Troppi fotogrammi da salvare come immagini, aumenta “Ogni N-esimo fotogramma”",
 "error.step_invalid_header": "Questo non è un file STEP che Filee può leggere.",
 "error.step_no_mesh": "Questo file STEP non contiene superfici o solidi da convertire.",

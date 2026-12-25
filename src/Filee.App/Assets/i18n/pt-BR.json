@@ -167,6 +167,8 @@
   "error.ocr_language_download": "Não foi possível baixar o idioma do OCR",
   "error.ocr_needs_tesseract": "O Apple Vision não lê este idioma. Instale o Tesseract em Configurações → Motores",
   "error.sup_no_captions": "Este arquivo não contém legendas Blu-ray (.sup) que o Filee consiga ler.",
+  "error.idx_no_captions": "Este arquivo não contém legendas de DVD (.idx com .sub) que o Filee consiga ler",
+  "error.idx_no_sub": "Falta o arquivo .sub com as imagens destas legendas. Coloque-o ao lado do arquivo .idx, com o mesmo nome",
   "error.too_many_frames": "Quadros demais para salvar como imagens. Aumente “A cada N quadros”",
   "error.step_invalid_header": "Este não é um arquivo STEP que o Filee consiga ler.",
   "error.step_no_mesh": "Este arquivo STEP não tem superfícies nem sólidos para converter.",

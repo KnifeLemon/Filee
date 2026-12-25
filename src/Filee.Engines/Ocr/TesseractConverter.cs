@@ -32,7 +32,7 @@ using UglyToad.PdfPig.Exceptions;
 
 namespace Filee.Engines.Ocr;
 
-/// <summary>Scans and pictures → searchable PDF, and Blu-ray (.sup) and DVD (.iso) picture subtitles → SRT / TXT, through Tesseract.</summary>
+/// <summary>Scans and pictures → searchable PDF, and Blu-ray (.sup) and DVD (.iso, .idx) picture subtitles → SRT / TXT, through Tesseract.</summary>
 public sealed class TesseractConverter(ILogger? logger = null) : IConverter
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromMinutes(10);
@@ -76,6 +76,9 @@ public sealed class TesseractConverter(ILogger? logger = null) : IConverter
         // Blu-ray picture subtitles (.sup) always need OCR, so these are ordinary edges (not gated by PdfOptions.Ocr).
         new("sup", "srt"),
         new("sup", "txt", DirectOnly: true),
+        // A DVD rip's (VobSub), the pictures in the .sub next to the .idx.
+        new("idx", "srt"),
+        new("idx", "txt", DirectOnly: true),
         // The subtitles of a DVD title, pictures as on a Blu-ray (SubtitleOcr.ConvertDvdAsync, through FFmpeg), from a
         // disc image or a DVD folder's IFO. Only for the image or IFO that was dropped: BIN/CUE becomes an ISO too, and a
         // .cue isn't a subtitle source.
@@ -111,6 +114,8 @@ public sealed class TesseractConverter(ILogger? logger = null) : IConverter
                 return SubtitleOcr.RecognizeWithTesseractAsync(tesseract, supScratch, joinedCodes, names, onDone, ct);
             }, progress, cancellationToken, logger);
         }
+        if (step.From == "idx")
+            return await SubtitleOcr.ConvertVobSubAsync(step, TrackRecognizers(tesseract, languages), progress, cancellationToken, logger);
         if (DvdVideoIso.IsFormat(step.From))
             return await SubtitleOcr.ConvertDvdAsync(step, TrackRecognizers(tesseract, languages), progress, cancellationToken, logger);
 

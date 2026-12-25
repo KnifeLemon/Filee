@@ -165,6 +165,8 @@
   "error.ocr_language_download": "Không thể tải xuống ngôn ngữ OCR",
   "error.ocr_needs_tesseract": "Apple Vision không đọc được ngôn ngữ này. Hãy cài Tesseract trong Cài đặt → Bộ xử lý",
   "error.sup_no_captions": "Tệp này không có phụ đề Blu-ray (.sup) mà Filee có thể đọc.",
+  "error.idx_no_captions": "Tệp này không có phụ đề DVD (.idx kèm .sub) mà Filee có thể đọc",
+  "error.idx_no_sub": "Thiếu tệp .sub chứa hình ảnh của phụ đề này. Hãy đặt tệp đó cạnh tệp .idx với cùng tên",
   "error.too_many_frames": "Quá nhiều khung hình để lưu thành ảnh, hãy tăng “Mỗi khung hình thứ N”",
   "error.step_invalid_header": "Filee không thể đọc tệp này dưới dạng STEP.",
   "error.step_no_mesh": "Tệp STEP này không có bề mặt hoặc khối rắn để chuyển đổi.",
