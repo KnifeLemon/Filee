@@ -177,6 +177,9 @@ internal sealed partial class PdfDocumentReader
         /// <summary>The word of the page this is a piece of, and which: the pieces of one word are joined without a space.</summary>
         public (int Word, int Index)? Piece { get; init; }
 
+        /// <summary>How many of its first characters are read as they are drawn, brackets included, with the Latin words around them (MoveEdgeNeutrals).</summary>
+        public int Kept { get; init; }
+
         public bool Continues(TextWord other) =>
             Piece is { } piece && other.Piece is { } before && piece.Word == before.Word && Math.Abs(piece.Index - before.Index) == 1;
     }
@@ -1233,6 +1236,7 @@ internal sealed partial class PdfDocumentReader
     private static void Runs(Item item, List<HInline> output, bool rightToLeft, bool leaders = true)
     {
         var pieces = new List<(string Text, HCharFormat Format, string? Link)>();
+        var kept = new Dictionary<int, int>(); // piece → how many of its first characters stay as they are drawn
         for (var l = 0; l < item.Lines.Count; l++)
         {
             var line = item.Lines[l];
@@ -1288,6 +1292,8 @@ internal sealed partial class PdfDocumentReader
                         pieces[^1] = (previousText + " ", previousFormat, previousLink);
                     }
                 }
+                if (word.Kept > 0)
+                    kept[pieces.Count] = word.Kept;
                 pieces.Add((text, word.Format, word.Link));
                 if (leaderPage is not null)
                 {
@@ -1299,7 +1305,7 @@ internal sealed partial class PdfDocumentReader
         }
 
         if (rightToLeft)
-            TurnMirroredBrackets(pieces);
+            TurnMirroredBrackets(pieces, kept);
 
         HLink? link = null;
         foreach (var group in Merge(pieces))
@@ -1400,7 +1406,7 @@ internal sealed partial class PdfDocumentReader
         || (Mirrored.IndexOf(left[^1]) is var opening && opening >= 0 && opening % 2 == 0);
 
     /// <summary>
-    /// Punctuation at the edges of a run of the other direction belongs to the text around the run (the bidi algorithm's
+    /// Punctuation at the edges of a run of the other direction usually belongs to the text around it (the bidi algorithm's
     /// rule for neutrals), so it is drawn on the run's far side: "(1)" in Arabic text is drawn ")1(", "2024." as ".2024".
     /// What is drawn at one edge of the words <paramref name="first"/> to <paramref name="last"/> goes back to the other,
     /// nearest to the run first.
@@ -1415,6 +1421,14 @@ internal sealed partial class PdfDocumentReader
         var trail = 0;
         while (trail < tail.Length && IsEdgeNeutral(tail, tail.Length - 1 - trail, tail.Length - 2 - trail))
             trail++;
+        // In a right-to-left line, trailing groups keep their Latin run's direction when Latin letters
+        // precede them and are inside them (bidi rule N0), as in Deputy Director Finance (DDF).
+        for (var end = last; TrailingLatinBracketGroup(words, first, end) is >= 0 and var group; end = group - 1)
+        {
+            for (var w = group; w <= end; w++)
+                words[w] = words[w] with { Kept = words[w].Text.Length };
+            trail = 0;
+        }
         if (lead == 0 && trail == 0)
             return;
         var after = new string([.. head[..lead].Reverse()]);
@@ -1426,6 +1440,32 @@ internal sealed partial class PdfDocumentReader
         }
         words[first] = words[first] with { Text = before + head[lead..] };
         words[last] = words[last] with { Text = tail[..^trail] + after };
+    }
+
+    /// <summary>The first word of a paired group at the drawn right edge of a Latin run, or -1.</summary>
+    private static int TrailingLatinBracketGroup(List<TextWord> words, int first, int last)
+    {
+        var closing = words[last].Text is { Length: > 0 } tail ? Mirrored.IndexOf(tail[^1]) : -1;
+        if (closing < 0 || closing % 2 == 0)
+            return -1;
+
+        var preceding = words.FindIndex(first, last - first, word => IsLatin(word.Text));
+        if (preceding < 0)
+            return -1;
+
+        for (var group = last; group > preceding; group--)
+        {
+            var opening = words[group].Text.AsSpan().IndexOfAny(Mirrored);
+            if (opening < 0 || words[group].Text[opening] != Mirrored[closing - 1])
+                continue;
+            var text = string.Concat(words.Skip(group).Take(last - group + 1).Select(w => w.Text));
+            var inside = text[(opening + 1)..^1];
+            if (IsLatin(inside) && BracketsPair(inside))
+                return group;
+        }
+        return -1;
+
+        static bool IsLatin(string text) => ComplexScripts.Direction(text) > 0 && text.Any(char.IsLetter);
     }
 
     /// <summary>
@@ -1462,15 +1502,19 @@ internal sealed partial class PdfDocumentReader
     /// <summary>
     /// Right to left a bracket is drawn mirrored, and a PDF's ToUnicode entry may name the glyph it draws instead of the
     /// character it stands for: the paragraph then reads ")text(". Brackets that only pair up the other way round are
-    /// turned around; other unpaired ones ("1)") stay.
+    /// turned around; other unpaired ones ("1)") stay. Pairs already read with a Latin run are left out of this check.
     /// </summary>
-    private static void TurnMirroredBrackets(List<(string Text, HCharFormat Format, string? Link)> pieces)
+    private static void TurnMirroredBrackets(List<(string Text, HCharFormat Format, string? Link)> pieces,
+        Dictionary<int, int> kept)
     {
-        var text = string.Concat(pieces.Select(p => p.Text));
+        var text = string.Concat(pieces.Select((p, i) => p.Text[kept.GetValueOrDefault(i)..]));
         if (!text.Any(c => Mirrored.Contains(c)) || BracketsPair(text) || !BracketsPair(Turned(text)))
             return;
         for (var i = 0; i < pieces.Count; i++)
-            pieces[i] = pieces[i] with { Text = Turned(pieces[i].Text) };
+        {
+            var from = kept.GetValueOrDefault(i);
+            pieces[i] = pieces[i] with { Text = pieces[i].Text[..from] + Turned(pieces[i].Text[from..]) };
+        }
 
         static string Turned(string value) => string.Create(value.Length, value, (span, source) =>
         {
