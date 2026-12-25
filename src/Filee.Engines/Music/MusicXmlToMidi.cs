@@ -29,9 +29,11 @@ internal sealed record MusicXmlLimits
     public int MaxNotes { get; init; } = MidiFile.MaxNotes;
     public int MaxElements { get; init; } = MidiFile.MaxEvents;
     public int MaxZipEntries { get; init; } = 100_000;
-    public int MaxVoices { get; init; } = 15;
+    public int MaxVoices { get; init; } = 64;
     public int MaxTimingBits { get; init; } = 256;
     public long MaxAmount { get; init; } = 1_000_000_000;
+    public int MaxRepeatTimes { get; init; } = 32;
+    public int MaxPlayedMeasures { get; init; } = 400_000;
 }
 
 internal static class MusicXmlToMidi
@@ -301,8 +303,15 @@ internal static class MusicXmlToMidi
     private sealed class MeasureData
     {
         public string Number { get; init; } = "";
+        public int Index { get; set; }
         public Fraction Start { get; set; }
         public Fraction Length { get; set; }
+        public bool RepeatForward { get; set; }
+        public bool RepeatBackward { get; set; }
+        public int RepeatTimes { get; set; } = 2;
+        public List<int> EndingStart { get; } = [];
+        public List<int> EndingNumbers { get; set; } = [];
+        public bool EndingStop { get; set; }
         public List<RawNote> Notes { get; } = [];
     }
 
@@ -358,14 +367,10 @@ internal static class MusicXmlToMidi
                 if (++_elementCount > limits.MaxElements)
                     throw TooLarge($"over {limits.MaxElements} XML elements");
                 var name = element.Name.LocalName;
-                if (name is "repeat" or "ending")
-                    throw Unsupported("repeat signs and endings aren't expanded");
-                if (name == "unpitched")
-                    throw Unsupported("unpitched percussion notes aren't supported");
                 if (name is "grace" or "cue" or "dynamics" or "fermata" or "ornaments" or "articulations" or "midi-instrument" or "instrument-change")
                     Simplified = true;
-                if (name == "sound")
-                    CheckSoundJumps(element);
+                if (name == "sound" && HasSoundJump(element))
+                    Simplified = true;
             }
 
             var partList = root.Elements().FirstOrDefault(e => e.Name.LocalName == "part-list");
@@ -415,20 +420,30 @@ internal static class MusicXmlToMidi
                         throw Invalid($"measure in part '{id}' has no number");
                     part.Measures.Add(ParseMeasure(part, number, measures[m]));
                 }
+                var activeEnding = new List<int>();
+                foreach (var measure in part.Measures)
+                {
+                    if (measure.EndingStart.Count > 0)
+                        activeEnding = measure.EndingStart;
+                    measure.EndingNumbers = activeEnding.Count > 0 ? [.. activeEnding] : [];
+                    if (measure.EndingStop)
+                        activeEnding = [];
+                }
                 Parts.Add(part);
             }
             if (Parts.Count == 0)
                 throw new ConversionRefusedException(EmptyKey);
         }
 
-        private static void CheckSoundJumps(XElement sound)
+        private static bool HasSoundJump(XElement sound)
         {
             foreach (var attribute in sound.Attributes())
             {
                 if (attribute.Name.LocalName is "dacapo" or "dalsegno" or "tocoda" or "coda" or "segno" or "fine" or "forward-repeat"
                     && !string.IsNullOrWhiteSpace(attribute.Value))
-                    throw Unsupported($"<sound {attribute.Name.LocalName}> playback jumps aren't expanded");
+                    return true;
             }
+            return false;
         }
 
         private static string LimitName(string? name)
@@ -441,7 +456,7 @@ internal static class MusicXmlToMidi
 
         private MeasureData ParseMeasure(PartState part, string number, XElement measureElement)
         {
-            var data = new MeasureData { Number = number };
+            var data = new MeasureData { Number = number, Index = part.Measures.Count };
             var state = new MeasureState();
             foreach (var child in measureElement.Elements())
             {
@@ -450,6 +465,9 @@ internal static class MusicXmlToMidi
                 {
                     case "attributes":
                         ParseAttributes(child, part, data, state);
+                        break;
+                    case "barline":
+                        ParseBarline(child, data);
                         break;
                     case "backup":
                         MoveCursor(child, part, data, state, backwards: true);
@@ -472,43 +490,95 @@ internal static class MusicXmlToMidi
             return data;
         }
 
+        private void ParseBarline(XElement barline, MeasureData data)
+        {
+            foreach (var child in barline.Elements())
+            {
+                ct.ThrowIfCancellationRequested();
+                if (child.Name.LocalName == "repeat")
+                {
+                    var direction = child.Attribute("direction")?.Value.Trim();
+                    if (direction == "forward")
+                        data.RepeatForward = true;
+                    else if (direction == "backward")
+                    {
+                        data.RepeatBackward = true;
+                        var times = child.Attribute("times")?.Value;
+                        if (!string.IsNullOrWhiteSpace(times))
+                            data.RepeatTimes = (int)ParsePositive(times, "repeat times", limits.MaxRepeatTimes);
+                    }
+                    else
+                        throw Invalid("repeat direction must be forward or backward");
+                }
+                else if (child.Name.LocalName == "ending")
+                {
+                    var type = child.Attribute("type")?.Value.Trim();
+                    if (type is not ("start" or "stop" or "discontinue"))
+                        throw Invalid("ending type must be start, stop or discontinue");
+                    if (type == "start")
+                    {
+                        var numbers = child.Attribute("number")?.Value;
+                        if (string.IsNullOrWhiteSpace(numbers))
+                            throw Invalid("ending has no number");
+                        foreach (var piece in numbers.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                        {
+                            var number = ParsePositive(piece, "ending number", limits.MaxRepeatTimes);
+                            if (!data.EndingStart.Contains((int)number))
+                                data.EndingStart.Add((int)number);
+                        }
+                        if (data.EndingStart.Count == 0)
+                            throw Invalid("ending has no number");
+                    }
+                    else
+                        data.EndingStop = true;
+                }
+            }
+        }
+
         private void ParseAttributes(XElement attributes, PartState part, MeasureData data, MeasureState state)
         {
+            // Transposition applies to the whole attributes element, including a key signature that precedes it.
+            foreach (var child in attributes.Elements().Where(e => e.Name.LocalName == "transpose"))
+                ParseTranspose(child, part);
             foreach (var child in attributes.Elements())
             {
                 switch (child.Name.LocalName)
                 {
+                    case "transpose":
+                        break;
                     case "divisions":
                         var divisions = ParsePositive(child.Value, "divisions", limits.MaxAmount);
                         part.Divisions = divisions;
-                        break;
-                    case "transpose":
-                        if (child.Attribute("number") is not null)
-                            throw Unsupported("per-staff transposition isn't supported");
-                        long chromatic = 0;
-                        long octave = 0;
-                        foreach (var t in child.Elements())
-                        {
-                            if (t.Name.LocalName == "chromatic")
-                                chromatic = ParseSigned(t.Value, "transpose chromatic", 127);
-                            else if (t.Name.LocalName == "octave-change")
-                                octave = ParseSigned(t.Value, "transpose octave-change", 8);
-                            else if (t.Name.LocalName == "double")
-                                throw Unsupported("octave doubling in transposition isn't supported");
-                        }
-                        var semitones = chromatic + octave * 12;
-                        if (semitones is < -127 or > 127)
-                            throw Unsupported("transpose is outside the MIDI pitch range");
-                        part.TransposeSemitones = (int)semitones;
                         break;
                     case "time":
                         ParseTime(child, part, data, state);
                         break;
                     case "key":
-                        ParseKey(child, data, state);
+                        ParseKey(child, part, data, state);
                         break;
                 }
             }
+        }
+
+        private void ParseTranspose(XElement child, PartState part)
+        {
+            if (child.Attribute("number") is not null)
+                throw Unsupported("per-staff transposition isn't supported");
+            long chromatic = 0;
+            long octave = 0;
+            foreach (var t in child.Elements())
+            {
+                if (t.Name.LocalName == "chromatic")
+                    chromatic = ParseSigned(t.Value, "transpose chromatic", 127);
+                else if (t.Name.LocalName == "octave-change")
+                    octave = ParseSigned(t.Value, "transpose octave-change", 8);
+                else if (t.Name.LocalName == "double")
+                    throw Unsupported("octave doubling in transposition isn't supported");
+            }
+            var semitones = chromatic + octave * 12;
+            if (semitones is < -127 or > 127)
+                throw Unsupported("transpose is outside the MIDI pitch range");
+            part.TransposeSemitones = (int)semitones;
         }
 
         private void ParseTime(XElement time, PartState part, MeasureData data, MeasureState state)
@@ -539,7 +609,7 @@ internal static class MusicXmlToMidi
                 AddMeta(MetaKind.TimeSignature, data, state.Cursor, (int)beats, (int)beatType);
         }
 
-        private void ParseKey(XElement key, MeasureData data, MeasureState state)
+        private void ParseKey(XElement key, PartState part, MeasureData data, MeasureState state)
         {
             var fifthsElement = DirectChild(key, "fifths");
             if (fifthsElement is null)
@@ -552,7 +622,31 @@ internal static class MusicXmlToMidi
                 Simplified = true;
                 return;
             }
-            AddMeta(MetaKind.KeySignature, data, state.Cursor, (int)fifths, isMinor ? 1 : 0);
+            var concertFifths = ConcertFifths((int)fifths, part.TransposeSemitones);
+            AddMeta(MetaKind.KeySignature, data, state.Cursor, concertFifths, isMinor ? 1 : 0);
+        }
+
+        /// <summary>Moves a written key signature to concert pitch, choosing the simplest spelling in MIDI's -7..7 range.</summary>
+        private static int ConcertFifths(int fifths, int semitones)
+        {
+            var majorPitchClass = ((fifths * 7 + semitones) % 12 + 12) % 12;
+            var best = fifths;
+            var bestAbs = int.MaxValue;
+            var bestDistance = int.MaxValue;
+            for (var candidate = -7; candidate <= 7; candidate++)
+            {
+                if (((candidate * 7) % 12 + 12) % 12 != majorPitchClass)
+                    continue;
+                var abs = Math.Abs(candidate);
+                var distance = Math.Abs(candidate - fifths);
+                if (abs < bestAbs || (abs == bestAbs && distance < bestDistance))
+                {
+                    best = candidate;
+                    bestAbs = abs;
+                    bestDistance = distance;
+                }
+            }
+            return best;
         }
 
         private void MoveCursor(XElement element, PartState part, MeasureData data, MeasureState state, bool backwards)
@@ -578,6 +672,7 @@ internal static class MusicXmlToMidi
             var chord = false;
             var rest = false;
             var measureRest = false;
+            var unpitched = false;
             var skip = false;
             var tieStart = false;
             var tieStop = false;
@@ -600,7 +695,8 @@ internal static class MusicXmlToMidi
                         measureRest = string.Equals(child.Attribute("measure")?.Value, "yes", StringComparison.OrdinalIgnoreCase);
                         break;
                     case "unpitched":
-                        throw Unsupported("unpitched percussion notes aren't supported");
+                        unpitched = true;
+                        break;
                     case "pitch":
                         pitchElement = child;
                         break;
@@ -627,7 +723,7 @@ internal static class MusicXmlToMidi
                 throw Invalid("note comes before the part's divisions");
             if (chord && rest)
                 throw Invalid("a chord note can't be a rest");
-            if (rest == (pitchElement is not null))
+            if ((pitchElement is not null ? 1 : 0) + (rest ? 1 : 0) + (unpitched ? 1 : 0) != 1)
                 throw Invalid("note must have exactly one of pitch, rest or unpitched");
 
             var voice = string.IsNullOrEmpty(voiceText)
@@ -645,6 +741,25 @@ internal static class MusicXmlToMidi
                 throw Invalid("note has no duration");
             if (duration.CompareTo(Fraction.Zero) <= 0)
                 throw Invalid("note duration isn't positive");
+
+            if (unpitched)
+            {
+                // Unpitched percussion has no MIDI note number here; keep the time position and tell the user.
+                Simplified = true;
+                if (chord)
+                {
+                    if (state.Chord is not { } baseNote || state.Cursor.CompareTo(baseNote.End) != 0)
+                        throw Invalid("chord note isn't at the preceding note's position");
+                    return;
+                }
+                var unpitchedEnd = state.Cursor + duration;
+                CheckTime(unpitchedEnd);
+                state.Cursor = unpitchedEnd;
+                if (unpitchedEnd.CompareTo(state.Length) > 0)
+                    state.Length = unpitchedEnd;
+                state.Chord = null;
+                return;
+            }
 
             if (chord)
             {
@@ -1051,44 +1166,223 @@ internal static class MusicXmlToMidi
         }
     }
 
+    private static bool HasPlaybackMarkers(IEnumerable<PartState> parts) =>
+        parts.Any(p => p.Measures.Any(m => m.RepeatForward || m.RepeatBackward || m.EndingNumbers.Count > 0));
+
+    private static string MarkerSignature(IReadOnlyList<MeasureData> measures) =>
+        string.Join('|', measures.Select(m =>
+            $"{m.RepeatForward},{m.RepeatBackward},{m.RepeatTimes},{string.Join(',', m.EndingNumbers)}"));
+
+    /// <summary>
+    /// Expands simple forward/backward repeats and numbered endings into one playback order shared by all parts.
+    /// Returns false with fallback=false when the score has no repeat markers; returns false with fallback=true when
+    /// the markers are complex or disagree between parts, so the caller plays the score once with a notice.
+    /// </summary>
+    private static bool TryBuildPlayback(List<PartState> parts, MusicXmlLimits limits, CancellationToken ct,
+        out bool fallback, out List<int> order, out List<Fraction> starts)
+    {
+        fallback = false;
+        order = [];
+        starts = [];
+        var first = parts[0];
+        for (var p = 1; p < parts.Count; p++)
+        {
+            if (parts[p].Measures.Count != first.Measures.Count)
+            {
+                fallback = true;
+                return false;
+            }
+            for (var m = 0; m < first.Measures.Count; m++)
+                if (!string.Equals(parts[p].Measures[m].Number, first.Measures[m].Number, StringComparison.Ordinal))
+                {
+                    fallback = true;
+                    return false;
+                }
+        }
+
+        PartState? control = null;
+        string? signature = null;
+        foreach (var part in parts)
+        {
+            if (!HasPlaybackMarkers([part]))
+                continue;
+            var partSignature = MarkerSignature(part.Measures);
+            if (control is null)
+            {
+                control = part;
+                signature = partSignature;
+            }
+            else if (signature != partSignature)
+            {
+                fallback = true;
+                return false;
+            }
+        }
+        if (control is null)
+            return false;
+
+        // Endings without repeats and forward-only repeats are clearer as a linear performance with a notice.
+        if (control.Measures.Any(m => m.EndingNumbers.Count > 0) &&
+            !control.Measures.Any(m => m.RepeatBackward))
+        {
+            fallback = true;
+            return false;
+        }
+
+        var lengths = new Fraction[first.Measures.Count];
+        for (var m = 0; m < lengths.Length; m++)
+        {
+            lengths[m] = Fraction.Zero;
+            foreach (var part in parts)
+                if (part.Measures[m].Length.CompareTo(lengths[m]) > 0)
+                    lengths[m] = part.Measures[m].Length;
+        }
+
+        var passes = new Dictionary<int, int>();
+        int? activeStart = null;
+        int? activeBackward = null;
+        var activeTimes = 2;
+        var i = 0;
+        var visited = 0;
+        var time = Fraction.Zero;
+        while (i < control.Measures.Count)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (++visited > limits.MaxPlayedMeasures)
+                throw TooLarge($"repeat expansion exceeds {limits.MaxPlayedMeasures} played measures");
+            var measure = control.Measures[i];
+            var currentPass = activeStart.HasValue ? passes.GetValueOrDefault(activeStart.Value, 1) : 1;
+            if (measure.EndingNumbers.Count > 0 && !measure.EndingNumbers.Contains(currentPass))
+            {
+                i++;
+                continue;
+            }
+            if (measure.RepeatForward)
+            {
+                if (activeStart.HasValue && activeStart.Value != i)
+                {
+                    if (activeBackward is { } previousEnd && i > previousEnd
+                        && passes.GetValueOrDefault(activeStart.Value, 1) >= activeTimes)
+                    {
+                        activeStart = null;
+                        activeBackward = null;
+                        activeTimes = 2;
+                    }
+                    else
+                    {
+                        fallback = true;
+                        return false;
+                    }
+                }
+                activeStart = i;
+                activeBackward = null;
+                activeTimes = 2;
+            }
+
+            order.Add(i);
+            starts.Add(time);
+            time += lengths[i];
+            CheckTime(time, limits);
+
+            if (measure.RepeatBackward)
+            {
+                var start = activeStart ?? 0;
+                var times = Math.Max(1, measure.RepeatTimes);
+                var pass = passes.GetValueOrDefault(start, 1);
+                var endIndex = i;
+                activeStart = start;
+                activeBackward = endIndex;
+                activeTimes = times;
+                if (pass < times)
+                {
+                    passes[start] = pass + 1;
+                    i = start;
+                    continue;
+                }
+            }
+            if (measure.EndingStop && activeStart.HasValue && activeBackward is { } back
+                && i >= back && passes.GetValueOrDefault(activeStart.Value, 1) >= activeTimes)
+            {
+                activeStart = null;
+                activeBackward = null;
+                activeTimes = 2;
+            }
+            i++;
+        }
+        return order.Count > 0;
+    }
+
     private static MidiScore Build(Parser parser, MusicXmlLimits limits, CancellationToken ct, out bool simplified)
     {
         ct.ThrowIfCancellationRequested();
-        simplified = parser.Simplified;
+        var simplifiedLocal = parser.Simplified;
+        simplified = simplifiedLocal;
         var parts = parser.Parts;
         if (parts.Count == 0)
             throw new ConversionRefusedException(EmptyKey);
         AlignMeasures(parts, limits, ct);
 
-        var byTie = new Dictionary<TieKey, List<MergedNote>>();
-        for (var partIndex = 0; partIndex < parts.Count; partIndex++)
+        List<int>? playOrder = null;
+        List<Fraction>? playStarts = null;
+        if (HasPlaybackMarkers(parts))
         {
-            var part = parts[partIndex];
-            for (var m = 0; m < part.Measures.Count; m++)
+            if (TryBuildPlayback(parts, limits, ct, out var fallback, out var order, out var starts))
+            {
+                playOrder = order;
+                playStarts = starts;
+            }
+            else if (fallback)
+                simplifiedLocal = true;
+        }
+
+        var byTie = new Dictionary<TieKey, List<MergedNote>>();
+        var noteOrder = 0;
+        void AddRaw(int partIndex, MeasureData measure, Fraction measureStart, RawNote note)
+        {
+            var start = measureStart + note.StartOffset;
+            var end = measureStart + note.EndOffset;
+            CheckTime(start, limits);
+            CheckTime(end, limits);
+            var key = new TieKey(partIndex, note.Voice, note.Pitch);
+            if (!byTie.TryGetValue(key, out var group))
+                byTie[key] = group = [];
+            group.Add(new MergedNote
+            {
+                Part = partIndex,
+                Voice = note.Voice,
+                Pitch = note.Pitch,
+                Start = start,
+                End = end,
+                Order = noteOrder++,
+                TieStart = note.TieStart,
+                TieStop = note.TieStop,
+            });
+        }
+        if (playOrder is not null && playStarts is not null)
+        {
+            for (var k = 0; k < playOrder.Count; k++)
             {
                 ct.ThrowIfCancellationRequested();
-                var measure = part.Measures[m];
-                foreach (var note in measure.Notes)
+                var index = playOrder[k];
+                for (var p = 0; p < parts.Count; p++)
                 {
-                    var start = measure.Start + note.StartOffset;
-                    var end = measure.Start + note.EndOffset;
-                    CheckTime(start, limits);
-                    CheckTime(end, limits);
-                    var key = new TieKey(partIndex, note.Voice, note.Pitch);
-                    if (!byTie.TryGetValue(key, out var group))
-                        byTie[key] = group = [];
-                    var merged = new MergedNote
-                    {
-                        Part = partIndex,
-                        Voice = note.Voice,
-                        Pitch = note.Pitch,
-                        Start = start,
-                        End = end,
-                        Order = note.Order,
-                        TieStart = note.TieStart,
-                        TieStop = note.TieStop,
-                    };
-                    group.Add(merged);
+                    var measure = parts[p].Measures[index];
+                    foreach (var note in measure.Notes)
+                        AddRaw(p, measure, playStarts[k], note);
+                }
+            }
+        }
+        else
+        {
+            for (var p = 0; p < parts.Count; p++)
+            {
+                var part = parts[p];
+                for (var m = 0; m < part.Measures.Count; m++)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    var measure = part.Measures[m];
+                    foreach (var note in measure.Notes)
+                        AddRaw(p, measure, measure.Start, note);
                 }
             }
         }
@@ -1151,8 +1445,23 @@ internal static class MusicXmlToMidi
                 channelPool[poolIndex++] = c;
         }
         var channels = new Dictionary<(int Part, string Voice), int>();
-        for (var i = 0; i < streams.Count; i++)
-            channels[streams[i]] = channelPool[i];
+        if (streams.Count <= 15)
+        {
+            for (var i = 0; i < streams.Count; i++)
+                channels[streams[i]] = channelPool[i];
+        }
+        else
+        {
+            // Once every melodic channel is in use, voices of one part share that part's channel.
+            var partsWithNotes = streams.Select(s => s.Part).Distinct().OrderBy(p => p).ToList();
+            if (partsWithNotes.Count > 15)
+                throw Unsupported($"over 15 separate parts with pitched notes need shared MIDI channels");
+            var partChannel = new Dictionary<int, int>();
+            for (var i = 0; i < partsWithNotes.Count; i++)
+                partChannel[partsWithNotes[i]] = channelPool[i];
+            foreach (var stream in streams)
+                channels[stream] = partChannel[stream.Part];
+        }
 
         var tracks = new List<MidiPartTrack>();
         for (var p = 0; p < parts.Count; p++)
@@ -1175,7 +1484,7 @@ internal static class MusicXmlToMidi
                 }
                 var channel = channels[(p, note.Voice)];
                 if (lastEndByPitch.TryGetValue((channel, note.Pitch), out var previousEnd) && startTick < previousEnd)
-                    throw TooLarge($"notes of pitch {note.Pitch} in part {p + 1}, voice {note.Voice} overlap after MIDI quantization");
+                    throw Unsupported($"notes of pitch {note.Pitch} in part {p + 1}, voice {note.Voice} overlap after MIDI quantization on one MIDI channel");
                 lastEndByPitch[(channel, note.Pitch)] = endTick;
                 events.Add(new MidiNoteEvent(channel, note.Pitch, startTick, endTick, Velocity));
             }
@@ -1187,34 +1496,58 @@ internal static class MusicXmlToMidi
         var tempos = new SortedDictionary<long, int>();
         var timeSignatures = new SortedDictionary<long, (int Numerator, int Denominator)>();
         var keySignatures = new SortedDictionary<long, (int Fifths, bool IsMinor)>();
-        foreach (var meta in parser.Meta)
+        Dictionary<int, List<Fraction>>? startsByMeasure = null;
+        if (playOrder is not null && playStarts is not null)
         {
-            ct.ThrowIfCancellationRequested();
-            var time = meta.Measure.Start + meta.Offset;
+            startsByMeasure = [];
+            for (var k = 0; k < playOrder.Count; k++)
+            {
+                var index = playOrder[k];
+                if (!startsByMeasure.TryGetValue(index, out var list))
+                    startsByMeasure[index] = list = [];
+                list.Add(playStarts[k]);
+            }
+        }
+        void AddMetaAt(RawMeta meta, Fraction baseTime)
+        {
+            var time = baseTime + meta.Offset;
             CheckTime(time, limits);
             var tick = ToTick(time, limits);
             switch (meta.Kind)
             {
                 case MetaKind.Tempo:
                     if (tempos.TryGetValue(tick, out var existingTempo) && existingTempo != meta.Value)
-                        throw TooLarge($"conflicting tempo events at MIDI tick {tick}");
-                    tempos[tick] = meta.Value;
+                        simplifiedLocal = true;
+                    tempos[tick] = meta.Value; // the last event on a tick wins
                     break;
                 case MetaKind.TimeSignature:
                     var timeSignature = (meta.Value, meta.Extra);
                     if (timeSignatures.TryGetValue(tick, out var existingTime) && existingTime != timeSignature)
-                        throw TooLarge($"conflicting time signature events at MIDI tick {tick}");
+                        simplifiedLocal = true;
                     timeSignatures[tick] = timeSignature;
                     break;
                 case MetaKind.KeySignature:
                     var keySignature = (meta.Value, meta.Extra != 0);
                     if (keySignatures.TryGetValue(tick, out var existingKey) && existingKey != keySignature)
-                        throw TooLarge($"conflicting key signature events at MIDI tick {tick}");
+                        simplifiedLocal = true;
                     keySignatures[tick] = keySignature;
                     break;
             }
         }
+        foreach (var meta in parser.Meta)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (startsByMeasure is not null)
+            {
+                if (startsByMeasure.TryGetValue(meta.Measure.Index, out var occurrences))
+                    foreach (var occurrenceStart in occurrences)
+                        AddMetaAt(meta, occurrenceStart);
+            }
+            else
+                AddMetaAt(meta, meta.Measure.Start);
+        }
 
+        simplified = simplifiedLocal;
         return new MidiScore(
             [.. tempos.Select(pair => new MidiTempo(pair.Key, pair.Value))],
             [.. timeSignatures.Select(pair => new MidiTimeSignature(pair.Key, pair.Value.Numerator, pair.Value.Denominator))],
