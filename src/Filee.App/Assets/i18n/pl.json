@@ -1320,6 +1320,8 @@
   "presets.sheet_order": "Kolejność stron",
   "presets.sheet_order.AcrossFirst": "Najpierw w poziomie",
   "presets.sheet_order.DownFirst": "Najpierw w pionie",
+  "presets.sheet_order.Booklet": "Broszura (złożona w środku)",
+  "presets.sheet_booklet_hint": "Dwie strony na każdej stronie poziomego arkusza, z pustymi stronami do wielokrotności 4. Drukuj dwustronnie z odwracaniem wzdłuż krótkiej krawędzi, a potem złóż arkusze w środku.",
   "presets.sheet_margin": "Margines arkusza (mm)",
   "presets.sheet_gap": "Odstęp między stronami (mm)",
   "presets.sheet_borders": "Cienka ramka wokół każdej strony",

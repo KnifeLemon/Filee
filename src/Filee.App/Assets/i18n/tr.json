@@ -1305,6 +1305,8 @@
   "presets.sheet_order": "Sayfa sırası",
   "presets.sheet_order.AcrossFirst": "Önce yana, sonra aşağı",
   "presets.sheet_order.DownFirst": "Önce aşağı, sonra yana",
+  "presets.sheet_order.Booklet": "Kitapçık (ortadan katlanır)",
+  "presets.sheet_booklet_hint": "Yatay bir kâğıdın her yüzünde iki sayfa; sayfa sayısı 4'ün katı olana kadar boş sayfa eklenir. Kısa kenardan çevirerek çift taraflı yazdırın, sonra desteyi ortadan katlayın.",
   "presets.sheet_margin": "Kâğıt kenar boşluğu (mm)",
   "presets.sheet_gap": "Sayfalar arası boşluk (mm)",
   "presets.sheet_borders": "Her sayfanın çevresinde ince çerçeve",

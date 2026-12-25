@@ -319,7 +319,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         }
         _cropFrame = CropFrames.FirstOrDefault(c => c.Value == _edit.Media.CropFrame) ?? CropFrames[0];
         _cropPosition = CropPositions.FirstOrDefault(c => c.Value == _edit.Media.CropPosition) ?? CropPositions[0];
-        _pagesPerSheet = SheetLayouts.FirstOrDefault(c => c.Value == _edit.Pdf.PagesPerSheet) ?? SheetLayouts.First(c => c.Value == 4);
+        _pagesPerSheet = SheetLayouts.FirstOrDefault(c => c.Value == (_edit.Pdf.SheetOrder == PdfSheetOrder.Booklet ? 2 : _edit.Pdf.PagesPerSheet)) ?? SheetLayouts.First(c => c.Value == 4);
         _sheetPaper = SheetPapers.FirstOrDefault(c => c.Value == _edit.Pdf.SheetPaper) ?? SheetPapers[0];
         _sheetOrientation = SheetOrientations.FirstOrDefault(c => c.Value == _edit.Pdf.SheetOrientation) ?? SheetOrientations[0];
         _sheetOrder = SheetOrders.FirstOrDefault(c => c.Value == _edit.Pdf.SheetOrder) ?? SheetOrders[0];
@@ -659,7 +659,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         nameof(ShowDocument), nameof(ShowLeaveOutPictures), nameof(ShowPdfSplit), nameof(ShowPageGroups), nameof(ShowGroupSize),
         nameof(ShowPerRangeHint), nameof(PageRangeHint), nameof(ShowPdfCombine),
         nameof(ShowAskPages), nameof(ShowAskPagesHint), nameof(ShowAskCompressionImage), nameof(ShowAskCompressionMedia), nameof(ShowAskCompressionPdf),
-        nameof(ShowPdfCompression), nameof(ShowPdfCompressionOptions), nameof(ShowPdfFlatten), nameof(ShowSheets), nameof(ShowOcr), nameof(ShowOcrSection),
+        nameof(ShowPdfCompression), nameof(ShowPdfCompressionOptions), nameof(ShowPdfFlatten), nameof(ShowSheets), nameof(ShowBookletHint), nameof(ShowOcr), nameof(ShowOcrSection),
         nameof(ShowOcrLanguage), nameof(ShowSubtitleOcrLanguage), nameof(ShowSubtitleOcrHeading), nameof(ShowSubtitleOcrHint), nameof(ShowPageSize), nameof(ShowPdfTablesNote), nameof(ShowEditableSlides), nameof(ShowMergedCells),
         nameof(ShowMedia), nameof(ShowMediaQuality), nameof(ShowMediaQualityRow), nameof(ShowMaxHeight), nameof(ShowVideoMaxSize), nameof(ShowAudioBitrate), nameof(ShowRemoveAudio),
         nameof(ShowVideoSplit), nameof(ShowVideoParts), nameof(ShowVideoBitrate), nameof(VideoBitrateBlockedBySplit), nameof(CanConstantBitrate),
@@ -1254,7 +1254,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     [ObservableProperty] private Choice<int> _pagesPerSheet;
     [ObservableProperty] private Choice<PdfSheetPaper> _sheetPaper;
     [ObservableProperty] private Choice<PdfSheetOrientation> _sheetOrientation;
-    [ObservableProperty] private Choice<PdfSheetOrder> _sheetOrder;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsBooklet), nameof(ShowBookletHint))] private Choice<PdfSheetOrder> _sheetOrder;
     [ObservableProperty] private double _sheetMarginMm;
     [ObservableProperty] private double _sheetGapMm;
     [ObservableProperty] private bool _sheetBorders;
@@ -1417,7 +1417,11 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         Choices.Restore(oldValue, newValue, v => MergePaper = v);
     partial void OnMergeOrientationChanged(Choice<PdfSheetOrientation>? oldValue, Choice<PdfSheetOrientation> newValue) =>
         Choices.Restore(oldValue, newValue, v => MergeOrientation = v);
-    partial void OnSheetOrderChanged(Choice<PdfSheetOrder>? oldValue, Choice<PdfSheetOrder> newValue) => Choices.Restore(oldValue, newValue, v => SheetOrder = v);
+    partial void OnSheetOrderChanged(Choice<PdfSheetOrder>? oldValue, Choice<PdfSheetOrder> newValue)
+    {
+        if (!Choices.Restore(oldValue, newValue, v => SheetOrder = v) && IsBooklet)
+            PagesPerSheet = SheetLayouts.First(c => c.Value == 2);
+    }
     partial void OnAudioBitrateChanged(Choice<int>? oldValue, Choice<int> newValue) => Choices.Restore(oldValue, newValue, v => AudioBitrate = v);
     partial void OnAudioChannelsChanged(Choice<int>? oldValue, Choice<int> newValue) => Choices.Restore(oldValue, newValue, v => AudioChannels = v);
     partial void OnSampleRateChanged(Choice<int>? oldValue, Choice<int> newValue) => Choices.Restore(oldValue, newValue, v => SampleRate = v);
@@ -1607,6 +1611,10 @@ public sealed partial class PresetEditorViewModel : ObservableObject
 
     /// <summary>"Pages per sheet": shown for the presets that put several PDF pages on a sheet, while they write a PDF.</summary>
     public bool ShowSheets => ShowPdfBuild && _original.Pdf.MakesSheets;
+
+    /// <summary>A booklet (#2298) is always 2 pages on a landscape sheet: those two choices are fixed.</summary>
+    public bool IsBooklet => SheetOrder.Value == PdfSheetOrder.Booklet;
+    public bool ShowBookletHint => ShowSheets && IsBooklet;
     /// <summary>A size limit for a converted video; a clip is cut, not fitted.</summary>
     public bool ShowVideoMaxSize => TargetCategory == FormatCategory.Video && !_original.IsClipTool
         // Not where nothing fits it: a join, slideshow or frame sequence, or VOB, DV, HAP, Y4M and NUT, which have no bitrate control.

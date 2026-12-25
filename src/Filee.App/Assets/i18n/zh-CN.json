@@ -1320,6 +1320,8 @@
   "presets.sheet_order": "页面顺序",
   "presets.sheet_order.AcrossFirst": "先横后竖",
   "presets.sheet_order.DownFirst": "先竖后横",
+  "presets.sheet_order.Booklet": "小册子（中间对折）",
+  "presets.sheet_booklet_hint": "在横向纸张的每一面放两页，并补空白页到 4 的倍数。双面打印并选择短边翻转，然后将整叠从中间对折。",
   "presets.sheet_margin": "纸张边距 (毫米)",
   "presets.sheet_gap": "页间距 (毫米)",
   "presets.sheet_borders": "每页加细边框",

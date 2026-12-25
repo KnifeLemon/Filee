@@ -1305,6 +1305,8 @@
   "presets.sheet_order": "ลำดับหน้า",
   "presets.sheet_order.AcrossFirst": "แนวนอนก่อน",
   "presets.sheet_order.DownFirst": "แนวตั้งก่อน",
+  "presets.sheet_order.Booklet": "หนังสือเล่มเล็ก (พับกลาง)",
+  "presets.sheet_booklet_hint": "สองหน้าต่อด้านของกระดาษแนวนอน และเติมหน้าว่างจนครบจำนวนที่หารด้วย 4 ลงตัว พิมพ์สองด้านโดยพลิกตามขอบสั้น แล้วพับกลางทั้งปึก",
   "presets.sheet_margin": "ขอบกระดาษ (มม.)",
   "presets.sheet_gap": "ระยะห่างระหว่างหน้า (มม.)",
   "presets.sheet_borders": "เส้นขอบบางรอบแต่ละหน้า",

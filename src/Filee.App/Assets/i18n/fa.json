@@ -1304,6 +1304,8 @@
   "presets.sheet_order": "ترتیب صفحات",
   "presets.sheet_order.AcrossFirst": "افقی، سپس عمودی",
   "presets.sheet_order.DownFirst": "عمودی، سپس افقی",
+  "presets.sheet_order.Booklet": "کتابچه (تا از وسط)",
+  "presets.sheet_booklet_hint": "دو صفحه در هر روی برگهٔ افقی، با صفحه‌های خالی تا مضربی از ۴. دورو با برگرداندن از لبهٔ کوتاه چاپ کنید و سپس دسته را از وسط تا بزنید.",
   "presets.sheet_margin": "حاشیه برگ (میلی‌متر)",
   "presets.sheet_gap": "فاصله بین صفحات (میلی‌متر)",
   "presets.sheet_borders": "کادر باریک دور هر صفحه",

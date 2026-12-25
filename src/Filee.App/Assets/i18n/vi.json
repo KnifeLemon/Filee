@@ -1320,6 +1320,8 @@
   "presets.sheet_order": "Thứ tự trang",
   "presets.sheet_order.AcrossFirst": "Ngang trước, rồi xuống",
   "presets.sheet_order.DownFirst": "Xuống trước, rồi ngang",
+  "presets.sheet_order.Booklet": "Sách nhỏ (gấp ở giữa)",
+  "presets.sheet_booklet_hint": "Hai trang trên mỗi mặt của tờ giấy ngang, thêm trang trống cho đủ bội số của 4. In hai mặt, lật theo cạnh ngắn, rồi gấp cả xấp ở giữa.",
   "presets.sheet_margin": "Lề tờ (mm)",
   "presets.sheet_gap": "Khoảng cách giữa các trang (mm)",
   "presets.sheet_borders": "Viền mảnh quanh mỗi trang",

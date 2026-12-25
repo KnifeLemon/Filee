@@ -1304,6 +1304,8 @@
   "presets.sheet_order": "Хуудасны дараалал",
   "presets.sheet_order.AcrossFirst": "Хөндлөн, дараа нь доош",
   "presets.sheet_order.DownFirst": "Доош, дараа нь хөндлөн",
+  "presets.sheet_order.Booklet": "Товхимол (голоор нь нугалах)",
+  "presets.sheet_booklet_hint": "Хэвтээ цаасны тал бүрд хоёр хуудас байрлуулж, 4-т хуваагдах хүртэл хоосон хуудас нэмнэ. Богино ирмэгээр эргүүлж хоёр талд хэвлээд, багцыг голоор нь нугална уу.",
   "presets.sheet_margin": "Цаасны захын зай (мм)",
   "presets.sheet_gap": "Хуудас хоорондын зай (мм)",
   "presets.sheet_borders": "Хуудас бүрийн эргэн тойронд нарийн хүрээ татах",

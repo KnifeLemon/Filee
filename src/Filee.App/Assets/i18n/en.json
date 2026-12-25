@@ -1320,6 +1320,8 @@
   "presets.sheet_order": "Page order",
   "presets.sheet_order.AcrossFirst": "Across, then down",
   "presets.sheet_order.DownFirst": "Down, then across",
+  "presets.sheet_order.Booklet": "Booklet (fold in the middle)",
+  "presets.sheet_booklet_hint": "Two pages on each side of a landscape sheet, with blank pages up to a multiple of 4. Print on both sides, flipped on the short edge, then fold the stack in the middle.",
   "presets.sheet_margin": "Sheet margin (mm)",
   "presets.sheet_gap": "Gap between pages (mm)",
   "presets.sheet_borders": "Thin border around each page",

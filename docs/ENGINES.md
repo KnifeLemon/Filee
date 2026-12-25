@@ -1480,6 +1480,10 @@ preset whose range has a word needs Filee 2.7.0 in the gallery: an older Filee r
   larger. The long side of the sheet takes more pages (4-up 2 × 2, 6-up 2 × 3, 8-up 2 × 4, 9-up 3 × 3).
 - Options: order (across then down, or down then across), margin and gap in mm (cut down when too large for the
   sheet), a thin grey border around each page. The page range applies, in its order (`reverse` too).
+- **Booklet** (#2298, `PdfSheetOrder.Booklet`): two pages side by side on a landscape sheet, in the order of a folded
+  booklet, the outermost sheet first: last and first page on its front, second and last but one on its back. Blank
+  pages fill up to a multiple of 4. Pages per sheet and the orientation are fixed (2, landscape). Print on both sides,
+  flipped on the short edge. The fold is on the left of the front page; right-to-left booklets are not made.
 - Only the page content comes along (as in any N-up): the values of filled form fields, link and comment
   annotations and bookmarks of the source are not on the sheets.
 

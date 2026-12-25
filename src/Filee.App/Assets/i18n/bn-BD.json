@@ -1304,6 +1304,8 @@
   "presets.sheet_order": "পৃষ্ঠার ক্রম",
   "presets.sheet_order.AcrossFirst": "আড়াআড়ি, তারপর নিচে",
   "presets.sheet_order.DownFirst": "নিচে, তারপর আড়াআড়ি",
+  "presets.sheet_order.Booklet": "পুস্তিকা (মাঝখানে ভাঁজ)",
+  "presets.sheet_booklet_hint": "আড়াআড়ি কাগজের প্রতি পাশে দুটি পৃষ্ঠা, আর ৪-এর গুণিতক হওয়া পর্যন্ত ফাঁকা পৃষ্ঠা। ছোট প্রান্ত ধরে উল্টে দুই পাশে প্রিন্ট করুন, তারপর গোছাটি মাঝখানে ভাঁজ করুন।",
   "presets.sheet_margin": "শিটের মার্জিন (মিমি)",
   "presets.sheet_gap": "পৃষ্ঠাগুলোর মধ্যকার গ্যাপ (মিমি)",
   "presets.sheet_borders": "প্রতিটি পৃষ্ঠার চারপাশে পাতলা বর্ডার",
