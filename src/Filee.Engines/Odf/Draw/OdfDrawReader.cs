@@ -22,7 +22,7 @@
 // - Fills, lines and text frames through the graphic and presentation style chains (OdfGraphicStyles, OdfDrawText).
 // - Charts (embedded chart objects) through OdfChartReader, drawn by the slide renderer (charts it doesn't draw are
 //   drawn from their replacement picture); their points count against a ChartBudget.
-// - Shadows, glow, soft edges and extrusion (OdfDrawReader.Effects.cs); 3D scenes as flat-shaded faces
+// - Shadows, glow, soft edges and extrusion (OdfDrawReader.Effects.cs); 3D scenes as shaded faces
 //   (OdfDrawReader.Scene3D.cs).
 // - Read to be written as another deck (editable, for the PPTX writer): hidden slides, speaker notes, masters with their
 //   placeholders' text levels, names, links, slide numbers as fields (OdfDrawReader.Editable.cs).

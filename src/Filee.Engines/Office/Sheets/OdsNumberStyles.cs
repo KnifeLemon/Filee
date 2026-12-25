@@ -33,6 +33,12 @@ internal static class OdsNumberStyles
         ["Yellow"] = "#FFFF00",
     };
 
+    /// <summary>Digits a part of a format is written with at most.</summary>
+    private const int MaxDigits = 30;
+
+    /// <summary>Characters of a format code read from a data style at most (Excel's own limit is 255).</summary>
+    private const int MaxCode = 1024;
+
     // ───────────────────────── OpenDocument → Excel ─────────────────────────
 
     /// <summary>
@@ -71,6 +77,8 @@ internal static class OdsNumberStyles
 
         foreach (var part in style.Elements().Where(e => e.Name.Namespace == Number))
         {
+            if (sb.Length > MaxCode)
+                return null;
             var isLong = (string?)part.Attribute(Number + "style") == "long";
             switch (part.Name.LocalName)
             {
@@ -147,7 +155,7 @@ internal static class OdsNumberStyles
                     return null; // boolean, era, quarter, week of year: nothing Excel shows the same way
             }
         }
-        return sb.ToString();
+        return sb.Length > MaxCode ? null : sb.ToString();
     }
 
     /// <summary>number:number → "#,##0.00" and the like; "General" when it gives no decimal places.</summary>
@@ -177,8 +185,11 @@ internal static class OdsNumberStyles
         return sb.ToString();
     }
 
+    /// <summary>A count of digits (or a denominator); what no format needs is cut, so a damaged one can't ask for millions of zeros.</summary>
     private static int? Int(XElement element, string attribute) =>
-        int.TryParse((string?)element.Attribute(Number + attribute), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? value : null;
+        int.TryParse((string?)element.Attribute(Number + attribute), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)
+            ? Math.Clamp(value, 0, attribute == "denominator-value" ? int.MaxValue : MaxDigits)
+            : null;
 
     /// <summary>
     /// Literal text in an Excel code: unquoted when Excel shows those characters as they are, otherwise in quotes

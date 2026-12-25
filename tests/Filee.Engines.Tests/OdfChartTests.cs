@@ -383,6 +383,149 @@ public sealed class OdfChartTests(EngineFixture fx) : IClassFixture<EngineFixtur
         Assert.True(Count(bitmap, new SKColor(0x70, 0x30, 0xA0)) > 30);
     }
 
+    // ───────────────────────── Writing ─────────────────────────
+
+    private static ChartAxis Category => new() { Id = 1, CrossAxis = 2 };
+
+    private static ChartAxis Values => new() { Id = 2, CrossAxis = 1, IsValue = true, Position = "l" };
+
+    /// <summary>A chart of one plot with these series and axes.</summary>
+    private static Chart Of(ChartPlot plot, IReadOnlyList<ChartSeries> series, ChartView3D? view = null, params ChartAxis[] axes)
+    {
+        var chart = new Chart { View3D = view };
+        plot.Series.AddRange(series);
+        chart.Plots.Add(plot);
+        chart.Axes.AddRange(axes);
+        return chart;
+    }
+
+    private static (XDocument Content, XDocument Styles, Chart Back) Written(Chart chart)
+    {
+        var (content, styles) = OdfChartWriter.Write(chart, 480, 300)!.Value;
+        var (c, s) = (XDocument.Parse(content), XDocument.Parse(styles));
+        return (c, s, OdfChartReader.Read(c.Root, s.Root).Chart ?? throw new InvalidOperationException("The chart isn't read back."));
+    }
+
+    [Fact]
+    public void Trendlines_error_bars_and_number_formats_are_written_and_read_back()
+    {
+        var labels = new ChartLabels(true, false, false, false, "t", "0.00", ChartTextStyle.Default);
+        var chart = Of(new ChartPlot { Kind = ChartKind.Scatter, AxisIds = [1, 2] },
+        [
+            new ChartSeries
+            {
+                Name = "North",
+                XValues = [1, 2, 3, 4],
+                Values = [2, 5, 9, 17],
+                Labels = labels,
+                Trendlines =
+                [
+                    new ChartTrendline(TrendKind.Polynomial) { Order = 3, Forward = 0.5, Backward = 0.25, Intercept = 1, ShowEquation = true, ShowRSquared = true, Format = "0.000", Line = new ChartLine(Red, 2), Name = "Fit & more" },
+                    new ChartTrendline(TrendKind.MovingAverage) { Period = 3 },
+                ],
+                ErrorBars =
+                [
+                    new ChartErrorBars(ErrorAmount.Custom, 0) { PlusValues = [1, null, 2, 3], MinusValues = [0.5, 1, 1.5, 2], Line = new ChartLine(Blue, 1) },
+                    new ChartErrorBars(ErrorAmount.Fixed, 0.2) { AlongX = true, Minus = false },
+                ],
+            },
+            new ChartSeries { Name = "South", XValues = [1, 2, 3, 4], Values = [4, 6, 8, 14], ErrorBars = [new ChartErrorBars(ErrorAmount.StandardDeviation, 2)] },
+            new ChartSeries { Name = "West", XValues = [1, 2, 3, 4], Values = [1, 1, 2, 2], ErrorBars = [new ChartErrorBars(ErrorAmount.StandardError, 1) { Office = false }] },
+        ], null, Category with { IsValue = true, Format = "0.0" }, Values with { Format = "#,##0;[Red]-#,##0" });
+
+        var back = Written(chart).Back;
+
+        var series = Assert.Single(back.Plots).Series;
+        var (fit, average) = (series[0].Trendlines[0], series[0].Trendlines[1]);
+        Assert.Equal((TrendKind.Polynomial, 3, 0.5, 0.25, 1.0, true, true), (fit.Kind, fit.Order, fit.Forward, fit.Backward, fit.Intercept, fit.ShowEquation, fit.ShowRSquared));
+        Assert.Equal(("0.000", "Fit & more", Red, 2f), (fit.Format, fit.Name, fit.Line!.Color!.Value, fit.Line.Width!.Value));
+        Assert.Equal((TrendKind.MovingAverage, 3, false), (average.Kind, average.Period, average.ShowEquation));
+        var (y, x) = (series[0].ErrorBars[0], series[0].ErrorBars[1]);
+        Assert.Equal((ErrorAmount.Custom, false, true, true), (y.Amount, y.AlongX, y.Plus, y.Minus));
+        Assert.Equal([1, null, 2, 3], y.PlusValues!);
+        Assert.Equal([0.5, 1, 1.5, 2], y.MinusValues!);
+        Assert.Equal((true, true, false), (x.AlongX, x.Plus, x.Minus));
+        Assert.Equal(0.2, x.PlusValues![0]!.Value, 9);
+        // Twice Excel's standard deviation of 4, 6, 8, 14, as one length.
+        Assert.Equal(2 * Math.Sqrt(56 / 3.0), Assert.Single(series[1].ErrorBars).PlusValues![0]!.Value, 6);
+        Assert.Equal(ErrorAmount.StandardError, Assert.Single(series[2].ErrorBars).Amount);
+        Assert.Equal(["0.0", "#,##0;[Red]-#,##0"], back.Axes.Select(a => a.Format));
+        Assert.Equal(("0.00", "t"), (series[0].Labels!.Format, series[0].Labels!.Position));
+        // The error lengths' columns aren't series of their own.
+        Assert.Equal(3, series.Count);
+        Assert.Equal(chart.Plots[0].Series.Select(s => s.Values), series.Select(s => s.Values));
+    }
+
+    [Fact]
+    public void A_3D_view_and_a_pies_tilt_turn_and_direction_are_written_and_read_back()
+    {
+        ChartSeries[] One() => [new ChartSeries { Name = "A", Values = [3, 2, 1] }];
+        var bars = Written(Of(new ChartPlot { Kind = ChartKind.Bar, ThreeD = true, AxisIds = [1, 2] }, One(), new ChartView3D(25, 340, RightAngleAxes: false), Category, Values)).Back.View3D!;
+        Assert.Equal((25.0, 340.0, false, 30), (bars.RotX, bars.RotY, bars.RightAngleAxes, bars.Perspective));
+        var right = Written(Of(new ChartPlot { Kind = ChartKind.Bar, ThreeD = true, AxisIds = [1, 2] }, One(), null, Category, Values)).Back.View3D!;
+        Assert.Equal((15.0, 20.0, true), (right.RotX, right.RotY, right.RightAngleAxes));
+
+        var pie = Written(Of(new ChartPlot { Kind = ChartKind.Pie, ThreeD = true, VaryColors = true, FirstSliceAngle = 40 }, One(), new ChartView3D(35, 50, RightAngleAxes: false))).Back;
+        Assert.Equal((35.0, 90.0), (pie.View3D!.RotX, pie.View3D.RotY + pie.Plots[0].FirstSliceAngle));
+        Assert.True(pie.Plots[0].Clockwise);
+    }
+
+    [Fact]
+    public void Gradient_and_hatch_fills_are_written_as_named_styles_and_read_back()
+    {
+        var fills = new ChartShapeStyle[]
+        {
+            new() { Gradient = new ChartGradient([(0, Red), (0.25f, Red), (1, Blue)], 30) },
+            new() { Gradient = new ChartGradient([(0, Red), (0.5f, Blue), (1, Red)], 90) },
+            new() { Gradient = new ChartGradient([(0, Red), (0.3f, Green), (1, Blue)], 0) },
+            new() { Gradient = new ChartGradient([(0, Red), (0.4f, Green), (1, Blue)], 0, Radial: true, 0.25f, 0.75f) },
+            new() { Hatch = new ChartHatch(Green, SKColors.White, 6, 135, 2) },
+            new() { Hatch = new ChartHatch(Green, null, 6, 0) },
+            new() { Fill = Red.WithAlpha(51) },
+        };
+        var chart = Of(new ChartPlot { Kind = ChartKind.Bar, AxisIds = [1, 2] },
+            [.. fills.Select((f, i) => new ChartSeries { Name = "S" + i, Index = i, Values = [i + 1, 2], Style = f, Points = i == 0 ? new Dictionary<int, ChartShapeStyle> { [1] = new() { Fill = Green } } : new Dictionary<int, ChartShapeStyle>() })],
+            null, Category, Values);
+
+        var (_, styles, back) = Written(chart);
+
+        Assert.Equal(6, styles.Descendants().Count(e => e.Name.LocalName is "gradient" or "hatch"));
+        var read = back.Plots[0].Series.Select(s => s.Style).ToList();
+        void Same(int index, params (float Position, SKColor Color)[] stops)
+        {
+            var (a, b) = (fills[index].Gradient!, read[index].Gradient!);
+            Assert.Equal((a.Radial, a.CenterX, a.CenterY), (b.Radial, b.CenterX, b.CenterY));
+            Assert.Equal(0, Math.IEEERemainder(a.Angle - b.Angle, 360), 1);
+            Assert.Equal(stops.Select(s => s.Color), b.Stops.Select(s => s.Color));
+            Assert.All(stops.Zip(b.Stops), p => Assert.Equal(p.First.Position, p.Second.Position, 0.001f));
+        }
+        Same(0, (0, Red), (0.25f, Red), (1, Blue));
+        Same(1, (0, Red), (0, Red), (0.5f, Blue), (1, Red), (1, Red));
+        Same(2, (0, Red), (0.3f, Green), (1, Blue));
+        Same(3, (0, Red), (0.4f, Green), (1, Blue));
+        Assert.Equal((Green, (SKColor?)SKColors.White, 6f, 135.0, 2), (read[4].Hatch!.Color, read[4].Hatch!.Background, read[4].Hatch!.Spacing, read[4].Hatch!.Angle, read[4].Hatch!.Crossings));
+        Assert.Null(read[5].Hatch!.Background);
+        Assert.Equal(Red.WithAlpha(51), read[6].Fill);
+        // A point without a fill of its own keeps the series' gradient.
+        Assert.NotNull(back.Plots[0].Series[0].Points[0].Gradient);
+        Assert.Equal(Green, back.Plots[0].Series[0].Points[1].Fill);
+    }
+
+    [Fact]
+    public void Number_formats_that_ask_for_too_much_are_cut_or_left_out()
+    {
+        string Axis(string data) => OdfChartBuilder.Columns("chart:bar")
+            .Replace("<office:automatic-styles>", "<office:automatic-styles xmlns:number=\"urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0\">" + data +
+                "<style:style style:name=\"numbers\" style:family=\"chart\" style:data-style-name=\"N1\"><style:chart-properties chart:visible=\"true\"/></style:style>", StringComparison.Ordinal)
+            .Replace("chart:name=\"primary-y\" chart:style-name=\"ch4\"", "chart:name=\"primary-y\" chart:style-name=\"numbers\"", StringComparison.Ordinal);
+        string? Format(string data) => Drawn(Axis(data)).Axes.Single(a => a.Id == 2).Format;
+
+        Assert.Equal("0.00", Format("<number:number-style style:name=\"N1\"><number:number number:decimal-places=\"2\" number:min-integer-digits=\"1\"/></number:number-style>"));
+        Assert.Null(Format("<number:number-style style:name=\"N1\"><number:number number:min-integer-digits=\"1\"/></number:number-style>"));
+        Assert.True(Format("<number:number-style style:name=\"N1\"><number:number number:decimal-places=\"2147483647\" number:min-integer-digits=\"-5\"/></number:number-style>")!.Length < 100);
+        Assert.Null(Format("<number:number-style style:name=\"N1\">" + string.Concat(Enumerable.Repeat("<number:text>abcdef</number:text>", 20_000)) + "</number:number-style>"));
+    }
+
     [Fact]
     public void A_calc_chart_takes_its_values_from_the_sheet_its_ranges_name()
     {

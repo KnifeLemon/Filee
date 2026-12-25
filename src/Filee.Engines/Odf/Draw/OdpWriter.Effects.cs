@@ -144,15 +144,15 @@ internal sealed partial class OdpWriter
         if (!_charts.TryGetValue((chart, w, h), out var folder))
         {
             folder = null;
-            if (OdfChartWriter.Content(chart, w, h) is { } content && ChartPicture.Png(chart, w, h) is { } png)
+            if (OdfChartWriter.Write(chart, w, h) is var (content, styles) && ChartPicture.Png(chart, w, h) is { } png)
             {
-                _chartCharacters += content.Length;
+                _chartCharacters += content.Length + styles.Length;
                 if (_chartCharacters > MaxChartCharacters)
                     throw Documents.DocumentLimits.TooLarge($"The presentation's charts would need more than {Documents.DocumentLimits.Count(MaxChartCharacters)} characters of XML.");
                 folder = $"Object {(_charts.Count(c => c.Value is not null) + 1).ToString(CultureInfo.InvariantCulture)}";
                 _objects.Add(new OdfPart(folder + "/", OdfChartWriter.MediaType));
                 _objects.Add(new OdfPart(folder + "/content.xml", "text/xml", Text: content));
-                _objects.Add(new OdfPart(folder + "/styles.xml", "text/xml", Text: OdfChartWriter.Styles()));
+                _objects.Add(new OdfPart(folder + "/styles.xml", "text/xml", Text: styles));
                 _objects.Add(new OdfPart("ObjectReplacements/" + folder, "image/png", Bytes: png));
             }
             _charts[(chart, w, h)] = folder;
