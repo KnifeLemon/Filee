@@ -729,7 +729,7 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
         PdfPreflight.Check(path, cancellationToken);
         try
         {
-            return DropDanglingReferences(PdfReader.Open(path, mode), mode);
+            return Settle(PdfReader.Open(path, mode), mode, () => File.OpenRead(path), cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException
             && !ex.Message.Contains("password", StringComparison.OrdinalIgnoreCase))
@@ -740,7 +740,7 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
             PdfPreflight.Check(repaired, cancellationToken);
             try
             {
-                var document = DropDanglingReferences(PdfReader.Open(new MemoryStream(repaired), mode), mode);
+                var document = Settle(PdfReader.Open(new MemoryStream(repaired), mode), mode, () => new MemoryStream(repaired), cancellationToken);
                 mended = repaired;
                 return document;
             }
@@ -750,6 +750,14 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
                 throw;
             }
         }
+    }
+
+    /// <summary>What an opened PDF needs before it is used: its palettes as in the file, and no references to nothing.</summary>
+    private static PdfDocument Settle(PdfDocument document, PdfDocumentOpenMode mode, Func<Stream> file, CancellationToken cancellationToken)
+    {
+        using (var pdf = file())
+            PdfPaletteMarks.Restore(document, PdfPaletteMarks.Find(pdf, cancellationToken));
+        return DropDanglingReferences(document, mode);
     }
 
     /// <summary>

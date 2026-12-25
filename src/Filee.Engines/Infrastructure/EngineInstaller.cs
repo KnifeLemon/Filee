@@ -8,6 +8,8 @@
 //  * conda-forge packages (Ghostscript, the Microsoft C++ runtime) are zip files holding zstd-compressed tarballs;
 //    only their Windows binaries (Library/bin) are unpacked, with a managed decompressor (no 7-Zip, no installer).
 //  * NSIS installers (Tesseract) are unpacked with Filee's own 7-Zip, never run: files only, no registry entries.
+//  * Linux AppImages (Mayo) are unpacked with it too, never run: no FUSE needed, and a full disk is an error (their own
+//    --appimage-extract reports success then). Their usr folder holds the program and its libraries.
 //  * A marker file with the component's hash records what is installed, so an engines.json update is detected.
 //  * Without internet the same files can come from a folder instead (#447): saved by Filee on another computer
 //    (SaveFilesAsync) or downloaded there by hand. They are copied and checked against the same SHA-256 first.
@@ -710,12 +712,14 @@ public sealed class EngineInstaller
                     Replace(component.Id, staging);
                     break;
                 case "nsis":
+                case "appimage":
                     var sevenZip = Archives.SevenZip.Locate()
                                    ?? throw new InvalidOperationException($"{component.Id} needs Filee's 7-Zip, which is missing.");
                     Directory.CreateDirectory(staging);
                     await sevenZip.ExtractAsync(file, staging, [], _root, cancellationToken);
-                    TrimTesseract(staging);
-                    Replace(component.Id, staging);
+                    if (component.Kind == "nsis")
+                        TrimTesseract(staging);
+                    Replace(component.Id, component.Kind == "appimage" ? Path.Combine(staging, "usr") : staging);
                     break;
                 case "oxt":
                     // LibreOffice registers bundled extensions (plain folders under share/extensions) on start-up.

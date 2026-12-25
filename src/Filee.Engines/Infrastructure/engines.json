@@ -166,6 +166,13 @@
           "size": 201590724,
           "kind": "tar.xz"
         },
+        "mayo": {
+          "version": "0.10.0",
+          "url": "https://github.com/fougue/mayo/releases/download/v0.10.0/MayoConv-0.10.0-x86_64.AppImage",
+          "sha256": "9EFA2FDA0F5FF261445E8DB6AC1E976B8E4E809FC11DC66170C23689948D05C2",
+          "size": 49579200,
+          "kind": "appimage"
+        },
         "exiftool": {
           "version": "13.68",
           "url": "https://sourceforge.net/projects/exiftool/files/Image-ExifTool-13.68.tar.gz/download",
@@ -218,6 +225,13 @@
           "sha256": "3C72BB26196F8339CFB0914224D824CCBACCBB635F0DF9C3A55540AE316199BD",
           "size": 188047576,
           "kind": "tar.xz"
+        },
+        "mayo": {
+          "version": "0.10.0",
+          "url": "https://github.com/fougue/mayo/releases/download/v0.10.0/MayoConv-0.10.0-aarch64.AppImage",
+          "sha256": "990584F7223B3205F02D47D8986F6D66FC0482CC6CF5F0B93C7B1751D5FBB8A0",
+          "size": 47288704,
+          "kind": "appimage"
         },
         "exiftool": {
           "version": "13.68",

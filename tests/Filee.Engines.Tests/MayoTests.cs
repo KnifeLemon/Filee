@@ -13,6 +13,7 @@ using UglyToad.PdfPig;
 
 namespace Filee.Engines.Tests;
 
+[Collection("EngineEnvironment")] // Some tests set the process-wide engine paths.
 public sealed class MayoTests(EngineFixture fx) : IClassFixture<EngineFixture>
 {
     [Theory]
@@ -74,20 +75,55 @@ public sealed class MayoTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal("glb", route.Steps[0].To);
     }
 
-    [Fact]
-    public void The_download_is_pinned_optional_and_Windows_only()
+    [Theory]
+    [InlineData("win-x64", "Mayo-0.10.0-win64-binaries.zip", "4CD2DF02E0D5B113873515B0E222E9944629D432FE731537204A119C3B6D74B2", 45_691_166, "zip")]
+    [InlineData("linux-x64", "MayoConv-0.10.0-x86_64.AppImage", "9EFA2FDA0F5FF261445E8DB6AC1E976B8E4E809FC11DC66170C23689948D05C2", 49_579_200, "appimage")]
+    [InlineData("linux-arm64", "MayoConv-0.10.0-aarch64.AppImage", "990584F7223B3205F02D47D8986F6D66FC0482CC6CF5F0B93C7B1751D5FBB8A0", 47_288_704, "appimage")]
+    public void The_download_is_pinned_for_Windows_and_Linux(string runtime, string file, string sha256, long size, string kind)
     {
-        var component = EngineDownloads.ComponentsForRuntime("win-x64")["mayo"];
+        var component = EngineDownloads.ComponentsForRuntime(runtime)["mayo"];
         Assert.Equal("0.10.0", component.Version);
-        Assert.Equal("https://github.com/fougue/mayo/releases/download/v0.10.0/Mayo-0.10.0-win64-binaries.zip", component.Url);
-        Assert.Equal("4CD2DF02E0D5B113873515B0E222E9944629D432FE731537204A119C3B6D74B2", component.Sha256);
-        Assert.Equal(45691166, component.Size);
-        Assert.Equal("zip", component.Kind);
-        var package = EngineDownloads.PackagesFor(Architecture.X64).Single(p => p.Id == "mayo");
+        Assert.Equal("https://github.com/fougue/mayo/releases/download/v0.10.0/" + file, component.Url);
+        Assert.Equal(sha256, component.Sha256);
+        Assert.Equal(size, component.Size);
+        Assert.Equal(kind, component.Kind);
+    }
+
+    [Theory]
+    [InlineData(Architecture.X64)]
+    [InlineData(Architecture.Arm64)]
+    public void The_package_is_offered_on_Windows_and_Linux_and_never_suggested(Architecture architecture)
+    {
+        var package = EngineDownloads.PackagesFor(architecture).Single(p => p.Id == "mayo");
+        Assert.Equal(OperatingSystem.IsWindows() || OperatingSystem.IsLinux() ? ["mayo"] : [], package.Components);
+        Assert.Equal(OperatingSystem.IsLinux() ? 143_000_000 : 115_000_000, package.InstalledSize);
         Assert.False(EngineDownloads.IsSuggested(package));
-        Assert.Equal(115_000_000, package.InstalledSize);
-        Assert.Equal(OperatingSystem.IsWindows() ? ["mayo"] : [], EngineDownloads.PackagesFor(Architecture.Arm64).Single(p => p.Id == "mayo").Components);
+        Assert.DoesNotContain("mayo", EngineDownloads.ComponentsForRuntime("osx-x64").Keys);
+        Assert.DoesNotContain("mayo", EngineDownloads.ComponentsForRuntime("osx-arm64").Keys);
         Assert.Null(EngineEnvironment.SystemCopyFolder("mayo"));
+    }
+
+    [Fact]
+    public void Missing_Mayo_reports_the_platforms_status_reason()
+    {
+        var root = EngineEnvironment.DownloadRoot;
+        var own = EngineEnvironment.OwnCopies;
+        try
+        {
+            EngineEnvironment.DownloadRoot = fx.NewFolder();
+            // An empty download folder for Mayo masks the checkout's copy.
+            Directory.CreateDirectory(Path.Combine(EngineEnvironment.DownloadRoot, "mayo"));
+            EngineEnvironment.OwnCopies = new Dictionary<string, string>();
+            var status = new MayoConverter().GetStatus();
+            Assert.False(status.IsAvailable);
+            Assert.Equal(OperatingSystem.IsWindows() || OperatingSystem.IsLinux()
+                ? "engine.reason.not_installed" : "engine.reason.unsupported_platform", status.ReasonKey);
+        }
+        finally
+        {
+            EngineEnvironment.DownloadRoot = root;
+            EngineEnvironment.OwnCopies = own;
+        }
     }
 
     [Fact]
@@ -241,12 +277,60 @@ public sealed class MayoTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal("File read problem", MayoConverter.LastLogLine(path));
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData(" ")]
+    [InlineData("File read problem")]
+    public async Task A_failed_run_uses_the_last_stderr_line_only_without_a_log_line(string? logLine)
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "A shell script stands in for Mayo.");
+        if (!OperatingSystem.IsLinux())
+            return; // for the analyzer: SkipUnless throws
+
+        var folder = fx.NewFolder();
+        var program = Path.Combine(folder, "mayo-conv");
+        var loaderError = "Cannot load libGL.so.1: " + new string('x', 512);
+        var log = logLine is null ? "" : $"printf '%s\\n \\n' '{logLine}' > \"$3\"";
+        File.WriteAllText(program, $"""
+            #!/bin/sh
+            if [ "$1" = "--version" ]; then
+                echo 'MayoConv 0.10.0'
+                exit 0
+            fi
+            {log}
+            printf 'first line\r\n%s\r\n \n' '{loaderError}' >&2
+            exit 127
+            """.ReplaceLineEndings("\n") + "\n");
+        File.SetUnixFileMode(program, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        var input = Path.Combine(folder, "input.step");
+        StepBuilder.Write(input);
+        var step = new ConversionStep(input, "step", "glb", new Preset(), null!, fx.NewFolder());
+        var own = EngineEnvironment.OwnCopies;
+        try
+        {
+            EngineEnvironment.OwnCopies = new Dictionary<string, string> { ["mayo"] = program };
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                new MayoConverter().ConvertAsync(step, null, TestContext.Current.CancellationToken));
+            Assert.Equal("Mayo failed (exit 127). " + (string.IsNullOrWhiteSpace(logLine) ? loaderError[..512] : logLine),
+                error.Message);
+        }
+        finally
+        {
+            EngineEnvironment.OwnCopies = own;
+        }
+    }
+
     private static void AssertMayoDidNotRun(string work) =>
         Assert.DoesNotContain(Directory.EnumerateFiles(work, "*", SearchOption.AllDirectories),
             path => Path.GetFileName(path) is "log.txt" or "settings.ini" or "output.glb");
 
-    private void RequireMayo() => Assert.SkipUnless(fx.Catalog.StatusOf(fx.Converters.Single(c => c.Id == "mayo")).IsAvailable,
-        "Mayo not found (pwsh build/fetch-engines.ps1 -Only mayo).");
+    private void RequireMayo()
+    {
+        var available = fx.Catalog.StatusOf(fx.Converters.Single(c => c.Id == "mayo")).IsAvailable;
+        if (!available && Environment.GetEnvironmentVariable("FILEE_TEST_MAYO") == "required")
+            Assert.Fail("FILEE_TEST_MAYO is required, but Mayo was not found.");
+        Assert.SkipUnless(available, "Mayo not found (Windows: pwsh build/fetch-engines.ps1 -Only mayo; Linux: unpack the AppImage's usr folder to engines/mayo).");
+    }
 
     private async Task<ConversionJob> Convert(string input, string to, MeshQuality quality = MeshQuality.Normal)
     {
