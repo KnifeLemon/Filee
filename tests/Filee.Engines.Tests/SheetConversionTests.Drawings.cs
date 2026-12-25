@@ -17,7 +17,7 @@ public partial class SheetConversionTests
     private static Workbook DrawnBook(params SheetDrawing[] drawings)
     {
         var book = new Workbook();
-        var sheet = new Worksheet("Drawn & more");
+        var sheet = new Worksheet("Drawn & more") { PageSetup = new SheetPageSetup() }; // A4 in every region
         var data = new Worksheet("Bob's data");
         for (var row = 0; row < 30; row++)
         {
