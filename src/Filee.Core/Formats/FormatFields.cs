@@ -80,12 +80,12 @@ public static class FormatFields
             "jp2", "psd", "psb", "ppm", "icns", "qoi", "dds", "cur", "xpm", "xbm", "pam", "pfm", "miff", "dcm",
             "aseprite", "exr", "hdr", "dpx", "fits", "hgt", "xcf", "kra", "ora", "pdn", "pal", "gpl", "act", "raw", "eps", "ps", "ai", "cdr", "cgm", "plt", "dst", "jef", "pes", "fodg",
             "fodt", "fods", "fodp", "omv", "rst", "tex", "org", "adoc", "typ", "mediawiki", "dbk", "ipynb", "textile", "man",
-            "jsonl", "yaml", "toml", "har", "plist", "mdb", "scel", "nex", "fasta", "phy", "dna", "gb", "fcpxml", "fcp7xml", "mol", "htmlz", "txtz", "chm", "dv", "mxf", "y4m", "ivf", "nut", "cavs", "usm", "m4s", "m3u8", "dav", "nov", "bik",
+            "jsonl", "yaml", "toml", "har", "plist", "mdb", "scel", "ris", "nex", "fasta", "phy", "dna", "gb", "fcpxml", "fcp7xml", "mol", "htmlz", "txtz", "chm", "dv", "mxf", "y4m", "ivf", "nut", "cavs", "usm", "m4s", "m3u8", "dav", "nov", "bik",
             "h265", "h264", "ac3", "caf", "mp2", "dss", "wv", "tta", "w64", "eac3", "ape", "tak", "dsf", "dff",
             "dts", "tar", "tgz", "tbz2", "txz", "tar7z", "tlz", "tzst", "gz", "bz2", "xz", "lz", "lzma", "zst", "jar", "zxp", "nupkg", "apks",
             "aab", "msix", "msi", "mcpack", "mcaddon", "mcworld", "mctemplate", "mrpack", "cab", "gerber",
             "cpio", "deb", "rpm", "dwg", "dwfx", "ttf", "otf", "ttc", "woff", "woff2", "ass", "ssa", "ttml", "scc", "sup", "glb", "gltf",
-            "stl", "obj", "3mf", "ply", "fbx", "3ds", "step", "gcode", "geojson", "kml", "kmz", "gpx", "shp", "fit", "osm", "gpkg", "rtz", "xm", "it", "mid", "musicxml", "ani", "vtf", "blp", "gma", "vpk", "bsp", "mdl", "smd", "cue"
+            "stl", "obj", "3mf", "ply", "fbx", "3ds", "step", "gcode", "geojson", "kml", "kmz", "gpx", "shp", "fit", "osm", "gpkg", "rtz", "xm", "it", "mid", "musicxml", "aup4", "ani", "vtf", "blp", "gma", "vpk", "bsp", "mdl", "smd", "cue"
         ]),
         (FormatGrade.Legacy,
         [
@@ -129,13 +129,15 @@ public static class FormatFields
         (["cgm", "rst", "tex", "org", "adoc", "typ", "mediawiki", "dbk", "textile", "htmlz", "txtz"], ["writing"]),
         // Sogou Pinyin cell dictionaries: word lists for Chinese input, made by people who write in Chinese.
         (["scel"], ["writing"]),
+        // Lists of references: collected for papers, by researchers.
+        (["ris"], ["writing", "science"]),
         // Broadcast and editing masters, editing timelines, broadcast audio and captions, fansub and delivery subtitles,
         // CCTV and raw streams.
         ([
             "dv", "mxf", "y4m", "ivf", "nut", "cavs", "dav", "nov", "h265", "h264", "fcpxml", "fcp7xml", "ac3", "mp2", "eac3", "dts", "ass", "ssa", "ttml", "scc", "sup"
         ], ["video-pro"]),
-        // Lossless archiving, recorders and music notation (MIDI, MusicXML).
-        (["dss", "wv", "tta", "w64", "ape", "tak", "dsf", "dff", "mid", "musicxml"], ["audio-pro"]),
+        // Lossless archiving, recorders, music notation (MIDI, MusicXML) and Audacity projects.
+        (["dss", "wv", "tta", "w64", "ape", "tak", "dsf", "dff", "mid", "musicxml", "aup4"], ["audio-pro"]),
         // 3D printing exports from CAD designs (STL, 3MF) and CAD models handed to renderers (OBJ).
         (["stl", "obj", "3mf"], ["model3d", "cad"]),
         // G-code: what slicers make for 3D printers and CAM programs for CNC machines.

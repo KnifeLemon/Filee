@@ -1,7 +1,8 @@
 // Filee's own 7z reader (Archives/SevenZipReader, SevenZipCoders): archives from Filee's 7z writer and from the bundled
-// 7-Zip (levels, solid on and off, LZMA, Copy, BCJ, BCJ2, the ARM64 / ARM / ARMT / PPC / SPARC / IA64 branch filters,
-// Delta, Deflate, BZip2, plain headers; skipped when 7-Zip is missing) unpack byte for byte without 7-Zip; empty files and folders, an archive of only empty files, Unicode names
-// and times; PPMd is handed on; encrypted archives are refused; damaged input and hostile headers (huge counts, sizes,
+// 7-Zip (levels, solid on and off, LZMA, Copy, BCJ, BCJ2, the ARM64 / ARM / ARMT / PPC / SPARC / IA64 / RISCV branch
+// filters, Delta, byte swaps, Deflate, Deflate64, BZip2, PPMd, plain headers; skipped when 7-Zip is missing) unpack
+// byte for byte without 7-Zip, as do .xz files with those filters; empty files and folders, an archive of only empty
+// files, Unicode names and times; encrypted archives are refused; damaged input and hostile headers (huge counts, sizes,
 // dictionaries) are refused quickly; cancellation stops it. The mutation fuzz target is in ArchiveFuzzTests.
 
 using System.Buffers.Binary;
@@ -87,7 +88,7 @@ public class SevenZipReaderTests(EngineFixture fx) : IClassFixture<EngineFixture
     private async Task<string> UnpackAsync(string archive, string dir, string format = "7z")
     {
         var target = Directory.CreateDirectory(Path.Combine(dir, "u-" + Guid.NewGuid().ToString("N")[..6])).FullName;
-        return await new ArchiveExtractor(null).ExtractAsync(archive, format, target, Ct);
+        return await new ArchiveExtractor().ExtractAsync(archive, format, target, Ct);
     }
 
     /// <summary>Unpacks with Filee's reader alone (no SharpCompress fallback, no 7-Zip).</summary>
@@ -119,7 +120,7 @@ public class SevenZipReaderTests(EngineFixture fx) : IClassFixture<EngineFixture
         var tree = MakeSourceTree(dir);
         var output = Path.Combine(dir, "out.7z");
         await new ArchivePacker().PackAsync([new PackItem(tree, "자료 🚀")], output, "7z", level, dir, null, Ct);
-        Assert.False(SevenZipReader.NeedsOtherDecoder(output, cancellationToken: Ct));
+        Assert.Null(UnreadMethod(output));
 
         foreach (var unpacked in new[] { ReadOwn(output, dir), await UnpackAsync(output, dir) })
         {
@@ -183,14 +184,6 @@ public class SevenZipReaderTests(EngineFixture fx) : IClassFixture<EngineFixture
             if (archive != archives[1])
                 Assert.True(Directory.Exists(Path.Combine(root, "empty")), archive);
         }
-        // And with 7-Zip there: still Filee's reader (no hand-off), still no "password" refusal.
-        if (SevenZipExe is not null)
-        {
-            Assert.False(SevenZipReader.NeedsOtherDecoder(archives[^1], cancellationToken: Ct));
-            var target = Directory.CreateDirectory(Path.Combine(dir, "with7z")).FullName;
-            var unpacked = await new ArchiveExtractor(Archives.SevenZip.Locate()).ExtractAsync(archives[^1], "7z", target, Ct);
-            Assert.True(File.Exists(Path.Combine(unpacked, "top", "inner", "zero.txt")));
-        }
     }
 
     [Fact]
@@ -239,14 +232,21 @@ public class SevenZipReaderTests(EngineFixture fx) : IClassFixture<EngineFixture
     [InlineData("-mf=PPC")]
     [InlineData("-mf=SPARC")]
     [InlineData("-mf=IA64")]
+    [InlineData("-mf=RISCV")]
+    [InlineData("-mf=SWAP2")]
+    [InlineData("-mf=SWAP4")]
     [InlineData("-mf=Delta:4")]
     [InlineData("-m0=Deflate")]
+    [InlineData("-m0=Deflate64")]
+    [InlineData("-m0=PPMd")]
+    [InlineData("-m0=PPMd:o=32:mem=20 -ms=off")]
+    [InlineData("-m0=PPMd:o=2:mem=64k -mf=BCJ")]
     [InlineData("-m0=BZip2")]
     [InlineData("-mhc=off")]
     [InlineData("-mx1 -mmt=4 -md=64k")]
     public async Task Archives_from_7zip_unpack_byte_for_byte_without_it(string switches)
     {
-        Assert.SkipUnless(SevenZipExe is not null, "7-Zip makes the archives this test reads (optional engine, not installed)");
+        Assert.SkipUnless(SevenZipExe is not null, "7-Zip makes the archives this test reads; it is missing (pwsh build/fetch-engines.ps1 -Only 7zip)");
         var dir = fx.NewFolder();
         var tree = MakeSourceTree(dir, switches.Contains("-mmt=4") ? 3_000_000 : 150_000);
         // A real program (7-Zip's own: 7z.dll on Windows, the 7zz binary elsewhere) for the exe filter 7-Zip picks by
@@ -256,7 +256,7 @@ public class SevenZipReaderTests(EngineFixture fx) : IClassFixture<EngineFixture
         var output = Path.Combine(dir, "theirs.7z");
         await Run7zAsync(["a", "-t7z", .. switches.Split(' '), output, tree]);
         TestContext.Current.TestOutputHelper?.WriteLine($"{switches}: {Methods(output)}");
-        Assert.False(SevenZipReader.NeedsOtherDecoder(output, cancellationToken: Ct));
+        Assert.Null(UnreadMethod(output));
 
         var root = Path.Combine(ReadOwn(output, dir), "자료 🚀");
         Assert.Equal(Snapshot(tree), Snapshot(root));
@@ -268,7 +268,7 @@ public class SevenZipReaderTests(EngineFixture fx) : IClassFixture<EngineFixture
     [Fact]
     public async Task The_x86_filters_change_the_data_and_are_undone()
     {
-        Assert.SkipUnless(SevenZipExe is not null, "7-Zip makes the archives this test reads (optional engine, not installed)");
+        Assert.SkipUnless(SevenZipExe is not null, "7-Zip makes the archives this test reads; it is missing (pwsh build/fetch-engines.ps1 -Only 7zip)");
         var dir = fx.NewFolder();
         var source = Directory.CreateDirectory(Path.Combine(dir, "code")).FullName;
         // Odd sizes and offsets, so opcodes fall on the converters' buffer edges.
@@ -445,6 +445,33 @@ public class SevenZipReaderTests(EngineFixture fx) : IClassFixture<EngineFixture
                         BinaryPrimitives.WriteUInt32BigEndian(span[i..], (choice == 0 ? 0x40000000u : 0x7FC00000u) | ((uint)random.Next() & 0x3FFFFF));
                 }
                 break;
+            case "RISCV":
+                for (var i = 0; i + 8 <= length; i += random.Next(1, 5) * 2)
+                {
+                    var register = (uint)random.Next(32);
+                    var immediate = (uint)random.Next() & 0xFFFFF000;
+                    switch (random.Next(5))
+                    {
+                        case 0:
+                            // JAL to x1 or x5 (converted), and now and then to another register (left alone).
+                            BinaryPrimitives.WriteUInt32LittleEndian(span[i..], immediate | random.Next(4) switch { 0 => register, 1 => 5u, _ => 1u } << 7 | 0x6F);
+                            break;
+                        case 1:
+                            // AUIPC and an instruction that reads the register it writes (converted) …
+                            BinaryPrimitives.WriteUInt32LittleEndian(span[i..], immediate | register << 7 | 0x17);
+                            BinaryPrimitives.WriteUInt32LittleEndian(span[(i + 4)..], ((uint)random.Next() & 0xFFF07F80) | register << 15 | 0x67);
+                            break;
+                        case 2:
+                            // … or doesn't.
+                            BinaryPrimitives.WriteUInt32LittleEndian(span[i..], immediate | register << 7 | 0x17);
+                            break;
+                        case 3:
+                            // What looks like a pair the filter has converted already.
+                            BinaryPrimitives.WriteUInt32LittleEndian(span[i..], immediate | 0x3000 | (random.Next(2) == 0 ? 2u : 0u) << 7 | 0x17);
+                            break;
+                    }
+                }
+                break;
             case "IA64":
                 byte[] templates = [0x10, 0x11, 0x12, 0x13, 0x16, 0x17, 0x18, 0x19, 0x1C, 0x1D];
                 for (var i = 0; i + 16 <= length; i += 16)
@@ -474,9 +501,10 @@ public class SevenZipReaderTests(EngineFixture fx) : IClassFixture<EngineFixture
     [InlineData("PPC")]
     [InlineData("SPARC")]
     [InlineData("IA64")]
+    [InlineData("RISCV")]
     public async Task The_branch_filters_for_other_processors_change_the_data_and_are_undone(string filter)
     {
-        Assert.SkipUnless(SevenZipExe is not null, "7-Zip makes the archives this test reads (optional engine, not installed)");
+        Assert.SkipUnless(SevenZipExe is not null, "7-Zip makes the archives this test reads; it is missing (pwsh build/fetch-engines.ps1 -Only 7zip)");
         var dir = fx.NewFolder();
         var source = Directory.CreateDirectory(Path.Combine(dir, "code")).FullName;
         // Odd sizes, so instructions fall on the converter's buffer edges and a short tail is left at the end.
@@ -486,7 +514,7 @@ public class SevenZipReaderTests(EngineFixture fx) : IClassFixture<EngineFixture
         var packed = Path.Combine(dir, filter + ".7z");
         await Run7zAsync("a", "-t7z", "-mf=" + filter, "-mx1", packed, source);
         Assert.Contains(filter, Methods(packed));
-        Assert.False(SevenZipReader.NeedsOtherDecoder(packed, cancellationToken: Ct));
+        Assert.Null(UnreadMethod(packed));
         Assert.Equal(Snapshot(source), Snapshot(Path.Combine(ReadOwn(packed, dir), "code")));
 
         // Stored after the filter, the packed stream is the filtered data: it shows the filter did convert.
@@ -522,7 +550,7 @@ public class SevenZipReaderTests(EngineFixture fx) : IClassFixture<EngineFixture
     [Fact]
     public async Task Programs_for_arm_machines_get_7zips_arm_filters_by_themselves_and_unpack_without_it()
     {
-        Assert.SkipUnless(SevenZipExe is not null, "7-Zip makes the archives this test reads (optional engine, not installed)");
+        Assert.SkipUnless(SevenZipExe is not null, "7-Zip makes the archives this test reads; it is missing (pwsh build/fetch-engines.ps1 -Only 7zip)");
         var dir = fx.NewFolder();
         var source = Directory.CreateDirectory(Path.Combine(dir, "apps")).FullName;
         File.WriteAllBytes(Path.Combine(source, "arm64.dll"), Program(0xAA64, BranchLike("ARM64", 300_000, 1)));
@@ -533,32 +561,74 @@ public class SevenZipReaderTests(EngineFixture fx) : IClassFixture<EngineFixture
         var methods = Methods(output);
         Assert.Contains("ARM64", methods);
         Assert.Contains("ARMT", methods);
-        Assert.False(SevenZipReader.NeedsOtherDecoder(output, cancellationToken: Ct));
+        Assert.Null(UnreadMethod(output));
         Assert.Equal(Snapshot(source), Snapshot(Path.Combine(ReadOwn(output, dir), "apps")));
         Assert.Equal(Snapshot(source), Snapshot(Path.Combine(await UnpackAsync(output, dir), "apps")));
     }
 
-    [Fact]
-    public async Task Ppmd_goes_to_7zip_when_it_is_there_and_to_SharpCompress_when_not()
+    [Theory]
+    [InlineData("BCJ")]
+    [InlineData("ARM64")]
+    [InlineData("ARM")]
+    [InlineData("ARMT")]
+    [InlineData("PPC")]
+    [InlineData("SPARC")]
+    [InlineData("IA64")]
+    [InlineData("RISCV")]
+    [InlineData("Delta:3")]
+    public async Task Xz_files_with_a_filter_before_lzma2_unpack(string filter)
     {
-        Assert.SkipUnless(SevenZipExe is not null, "7-Zip makes the archives this test reads (optional engine, not installed)");
+        Assert.SkipUnless(SevenZipExe is not null, "7-Zip makes the files this test reads; it is missing (pwsh build/fetch-engines.ps1 -Only 7zip)");
         var dir = fx.NewFolder();
-        var tree = MakeSourceTree(dir);
-        var output = Path.Combine(dir, "ppmd.7z");
-        await Run7zAsync("a", "-t7z", "-m0=PPMd", output, tree);
-        Assert.True(SevenZipReader.NeedsOtherDecoder(output, cancellationToken: Ct));
-        await using (var file = File.OpenRead(output))
-            Assert.Equal("the 7z method PPMd", Assert.Throws<SevenZipUnsupportedException>(() => SevenZipReader.Extract(file, "ppmd.7z", dir, Ct)).Message);
+        var source = Write(dir, "code.bin", filter == "BCJ" ? X86Like(300_001, 3) : BranchLike(filter, 300_001, 3));
+        var output = Path.Combine(dir, "code.bin.xz");
+        await Run7zAsync("a", "-txz", "-mf=" + filter, output, source);
+        // The block header after the 12 bytes of the stream header: its size, then flags with the number of filters − 1.
+        Assert.Equal(1, (await File.ReadAllBytesAsync(output, Ct))[13] & 3);
+        Assert.Equal(await File.ReadAllBytesAsync(source, Ct), await File.ReadAllBytesAsync(Path.Combine(await UnpackAsync(output, dir, "xz"), "code.bin"), Ct));
+    }
 
-        Assert.Equal(Snapshot(tree), Snapshot(Path.Combine(await UnpackAsync(output, dir), "자료 🚀")));
-        var target = Directory.CreateDirectory(Path.Combine(dir, "with7z")).FullName;
-        Assert.Equal(Snapshot(tree), Snapshot(Path.Combine(await new ArchiveExtractor(Archives.SevenZip.Locate()).ExtractAsync(output, "7z", target, Ct), "자료 🚀")));
+    [Theory]
+    [InlineData(new byte[] { 1, 0, 0, 0, 1 }, "PPMd properties")]    // contexts of one byte
+    [InlineData(new byte[] { 65, 0, 0, 0, 1 }, "PPMd properties")]   // longer than the model allows
+    [InlineData(new byte[] { 6, 0xFF, 7, 0, 0 }, "PPMd properties")] // less than 2 KB of memory
+    [InlineData(new byte[] { 6, 0, 0, 0, 0xF0 }, "of memory, more than")]
+    [InlineData(new byte[] { 6, 0, 0 }, "PPMd properties")]
+    public void Ppmd_properties_out_of_range_are_refused(byte[] properties, string message)
+    {
+        var error = Assert.Throws<InvalidDataException>(() => SevenZipCoders.Create(new SevenZipCoder(SevenZipCoders.Ppmd, 1, 1, properties),
+            [new MemoryStream([0, 1, 2, 3, 4, 5])], 100, "x.7z", Ct));
+        Assert.Contains(message, error.Message);
+    }
+
+    [Theory]
+    [InlineData(SevenZipCoders.Ppmd)]
+    [InlineData(SevenZipCoders.Deflate64)]
+    [InlineData(SevenZipCoders.RiscV)]
+    [InlineData(SevenZipCoders.Swap4)]
+    public void Noise_through_the_other_coders_ends_or_is_refused(ulong method)
+    {
+        for (var seed = 0; seed < 40; seed++)
+        {
+            var noise = Noise(4_000, seed);
+            noise[0] = (byte)(seed % 2 == 0 ? 0 : noise[0]);
+            using var stream = SevenZipCoders.Create(new SevenZipCoder(method, 1, 1, method == SevenZipCoders.Ppmd ? [(byte)(2 + seed), 0, 0, 1, 0] : []),
+                [new MemoryStream(noise)], 1_000_000, "x.7z", Ct);
+            try
+            {
+                Assert.InRange(ReadInPieces(stream, seed).Length, 0, 1_000_000);
+            }
+            catch (Exception ex)
+            {
+                Assert.True(ArchiveSafety.IsDamage(ex), ex.ToString());
+            }
+        }
     }
 
     [Fact]
     public async Task Password_protected_7z_asks_for_it_with_or_without_encrypted_names()
     {
-        Assert.SkipUnless(SevenZipExe is not null, "7-Zip makes the archives this test reads (optional engine, not installed)");
+        Assert.SkipUnless(SevenZipExe is not null, "7-Zip makes the archives this test reads; it is missing (pwsh build/fetch-engines.ps1 -Only 7zip)");
         var dir = fx.NewFolder();
         var secret = Path.Combine(dir, "secret.txt");
         await File.WriteAllBytesAsync(secret, Words(5_000), Ct);
@@ -566,15 +636,10 @@ public class SevenZipReaderTests(EngineFixture fx) : IClassFixture<EngineFixture
         {
             var output = Path.Combine(dir, $"locked{switches}.7z");
             await Run7zAsync("a", "-t7z", "-pfilee", switches, output, secret);
-            Assert.False(SevenZipReader.NeedsOtherDecoder(output, cancellationToken: Ct));
             await using (var file = File.OpenRead(output))
                 Assert.Contains("password-protected", Assert.Throws<ArchivePasswordException>(() => SevenZipReader.Extract(file, "locked.7z", dir, Ct)).Message);
-            foreach (var extractor in new[] { new ArchiveExtractor(null), new ArchiveExtractor(Archives.SevenZip.Locate()) })
-            {
-                var target = Directory.CreateDirectory(Path.Combine(dir, "t-" + Guid.NewGuid().ToString("N")[..6])).FullName;
-                var error = await Assert.ThrowsAsync<ArchivePasswordException>(() => extractor.ExtractAsync(output, "7z", target, Ct));
-                Assert.Contains("password-protected", error.Message);
-            }
+            var error = await Assert.ThrowsAsync<ArchivePasswordException>(() => UnpackAsync(output, dir));
+            Assert.Contains("password-protected", error.Message);
         }
     }
 
@@ -585,6 +650,13 @@ public class SevenZipReaderTests(EngineFixture fx) : IClassFixture<EngineFixture
         var locked = Write(dir, "locked.7z", SevenZip([new("secret.txt", Words(1000)), new("empty.txt", [])], encrypted: true));
         var error = await Assert.ThrowsAsync<ArchivePasswordException>(() => UnpackAsync(locked, dir));
         Assert.Contains("password-protected", error.Message);
+    }
+
+    /// <summary>The first method in an archive Filee's own reader has no decoder for (SharpCompress gets it then), or null.</summary>
+    internal static string? UnreadMethod(string archive, string? password = null)
+    {
+        using var file = File.OpenRead(archive);
+        return SevenZipReader.Read(file, Path.GetFileName(archive), Ct, new ArchiveLock(Path.GetFileName(archive), password, Ct)).Unsupported;
     }
 
     // ───────── Damage and hostile headers ─────────

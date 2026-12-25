@@ -1,6 +1,6 @@
-// Mutation fuzzing of Filee's own archive readers (ar / DEB, cpio, RPM, ISO 9660, Unix compress, lzip, ALZ, EGG, 7z,
-// CAB, LHA, ARJ, encrypted ZIP, 7z and RAR, disk images with FAT, exFAT, NTFS, HFS+, APFS, ext2/3/4, UDF and DMG, the LZFSE decoder, and the LZMA / LZMA2 / .xz
-// decoder) and of TAR (System.Formats.Tar behind Filee's header walk): seeds are built in code, bytes are flipped,
+// Mutation fuzzing of Filee's own archive readers (ar / DEB, cpio, RPM, TAR, ISO 9660, Unix compress, lzip, ALZ, EGG, 7z,
+// CAB, LHA, ARJ, encrypted ZIP, 7z and RAR, disk images with FAT, exFAT, NTFS, HFS, HFS+, APFS, ext2/3/4, SquashFS, UDF and DMG,
+// the LZFSE decoder, and the LZMA / LZMA2 / .xz decoder): seeds are built in code, bytes are flipped,
 // overwritten, cut and repeated, and every input must unpack or be refused with InvalidDataException, in time. The loop
 // is FuzzHarness's: a short fixed run normally, FILEE_FUZZ_SECONDS for a longer random one, FILEE_FUZZ_SEED to repeat,
 // FILEE_FUZZ_OUT to keep failing inputs.
@@ -40,6 +40,15 @@ public class ArchiveFuzzTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [Fact]
     public void Tar_reader_unpacks_or_refuses_every_mutated_archive() =>
         Fuzz("tar", [Tar(Seed()), GnuTar()]);
+
+    /// <summary>TARs with a sparse file in each of its four forms; the maps are most of the archive.</summary>
+    [Fact]
+    public void Tar_reader_unpacks_or_refuses_every_mutated_sparse_file()
+    {
+        var (whole, pieces) = TarArchiveReaderTests.Holes(60_000, 3);
+        Fuzz("tar", [.. new[] { "old", "0.0", "0.1", "1.0" }
+            .Select(form => (byte[])[.. TarArchiveReaderTests.Sparse(form, "a.img", whole, pieces), .. new byte[1024]])]);
+    }
 
     /// <summary>A GNU TAR: a long name and a long hard link target (GNU 'L' and 'K' headers) and a symbolic link.</summary>
     private static byte[] GnuTar()
@@ -82,6 +91,24 @@ public class ArchiveFuzzTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     /// <summary>
+    /// The rarer images: classic HFS, NTFS files Windows packed in place (XPRESS, LZX), Android sparse images, ISO 9660
+    /// inside a partition and El Torito boot images.
+    /// </summary>
+    [Fact]
+    public void Rare_disk_image_readers_unpack_or_refuse_every_mutated_image()
+    {
+        List<TestEntry> entries = [.. Seed(), new("large.txt", Words(20_000))];
+        List<TestEntry> ascii = [new("folder/", null), new("folder/a.txt", Words(9_000)), new("b.bin", Noise(2_000, 4))];
+        Fuzz("img", [HfsBuilder.Build(ascii), HfsBuilder.Build(ascii, fragment: true)], mutateFrom: 1024);
+        Fuzz("img", [NtfsBuilder.Build(entries, new NtfsOptions(SystemMethod: 0)), NtfsBuilder.Build(entries, new NtfsOptions(SystemMethod: 1, Fragment: true))]);
+        var fat = DiskImageBuilders.Fat(Seed(), 12, floppySectors: 160);
+        Fuzz("img", [DiskImageTests.Sparse(fat, 512), DiskImageTests.Sparse(DiskImageBuilders.Gpt([("a", fat)], 1), 512)]);
+        var disc = Iso(Seed(), IsoNames.Joliet, boot: [(true, 2, (ushort)1, Noise(1_474_560, 3)[..4096], null), (false, 0, (ushort)4, Words(2048), null)]);
+        Fuzz("img", [DiskImageBuilders.Gpt([("disc", disc)], 1)]);
+        Fuzz("iso", [disc], mutateFrom: 16 * 2048);
+    }
+
+    /// <summary>
     /// ext2/3/4 volumes (DiskImageExt): extent trees (fragmented, so they have index levels), ext2 block maps with
     /// holes, inline data and a hashed folder, in 128 KB groups so the mutations hit the superblock, descriptors,
     /// inode tables and maps.
@@ -96,6 +123,24 @@ public class ArchiveFuzzTests(EngineFixture fx) : IClassFixture<EngineFixture>
             DiskImageBuilders.Ext(entries, Small(new DiskImageBuilders.ExtOptions(Extents: false, Sparse: true))),
             DiskImageBuilders.Ext(entries, Small(new DiskImageBuilders.ExtOptions(Inline: true, Htree: true, SymbolicLink: true))),
         ], mutateFrom: 1024);
+    }
+
+    /// <summary>
+    /// SquashFS images (DiskImageSquashFs): nothing packed, so the mutations hit inodes, folders and tables, then every
+    /// packing; behind a program, and unpacked as the engine installer does.
+    /// </summary>
+    [Fact]
+    public void SquashFs_reader_unpacks_or_refuses_every_mutated_image()
+    {
+        List<TestEntry> entries = [.. Seed(), new("gaps.bin", [.. Words(4_096), .. new byte[8_192], .. Noise(1_000, 2)])];
+        (string, string)[] links = [("link", "a.txt"), ("folder/up", "../link")];
+        byte[] Image(string compressor, bool extended = false) => SquashFsBuilder.Build(entries, new SquashFsOptions(compressor, 4096, Extended: extended, Links: links));
+        Fuzz("img", [Image("stored"), Image("stored", extended: true)]);
+        Fuzz("img", [Image("gzip"), Image("lzma"), Image("lz4"), Image("xz"), Image("zstd")]);
+        Fuzz("img", [[.. SquashFsBuilder.Elf(300, wide: true), .. Image("stored")]]);
+        var program = entries.Select(e => e with { Name = "usr/" + e.Name }).ToList();
+        Fuzz("img", [SquashFsBuilder.Build(program, new SquashFsOptions("stored", 4096, Links: [("usr/a.so", "b.so"), ("usr/b.so", "gaps.bin"), ("usr/up", "../x")]))],
+            read: (input, scratch) => AppImage.Extract(input, "usr", Path.Combine(scratch, "out"), CancellationToken.None));
     }
 
     /// <summary>exFAT volumes (DiskImageExFat): clusters in a row and along FAT chains, a second FAT, written lengths.</summary>
@@ -200,6 +245,7 @@ public class ArchiveFuzzTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var files = Seed().Where(e => !e.IsFolder).ToList();
         Fuzz("cab", [Cab(files, CabCompression.None, 2, reserve: true), Cab(files, CabCompression.Mszip, checksums: false),
             Cab(files, CabCompression.MszipHistory, 2, checksums: false), Cab(files, CabCompression.LzxStored, checksums: false)]);
+        Fuzz("cab", [Cab(files, CabCompression.Quantum, checksums: false), Cab(files, CabCompression.Quantum, 2, checksums: false, window: 10)]);
     }
 
     /// <summary>A set of two cabinets with a block cut between them, one mutated and the other whole.</summary>
@@ -253,7 +299,7 @@ public class ArchiveFuzzTests(EngineFixture fx) : IClassFixture<EngineFixture>
                     Fix7zCrcs(input);
                 try
                 {
-                    new ArchiveExtractor(null, password: password).ExtractAsync(input, format, scratch, CancellationToken.None).GetAwaiter().GetResult();
+                    new ArchiveExtractor(password: password).ExtractAsync(input, format, scratch, CancellationToken.None).GetAwaiter().GetResult();
                 }
                 catch (Exception ex) when (ex is ArchivePasswordException or ConversionRefusedException)
                 {
@@ -268,6 +314,32 @@ public class ArchiveFuzzTests(EngineFixture fx) : IClassFixture<EngineFixture>
     {
         Fuzz("lha", [Lzh(Seed(), "-lh5-", 0), Lzh(Seed(), "-lh6-", 1), Lzh(Seed(), "-lh7-", 2), Lzh(Seed(), "-lh0-", 3)]);
         Fuzz("arj", [Arj(Seed(), 0), Arj(Seed(), 1), Arj(Seed(), 4)]);
+        Fuzz("lha", [Lzh(Seed(), "-lh1-", 0), Lzh(Seed(), "-lzs-", 1), Lzh(Seed(), "-lz5-", 1), Lzh(Seed(), "-pm0-", 2)]);
+    }
+
+    /// <summary>An ARJ archive in volumes, one of them mutated and the others whole.</summary>
+    [Fact]
+    public void Arj_reader_unpacks_or_refuses_every_mutated_volume()
+    {
+        var volumes = ArjVolumes([new("a.txt", Words(9_000)), new("b.bin", Noise(6_000, 4)), new("c.txt", Words(500))], 1, 5_000);
+        for (var mutated = 0; mutated < volumes.Count; mutated++)
+        {
+            var which = mutated;
+            Fuzz("arjset", [volumes[which]], read: (input, scratch) =>
+            {
+                string Name(int i) => Path.Combine(scratch, i == 0 ? "set.arj" : $"set.a{i:00}");
+                for (var i = 0; i < volumes.Count; i++)
+                    File.WriteAllBytes(Name(i), i == which ? File.ReadAllBytes(input) : volumes[i]);
+                try
+                {
+                    ArjReader.Extract(Name(0), Directory.CreateDirectory(Path.Combine(scratch, "out")).FullName, CancellationToken.None);
+                }
+                catch (NotSupportedException ex)
+                {
+                    throw new InvalidDataException(ex.Message, ex);
+                }
+            });
+        }
     }
 
     /// <summary>
@@ -336,6 +408,24 @@ public class ArchiveFuzzTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Fuzz("7z", seeds, mutateFrom: 32, read: (input, scratch) => Read7z(input, scratch, fixCrcs: true));
     }
 
+    /// <summary>7z archives of 7-Zip with the methods the test's builder doesn't write: PPMd, Deflate64, the byte swaps and RISC-V.</summary>
+    [Fact]
+    public async Task Seven_zip_reader_unpacks_or_refuses_every_mutated_archive_of_7zip()
+    {
+        Assert.SkipUnless(SevenZipExe is not null, "7-Zip makes the archives (pwsh build/fetch-engines.ps1 -Only 7zip)");
+        var folder = fx.NewFolder();
+        await File.WriteAllBytesAsync(Path.Combine(folder, "a.txt"), Words(9_000), TestContext.Current.CancellationToken);
+        await File.WriteAllBytesAsync(Path.Combine(folder, "b.bin"), Noise(2_000, 4), TestContext.Current.CancellationToken);
+        var seeds = new List<byte[]>();
+        foreach (var method in new[] { "-m0=PPMd:o=6:mem=64k", "-m0=PPMd:o=32:mem=1m", "-m0=Deflate64", "-mf=SWAP4", "-mf=RISCV" })
+        {
+            var archive = Path.Combine(folder, $"{seeds.Count}.7z");
+            await Run7zAsync("a", "-mhc=off", method, archive, Path.Combine(folder, "a.txt"), Path.Combine(folder, "b.bin"));
+            seeds.Add(await File.ReadAllBytesAsync(archive, TestContext.Current.CancellationToken));
+        }
+        Fuzz("7z", seeds, mutateFrom: 32, read: (input, scratch) => Read7z(input, scratch, fixCrcs: true));
+    }
+
     /// <summary>Unpacks with SevenZipReader alone; a method it does not decode counts as refused.</summary>
     private static void Read7z(string input, string scratch, bool fixCrcs)
     {
@@ -390,7 +480,7 @@ public class ArchiveFuzzTests(EngineFixture fx) : IClassFixture<EngineFixture>
                     if (read is not null)
                         read(input, scratch);
                     else
-                        new ArchiveExtractor(null).ExtractAsync(input, format, scratch, CancellationToken.None).GetAwaiter().GetResult();
+                        new ArchiveExtractor().ExtractAsync(input, format, scratch, CancellationToken.None).GetAwaiter().GetResult();
                 }
                 finally
                 {

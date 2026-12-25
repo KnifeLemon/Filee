@@ -299,7 +299,7 @@ public class LzmaTests(EngineFixture fx) : IClassFixture<EngineFixture>
         await new ArchivePacker().PackAsync(items, output, format, ArchiveLevel.Normal, dir, null, Ct);
 
         var target = Directory.CreateDirectory(Path.Combine(dir, "unpacked")).FullName;
-        var unpacked = await new ArchiveExtractor(null).ExtractAsync(output, format, target, Ct);
+        var unpacked = await new ArchiveExtractor().ExtractAsync(output, format, target, Ct);
         if (format == "txz")
         {
             Assert.Equal(Snapshot(tree), Snapshot(Path.Combine(unpacked, "트리")));
@@ -520,9 +520,11 @@ public class LzmaTests(EngineFixture fx) : IClassFixture<EngineFixture>
                 var made = await RunAsync(XzTool, [.. option, "-c", source]);
                 Assert.True(data.AsSpan().SequenceEqual(Decompress(made)), string.Join(" ", option));
             }
-            // Filters other than LZMA2 alone are refused cleanly.
-            var x86 = await RunAsync(XzTool, ["--x86", "--lzma2", "-c", source]);
-            Assert.Contains("filter", Assert.Throws<InvalidDataException>(() => Decompress(x86)).Message);
+            foreach (var filters in new[] { "--x86", "--x86=start=4096", "--delta=dist=256", "--arm --delta=dist=2 --sparc" })
+            {
+                var made = await RunAsync(XzTool, [.. filters.Split(' '), "--lzma2", "--block-size=300KiB", "-c", source]);
+                Assert.True(data.AsSpan().SequenceEqual(Decompress(made)), filters);
+            }
         }
         if (SevenZipExe is not null)
         {
@@ -586,7 +588,7 @@ public class LzmaTests(EngineFixture fx) : IClassFixture<EngineFixture>
     public async Task Speed_and_ratio_next_to_7zip()
     {
         Assert.SkipUnless(Environment.GetEnvironmentVariable("FILEE_ARCHIVE_BENCHMARK") == "1", "set FILEE_ARCHIVE_BENCHMARK=1");
-        Assert.SkipUnless(SevenZipExe is not null, "7-Zip is what the speed is compared with (optional engine, not installed)");
+        Assert.SkipUnless(SevenZipExe is not null, "7-Zip is what the speed is compared with; it is missing (pwsh build/fetch-engines.ps1 -Only 7zip)");
         var megabytes = int.TryParse(Environment.GetEnvironmentVariable("FILEE_ARCHIVE_BENCHMARK_MB"), out var mb) ? mb : 8;
         var dir = fx.NewFolder();
         var sets = new List<(string Label, byte[] Data)> { ("source code", SourceText(megabytes << 20)), ("generated prose", Prose(megabytes << 20)) };
@@ -610,7 +612,7 @@ public class LzmaTests(EngineFixture fx) : IClassFixture<EngineFixture>
                 File.Delete(path);
                 packTime = await SevenZipCpuAsync("a", "-txz", sevenLevel, "-mmt=off", path, source);
                 unpackTime = await SevenZipCpuAsync("t", "-mmt=off", path);
-                Row("7-Zip " + EngineVersions.Component("7zip"), sevenLevel, new FileInfo(path).Length, packTime, unpackTime);
+                Row("7-Zip", sevenLevel, new FileInfo(path).Length, packTime, unpackTime);
 
                 void Row(string tool, string name, long size, TimeSpan pack, TimeSpan unpack) =>
                     table.Append(CultureInfo.InvariantCulture, $"| {label} ({data.Length / 1e6:0.0} MB) | {tool} | {name} | {size:N0} | {size * 100.0 / data.Length:0.00}% | {data.Length / 1e6 / pack.TotalSeconds:0.0} MB/s | {data.Length / 1e6 / unpack.TotalSeconds:0.0} MB/s |\n");

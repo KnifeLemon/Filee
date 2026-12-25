@@ -42,7 +42,8 @@ public sealed class MayoConverter : IConverter
         var bundled = EngineEnvironment.BundledProgram(Id, Program);
         return bundled is not null
             ? EngineStatus.Available(bundled, EngineVersions.Component(Id))
-            : EngineStatus.Unavailable(OperatingSystem.IsWindows() ? "engine.reason.not_installed" : "engine.reason.unsupported_platform");
+            : EngineStatus.Unavailable(OperatingSystem.IsWindows() || OperatingSystem.IsLinux()
+                ? "engine.reason.not_installed" : "engine.reason.unsupported_platform");
     }
 
     /// <inheritdoc/>
@@ -65,7 +66,12 @@ public sealed class MayoConverter : IConverter
         if (result.StoppedForMemory)
             throw new ConversionRefusedException("error.mayo_memory_limit");
         if (result.ExitCode != 0 || !File.Exists(temp))
-            throw new InvalidOperationException($"Mayo failed (exit {result.ExitCode}). {LastLogLine(Path.Combine(work, "log.txt"))}");
+        {
+            var detail = LastLogLine(Path.Combine(work, "log.txt"));
+            if (detail.Length == 0)
+                detail = LastDiagnosticLine(result.StandardError.Split('\r', '\n'));
+            throw new InvalidOperationException($"Mayo failed (exit {result.ExitCode}). {detail}");
+        }
         if (new FileInfo(temp).Length > OutputLimit)
             throw new ConversionRefusedException("error.mayo_output_limit");
 
@@ -151,14 +157,12 @@ public sealed class MayoConverter : IConverter
     }
 
     /// <summary>Include Mayo's last non-empty diagnostic, with a bound on how much of it reaches the conversion error.</summary>
-    internal static string LastLogLine(string path)
+    internal static string LastLogLine(string path) =>
+        File.Exists(path) ? LastDiagnosticLine(File.ReadLines(path)) : "";
+
+    private static string LastDiagnosticLine(IEnumerable<string> lines)
     {
-        if (!File.Exists(path))
-            return "";
-        return File.ReadLines(path)
-            .Select(line => line.TrimEnd('\0').Trim())
-            .Where(line => line.Length > 0)
-            .Select(line => line[..Math.Min(line.Length, 512)])
-            .LastOrDefault() ?? "";
+        var last = lines.Select(line => line.TrimEnd('\0').Trim()).LastOrDefault(line => line.Length > 0) ?? "";
+        return last[..Math.Min(last.Length, 512)];
     }
 }

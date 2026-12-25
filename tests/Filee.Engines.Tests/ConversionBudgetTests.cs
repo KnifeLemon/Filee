@@ -9,6 +9,7 @@ using System.IO.Compression;
 using System.Runtime.CompilerServices;
 using System.Text;
 using Filee.Core.Conversion;
+using Filee.Core.Presets;
 using Filee.Engines.Archives;
 using Filee.Engines.Documents;
 using Filee.Engines.Ebooks;
@@ -194,8 +195,8 @@ public class ConversionBudgetTests(EngineFixture fx) : IClassFixture<EngineFixtu
         var root = fx.NewFolder();
 
         Assert.Throws<InvalidDataException>(() => ArchiveSafety.ResolveEntryPath(root, Deep(16_000), "deep.alz"));
-        Assert.Throws<InvalidDataException>(() => ArchiveSafety.CheckListing([new SevenZipEntry(Deep(16_000), false, 1, false, null, null)], "deep.tar", 1, root));
-        Assert.Throws<InvalidDataException>(() => ArchiveSafety.CheckListing([new SevenZipEntry("f.txt", false, 1, false, null, Deep(600))], "deep.tar", 1, root));
+        Assert.Throws<InvalidDataException>(() => ArchiveSafety.CheckListing([new ArchiveItem(Deep(16_000), false, 1)], "deep.tar", 1, root));
+        Assert.Throws<InvalidDataException>(() => ArchiveSafety.CheckListing([new ArchiveItem("f.txt", false, 1, HardLink: Deep(600))], "deep.tar", 1, root));
         Assert.False(ArchiveSafety.IsTooDeep(Deep(ArchiveSafety.MaxPathDepth - 1)));
         Assert.True(ArchiveSafety.IsTooDeep(Deep(ArchiveSafety.MaxPathDepth)));
         Assert.False(ArchiveSafety.IsTooDeep("./a//b/./c.txt"));
@@ -343,6 +344,22 @@ public class ConversionBudgetTests(EngineFixture fx) : IClassFixture<EngineFixtu
         Assert.NotNull(png);
         using var image = new MagickImage(png);
         Assert.Equal(MagickFormat.Png, image.Format);
+    }
+
+    // ───────────────────────── Audacity projects ─────────────────────────
+
+    [Fact]
+    public async Task An_audacity_clip_hours_down_the_time_line_is_refused_before_anything_is_written()
+    {
+        var project = new AudacityBuilder(44100);
+        project.Clip(project.Track(), 100 * 3600.0, new[] { 0.5f });
+        var path = Path.Combine(fx.NewFolder(), "a.aup3");
+        File.WriteAllBytes(path, project.Build());
+
+        var job = await fx.ConvertAsync([path], new Preset { TargetFormat = "wav" });
+
+        Assert.Equal(TooLarge, job.Files.Single().ErrorKey);
+        Assert.Equal([path], Directory.GetFiles(Path.GetDirectoryName(path)!));
     }
 }
 

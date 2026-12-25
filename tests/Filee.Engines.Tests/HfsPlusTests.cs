@@ -58,7 +58,7 @@ public class HfsPlusTests(EngineFixture fx) : VolumeTestBase(fx), IClassFixture<
     [MemberData(nameof(SevenZipVariants))]
     public async Task Sevenzip_unpacks_the_same_volumes_to_the_same_files(string variant)
     {
-        Assert.SkipUnless(SevenZipExe is not null, "7-Zip is the independent reader of the builder's images (optional engine, not installed)");
+        Assert.SkipUnless(SevenZipExe is not null, "7-Zip is the independent reader of the builder's images; it is missing (pwsh build/fetch-engines.ps1 -Only 7zip)");
         // 7-Zip keeps names decomposed: ASCII ones here.
         var entries = Files(ascii: true);
         await AssertSevenZipAgreesAsync(HfsPlusBuilder.Build(entries, OptionsByName[variant]), entries, variant, label: "Filee HFS");
@@ -130,11 +130,11 @@ public class HfsPlusTests(EngineFixture fx) : VolumeTestBase(fx), IClassFixture<
     // ───────── Refused ─────────
 
     [Fact]
-    public async Task Compressed_files_of_other_kinds_are_left_to_7zip()
+    public async Task Compressed_files_of_other_kinds_are_refused_by_name()
     {
         var image = HfsPlusBuilder.Build(Files(ascii: true), new HfsPlusOptions(Compression: MacCompression.Zlib));
         image[image.AsSpan().IndexOf("fpmc"u8) + 4] = 13;
-        Assert.Contains("method 13", await NeedsSevenZipAsync(image));
+        Assert.Contains("method 13", await UnsupportedAsync(image));
     }
 
     /// <summary>One field changed at a time, and what the refusal must say.</summary>

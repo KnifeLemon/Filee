@@ -1,8 +1,7 @@
 // Archive engine: conversions between archive formats (names incl. Korean, folders, contents and times survive),
 // Extract to a folder, "Compress into one archive", Filee's own ALZ / EGG / lzip / bzip2 readers, and the safety
-// checks (zip slip, links, passwords). Everything runs in-process: 7-Zip is an optional engine, and where it is there
-// (pwsh build/fetch-engines.ps1 -Only 7zip, not hidden with FILEE_HIDE_7ZIP=1) it makes some inputs for real
-// (encrypted archives). ArchiveInProcessTests covers the in-process readers, SevenZipWriterTests and LzmaTests
+// checks (zip slip, links, passwords). Everything runs in-process; where 7-Zip is there (SevenZipProgram) it makes some
+// inputs for real (encrypted archives). ArchiveInProcessTests covers the in-process readers, SevenZipWriterTests and LzmaTests
 // Filee's own 7z and XZ writers.
 
 using System.Formats.Tar;
@@ -419,7 +418,7 @@ public class ArchiveTests(EngineFixture fx) : IClassFixture<EngineFixture>
         await using (var tar = new TarWriter(gzip, TarEntryFormat.Pax))
             await tar.WriteEntryAsync(new PaxTarEntry(TarEntryType.RegularFile, "zeros.bin") { DataStream = new MemoryStream(zeros) }, Ct);
 
-        var extractor = new ArchiveExtractor(SevenZip.Locate(), _ => 1024 * 1024);
+        var extractor = new ArchiveExtractor(_ => 1024 * 1024);
         foreach (var (archive, format) in new[] { (bz2, "bz2"), (gz, "gz"), (tgz, "tgz") })
         {
             var scratch = Directory.CreateDirectory(Path.Combine(dir, "scratch-" + format)).FullName;
@@ -429,7 +428,7 @@ public class ArchiveTests(EngineFixture fx) : IClassFixture<EngineFixture>
         }
 
         // Under the limit, the same files unpack as before.
-        var roomy = new ArchiveExtractor(SevenZip.Locate(), _ => 32 * 1024 * 1024);
+        var roomy = new ArchiveExtractor(_ => 32 * 1024 * 1024);
         var unpacked = await roomy.ExtractAsync(bz2, "bz2", Directory.CreateDirectory(Path.Combine(dir, "roomy")).FullName, Ct);
         Assert.Equal(zeros.Length, new FileInfo(Path.Combine(unpacked, "zeros.bin")).Length);
     }
@@ -759,51 +758,6 @@ public class ArchiveTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal(Path.Combine(root, "a_b_c"), ArchiveSafety.ResolveEntryPath(root, "a﷐b\uD800c", "x.7z"));
         Assert.Equal(Path.Combine(root, "__.txt"), ArchiveSafety.ResolveEntryPath(root, "\U0001FFFF.txt", "x.7z"));
         Assert.Equal(Path.Combine(root, "\U0001F600.txt"), ArchiveSafety.ResolveEntryPath(root, "\U0001F600.txt", "x.7z"));
-    }
-
-    [Fact]
-    public void Listing_parser_reads_7zip_technical_output()
-    {
-        const string output = """
-            7-Zip 26.03 (x64)
-
-            Listing archive: x.tar
-
-            --
-            Path = x.tar
-            Type = tar
-
-            ----------
-            Path = dir\file.txt
-            Folder = -
-            Size = 7
-            Modified = 2021-05-06 07:08:10
-            Mode = -rw-r--r--
-            Symbolic Link =
-            Hard Link =
-
-            Path = dir\link
-            Folder = -
-            Size = 27
-            Mode = lrw-r--r--
-            Symbolic Link = ../../x
-            Hard Link =
-
-            Path = dir
-            Folder = +
-            Size = 0
-            Encrypted = +
-
-            """;
-        var entries = SevenZip.ParseListing(output);
-        Assert.Equal(["dir\\file.txt", "dir\\link", "dir"], entries.Select(e => e.Path));
-        Assert.False(entries[0].IsSymbolicLink);
-        Assert.True(entries[1].IsSymbolicLink);
-        Assert.True(entries[2].IsFolder);
-        Assert.True(entries[2].IsEncrypted);
-        Assert.Equal(7, entries[0].Size);
-        Assert.Equal(KnownTime.ToUniversalTime(), entries[0].Modified);
-        Assert.Null(entries[1].Modified);
     }
 
     [Fact]

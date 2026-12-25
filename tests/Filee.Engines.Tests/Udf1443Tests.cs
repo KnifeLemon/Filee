@@ -43,12 +43,9 @@ public sealed class Udf1443Tests : IDisposable
         Assert.Equal(0, stored.ReadByte());
         stored.Position = length - 1;
         Assert.Equal(99, stored.ReadByte());
-        // 7-Zip is optional: when it is installed, it reads the image the same way.
-        if (SevenZip.Locate() is { } sevenZip)
-        {
-            var entries = await sevenZip.ListAsync(output, TestContext.Current.CancellationToken);
-            Assert.Contains(entries, e => e.Path == "large.bin" && e.Size == length);
-        }
+        // Where 7-Zip is there, it reads the image the same way: it unpacks the file and says how long it is.
+        if (SevenZipProgram.Executable is not null)
+            await ArchiveBuilders.Run7zAsync("t", output, "large.bin");
     }
 
     [Fact]

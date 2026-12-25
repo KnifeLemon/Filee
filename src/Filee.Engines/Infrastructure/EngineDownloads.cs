@@ -9,7 +9,7 @@ namespace Filee.Engines.Infrastructure;
 
 /// <summary>One download from engines.json.</summary>
 /// <param name="Kind">
-/// Archive format: zip, tar.gz, tar.xz, dmg, msi, oxt, conda or nsis.
+/// Archive format: zip, tar.gz, tar.xz, dmg, appimage, msi, conda or nsis.
 /// </param>
 /// <param name="Size">Download size in bytes.</param>
 public sealed record EngineComponent(string Id, string Version, string Url, string Sha256, long Size, string Kind);
@@ -68,7 +68,8 @@ public static class EngineDownloads
         // WeasyPrint's own Windows build (Python, Pango and HarfBuzz in one folder). Linux and macOS follow once
         // WeasyPrint publishes a self-contained build for them (#1403); until then they keep their routes.
         .. (OperatingSystem.IsWindows() ? [new EnginePackage("weasyprint", ["weasyprint"], 65_000_000, ["weasyprint"])] : Array.Empty<EnginePackage>()),
-        new("mayo", OperatingSystem.IsWindows() ? ["mayo"] : [], 115_000_000, ["mayo"]),
+        new("mayo", OperatingSystem.IsWindows() || OperatingSystem.IsLinux() ? ["mayo"] : [],
+            OperatingSystem.IsLinux() ? 143_000_000 : 115_000_000, ["mayo"]),
         new("tesseract", ["tesseract"], 168_000_000, ["tesseract"]),
         new("upscayl-bin", OperatingSystem.IsWindows() && architecture != Architecture.Arm64 ? ["upscayl-bin", "vcruntime", "vcomp14"] : OperatingSystem.IsWindows() ? [] : ["upscayl-bin"], 8_600_000, ["upscaler"]),
         // Linux and macOS have no download yet (#1629): the user's own copy is used, a folder picked with
@@ -76,11 +77,6 @@ public static class EngineDownloads
         new("whisper", ["whisper", "whisper-model"], 156_880_105, ["whisper"]),
         // The Metadata tool reads with it and its conversions write with it (Filee.Engines.Metadata).
         new("exiftool", ["exiftool"], 30_000_000, ["exiftool"]),
-        // The long tail of archives: Filee reads and writes every common format itself, and the archive engine asks
-        // 7-Zip for the rare variants its readers leave out (PPMd 7z, Quantum CABs, classic HFS images …). It adds no
-        // route, so it names no engine. On Windows it also unpacks Tesseract's installer (EngineInstaller).
-        // On disk: 7z.exe and 7z.dll on Windows; 7-Zip's whole Linux / macOS archive (7zz, 7zzs, the manual) elsewhere.
-        new("7zip", ["7zip"], OperatingSystem.IsWindows() ? 2_600_000 : 6_500_000, []),
     ];
 
     /// <summary>Total download size of a package in bytes.</summary>
@@ -160,13 +156,13 @@ public static class EngineDownloads
     /// <summary>
     /// Ticked by default in the installer and in the first-run choice. Large downloads are offered, not suggested:
     /// LibreOffice is only needed for older formats (DOC, XLS, PPT, OpenDocument), FFmpeg (~100 MB) only for video and
-    /// audio, calibre (~230 MB) only for rare e-book formats and Kindle output. Ghostscript, Tesseract and 7-Zip are
-    /// small but only needed for EPS / PostScript, for scans and for rare archive variants. WeasyPrint is small too, but
+    /// audio, calibre (~230 MB) only for rare e-book formats and Kindle output. Ghostscript and Tesseract are
+    /// small but only needed for EPS / PostScript and for scans. WeasyPrint is small too, but
     /// changes how HTML, Markdown and e-mails become PDFs, so it is the user's choice (#1403).
     /// </summary>
     public static bool IsSuggested(EnginePackage package) =>
         CanDownload(package) && DownloadSize(package) < SuggestLimit
-        && package.Id is not ("ghostscript" or "tesseract" or "upscayl-bin" or "7zip" or "weasyprint" or "mayo");
+        && package.Id is not ("ghostscript" or "tesseract" or "upscayl-bin" or "weasyprint" or "mayo");
 
     /// <param name="macOSVersion">The running macOS; downloads whose minimumMacOS is newer are left out. Null keeps all.</param>
     public static IReadOnlyDictionary<string, EngineComponent> ComponentsForRuntime(string runtimeIdentifier, Version? macOSVersion = null)

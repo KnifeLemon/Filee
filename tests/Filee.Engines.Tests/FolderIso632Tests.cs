@@ -189,17 +189,16 @@ public sealed class FolderIso632Tests : IDisposable
     }
 
     [Fact]
-    public async Task Generated_image_is_readable_by_the_independent_7zip_engine()
+    public async Task Generated_image_is_readable_by_7zip()
     {
-        var reader = SevenZip.Locate();
-        Assert.SkipUnless(reader is not null, "7-Zip (an optional engine) is the independent reader here: pwsh build/fetch-engines.ps1 -Only 7zip.");
+        Assert.SkipUnless(SevenZipProgram.Executable is not null, SevenZipProgram.Missing);
         var folder = Folder();
         Directory.CreateDirectory(Path.Combine(folder, "empty"));
         File.WriteAllText(Path.Combine(folder, "한글.txt"), "independent contents");
         var job = await Run(folder);
         Assert.True(job.State == JobState.Completed, job.Files[0].ErrorDetail);
         var extracted = Path.Combine(_root, "extracted");
-        await reader.ExtractAsync(Assert.Single(job.Outputs), extracted, [], _root, TestContext.Current.CancellationToken);
+        await SevenZipProgram.ExtractAsync(Assert.Single(job.Outputs), extracted);
         Assert.Equal("independent contents", File.ReadAllText(Path.Combine(extracted, "한글.txt")));
         Assert.True(Directory.Exists(Path.Combine(extracted, "empty")));
     }

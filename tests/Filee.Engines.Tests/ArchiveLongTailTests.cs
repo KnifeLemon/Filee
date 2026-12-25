@@ -1,7 +1,7 @@
 // Filee's own CAB, LHA and ARJ readers. Archives are built in code (ArchiveFormatBuilders: stored and compressed, every
-// header level and method the readers decode) and unpacked without 7-Zip; 7-Zip, where present, reads the
+// header level and method the readers decode) and unpacked; 7-Zip, where present, reads the
 // same archives, which checks the builders against an independent reader. Real archives come from the tools on the PC
-// when there are any: makecab (Windows: stored, MSZIP, LZX at the smallest and largest window, Quantum) and Bandizip's
+// when there are any: makecab (Windows: stored, MSZIP, LZX at the smallest and largest window; today's writes no Quantum) and Bandizip's
 // bz.exe (LZH). Then the hostile and damaged inputs.
 
 using System.Buffers.Binary;
@@ -64,11 +64,11 @@ public class ArchiveLongTailTests(EngineFixture fx) : IClassFixture<EngineFixtur
         return path;
     }
 
-    /// <summary>Unpacks without 7-Zip and returns the folder.</summary>
+    /// <summary>Unpacks and returns the folder.</summary>
     private async Task<string> UnpackAsync(string archive, string format)
     {
         var scratch = Directory.CreateDirectory(Path.Combine(fx.NewFolder(), "scratch")).FullName;
-        return await new ArchiveExtractor(null).ExtractAsync(archive, format, scratch, Ct);
+        return await new ArchiveExtractor().ExtractAsync(archive, format, scratch, Ct);
     }
 
     /// <param name="recorded">The local time the tool that wrote the archive stored for an entry's time.</param>
@@ -99,18 +99,53 @@ public class ArchiveLongTailTests(EngineFixture fx) : IClassFixture<EngineFixtur
     }
 
     /// <summary>
-    /// What only 7-Zip unpacks, without it: refused with the key that suggests installing 7-Zip, and the reader's
-    /// reason as the detail, which is returned.
+    /// What Filee doesn't read: refused with the key that says so, and the feature as the detail, which is returned.
     /// </summary>
-    private async Task<string> NeedsSevenZipAsync(string archive, string format)
+    private async Task<string> UnsupportedAsync(string archive, string format)
     {
         var error = await Assert.ThrowsAsync<ConversionRefusedException>(() => UnpackAsync(archive, format));
-        Assert.Equal(ArchiveExtractor.NeedsSevenZip, error.ErrorKey);
+        Assert.Equal(ArchiveExtractor.Unsupported, error.ErrorKey);
         Assert.False(string.IsNullOrWhiteSpace(error.Detail));
         return error.Detail!;
     }
 
     // ───────── Formats ─────────
+
+    [Theory]
+    [InlineData("-lh1-", 0)]
+    [InlineData("-lh1-", 2)]
+    [InlineData("-lzs-", 0)]
+    [InlineData("-lz5-", 1)]
+    public async Task Lha_of_the_first_makers_unpacks(string method, int level)
+    {
+        List<TestEntry> entries =
+        [
+            new("report.txt", Words(60_000)),
+            new("noise.bin", Noise(20_000, 5)),
+            new("spaces.txt", [.. Enumerable.Repeat((byte)' ', 3_000)]), // from the window's first content
+            new("run.bin", [.. Enumerable.Repeat((byte)7, 40), .. Enumerable.Range(0, 256).Select(i => (byte)i)]),
+            new("empty.txt", []),
+        ];
+        await AssertUnpacksAsync(Write("old.lzh", Lzh(entries, method, level)), "lha", entries);
+
+        var damaged = Lzh(entries, method, level);
+        damaged[20_000] ^= 0x10;
+        await RefusedAsync(Write("bad.lzh", damaged), "lha");
+    }
+
+    [Fact]
+    public void Adaptive_huffman_codes_match_an_encoder_written_apart()
+    {
+        // The hashes come from a second encoder, with the tree in the form LZHUF was first described in. 100,000 items
+        // rebuild the tree five times.
+        var items = Enumerable.Range(0, 100_000)
+            .Select(i => i % 3 == 0 ? (3 + i % 58, i * 7 % 4096 + 1) : (0, i % 5 != 0 ? (int)((long)i * i >> 9) & 255 : 65 + i % 7)).ToList();
+        var packed = Lzhuf(items);
+        Assert.Equal("42e14d4d73de5fb1d52cf6c57f551a3b0f59df816c35f6f029e8bc325d2cd990", Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(packed)));
+        var size = items.Sum(i => Math.Max(1, i.Item1));
+        using var decoder = new LhaAdaptiveDecoder(new MemoryStream(packed), size);
+        Assert.Equal("9ffdb953f3515ddd7f7f4e4b9d1f9f2a93c4dcf13efddbcdaae0d8c84a6ac2df", Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(decoder)));
+    }
 
     [Theory]
     [InlineData(CabCompression.None, 1, false)]
@@ -121,11 +156,17 @@ public class ArchiveLongTailTests(EngineFixture fx) : IClassFixture<EngineFixtur
     [InlineData(CabCompression.MszipHistory, 2, true)]
     [InlineData(CabCompression.LzxStored, 1, false)]
     [InlineData(CabCompression.LzxStored, 2, true)]
+    [InlineData(CabCompression.Quantum, 1, false)]
+    [InlineData(CabCompression.Quantum, 3, true)]
     public async Task Cab_unpacks_in_process(CabCompression compression, int folders, bool reserve)
     {
         var entries = Entries(folders: false);
         await AssertUnpacksAsync(Write("test.cab", Cab(entries, compression, folders, reserve)), "cab", entries);
     }
+
+    [Fact]
+    public async Task Lzx_data_blocks_of_less_than_32_KB_are_refused_as_by_windows() =>
+        Assert.Contains("does not hold 32 KB", await RefusedAsync(Write("short.cab", Cab(Entries(folders: false), CabCompression.LzxShort)), "cab"));
 
     [Fact]
     public async Task Cab_without_checksums_unpacks()
@@ -166,7 +207,7 @@ public class ArchiveLongTailTests(EngineFixture fx) : IClassFixture<EngineFixtur
     [Fact]
     public async Task The_builders_archives_are_read_by_7zip()
     {
-        Assert.SkipUnless(SevenZipExe is not null, "7-Zip is the independent reader of the builders' archives (optional engine, not installed)");
+        Assert.SkipUnless(SevenZipExe is not null, "7-Zip is the independent reader of the builders' archives; it is missing (pwsh build/fetch-engines.ps1 -Only 7zip)");
         var entries = Entries(ascii: true);
         var files = Entries(ascii: true, folders: false);
         foreach (var (name, bytes, list) in new[]
@@ -175,6 +216,9 @@ public class ArchiveLongTailTests(EngineFixture fx) : IClassFixture<EngineFixtur
                      ("mszip.cab", Cab(files, CabCompression.Mszip), files),
                      ("history.cab", Cab(files, CabCompression.MszipHistory, 2), files),
                      ("lzx.cab", Cab(files, CabCompression.LzxStored), files),
+                     ("quantum.cab", Cab(files, CabCompression.Quantum), files),
+                     ("quantum-10.cab", Cab(files, CabCompression.Quantum, window: 10), files),
+                     ("quantum-21.cab", Cab(files, CabCompression.Quantum, window: 21), files),
                      ("l0.lzh", Lzh(entries, "-lh5-", 0), entries),
                      ("l1.lzh", Lzh(entries, "-lh6-", 1), entries),
                      ("l2.lzh", Lzh(entries, "-lh7-", 2), entries),
@@ -219,23 +263,11 @@ public class ArchiveLongTailTests(EngineFixture fx) : IClassFixture<EngineFixtur
             await AssertUnpacksAsync(first, "cab", entries, MakecabTime);
             await AssertUnpacksAsync(first.Replace("out1.cab", "out2.cab"), "cab", entries, MakecabTime);
         }
-
-        // Quantum: not decoded in-process; without 7-Zip that is said, with it 7-Zip unpacks it.
-        var quantum = await MakecabAsync(makecab, source, entries, "QUANTUM 7 21");
-        if (!quantum.EndsWith(".cab", StringComparison.Ordinal))
-            return; // this makecab writes no Quantum
-        Assert.Contains("Quantum", await NeedsSevenZipAsync(quantum, "cab"));
-        if (Filee.Engines.Archives.SevenZip.Locate() is { } sevenZip)
-        {
-            var scratch = Directory.CreateDirectory(Path.Combine(fx.NewFolder(), "scratch")).FullName;
-            var folder = await new ArchiveExtractor(sevenZip).ExtractAsync(quantum, "cab", scratch, Ct);
-            Assert.Equal(Expected(entries), Snapshot(folder));
-        }
     }
 
     /// <summary>
     /// Runs makecab with a directive file over <paramref name="entries"/> (folders through DestinationDir); returns the
-    /// cabinet, or "" when this makecab refuses the compression type. With a <paramref name="diskSize"/> it makes a set,
+    /// cabinet. With a <paramref name="diskSize"/> it makes a set,
     /// out1.cab, out2.cab …, and the first is returned.
     /// </summary>
     private async Task<string> MakecabAsync(string makecab, string source, List<TestEntry> entries, string compression, int diskSize = 0)
@@ -250,11 +282,6 @@ public class ArchiveLongTailTests(EngineFixture fx) : IClassFixture<EngineFixtur
             directives.AppendLine(".Set CompressionType=" + parts[0]);
         if (parts[0] == "LZX")
             directives.AppendLine(".Set CompressionMemory=" + parts[1]);
-        if (parts[0] == "QUANTUM")
-        {
-            directives.AppendLine(".Set CompressionLevel=" + parts[1]);
-            directives.AppendLine(".Set CompressionMemory=" + parts[2]);
-        }
         directives.AppendLine(".Set Compress=" + (parts[0] == "NONE" ? "off" : "on"));
         foreach (var group in entries.GroupBy(e => Path.GetDirectoryName(e.Name) ?? ""))
         {
@@ -269,8 +296,6 @@ public class ArchiveLongTailTests(EngineFixture fx) : IClassFixture<EngineFixtur
         await process.StandardOutput.ReadToEndAsync(Ct);
         await process.WaitForExitAsync(Ct);
         var cab = Path.Combine(output, diskSize > 0 ? "out1.cab" : "out.cab");
-        if (parts[0] == "QUANTUM" && (process.ExitCode != 0 || !File.Exists(cab)))
-            return "";
         Assert.True(process.ExitCode == 0 && File.Exists(cab), $"makecab failed for {compression}");
         return cab;
     }
@@ -328,15 +353,55 @@ public class ArchiveLongTailTests(EngineFixture fx) : IClassFixture<EngineFixtur
     }
 
     [Fact]
-    public async Task Password_arj_is_refused_and_what_only_7zip_unpacks_asks_for_it()
+    public async Task Password_arj_is_refused_and_an_unknown_lha_method_is_named()
     {
         Assert.Contains("password", await RefusedAsync(Write("locked.arj", Arj(Entries(), 1, flags: 0x01)), "arj"));
-        // Without 7-Zip these are refused with the message that suggests installing it, naming what is missing.
-        Assert.Contains("multi-volume", await NeedsSevenZipAsync(Write("part.arj", Arj(Entries(), 1, flags: 0x04)), "arj"));
-        Assert.Contains("Quantum", await NeedsSevenZipAsync(Write("quantum.cab", Cab(Entries(folders: false), CabCompression.Quantum)), "cab"));
-        var lzs = Lzh([new("a.txt", Words(100))], "-lh0-", 2);
-        "-lzs-"u8.CopyTo(lzs.AsSpan(2));
-        Assert.Contains("-lzs-", await NeedsSevenZipAsync(Write("lzs.lzh", FixLevel2Crc(lzs)), "lha"));
+        Assert.Contains("-pm2-", await UnsupportedAsync(Write("pm2.lzh", Pm2()), "lha"));
+    }
+
+    // ───────── ARJ volumes ─────────
+
+    private string WriteVolumes(List<byte[]> volumes)
+    {
+        var dir = fx.NewFolder();
+        for (var i = 0; i < volumes.Count; i++)
+            File.WriteAllBytes(Path.Combine(dir, i == 0 ? "backup.arj" : $"backup.a{i:00}"), volumes[i]);
+        return Path.Combine(dir, "backup.arj");
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(4)]
+    public async Task An_arj_in_volumes_unpacks_with_its_files_joined(int method)
+    {
+        // Files cut once and several times, and a volume that ends between two files.
+        List<TestEntry> entries =
+        [
+            new("empty/", null),
+            new("first.txt", Words(20_000)),
+            new("docs/large.bin", [.. Words(60_000), .. Noise(90_000, 5)]),
+            new("zero.txt", []),
+            new("last.txt", Words(10_000)),
+        ];
+        await AssertUnpacksAsync(WriteVolumes(ArjVolumes(entries, method, 30_000)), "arj", entries);
+        await AssertUnpacksAsync(WriteVolumes(ArjVolumes(entries, method, 170_000)), "arj", entries);
+    }
+
+    [Fact]
+    public async Task An_arj_with_volumes_missing_or_mixed_up_is_refused()
+    {
+        List<TestEntry> entries = [new("first.txt", Words(20_000)), new("large.bin", Noise(90_000, 5)), new("last.txt", Words(10_000))];
+        var good = ArjVolumes(entries, 1, 30_000);
+        Assert.Contains("backup.a03 is missing", await RefusedAsync(WriteVolumes(good[..3]), "arj"));
+        Assert.Contains("rest of large.bin", await RefusedAsync(WriteVolumes([good[0], Arj([entries[0]], 1)]), "arj"));
+        Assert.Contains("start of large.bin", await RefusedAsync(WriteVolumes([good[0], good[2], good[1], good[3]]), "arj"));
+        Assert.Contains("start of large.bin", await RefusedAsync(WriteVolumes(good[1..]), "arj"));
+        Assert.Contains("start of large.bin", await RefusedAsync(WriteVolumes([good[0], good[1], good[1], good[3]]), "arj"));
+        good[1][good[1].Length / 2] ^= 1;
+        Assert.Contains("damaged", await RefusedAsync(WriteVolumes(good), "arj"));
+        // A cut file that isn't the last of its volume.
+        Assert.Contains("should go on", await RefusedAsync(WriteVolumes([Arj(entries, 1, flags: 0x04)]), "arj"));
     }
 
     // ───────── Cabinet sets ─────────
@@ -417,28 +482,36 @@ public class ArchiveLongTailTests(EngineFixture fx) : IClassFixture<EngineFixtur
     }
 
     [Fact]
-    public async Task A_7z_with_a_method_neither_filee_nor_sharpcompress_decodes_asks_for_7zip()
+    public async Task A_7z_with_a_method_neither_filee_nor_sharpcompress_decodes_is_refused_by_name()
     {
         // Filee's reader leaves the method (an id no 7z method has yet) to SharpCompress, which can't either: the
         // method is the reason, not "not a valid archive".
         var archive = Write("method.7z", SevenZip([new("a.txt", Words(1_000))], lzma: false, method: 0x0C));
-        Assert.Contains("7z method", await NeedsSevenZipAsync(archive, "7z"));
+        Assert.Contains("7z method", await UnsupportedAsync(archive, "7z"));
     }
 
     [Fact]
-    public async Task A_conversion_of_an_archive_only_7zip_unpacks_fails_with_the_key_that_suggests_it()
+    public async Task A_conversion_of_an_archive_filee_does_not_read_fails_with_the_key_that_says_so()
     {
-        var quantum = Write("quantum.cab", Cab(Entries(folders: false), CabCompression.Quantum));
-        var converter = new ArchiveConverter { LocateSevenZip = () => null };
+        var pm2 = Write("pm2.lzh", Pm2());
+        var converter = new ArchiveConverter();
         await using var queue = new JobQueue(new ConverterCatalog([converter]));
-        var job = new ConversionJob([quantum], new Preset { TargetFormat = "zip" }, "ZIP");
+        var job = new ConversionJob([pm2], new Preset { TargetFormat = "zip" }, "ZIP");
         await queue.RunAsync(job);
 
         var file = Assert.Single(job.Files);
         Assert.Equal(FileState.Failed, file.State);
-        Assert.Equal("error.archive_needs_7zip", file.ErrorKey);
-        Assert.Contains("Quantum", file.ErrorDetail);
+        Assert.Equal("error.archive_unsupported", file.ErrorKey);
+        Assert.Contains("-pm2-", file.ErrorDetail);
         Assert.Empty(job.Outputs);
+    }
+
+    /// <summary>An LHA archive in a method only PMarc for CP/M wrote, which nothing public describes.</summary>
+    private static byte[] Pm2()
+    {
+        var archive = Lzh([new("a.txt", Words(100))], "-lh0-", 2);
+        "-pm2-"u8.CopyTo(archive.AsSpan(2));
+        return FixLevel2Crc(archive);
     }
 
     /// <summary>A level-2 LHA header's own CRC (extended header 0x00) after a test changed the header.</summary>
@@ -470,6 +543,23 @@ public class ArchiveLongTailTests(EngineFixture fx) : IClassFixture<EngineFixtur
 
         var window = Cab(files, CabCompression.LzxStored, window: 22);
         Assert.Contains("damaged", await RefusedAsync(Write("window.cab", window), "cab"));
+        Assert.Contains("damaged", await RefusedAsync(Write("window-q.cab", Cab(files, CabCompression.Quantum, window: 9)), "cab"));
+
+        // Quantum with changed bytes: refused, or other bytes of the sizes the cabinet states; never a hang or a crash.
+        for (var seed = 0; seed < 30; seed++)
+        {
+            var quantum = Cab(files, CabCompression.Quantum, checksums: false);
+            var (at, length) = FirstCabBlock(quantum);
+            Noise(20, seed).CopyTo(quantum, at + new Random(seed).Next(length - 20));
+            try
+            {
+                await UnpackAsync(Write("noise.cab", quantum), "cab");
+            }
+            catch (InvalidDataException ex)
+            {
+                Assert.Contains("damaged", ex.Message);
+            }
+        }
 
         // A corrupted MSZIP stream (no checksums to catch it first).
         var deflate = Cab(files, CabCompression.Mszip, checksums: false);

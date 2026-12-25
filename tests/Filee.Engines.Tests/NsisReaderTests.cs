@@ -401,7 +401,7 @@ public sealed class NsisReaderTests : IDisposable
     }
 
     [Fact]
-    public async Task The_tesseract_package_installs_from_its_nsis_installer_without_7zip()
+    public async Task The_tesseract_package_installs_from_its_nsis_installer()
     {
         var installer = Build(
         [
@@ -423,9 +423,7 @@ public sealed class NsisReaderTests : IDisposable
         var engineInstaller = new EngineInstaller(new HttpClient(new OneFile(component.Url, installer)), engines,
             new Dictionary<string, EngineComponent> { ["tesseract"] = component });
         var package = new EnginePackage("tesseract", ["tesseract"], 1, ["tesseract"]);
-        // Hidden for this test only: a process-wide FILEE_HIDE_7ZIP would hide 7-Zip from tests running beside it.
-        using (SevenZip.Hide())
-            await engineInstaller.InstallAsync(package, null, TestContext.Current.CancellationToken);
+        await engineInstaller.InstallAsync(package, null, TestContext.Current.CancellationToken);
 
         var folder = Path.Combine(engines, "tesseract");
         // Trimmed as before: no training programs, manuals, uninstaller, language data or installer plug-ins.
@@ -492,11 +490,11 @@ public sealed class NsisReaderTests : IDisposable
         Assert.Equal(SevenZipBytes, Directory.EnumerateFiles(ours, "*", SearchOption.AllDirectories).Sum(f => new FileInfo(f).Length));
         Assert.Equal(SevenZipManifest, Manifest(hashes));
 
-        if (SevenZip.Locate() is { } sevenZip)
+        if (SevenZipProgram.Executable is not null)
         {
             var theirs = NewFolder();
             clock.Restart();
-            await sevenZip.ExtractAsync(installer, theirs, [], _root, TestContext.Current.CancellationToken);
+            await SevenZipProgram.ExtractAsync(installer, theirs);
             TestContext.Current.TestOutputHelper?.WriteLine($"7-Zip: {clock.Elapsed.TotalSeconds:0.0} s");
             Assert.Equal(Hashes(theirs), hashes);
             // Both set the times the script names (plug-ins and the uninstaller have none).

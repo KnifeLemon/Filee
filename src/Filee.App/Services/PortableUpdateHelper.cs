@@ -9,7 +9,7 @@ namespace Filee.App.Services;
 internal static class PortableUpdateHelper
 {
     /// <summary>Programs in "engines" that older packages bundled and new ones don't; they go with the update.</summary>
-    private static readonly string[] RetiredEngines = ["rhwp"];
+    private static readonly string[] RetiredEngines = ["rhwp", "7zip"];
 
     internal static Func<ProcessStartInfo, Process?> StartProcess { get; set; } = psi => Process.Start(psi);
 

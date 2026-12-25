@@ -138,7 +138,7 @@ public sealed class NsisInstallerJobTests(EngineFixture fx) : IClassFixture<Engi
         using var cancel = new CancellationTokenSource();
         cancel.Cancel();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new ArchiveConverter { LocateSevenZip = () => null }.ConvertAsync(
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new ArchiveConverter().ConvertAsync(
             new ConversionStep(setup, FormatRegistry.Program, FormatRegistry.Folder, new Preset { TargetFormat = FormatRegistry.Folder }, new HwpxAssert.FixedPath(output), work),
             null, cancel.Token));
 
@@ -156,17 +156,18 @@ public sealed class NsisInstallerJobTests(EngineFixture fx) : IClassFixture<Engi
         Assert.Null(planner.Plan(FormatRegistry.Program, "mrpack"));
     }
 
-    /// <summary>A real installer on this PC against 7-Zip's listing (FILEE_NSIS_INSTALLER, FILEE_7ZIP).</summary>
+    /// <summary>A real installer on this PC (FILEE_NSIS_INSTALLER) against what 7-Zip unpacks from it.</summary>
     [Fact]
-    public async Task A_real_installer_unpacks_the_files_7zip_lists()
+    public async Task A_real_installer_unpacks_the_files_7zip_unpacks()
     {
-        var (setup, tool) = (Environment.GetEnvironmentVariable("FILEE_NSIS_INSTALLER"), Environment.GetEnvironmentVariable("FILEE_7ZIP"));
-        Assert.SkipUnless(File.Exists(setup) && File.Exists(tool), "set FILEE_NSIS_INSTALLER and FILEE_7ZIP");
+        var setup = Environment.GetEnvironmentVariable("FILEE_NSIS_INSTALLER");
+        Assert.SkipUnless(File.Exists(setup) && SevenZipProgram.Executable is not null, "set FILEE_NSIS_INSTALLER, with 7-Zip in engines/7zip");
         var output = Path.Combine(fx.NewFolder(), "out");
-        await new ArchiveConverter { LocateSevenZip = () => null }.ConvertAsync(
+        await new ArchiveConverter().ConvertAsync(
             new ConversionStep(setup!, FormatRegistry.Program, FormatRegistry.Folder, new Preset { TargetFormat = FormatRegistry.Folder }, new HwpxAssert.FixedPath(output), fx.NewFolder()),
             null, Ct);
-        var listed = (await new SevenZip(tool!).ListAsync(setup!, Ct)).Where(e => !e.IsFolder).Select(e => e.Path.Replace('\\', '/')).ToHashSet();
-        Assert.Subset(Files(output).ToHashSet(), listed);
+        var theirs = fx.NewFolder();
+        await SevenZipProgram.ExtractAsync(setup!, theirs);
+        Assert.Subset(Files(output).ToHashSet(), Files(theirs).ToHashSet());
     }
 }

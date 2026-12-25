@@ -6,6 +6,10 @@
 // 16 bits, frames may carry Intel E8 call translation, and every reset interval the state (repeat offsets, tree
 // lengths, header) starts over, which is what lets CHM readers start in the middle of the stream.
 //
+// Windows images and the files Windows compresses in place ("Windows Imaging File Format") hold LZX in pieces of 32 KB,
+// each on its own, with two differences: no header, the translation always works for a file size of 12,000,000, and a
+// block's length is one bit for the usual 32 KB, or 16 bits (24 with windows of 64 KB and more).
+//
 // Damaged input fails with InvalidDataException: unknown block types, trees with more codes than lengths allow,
 // codes that are not in a tree, matches that reach before the start of the data or past their block, and input that
 // ends early. The caller says how many bytes to produce, so the output can't grow beyond its limit.
@@ -25,6 +29,9 @@ internal sealed class LzxDecoder
 
     /// <summary>Bytes the decoder may read past the end of its input (as zeros) before the input counts as cut short.</summary>
     private const int MaxOverrun = 64;
+
+    /// <summary>The file size the E8 translation of Windows images works with.</summary>
+    private const int ImageFileSize = 12_000_000;
 
     private static readonly int[] ExtraBits = new int[52];
     private static readonly uint[] PositionBase = new uint[51];
@@ -50,6 +57,7 @@ internal sealed class LzxDecoder
     private readonly int _windowMask;
     private readonly int _mainSymbols;
     private readonly int _resetFrames;
+    private readonly bool _image;
 
     private readonly byte[] _pretreeLengths = new byte[PretreeSymbols];
     private readonly byte[] _mainLengths;
@@ -75,7 +83,8 @@ internal sealed class LzxDecoder
 
     /// <param name="windowBits">Window size as a power of two, 15 to 21.</param>
     /// <param name="resetInterval">Frames between state resets; 0 for none.</param>
-    public LzxDecoder(LzxInput input, int windowBits, int resetInterval)
+    /// <param name="image">The variant of Windows images.</param>
+    public LzxDecoder(LzxInput input, int windowBits, int resetInterval, bool image = false)
     {
         if (windowBits is < 15 or > 21)
             throw new InvalidDataException($"The LZX window size 2^{windowBits} is not supported.");
@@ -91,6 +100,12 @@ internal sealed class LzxDecoder
         _mainSymbols = NumChars + positionSlots * 8;
         _mainLengths = new byte[_mainSymbols];
         _resetFrames = Math.Max(0, resetInterval);
+        _image = image;
+        if (image)
+        {
+            _headerRead = _intelStarted = true;
+            _intelFileSize = ImageFileSize;
+        }
     }
 
     /// <summary>Decompresses <paramref name="length"/> bytes into <paramref name="output"/>.</summary>
@@ -153,7 +168,14 @@ internal sealed class LzxDecoder
         if (_blockType == 3 && (_blockLength & 1) == 1)
             _input.ReadByte();
         _blockType = (int)ReadBits(3);
-        _blockLength = (int)((ReadBits(16) << 8) | ReadBits(8));
+        if (!_image)
+            _blockLength = (int)((ReadBits(16) << 8) | ReadBits(8));
+        else if (ReadBits(1) == 1)
+            _blockLength = FrameSize;
+        else if (_window.Length >= 1 << 16)
+            _blockLength = (int)((ReadBits(16) << 8) | ReadBits(8));
+        else
+            _blockLength = (int)ReadBits(16);
         _blockRemaining = _blockLength;
         if (_blockLength == 0)
             throw new InvalidDataException("An LZX block is empty.");

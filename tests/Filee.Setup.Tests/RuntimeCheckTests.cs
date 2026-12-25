@@ -35,17 +35,17 @@ public class RuntimeCheckTests
         var app = temp.Sub("app");
         var system = temp.Sub("system32");
         Directory.CreateDirectory(system);
-        Directory.CreateDirectory(Path.Combine(app, "engines", "7zip"));
-        File.WriteAllBytes(Path.Combine(app, "engines", "7zip", "7z.exe"), PeImporting("VCRUNTIME140.dll", "KERNEL32.dll"));
+        Directory.CreateDirectory(Path.Combine(app, "engines", "exiftool"));
+        File.WriteAllBytes(Path.Combine(app, "engines", "exiftool", "exiftool.exe"), PeImporting("VCRUNTIME140.dll", "KERNEL32.dll"));
 
         var missing = Assert.Single(RuntimeCheck.FindMissing(app, system));
-        Assert.Equal(@"engines\7zip\7z.exe", missing.Program);
+        Assert.Equal(@"engines\exiftool\exiftool.exe", missing.Program);
         Assert.Equal("vcruntime140.dll", missing.Dll);
 
         // App-local copies next to it (as the build puts them) or the Redistributable in System32 both do.
-        File.WriteAllText(Path.Combine(app, "engines", "7zip", "vcruntime140.dll"), "");
+        File.WriteAllText(Path.Combine(app, "engines", "exiftool", "vcruntime140.dll"), "");
         Assert.Empty(RuntimeCheck.FindMissing(app, system));
-        File.Delete(Path.Combine(app, "engines", "7zip", "vcruntime140.dll"));
+        File.Delete(Path.Combine(app, "engines", "exiftool", "vcruntime140.dll"));
         File.WriteAllText(Path.Combine(system, "VCRUNTIME140.dll"), "");
         Assert.Empty(RuntimeCheck.FindMissing(app, system));
     }

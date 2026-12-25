@@ -13,8 +13,18 @@
 // PX the Unix mode, SL a symbolic link, CL / RE a directory moved out of a deep tree and back, CE more entries in
 // another block. Names come from Rock Ridge when present, else from Joliet, else the plain ISO 9660 names.
 // Directories that point back at a folder already read (a loop), extents beyond the image, deep trees and huge
-// listings are refused. UDF images (Windows install discs) are read by DiskImageReader; the El Torito boot image is not
-// unpacked. Written from ECMA-119, the Joliet specification and IEEE P1282 / P1281 (Rock Ridge, SUSP).
+// listings are refused. UDF images (Windows install discs) are read by DiskImageReader, which also calls this reader for
+// an ISO 9660 volume in a partition.
+//
+// Boot images ("El Torito" Bootable CD-ROM Format 1.0) are not files of the disc: descriptor type 0 named EL TORITO
+// SPECIFICATION has the block of the boot catalog (u32 at 71), 32-byte entries: a check entry (1, platform, the 16-bit
+// sum of it all is 0, 55 AA at its end), the default image, then for each further platform a header (0x90, 0x91 the
+// last; platform, how many images u16) and its images. An image has a mark (0x88 bootable, 0 not), its kind (0 none, 1
+// to 3 a floppy of 1.2, 1.44 or 2.88 MB, 4 a hard disk), the 512-byte sectors the BIOS loads (u16 at 6) and its block
+// (u32 at 8). They are unpacked to a folder "[BOOT]", by the names 7-Zip gives them, except those that are files of the
+// disc too (as on most Linux discs).
+//
+// Written from ECMA-119, the Joliet specification, IEEE P1282 / P1281 (Rock Ridge, SUSP) and El Torito.
 
 using System.Buffers.Binary;
 using System.Text;
@@ -31,6 +41,7 @@ internal static class IsoReader
     private const long MaxDirectorySize = 16 * 1024 * 1024;
     private const long MaxDirectoryBytes = 256 * 1024 * 1024;
     private const int MaxContinuations = 32;
+    private const int MaxBootImages = 32;
 
     /// <summary>A file's extent: from <c>Block</c>, <c>Size</c> bytes; interleaved, <c>Unit</c> blocks then <c>Gap</c> skipped.</summary>
     private sealed record Extent(long Block, long Size, int Unit = 0, int Gap = 0)
@@ -77,12 +88,20 @@ internal static class IsoReader
         return false;
     }
 
+    /// <summary>True when the image is an ISO 9660 disc.</summary>
+    public static bool IsDisc(string image)
+    {
+        using var stream = new FileStream(image, FileMode.Open, FileAccess.Read, FileShare.Read, SectorSize);
+        return Detect(stream);
+    }
+
     public static void Extract(string image, string folder, CancellationToken cancellationToken)
     {
         var name = Path.GetFileName(image);
         using var stream = new FileStream(image, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16);
         var walker = new Walker(stream, name, cancellationToken);
         var nodes = walker.Walk();
+        nodes.AddRange(walker.BootImages());
         ArchiveSafety.CheckListing([.. nodes.Select(n => new ArchiveItem(n.Path, n.IsFolder, n.IsFolder || n.IsLink ? 0 : n.Size, IsLink: n.IsLink))],
             name, stream.Length, folder);
 
@@ -98,8 +117,29 @@ internal static class IsoReader
         writer.Finish();
     }
 
+    /// <summary>True when <paramref name="volume"/> starts like an ISO 9660 one.</summary>
+    public static bool Detect(Stream volume) =>
+        DiskImagePartitions.ReadAt(volume, FirstDescriptor * SectorSize, 6) is { Length: 6 } head && head.AsSpan(1, 5).SequenceEqual("CD001"u8);
+
+    /// <summary>Lists an ISO 9660 volume inside a disk image; returns its label.</summary>
+    public static string? List(Stream volume, string name, List<DiskImageNode> nodes, NameTally names, CancellationToken cancellationToken)
+    {
+        var walker = new Walker(volume, name, cancellationToken);
+        var found = walker.Walk();
+        found.AddRange(walker.BootImages());
+        if (nodes.Count + found.Count > ArchiveSafety.EntryLimit)
+            throw ArchiveSafety.TooManyEntries(name);
+        foreach (var node in found)
+        {
+            names.Add(node.Path);
+            nodes.Add(new DiskImageNode(node.Path, node.IsFolder, node.IsLink, node.Size, node.Modified,
+                node.IsFolder || node.IsLink ? null : () => new ExtentStream(volume, node.Extents, walker.BlockSize)));
+        }
+        return walker.Label;
+    }
+
     /// <summary>Reads the descriptors and walks the directory tree.</summary>
-    private sealed class Walker(FileStream stream, string name, CancellationToken cancellationToken)
+    private sealed class Walker(Stream stream, string name, CancellationToken cancellationToken)
     {
         private readonly HashSet<long> _visited = [];
         private readonly List<Node> _nodes = [];
@@ -108,6 +148,10 @@ internal static class IsoReader
         private bool _joliet;
         private bool _rockRidge;
         private int _suspSkip;
+        private long? _bootCatalog;
+
+        /// <summary>The volume's name, if it has one.</summary>
+        public string? Label { get; private set; }
 
         /// <summary>The logical block size (2048 bytes in practice).</summary>
         public int BlockSize => _blockSize;
@@ -125,6 +169,8 @@ internal static class IsoReader
                     break;
                 if (sector[0] == 255)
                     break;
+                if (sector[0] == 0 && sector.AsSpan(7, 23).SequenceEqual("EL TORITO SPECIFICATION"u8))
+                    _bootCatalog ??= BinaryPrimitives.ReadUInt32LittleEndian(sector.AsSpan(71));
                 if (sector[0] == 1 && primary is null)
                     primary = (byte[])sector.Clone();
                 else if (sector[0] == 2 && joliet is null && IsJoliet(sector))
@@ -144,8 +190,109 @@ internal static class IsoReader
                 _joliet = true;
                 root = Record.Parse(joliet.AsSpan(156, 34), name);
             }
+            Label = Encoding.Latin1.GetString(primary.AsSpan(40, 32)).Trim(' ', '\0') is { Length: > 0 } label ? label : null;
             ReadDirectory(root.Block, root.Size, "", 0);
             return _nodes;
+        }
+
+        /// <summary>
+        /// The boot images that are no files of the disc, and their folder. A catalog that makes no sense counts as none:
+        /// the disc's own files are read either way.
+        /// </summary>
+        public List<Node> BootImages()
+        {
+            var images = new List<(bool Bootable, int Kind, Extent Extent)>();
+            if (_bootCatalog is not { } block || block * SectorSize > stream.Length - 64)
+                return [];
+            var catalog = DiskImagePartitions.ReadAt(stream, block * SectorSize, 32 * (2 + 2 * MaxBootImages));
+            var sum = 0;
+            for (var i = 0; i < 32; i += 2)
+                sum += BinaryPrimitives.ReadUInt16LittleEndian(catalog.AsSpan(i));
+            if (catalog[0] != 1 || catalog[30] != 0x55 || catalog[31] != 0xAA || (sum & 0xFFFF) != 0)
+                return [];
+            var starts = _nodes.SelectMany(n => n.Extents).Where(e => e.Size > 0).Select(e => e.Block * _blockSize).ToHashSet();
+            var last = false;
+            var left = 1; // images still to come before the next header
+            for (var at = 32; at + 32 <= catalog.Length && images.Count < MaxBootImages; at += 32)
+            {
+                var entry = catalog.AsSpan(at, 32);
+                if (left == 0)
+                {
+                    if (last || entry[0] is not (0x90 or 0x91))
+                        break;
+                    last = entry[0] == 0x91;
+                    left = BinaryPrimitives.ReadUInt16LittleEndian(entry[2..]);
+                    continue;
+                }
+                if (entry[0] == 0x44)
+                    continue; // more about the image before it
+                if (entry[0] is not (0x88 or 0))
+                    break;
+                left--;
+                var (kind, sectors, start) = (entry[1] & 0x0F, BinaryPrimitives.ReadUInt16LittleEndian(entry[6..]),
+                    BinaryPrimitives.ReadUInt32LittleEndian(entry[8..]) * (long)SectorSize);
+                if (start == 0 || start >= stream.Length || !starts.Add(start))
+                    continue;
+                images.Add((entry[0] == 0x88, kind, new Extent(start / _blockSize, Math.Min(stream.Length - start, BootSize(kind, sectors, start)))));
+            }
+            if (images.Count == 0)
+                return [];
+            var nodes = new List<Node> { new() { Path = "[BOOT]", IsFolder = true } };
+            for (var i = 0; i < images.Count; i++)
+            {
+                var (bootable, kind, extent) = images[i];
+                var type = kind switch { 0 => "NoEmul", 1 => "1.2M", 2 => "1.44M", 3 => "2.88M", 4 => "HardDisk", _ => $"{kind}" };
+                var node = new Node { Path = $"[BOOT]/{(images.Count > 1 ? $"{i + 1}-" : "")}{(bootable ? "Boot" : "NotBoot")}-{type}.img" };
+                node.Extents.Add(extent);
+                nodes.Add(node);
+            }
+            return nodes;
+        }
+
+        /// <summary>
+        /// The bytes of a boot image: a floppy's by its kind, a hard disk's by its partition table; without emulation the
+        /// sectors the BIOS loads, or when that says nothing (0 or 1, as UEFI has it) up to what lies next on the disc.
+        /// </summary>
+        private long BootSize(int kind, int sectors, long start)
+        {
+            switch (kind)
+            {
+                case 1:
+                    return 1200 * 1024;
+                case 2:
+                    return 1440 * 1024;
+                case 3:
+                    return 2880 * 1024;
+                case 4:
+                    {
+                        var table = DiskImagePartitions.ReadAt(stream, start, 512);
+                        if (table.Length == 512 && table[510] == 0x55 && table[511] == 0xAA)
+                        {
+                            var end = 0L;
+                            for (var i = 446; i < 510; i += 16)
+                                end = Math.Max(end, (long)BinaryPrimitives.ReadUInt32LittleEndian(table.AsSpan(i + 8)) + BinaryPrimitives.ReadUInt32LittleEndian(table.AsSpan(i + 12)));
+                            if (end > 0)
+                                return end * 512;
+                        }
+                        break;
+                    }
+                case 0 when sectors <= 1:
+                    {
+                        var next = stream.Length;
+                        foreach (var extent in _nodes.SelectMany(n => n.Extents))
+                        {
+                            if (extent.Size > 0 && extent.Block * _blockSize > start)
+                                next = Math.Min(next, extent.Block * _blockSize);
+                        }
+                        foreach (var folder in _visited)
+                        {
+                            if (folder * _blockSize > start)
+                                next = Math.Min(next, folder * _blockSize);
+                        }
+                        return next - start;
+                    }
+            }
+            return Math.Max(1, sectors) * 512L;
         }
 
         private static bool IsJoliet(byte[] descriptor)
@@ -390,7 +537,7 @@ internal static class IsoReader
     }
 
     /// <summary>Reads a file's extents one after the other.</summary>
-    private sealed class ExtentStream(FileStream image, List<Extent> extents, int blockSize) : Stream
+    private sealed class ExtentStream(Stream image, List<Extent> extents, int blockSize) : Stream
     {
         private int _index;
         private long _offset;

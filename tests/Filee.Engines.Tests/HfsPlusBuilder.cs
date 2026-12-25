@@ -321,7 +321,9 @@ internal static class HfsPlusBuilder
 
     /// <summary>A B-tree of the records in order; <paramref name="places"/> gives where each one's data lies in it.</summary>
     /// <param name="attributes">2: big keys; 4: index keys as long as they are.</param>
-    private static byte[] Tree(List<(byte[] Key, byte[] Data)> records, int nodeSize, ushort maxKey, byte compare, uint attributes, out int[] places)
+    /// <param name="indexKey">Makes an index node's key of a record's; null when they are the same.</param>
+    internal static byte[] Tree(List<(byte[] Key, byte[] Data)> records, int nodeSize, ushort maxKey, byte compare, uint attributes, out int[] places,
+        Func<byte[], byte[]>? indexKey = null)
     {
         places = new int[records.Count];
         var nodes = new List<byte[]> { new byte[nodeSize] };
@@ -361,7 +363,7 @@ internal static class HfsPlusBuilder
                 nodes.Add(node);
                 var child = new byte[4];
                 BinaryPrimitives.WriteInt32BigEndian(child, number);
-                above.Add((firstKey, child));
+                above.Add((height == 1 && indexKey is not null ? indexKey(firstKey) : firstKey, child));
             }
             if (height == 1)
                 (firstLeaf, lastLeaf) = (start, nodes.Count - 1);

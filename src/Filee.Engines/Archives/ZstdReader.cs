@@ -1,9 +1,9 @@
 // Reads Zstandard data (.zst, the outer layer of .tar.zst, zstd RPM payloads) with SharpCompress's decoder (MIT).
 // Frames follow one another (what "zstd -c a b > ab.zst" makes), and skippable frames (magic 0x184D2A5?) are passed
 // over. Filee checks the first frame's magic itself, so a file that isn't zstd is "not an archive" instead of an empty
-// result, and turns the decoder's errors into Filee's messages. A frame whose window is larger than 128 MiB (made with
-// "zstd --long=28" or more) is left to 7-Zip, as the zstd tool refuses it without --memory: the decoder would set the
-// window aside before a single byte shows the file is real.
+// result, and turns the decoder's errors into Filee's messages. The decoder sets a frame's window aside before a single
+// byte shows the file is real, so windows over 128 MiB (made with "zstd --long=28" to 31, the largest there is) are
+// read only when they take no more than half of the memory the PC has.
 
 using System.Buffers.Binary;
 using SharpCompress.Compressors.ZStandard;
@@ -18,12 +18,18 @@ internal sealed class ZstdReader : Stream
     private const uint SkippableMagic = 0x184D2A50;
 
     private readonly DecompressionStream _decoder;
+    private const int UsualWindow = 27, LargestWindow = 31;
+
     private readonly string _name;
+    private readonly int _largestWindow;
 
     /// <summary>Reads zstd frames from the current position of <paramref name="input"/> (which stays open).</summary>
-    public ZstdReader(Stream input, string name)
+    /// <param name="memory">The memory there is; null for what the PC has.</param>
+    public ZstdReader(Stream input, string name, long? memory = null)
     {
         _name = name;
+        var half = Math.Max(1, (memory ?? GC.GetGCMemoryInfo().TotalAvailableMemoryBytes) / 2);
+        _largestWindow = Math.Clamp(System.Numerics.BitOperations.Log2((ulong)half), UsualWindow, Environment.Is64BitProcess ? LargestWindow : LargestWindow - 1);
         if (input.CanSeek) // the data of an encrypted ZIP entry can't
         {
             Span<byte> magic = stackalloc byte[4];
@@ -33,6 +39,7 @@ internal sealed class ZstdReader : Stream
             input.Position = start;
         }
         _decoder = new DecompressionStream(new NonClosingStream(input), leaveOpen: false);
+        _decoder.SetParameter(ZSTD_dParameter.ZSTD_d_windowLogMax, _largestWindow);
     }
 
     /// <summary>True for the magic of a zstd frame or a skippable frame.</summary>
@@ -63,7 +70,7 @@ internal sealed class ZstdReader : Stream
         }
         catch (ZstdException ex) when (ex.Code == ZSTD_ErrorCode.ZSTD_error_frameParameter_windowTooLarge)
         {
-            throw new NotSupportedException("The zstd window is larger than 128 MiB (made with zstd --long).", ex);
+            throw ArchiveSafety.Oversized(_name, $"it needs more than the {ArchiveSafety.FormatSize(1L << _largestWindow)} of memory Filee can give its zstd window here");
         }
         catch (ZstdException ex)
         {

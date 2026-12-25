@@ -3,7 +3,7 @@
 // engines (FFmpeg, calibre, Pandoc, Ghostscript, LibreOffice, Tesseract …) are looked up in this order: a copy the
 // user chose in Settings → Engines (OwnCopies), Filee's own copy (installer or download, the tested version), then one
 // already on the PC (on the PATH or where its installer puts it), so nobody has to download a second FFmpeg they
-// already have. WeasyPrint, Mayo and 7-Zip skip the last step (UsesSystemCopy).
+// already have. WeasyPrint and Mayo skip the last step (UsesSystemCopy).
 
 using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
@@ -80,7 +80,6 @@ public sealed class EngineEnvironment(string dataDirectory)
         ["calibre"] = [windows ? "ebook-convert.exe" : "ebook-convert"],
         ["mayo"] = [windows ? "mayo-conv.exe" : "mayo-conv"],
         ["weasyprint"] = [windows ? "weasyprint.exe" : "weasyprint"],
-        ["7zip"] = [windows ? "7z.exe" : "7zz"],
         ["tesseract"] = [windows ? "tesseract.exe" : "tesseract"],
         ["whisper"] = [windows ? "whisper-cli.exe" : "whisper-cli"],
         ["exiftool"] = [windows ? "exiftool.exe" : "exiftool"],
@@ -147,19 +146,18 @@ public sealed class EngineEnvironment(string dataDirectory)
         SearchSystem && UsesSystemCopy(id) ? SystemCopies.GetOrAdd(id, FindOnSystem) : null;
 
     /// <summary>
-    /// False for packages Filee never takes from the PC (<see cref="NeverFromSystem"/>). 7-Zip, whose installed version
-    /// and switches are unknown, is used only as Filee downloads it or as the user picks it in Settings → Engines (so the
-    /// Engines page never shows a 7-Zip on the PC as installed).
+    /// False for packages Filee never takes from the PC (<see cref="NeverFromSystem"/>): only as Filee downloads them or
+    /// as the user picks them in Settings → Engines.
     /// </summary>
     public static bool UsesSystemCopy(string id) => !NeverFromSystem.Contains(id);
 
     /// <summary>
     /// Engines never taken from the PC: WeasyPrint, used only as Filee's copy or one the user picked (an old copy on
-    /// the PATH may not know --allowed-protocols, #1403), Mayo, for the same reason (its settings are known from 0.10),
-    /// and 7-Zip (see <see cref="UsesSystemCopy"/>). Settings → Engines doesn't report a copy of these found on the PC either, since it
+    /// the PATH may not know --allowed-protocols, #1403), and Mayo, for the same reason (its settings are known from
+    /// 0.10). Settings → Engines doesn't report a copy of these found on the PC either, since it
     /// would never be used.
     /// </summary>
-    private static readonly HashSet<string> NeverFromSystem = ["weasyprint", "mayo", "7zip"];
+    private static readonly HashSet<string> NeverFromSystem = ["weasyprint", "mayo"];
 
     /// <summary>A program of the copy of package <paramref name="id"/> on the PC, or null.</summary>
     public static string? SystemProgram(string id, string program) =>

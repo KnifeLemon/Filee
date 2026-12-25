@@ -1,14 +1,15 @@
 // Reads .xz files (The .xz File Format 1.2.1): one or more streams, each a 12-byte header (magic, flags naming the
 // check, CRC-32), blocks (header with the filter chain and optional sizes, LZMA2 data, padding to four bytes, check),
 // an index that lists every block's unpadded and unpacked size, and a 12-byte footer. Streams may be followed by
-// zero padding in multiples of four bytes. Only the LZMA2 filter alone is read: BCJ and delta chains are refused as
-// unsupported. Every header CRC, the check (CRC-32, CRC-64 or SHA-256) and the index are verified.
+// zero padding in multiples of four bytes. Before LZMA2 a block may have up to three filters (the branch converters for
+// x86, PowerPC, IA-64, ARM, ARM Thumb, SPARC, ARM64 and RISC-V, and delta), undone by the same streams as in a 7z
+// archive; any other filter is refused as unsupported. Every header CRC, the check (CRC-32, CRC-64 or SHA-256) and the index are verified.
 //
 // Limits: the dictionary each block names is refused past the caller's limit before anything is allocated, and the
 // window grows with the output (LzmaDecoder). What the stream unpacks to is not limited here: the caller copies it
 // through ArchiveFiles.CopyLimited with an UnpackBudget, like every other single-stream decoder.
 //
-// Threads: a block whose header names both sizes (as xz, 7-Zip and Filee write them with several threads) is read
+// Threads: a block without other filters whose header names both sizes (as xz, 7-Zip and Filee write them with several threads) is read
 // whole, then decoded and checked on a worker thread while the next block headers are read (Lzma2Parallel bounds how
 // many and how large). Blocks are handed out in order; a block that fails on its thread is decoded again on the
 // reader's thread as it is read, so damaged data gives the same bytes and the same error, at the same place, as the
@@ -41,6 +42,7 @@ internal sealed class XzReader : Stream
     private int _checkType;
     private byte[] _streamFlags = [];
     private Lzma2Reader? _block;
+    private Stream? _filtered; // the block through its other filters, when it has any
     private Check? _check;
     private long _blockStart;
     private int _blockHeaderSize;
@@ -150,7 +152,7 @@ internal sealed class XzReader : Stream
                     break;
                 case Step.BlockData:
                     {
-                        var n = _block!.Read(buffer);
+                        var n = _filtered is { } filtered ? filtered.Read(buffer) : _block!.Read(buffer);
                         if (n > 0)
                         {
                             _check!.Append(buffer[..n]);
@@ -243,14 +245,24 @@ internal sealed class XzReader : Stream
 
         var filters = (flags & 0x03) + 1;
         uint? dictionary = null;
+        var chain = new List<(long Id, byte[] Properties)>();
         for (var i = 0; i < filters; i++)
         {
             var id = ReadVarint(header, ref at, end);
             var propertiesSize = ReadVarint(header, ref at, end);
             if (propertiesSize > end - at)
                 throw Damaged("a block header is cut short");
-            if (id != XzFormat.Lzma2FilterId || i != filters - 1 || propertiesSize != 1)
-                throw new InvalidDataException($"{_name} uses an xz filter Filee does not read (only LZMA2 alone).");
+            if (i < filters - 1)
+            {
+                chain.Add((id, header.AsSpan(at, (int)propertiesSize).ToArray()));
+                CheckFilter(chain[^1].Id, chain[^1].Properties);
+                at += (int)propertiesSize;
+                continue;
+            }
+            if (id != XzFormat.Lzma2FilterId)
+                throw new NotSupportedException($"the xz filter 0x{id:X}");
+            if (propertiesSize != 1)
+                throw Damaged("the LZMA2 properties have an unknown size");
             dictionary = XzFormat.DictionaryFromProperty(header[at]) ?? throw Damaged("the LZMA2 dictionary size is out of range");
             at += (int)propertiesSize;
         }
@@ -264,11 +276,54 @@ internal sealed class XzReader : Stream
 
         _blockHeaderSize = size;
         _blockUnpacked = 0;
-        if (TryDecodeAhead(dictionary!.Value))
+        if (chain.Count == 0 && TryDecodeAhead(dictionary!.Value))
             return;
         _check = Check.Create(_checkType);
-        _block = new Lzma2Reader(_input, dictionary.Value, _declaredUnpacked, _cancellationToken);
+        _block = new Lzma2Reader(_input, dictionary!.Value, _declaredUnpacked, _cancellationToken);
+        _filtered = null;
+        // The encoder went through the chain from the first filter to LZMA2, so the last before LZMA2 is undone first.
+        for (var i = chain.Count - 1; i >= 0; i--)
+            _filtered = Undo(chain[i].Id, chain[i].Properties, _filtered ?? new Lzma2Stream(_block));
         _step = Step.BlockData;
+    }
+
+    /// <summary>Refuses a filter before LZMA2 that is not known, or whose properties the format does not allow.</summary>
+    private void CheckFilter(long id, byte[] properties)
+    {
+        if (id == XzFormat.DeltaFilterId)
+        {
+            if (properties.Length != 1)
+                throw Damaged("a delta filter's properties have an unknown size");
+            return;
+        }
+        // The least distance between two instructions, which a start offset has to keep.
+        var alignment = id switch
+        {
+            XzFormat.X86FilterId => 1u,
+            XzFormat.ArmThumbFilterId or XzFormat.RiscVFilterId => 2u,
+            XzFormat.PowerPcFilterId or XzFormat.ArmFilterId or XzFormat.SparcFilterId or XzFormat.Arm64FilterId => 4u,
+            XzFormat.Ia64FilterId => 16u,
+            _ => throw new NotSupportedException($"the xz filter 0x{id:X}"),
+        };
+        if (properties.Length is not (0 or 4) || properties.Length == 4 && BinaryPrimitives.ReadUInt32LittleEndian(properties) % alignment != 0)
+            throw Damaged("a branch filter's start offset is out of range");
+    }
+
+    private static Stream Undo(long id, byte[] properties, Stream inner)
+    {
+        var start = properties.Length == 4 ? BinaryPrimitives.ReadUInt32LittleEndian(properties) : 0;
+        return id switch
+        {
+            XzFormat.DeltaFilterId => new DeltaStream(inner, properties[0] + 1),
+            XzFormat.X86FilterId => new BcjStream(inner, start),
+            XzFormat.PowerPcFilterId => new BranchStream(inner, SevenZipCoders.Ppc, start),
+            XzFormat.Ia64FilterId => new BranchStream(inner, SevenZipCoders.Ia64, start),
+            XzFormat.ArmFilterId => new BranchStream(inner, SevenZipCoders.Arm, start),
+            XzFormat.ArmThumbFilterId => new BranchStream(inner, SevenZipCoders.ArmThumb, start),
+            XzFormat.SparcFilterId => new BranchStream(inner, SevenZipCoders.Sparc, start),
+            XzFormat.Arm64FilterId => new BranchStream(inner, SevenZipCoders.Arm64, start),
+            _ => new BranchStream(inner, SevenZipCoders.RiscV, start),
+        };
     }
 
     /// <summary>
@@ -361,6 +416,7 @@ internal sealed class XzReader : Stream
         var checkSize = CheckBlockEnd(_input, packed, _declaredPacked, _declaredUnpacked, _blockUnpacked, _checkType, _check!, _name);
         _blocks.Add((_blockHeaderSize + packed + checkSize, _blockUnpacked));
         _block = null;
+        _filtered = null;
         _check = null;
         _step = Step.BlockOrIndex;
     }

@@ -56,7 +56,7 @@ public class ApfsTests(EngineFixture fx) : VolumeTestBase(fx), IClassFixture<Eng
     [MemberData(nameof(SevenZipVariants))]
     public async Task Sevenzip_unpacks_the_same_volumes_to_the_same_files(string variant)
     {
-        Assert.SkipUnless(SevenZipExe is not null, "7-Zip is the independent reader of the builder's images (optional engine, not installed)");
+        Assert.SkipUnless(SevenZipExe is not null, "7-Zip is the independent reader of the builder's images; it is missing (pwsh build/fetch-engines.ps1 -Only 7zip)");
         var entries = Files();
         await AssertSevenZipAgreesAsync(ApfsBuilder.Build(entries, OptionsByName[variant]), entries, variant);
     }
@@ -85,16 +85,16 @@ public class ApfsTests(EngineFixture fx) : VolumeTestBase(fx), IClassFixture<Eng
         Assert.Equal(["1 EFI/boot.txt", "2 Filee APFS/a.txt", "2 Filee APFS/sub/b.txt"], Snapshot(both).Keys);
     }
 
-    // ───────── Left to 7-Zip or refused ─────────
+    // ───────── Refused ─────────
 
     [Fact]
-    public async Task Encrypted_volumes_are_refused_and_other_kinds_left_to_7zip()
+    public async Task Encrypted_volumes_are_refused_and_other_kinds_refused_by_name()
     {
         Assert.Contains("password", await RefusedAsync(ApfsBuilder.Build(Files(), new ApfsOptions(Encrypted: true))));
         foreach (var (block, offset, value, reason) in new[] { ("superblock", 64, 1, "10.12"), ("superblock", 65, 1, "Fusion"), ("volume", 56, 0x21, "sealed") })
         {
             var image = ApfsBuilder.Build(Files(), new ApfsOptions(Older: true), (i, l) => l.Change(i, l.Blocks[block], b => b[l.Blocks[block] + offset] = (byte)value));
-            Assert.Contains(reason, await NeedsSevenZipAsync(image));
+            Assert.Contains(reason, await UnsupportedAsync(image));
         }
     }
 

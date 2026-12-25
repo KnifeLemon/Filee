@@ -27,7 +27,7 @@
 // container with several volumes gives each a folder "<number> <name>". Hard links are entries with the same inode, each
 // unpacked. Left out: symbolic links, devices, the system's own files, and files whose content is only in iCloud. Files
 // macOS keeps compressed are read through DiskImageDecmpfs. An encrypted volume refuses the container; sealed system
-// volumes, Fusion drives and containers of macOS 10.12 are left to 7-Zip.
+// volumes, Fusion drives and containers of macOS 10.12 are refused.
 //
 // Every object is checked against its checksum, the container's blocks and the kind it must be; every offset against
 // its node; a tree's levels must go down by one and no node may come twice; folders are checked against a depth and

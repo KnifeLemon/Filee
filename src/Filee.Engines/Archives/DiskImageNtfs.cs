@@ -28,7 +28,7 @@
 // (its DOS name only when it has no other). Left out: the file system's own files (records 0 to 15 and what lies
 // below them), deleted records, every data stream but the unnamed one, symbolic links, junctions, sockets and the like,
 // and cloud files whose content was never on the disk. An encrypted (EFS) file refuses the volume like every encrypted
-// archive; files packed by Windows' system compression or deduplication leave it to 7-Zip. Files whose folder is gone
+// archive; files packed by Windows' system compression are read by WofStream; deduplicated ones refuse it. Files whose folder is gone
 // (chkdsk would find them) go into "found.000", so none is lost quietly.
 //
 // Record sizes, attributes, run lists and references are checked against the record, the table and the volume; the
@@ -67,6 +67,11 @@ internal sealed class DiskImageNtfs
     private const string LostFolder = "found.000";
 
     private const long Hole = -1;
+
+    /// <summary>The reparse point and the stream of a file Windows compressed in place.</summary>
+    private const uint SystemCompressed = 0x80000017;
+
+    private const string CompressedStream = "WofCompressedData";
 
     private readonly Stream _volume;
     private readonly string _name;
@@ -120,6 +125,11 @@ internal sealed class DiskImageNtfs
         private ReadOnlySpan<byte> Span => Record.AsSpan(At, Length);
         public bool NonResident => Span[8] != 0;
         public bool Named => Span[9] != 0;
+
+        public bool IsNamed(string name) =>
+            BinaryPrimitives.ReadUInt16LittleEndian(Span[10..]) is var at && Span[9] == name.Length && at + name.Length * 2 <= Length
+            && Encoding.Unicode.GetString(Span.Slice(at, name.Length * 2)) == name;
+
         public ushort Flags => BinaryPrimitives.ReadUInt16LittleEndian(Span[12..]);
         public bool Encrypted => (Flags & 0x4000) != 0;
         public int Compression => Flags & 0xFF;
@@ -518,6 +528,8 @@ internal sealed class DiskImageNtfs
                         if (value.Length < 4)
                             throw Damaged("a reparse point is out of bounds");
                         tag = BinaryPrimitives.ReadUInt32LittleEndian(value);
+                        if (tag == SystemCompressed && WofStream.Describe(value).Problem is { } problem)
+                            throw new NotSupportedException(problem);
                         break;
                     }
                 case DataAttribute when !attribute.Named && !isFolder && (!attribute.NonResident || attribute.FirstCluster == 0):
@@ -546,13 +558,12 @@ internal sealed class DiskImageNtfs
         const uint offline = 0x1000, recallOnOpen = 0x40000, recallOnRead = 0x400000;
         if ((tag & nameSurrogate) != 0 || tag is appLink or socket or fifo or charDevice or blockDevice)
             return true; // a symbolic link, a junction, a mount point, …
-        if (isFolder)
+        if (isFolder || tag == SystemCompressed)
             return false; // a cloud folder and the like: its files say themselves what they are
         if ((tag & cloudMask) == cloud)
             return (fileAttributes & (offline | recallOnOpen | recallOnRead)) != 0;
         throw new NotSupportedException(tag switch
         {
-            0x80000017 => "NTFS files packed by Windows' system compression",
             0x80000013 => "NTFS files packed by Windows' deduplication",
             _ => $"NTFS files with a reparse point of type 0x{tag:X8}",
         });
@@ -579,7 +590,17 @@ internal sealed class DiskImageNtfs
     private Stream Open(uint number)
     {
         var record = ReadRecord(number);
-        var data = Map(Pieces(number, record, Attributes(record)).SelectMany(Attributes).Where(a => a.Type == DataAttribute && !a.Named).ToList());
+        var attributes = Pieces(number, record, Attributes(record)).SelectMany(Attributes).ToList();
+        var data = Map(attributes.FindAll(a => a.Type == DataAttribute && !a.Named));
+        if (attributes.Find(a => a.Type == ReparsePoint) is { Record: not null } reparse && Value(reparse, 64 * 1024) is { Length: >= 4 } value
+            && BinaryPrimitives.ReadUInt32LittleEndian(value) == SystemCompressed)
+        {
+            var packed = Map(attributes.FindAll(a => a.Type == DataAttribute && a.IsNamed(CompressedStream)));
+            var size = data.Resident?.Length ?? data.Size;
+            if (WofStream.Describe(value).Method is not { } method || packed is { Runs.Count: 0, Resident: null or [] } && size > 0)
+                throw Damaged("a compressed file's data is missing");
+            return new WofStream(packed.Resident is { } small ? new MemoryStream(small, writable: false) : new FileData(this, packed), method, size, _name);
+        }
         return data.Resident is { } bytes ? new MemoryStream(bytes, writable: false) : new FileData(this, data);
     }
 
@@ -763,14 +784,14 @@ internal sealed class DiskImageNtfs
         private long _position;
 
         public override bool CanRead => true;
-        public override bool CanSeek => false;
+        public override bool CanSeek => true;
         public override bool CanWrite => false;
         public override long Length => data.Size;
 
         public override long Position
         {
             get => _position;
-            set => throw new NotSupportedException();
+            set => _position = value >= 0 ? value : throw new ArgumentOutOfRangeException(nameof(value));
         }
 
         public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
@@ -809,7 +830,12 @@ internal sealed class DiskImageNtfs
         }
 
         public override void Flush() { }
-        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => Position = origin switch
+        {
+            SeekOrigin.Begin => offset,
+            SeekOrigin.Current => _position + offset,
+            _ => data.Size + offset,
+        };
         public override void SetLength(long value) => throw new NotSupportedException();
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }

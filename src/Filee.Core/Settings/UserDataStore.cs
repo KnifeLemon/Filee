@@ -593,9 +593,9 @@ internal static class SettingsMigrations
     /// The steps of the built-in engines (Filee 3.0) start at 200, so 2.x has the numbers up to 199 for its own. Builds of
     /// their branch had them at 150 to 168 until 2026-12-25 and saved schemas up to 168: these numbers say what the ones
     /// 50 higher do (<see cref="Renumbered"/>), and main's steps from 150 on haven't run. No released Filee has saved
-    /// them. 150 to 155 are main's; when a release takes more numbers, this range starts after them.
+    /// them. 150 to 157 are main's; when a release takes more numbers, this range starts after them.
     /// </summary>
-    private static bool HasBranchNumbers(int schema) => schema is >= 156 and <= 168;
+    private static bool HasBranchNumbers(int schema) => schema is >= 158 and <= 168;
 
     /// <summary>
     /// Builds of the branch from before main's 147–149 (Filee 2.8.0) had steps of their own under those numbers and saved
@@ -606,7 +606,19 @@ internal static class SettingsMigrations
     /// <summary>The schema <paramref name="schema"/> is by today's numbers.</summary>
     private static int Renumbered(int schema) => HasEarlierNumbers(schema) ? schema + 53 : HasBranchNumbers(schema) ? schema + 50 : schema;
 
-    private static bool IsRhwp(string engine) => engine.Equals("rhwp", StringComparison.OrdinalIgnoreCase);
+    /// <summary>
+    /// Forgets an engine Filee no longer uses: its place in the order (the others keep theirs), the user's own copy and
+    /// the update notice already shown.
+    /// </summary>
+    private static void RemoveEngine(AppSettings settings, string engine)
+    {
+        bool Is(string id) => id.Equals(engine, StringComparison.OrdinalIgnoreCase);
+        settings.EnginePriority.RemoveAll(Is);
+        foreach (var id in settings.EngineOwnCopies.Keys.Where(Is).ToList())
+            settings.EngineOwnCopies.Remove(id);
+        foreach (var id in settings.NotifiedEngineVersions.Keys.Where(Is).ToList())
+            settings.NotifiedEngineVersions.Remove(id);
+    }
 
     public static void Apply(AppSettings settings)
     {
@@ -720,13 +732,11 @@ internal static class SettingsMigrations
         //       the Filee renderer", and LibreOffice for HWP before it) are no settings any more: what a file still says
         //       of them is ignored and not written back.
         if (from < 219)
-        {
-            settings.EnginePriority.RemoveAll(IsRhwp);
-            foreach (var id in settings.EngineOwnCopies.Keys.Where(IsRhwp).ToList())
-                settings.EngineOwnCopies.Remove(id);
-            foreach (var id in settings.NotifiedEngineVersions.Keys.Where(IsRhwp).ToList())
-                settings.NotifiedEngineVersions.Remove(id);
-        }
+            RemoveEngine(settings, "rhwp");
+
+        // v220: 7-Zip is gone: Filee reads the archives it was for itself.
+        if (from < 220)
+            RemoveEngine(settings, "7zip");
 
         if (settings.Triggers.Count == 0)
             settings.Triggers = TriggerGesture.Defaults();
@@ -1684,6 +1694,12 @@ internal static class SettingsMigrations
         // v155: Excalidraw drawings (.excalidraw, #2480) learn the vector donut; custom claims stay put.
         if (from < 155 || branchNumbers)
             changed |= LearnExtensions(profiles, out _, ["excalidraw"]);
+        // v156: Audacity projects (.aup4, .aup3, #1767) learn the audio donut; custom claims stay put.
+        if (from < 156 || branchNumbers)
+            changed |= LearnExtensions(profiles, out _, ["aup4", "aup3"]);
+        // v157: RIS references (.ris, #2386) learn the data donut; custom claims stay put.
+        if (from < 157 || branchNumbers)
+            changed |= LearnExtensions(profiles, out _, ["ris"]);
         // v203: UYAP documents (.udf, #1338) learn their documents donut; custom claims stay put.
         if (from < 203)
             changed |= LearnExtensions(profiles, out _, ["udf"]);

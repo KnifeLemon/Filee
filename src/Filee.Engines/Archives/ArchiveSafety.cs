@@ -1,13 +1,13 @@
 // Guards for unpacking archives from anywhere: entries that would land outside the target folder ("zip slip"),
 // symbolic links, encrypted content, archives that would not fit on the disk and decompression bombs. Every reader
-// (Filee's own, SharpCompress, and 7-Zip when it is installed) lists the archive first and goes through CheckListing;
+// (Filee's own and SharpCompress) lists the archive first and goes through CheckListing;
 // what is written while unpacking is counted by UnpackBudget. Also the error messages for them.
 
 using System.Globalization;
 
 namespace Filee.Engines.Archives;
 
-/// <summary>Checks and path helpers shared by 7-Zip and the built-in archive readers.</summary>
+/// <summary>Checks and path helpers shared by the archive readers.</summary>
 internal static class ArchiveSafety
 {
     /// <summary>More entries than this are refused: real archives stay far below, "entry bombs" do not.</summary>
@@ -73,24 +73,10 @@ internal static class ArchiveSafety
     public static bool IsTooDeep(string entryPath) => Depth(entryPath) > MaxPathDepth;
 
     /// <summary>
-    /// Refuses a 7-Zip listing with encrypted entries (unless their password was given), entries or hard links pointing
-    /// outside the target folder, too many entries, more data than the drive of <paramref name="targetDirectory"/> can
-    /// hold, or a bomb.
-    /// </summary>
-    /// <param name="hasPassword">A password was given for it (#1791): encrypted entries are unpacked with it.</param>
-    public static void CheckListing(IReadOnlyList<SevenZipEntry> entries, string archiveName, long archiveLength, string targetDirectory,
-        bool hasPassword = false)
-    {
-        // Without a password the app asks for one (ArchivePasswordException) instead of refusing the archive.
-        if (!hasPassword && entries.Any(e => e.IsEncrypted))
-            throw PasswordNeeded(archiveName, wrongPassword: false);
-        CheckListing([.. entries.Select(e => new ArchiveItem(e.Path, e.IsFolder, e.Size, false, e.IsSymbolicLink, e.HardLink))],
-            archiveName, archiveLength, targetDirectory);
-    }
-
-    /// <summary>
-    /// The same checks for a listing made in-process. Symbolic links pass: they are left out, never followed. A hard
-    /// link counts at the size of the file it names, since it is unpacked as a copy of that file.
+    /// Refuses a listing with encrypted entries, entries or hard links pointing outside the target folder, too many
+    /// entries, more data than the drive of <paramref name="targetDirectory"/> can hold, or a bomb. Symbolic links pass:
+    /// they are left out, never followed. A hard link counts at the size of the file it names, since it is unpacked as a
+    /// copy of that file.
     /// </summary>
     public static void CheckListing(IReadOnlyList<ArchiveItem> items, string archiveName, long archiveLength, string targetDirectory)
     {
@@ -269,7 +255,7 @@ internal static class ArchiveSafety
 
     /// <summary>
     /// An archive Filee refuses on purpose (password, unsafe path, bomb, too many entries). Unlike damage or a
-    /// feature an in-process reader lacks, it is final: 7-Zip is not asked to try again.
+    /// feature a reader lacks, it is final: no other reader is asked to try again.
     /// </summary>
     private static InvalidDataException Refusal(string message)
     {

@@ -216,6 +216,54 @@ public sealed class EngineInstallerTests : IDisposable
     }
 
     [Fact]
+    public async Task An_AppImages_program_folder_is_unpacked_without_running_it()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        Directory.CreateDirectory(_root);
+        var file = Path.Combine(_root, "Tool.AppImage");
+        byte[] archive = [.. SquashFsBuilder.Elf(4000, wide: true), .. SquashFsBuilder.Build(
+            [new("AppRun", "start"u8.ToArray()), new("usr/bin/tool", "program"u8.ToArray()), new("usr/lib/x", "library"u8.ToArray())], new SquashFsOptions("zstd"))];
+        File.WriteAllBytes(file, archive);
+        var installer = Installer(new FakeServer(new()));
+        var staging = Path.Combine(_root, "staging");
+        await installer.UnpackAppImageAsync("tool", file, staging, ct);
+
+        Assert.Equal("program", File.ReadAllText(Path.Combine(staging, "bin", "tool")));
+        Assert.Equal("library", File.ReadAllText(Path.Combine(staging, "lib", "x")));
+        Assert.False(File.Exists(Path.Combine(staging, "AppRun")));
+
+        File.WriteAllBytes(file, archive[..(archive.Length / 2)]);
+        await Assert.ThrowsAsync<InvalidDataException>(() => installer.UnpackAppImageAsync("tool", file, Path.Combine(_root, "broken"), ct));
+    }
+
+    [Fact]
+    public async Task An_AppImage_is_unpacked_without_running_it_and_a_broken_update_keeps_the_working_copy()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var package = new EnginePackage("mayo", ["mayo"], 1, ["mayo"]);
+        var name = EngineEnvironment.ProgramName("mayo-conv.exe");
+        var archive = (byte[])[.. SquashFsBuilder.Elf(4000, wide: true), .. SquashFsBuilder.Build(
+            [new("AppRun", "start"u8.ToArray()), new("usr/bin/" + name, "program"u8.ToArray()), new("usr/lib/x", "library"u8.ToArray())], new SquashFsOptions("zstd"))];
+        var component = Component("mayo", "appimage", archive);
+        var installer = Installer(new FakeServer(new() { [component.Url] = archive }), component);
+        await installer.InstallAsync(package, null, ct);
+
+        var broken = archive[..(archive.Length / 2)];
+        var update = Component("mayo", "appimage", broken) with { Version = "2.0" };
+        var updating = Installer(new FakeServer(new() { [update.Url] = broken }), update);
+        await Assert.ThrowsAnyAsync<Exception>(() => updating.InstallAsync(package, null, ct));
+
+        var folder = Path.Combine(_root, "mayo");
+        Assert.Equal("program", File.ReadAllText(Path.Combine(folder, "bin", name)));
+        Assert.Equal("library", File.ReadAllText(Path.Combine(folder, "lib", "x")));
+        Assert.False(File.Exists(Path.Combine(folder, "AppRun")));
+        Assert.True(installer.IsUpToDate(package));
+        Assert.False(updating.IsUpToDate(package));
+        Assert.Empty(Directory.GetDirectories(_root, "~*"));
+        Assert.Empty(Directory.GetFiles(Path.Combine(_root, ".downloads")));
+    }
+
+    [Fact]
     public async Task A_package_another_Filee_is_installing_is_neither_downloaded_nor_removed()
     {
         var archive = Zip(("tool.exe", "binary"));
@@ -664,12 +712,13 @@ public sealed class EngineInstallerTests : IDisposable
     }
 
     [Fact]
-    public void Java_and_h2orestart_from_an_earlier_filee_are_removed()
+    public void Engines_of_an_earlier_filee_are_removed()
     {
         var jre = Path.Combine(_root, "jre");
+        var sevenZip = Path.Combine(_root, "7zip");
         var h2o = Path.Combine(_root, "libreoffice", "share", "extensions", "H2Orestart");
         var ownExtension = Path.Combine(_root, "libreoffice", "share", "extensions", "dict-ko");
-        foreach (var folder in new[] { jre, h2o, ownExtension })
+        foreach (var folder in new[] { jre, sevenZip, h2o, ownExtension })
         {
             Directory.CreateDirectory(Path.Combine(folder, "lib"));
             File.WriteAllText(Path.Combine(folder, ".filee-component"), "hash");
@@ -681,6 +730,7 @@ public sealed class EngineInstallerTests : IDisposable
         Installer(new FakeServer(new())).RemoveRetired();
 
         Assert.False(Directory.Exists(jre));
+        Assert.False(Directory.Exists(sevenZip));
         Assert.False(Directory.Exists(h2o));
         Assert.True(Directory.Exists(ownExtension));
         Assert.True(Directory.Exists(foreign));
@@ -709,13 +759,13 @@ public sealed class EngineInstallerTests : IDisposable
     }
 
     [Fact]
-    public void A_7zip_on_the_pc_is_never_shown_as_installed()
+    public void A_mayo_on_the_pc_is_never_shown_as_installed()
     {
-        // 7-Zip is used only as Filee downloads it (or as the user picks it): without the download it is not
+        // Mayo is used only as Filee downloads it (or as the user picks it): without the download it is not
         // installed, whatever the PATH or Program Files hold.
-        var sevenZip = Component("7zip", "zip", Zip(("7zz", "x")));
-        var installer = Installer(new FakeServer(new()), sevenZip);
-        var copy = installer.StatusOf(new EnginePackage("7zip", ["7zip"], 1, []));
+        var mayo = Component("mayo", "zip", Zip(("mayo-conv", "x")));
+        var installer = Installer(new FakeServer(new()), mayo);
+        var copy = installer.StatusOf(new EnginePackage("mayo", ["mayo"], 1, []));
         Assert.Equal(EngineCopyStatus.NotInstalled, copy.Status);
         Assert.False(copy.FromSystem);
     }

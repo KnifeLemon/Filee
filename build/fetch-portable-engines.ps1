@@ -2,21 +2,40 @@
 param(
     [Parameter(Mandatory)][ValidateSet('linux-x64', 'linux-arm64', 'osx-x64', 'osx-arm64')][string]$Runtime,
     [Parameter(Mandatory)][string]$Destination,
-    # 7-Zip, an optional engine the app downloads, for the archive tests in CI. No package contains an engine.
+    # 7-Zip, for the archive tests in CI only: Filee doesn't use it. No package contains an engine.
     [ValidateSet('7zip')][string[]]$Only = @('7zip')
 )
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-$manifestPath = Join-Path $PSScriptRoot '../src/Filee.Engines/Infrastructure/engines.json'
-$manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json -AsHashtable
-$components = $manifest.platforms[$Runtime].components
+# Pinned here, not in engines.json: the app doesn't know it. build/fetch-engines.ps1 pins it for Windows.
+$mac = @{
+    url = 'https://github.com/ip7z/7zip/releases/download/25.01/7z2501-mac.tar.xz'
+    sha256 = '26AA75BC262BB10BF0805617B95569C3035C2C590A99F7DB55C7E9607B2685E0'
+    kind = 'tar.xz'
+}
+$components = @{
+    '7zip' = @{
+        'linux-x64' = @{
+            url = 'https://github.com/ip7z/7zip/releases/download/26.06/7z2606-linux-x64.tar.xz'
+            sha256 = '2B539CF067B2AD48E1BAA5093DBAA8818B73542D1222A0FFDE9DC5F2922EA62E'
+            kind = 'tar.xz'
+        }
+        'linux-arm64' = @{
+            url = 'https://github.com/ip7z/7zip/releases/download/26.06/7z2606-linux-arm64.tar.xz'
+            sha256 = 'EDCC408AACCE77DA5223728F2ECEB5E9F6DC713B8A9DF934AD21E2A7F7560627'
+            kind = 'tar.xz'
+        }
+        'osx-x64' = $mac
+        'osx-arm64' = $mac
+    }
+}
 $cache = Join-Path $PSScriptRoot '.cache/portable-downloads'
 New-Item -ItemType Directory -Force -Path $cache, $Destination | Out-Null
 $Destination = (Resolve-Path -LiteralPath $Destination).Path
 
 foreach ($name in $Only) {
-    $component = $components[$name]
+    $component = $components[$name][$Runtime]
     if (-not $component -or $component.sha256 -notmatch '^[0-9a-fA-F]{64}$') {
         throw "A pinned $name download is missing for $Runtime."
     }

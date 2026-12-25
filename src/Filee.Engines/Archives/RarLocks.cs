@@ -13,8 +13,8 @@
 // RAR 4: blocks of CRC-16, type, flags, size. With 0x80 in the main header every later header is 8 bytes of salt and the
 // header, encrypted and filled up to 16-byte blocks. An encrypted file (flag 4) has its salt after its name.
 // AES-128-CBC; key and IV come from SHA-1 over 2^18 rounds of password (UTF-16LE), salt and a 3-byte round number.
-// RAR 4 hashes passwords of 28 characters and more in a way of its own, and versions before 2.9 have older ciphers:
-// both are left to 7-Zip.
+// RAR 4 hashes passwords of 29 characters and more in a way of its own (RarSha1). Versions before 2.9 have older ciphers,
+// of which there is no description to write a reader from: they are refused.
 //
 // A file that goes on in the next volume is one CBC stream there. Service blocks (comments, recovery records, the quick
 // open list) are left out of the view. Each file's checksum is compared once it is unpacked.
@@ -57,7 +57,8 @@ internal sealed class RarLocks : IDisposable
     private const int BlockSize = 16;
     private const long MaxHeaderBytes = 512L << 20;
     private const int Rar4KeyRoundsPower = 18;
-    private const int Rar4PasswordLimit = 28;
+    /// <summary>The shortest password RAR 4 hashes in its own way (see <see cref="RarSha1"/>).</summary>
+    private const int Rar4LongPassword = 29;
 
     private static ReadOnlySpan<byte> Rar4Signature => [(byte)'R', (byte)'a', (byte)'r', (byte)'!', 0x1A, 0x07, 0x00];
     private static ReadOnlySpan<byte> Rar5Signature => [(byte)'R', (byte)'a', (byte)'r', (byte)'!', 0x1A, 0x07, 0x01, 0x00];
@@ -605,15 +606,16 @@ internal sealed class RarLocks : IDisposable
     private (byte[] Key, byte[] Iv) Rar4Key(byte[] salt)
     {
         var password = _lock.Password;
-        if (password.Length >= Rar4PasswordLimit)
-            throw new NotSupportedException($"a RAR 4 password of {Rar4PasswordLimit} characters or more");
         var both = _lock.Key("rar4 " + Convert.ToHexString(salt), 1L << Rar4KeyRoundsPower, () =>
         {
             // The IV: one byte of the hash as it stands after each sixteenth. The key: its first 16 bytes, turned round
             // in fours.
             var result = new byte[2 * BlockSize];
-            var hash = _lock.HashRounds(HashAlgorithmName.SHA1, [.. Encoding.Unicode.GetBytes(password), .. salt], Rar4KeyRoundsPower, 3,
-                (sixteenth, state) => result[BlockSize + sixteenth] = state[^1]);
+            byte[] seed = [.. Encoding.Unicode.GetBytes(password), .. salt];
+            void NoteIv(int sixteenth, byte[] state) => result[BlockSize + sixteenth] = state[^1];
+            var hash = password.Length < Rar4LongPassword
+                ? _lock.HashRounds(HashAlgorithmName.SHA1, seed, Rar4KeyRoundsPower, 3, NoteIv)
+                : RarSha1.HashRounds(seed, Rar4KeyRoundsPower, NoteIv, _cancellationToken);
             for (var i = 0; i < BlockSize; i++)
                 result[i] = hash[i ^ 3];
             return result;
