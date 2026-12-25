@@ -180,6 +180,10 @@ zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他�
 - **CMYK colours of print PDFs stay as they are** (by @HarryHeYu, #1027). A PDF whose colours name an embedded CMYK
   profile, without an output intent, had its ink values converted on the way to CMYK JPG and TIFF.
 
+- **macOS 27.3: Filee names the right permission** (#2554). Apple moved the permission that shortcuts and dragging with
+  ⌥ Option need from **Accessibility** to **System & App Protection Override**, and Filee still sent you to the old
+  place. The texts on **Home** and **Shortcuts** now name both.
+
 - **Linux: the first donut opens at the cursor** (by @hemanthexe, #1905). On Hyprland, the
   first donut after Filee started could open in the top left corner of the screen.
 
