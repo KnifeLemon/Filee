@@ -31,6 +31,9 @@ ko: 리눅스 Hyprland에서 Filee를 켠 뒤 처음 여는 도넛이 화면 구
 ko: STEP 모델(.step, .stp)을 STL, 3MF, 이미지 등으로 변환해요 (윈도우에서 Mayo 설치 필요)
 ko: Excalidraw 그림(.excalidraw)을 SVG, PDF와 이미지로 변환할 수 있어요
 ko: 사진 프리셋에 로고 워터마크를 넣을 수 있어요. 사진이 밝은지 어두운지 보고 로고를 흰색이나 검은색으로 맞춰요
+ko: Audacity 프로젝트(.aup4, .aup3)를 MP3, M4A 등 오디오로 변환할 수 있어요 (실시간 효과는 적용되지 않아요)
+ko: 참고문헌 파일(.ris)을 CSV와 엑셀 표로 변환할 수 있어요
+ko: 윈도우에서도 복사한 파일이나 이미지를 단축키로 변환할 수 있어요 (설정의 단축키에서 켜세요)
 en: In File Explorer, Ctrl + Alt + Space no longer leaves out one of the selected files
 en: Conversions no longer wait forever after the history could not be saved
 en: A TIFF saved with layers in Photoshop becomes one picture, not one per layer
@@ -42,6 +45,9 @@ en: On Linux with Hyprland, the first donut after Filee starts opens at the curs
 en: STEP models (.step, .stp) convert to STL, 3MF, pictures and more, with Mayo installed on Windows
 en: Excalidraw drawings (.excalidraw) convert to SVG, PDF and pictures
 en: Picture presets can put your logo on every picture, white or black to stand out where it lands
+en: Audacity projects (.aup4, .aup3) convert to MP3, M4A and other audio; realtime effects aren't applied
+en: Reference files (.ris) convert to CSV and Excel tables
+en: On Windows too, a shortcut can convert the files or picture you copied (turn it on in Settings → Shortcuts)
 zh: 在资源管理器中按 Ctrl + Alt + Space 打开圆环时，不再漏掉一个选中的文件
 zh: 历史记录无法保存后，后续转换不再一直等待
 zh: Photoshop 保存的分层 TIFF 会转换成一张图片，不再每个图层一张
@@ -53,6 +59,9 @@ zh: 在 Linux 的 Hyprland 上，启动 Filee 后第一次打开的圆环会出�
 zh: STEP 模型（.step、.stp）可转换为 STL、3MF、图片等（Windows 上需安装 Mayo）
 zh: Excalidraw 绘图（.excalidraw）可转换为 SVG、PDF 和图片
 zh: 图片预设可以在每张图片上加上你的标志，并按所在位置的明暗自动用白色或黑色
+zh: Audacity 项目（.aup4、.aup3）可转换为 MP3、M4A 等音频（不应用实时效果）
+zh: 参考文献文件（.ris）可转换为 CSV 和 Excel 表格
+zh: Windows 上也可以用快捷键转换已复制的文件或图片（在“设置 → 快捷操作”中开启）
 -->
 
 ### New formats
@@ -77,7 +86,20 @@ zh: 图片预设可以在每张图片上加上你的标志，并按所在位置�
   children are clipped to their frame and take its opacity; unknown elements and missing or damaged pictures are left
   out with a notice.
 
+- **Audacity projects convert to audio** (by @YusufMntm, #1767). Drop an `.aup4` or `.aup3` and get an MP3, M4A,
+  FLAC, WAV or any other audio format, without opening Audacity. Clips, volume, envelopes, pan, mute and solo are mixed
+  down. Realtime effects aren't applied and stretched clips are left out, and the result says so.
+
+- **References (`.ris`) become a table** (by @luis3698, #2386). Files exported by Zotero, EndNote and library databases
+  convert to CSV, Excel and the other table formats, one row per reference, with its title, authors, year, publication,
+  DOI, abstract and more.
+
 ### New tools and features
+
+- **Convert what you copied, on Windows too** (by @YusufMntm, #2504). Copy files in any file manager, press a shortcut
+  with **Convert what's on the clipboard** turned on, and the donut opens with them. A copied picture, such as a
+  screenshot, works too. The results go back on the clipboard. No shortcut does this until you turn it on in
+  Settings → Shortcuts.
 
 - **Logo watermark for pictures** (by @lightscape-jm, #2093). Picture presets have a **Watermark** card: choose a
   PNG, WebP or SVG logo and its place (nine spots, with the arrow keys too), size and margin (as parts of each
