@@ -3,6 +3,7 @@
 // files refused like the other PDF conversions, and Ghostscript's rewrite when it is installed. The PDFs are built in
 // the tests: photos (noise, so they don't compress to nothing) drawn small at a high resolution, and Helvetica text.
 
+using System.Buffers.Binary;
 using System.IO.Compression;
 using Filee.Core.Conversion;
 using Filee.Core.Presets;
@@ -200,8 +201,10 @@ public class PdfCompressionTests(EngineFixture fx) : IClassFixture<EngineFixture
         }
     }
 
-    [Fact]
-    public async Task A_jpeg_2000_photo_is_scaled_down_too()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // the file claims 60000 x 60000 pixels: seen in its header, so it isn't decoded and stays
+    public async Task A_jpeg_2000_photo_is_scaled_down_too(bool claimsMore)
     {
         var dir = fx.NewFolder();
         var source = Path.Combine(dir, "jpx.pdf");
@@ -214,7 +217,14 @@ public class PdfCompressionTests(EngineFixture fx) : IClassFixture<EngineFixture
                 graphics.DrawImage(picture, 72, 72, 288, 216); // 400 dpi
             var image = page.Elements.GetDictionary("/Resources")!.Elements.GetDictionary("/XObject")!.Elements.Values
                 .Select(PdfCompressor.Resolve).OfType<PdfDictionary>().Single();
-            image.Stream.Value = photo.ToByteArray(MagickFormat.Jp2);
+            var data = photo.ToByteArray(MagickFormat.Jp2);
+            if (claimsMore)
+            {
+                var size = data.AsSpan().IndexOf((ReadOnlySpan<byte>)[0xFF, 0x4F, 0xFF, 0x51]) + 8; // SIZ: the picture's and the tile's size
+                foreach (var at in new[] { size, size + 4, size + 16, size + 20, data.AsSpan().IndexOf("ihdr"u8) + 4, data.AsSpan().IndexOf("ihdr"u8) + 8 })
+                    BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(at), 60_000);
+            }
+            image.Stream.Value = data;
             image.Elements.SetName("/Filter", "/JPXDecode");
             image.Elements.Remove("/DecodeParms");
             image.Elements.Remove("/SMask");
@@ -226,6 +236,11 @@ public class PdfCompressionTests(EngineFixture fx) : IClassFixture<EngineFixture
         AssertDone(job);
         using var result = PdfReader.Open(job.Outputs.Single(), PdfDocumentOpenMode.Import);
         var kept = Assert.Single(ImagesOf(result));
+        if (claimsMore)
+        {
+            Assert.Equal("/JPXDecode", kept.Elements.GetName("/Filter"));
+            return;
+        }
         Assert.InRange(kept.Elements.GetInteger("/Width"), 598, 602);
         Assert.Equal("/DCTDecode", kept.Elements.GetName("/Filter"));
     }

@@ -272,6 +272,10 @@ internal static class PdfCompressor
                 if (components == 4 || Parms(image) is { } dct && dct.Elements.ContainsKey("/ColorTransform")
                     || jpx && (elements.ContainsKey("/Decode") || elements.GetInteger("/SMaskInData") != 0))
                     return null;
+                // The header first: a small damaged or hostile file can claim a size that takes gigabytes to decode.
+                var info = new MagickImageInfo(data);
+                if (info.Width != width || info.Height != height)
+                    return null;
                 var jpeg = new MagickImage(data, !jpx ? MagickFormat.Jpeg : data is [0xFF, 0x4F, ..] ? MagickFormat.J2k : MagickFormat.Jp2);
                 var gray = jpeg.ColorSpace == ColorSpace.Gray || jpeg.ChannelCount == 1;
                 if (jpeg.Width != width || jpeg.Height != height || gray != (components == 1) || jpeg.ColorSpace == ColorSpace.CMYK || jpeg.HasAlpha)
