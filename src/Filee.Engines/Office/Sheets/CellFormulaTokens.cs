@@ -34,11 +34,44 @@ internal sealed class CellFormulaTokens(Func<string, int?> @extern, Func<int, st
     /// </summary>
     private static readonly Dictionary<string, string> Classes = new(StringComparer.Ordinal)
     {
-        ["COUNT"] = "R", ["IF"] = "VR", ["SUM"] = "R", ["AVERAGE"] = "R", ["MIN"] = "R", ["MAX"] = "R", ["ROW"] = "R", ["COLUMN"] = "R", ["NPV"] = "VR",
-        ["STDEV"] = "R", ["LOOKUP"] = "VR", ["INDEX"] = "RV", ["AND"] = "R", ["OR"] = "R", ["VAR"] = "R", ["IRR"] = "RV", ["MATCH"] = "VR", ["ROWS"] = "R",
-        ["COLUMNS"] = "R", ["OFFSET"] = "RV", ["CHOOSE"] = "VR", ["HLOOKUP"] = "VRRV", ["VLOOKUP"] = "VRRV", ["COUNTA"] = "R", ["PRODUCT"] = "R", ["STDEVP"] = "R",
-        ["VARP"] = "R", ["RANK"] = "VRV", ["MEDIAN"] = "R", ["SUMPRODUCT"] = "A", ["AVEDEV"] = "R", ["LARGE"] = "RV", ["SMALL"] = "RV", ["MODE"] = "A",
-        ["SUBTOTAL"] = "VR", ["SUMIF"] = "RVR", ["COUNTIF"] = "RV", ["COUNTBLANK"] = "R",
+        ["COUNT"] = "R",
+        ["IF"] = "VR",
+        ["SUM"] = "R",
+        ["AVERAGE"] = "R",
+        ["MIN"] = "R",
+        ["MAX"] = "R",
+        ["ROW"] = "R",
+        ["COLUMN"] = "R",
+        ["NPV"] = "VR",
+        ["STDEV"] = "R",
+        ["LOOKUP"] = "VR",
+        ["INDEX"] = "RV",
+        ["AND"] = "R",
+        ["OR"] = "R",
+        ["VAR"] = "R",
+        ["IRR"] = "RV",
+        ["MATCH"] = "VR",
+        ["ROWS"] = "R",
+        ["COLUMNS"] = "R",
+        ["OFFSET"] = "RV",
+        ["CHOOSE"] = "VR",
+        ["HLOOKUP"] = "VRRV",
+        ["VLOOKUP"] = "VRRV",
+        ["COUNTA"] = "R",
+        ["PRODUCT"] = "R",
+        ["STDEVP"] = "R",
+        ["VARP"] = "R",
+        ["RANK"] = "VRV",
+        ["MEDIAN"] = "R",
+        ["SUMPRODUCT"] = "A",
+        ["AVEDEV"] = "R",
+        ["LARGE"] = "RV",
+        ["SMALL"] = "RV",
+        ["MODE"] = "A",
+        ["SUBTOTAL"] = "VR",
+        ["SUMIF"] = "RVR",
+        ["COUNTIF"] = "RV",
+        ["COUNTBLANK"] = "R",
     };
 
     private static readonly string[] Operators = ["+", "-", "*", "/", "^", "&", "<", "<=", "=", ">=", ">", "<>"];
@@ -398,7 +431,7 @@ internal sealed class CellFormulaTokens(Func<string, int?> @extern, Func<int, st
 
     /// <summary>The row and the column of a corner as the tokens have them: which are relative is said with the column.</summary>
     private static (int Row, int Column)? Place(((int At, bool Fixed)? Row, (int At, bool Fixed)? Column) corner) =>
-        corner is ((<= MaxRow and var row, var rowStays), (<= MaxColumn and var column, var columnStays))
+        corner is (( <= MaxRow and var row, var rowStays), ( <= MaxColumn and var column, var columnStays))
             ? (row, column | (columnStays ? 0 : 0x4000) | (rowStays ? 0 : 0x8000)) : null;
 
     /// <summary>"$B$12", "B" or "12" at the place reached: its row and its column from 0, and whether each stays.</summary>

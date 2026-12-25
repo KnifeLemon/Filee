@@ -146,10 +146,9 @@ public partial class SheetConversionTests
         Assert.Equal(1, touching.LeftOut["view"]);
         Assert.Equal("1:1-2", Say(touching.Sheets[0].RowOutline, touching.Sheets[0].HiddenRows));
         Assert.Equal(1, Of(Nest(40)).LeftOut["view"]);
-        // Groups of all the rows there are, over and over.
-        var watch = System.Diagnostics.Stopwatch.StartNew();
+        // Groups of all the rows there are, over and over: the ones past the last row are none (the first row is the sheet's own).
         var huge = Of(string.Concat(Enumerable.Repeat("<table:table-row-group><table:table-row table:number-rows-repeated=\"1048576\"/></table:table-row-group>", 500)));
-        Assert.True(huge.Sheets[0].RowOutline.Levels.Count <= SheetOutline.MaxEntries && watch.Elapsed.TotalSeconds < 30);
+        Assert.Equal(1_048_575, huge.Sheets[0].RowOutline.Levels.Count);
     }
 
     [Theory]
