@@ -961,11 +961,11 @@ public sealed class ReportedCasesTests(EngineFixture fx) : IClassFixture<EngineF
         Assert.InRange(Where(page, "Body").Y, 72, 72 + 20);
 
         const string Across = "<w:tblpPr w:vertAnchor=\"text\" w:horzAnchor=\"text\" w:tblpX=\"1440\" w:tblpY=\"1\"/>";
-        var outer = $"<w:tbl><w:tblPr><w:tblW w:w=\"8000\" w:type=\"dxa\"/></w:tblPr><w:tblGrid><w:gridCol w:w=\"8000\"/></w:tblGrid><w:tr><w:tc>{OneCellTable("Nested", Across)}{P(R("Under"))}</w:tc></w:tr></w:tbl>";
+        var outer = $"<w:tbl><w:tblPr><w:tblW w:w=\"8000\" w:type=\"dxa\"/></w:tblPr><w:tblGrid><w:gridCol w:w=\"8000\"/></w:tblGrid><w:tr><w:tc>{OneCellTable("Nested", Across)}{P(R("Beside"))}</w:tc></w:tr></w:tbl>";
         var cells = Single(await DocxAsync(Docx(outer)));
-        // Its edge 72 pt in from the cell's text (its own text 5.4 pt further in), the cell's paragraph after it under it.
-        Assert.Equal(Where(cells, "Under").X + 72 + 5.4f, Where(cells, "Nested").X, 1f);
-        Assert.True(Where(cells, "Under").Y > Where(cells, "Nested").Y);
+        // Its edge 72 pt in from the cell's text (its own text 5.4 pt further in), the cell's paragraph after it beside it, in the 72 pt on its left.
+        Assert.Equal(Where(cells, "Beside").X + 72 + 5.4f, Where(cells, "Nested").X, 1f);
+        Assert.Equal(Where(cells, "Nested").Y, Where(cells, "Beside").Y, 1f);
     }
 
     // ───────────────────────── Word: right-to-left documents (#202, #216, #620) ─────────────────────────
