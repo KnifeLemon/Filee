@@ -1,4 +1,4 @@
-// Readers of the line-based text subtitle formats: SubRip (SRT), WebVTT, ASS/SSA, LRC, KuGou KRC and MicroDVD. SAMI,
+// Readers of the line-based text subtitle formats: SubRip (SRT), YouTube SBV, WebVTT, ASS/SSA, LRC, KuGou KRC and MicroDVD. SAMI,
 // TTML and SCC have their own files. Readers are lenient: missing blank lines, one- or two-digit fractions, comma or dot
 // before the milliseconds and stray styling codes are accepted, because subtitle files are hand-made as often as not.
 
@@ -12,7 +12,7 @@ namespace Filee.Engines.Subtitles;
 internal static partial class SubtitleReader
 {
     /// <summary>Format ids this engine reads.</summary>
-    public static readonly string[] Formats = ["srt", "ass", "ssa", "vtt", "smi", "lrc", "krc", "ttml", "sub", "scc"];
+    public static readonly string[] Formats = ["srt", "ass", "ssa", "vtt", "smi", "lrc", "krc", "ttml", "sub", "scc", "sbv"];
 
     /// <summary>Reads a file of format <paramref name="format"/> (decoding it with <see cref="SubtitleEncoding"/>).</summary>
     /// <exception cref="InvalidDataException">The file is not a subtitle file of that format or has no cues.</exception>
@@ -34,6 +34,7 @@ internal static partial class SubtitleReader
             "smi" => SamiReader.Read(text),
             "ttml" => TtmlReader.Read(text),
             "scc" => SccReader.Read(text),
+            "sbv" => ReadSbv(text),
             _ => throw new NotSupportedException($"Subtitles in '{format}' can't be read."),
         };
         document.Finish();
@@ -95,6 +96,45 @@ internal static partial class SubtitleReader
 
     private static TimeSpan Time(Match match, string prefix) => SubtitleTime.From(
         match.Groups[prefix + "h"].Value, match.Groups[prefix + "m"].Value, match.Groups[prefix + "s"].Value, match.Groups[prefix + "f"].Value);
+
+    // ───────────────────────── SBV ─────────────────────────
+
+    /// <summary>
+    /// YouTube's SBV: <c>0:00:00.599,0:00:04.160</c>, then the text. A number after a blank line is taken for a cue
+    /// number, one right below the text for a spoken one.
+    /// </summary>
+    private static SubtitleDocument ReadSbv(string text)
+    {
+        var document = new SubtitleDocument();
+        Match? timing = null;
+        List<string> body = [];
+
+        void Flush(bool beforeNextCue)
+        {
+            if (timing is null)
+                return;
+            if (beforeNextCue && body.Count > 1 && IsNumber(body[^1]) && string.IsNullOrWhiteSpace(body[^2]))
+                body.RemoveAt(body.Count - 1);
+            var cue = string.Join('\n', body).Replace("[br]", "\n", StringComparison.OrdinalIgnoreCase);
+            document.Add(Time(timing, "s"), Time(timing, "e"), cue.TrimEnd());
+        }
+
+        foreach (var line in text.Split('\n'))
+        {
+            if (SbvTiming().Match(line) is { Success: true } next)
+            {
+                Flush(beforeNextCue: true);
+                timing = next;
+                body = [];
+            }
+            else
+            {
+                body.Add(line);
+            }
+        }
+        Flush(beforeNextCue: false);
+        return document;
+    }
 
     // ───────────────────────── WebVTT ─────────────────────────
 
@@ -454,6 +494,9 @@ internal static partial class SubtitleReader
 
     [GeneratedRegex(@"(?<sh>\d+):(?<sm>\d{1,2}):(?<ss>\d{1,2})(?:[,.:](?<sf>\d{1,3}))?\s*-+>\s*(?<eh>\d+):(?<em>\d{1,2}):(?<es>\d{1,2})(?:[,.:](?<ef>\d{1,3}))?")]
     private static partial Regex SrtTiming();
+
+    [GeneratedRegex(@"^\s*(?<sh>\d{1,4}):(?<sm>\d{1,2}):(?<ss>\d{1,2})(?:\.(?<sf>\d+))?\s*,\s*(?<eh>\d{1,4}):(?<em>\d{1,2}):(?<es>\d{1,2})(?:\.(?<ef>\d+))?\s*$")]
+    private static partial Regex SbvTiming();
 
     [GeneratedRegex(@"^\s*(?:(?<sh>\d+):)?(?<sm>\d{1,2}):(?<ss>\d{2})[.,](?<sf>\d{1,3})\s+-->\s+(?:(?<eh>\d+):)?(?<em>\d{1,2}):(?<es>\d{2})[.,](?<ef>\d{1,3})")]
     private static partial Regex VttTiming();
