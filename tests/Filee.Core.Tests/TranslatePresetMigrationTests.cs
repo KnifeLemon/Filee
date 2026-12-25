@@ -144,7 +144,7 @@ public class TranslatePresetMigrationTests
         var profiles = Profiles();
         var before = Json(profiles);
         Assert.True(SettingsMigrations.ApplyToLibrary(68, presets, profiles));
-        Assert.Equal(["trim-transparent", Id, "to-png", "to-exp", "to-vp3", "to-hus", "embroidery-formats"], Ids(presets));
+        Assert.Equal(["trim-transparent", Id, "to-png", "to-exp", "to-vp3", "to-hus", "to-pec", "to-xxx", "to-sew", "embroidery-formats"], Ids(presets));
         Assert.Equal(before, Json(profiles));
 
         // No built-in preset before it: at the start.
@@ -152,7 +152,7 @@ public class TranslatePresetMigrationTests
         profiles = Profiles();
         before = Json(profiles);
         Assert.True(SettingsMigrations.ApplyToLibrary(68, presets, profiles));
-        Assert.Equal([Id, "tool-crop", "to-exp", "to-vp3", "to-hus", "embroidery-formats"], Ids(presets));
+        Assert.Equal([Id, "tool-crop", "to-exp", "to-vp3", "to-hus", "to-pec", "to-xxx", "to-sew", "embroidery-formats"], Ids(presets));
         Assert.Equal(before, Json(profiles));
     }
 

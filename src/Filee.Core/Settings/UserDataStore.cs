@@ -1523,6 +1523,20 @@ internal static class SettingsMigrations
                 changed = true;
             }
         }
+        // v145: three more popular machine formats join the embroidery folder of existing libraries.
+        if (from < 145)
+        {
+            foreach (var id in new[] { "to-pec", "to-xxx", "to-sew" }.Where(id => presets.All(p => p.Id != id)))
+                changed |= AddLikeNewLibrary(presets, id);
+            var shippedV144 = new[] { "to-dst", "to-jef", "to-pes", "to-exp", "to-vp3", "to-hus" };
+            var fresh = BuiltInData.CreatePresets().Single(p => p.Id == BuiltInData.EmbroideryGroupId).SubPresetIds;
+            if (presets.FirstOrDefault(p => p.Id == BuiltInData.EmbroideryGroupId) is { } group
+                && group.SubPresetIds.SequenceEqual(shippedV144))
+            {
+                group.SubPresetIds = [.. fresh];
+                changed = true;
+            }
+        }
         return changed;
     }
 

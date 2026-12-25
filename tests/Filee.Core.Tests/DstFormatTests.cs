@@ -53,7 +53,39 @@ public class DstFormatTests
             Assert.Contains(id, presets.Select(p => p.Id));
         Assert.Equal(BuiltInData.CreateProfiles().Single(p => p.Id == "embroidery").PresetIds, embroidery.PresetIds);
         var group = presets.Single(p => p.Id == BuiltInData.EmbroideryGroupId);
-        Assert.Equal(6, group.SubPresetIds.Count);
+        Assert.Equal(9, group.SubPresetIds.Count);
+    }
+
+    [Fact]
+    public void Version_145_adds_three_more_embroidery_formats_to_existing_libraries()
+    {
+        var presets = BuiltInData.CreatePresets();
+        var profiles = BuiltInData.CreateProfiles();
+        presets.RemoveAll(p => p.Id is "to-pec" or "to-xxx" or "to-sew");
+        var group = presets.Single(p => p.Id == BuiltInData.EmbroideryGroupId);
+        group.SubPresetIds = ["to-dst", "to-jef", "to-pes", "to-exp", "to-vp3", "to-hus"];
+
+        Assert.True(SettingsMigrations.ApplyToLibrary(144, presets, profiles));
+
+        foreach (var id in new[] { "to-pec", "to-xxx", "to-sew" })
+            Assert.Contains(id, presets.Select(p => p.Id));
+        Assert.Equal(BuiltInData.CreatePresets().Single(p => p.Id == BuiltInData.EmbroideryGroupId).SubPresetIds,
+            group.SubPresetIds);
+    }
+
+    [Fact]
+    public void Version_145_keeps_a_custom_embroidery_group()
+    {
+        var presets = BuiltInData.CreatePresets();
+        var profiles = BuiltInData.CreateProfiles();
+        presets.RemoveAll(p => p.Id is "to-pec" or "to-xxx" or "to-sew");
+        string[] members = ["to-dst", "to-sew"];
+        var group = presets.Single(p => p.Id == BuiltInData.EmbroideryGroupId);
+        group.SubPresetIds = [.. members];
+
+        SettingsMigrations.ApplyToLibrary(144, presets, profiles);
+
+        Assert.Equal(members, group.SubPresetIds);
     }
 
     [Fact]

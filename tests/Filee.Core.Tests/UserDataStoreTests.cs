@@ -365,7 +365,7 @@ public partial class UserDataStoreTests
     }
 
     [Fact]
-    public void Groups_keep_only_conversions_once_and_at_most_six()
+    public void Groups_keep_only_conversions_once_and_at_most_the_cap()
     {
         using var dir = new TempDir();
         var store = new UserDataStore(dir.Path);
@@ -383,10 +383,10 @@ public partial class UserDataStoreTests
         var reloaded = new UserDataStore(dir.Path);
         reloaded.Load();
 
-        // A deleted preset and a group in the group are dropped, a repeat counts once, the rest is cut at six.
+        // A deleted preset and a group in the group are dropped, a repeat counts once, the rest is cut at the cap.
         var group = reloaded.FindPreset("mine")!;
         Assert.True(group.IsGroup);
-        Assert.Equal(["to-png", "to-jpg", "to-webp", "to-bmp", "to-gif", "to-ico"], group.SubPresetIds);
+        Assert.Equal(["to-png", "to-jpg", "to-webp", "to-bmp", "to-gif", "to-ico", "to-tiff"], group.SubPresetIds);
         // No target format a Filee from before groups (which reads it as a conversion) could run it with.
         Assert.Equal(Preset.GroupTarget, group.TargetFormat);
         Assert.Null(Filee.Core.Formats.FormatRegistry.FindById(Preset.GroupTarget));

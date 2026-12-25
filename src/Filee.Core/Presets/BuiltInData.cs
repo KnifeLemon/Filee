@@ -222,11 +222,11 @@ public static class BuiltInData
         },
     ];
 
-    /// <summary>The default embroidery folder on the donut: the six most used machine formats.</summary>
+    /// <summary>The default embroidery folder on the donut: the most used machine formats.</summary>
     public const string EmbroideryGroupId = "embroidery-formats";
 
     /// <summary>
-    /// Embroidery targets: the six most used formats and the folder that fans them out on the donut.
+    /// Embroidery targets: the popular machine formats and the folder that fans them out on the donut.
     /// </summary>
     public static List<Preset> EmbroideryPresets() =>
     [
@@ -236,13 +236,16 @@ public static class BuiltInData
         new() { Id = "to-exp", Name = "EXP", TargetFormat = "exp" },
         new() { Id = "to-vp3", Name = "VP3", TargetFormat = "vp3" },
         new() { Id = "to-hus", Name = "HUS", TargetFormat = "hus" },
+        new() { Id = "to-pec", Name = "PEC", TargetFormat = "pec" },
+        new() { Id = "to-xxx", Name = "XXX", TargetFormat = "xxx" },
+        new() { Id = "to-sew", Name = "SEW", TargetFormat = "sew" },
         new()
         {
             Id = EmbroideryGroupId,
             Name = "Embroidery Formats",
             Kind = PresetKind.Group,
             TargetFormat = Preset.GroupTarget,
-            SubPresetIds = ["to-dst", "to-jef", "to-pes", "to-exp", "to-vp3", "to-hus"],
+            SubPresetIds = ["to-dst", "to-jef", "to-pes", "to-exp", "to-vp3", "to-hus", "to-pec", "to-xxx", "to-sew"],
         },
     ];
 
