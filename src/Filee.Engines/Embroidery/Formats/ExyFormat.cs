@@ -11,8 +11,9 @@ internal static class ExyFormat
 
     public static EmbroideryPattern Read(byte[] data)
     {
+        RequireZeroHeader(data, HeaderSize);
         var stitches = new EmbroideryStitchBuffer(Math.Max(1000, (int)Math.Ceiling((data.Length - HeaderSize) / 3.0 * 1.1)));
-        DstStitches.ParseStitches(data, stitches, HeaderSize);
+        DstStitches.ParseStitches(data, stitches, HeaderSize, requireEnd: true);
         return new EmbroideryPattern(stitches.ToArray(), stitches.Count);
     }
 

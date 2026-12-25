@@ -12,31 +12,41 @@ internal static class NewFormat
 
     public static EmbroideryPattern Read(byte[] data)
     {
-        var stitches = new EmbroideryStitchBuffer(Math.Max(1000, (int)Math.Ceiling((data.Length - Skip) / 3.0 * 1.1)));
+        if (data.Length < Skip + 3 || (data.Length - Skip) % 3 != 0)
+            throw new InvalidDataException("NEW: invalid record stream.");
+        var stitches = new EmbroideryStitchBuffer(Math.Max(1000, (data.Length - Skip) / 3 + 8));
         var pos = Skip;
         int x = 0, y = 0;
+        var ended = false;
         while (pos + 2 < data.Length)
         {
             int dx = data[pos];
             int dy = -data[pos + 1];
             var ctrl = data[pos + 2];
             pos += 3;
+            if ((ctrl & ~0x77) != 0 || (ctrl & 0x1f) is not (0x00 or 0x01 or 0x02 or 0x11))
+                throw new InvalidDataException("NEW: unknown control record.");
             if ((ctrl & 0x40) != 0)
                 dx = -dx;
             if ((ctrl & 0x20) != 0)
                 dy = -dy;
-            ctrl = (byte)(ctrl & ~0xe0);
-            if (ctrl == 0x11)
+            var cmd = ctrl & 0x1f;
+            if (cmd == 0x11)
+            {
+                ended = true;
                 break;
-            if ((ctrl & 0x02) != 0)
+            }
+            if (cmd == 0x02)
             {
                 stitches.Push(x, y, EmbroideryCommand.ColorChange);
                 continue;
             }
             x += dx;
             y += dy;
-            stitches.Push(x, y, (ctrl & 0x01) != 0 ? EmbroideryCommand.Jump : EmbroideryCommand.Stitch);
+            stitches.Push(x, y, (cmd & 0x01) != 0 ? EmbroideryCommand.Jump : EmbroideryCommand.Stitch);
         }
+        if (!ended)
+            throw new InvalidDataException("NEW: end record is missing.");
         stitches.Push(x, y, EmbroideryCommand.End);
         return new EmbroideryPattern(stitches.ToArray(), stitches.Count);
     }

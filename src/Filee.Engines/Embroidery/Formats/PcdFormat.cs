@@ -14,31 +14,33 @@ internal static class PcdFormat
 
     public static EmbroideryPattern Read(byte[] data)
     {
-        if (data.Length < 4)
-            throw new InvalidDataException("PCD file too short.");
+        if (data.Length < 4 + ColorSlots * 4 + 2 || data[0] != Version || data[2] != 0x10 || data[3] != 0x00)
+            throw new InvalidDataException("PCD: invalid header.");
         var pos = 2;
         var colorCount = ReadU16LE(data, pos);
         pos += 2;
+        if (colorCount > ColorSlots)
+            throw new InvalidDataException("PCD: invalid colour count.");
         var rawThreads = new List<EmbroideryThread>();
         for (var i = 0; i < colorCount; i++)
         {
-            if (pos + 3 >= data.Length)
-                break;
             rawThreads.Add(new EmbroideryThread(RgbToHex(data[pos], data[pos + 1], data[pos + 2])));
             pos += 4;
         }
-        if (pos + 2 > data.Length)
-            return new EmbroideryPattern([], 0, rawThreads.Take(1).ToList());
         pos += 2;
 
-        var stitches = new EmbroideryStitchBuffer(Math.Max(1000, (int)Math.Ceiling((data.Length - pos) / 9.0 * 1.1)));
+        var stitches = new EmbroideryStitchBuffer(Math.Max(1000, (data.Length - pos) / 9 + 8));
         var colorChangeCount = 0;
         double x = 0, y = 0;
         while (pos + 8 < data.Length)
         {
+            if (data[pos] != 0)
+                throw new InvalidDataException("PCD: invalid record padding.");
             pos += 1;
             x = ReadS24LE(data, pos) * PcScale;
             pos += 3;
+            if (data[pos] != 0)
+                throw new InvalidDataException("PCD: invalid record padding.");
             pos += 1;
             y = -(ReadS24LE(data, pos) * PcScale);
             pos += 3;
@@ -48,7 +50,7 @@ internal static class PcdFormat
                 stitches.Push(x, y, EmbroideryCommand.Stitch);
                 continue;
             }
-            if ((ctrl & 0x01) != 0)
+            if (ctrl is 0x01 or 0x03)
             {
                 if (stitches.Count > 0)
                 {
@@ -57,12 +59,12 @@ internal static class PcdFormat
                 }
                 continue;
             }
-            if ((ctrl & 0x04) != 0)
+            if (ctrl == 0x04)
             {
                 stitches.Push(x, y, EmbroideryCommand.Jump);
                 continue;
             }
-            break;
+            throw new InvalidDataException("PCD: unknown control record.");
         }
         stitches.Push(x, y, EmbroideryCommand.End);
         return new EmbroideryPattern(stitches.ToArray(), stitches.Count, rawThreads.Take(Math.Max(1, colorChangeCount + 1)).ToList());

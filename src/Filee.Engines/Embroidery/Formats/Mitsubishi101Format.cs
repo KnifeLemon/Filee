@@ -13,23 +13,27 @@ internal static class Mitsubishi101Format
 
     public static EmbroideryPattern Read(byte[] data)
     {
-        var end = data.Length - 2;
-        if (data.Length < HeaderSize + RecordSize || end < HeaderSize)
-            throw new InvalidDataException("Mitsubishi 101 file too short.");
-        var stitches = new EmbroideryStitchBuffer(Math.Max(1024, (end - HeaderSize) / RecordSize + 8));
+        if (data.Length < HeaderSize + RecordSize + 2 || data[0] != 0x83 || data[1] != 0)
+            throw new InvalidDataException("Mitsubishi 101: invalid header.");
+        var stitches = new EmbroideryStitchBuffer(Math.Max(1024, (data.Length - HeaderSize) / RecordSize + 8));
         int x = 0, y = 0, colorChanges = 0;
         var ended = false;
-        for (var pos = HeaderSize; pos + RecordSize <= end; pos += RecordSize)
+        for (var pos = HeaderSize; pos + RecordSize <= data.Length; pos += RecordSize)
         {
             var ctrl = data[pos];
-            var dx = AxisDelta(data[pos + 2]);
-            var dy = AxisDelta(data[pos + 3]);
+            if (data[pos + 1] != 0)
+                throw new InvalidDataException("Mitsubishi 101: invalid control record.");
             if (ctrl == 0x1f)
             {
+                for (var tail = pos + RecordSize; tail < data.Length; tail++)
+                    if (data[tail] != 0)
+                        throw new InvalidDataException("Mitsubishi 101: trailing data after end record.");
                 stitches.Push(x, y, EmbroideryCommand.End);
                 ended = true;
                 break;
             }
+            var dx = AxisDelta(data[pos + 2]);
+            var dy = AxisDelta(data[pos + 3]);
             switch (ctrl)
             {
                 case 0x83:
@@ -52,10 +56,12 @@ internal static class Mitsubishi101Format
                     y += dy;
                     stitches.Push(x, y, EmbroideryCommand.Stitch);
                     break;
+                default:
+                    throw new InvalidDataException("Mitsubishi 101: unknown control record.");
             }
         }
         if (!ended)
-            stitches.Push(x, y, EmbroideryCommand.End);
+            throw new InvalidDataException("Mitsubishi 101: end record is missing.");
         var threads = Enumerable.Range(0, colorChanges + 1)
             .Select(i => new EmbroideryThread(DefaultThreadColors[i % DefaultThreadColors.Length], $"Thread {i + 1}"))
             .ToList();

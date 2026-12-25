@@ -1,4 +1,4 @@
-// Converts between the existing embroidery source model and the ported pattern model.
+// Converts between the existing embroidery source model and the embroidery pattern model.
 
 using Filee.Engines.Vector;
 using static Filee.Engines.Embroidery.EmbroideryHelpers;

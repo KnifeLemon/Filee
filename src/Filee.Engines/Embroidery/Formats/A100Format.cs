@@ -11,11 +11,16 @@ internal static class A100Format
 
     public static EmbroideryPattern Read(byte[] data)
     {
-        var stitches = new EmbroideryStitchBuffer(Math.Max(1000, (int)Math.Ceiling(data.Length / 4.0 * 1.1)));
+        if (data.Length < 8 || data.Length % 4 != 0)
+            throw new InvalidDataException("A100: invalid record stream.");
+        var stitches = new EmbroideryStitchBuffer(Math.Max(1000, data.Length / 4 + 8));
         int absX = 0, absY = 0;
+        var hasStitches = false;
         for (var pos = 0; pos + 3 < data.Length; pos += 4)
         {
             var b0 = data[pos];
+            if (data[pos + 1] != 0 || b0 is not (0x00 or 0x01 or 0x61))
+                throw new InvalidDataException("A100: unknown control record.");
             var dx = SignMagnitude(data[pos + 2]);
             var dy = SignMagnitude(data[pos + 3]);
             if (b0 == 0x61)
@@ -23,8 +28,9 @@ internal static class A100Format
                 absX += dx;
                 absY -= dy;
                 stitches.Push(absX, absY, EmbroideryCommand.Stitch);
+                hasStitches = true;
             }
-            else if ((b0 & 0x01) != 0)
+            else if (b0 == 0x01)
             {
                 absX += dx;
                 absY -= dy;
@@ -35,6 +41,8 @@ internal static class A100Format
                 stitches.Push(absX, absY, EmbroideryCommand.ColorChange);
             }
         }
+        if (!hasStitches)
+            throw new InvalidDataException("A100: no stitch records found.");
         stitches.Push(absX, absY, EmbroideryCommand.End);
         return new EmbroideryPattern(stitches.ToArray(), stitches.Count);
     }

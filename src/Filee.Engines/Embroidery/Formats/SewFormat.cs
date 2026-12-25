@@ -12,21 +12,19 @@ internal static class SewFormat
 
     public static EmbroideryPattern Read(byte[] data)
     {
-        if (data.Length < 4)
-            throw new InvalidDataException("SEW file too short.");
+        if (data.Length < StitchOffset + 2 || (data.Length - StitchOffset) % 2 != 0)
+            throw new InvalidDataException("SEW file too short for stitch data.");
         var threads = new List<EmbroideryThread>();
         var colorCount = ReadU16LE(data, 0);
+        if (colorCount is 0 or > (StitchOffset - 2) / 2)
+            throw new InvalidDataException("SEW: invalid colour count.");
         var pos = 2;
         for (var i = 0; i < colorCount; i++)
         {
-            if (pos + 1 >= StitchOffset || pos + 1 >= data.Length)
-                break;
             var index = ReadU16LE(data, pos) % EmbroideryPalettes.Sew.Length;
             pos += 2;
             threads.Add(EmbroideryPalettes.Sew[index]);
         }
-        if (data.Length < StitchOffset + 2)
-            throw new InvalidDataException("SEW file too short for stitch data.");
 
         var stitches = new EmbroideryStitchBuffer(50000);
         pos = StitchOffset;
@@ -44,11 +42,11 @@ internal static class SewFormat
                 continue;
             }
             if (pos + 1 >= data.Length)
-                break;
+                throw new InvalidDataException("SEW: truncated control record.");
             var p0 = data[pos];
             var p1 = data[pos + 1];
             pos += 2;
-            if ((b1 & 0x01) != 0)
+            if (b1 == 0x01)
             {
                 stitches.Push(absX, absY, EmbroideryCommand.ColorChange);
                 continue;
@@ -60,7 +58,7 @@ internal static class SewFormat
                 stitches.Push(absX, absY, b1 == 0x10 ? EmbroideryCommand.Stitch : EmbroideryCommand.Jump);
                 continue;
             }
-            break;
+            throw new InvalidDataException("SEW: unknown control record.");
         }
         stitches.Push(absX, absY, EmbroideryCommand.End);
         return new EmbroideryPattern(stitches.ToArray(), stitches.Count, threads);

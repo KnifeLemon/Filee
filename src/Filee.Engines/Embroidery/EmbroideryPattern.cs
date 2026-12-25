@@ -1,4 +1,4 @@
-// Core data model shared by the ported embroidery readers and writers.
+// Core data model shared by the embroidery readers and writers.
 
 namespace Filee.Engines.Embroidery;
 
@@ -29,7 +29,7 @@ internal readonly record struct EmbroideryBounds(
     double MaxX,
     double MaxY);
 
-/// <summary>A parsed embroidery design shared by all ported formats.</summary>
+/// <summary>A parsed embroidery design shared by all embroidery formats.</summary>
 internal sealed class EmbroideryPattern
 {
     public EmbroideryPattern(

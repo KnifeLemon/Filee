@@ -10,7 +10,7 @@ internal static class TapFormat
     public static EmbroideryPattern Read(byte[] data)
     {
         var stitches = new EmbroideryStitchBuffer(Math.Max(1000, (int)Math.Ceiling(data.Length / 3.0 * 1.1)));
-        DstStitches.ParseStitches(data, stitches, 0);
+        DstStitches.ParseStitches(data, stitches, 0, requireEnd: true);
         return new EmbroideryPattern(stitches.ToArray(), stitches.Count);
     }
 

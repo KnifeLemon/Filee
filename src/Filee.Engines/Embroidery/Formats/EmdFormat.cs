@@ -14,7 +14,7 @@ internal static class EmdFormat
     {
         var hasControl = false;
         for (var i = HeaderSize; i + 1 < data.Length; i++)
-            if (data[i] == 0x80 && data[i + 1] is 0x80 or 0x2a or 0x7d or 0xad or 0x90)
+            if (data[i] == 0x80 && data[i + 1] is 0x80 or 0x2a or 0x7d or 0xad or 0x90 or 0xfd)
             {
                 hasControl = true;
                 break;
@@ -24,6 +24,7 @@ internal static class EmdFormat
         var stitches = new EmbroideryStitchBuffer(Math.Max(1000, (int)Math.Ceiling((data.Length - HeaderSize) / 2.0 * 1.1)));
         var pos = HeaderSize;
         int x = 0, y = 0;
+        var ended = false;
         while (pos + 1 < data.Length)
         {
             var b0 = data[pos];
@@ -36,10 +37,15 @@ internal static class EmdFormat
                 stitches.Push(x, y, EmbroideryCommand.Stitch);
                 continue;
             }
+            if (b1 == 0xfd)
+            {
+                ended = true;
+                break;
+            }
             if (b1 == 0x80)
             {
                 if (pos + 1 >= data.Length)
-                    break;
+                    throw new InvalidDataException("EMD: truncated jump record.");
                 x += (sbyte)data[pos];
                 y -= (sbyte)data[pos + 1];
                 pos += 2;
@@ -58,8 +64,10 @@ internal static class EmdFormat
                 stitches.Push(x, y, EmbroideryCommand.Trim);
                 continue;
             }
-            break;
+            throw new InvalidDataException("EMD: unknown control record.");
         }
+        if (!ended)
+            throw new InvalidDataException("EMD: end record is missing.");
         stitches.Push(x, y, EmbroideryCommand.End);
         return new EmbroideryPattern(stitches.ToArray(), stitches.Count);
     }

@@ -12,20 +12,30 @@ internal static class InbFormat
 
     public static EmbroideryPattern Read(byte[] data)
     {
+        if (data.Length < HeaderSize + 3)
+            throw new InvalidDataException("INB file too short.");
         var stitches = new EmbroideryStitchBuffer(Math.Max(1000, (int)Math.Ceiling((data.Length - HeaderSize) / 3.0 * 1.1)));
         var pos = HeaderSize;
         int x = 0, y = 0;
+        var ended = false;
         while (pos + 2 < data.Length)
         {
             int dx = data[pos];
             var dy = -data[pos + 1];
             var ctrl = data[pos + 2];
             pos += 3;
+            if ((ctrl & ~0x67) != 0)
+                throw new InvalidDataException("INB: unknown control record.");
             if ((ctrl & 0x20) != 0)
                 dy = -dy;
             if ((ctrl & 0x40) != 0)
                 dx = -dx;
             var cmd = ctrl & 0x0f;
+            if (cmd == 0x04)
+            {
+                ended = true;
+                break;
+            }
             if (cmd is 0x00 or 0x01 or 0x02)
             {
                 x += dx;
@@ -38,8 +48,10 @@ internal static class InbFormat
                 });
                 continue;
             }
-            break;
+            throw new InvalidDataException("INB: unknown control record.");
         }
+        if (!ended)
+            throw new InvalidDataException("INB: end record is missing.");
         stitches.Push(x, y, EmbroideryCommand.End);
         return new EmbroideryPattern(stitches.ToArray(), stitches.Count);
     }

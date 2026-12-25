@@ -12,8 +12,8 @@ internal static class DsbFormat
 
     public static EmbroideryPattern Read(byte[] data)
     {
-        if (data.Length < HeaderSize)
-            throw new InvalidDataException("DSB file too short.");
+        if (data.Length < HeaderSize + 3 || System.Text.Encoding.Latin1.GetString(data, 0, 3) != "LA:")
+            throw new InvalidDataException("DSB: invalid header.");
         var metadata = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         var threads = new List<EmbroideryThread>();
         var stitches = new EmbroideryStitchBuffer(Math.Max(1000, (int)Math.Ceiling((data.Length - HeaderSize) / 3.0 * 1.1)));
@@ -122,12 +122,22 @@ internal static class DsbFormat
     {
         var pos = HeaderSize;
         int x = 0, y = 0;
+        var ended = false;
         while (pos + 2 < data.Length)
         {
             var ctrl = data[pos];
             var dy = -data[pos + 1];
             int dx = data[pos + 2];
             pos += 3;
+            if ((ctrl & 0x80) == 0)
+                throw new InvalidDataException("DSB: missing control bit.");
+            if (ctrl == 0xf8)
+            {
+                if (dx != 0 || dy != 0)
+                    throw new InvalidDataException("DSB: invalid end record.");
+                ended = true;
+                break;
+            }
             if ((ctrl & 0x40) != 0)
                 dy = -dy;
             if ((ctrl & 0x20) != 0)
@@ -147,8 +157,6 @@ internal static class DsbFormat
                 stitches.Push(x, y, EmbroideryCommand.Jump);
                 continue;
             }
-            if (ctrl == 0xf8)
-                break;
             if (ctrl == 0xe7)
             {
                 stitches.Push(x, y, EmbroideryCommand.Trim);
@@ -164,10 +172,10 @@ internal static class DsbFormat
                 stitches.Push(x, y, EmbroideryCommand.ColorChange);
                 continue;
             }
-            break;
+            throw new InvalidDataException("DSB: unknown control record.");
         }
-
-        // Always close the stream with an explicit End record.
+        if (!ended)
+            throw new InvalidDataException("DSB: end record is missing.");
         stitches.Push(x, y, EmbroideryCommand.End);
     }
 }

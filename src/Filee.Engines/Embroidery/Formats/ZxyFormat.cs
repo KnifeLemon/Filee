@@ -14,26 +14,23 @@ internal static class ZxyFormat
         if (data.Length < 3)
             throw new InvalidDataException("ZXY file too short.");
         var pos = 3 + ReadU16BE(data, 1);
+        if (pos > data.Length)
+            throw new InvalidDataException("ZXY: invalid stitch offset.");
         var stitches = new EmbroideryStitchBuffer(Math.Max(1000, (int)Math.Ceiling((data.Length - pos) / 3.0 * 1.1)));
         int x = 0, y = 0;
+        var ended = false;
         while (pos + 2 < data.Length)
         {
             var ctrl = data[pos];
             int dx = data[pos + 1];
             int dy = -data[pos + 2];
             pos += 3;
+            if ((ctrl & ~0x2e) != 0)
+                throw new InvalidDataException("ZXY: unknown control record.");
             if ((ctrl & 0x08) != 0)
                 dx = -dx;
             if ((ctrl & 0x04) != 0)
                 dy = -dy;
-            ctrl = (byte)(ctrl & ~0x0c);
-            if (ctrl == 0)
-            {
-                x += dx;
-                y += dy;
-                stitches.Push(x, y, EmbroideryCommand.Stitch);
-                continue;
-            }
             if ((ctrl & 0x02) != 0)
             {
                 x += dx;
@@ -44,10 +41,19 @@ internal static class ZxyFormat
             if ((ctrl & 0x20) != 0)
             {
                 if (data[pos - 2] == 0xff)
+                {
+                    ended = true;
                     break;
+                }
                 stitches.Push(x, y, EmbroideryCommand.ColorChange);
+                continue;
             }
+            x += dx;
+            y += dy;
+            stitches.Push(x, y, EmbroideryCommand.Stitch);
         }
+        if (!ended)
+            throw new InvalidDataException("ZXY: end record is missing.");
         stitches.Push(x, y, EmbroideryCommand.End);
         return new EmbroideryPattern(stitches.ToArray(), stitches.Count);
     }

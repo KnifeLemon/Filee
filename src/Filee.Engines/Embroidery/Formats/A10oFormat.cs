@@ -11,9 +11,9 @@ internal static class A10oFormat
 
     public static EmbroideryPattern Read(byte[] data)
     {
-        var direct = ParseFrom(data, 0);
-        var headered = data.Length > 0x100 ? ParseFrom(data, 0x100) : direct;
-        var stitches = direct.Count >= headered.Count ? direct : headered;
+        if (data.Length < 0x100 + 6 || data[0] != 0x87)
+            throw new InvalidDataException("A10O: invalid header.");
+        var stitches = ParseFrom(data, 0x100);
         return new EmbroideryPattern(stitches.ToArray(), stitches.Count);
     }
 
@@ -93,6 +93,10 @@ internal static class A10oFormat
         var stitches = new EmbroideryStitchBuffer(Math.Max(1000, (int)Math.Ceiling((data.Length - start) / 3.0 * 1.1)));
         var pos = start;
         int x = 0, y = 0;
+        var ended = false;
+        if (pos + 2 >= data.Length || data[pos] != 0x8a)
+            throw new InvalidDataException("A10O: start marker is missing.");
+        pos += 3;
 
         // Records use [ctrl, abs(dy), abs(dx)] with sign bits in ctrl.
         while (pos + 2 < data.Length)
@@ -101,22 +105,24 @@ internal static class A10oFormat
             var dy = -data[pos + 1];
             int dx = data[pos + 2];
             pos += 3;
-            if ((ctrl & 0x20) != 0)
-                dx = -dx;
-            if ((ctrl & 0x40) != 0)
-                dy = -dy;
-            var cmd = ctrl & 0x1f;
-            if (cmd is 0x00 or 0x10)
+            if ((ctrl & 0x80) == 0)
             {
+                if ((ctrl & 0x0f) != 0)
+                    throw new InvalidDataException("A10O: unknown control record.");
+                if ((ctrl & 0x20) != 0)
+                    dx = -dx;
+                if ((ctrl & 0x40) != 0)
+                    dy = -dy;
                 x += dx;
                 y += dy;
-                stitches.Push(x, y, cmd == 0x00 ? EmbroideryCommand.Stitch : EmbroideryCommand.Jump);
+                stitches.Push(x, y, (ctrl & 0x10) != 0 ? EmbroideryCommand.Jump : EmbroideryCommand.Stitch);
                 continue;
             }
-
-            // The 0x8A start marker carries no geometry.
-            if (ctrl == 0x8a)
-                continue;
+            if (ctrl == 0x87)
+            {
+                ended = true;
+                break;
+            }
             var control = ctrl switch
             {
                 0x85 => EmbroideryCommand.ColorChange,
@@ -125,9 +131,11 @@ internal static class A10oFormat
                 _ => (EmbroideryCommand?)null,
             };
             if (control is null)
-                break;
+                throw new InvalidDataException("A10O: unknown control record.");
             stitches.Push(x, y, control.Value);
         }
+        if (!ended)
+            throw new InvalidDataException("A10O: end record is missing.");
         stitches.Push(x, y, EmbroideryCommand.End);
         return stitches;
     }

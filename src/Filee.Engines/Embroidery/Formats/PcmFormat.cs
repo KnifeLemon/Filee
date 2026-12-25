@@ -21,32 +21,37 @@ internal static class PcmFormat
 
     public static EmbroideryPattern Read(byte[] data)
     {
-        if (data.Length < 4)
-            throw new InvalidDataException("PCM file too short.");
+        if (data.Length < 4 + ColorSlots * 2 + 2 + 9 || data[0] != 0 || data[1] != 0)
+            throw new InvalidDataException("PCM: invalid header.");
         var pos = 2;
         var colorCount = ReadU16BE(data, pos);
         pos += 2;
+        if (colorCount != ColorSlots)
+            throw new InvalidDataException("PCM: invalid colour count.");
         var rawThreads = new List<EmbroideryThread>();
         for (var i = 0; i < colorCount; i++)
         {
-            if (pos + 1 >= data.Length)
-                break;
             var index = ReadU16BE(data, pos);
             pos += 2;
             rawThreads.Add(Palette[index % Palette.Length]);
         }
-        if (pos + 2 > data.Length)
-            return new EmbroideryPattern([], 0, rawThreads.Take(1).ToList());
         pos += 2;
+        if ((data.Length - pos) % 9 != 0)
+            throw new InvalidDataException("PCM: invalid record stream.");
 
-        var stitches = new EmbroideryStitchBuffer(Math.Max(1000, (int)Math.Ceiling((data.Length - pos) / 9.0 * 1.1)));
+        var stitches = new EmbroideryStitchBuffer(Math.Max(1000, (data.Length - pos) / 9 + 8));
         var colorChangeCount = 0;
         double x = 0, y = 0;
+        var hasStitches = false;
         while (pos + 8 < data.Length)
         {
             var rawX = ReadS24BE(data, pos) * PcScale;
+            if (data[pos + 3] != 0)
+                throw new InvalidDataException("PCM: invalid record padding.");
             pos += 4;
             var rawY = -(ReadS24BE(data, pos) * PcScale);
+            if (data[pos + 3] != 0)
+                throw new InvalidDataException("PCM: invalid record padding.");
             pos += 4;
             var ctrl = data[pos++];
             if (ctrl == 0x00)
@@ -54,23 +59,26 @@ internal static class PcmFormat
                 x = rawX;
                 y = rawY;
                 stitches.Push(x, y, EmbroideryCommand.Stitch);
+                hasStitches = true;
                 continue;
             }
-            if ((ctrl & 0x01) != 0)
+            if (ctrl == 0x01)
             {
                 stitches.Push(x, y, EmbroideryCommand.ColorChange);
                 colorChangeCount++;
                 continue;
             }
-            if ((ctrl & 0x04) != 0)
+            if (ctrl == 0x04)
             {
                 x = rawX;
                 y = rawY;
                 stitches.Push(x, y, EmbroideryCommand.Jump);
                 continue;
             }
-            break;
+            throw new InvalidDataException("PCM: unknown control record.");
         }
+        if (!hasStitches)
+            throw new InvalidDataException("PCM: no stitch records found.");
         stitches.Push(x, y, EmbroideryCommand.End);
         return new EmbroideryPattern(stitches.ToArray(), stitches.Count, rawThreads.Take(Math.Max(1, colorChangeCount + 1)).ToList());
     }

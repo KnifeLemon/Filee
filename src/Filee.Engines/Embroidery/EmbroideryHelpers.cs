@@ -223,6 +223,16 @@ internal static class EmbroideryHelpers
         return new EmbroideryBounds(minX, minY, maxX, maxY);
     }
 
+    /// <summary>Requires a zero-filled header of <paramref name="length"/> bytes.</summary>
+    public static void RequireZeroHeader(byte[] data, int length)
+    {
+        if (data.Length < length)
+            throw new InvalidDataException("Embroidery file too short.");
+        for (var i = 0; i < length; i++)
+            if (data[i] != 0)
+                throw new InvalidDataException("Embroidery header must be zero-filled.");
+    }
+
     /// <summary>Validates a 32-bit file offset before it is narrowed to <see cref="int"/> and used to index data.</summary>
     public static int CheckedOffset(uint value, int length)
     {

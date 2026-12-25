@@ -12,57 +12,61 @@ internal static class BroFormat
 
     public static EmbroideryPattern Read(byte[] data)
     {
+        if (data.Length < HeaderSize + 3)
+            throw new InvalidDataException("BRO file too short.");
         var stitches = new EmbroideryStitchBuffer(Math.Max(1000, (int)Math.Ceiling((data.Length - HeaderSize) / 2.0 * 1.1)));
         var pos = HeaderSize;
         int x = 0, y = 0;
+        var ended = false;
         while (pos + 1 < data.Length)
         {
             var b0 = data[pos++];
             if (b0 != 0x80)
             {
-                x += (sbyte)data[pos - 1];
+                x += (sbyte)b0;
                 y -= (sbyte)data[pos];
                 pos++;
                 stitches.Push(x, y, EmbroideryCommand.Stitch);
                 continue;
             }
-            if (pos + 1 >= data.Length)
-                break;
+            if (pos + 1 >= data.Length || data[pos] != 0x00)
+                throw new InvalidDataException("BRO: invalid control prefix.");
             pos++;
             var ctrl = data[pos++];
             if (ctrl == 0x00)
                 continue;
             if (ctrl is 0x02 or 0xe0)
+            {
+                ended = true;
                 break;
-            if (ctrl is 0x7e or 0x03)
+            }
+            if (ctrl is 0x7e or 0x03 or (> 0xe0 and < 0xf0))
             {
                 if (pos + 3 >= data.Length)
-                    break;
+                    throw new InvalidDataException("BRO: truncated control record.");
                 var dx = ReadS16LE(data, pos);
                 pos += 2;
                 var dy = ReadS16LE(data, pos);
                 pos += 2;
-                x += dx;
-                y -= dy;
-                stitches.Push(x, y, EmbroideryCommand.Jump);
+                if (ctrl > 0xe0)
+                {
+                    stitches.Push(x, y, EmbroideryCommand.ColorChange);
+                    x += dx;
+                    y -= dy;
+                    stitches.Push(x, y, EmbroideryCommand.Jump);
+                }
+                else
+                {
+                    x += dx;
+                    y -= dy;
+                    stitches.Push(x, y, EmbroideryCommand.Jump);
+                }
                 continue;
             }
-            if (ctrl > 0xe0 && ctrl < 0xf0)
-            {
-                if (pos + 3 >= data.Length)
-                    break;
-                var dx = ReadS16LE(data, pos);
-                pos += 2;
-                var dy = ReadS16LE(data, pos);
-                pos += 2;
-                stitches.Push(x, y, EmbroideryCommand.ColorChange);
-                x += dx;
-                y -= dy;
-                stitches.Push(x, y, EmbroideryCommand.Jump);
-                continue;
-            }
-            break;
+            throw new InvalidDataException("BRO: unknown control record.");
         }
+        if (!ended)
+            throw new InvalidDataException("BRO: end record is missing.");
         stitches.Push(x, y, EmbroideryCommand.End);
         return new EmbroideryPattern(stitches.ToArray(), stitches.Count);
     }

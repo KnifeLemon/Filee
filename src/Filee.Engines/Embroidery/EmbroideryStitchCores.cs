@@ -148,23 +148,30 @@ internal static class DstStitches
     }
 
     // DST flags in b2 distinguish end, colour change, sequin mode, jump and stitch.
-    public static void ParseStitches(byte[] data, EmbroideryStitchBuffer stitches, int startOffset = 512)
+    public static void ParseStitches(byte[] data, EmbroideryStitchBuffer stitches, int startOffset = 512,
+        bool requireEnd = false)
     {
         var offset = startOffset;
         int x = 0, y = 0;
         var sequinMode = false;
+        var ended = false;
         while (offset + 2 < data.Length)
         {
             var b0 = data[offset];
             var b1 = data[offset + 1];
             var b2 = data[offset + 2];
             offset += 3;
+            if ((b2 & 0x03) != 0x03)
+                throw new InvalidDataException("DST: invalid record flags.");
             var dx = DxB0[b0] + DxB1[b1] + DxB2[b2];
             var dy = -(DyB0[b0] + DyB1[b1] + DyB2[b2]);
             x += dx;
             y += dy;
             if ((b2 & 0xf3) == 0xf3)
+            {
+                ended = true;
                 break;
+            }
             if ((b2 & 0xc3) == 0xc3)
             {
                 stitches.Push(x, y, EmbroideryCommand.ColorChange);
@@ -183,6 +190,8 @@ internal static class DstStitches
             }
             stitches.Push(x, y, EmbroideryCommand.Stitch);
         }
+        if (requireEnd && !ended)
+            throw new InvalidDataException("DST: end record is missing.");
         stitches.Push(x, y, EmbroideryCommand.End);
 
         var coalesced = EmbroideryStitchTools.CoalesceSplitLongStitches(stitches.Data, stitches.Count, MaxDelta);
@@ -294,12 +303,14 @@ internal static class DszStitches
         buf.WriteBytes([0x00, 0x00, 0x90, 0x1a]);
     }
 
-    public static void ParseStitches(byte[] data, EmbroideryStitchBuffer stitches, int startOffset)
+    public static void ParseStitches(byte[] data, EmbroideryStitchBuffer stitches, int startOffset,
+        bool requireEnd = false)
     {
         var pos = startOffset;
         int x = 0, y = 0;
         var hasStitched = false;
         var pendingColorChange = false;
+        var ended = false;
         while (pos + 2 < data.Length)
         {
             var dy = -data[pos];
@@ -316,7 +327,10 @@ internal static class DszStitches
             if (cmd == 0)
             {
                 if (ctrl == 0 && dx == 0 && dy == 0 && pos >= data.Length)
+                {
+                    ended = true;
                     break;
+                }
                 if (pendingColorChange)
                 {
                     stitches.Push(x, y, EmbroideryCommand.ColorChange);
@@ -346,6 +360,13 @@ internal static class DszStitches
                 continue;
             }
 
+            // The 0x90 0x1A terminator ends the DSZ stitch stream; 0x90 alone is needle 14.
+            if (ctrl == 0x90 && dx == 0 && dy == 0 && pos < data.Length && data[pos] == 0x1a)
+            {
+                ended = true;
+                break;
+            }
+
             // Needle changes 0x83-0x9A are tracked separately from stitches.
             if (ctrl is >= 0x83 and <= 0x9a)
             {
@@ -353,8 +374,10 @@ internal static class DszStitches
                     pendingColorChange = true;
                 continue;
             }
-            break;
+            throw new InvalidDataException("DSZ: unknown control record.");
         }
+        if (requireEnd && !ended)
+            throw new InvalidDataException("DSZ: end record is missing.");
         stitches.Push(x, y, EmbroideryCommand.End);
     }
 }
@@ -437,8 +460,10 @@ internal static class ExpStitches
                 continue;
             }
             var ctrl = b1;
+            if (ctrl is not (0x01 or 0x02 or 0x04 or 0x80))
+                throw new InvalidDataException("EXP: unknown control record.");
             if (offset + 1 >= data.Length)
-                break;
+                throw new InvalidDataException("EXP: truncated control record.");
             var rawX = data[offset];
             var rawY = data[offset + 1];
             var dx = rawX < 0x80 ? rawX : rawX - 0x100;

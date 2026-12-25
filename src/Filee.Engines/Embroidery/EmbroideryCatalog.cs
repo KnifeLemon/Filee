@@ -1,4 +1,4 @@
-// Registry mapping embroidery format ids to their ported readers and writers.
+// Registry mapping embroidery format ids to their embroidery readers and writers.
 
 using Filee.Engines.Embroidery.Formats;
 using static Filee.Engines.Embroidery.EmbroideryHelpers;
@@ -6,7 +6,7 @@ using static Filee.Engines.Embroidery.EmbroideryStitchTools;
 
 namespace Filee.Engines.Embroidery;
 
-/// <summary>One ported embroidery format: label, output extension, reader and writer.</summary>
+/// <summary>One embroidery format: label, output extension, reader and writer.</summary>
 internal sealed record EmbroideryCodec(
     string Id,
     string Label,
@@ -151,8 +151,8 @@ internal static class EmbroideryCatalog
         }
         if (maxCoord > 20_000)
             throw new InvalidDataException("Embroidery coordinates outside the plausible design area.");
-        // Tiny test designs and short sample motifs are allowed; apply stitch statistics only to full-sized designs.
-        if (pattern.StitchCount >= 40 && stitches < 10)
+        // Tiny motifs are allowed; anything with enough records to be a real design must mostly stitch.
+        if (pattern.StitchCount >= 20 && stitches < 10)
             throw new InvalidDataException("Embroidery file has almost no stitches.");
         if (pattern.StitchCount < 200 || stitches < 10)
             return;

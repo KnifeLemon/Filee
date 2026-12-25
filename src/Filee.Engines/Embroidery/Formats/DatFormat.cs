@@ -12,12 +12,13 @@ internal static class DatFormat
 
     public static EmbroideryPattern Read(byte[] data)
     {
-        var stitches = new EmbroideryStitchBuffer(Math.Max(1000, (int)Math.Ceiling(data.Length / 3.0 * 1.1)));
-        if (!ParseBarudan(data, stitches))
-        {
-            stitches.Count = 0;
+        if (data.Length < 12 || data.Length % 3 != 0)
+            throw new InvalidDataException("DAT: invalid record stream.");
+        var stitches = new EmbroideryStitchBuffer(Math.Max(1000, data.Length / 3 + 8));
+        if ((data[0] & 0x80) != 0)
+            ParseBarudan(data, stitches);
+        else
             ParseSunstar(data, stitches);
-        }
         return new EmbroideryPattern(stitches.ToArray(), stitches.Count);
     }
 
@@ -113,12 +114,11 @@ internal static class DatFormat
     }
 
     // Bit 7 must be set on every Barudan control byte.
-    private static bool ParseBarudan(byte[] data, EmbroideryStitchBuffer stitches)
+    private static void ParseBarudan(byte[] data, EmbroideryStitchBuffer stitches)
     {
-        if (data.Length < 3 || (data[0] & 0x80) == 0)
-            return false;
         var pos = 0;
         int x = 0, y = 0;
+        var ended = false;
         while (pos + 2 < data.Length)
         {
             var ctrl = data[pos];
@@ -126,7 +126,17 @@ internal static class DatFormat
             int dx = data[pos + 2];
             pos += 3;
             if ((ctrl & 0x80) == 0)
+                throw new InvalidDataException("DAT: missing control bit.");
+            if ((ctrl & 0x1f) == 0x18)
+            {
+                if (dx != 0 || dy != 0)
+                    throw new InvalidDataException("DAT: invalid end record.");
+                for (var tail = pos; tail < data.Length; tail++)
+                    if (data[tail] != 0)
+                        throw new InvalidDataException("DAT: trailing data after end record.");
+                ended = true;
                 break;
+            }
             if ((ctrl & 0x20) != 0)
                 dx = -dx;
             if ((ctrl & 0x40) != 0)
@@ -185,19 +195,20 @@ internal static class DatFormat
                 }
                 continue;
             }
-            break;
+            throw new InvalidDataException("DAT: unknown control record.");
         }
+        if (!ended)
+            throw new InvalidDataException("DAT: end record is missing.");
         stitches.Push(x, y, EmbroideryCommand.End);
-        return true;
     }
 
     // Sunstar DAT stores records starting at 0x100 after a zero header.
     private static void ParseSunstar(byte[] data, EmbroideryStitchBuffer stitches)
     {
-        if (data.Length <= SunstarOffset + 2)
-            return;
+        RequireZeroHeader(data, SunstarOffset);
         var pos = SunstarOffset;
         int x = 0, y = 0;
+        var ended = false;
         while (pos + 2 < data.Length)
         {
             var xRaw = data[pos];
@@ -211,6 +222,11 @@ internal static class DatFormat
             if ((yRaw & 0x80) != 0)
                 dy = -dy;
             dy = -dy;
+            if (ctrl == 0x00 && dx == 0 && dy == 0)
+            {
+                ended = true;
+                break;
+            }
             if (ctrl is 0x07 or 0x84)
             {
                 x += dx;
@@ -249,10 +265,10 @@ internal static class DatFormat
                 }
                 continue;
             }
-            break;
+            throw new InvalidDataException("DAT: unknown Sunstar control record.");
         }
-
-        // Sunstar stream ends at control 0x00 or EOF.
+        if (!ended)
+            throw new InvalidDataException("DAT: end record is missing.");
         stitches.Push(x, y, EmbroideryCommand.End);
     }
 }

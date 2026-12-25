@@ -50,8 +50,10 @@ internal static class CsdFormat
     {
         if (data.Length < HeaderSize + 3)
             throw new InvalidDataException("CSD file too short.");
-        var type = data[0] != 0x7c && data[2] != 0xc3 ? 1 : 0;
-        var (sub, xor) = BuildMasks(type == 0 ? DefaultSeed : data[0]);
+        if (!data.AsSpan(0, Signature.Length).SequenceEqual(Signature))
+            throw new InvalidDataException("CSD: invalid signature.");
+        const int type = 0;
+        var (sub, xor) = BuildMasks(DefaultSeed);
         var palette = new EmbroideryThread[ThreadSlots];
         for (var i = 0; i < ThreadSlots; i++)
         {
@@ -77,13 +79,19 @@ internal static class CsdFormat
         var stitches = new EmbroideryStitchBuffer((data.Length - pos) / 3 + 8);
         int x = 0, y = 0;
         var stopped = false;
+        var ended = false;
         for (; pos + 2 < data.Length; pos += 3)
         {
             var b0 = DecodeByte(pos, data[pos], type, sub, xor);
             var b1 = DecodeByte(pos + 1, data[pos + 1], type, sub, xor);
             var b2 = DecodeByte(pos + 2, data[pos + 2], type, sub, xor);
             if (Array.IndexOf(EndBytes, (byte)b0) >= 0)
+            {
+                ended = true;
                 break;
+            }
+            if ((b0 & 0x80) == 0 || (b0 & 0x0f) is not (0x00 or 0x05 or 0x07 or 0x0a))
+                throw new InvalidDataException("CSD: unknown control record.");
             var flags = b0 & 0x1f;
             var low = b0 & 0x03;
             if ((flags & 0x0c) != 0)
@@ -110,6 +118,8 @@ internal static class CsdFormat
             else
                 stitches.Push(x, y, EmbroideryCommand.Jump);
         }
+        if (!ended)
+            throw new InvalidDataException("CSD: end record is missing.");
         stitches.Push(x, y, EmbroideryCommand.End);
         return new EmbroideryPattern(stitches.ToArray(), stitches.Count, threads);
     }

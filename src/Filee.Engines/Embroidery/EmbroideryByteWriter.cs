@@ -1,4 +1,4 @@
-// Binary write helpers shared by the ported embroidery format writers.
+// Binary write helpers shared by the embroidery format writers.
 
 using System.Text;
 using static Filee.Engines.Embroidery.EmbroideryHelpers;

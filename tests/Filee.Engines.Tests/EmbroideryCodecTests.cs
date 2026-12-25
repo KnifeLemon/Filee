@@ -1,4 +1,4 @@
-// Strict codec tests covering every ported embroidery format and shared stitch helpers.
+// Strict codec tests covering every embroidery format and shared stitch helpers.
 
 using Filee.Engines.Embroidery;
 using static Filee.Engines.Embroidery.EmbroideryHelpers;
@@ -75,7 +75,7 @@ public class EmbroideryCodecTests
     }
 
     [Fact]
-    public void Every_Ported_Format_Converts_To_Every_Other()
+    public void Every_Embroidery_Format_Converts_To_Every_Other()
     {
         var pattern = TwoSquares();
         foreach (var from in EmbroideryCatalog.Formats)

@@ -67,4 +67,34 @@ public class EmbroideryCorruptionTests
             }
         }
     }
+
+    [Theory]
+    [MemberData(nameof(AllIds))]
+    public void Random_Office_Zip_Headerless_And_Text_Data_Are_Refused(string id)
+    {
+        const int size = 4096;
+        var office = new byte[size];
+        new byte[] { 0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1 }.CopyTo(office, 0);
+        new Random(11).NextBytes(office.AsSpan(8));
+
+        var zip = new byte[size];
+        new byte[] { 0x50, 0x4b, 0x03, 0x04 }.CopyTo(zip, 0);
+        new Random(22).NextBytes(zip.AsSpan(4));
+
+        var headerless = new byte[size];
+        new Random(33).NextBytes(headerless);
+
+        var text = System.Text.Encoding.ASCII.GetBytes(
+            string.Concat(Enumerable.Repeat("This is a plain text document, not an embroidery design.\r\n", 80)));
+
+        foreach (var (label, data) in new[] { ("office", office), ("zip", zip), ("headerless", headerless), ("text", text) })
+        {
+            try
+            {
+                EmbroideryCatalog.Read(id, data);
+                Assert.Fail($"{id}: {label} data was accepted as an embroidery design.");
+            }
+            catch (InvalidDataException) { }
+        }
+    }
 }

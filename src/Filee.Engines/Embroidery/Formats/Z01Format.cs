@@ -14,9 +14,11 @@ internal static class Z01Format
 
     public static EmbroideryPattern Read(byte[] data)
     {
-        if (data.Length < 6)
-            throw new InvalidDataException("Z01 file too short.");
+        if (data.Length < 6 || data[0] != 0xf0)
+            throw new InvalidDataException("Z01: invalid header.");
         var tableOffset = 3 + ReadU16BE(data, 1);
+        if (tableOffset > data.Length)
+            throw new InvalidDataException("Z01: invalid colour table offset.");
         var threads = new List<EmbroideryThread>();
         var pos = tableOffset;
         while (pos + ColorEntrySize <= data.Length && IsColorEntry(data, pos))
@@ -24,20 +26,26 @@ internal static class Z01Format
             threads.Add(ReadColor(data, pos));
             pos += ColorEntrySize;
         }
-        if (pos == tableOffset)
-            pos = 3;
+        if (threads.Count == 0)
+            throw new InvalidDataException("Z01: no colour entries found.");
         var stitches = new EmbroideryStitchBuffer(Math.Max(1024, (data.Length - pos) / 3 + 8));
         int x = 0, y = 0, maxNeedle = 0;
+        var ended = false;
         while (pos + 2 < data.Length)
         {
             var ctrl = data[pos];
             var rawX = data[pos + 1];
             var rawY = data[pos + 2];
             pos += 3;
-            if ((ctrl & 0x20) != 0)
+            if (ctrl == 0x20)
             {
                 if (rawX == 0xff)
+                {
+                    if (rawY != 0)
+                        throw new InvalidDataException("Z01: invalid end record.");
+                    ended = true;
                     break;
+                }
                 if (rawX == 0x02)
                 {
                     stitches.Push(x, y, EmbroideryCommand.Trim);
@@ -49,12 +57,16 @@ internal static class Z01Format
                 }
                 continue;
             }
+            if ((ctrl & ~0x0e) != 0)
+                throw new InvalidDataException("Z01: unknown control record.");
             var dx = (ctrl & 0x08) != 0 ? -rawX : rawX;
             var dy = (ctrl & 0x04) != 0 ? -rawY : rawY;
             x += dx;
             y += dy;
             stitches.Push(x, y, (ctrl & 0x02) != 0 ? EmbroideryCommand.Jump : EmbroideryCommand.Stitch);
         }
+        if (!ended)
+            throw new InvalidDataException("Z01: end record is missing.");
         stitches.Push(x, y, EmbroideryCommand.End);
         var used = maxNeedle > 0 ? threads.Skip(1).Take(maxNeedle) : threads.Skip(1);
         return new EmbroideryPattern(stitches.ToArray(), stitches.Count, used.ToList());

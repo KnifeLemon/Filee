@@ -125,8 +125,9 @@ internal static class PesFormat
     private static List<EmbroideryThread> MapPecColors(byte[] data, int offset, int count, List<EmbroideryThread> chart)
     {
         var palette = EmbroideryPalettes.Pec;
-        var colorBytes = new byte[count];
-        Array.Copy(data, offset, colorBytes, 0, count);
+        var start = CheckedOffset((uint)offset, data.Length);
+        var colorBytes = new byte[CheckedCount((uint)count, data.Length - start)];
+        Array.Copy(data, start, colorBytes, 0, colorBytes.Length);
         if (chart.Count == 0)
             return colorBytes.Select(b => palette[b % palette.Length] ?? new EmbroideryThread("#000000", "Unknown")).ToList();
         if (chart.Count >= colorBytes.Length)
@@ -165,7 +166,7 @@ internal static class PesFormat
         offset += countColors + 0x1d0 - colorChanges + 3 + 0x0b;
 
         var buf = new EmbroideryStitchBuffer();
-        EmbroideryPecCore.ParseStitches(data, offset, buf);
+        EmbroideryPecCore.ParseStitches(data, CheckedOffset((uint)offset, data.Length), buf);
         EmbroideryPecCore.InterpolateDuplicateColorAsStop(buf, threads);
         return (buf.ToArray(), buf.Count, threads);
     }

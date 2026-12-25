@@ -360,7 +360,7 @@ public class EmbroideryStrictTests
         buf[0x100] = 10;
         buf[0x101] = 10;
         buf[0x102] = 0x80;
-        Assert.True(Parse("bro", buf).StitchCount >= 0);
+        Assert.Throws<InvalidDataException>(() => Parse("bro", buf));
     }
 
     [Theory]
@@ -440,5 +440,27 @@ public class EmbroideryStrictTests
             Assert.InRange(Width(back), RootWidth - 6, RootWidth * 1.25);
             Assert.InRange(Height(back), RootHeight - 6, RootHeight * 1.25);
         }
+    }
+
+    [Theory]
+    [MemberData(nameof(AllIds))]
+    public void Long_Move_At_A_Color_Change_Keeps_The_Design_Size(string id)
+    {
+        // A 60 x 95 mm design with three colours and long moves across colour changes.
+        var points = new List<(int X, int Y, EmbroideryCommand Command)>();
+        for (var i = 0; i < 12; i++)
+            points.Add((-300 + i % 2 * 20, -475 + i * 86, EmbroideryCommand.Stitch));
+        points.Add((300, 475, EmbroideryCommand.ColorChange));
+        for (var i = 0; i < 12; i++)
+            points.Add((300 - i % 2 * 20, 475 - i * 86, EmbroideryCommand.Stitch));
+        points.Add((-300, -475, EmbroideryCommand.ColorChange));
+        for (var i = 0; i < 12; i++)
+            points.Add((-300 + i * 54, i % 2 * 20, EmbroideryCommand.Stitch));
+        points.Add((-300, -475, EmbroideryCommand.End));
+        var pattern = PatternOf(points.ToArray(),
+            [new EmbroideryThread("#ff0000"), new EmbroideryThread("#00ff00"), new EmbroideryThread("#0000ff")]);
+        var back = RoundTrip(id, pattern);
+        Assert.True(Width(back) is >= 580 and <= 750, $"{id} width {Width(back)}");
+        Assert.True(Height(back) is >= 920 and <= 1190, $"{id} height {Height(back)}");
     }
 }

@@ -633,28 +633,35 @@ public static class FormatRegistry
     public static bool IsEmbroidery(string id) => EmbroideryFormats.Contains(id);
 
     /// <summary>
-    /// Detects the format of a file from its extension. Five extensions shared with other file types are checked
+    /// Detects the format of a file from its extension. Extensions shared with other file types are checked
     /// against the file's header first, so embroidery designs reach the embroidery readers.
     /// </summary>
     public static FileFormat? Detect(string path)
     {
         var extension = ExtensionOf(path);
-        if (extension is "dat" or "jpx" or "pcd" or "spx" or "tap" && File.Exists(path))
+        if (EmbroiderySniff.IsSharedExtension(extension))
         {
-            try
+            if (File.Exists(path))
             {
-                var info = new FileInfo(path);
-                if (info.Length is > 12 and <= 32 * 1024 * 1024)
+                try
                 {
-                    var head = new byte[Math.Min(info.Length, 64 * 1024)];
-                    using var stream = File.OpenRead(path);
-                    stream.ReadExactly(head, 0, head.Length);
-                    if (EmbroiderySniff.IsEmbroidery(head, info.Length, extension))
-                        return ById.GetValueOrDefault("emb-" + extension);
+                    var info = new FileInfo(path);
+                    if (info.Length is > 4 and <= 32 * 1024 * 1024)
+                    {
+                        var head = new byte[Math.Min(info.Length, 64 * 1024)];
+                        using var stream = File.OpenRead(path);
+                        stream.ReadExactly(head, 0, head.Length);
+                        if (EmbroiderySniff.DetectId(head, info.Length, extension) is { } id)
+                            return ById.GetValueOrDefault(id);
+                    }
                 }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
             }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
+
+            // A shared extension never resolves to an embroidery format by name alone.
+            var fallback = FindByExtension(extension);
+            return fallback is not null && IsEmbroidery(fallback.Id) ? null : fallback;
         }
         return FindByExtension(extension);
     }

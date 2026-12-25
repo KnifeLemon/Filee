@@ -12,18 +12,26 @@ internal static class SstFormat
 
     public static EmbroideryPattern Read(byte[] data)
     {
-        if (data.Length < HeaderSize + 2)
+        RequireZeroHeader(data, HeaderSize);
+        if (data.Length < HeaderSize + 3)
             throw new InvalidDataException("SST file too short.");
         var stitches = new EmbroideryStitchBuffer(Math.Max(1024, (data.Length - HeaderSize) / 3 + 8));
         var pos = HeaderSize;
         int x = 0, y = 0;
+        var ended = false;
         while (pos + 2 < data.Length)
         {
             var rawX = data[pos++];
             var rawY = data[pos++];
             var ctrl = data[pos++];
             if (ctrl == 0x04)
+            {
+                ended = true;
                 break;
+            }
+            // Only the two sign bits (0x40 negative X, 0x10 positive Y) and command bits 0x00-0x02 occur.
+            if ((ctrl & ~0x53) != 0 || (ctrl & 0x03) == 0x03)
+                throw new InvalidDataException("SST: invalid control record.");
             int dx = rawX;
             int dy = rawY;
             if ((ctrl & 0x10) == 0)
@@ -36,6 +44,8 @@ internal static class SstFormat
                 : (ctrl & 0x02) != 0 ? EmbroideryCommand.Jump : EmbroideryCommand.Stitch;
             stitches.Push(x, y, command);
         }
+        if (!ended)
+            throw new InvalidDataException("SST: end record is missing.");
         stitches.Push(x, y, EmbroideryCommand.End);
         return new EmbroideryPattern(stitches.ToArray(), stitches.Count);
     }
@@ -80,11 +90,15 @@ internal static class SstFormat
                 var sx = Math.Clamp(dx, -MaxDelta, MaxDelta);
                 var sy = Math.Clamp(dy, -MaxDelta, MaxDelta);
                 Push(sx, sy, 0x02);
+                px += sx;
+                py += sy;
                 dx -= sx;
                 dy -= sy;
             }
             if (command is EmbroideryCommand.ColorChange or EmbroideryCommand.Stop)
             {
+                px = x;
+                py = y;
                 Push(0, 0, 0x01);
             }
             else

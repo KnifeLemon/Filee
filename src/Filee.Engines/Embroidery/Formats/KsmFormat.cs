@@ -12,10 +12,14 @@ internal static class KsmFormat
 
     public static EmbroideryPattern Read(byte[] data)
     {
+        if (data.Length < StitchOffset + 3 || System.Text.Encoding.Latin1.GetString(data, 0, 3) != "LA:" ||
+            !System.Text.Encoding.Latin1.GetString(data, 0, StitchOffset).Contains("ST:", StringComparison.Ordinal))
+            throw new InvalidDataException("KSM: invalid header.");
         var stitches = new EmbroideryStitchBuffer(Math.Max(1000, (int)Math.Ceiling((data.Length - StitchOffset) / 3.0 * 1.1)));
         var pos = StitchOffset;
         var trimmed = false;
         var stitchedYet = false;
+        var ended = false;
         int x = 0, y = 0;
         while (pos + 2 < data.Length)
         {
@@ -23,11 +27,18 @@ internal static class KsmFormat
             int dx = data[pos + 1];
             var ctrl = data[pos + 2];
             pos += 3;
+            if ((ctrl & 0x80) != 0)
+                throw new InvalidDataException("KSM: unknown control record.");
             if ((ctrl & 0x40) != 0)
                 dx = -dx;
             if ((ctrl & 0x20) != 0)
                 dy = -dy;
             ctrl &= 0x1f;
+            if (ctrl == 0x08)
+            {
+                ended = true;
+                break;
+            }
 
             // Zero-length moves are dropped, keeping only real displacement.
             if (dx != 0 || dy != 0)
@@ -71,8 +82,10 @@ internal static class KsmFormat
                 stitches.Push(x, y, EmbroideryCommand.Stop);
                 continue;
             }
-            break;
+            throw new InvalidDataException("KSM: unknown control record.");
         }
+        if (!ended)
+            throw new InvalidDataException("KSM: end record is missing.");
         stitches.Push(x, y, EmbroideryCommand.End);
         return new EmbroideryPattern(stitches.ToArray(), stitches.Count);
     }

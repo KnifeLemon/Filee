@@ -14,6 +14,11 @@ internal static class TbfFormat
     {
         if (data.Length < HeaderSize)
             throw new InvalidDataException("TBF file too short.");
+        var headerText = System.Text.Encoding.Latin1.GetString(data, 0, HeaderSize);
+        if (!headerText.Contains("LA:", StringComparison.Ordinal) ||
+            !headerText.Contains("DO:", StringComparison.Ordinal) ||
+            !headerText.Contains("DA:", StringComparison.Ordinal))
+            throw new InvalidDataException("TBF: invalid header.");
         var metadata = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         var name = ReadString(data, 0x83, 0x10).Trim();
         if (name.Length > 0)
@@ -38,6 +43,7 @@ internal static class TbfFormat
         var stitches = new EmbroideryStitchBuffer(Math.Max(1000, (int)Math.Ceiling((data.Length - HeaderSize) / 3.0 * 1.1)));
         pos = HeaderSize;
         int x = 0, y = 0, needleIndex = 0, colorChangeCount = 0;
+        var ended = false;
         while (pos + 2 < data.Length)
         {
             var ctrl = data[pos + 2];
@@ -92,8 +98,15 @@ internal static class TbfFormat
                 stitches.Push(x, y, EmbroideryCommand.Trim);
                 continue;
             }
-            break;
+            if (ctrl == 0x8f && dx == 0 && dy == 0)
+            {
+                ended = true;
+                break;
+            }
+            throw new InvalidDataException("TBF: unknown control record.");
         }
+        if (!ended)
+            throw new InvalidDataException("TBF: end record is missing.");
         stitches.Push(x, y, EmbroideryCommand.End);
 
         // Thread order maps the used colour stops through the machine rack.
