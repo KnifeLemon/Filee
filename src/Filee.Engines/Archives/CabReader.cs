@@ -6,7 +6,8 @@
 //             (header u16, per folder u8, per data block u8) and the header's reserved bytes; with flags 1 / 2 the
 //             names of the previous / next cabinet and disk
 //   CFFOLDER  offset of its first CFDATA u32, CFDATA count u16, compression u16 (low 4 bits: 0 none, 1 MSZIP,
-//             2 Quantum, 3 LZX; bits 8-12 the LZX window as a power of two, 15 to 21), reserved bytes
+//             2 Quantum, 3 LZX; bits 8-12 the window as a power of two, 15 to 21 for LZX and 10 to 21 for
+//             Quantum), reserved bytes
 //   CFFILE    size u32, offset in the folder's uncompressed data u32, folder index u16 (0xFFFD-0xFFFF: continued from or
 //             into another cabinet), DOS date u16, DOS time u16, attributes u16 (0x80: the name is UTF-8), name ending
 //             in a zero byte ("\" between folders)
@@ -14,9 +15,9 @@
 //
 // A folder is one compressed stream cut into CFDATA blocks; its files lie end to end in the unpacked data. MSZIP blocks
 // start with "CK" and hold deflate data (RFC 1951) whose matches may reach 32 KB back into the blocks before. LZX is
-// decoded by the CHM reader's LzxDecoder, every block but the last unpacking to one 32 KB frame. Quantum is left to
-// 7-Zip. The checksum (an XOR of the data as 32-bit words, then of the size fields and the reserved bytes) is checked
-// where present.
+// decoded by the CHM reader's LzxDecoder, every block but the last unpacking to one 32 KB frame (Windows refuses
+// others too), Quantum by QuantumDecoder. The checksum (an XOR of the data as 32-bit words, then of the size fields and
+// the reserved bytes) is checked where present.
 //
 // Cabinets of one set (the same set id, numbered in a row) name their neighbours, which are looked for beside the
 // cabinet. The last folder of one may go on as the first of the next: its files are listed in both, and a block cut in
@@ -29,7 +30,7 @@ using Filee.Engines.Ebooks;
 
 namespace Filee.Engines.Archives;
 
-/// <summary>Unpacks cabinet files (stored, MSZIP and LZX folders), alone or as a set.</summary>
+/// <summary>Unpacks cabinet files (stored, MSZIP, Quantum and LZX folders), alone or as a set.</summary>
 internal static class CabReader
 {
     private const int BlockSize = 32768;
@@ -141,15 +142,13 @@ internal static class CabReader
             if (entries.Any(e => e.Incomplete || folders[e.Folder].StartMissing))
                 throw MissingCabinet(name, missing);
 
-            // Methods and the block headers are checked before a file is written: what Filee can't decode goes to 7-Zip.
+            // Methods and the block headers are checked before a file is written: what Filee can't decode is refused then.
             var used = entries.Where(e => e.Size > 0).GroupBy(e => e.Folder).ToDictionary(g => g.Key, g => g.OrderBy(e => e.Offset).ToList());
             long walked = 0, work = 0;
             foreach (var (index, files) in used)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var info = folders[index];
-                if (info.Method == MethodQuantum)
-                    throw new NotSupportedException("Quantum-compressed cabinets");
                 if (info.Method > MethodLzx)
                     throw new NotSupportedException($"the CAB compression type {info.Method}");
                 // Folders may share data blocks only as far as there are bytes for their headers.
@@ -157,9 +156,8 @@ internal static class CabReader
                 if (walked * 8 > length)
                     throw ArchiveSafety.Damaged(name, "CAB data blocks overlap");
                 var blocks = Blocks(info, name);
-                // LZX frames are 32 KB and every block but the last holds one.
                 if (info.Method == MethodLzx && blocks.SkipLast(1).Any(b => b.Unpacked != BlockSize))
-                    throw new NotSupportedException("LZX blocks of other than 32 KB");
+                    throw ArchiveSafety.Damaged(name, "an LZX data block does not hold 32 KB");
                 var size = blocks.Sum(b => (long)b.Unpacked);
                 var end = files.Max(e => e.End);
                 if (end > size)
@@ -378,8 +376,8 @@ internal static class CabReader
                 stream.ReadExactly(record);
                 int type = BinaryPrimitives.ReadUInt16LittleEndian(record.AsSpan(6));
                 var window = (type >> 8) & 0x1F;
-                if ((type & 0x0F) == MethodLzx && window is < 15 or > 21)
-                    throw ArchiveSafety.Damaged(archiveName, $"invalid LZX window size 2^{window}");
+                if ((type & 0x0F) == MethodLzx && window is < 15 or > 21 || (type & 0x0F) == MethodQuantum && window is < 10 or > 21)
+                    throw ArchiveSafety.Damaged(archiveName, $"invalid {((type & 0x0F) == MethodLzx ? "LZX" : "Quantum")} window size 2^{window}");
                 cabinet.Folders.Add(new FolderPart(cabinet, BinaryPrimitives.ReadUInt32LittleEndian(record),
                     BinaryPrimitives.ReadUInt16LittleEndian(record.AsSpan(4)), type));
             }
@@ -494,13 +492,16 @@ internal static class CabReader
         }
 
         var inflater = folder.Method == MethodMszip ? new MszipInflater() : null;
+        var quantum = folder.Method == MethodQuantum ? new QuantumDecoder(folder.WindowBits) : null;
         foreach (var block in blocks)
         {
             if (sink.Position >= end)
                 break;
             cancellationToken.ThrowIfCancellationRequested();
             var payload = ReadBlock(block, data, archiveName);
-            sink.Write(inflater is null ? payload : inflater.Inflate(payload, block.Unpacked));
+            sink.Write(inflater is not null ? inflater.Inflate(payload, block.Unpacked)
+                : quantum is not null ? quantum.Decode(payload, block.Unpacked)
+                : payload);
         }
     }
 

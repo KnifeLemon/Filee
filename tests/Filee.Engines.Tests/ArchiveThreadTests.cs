@@ -557,7 +557,7 @@ public class ArchiveThreadTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [Fact]
     public async Task BCJ_and_BCJ2_folders_unpack_alike_with_their_coders_on_threads_or_not()
     {
-        Assert.SkipUnless(SevenZipExe is not null, "7-Zip makes the archives this test reads (optional engine, not installed)");
+        Assert.SkipUnless(SevenZipExe is not null, "7-Zip makes the archives this test reads; it is missing (pwsh build/fetch-engines.ps1 -Only 7zip)");
         var dir = fx.NewFolder();
         var source = Directory.CreateDirectory(Path.Combine(dir, "code")).FullName;
         for (var i = 0; i < 4; i++)

@@ -70,7 +70,7 @@ public sealed class FolderArchives1345Tests : IDisposable
         }
         else
         {
-            var target = await new ArchiveExtractor(null).ExtractAsync(output, format, Directory.CreateDirectory(Path.Combine(_root, "unpacked")).FullName,
+            var target = await new ArchiveExtractor().ExtractAsync(output, format, Directory.CreateDirectory(Path.Combine(_root, "unpacked")).FullName,
                 TestContext.Current.CancellationToken);
             names.AddRange(Directory.EnumerateFiles(target, "*", SearchOption.AllDirectories)
                 .Select(f => Path.GetRelativePath(target, f).Replace('\\', '/')));
@@ -107,7 +107,6 @@ public sealed class FolderArchives1345Tests : IDisposable
     [InlineData("zip", true)]
     public async Task Folder_archives_round_trip_names_contents_and_empty_folders(string format, bool combine)
     {
-        var sevenZip = SevenZip.Locate();
         var one = Folder("photos.jpg");
         var two = Folder("second");
         string[] sources = combine ? [one, two] : [one];
@@ -126,7 +125,7 @@ public sealed class FolderArchives1345Tests : IDisposable
         Assert.True(job.State == JobState.Completed, string.Join("\n", job.Files.Select(f => f.ErrorDetail)));
         var output = Assert.Single(job.Outputs);
         if (!combine) Assert.EndsWith("photos.jpg." + FormatRegistry.Get(format).PrimaryExtension, output);
-        var extracted = await new ArchiveExtractor(sevenZip).ExtractAsync(output, format, _root, TestContext.Current.CancellationToken);
+        var extracted = await new ArchiveExtractor().ExtractAsync(output, format, _root, TestContext.Current.CancellationToken);
         foreach (var folder in sources)
         {
             var name = Path.GetFileName(folder);
@@ -145,7 +144,6 @@ public sealed class FolderArchives1345Tests : IDisposable
     [InlineData("txz")]
     public async Task Nested_links_never_pack_files_outside_the_selected_folder(string format)
     {
-        var sevenZip = SevenZip.Locate();
         var folder = Folder("selected");
         var outside = Directory.CreateDirectory(Path.Combine(_root, "outside")).FullName;
         File.WriteAllText(Path.Combine(outside, "private.txt"), "do not archive");
@@ -164,7 +162,7 @@ public sealed class FolderArchives1345Tests : IDisposable
             var work = Directory.CreateDirectory(Path.Combine(_root, "work")).FullName;
             await new ArchivePacker().PackAsync([new PackItem(folder, "selected")], archive, format,
                 ArchiveLevel.Fast, work, null, TestContext.Current.CancellationToken);
-            var extracted = await new ArchiveExtractor(sevenZip).ExtractAsync(archive, format, work, TestContext.Current.CancellationToken);
+            var extracted = await new ArchiveExtractor().ExtractAsync(archive, format, work, TestContext.Current.CancellationToken);
             Assert.False(Directory.Exists(Path.Combine(extracted, "selected", "link")));
             Assert.DoesNotContain(Directory.GetFiles(extracted, "*", SearchOption.AllDirectories), file => Path.GetFileName(file) == "private.txt");
             Assert.True(File.Exists(Path.Combine(extracted, "selected", "日本語.txt")));

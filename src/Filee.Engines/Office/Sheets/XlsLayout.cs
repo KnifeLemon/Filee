@@ -5,7 +5,8 @@
 // breaks, WSBOOL's fit to page, the Print_Area and Print_Titles names, DEFCOLWIDTH / STANDARDWIDTH / DEFAULTROWHEIGHT,
 // WINDOW2's right-to-left flag and frozen panes with PANE).
 // Fonts, fills, borders, headers and names are read from BIFF8 (Excel 97–2003); older files get alignment, widths,
-// heights and the page setup. Conditional formats: BiffConditionalFormats.
+// heights and the page setup. Conditional formats: BiffConditionalFormats; filters and data validations, for
+// another spreadsheet: XlsSheetData.
 // Charts (BIFF8): an embedded chart's substream follows its OBJ record inside the worksheet's, placed by the
 // OfficeArt client anchor of the MSODRAWING before it; a chart sheet is a substream of its own. BiffChartReader reads
 // both; the workbook's charts count against one ChartBudget.
@@ -38,6 +39,10 @@ internal static class XlsLayout
 
         /// <summary>The workbook's own defined names and the formulas they stand for (a sheet's are in its content).</summary>
         public Dictionary<string, string> Names { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Those of <see cref="Names"/> that nobody sees, and what the workbook has that isn't read, by the names <see cref="Workbook.LeaveOut"/> counts it under; for another spreadsheet.</summary>
+        public HashSet<string> HiddenNames { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, int> NotRead { get; } = [];
 
         /// <summary>Reads the cells of a hidden sheet; null when only the layout was asked for.</summary>
         public Func<(string Name, int Offset), Worksheet>? ReadHidden { get; set; }
@@ -103,6 +108,12 @@ internal static class XlsLayout
         /// <summary>What is on the sheet and isn't read, by the names <see cref="Workbook.LeaveOut"/> counts it under; for another spreadsheet.</summary>
         public Dictionary<string, int> NotRead { get; } = [];
 
+        /// <summary>The columns of the sheet's filter with their criteria and the filter's range, and the data validations (null for ones that couldn't be read), for another spreadsheet.</summary>
+        public List<FilterColumn> FilterColumns { get; } = [];
+        public CellRange? FilterRange { get; set; }
+        public bool HasFilter { get; set; }
+        public List<SheetValidation?> Validations { get; } = [];
+
         /// <summary>The workbook works out circular formulas (each sheet says so).</summary>
         public bool Iterates { get; set; }
 
@@ -165,7 +176,7 @@ internal static class XlsLayout
         var themeContinues = false;
         int? extendedXfs = null;
         var extensions = new List<byte[]>();
-        var defined = new List<(string Name, int Sheet, byte[] Formula)>(); // every name in order, a built-in one without its text
+        var defined = new List<(string Name, int Sheet, byte[] Formula, bool Hidden)>(); // every name in order, a built-in one without its text
         var links = new List<bool>(); // SUPBOOK: whether it is this workbook
         var references = new List<(int Link, int First, int Last)>(); // EXTERNSHEET: BOUNDSHEET positions
         var biff8 = file.Version == 8;
@@ -198,6 +209,10 @@ internal static class XlsLayout
                     else if (data[5] == 0x02)
                     {
                         chartSheets.Add((BinaryPrimitives.ReadInt32LittleEndian(data), offsets.Count, (data[4] & 0x03) is 0 or 3, biff8 ? ShortString(data, 6) : ""));
+                    }
+                    else if (whole)
+                    {
+                        book.NotRead[SpreadsheetConverter.MacrosPart] = 1; // a sheet of macros, or a module
                     }
                     position++;
                     break;
@@ -246,8 +261,17 @@ internal static class XlsLayout
                         var builtIn = (data[0] & 0x20) != 0;
                         if (builtIn && data[3] == 1 && sheet > 0 && start <= data.Length)
                             names.Add((sheet - 1, data[15], formula));
-                        defined.Add((builtIn || start > data.Length ? "" : (wide ? Encoding.Unicode : Encoding.Latin1).GetString(data.AsSpan(15, start - 15)), sheet - 1, formula));
+                        defined.Add((builtIn || start > data.Length ? "" : (wide ? Encoding.Unicode : Encoding.Latin1).GetString(data.AsSpan(15, start - 15)), sheet - 1, formula, (data[0] & 0x01) != 0));
                     }
+                    break;
+                case 0x00D3 when whole: // ObProj: the workbook has a macro project
+                    book.NotRead[SpreadsheetConverter.MacrosPart] = 1;
+                    break;
+                case 0x01BD when whole: // ObNoMacros: without a macro in it
+                    book.NotRead.Remove(SpreadsheetConverter.MacrosPart);
+                    break;
+                case 0x0012 or 0x0019 when whole && data.Length >= 2 && BinaryPrimitives.ReadUInt16LittleEndian(data) != 0: // Protect, WinProtect
+                    book.NotRead[SpreadsheetConverter.ProtectionPart] = 1;
                     break;
                 case 0x01AE when biff8: // SUPBOOK
                     links.Add(data.Length >= 4 && BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(2)) == 0x0401);
@@ -323,6 +347,7 @@ internal static class XlsLayout
             CellFormat = xf => xf >= 0 && xf < xfs.Count && Format(BinaryPrimitives.ReadUInt16LittleEndian(xfs[xf].AsSpan(2))) is { } code
                 && !NumberFormatter.IsGeneral(code) ? code : null,
             Date1904 = date1904,
+            Formula = whole ? tokens => new FormulaTokens(true, default, SheetOf, NameOf).Text(tokens) : null,
         });
 
         if (file.IsSheet)
@@ -365,15 +390,27 @@ internal static class XlsLayout
                 return content;
             };
             // Names of cells, for the formulas of conditional formats.
-            var words = new FormulaTokens(true, default, SheetOf, NameOf);
-            foreach (var (name, sheet, formula) in defined.Where(d => d.Name.Length > 0 && d.Formula.Length > 0))
+            var words = new FormulaTokens(true, default, SheetOf, NameOf, cells: whole);
+            foreach (var (name, sheet, formula, hides) in defined.Where(d => d.Name.Length > 0 && (whole || d.Formula.Length > 0)))
             {
-                if (words.Text(formula) is not { } text)
+                if (words.Text(formula) is not { Length: > 0 } text)
+                {
+                    if (whole && !hides && !SheetNames.IsOwn(name))
+                        book.NotRead[SheetNames.Part] = book.NotRead.GetValueOrDefault(SheetNames.Part) + 1;
                     continue;
+                }
                 if (sheet < 0)
+                {
                     book.Names[name] = text;
+                    if (hides)
+                        book.HiddenNames.Add(name);
+                }
                 else if (sheetIndexes.TryGetValue(sheet, out var at) && at < book.Sheets.Count && book.Sheets[at].Content is { } own)
+                {
                     own.Names[name] = text;
+                    if (hides)
+                        own.HiddenNames.Add(name);
+                }
             }
         }
         foreach (var (offset, before, shows, name) in chartSheets)
@@ -386,7 +423,9 @@ internal static class XlsLayout
             if (!sheetIndexes.TryGetValue(sheetPosition, out var index) || index >= book.Sheets.Count)
                 continue;
             var areas = Areas(formula);
-            if (kind == 0x06)
+            if (kind == 0x0D)
+                book.Sheets[index].FilterRange = areas is [var filtered] ? filtered : null;
+            else if (kind == 0x06)
                 book.Sheets[index].PrintArea.AddRange(areas);
             else if (kind == 0x07)
             {
@@ -425,6 +464,8 @@ internal static class XlsLayout
         double? left = null, right = null, top = null, bottom = null, header = null, footer = null;
         bool hCenter = false, vCenter = false, grid = false, headings = false;
         string? headerText = null, footerText = null;
+        SheetHeaderFooter? moreHeaders = null;
+        var comments = SheetCommentsPrint.None;
         var frozen = false;
         var splitRow = 0;
         int? noteObject = null; // the note whose text comes next
@@ -526,6 +567,8 @@ internal static class XlsLayout
                         overThenDown = (flags & 0x01) != 0;
                         portrait = (flags & 0x02) != 0 || (flags & 0x40) != 0;
                         usePage = (flags & 0x80) != 0;
+                        if (cells is { Rich: true } && biff8 && (flags & 0x20) != 0)
+                            comments = (flags & 0x200) != 0 ? SheetCommentsPrint.AtEnd : SheetCommentsPrint.AsDisplayed;
                         header = Inches(data, 16);
                         footer = Inches(data, 24);
                         break;
@@ -560,6 +603,12 @@ internal static class XlsLayout
                 case 0x0015 when biff8 && data.Length >= 3:
                     footerText = LongString(data, 0);
                     break;
+                case 0x089C when biff8 && cells is { Rich: true }: // HEADERFOOTER
+                    moreHeaders = MoreHeaders(data) ?? moreHeaders;
+                    break;
+                case 0x0866 when cells is { Rich: true }: // HFPICTURE: the pictures of headers and footers
+                    sheet.NotRead[SpreadsheetConverter.PrintPart] = 1;
+                    break;
                 case 0x001B or 0x001A when data.Length >= 2: // HORIZONTALPAGEBREAKS, VERTICALPAGEBREAKS
                     {
                         var count = BinaryPrimitives.ReadUInt16LittleEndian(data);
@@ -591,8 +640,29 @@ internal static class XlsLayout
                 case 0x001C when cells is { Rich: true } && data.Length >= 2 && BinaryPrimitives.ReadUInt16LittleEndian(data) != 0xFFFF: // NOTE, BIFF5 and older (0xFFFF: more of the one before)
                     sheet.LostNotes++;
                     break;
-                case 0x01BE when cells is { Rich: true }: // DV: a data validation
-                    sheet.NotRead[SpreadsheetConverter.ValidationPart] = 1;
+                case XlsSheetData.Dv when cells is { Rich: true } && sheet.Validations.Count <= SheetValidations.Max:
+                    sheet.Validations.Add(biff8 && cells.FormulaWords is { } words ? XlsSheetData.Validation(data, words) : null);
+                    break;
+                case XlsSheetData.AutoFilterInfo when cells is { Rich: true }:
+                    sheet.HasFilter = true;
+                    break;
+                case XlsSheetData.AutoFilter when cells is { Rich: true }:
+                    if (biff8 && sheet.FilterColumns.Count < SheetFilters.MaxColumns && XlsSheetData.Column(data) is { } filterColumn)
+                        sheet.FilterColumns.Add(filterColumn);
+                    else
+                        sheet.NotRead[SheetFilters.Part] = 1;
+                    break;
+                case XlsSheetData.AutoFilter12 when cells is { Rich: true }: // lists of values, colours, days
+                    sheet.NotRead[SheetFilters.Part] = 1;
+                    break;
+                case 0x0872 or 0x0878 when cells is { Rich: true }: // Feature11, Feature12: a table
+                    sheet.NotRead[SheetFilters.TablesPart] = sheet.NotRead.GetValueOrDefault(SheetFilters.TablesPart) + 1;
+                    break;
+                case 0x00B0 when cells is { Rich: true }: // SxView
+                    sheet.NotRead[SheetFilters.PivotsPart] = sheet.NotRead.GetValueOrDefault(SheetFilters.PivotsPart) + 1;
+                    break;
+                case 0x0012 when cells is { Rich: true } && data.Length >= 2 && BinaryPrimitives.ReadUInt16LittleEndian(data) != 0: // Protect
+                    sheet.NotRead[SpreadsheetConverter.ProtectionPart] = 1;
                     break;
                 case 0x0011 when data.Length >= 2 && BinaryPrimitives.ReadUInt16LittleEndian(data) != 0: // CALCITER
                     sheet.Iterates = true;
@@ -652,7 +722,8 @@ internal static class XlsLayout
             CenterVertically = vCenter,
             PrintGridLines = grid,
             PrintHeadings = headings,
-            HeaderFooter = new SheetHeaderFooter { OddHeader = headerText, OddFooter = footerText },
+            HeaderFooter = (moreHeaders ?? new SheetHeaderFooter()) with { OddHeader = headerText, OddFooter = footerText },
+            Comments = comments,
         };
         foreach (var (chart, where) in placed)
         {
@@ -754,6 +825,52 @@ internal static class XlsLayout
             if (chart is not null)
                 _budget.Charge(chart);
             return chart;
+        }
+    }
+
+    /// <summary>
+    /// HEADERFOOTER ([MS-XLS] 2.4.137): the headers and footers of even pages and the first one; null for a custom view's
+    /// and for a damaged one. The specification doesn't say whether a text of no characters is there with its length
+    /// or not at all: what fills the record is right.
+    /// </summary>
+    private static SheetHeaderFooter? MoreHeaders(byte[] data)
+    {
+        const int Texts = 38;
+        if (data.Length < Texts || data.AsSpan(12, 16).ContainsAnyExcept((byte)0))
+            return null;
+        int U(int at) => BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(at));
+        var flags = U(28);
+        var texts = Read(empty: false) ?? Read(empty: true);
+        return new SheetHeaderFooter
+        {
+            DifferentOddEven = texts is not null && (flags & 0x01) != 0,
+            DifferentFirst = texts is not null && (flags & 0x02) != 0,
+            ScaleWithDocument = (flags & 0x04) != 0,
+            AlignWithMargins = (flags & 0x08) != 0,
+            EvenHeader = texts?[0],
+            EvenFooter = texts?[1],
+            FirstHeader = texts?[2],
+            FirstFooter = texts?[3],
+        };
+
+        string?[]? Read(bool empty)
+        {
+            var texts = new string?[4];
+            var at = Texts;
+            for (var i = 0; i < 4; i++)
+            {
+                var length = U(30 + i * 2);
+                if (length == 0 && !empty)
+                    continue;
+                if (at + 3 > data.Length || U(at) != length)
+                    return null;
+                var end = at + 3 + length * ((data[at + 2] & 0x01) != 0 ? 2 : 1);
+                if (end > data.Length)
+                    return null;
+                texts[i] = LongString(data, at);
+                at = end;
+            }
+            return at == data.Length ? texts : null;
         }
     }
 

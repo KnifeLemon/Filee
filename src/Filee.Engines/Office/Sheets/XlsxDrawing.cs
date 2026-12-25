@@ -77,6 +77,12 @@ internal sealed class XlsxDrawing
     private readonly bool _read;
     private readonly XElement? _theme;
 
+    /// <summary>
+    /// The workbook that is read whole, for the spreadsheet writers, and counts what is left out; null for the printer.
+    /// Then gradients, arrowheads, metafiles, names and objects that aren't shown or printed are read too.
+    /// </summary>
+    private readonly Workbook? _book;
+
     /// <summary>The picture files read, by part, so that shapes sharing one share its bytes.</summary>
     private readonly Dictionary<string, byte[]?> _pictures = new(StringComparer.Ordinal);
 
@@ -89,8 +95,9 @@ internal sealed class XlsxDrawing
     /// <summary>The first thing in the part the printer doesn't draw, or null.</summary>
     public string? FirstLeftOut { get; private set; }
 
-    private XlsxDrawing(OpcPackage package, string part, XElement? theme, bool read, ChartBudget? charts)
+    private XlsxDrawing(OpcPackage package, string part, XElement? theme, bool read, ChartBudget? charts, Workbook? book)
     {
+        _book = book;
         _package = package;
         _part = part;
         _colors = DrawingColors.FromTheme(theme);
@@ -103,7 +110,7 @@ internal sealed class XlsxDrawing
 
     /// <summary>A chart drawing part (a chart's userShapes) read with what <paramref name="sheet"/> reads with.</summary>
     private XlsxDrawing(XlsxDrawing sheet, string part)
-        : this(sheet._package, part, sheet._theme, sheet._read, sheet._charts) => _ns = Cdr;
+        : this(sheet._package, part, sheet._theme, sheet._read, sheet._charts, sheet._book) => _ns = Cdr;
 
     /// <summary>
     /// Reads drawing part <paramref name="part"/>: its pictures and shapes (with <paramref name="read"/>; without it,
@@ -111,9 +118,10 @@ internal sealed class XlsxDrawing
     /// </summary>
     /// <param name="theme">The workbook's theme part (colours and line styles shapes refer to), or null.</param>
     /// <param name="charts">The workbook's count of chart points drawn (with <paramref name="read"/>).</param>
-    public static XlsxDrawing Read(OpcPackage package, string part, XElement? theme, bool read, ChartBudget? charts = null)
+    /// <param name="book">The workbook, when it is read whole for the spreadsheet writers.</param>
+    public static XlsxDrawing Read(OpcPackage package, string part, XElement? theme, bool read, ChartBudget? charts = null, Workbook? book = null)
     {
-        var drawing = new XlsxDrawing(package, part, theme, read, charts);
+        var drawing = new XlsxDrawing(package, part, theme, read, charts, book);
         foreach (var anchor in package.Part(part)?.Root?.Elements() ?? [])
             drawing.Anchor(anchor);
         return drawing;
@@ -136,7 +144,11 @@ internal sealed class XlsxDrawing
         return (chart, over, drawing.FirstLeftOut ?? (chart is null || second ? "charts" : null));
     }
 
-    private void LeftOut(string what) => FirstLeftOut ??= what;
+    private void LeftOut(string what)
+    {
+        FirstLeftOut ??= what;
+        SheetDrawingLosses.Count(_book, what);
+    }
 
     private void Add(SheetDrawing drawing)
     {
@@ -198,10 +210,16 @@ internal sealed class XlsxDrawing
             _ => null,
         };
         // An object set not to print (Format → Properties → Print object off) is left out, as Excel leaves it out.
-        if (box is not { } placed || (string?)anchor.Element(Xdr + "clientData")?.Attribute("fPrintsWithSheet") is "0" or "false")
+        var unprinted = (string?)anchor.Element(Xdr + "clientData")?.Attribute("fPrintsWithSheet") is "0" or "false";
+        if (box is not { } placed || unprinted && _book is null)
             return;
-        if (anchor.Elements().FirstOrDefault(IsObject) is { } shape)
-            Object(shape, placed, null, 0);
+        if (anchor.Elements().FirstOrDefault(IsObject) is not { } shape)
+            return;
+        var before = Drawings.Count;
+        Object(shape, placed, null, 0);
+        var keeps = (string?)anchor.Attribute("editAs") is "oneCell" or "absolute";
+        for (var i = before; _book is not null && (unprinted || keeps) && i < Drawings.Count; i++)
+            Drawings[i] = Drawings[i] with { NotPrinted = unprinted, KeepsSize = keeps };
     }
 
     /// <summary>
@@ -216,6 +234,15 @@ internal sealed class XlsxDrawing
             if (ChartReader.Read(target is null ? null : _package.Part(target)?.Root, _colors, _themeFont).Chart is not null)
                 return chartEx.Choice;
             LeftOut("charts");
+            if (_book is not null)
+                return null; // Excel's fallback is a box that says so
+        }
+        // Slicers and timelines: their fallback is such a box too.
+        if (_book is not null && alternate.Elements().FirstOrDefault(e => e.Name.LocalName == "Choice")?.Descendants(A + "graphicData").FirstOrDefault() is { } graphic
+            && (string?)graphic.Attribute("uri") is { } uri && (uri.EndsWith("/slicer", StringComparison.Ordinal) || uri.EndsWith("/timeslicer", StringComparison.Ordinal)))
+        {
+            LeftOut("slicers");
+            return null;
         }
         return alternate.Elements().FirstOrDefault(e => e.Name.LocalName == "Fallback") ?? alternate.Elements().FirstOrDefault(e => e.Name.LocalName == "Choice");
     }
@@ -234,8 +261,29 @@ internal sealed class XlsxDrawing
             return;
         }
         var properties = element.Elements().FirstOrDefault(e => e.Name.LocalName.StartsWith("nv", StringComparison.Ordinal))?.Element(_ns + "cNvPr");
-        if ((string?)properties?.Attribute("hidden") is "1" or "true")
+        var hidden = (string?)properties?.Attribute("hidden") is "1" or "true";
+        if (hidden && _book is null)
             return;
+        if (_book is not null && properties?.Element(A + "hlinkClick") is not null)
+            _book.LeaveOut(SheetLinks.Part);
+        var before = Drawings.Count;
+        Read(element, box, space, depth);
+        if (_book is null || element.Name.LocalName == "grpSp" && !hidden)
+            return;
+        for (var i = before; i < Drawings.Count; i++)
+        {
+            Drawings[i] = Drawings[i] with
+            {
+                Hidden = hidden || Drawings[i].Hidden,
+                Name = Drawings[i].Name ?? Cut((string?)properties?.Attribute("name")),
+                Description = Drawings[i].Description ?? Cut((string?)properties?.Attribute("descr")),
+            };
+        }
+        static string? Cut(string? text) => string.IsNullOrWhiteSpace(text) ? null : text[..Math.Min(text.Length, MaxTextCharacters)];
+    }
+
+    private void Read(XElement element, Box box, Space? space, int depth)
+    {
         switch (element.Name.LocalName)
         {
             case "pic":
@@ -267,7 +315,8 @@ internal sealed class XlsxDrawing
             return;
         }
         var target = _package.Target(_part, (string?)(data?.Element(ChartReader.C + "chart") ?? data?.Element(ChartReader.Cx + "chart"))?.Attribute(R + "id"));
-        var read = ChartReader.Read(target is null ? null : _package.Part(target)?.Root, _colors, _themeFont);
+        var root = target is null ? null : _package.Part(target)?.Root;
+        var read = ChartReader.Read(root, _colors, _themeFont);
         if (read.Chart is not { } chart)
         {
             LeftOut(read.LeftOut ?? "charts");
@@ -276,7 +325,11 @@ internal sealed class XlsxDrawing
         if (_read)
         {
             _charts?.Charge(chart);
-            var placed = Placed(new SheetChart(chart, box.Row, box.Column, box.X, box.Y, box.Width, box.Height), box, space, frame.Element(_ns + "xfrm"));
+            var (colors, font) = (_colors, _themeFont);
+            var placed = Placed(new SheetChart(chart, box.Row, box.Column, box.X, box.Y, box.Width, box.Height)
+            {
+                Uncached = read.Uncached is { } missing ? new UncachedChart(missing, cells => ChartReader.Read(root, colors, font, cells).Chart) : null,
+            }, box, space, frame.Element(_ns + "xfrm"));
             Add(placed);
             UserShapes(target!, box, placed.Part, frame.Element(_ns + "xfrm")?.Element(A + "ext"));
         }
@@ -398,7 +451,7 @@ internal sealed class XlsxDrawing
             return null;
         }
         var extension = Path.GetExtension(target).ToLowerInvariant();
-        if (extension is ".emf" or ".wmf" or ".emz" or ".wmz")
+        if (extension is ".emz" or ".wmz" || _book is null && extension is ".emf" or ".wmf")
         {
             LeftOut("EMF and WMF pictures");
             return null;
@@ -493,6 +546,10 @@ internal sealed class XlsxDrawing
         var style = shape.Element(_ns + "style");
         var fill = Fill(properties, style?.Element(A + "fillRef"));
         var (line, width, dash) = Outline(properties?.Element(A + "ln"), style?.Element(A + "lnRef"));
+        var outline = _book is null ? null : properties?.Element(A + "ln");
+        var gradient = _book is not null && properties?.Element(A + "gradFill") is { } stops ? PptxSlideReader.Gradient(_colors, stops, null) : null;
+        if (_book is not null)
+            Losses(properties, shape);
         var adjust = properties?.Element(A + "prstGeom")?.Element(A + "avLst")?.Elements(A + "gd")
             .Where(g => g.Attribute("name") is not null && g.Attribute("fmla") is not null)
             .GroupBy(g => (string)g.Attribute("name")!)
@@ -505,6 +562,9 @@ internal sealed class XlsxDrawing
             Geometry = freeform is null ? null : (width, height) =>
                 ShapeGeometry.Evaluate(freeform, width / PointsPerEmu, height / PointsPerEmu, null, PointsPerEmu),
             Fill = fill,
+            Gradient = gradient,
+            Head = PptxSlideReader.End(outline?.Element(A + "headEnd")),
+            Tail = PptxSlideReader.End(outline?.Element(A + "tailEnd")),
             Picture = picture,
             PictureUpright = (string?)pictured?.Attribute("rotWithShape") is "0" or "false",
             Line = line,
@@ -514,6 +574,15 @@ internal sealed class XlsxDrawing
             TextLink = link,
         };
         Add(Placed(drawing, box, space, properties?.Element(A + "xfrm")));
+    }
+
+    /// <summary>Counts what the model of a shape has no place for: shadows and other effects, 3D, text bent into a shape.</summary>
+    private void Losses(XElement? properties, XElement shape)
+    {
+        if (properties?.Element(A + "effectLst")?.HasElements == true || properties?.Element(A + "sp3d")?.HasElements == true || properties?.Element(A + "scene3d")?.Element(A + "camera")?.Element(A + "rot") is not null)
+            LeftOut("effects");
+        if ((string?)shape.Element(_ns + "txBody")?.Element(A + "bodyPr")?.Element(A + "prstTxWarp")?.Attribute("prst") is { } warp && warp != "textNoShape")
+            LeftOut("text along a path");
     }
 
     // ───────────────────────── Text in shapes ─────────────────────────
@@ -653,6 +722,97 @@ internal sealed class XlsxDrawing
                 };
                 sheet.Drawings[i] = shape with { Text = text with { Paragraphs = [paragraph] } };
             }
+        }
+    }
+
+    // ───────────────────────── Charts without values ─────────────────────────
+
+    /// <summary>
+    /// Reads the charts again whose references came without values, with the cells of <paramref name="book"/>'s sheets
+    /// (<see cref="Workbook.FormulaSheets"/> too), as Excel does when it opens such a file.
+    /// </summary>
+    internal static void FillCharts(Workbook book, ChartBudget charts)
+    {
+        Dictionary<string, Worksheet>? sheets = null;
+        var used = new Dictionary<Worksheet, CellRange?>();
+        long looked = 0;
+        foreach (var sheet in book.Sheets)
+        {
+            for (var i = 0; i < sheet.Drawings.Count; i++)
+            {
+                if (sheet.Drawings[i] is SheetChart { Uncached: { } uncached } drawn && Fill(uncached, sheet) is { } chart)
+                    sheet.Drawings[i] = drawn with { Chart = chart, Uncached = null };
+            }
+        }
+        foreach (var (_, sheet) in book.ChartSheets)
+        {
+            if (sheet.UncachedChart is not { } uncached)
+                continue;
+            sheet.Chart = Fill(uncached, sheet) ?? sheet.Chart;
+            sheet.UncachedChart = null;
+        }
+
+        Chart? Fill(UncachedChart uncached, Worksheet own)
+        {
+            var chart = uncached.Read((formula, visibleOnly, most) => Area(formula, own, visibleOnly, most));
+            if (chart is not null)
+                charts.Charge(chart);
+            return chart;
+        }
+
+        ChartCellArea? Area(string formula, Worksheet own, bool visibleOnly, int most)
+        {
+            if (sheets is null)
+            {
+                sheets = new Dictionary<string, Worksheet>(StringComparer.OrdinalIgnoreCase);
+                foreach (var one in book.Sheets.Concat(book.FormulaSheets))
+                    sheets.TryAdd(one.Name, one);
+            }
+            // The reference itself, or a defined name that stands for one (or for another name).
+            for (var step = 0; step < 4; step++)
+            {
+                var (name, reference) = SheetLinks.SplitSheet(formula.TrimStart('=').Trim());
+                if (XlsxReader.References(formula) is { Count: > 0 } ranges)
+                    return ranges is [var only] && (name is null ? own : sheets.GetValueOrDefault(name)) is { } sheet ? CellsOf(sheet, only, visibleOnly, most) : null;
+                var names = name is not null && sheets.TryGetValue(name, out var scope) ? scope.Names : own.Names;
+                if (!names.TryGetValue(reference, out var formulaOf) && !book.Names.TryGetValue(reference, out formulaOf))
+                    return null;
+                formula = formulaOf;
+            }
+            return null;
+        }
+
+        ChartCellArea? CellsOf(Worksheet sheet, CellRange range, bool visibleOnly, int most)
+        {
+            // Whole columns and rows end with the sheet's cells.
+            if (range.Bottom == SheetPagination.MaxRow || range.Right == SheetPagination.MaxColumn)
+            {
+                if (!used.TryGetValue(sheet, out var all))
+                    used[sheet] = all = sheet.UsedRange();
+                if (all is not { } filled)
+                    return null;
+                range = range with
+                {
+                    Bottom = range.Bottom == SheetPagination.MaxRow ? Math.Max(range.Top, filled.Bottom) : range.Bottom,
+                    Right = range.Right == SheetPagination.MaxColumn ? Math.Max(range.Left, filled.Right) : range.Right,
+                };
+            }
+            var count = (range.Bottom - range.Top + 1L) * (range.Right - range.Left + 1L);
+            if (count > most)
+                throw DocumentLimits.Exceeded($"A chart has more than {DocumentLimits.Count(ChartReader.MaxPoints)} points.");
+            if ((looked += count) > ChartBudget.MaxPoints)
+                throw DocumentLimits.Exceeded($"The document's charts draw more than {DocumentLimits.Count(ChartBudget.MaxPoints)} points.");
+            List<int> rows = [.. Enumerable.Range(range.Top, range.Bottom - range.Top + 1).Where(row => !visibleOnly || !sheet.HiddenRows.Contains(row))];
+            List<int> columns = [.. Enumerable.Range(range.Left, range.Right - range.Left + 1).Where(column => !visibleOnly || !sheet.HiddenColumns.Contains(column))];
+            if (rows.Count == 0 || columns.Count == 0)
+                return null;
+            var cells = new List<SheetCell?>(rows.Count * columns.Count);
+            foreach (var row in rows)
+            {
+                foreach (var column in columns)
+                    cells.Add(sheet.Get(row, column));
+            }
+            return new ChartCellArea(rows.Count, columns.Count, cells);
         }
     }
 
@@ -797,7 +957,8 @@ internal sealed class XlsxDrawing
             case "solidFill":
                 return _colors.Color(fill);
             case "gradFill":
-                LeftOut("gradient fills");
+                if (_book is null)
+                    LeftOut("gradient fills");
                 return _colors.Color(fill.Element(A + "gsLst")?.Elements(A + "gs").FirstOrDefault());
             case "pattFill":
                 LeftOut("pattern fills");
@@ -838,7 +999,7 @@ internal sealed class XlsxDrawing
         }
         foreach (var end in new[] { line?.Element(A + "headEnd"), line?.Element(A + "tailEnd") })
         {
-            if ((string?)end?.Attribute("type") is { } type && type != "none")
+            if (_book is null && (string?)end?.Attribute("type") is { } type && type != "none")
                 LeftOut("arrowheads");
         }
         var emu = line?.Attribute("w") is { } w ? Unsigned(w) : themed?.Attribute("w") is { } tw ? Unsigned(tw) : 9525;

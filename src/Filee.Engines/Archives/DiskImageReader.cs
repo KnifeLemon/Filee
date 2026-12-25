@@ -2,19 +2,19 @@
 //
 //   Disk: a DMG's blocks are read by UdifDisk (raw, zero, ADC, zlib, bzip2, LZFSE and LZMA runs) once UdifCheck has
 //     passed its trailer and block tables; a .img is the disk itself. A .img that is really a CD or DVD image (ISO
-//     9660 or UDF at sector 16) goes to the disc readers.
+//     9660 or UDF at sector 16) goes to the disc readers; an Android sparse image is read as its disk (SparseImageStream),
+//     and of an AppImage the SquashFS image behind its program.
 //   Partitions: GPT, Apple partition map or MBR (DiskImagePartitions), or one volume over the whole disk.
 //   File systems: FAT12/16/32 (DiskImageFat: long names), exFAT (DiskImageExFat), NTFS (DiskImageNtfs), ext2/3/4
-//     (DiskImageExt), HFS+ and HFSX (DiskImageHfsPlus) and APFS (DiskImageApfs) by Filee's own readers, UDF through
-//     DiscUtils.Udf (UDF 1.02 to 2.60, plain and metadata partitions). A volume of another known kind (classic HFS, ISO
-//     9660 inside a partition) or with features Filee doesn't read sends the whole image to 7-Zip, so nothing is left
-//     out quietly; encrypted volumes (BitLocker, LUKS, FileVault DMGs, APFS) are refused. Unknown partitions (swap,
+//     (DiskImageExt), HFS+ and HFSX (DiskImageHfsPlus), HFS (DiskImageHfs), APFS (DiskImageApfs) and SquashFS
+//     (DiskImageSquashFs) by Filee's own readers, ISO 9660 inside a partition by IsoReader, UDF through DiscUtils.Udf (UDF 1.02 to 2.60, plain and metadata partitions). A
+//     volume with features Filee doesn't read refuses the whole image, so nothing is left out quietly; encrypted volumes (BitLocker, LUKS, FileVault DMGs, APFS) are refused. Unknown partitions (swap,
 //     Microsoft reserved, empty ones) are skipped. With more than one volume to unpack each gets its own folder,
 //     "<number> <label>".
 //
 // Filee's own readers bound themselves (each file says how); a library only ever reads through a DiskImageStream, with
-// a budget per call, and all its exceptions become Filee's messages (damage, or NotSupportedException for what 7-Zip
-// may still read). The listing goes through ArchiveSafety.CheckListing and the writing through EntryWriter like every
+// a budget per call, and all its exceptions become Filee's messages (damage, or NotSupportedException for what it
+// lacks). The listing goes through ArchiveSafety.CheckListing and the writing through EntryWriter like every
 // other in-process reader; symbolic links, devices and NTFS reparse points that lead elsewhere are left out.
 
 using DiscUtils;
@@ -41,6 +41,9 @@ internal static class DiskImageReader
         Udf,
         HfsPlus,
         Apfs,
+        Hfs,
+        Iso,
+        SquashFs,
     }
 
     /// <summary>Unpacks a .img or .dmg file.</summary>
@@ -58,6 +61,16 @@ internal static class DiskImageReader
                 ExtractDisk(disk, file.Length, name, folder, guard, cancellationToken);
                 return;
             }
+        }
+        else if (SparseImageStream.Open(file, name, cancellationToken) is { } sparse)
+        {
+            ExtractDisk(sparse, file.Length, name, folder, guard, cancellationToken);
+            return;
+        }
+        if (DiskImageSquashFs.Find(file) is { } start)
+        {
+            ExtractVolumes([(new DiskVolume(1, start, file.Length - start, null), Kind.SquashFs)], file, file.Length, name, folder, guard, cancellationToken);
+            return;
         }
         if (Disc(file, name) is { } disc)
         {
@@ -91,7 +104,7 @@ internal static class DiskImageReader
         if (!id.SequenceEqual("CD001"u8))
             return null;
         // A bridge disc: ISO 9660 first, then the UDF descriptors; UDF has the full names and large files.
-        return Library(name, () => UdfReader.Detect(file)) ? Kind.Udf : Kind.Unknown;
+        return Library(name, () => UdfReader.Detect(file)) ? Kind.Udf : Kind.Iso;
     }
 
     private static void ExtractDisk(Stream disk, long archiveLength, string name, string folder, DiskImageGuard guard,
@@ -99,51 +112,47 @@ internal static class DiskImageReader
     {
         var volumes = DiskImagePartitions.Find(disk, name);
         var readable = new List<(DiskVolume Volume, Kind Kind)>();
-        string? unsupported = null;
         foreach (var volume in volumes)
         {
             cancellationToken.ThrowIfCancellationRequested();
             guard.Allow(DiskImageGuard.StructureBudget);
-            var (kind, other) = Identify(new DiskImageStream(disk, volume.Offset, volume.Length, guard), name);
+            var kind = Identify(new DiskImageStream(disk, volume.Offset, volume.Length, guard), name);
             if (kind != Kind.Unknown)
                 readable.Add((volume, kind));
-            unsupported ??= other;
         }
-        if (unsupported is not null)
-            throw new NotSupportedException($"the {unsupported} file system");
         if (readable.Count == 0)
-            throw new NotSupportedException("no file system Filee's built-in reader knows");
+            throw new NotSupportedException("no file system Filee knows");
         ExtractVolumes(readable, disk, archiveLength, name, folder, guard, cancellationToken);
     }
 
     /// <summary>
-    /// What a volume holds: a kind Filee reads, or the name of one it leaves to 7-Zip. Encrypted volumes are refused.
+    /// What a volume holds, as far as Filee knows it. Encrypted volumes are refused.
     /// </summary>
-    private static (Kind Kind, string? Other) Identify(Stream volume, string name)
+    private static Kind Identify(Stream volume, string name)
     {
         var head = DiskImagePartitions.ReadAt(volume, 0, 4096);
         if (head.Length < 512)
-            return (Kind.Unknown, null);
+            return Kind.Unknown;
         var oem = head.AsSpan(3, 8);
         if (oem.SequenceEqual("-FVE-FS-"u8) || head.AsSpan(0, 6).SequenceEqual((ReadOnlySpan<byte>)[0x4C, 0x55, 0x4B, 0x53, 0xBA, 0xBE]))
             throw ArchiveSafety.Encrypted(name);
         if (DiskImageNtfs.Detect(head))
-            return (Kind.Ntfs, null);
+            return Kind.Ntfs;
         if (DiskImageExFat.Detect(head))
-            return (Kind.ExFat, null);
+            return Kind.ExFat;
         if (DiskImageFat.Detect(head))
-            return (Kind.Fat, null);
+            return Kind.Fat;
         if (DiskImageHfsPlus.Detect(head))
-            return (Kind.HfsPlus, null);
-        if (head.Length >= 1026 && head.AsSpan(1024, 2).SequenceEqual("BD"u8))
-            return (Kind.Unknown, "HFS");
+            return Kind.HfsPlus;
+        if (DiskImageHfs.Detect(head))
+            return DiskImageHfs.Wrapped(head) is null ? Kind.Hfs : Kind.HfsPlus;
         if (DiskImageApfs.Detect(head))
-            return (Kind.Apfs, null);
+            return Kind.Apfs;
         if (DiskImageExt.Detect(head))
-            return (Kind.Ext, null);
-        if (Disc(volume, name) is { } disc)
-            return disc == Kind.Udf ? (Kind.Udf, null) : (Kind.Unknown, "ISO 9660");
-        return (Kind.Unknown, null);
+            return Kind.Ext;
+        if (DiskImageSquashFs.Detect(head))
+            return Kind.SquashFs;
+        return Disc(volume, name) ?? Kind.Unknown;
     }
 
     private static void ExtractVolumes(List<(DiskVolume Volume, Kind Kind)> volumes, Stream disk, long archiveLength, string name,
@@ -190,9 +199,19 @@ internal static class DiskImageReader
                 else if (kind == Kind.HfsPlus)
                 {
                     guard.Allow(long.MaxValue); // Filee's own reader bounds itself
-                    var hfs = new DiskImageHfsPlus(stream, name);
+                    var inner = DiskImagePartitions.ReadAt(stream, 0, 4096) is var head && DiskImageHfs.Detect(head) && DiskImageHfs.Wrapped(head) is var (offset, length)
+                        ? new DiskImageStream(stream, offset, Math.Min(length, volume.Length - offset), guard)
+                        : stream;
+                    var hfs = new DiskImageHfsPlus(inner, name);
                     hfs.Walk("", nodes, names, cancellationToken);
                     label = hfs.Label ?? volume.Name ?? "HFS+";
+                }
+                else if (kind == Kind.Hfs)
+                {
+                    guard.Allow(long.MaxValue); // Filee's own reader bounds itself
+                    var hfs = new DiskImageHfs(stream, name);
+                    hfs.Walk("", nodes, names, cancellationToken);
+                    label = hfs.Label ?? volume.Name ?? "HFS";
                 }
                 else if (kind == Kind.Apfs)
                 {
@@ -200,6 +219,19 @@ internal static class DiskImageReader
                     var apfs = new DiskImageApfs(stream, name);
                     apfs.Walk("", nodes, names, cancellationToken);
                     label = apfs.Label ?? volume.Name ?? "APFS";
+                }
+                else if (kind == Kind.SquashFs)
+                {
+                    guard.Allow(long.MaxValue); // Filee's own reader bounds itself
+                    var squash = new DiskImageSquashFs(stream, name);
+                    opened.Add(squash);
+                    squash.Walk("", nodes, names, cancellationToken);
+                    label = volume.Name ?? "SquashFS";
+                }
+                else if (kind == Kind.Iso)
+                {
+                    guard.Allow(long.MaxValue); // Filee's own reader bounds itself
+                    label = IsoReader.List(stream, name, nodes, names, cancellationToken) ?? volume.Name ?? "ISO 9660";
                 }
                 else
                 {
@@ -301,8 +333,8 @@ internal static class DiskImageReader
     }
 
     /// <summary>
-    /// Runs a call into DiscUtils: its exceptions become Filee's (damage; NotSupportedException for features it lacks,
-    /// which 7-Zip may read). Filee's own refusals and cancellation pass unchanged.
+    /// Runs a call into DiscUtils: its exceptions become Filee's (damage; NotSupportedException for features it
+    /// lacks). Filee's own refusals and cancellation pass unchanged.
     /// </summary>
     private static T Library<T>(string name, Func<T> call)
     {

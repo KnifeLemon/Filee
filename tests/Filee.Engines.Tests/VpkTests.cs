@@ -1,6 +1,6 @@
 // Valve paks (.vpk, #1526): the directory file lists the files; their data follows the tree in it (archive 0x7FFF) or is
 // in "<name>_nnn.vpk" next to it, after a few preload bytes in the tree. The test paks are built here byte by byte;
-// a PS Vita .vpk is a ZIP and goes to 7-Zip.
+// a PS Vita .vpk is a ZIP and is unpacked as one.
 
 using System.Buffers.Binary;
 using System.IO.Compression;

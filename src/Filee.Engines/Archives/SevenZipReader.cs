@@ -153,30 +153,6 @@ internal static class SevenZipReader
     }
 
     /// <summary>
-    /// True for a 7z file whose header can be read and that uses a method Filee does not decode (PPMd, RISC-V …), so the
-    /// 7-Zip should unpack it. False for anything else, damage and a missing or wrong password included: the in-process
-    /// reader gives the reason.
-    /// </summary>
-    public static bool NeedsOtherDecoder(string archive, string? password = null, CancellationToken cancellationToken = default)
-    {
-        var name = Path.GetFileName(archive);
-        try
-        {
-            using var file = new FileStream(archive, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16);
-            return HasSignature(file)
-                   && Read(file, name, cancellationToken, new ArchiveLock(name, password, cancellationToken)).Unsupported is not null;
-        }
-        catch (SevenZipUnsupportedException)
-        {
-            return true; // the header itself is packed with such a method
-        }
-        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or NotSupportedException)
-        {
-            return false;
-        }
-    }
-
-    /// <summary>
     /// Unpacks the 7z archive in <paramref name="stream"/> (seekable, starting at position 0) into
     /// <paramref name="folder"/>. Throws <see cref="SevenZipUnsupportedException"/>, before writing anything, when it
     /// uses a method Filee does not decode.

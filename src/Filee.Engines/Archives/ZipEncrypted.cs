@@ -16,7 +16,7 @@
 // The password is checked against the first few encrypted entries before anything is written. ZipCrypto's one byte lets
 // one wrong password in 256 through: until enough entries agree or a checksum matches, damage means "wrong password".
 // Password bytes are UTF-8, else the system's code pages, as older Windows programs wrote them. PKWARE's own strong
-// encryption and an encrypted directory are left to 7-Zip.
+// encryption and an encrypted directory are refused.
 
 using System.Buffers.Binary;
 using System.Globalization;

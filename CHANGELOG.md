@@ -28,9 +28,12 @@ ko: 셀을 넘치는 긴 글이나 이모지가 있어도 PDF의 표가 워드�
 ko: 인쇄용 PDF의 CMYK 색이 JPG와 TIFF에서 그대로 유지돼요
 ko: DPX 이미지와 Y4M, IVF, NUT 동영상을 열고 저장하고, OpenRaster 그림(.ora)을 열 수 있어요
 ko: 리눅스 Hyprland에서 Filee를 켠 뒤 처음 여는 도넛이 화면 구석이 아니라 커서 위치에 열려요
-ko: STEP 모델(.step, .stp)을 STL, 3MF, 이미지 등으로 변환해요 (윈도우에서 Mayo 설치 필요)
+ko: STEP 모델(.step, .stp)을 STL, 3MF, 이미지 등으로 변환해요 (윈도우나 리눅스에서 Mayo 설치 필요)
 ko: Excalidraw 그림(.excalidraw)을 SVG, PDF와 이미지로 변환할 수 있어요
 ko: 사진 프리셋에 로고 워터마크를 넣을 수 있어요. 사진이 밝은지 어두운지 보고 로고를 흰색이나 검은색으로 맞춰요
+ko: Audacity 프로젝트(.aup4, .aup3)를 MP3, M4A 등 오디오로 변환할 수 있어요 (실시간 효과는 적용되지 않아요)
+ko: 참고문헌 파일(.ris)을 CSV와 엑셀 표로 변환할 수 있어요
+ko: 윈도우에서도 복사한 파일이나 이미지를 단축키로 변환할 수 있어요 (설정의 단축키에서 켜세요)
 en: In File Explorer, Ctrl + Alt + Space no longer leaves out one of the selected files
 en: Conversions no longer wait forever after the history could not be saved
 en: A TIFF saved with layers in Photoshop becomes one picture, not one per layer
@@ -39,9 +42,12 @@ en: Tables in a PDF stay tables in Word when a cell holds emoji or text too long
 en: CMYK colours of print PDFs stay as they are in JPG and TIFF
 en: Opens and saves DPX pictures and Y4M, IVF and NUT videos, and opens OpenRaster art (.ora)
 en: On Linux with Hyprland, the first donut after Filee starts opens at the cursor, not in the corner of the screen
-en: STEP models (.step, .stp) convert to STL, 3MF, pictures and more, with Mayo installed on Windows
+en: STEP models (.step, .stp) convert to STL, 3MF, pictures and more, with Mayo installed on Windows or Linux
 en: Excalidraw drawings (.excalidraw) convert to SVG, PDF and pictures
 en: Picture presets can put your logo on every picture, white or black to stand out where it lands
+en: Audacity projects (.aup4, .aup3) convert to MP3, M4A and other audio; realtime effects aren't applied
+en: Reference files (.ris) convert to CSV and Excel tables
+en: On Windows too, a shortcut can convert the files or picture you copied (turn it on in Settings → Shortcuts)
 zh: 在资源管理器中按 Ctrl + Alt + Space 打开圆环时，不再漏掉一个选中的文件
 zh: 历史记录无法保存后，后续转换不再一直等待
 zh: Photoshop 保存的分层 TIFF 会转换成一张图片，不再每个图层一张
@@ -50,9 +56,12 @@ zh: 单元格里有表情符号或过长文字时，PDF 中的表格转换到 Wo
 zh: 印刷用 PDF 的 CMYK 颜色在 JPG 和 TIFF 中保持不变
 zh: 可打开和保存 DPX 图片以及 Y4M、IVF、NUT 视频，并可打开 OpenRaster 图画（.ora）
 zh: 在 Linux 的 Hyprland 上，启动 Filee 后第一次打开的圆环会出现在光标处，而不是屏幕角落
-zh: STEP 模型（.step、.stp）可转换为 STL、3MF、图片等（Windows 上需安装 Mayo）
+zh: STEP 模型（.step、.stp）可转换为 STL、3MF、图片等（Windows 或 Linux 上需安装 Mayo）
 zh: Excalidraw 绘图（.excalidraw）可转换为 SVG、PDF 和图片
 zh: 图片预设可以在每张图片上加上你的标志，并按所在位置的明暗自动用白色或黑色
+zh: Audacity 项目（.aup4、.aup3）可转换为 MP3、M4A 等音频（不应用实时效果）
+zh: 参考文献文件（.ris）可转换为 CSV 和 Excel 表格
+zh: Windows 上也可以用快捷键转换已复制的文件或图片（在“设置 → 快捷操作”中开启）
 -->
 
 ### New formats
@@ -77,7 +86,20 @@ zh: 图片预设可以在每张图片上加上你的标志，并按所在位置�
   children are clipped to their frame and take its opacity; unknown elements and missing or damaged pictures are left
   out with a notice.
 
+- **Audacity projects convert to audio** (by @YusufMntm, #1767). Drop an `.aup4` or `.aup3` and get an MP3, M4A,
+  FLAC, WAV or any other audio format, without opening Audacity. Clips, volume, envelopes, pan, mute and solo are mixed
+  down. Realtime effects aren't applied and stretched clips are left out, and the result says so.
+
+- **References (`.ris`) become a table** (by @luis3698, #2386). Files exported by Zotero, EndNote and library databases
+  convert to CSV, Excel and the other table formats, one row per reference, with its title, authors, year, publication,
+  DOI, abstract and more.
+
 ### New tools and features
+
+- **Convert what you copied, on Windows too** (by @YusufMntm, #2504). Copy files in any file manager, press a shortcut
+  with **Convert what's on the clipboard** turned on, and the donut opens with them. A copied picture, such as a
+  screenshot, works too. The results go back on the clipboard. No shortcut does this until you turn it on in
+  Settings → Shortcuts.
 
 - **Logo watermark for pictures** (by @lightscape-jm, #2093). Picture presets have a **Watermark** card: choose a
   PNG, WebP or SVG logo and its place (nine spots, with the arrow keys too), size and margin (as parts of each
@@ -88,8 +110,8 @@ zh: 图片预设可以在每张图片上加上你的标志，并按所在位置�
   you choose your own. PDFs keep their own text watermark.
 
 - **Convert STEP models (.step, .stp)** (by @thegr8dooma, #793) to STL, 3MF, OBJ, PLY, GLB, glTF, SMD, a picture or
-  PDF. This needs Mayo, a free program: on Windows x64 or Windows 11 on ARM, install it under Settings → Engines;
-  elsewhere, choose your own copy there with **Use my copy…**. A preset's new **Mesh quality** sets how closely curves
+  PDF. Install Mayo under Settings → Engines on Windows x64, Windows 11 on ARM, or Linux x64 and ARM64.
+  To use an existing copy, choose **Use my copy…** there. A preset's new **Mesh quality** sets how closely curves
   are followed. A STEP file that refers to other files is refused.
 
 ### Fixes
@@ -187,8 +209,18 @@ zh: 图片预设可以在每张图片上加上你的标志，并按所在位置�
   author, and the fonts of words inside a cell. Hidden rows and columns keep their size for when they are shown again.
 - **Formulas stay formulas in XLSX and ODS**, with the values they had, when Filee is sure they give the same result
   there. Others, such as those that reach other workbooks or the web, stay values, and so do all formulas in XLS.
-- **A converted spreadsheet says what it lost**: charts, pictures, conditional formats, formulas kept as values, print
-  settings and the like are named in the file's notice.
+- **Pictures, shapes and charts come along to XLSX and ODS**, and charts still follow their cells. Conditional formats
+  and sparklines come along too, conditional formats also to XLS.
+- **Charts made by programs other than Excel are no longer empty in PDF**. Many write only which cells a chart shows, not
+  its values. Filee now takes the values from the cells.
+- **Page setup comes along to XLSX and ODS**: paper, margins, scale, print areas and titles, page breaks, and headers and
+  footers with their first and even pages, which XLS now gets as well.
+- **Turned, indented and shrunk text, patterns, gradients and diagonal borders** stay as they were in XLSX, and in ODS as
+  far as it has them.
+- **Filters, tables, data validations and defined names** stay in XLSX and ODS. XLS gets the validations and the names of
+  cells.
+- **A converted spreadsheet says what it lost**: formulas kept as values, pivot tables, macros, protection, what the new
+  format has no place for and the like are named in the file's notice.
 - **Columns of ODS files keep their width in XLSX and XLS**, and the other way round.
 - **Pictures placed in cells of XLSB files show**, as they do for XLSX (#2408), and a picture cropped in WPS is cut the
   same way.
@@ -214,6 +246,25 @@ zh: 图片预设可以在每张图片上加上你的标志，并按所在位置�
   outlines of letters a picture or colour shows through.
 - **Grayscale PDFs read press and scanner colour profiles**: colours, spot colours and pictures with one become as light as
   the profile says for their rendering intent. Black text stays black.
+
+### Archives and disk images
+
+- **Archives need no extra program any more.** Filee reads the rare variants itself that used to need 7-Zip, so that package
+  is gone from Settings → Engines and an update deletes it. What Filee still can't read is refused with the reason: ZIPs
+  with PKWARE's strong encryption, encrypted RARs older than RAR 2.9, the macOS system volume.
+- **7Z files packed with PPMd, Deflate64 or the RISC-V filter** unpack, and so do **XZ files with filters**, which Filee
+  called damaged.
+- **CAB files packed with Quantum, ARJ archives in several volumes** (`.arj`, `.a01`, …) and **LHA archives from before
+  LHA 2** (-lh1-, -lzs-, -lz5-) unpack.
+- **TAR archives with sparse files** (`tar -S`, common for disk images of virtual machines) unpack to the whole files. Some
+  came out as a shorter, unusable file without an error.
+- **RAR 4 archives with a password of 28 characters or more** open.
+- **ZST files made with `zstd --long=28` and up** unpack where the PC has enough memory for them; otherwise the message says
+  how much they need.
+- **More disk images open**: old Mac disks (HFS), SquashFS images (`.squashfs`, `.sfs`, `.snap`) and what is inside an
+  AppImage, Android's sparse images, DMGs from before Mac OS X 10.2, discs inside a partition, and Windows drives with
+  files packed by CompactOS.
+- **The boot images of an ISO are unpacked too**, to a folder named `[BOOT]`.
 
 ## 2.8.0
 

@@ -20,7 +20,7 @@ public sealed class PortableEngineTests : IDisposable
     public void Unix_downloads_are_pinned_for_the_requested_runtime(string runtime)
     {
         var components = EngineDownloads.ComponentsForRuntime(runtime);
-        Assert.Contains("7zip", components.Keys);
+        Assert.DoesNotContain("7zip", components.Keys); // only the tests use it
         Assert.Contains("pandoc", components.Keys);
         Assert.Contains("calibre", components.Keys);
         Assert.DoesNotContain("vcruntime", components.Keys);

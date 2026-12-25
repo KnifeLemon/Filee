@@ -1,8 +1,7 @@
-// The in-process archive readers without 7-Zip: every format Filee reads itself is built in code (ArchiveFormatBuilders),
-// unpacked with ArchiveExtractor(null) and compared file by file; the conversions run through the engine as well. Then
+// The archive readers: every format Filee reads itself is built in code (ArchiveFormatBuilders),
+// unpacked with ArchiveExtractor and compared file by file; the conversions run through the engine as well. Then
 // the hostile inputs: paths leaving the folder, links, passwords, decompression bombs (with lowered limits where the
-// real ones would need gigabytes), entry floods, cyclic ISO folders, damaged data. Run the whole archive suite as
-// without 7-Zip with FILEE_HIDE_7ZIP=1 (see docs/ENGINES.md, Archives).
+// real ones would need gigabytes), entry floods, cyclic ISO folders, damaged data.
 
 using System.IO.Compression;
 using System.Text;
@@ -57,11 +56,11 @@ public class ArchiveInProcessTests(EngineFixture fx) : IClassFixture<EngineFixtu
         return path;
     }
 
-    /// <summary>Unpacks without 7-Zip and returns the folder.</summary>
+    /// <summary>Unpacks and returns the folder.</summary>
     private async Task<string> UnpackAsync(string archive, string format)
     {
         var scratch = Directory.CreateDirectory(Path.Combine(fx.NewFolder(), "scratch")).FullName;
-        return await new ArchiveExtractor(null).ExtractAsync(archive, format, scratch, Ct);
+        return await new ArchiveExtractor().ExtractAsync(archive, format, scratch, Ct);
     }
 
     private async Task AssertUnpacksAsync(string archive, string format, IReadOnlyList<TestEntry> entries, Func<string, string>? rename = null)
@@ -180,7 +179,7 @@ public class ArchiveInProcessTests(EngineFixture fx) : IClassFixture<EngineFixtu
     }
 
     [Fact]
-    public async Task Zstd_frames_follow_one_another_and_other_data_damage_or_wide_windows_are_refused()
+    public async Task Zstd_frames_follow_one_another_and_other_data_or_damage_is_refused()
     {
         // Two frames (as "zstd -c a b" writes them) with skippable frames around them, as seekable-format tools add.
         byte[] skippable = [0x5E, 0x2A, 0x4D, 0x18, 3, 0, 0, 0, 1, 2, 3];
@@ -195,10 +194,24 @@ public class ArchiveInProcessTests(EngineFixture fx) : IClassFixture<EngineFixtu
         var zst = Zstd(Words(200_000));
         Assert.Contains("damaged", await RefusedAsync(Write("cut.zst", zst[..(zst.Length / 2)]), "zst"));
         Assert.Contains("damaged", await RefusedAsync(Write("trailing.zst", [.. zst, 1, 2, 3, 4, 5, 6, 7, 8]), "zst"));
-        // A 256 MiB window (zstd --long=28) is left to 7-Zip, as the zstd tool needs --memory for it.
-        var wide = await Assert.ThrowsAsync<ConversionRefusedException>(
-            () => UnpackAsync(Write("wide.tar.zst", Zstd(Words(300_000), windowLog: 28)), "tzst"));
-        Assert.Equal(ArchiveExtractor.NeedsSevenZip, wide.ErrorKey);
+    }
+
+    /// <summary>Windows over 128 MiB (zstd --long=28 and more), for which the zstd tool wants --memory.</summary>
+    [Fact]
+    public async Task Zstd_with_a_wide_window_unpacks_where_there_is_memory_for_it()
+    {
+        var data = Words(300_000);
+        var wide = Zstd(data, windowLog: 28);
+        var folder = await UnpackAsync(Write("wide.txt.zst", wide), "zst");
+        Assert.Equal(data, await File.ReadAllBytesAsync(Path.Combine(folder, "wide.txt"), Ct));
+
+        using (var reader = new ZstdReader(new MemoryStream(wide), "wide.txt.zst", memory: 1L << 29))
+            reader.CopyTo(Stream.Null);
+        using var little = new ZstdReader(new MemoryStream(wide), "wide.txt.zst", memory: (1L << 29) - 1);
+        Assert.Contains("128 MB", Assert.Throws<InvalidDataException>(() => little.ReadByte()).Message);
+        // Without the memory for more, the usual windows are read all the same.
+        using var usual = new ZstdReader(new MemoryStream(Zstd(data, windowLog: 27)), "usual.zst", memory: 0);
+        usual.CopyTo(Stream.Null);
     }
 
     [Theory]
@@ -229,7 +242,7 @@ public class ArchiveInProcessTests(EngineFixture fx) : IClassFixture<EngineFixtu
     [Fact]
     public async Task Unix_compress_files_written_by_the_test_encoder_are_what_7zip_reads()
     {
-        Assert.SkipUnless(SevenZipExe is not null, "7-Zip is the independent reader of the test encoder's .Z files (optional engine, not installed)");
+        Assert.SkipUnless(SevenZipExe is not null, "7-Zip is the independent reader of the test encoder's .Z files; it is missing (pwsh build/fetch-engines.ps1 -Only 7zip)");
         var data = Words(400_000);
         var z = Write("check.txt.Z", UnixCompress(data));
         var output = Path.Combine(Path.GetDirectoryName(z)!, "out");
@@ -321,6 +334,40 @@ public class ArchiveInProcessTests(EngineFixture fx) : IClassFixture<EngineFixtu
         Assert.Contains("damaged", await RefusedAsync(Write("cut.iso", image[..(image.Length - 6 * 2048)]), "iso"));
     }
 
+    /// <summary>El Torito boot images: a floppy's, one UEFI reads (its size not given) and one that is a file of the disc.</summary>
+    [Fact]
+    public async Task Iso_boot_images_unpack_unless_they_are_files_of_the_disc()
+    {
+        List<TestEntry> entries = [new("boot/loader.bin", Noise(9_000, 3)), new("a.txt", Words(700))];
+        var (floppy, efi) = (Noise(1440 * 1024, 5), Noise(40_960, 6));
+        var disc = Iso(entries, IsoNames.Joliet, boot: [(true, 0, 4, null, "boot/loader.bin"), (true, 2, 1, floppy, null), (false, 0, 0, efi, null)]);
+        var folder = await UnpackAsync(Write("boot.iso", disc), "iso");
+        Assert.Equal(["1-Boot-1.44M.img", "2-NotBoot-NoEmul.img"], Directory.GetFiles(Path.Combine(folder, "[BOOT]")).Select(Path.GetFileName).Order());
+        Assert.Equal(floppy, await File.ReadAllBytesAsync(Path.Combine(folder, "[BOOT]", "1-Boot-1.44M.img"), Ct));
+        Assert.Equal(efi, await File.ReadAllBytesAsync(Path.Combine(folder, "[BOOT]", "2-NotBoot-NoEmul.img"), Ct));
+        Assert.Equal(entries[0].Data, await File.ReadAllBytesAsync(Path.Combine(folder, "boot", "loader.bin"), Ct));
+
+        if (SevenZipExe is not null)
+        {
+            var target = fx.NewFolder();
+            await Run7zAsync("x", "-y", "-o" + target, Write("boot.iso", disc));
+            Assert.Equal(floppy, await File.ReadAllBytesAsync(Path.Combine(target, "[BOOT]", "2-Boot-1.44M.img"), Ct));
+            Assert.Equal(efi, await File.ReadAllBytesAsync(Path.Combine(target, "[BOOT]", "3-NotBoot-NoEmul.img"), Ct));
+        }
+
+        // A catalog that is none, or that points outside the disc: the files are read all the same.
+        var single = Iso(entries, IsoNames.Plain, boot: [(true, 0, 4, efi, null)]);
+        var catalog = 19 * 2048;
+        foreach (var (at, value) in new[] { (catalog, 7), (catalog + 28, 0), (catalog + 32, 0x55), (catalog + 32 + 11, 0x7F), (17 * 2048 + 74, 0x7F) })
+        {
+            var bad = (byte[])single.Clone();
+            bad[at] = (byte)value;
+            var plain = await UnpackAsync(Write("bad.iso", bad), "iso");
+            Assert.False(Directory.Exists(Path.Combine(plain, "[BOOT]")), $"byte {at}");
+            Assert.True(File.Exists(Path.Combine(plain, "A.TXT")));
+        }
+    }
+
     [Fact]
     public async Task Split_7z_zip_and_tar_volumes_unpack_in_process()
     {
@@ -362,9 +409,8 @@ public class ArchiveInProcessTests(EngineFixture fx) : IClassFixture<EngineFixtu
     }
 
     [Fact]
-    public void The_engine_has_every_edge_with_or_without_7zip()
+    public void The_engine_has_every_edge()
     {
-        // 7-Zip is optional: it adds no format, only the rare variants of formats Filee reads itself.
         var engine = new ArchiveConverter();
         Assert.True(engine.GetStatus().IsAvailable);
         var edges = new HashSet<(string, string)>(engine.Edges.Select(e => (e.From, e.To)));
@@ -496,7 +542,7 @@ public class ArchiveInProcessTests(EngineFixture fx) : IClassFixture<EngineFixtu
         {
             var archive = Write("bomb." + format, packed);
             var scratch = Directory.CreateDirectory(Path.Combine(fx.NewFolder(), "scratch")).FullName;
-            var error = await Assert.ThrowsAsync<InvalidDataException>(() => new ArchiveExtractor(null).ExtractAsync(archive, format, scratch, Ct));
+            var error = await Assert.ThrowsAsync<InvalidDataException>(() => new ArchiveExtractor().ExtractAsync(archive, format, scratch, Ct));
             Assert.Contains("decompression bomb", error.Message);
             Assert.Empty(Directory.GetFiles(scratch, "*", SearchOption.AllDirectories)); // the partial output is gone
         }
@@ -569,9 +615,9 @@ public class ArchiveInProcessTests(EngineFixture fx) : IClassFixture<EngineFixtu
         Assert.Contains("not a valid archive", await RefusedAsync(Write("fake.7z", "not an archive"u8.ToArray()), "7z"));
         Assert.Contains("not a valid archive", await RefusedAsync(Write("fake.cpio", "not an archive"u8.ToArray()), "cpio"));
         Assert.Contains("not a valid archive", await RefusedAsync(Write("fake.deb", "not an archive"u8.ToArray()), "deb"));
-        // Neither ISO 9660 nor UDF: other disc file systems are left to 7-Zip, so without it the error suggests it.
+        // Neither ISO 9660 nor UDF: what may be another file system is refused as one Filee doesn't read.
         var disc = await Assert.ThrowsAsync<ConversionRefusedException>(() => UnpackAsync(Write("fake.iso", new byte[40_000]), "iso"));
-        Assert.Equal(ArchiveExtractor.NeedsSevenZip, disc.ErrorKey);
+        Assert.Equal(ArchiveExtractor.Unsupported, disc.ErrorKey);
         await RefusedAsync(Write("fake.Z", [0x1F, 0x9D, 0x90, 0xFF, 0xFF, 0xFF]), "z");
     }
 

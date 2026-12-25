@@ -1,5 +1,5 @@
 // Encrypted archives (#1791): the app asks for the password and tries again until it opens or is cancelled, the CLI
-// gives it up front, and the password is never part of a message. 7-Zip is hidden: Filee's own readers decrypt.
+// gives it up front, and the password is never part of a message.
 
 using Filee.Core.Conversion;
 using Filee.Core.Presets;
@@ -7,7 +7,7 @@ using Filee.Engines.Archives;
 
 namespace Filee.Engines.Tests;
 
-public sealed class ArchivePasswordTests(EngineFixture fx) : IClassFixture<EngineFixture>, IDisposable
+public sealed class ArchivePasswordTests(EngineFixture fx) : IClassFixture<EngineFixture>
 {
     private const string Password = "s3cret pass-w0rd!";
 
@@ -16,10 +16,6 @@ public sealed class ArchivePasswordTests(EngineFixture fx) : IClassFixture<Engin
     private static Preset Extract => BuiltInData.CreatePresets().Single(p => p.Id == "extract");
 
     private static string Problems(ConversionJob job) => string.Join("; ", job.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}"));
-
-    private readonly IDisposable _hidden = SevenZip.Hide();
-
-    public void Dispose() => _hidden.Dispose();
 
     private static readonly TestEntry Secret = new("secret.txt", "hidden text"u8.ToArray());
 

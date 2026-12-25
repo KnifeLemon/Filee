@@ -63,8 +63,8 @@ jobs:
           key: zig-0.16.0-x86_64-windows
 
       # Pandoc, 7-Zip, ExifTool, WeasyPrint and Mayo are small; with them the document, archive, metadata, WeasyPrint and STEP
-      # engine tests run too, the last two against the pinned Windows builds (LibreOffice is skipped to save time). rhwp isn't
-      # part of Filee: the tests let it read the HWP and HWPX files Filee writes, as a second opinion.
+      # engine tests run too, the last two against the pinned Windows builds (LibreOffice is skipped to save time). rhwp and
+      # 7-Zip aren't part of Filee: the tests let them read the HWP files and archives Filee writes, as a second opinion.
       - name: Fetch rhwp, Pandoc, 7-Zip, ExifTool, WeasyPrint and Mayo for engine tests
         shell: pwsh
         run: ./build/fetch-engines.ps1 -Only rhwp,pandoc,7zip,exiftool,weasyprint,mayo
@@ -133,7 +133,7 @@ jobs:
           if-no-files-found: ignore
 
   # Windows on ARM64 (#236), built and tested natively: the Explorer menu DLL and Setup are ARM64 builds (7-Zip
-  # too, for the archive tests; the app downloads the x64 one), the downloaded engines (Pandoc and Mayo here) x64 ones under
+  # too, which only the archive tests use), the downloaded engines (Pandoc and Mayo here) x64 ones under
   # emulation. The job also builds the win-arm64 Setup and portable zip to try out.
   build-arm64:
     name: build (win-arm64)

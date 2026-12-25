@@ -77,7 +77,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: build/.cache/portable-downloads
-          key: portable-engines-${{ matrix.rid }}-${{ hashFiles('src/Filee.Engines/Infrastructure/engines.json') }}
+          key: portable-engines-${{ matrix.rid }}-${{ hashFiles('src/Filee.Engines/Infrastructure/engines.json', 'build/fetch-portable-engines.ps1') }}
 
       # "Re-run failed jobs" restarts this job from the top, and the build and tests below take close to an hour. A re-run
       # keeps the run id, a new commit gets a new one: a marker saved under the run id after the tests passed is found
@@ -92,7 +92,7 @@ jobs:
       - name: Build and test native projects
         if: steps.tests-done.outputs.cache-hit != 'true'
         run: |
-          # 7-Zip isn't in the packages; the archive tests compare with it.
+          # 7-Zip isn't part of Filee; the archive tests compare with it.
           ./build/fetch-portable-engines.ps1 -Runtime '${{ matrix.rid }}' -Destination engines -Only 7zip
           dotnet build Filee.slnx -c Release
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -133,19 +133,6 @@ jobs:
             }
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-
-      # The archive tests once more as if 7-Zip weren't installed (it is an optional download): every archive route
-      # must work in-process, and only the tests that need 7-Zip itself skip. Linux x64 only, a few minutes; it runs
-      # for pull requests into builtin-engines too (ci.yml keeps the Linux legs there).
-      - name: Archive tests without 7-Zip
-        if: matrix.rid == 'linux-x64' && steps.tests-done.outputs.cache-hit != 'true'
-        env:
-          FILEE_HIDE_7ZIP: '1'
-        run: |
-          dotnet test tests/Filee.Engines.Tests/Filee.Engines.Tests.csproj --no-build -c Release --logger trx `
-            --results-directory TestResults/linux-x64-without-7zip `
-            --filter 'FullyQualifiedName~Filee.Engines.Tests.Archive|FullyQualifiedName~SevenZip|FullyQualifiedName~DiskImage|FullyQualifiedName~LzmaTests|FullyQualifiedName~Bzip2Writer|FullyQualifiedName~FolderArchives|FullyQualifiedName~FolderIso|FullyQualifiedName~GamePack|FullyQualifiedName~GmaTests|FullyQualifiedName~GmaPackTests|FullyQualifiedName~VpkTests|FullyQualifiedName~BspTests'
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Remember that the tests passed
         if: steps.tests-done.outputs.cache-hit != 'true'

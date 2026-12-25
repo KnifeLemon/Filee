@@ -328,7 +328,7 @@ public class Bzip2WriterTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var tbz2 = Path.Combine(dir, "out.tar.bz2");
         await new ArchivePacker().PackAsync([new PackItem(tree, "프로젝트 📦")], tbz2, "tbz2", level, dir, null, Ct);
         var target = Directory.CreateDirectory(Path.Combine(dir, "in-process")).FullName;
-        var unpacked = await new ArchiveExtractor(null).ExtractAsync(tbz2, "tbz2", target, Ct);
+        var unpacked = await new ArchiveExtractor().ExtractAsync(tbz2, "tbz2", target, Ct);
         Assert.Equal(expected, Snapshot(Path.Combine(unpacked, "프로젝트 📦")));
         Assert.Equal(KnownTime, File.GetLastWriteTime(Path.Combine(unpacked, "프로젝트 📦", "readme.txt")));
 
@@ -464,7 +464,7 @@ public class Bzip2WriterTests(EngineFixture fx) : IClassFixture<EngineFixture>
     public async Task Speed_and_size_next_to_7zip()
     {
         Assert.SkipUnless(Environment.GetEnvironmentVariable("FILEE_ARCHIVE_BENCHMARK") == "1", "set FILEE_ARCHIVE_BENCHMARK=1");
-        Assert.SkipUnless(SevenZipExe is not null, "7-Zip is what the speed is compared with (optional engine, not installed)");
+        Assert.SkipUnless(SevenZipExe is not null, "7-Zip is what the speed is compared with; it is missing (pwsh build/fetch-engines.ps1 -Only 7zip)");
         var megabytes = int.TryParse(Environment.GetEnvironmentVariable("FILEE_ARCHIVE_BENCHMARK_MB"), out var mb) ? mb : 30;
         var dir = fx.NewFolder();
         var data = MixedSample(megabytes);

@@ -7,9 +7,10 @@
 // 3D (chart:three-dimensional, chart:deep), markers and smooth lines, the pie's first slice (chart:angle-offset); the
 // title, axis titles, axes (minimum, maximum, major interval, logarithmic, reversed, hidden, gridlines), the legend's
 // position, data labels (value, percent, category, series); the colours of series and points as drawn (Office's or
-// LibreOffice's palette resolved), the chart and plot area fills; the values in the chart's own table, a column per
+// LibreOffice's palette resolved), the lines, tick marks and markers as drawn too (what Office draws by itself has to be
+// written out: ODF programs have other defaults), the chart and plot area fills; the values in the chart's own table, a column per
 // series (X and sizes beside them for scatter and bubble series). Trendlines, error bars, number formats, the 3D view's
-// angles and gradients are left out (the picture beside the object shows them as drawn).
+// angles, gradients and the chart area's rounded corners are left out (the picture beside the object shows them as drawn).
 //
 // Kinds the ODF chart has no counterpart for (surface, bar or pie of pie, the Office 2016 kinds) are not written:
 // such a chart stays its picture.
@@ -40,7 +41,9 @@ internal static class OdfChartWriter
             or ChartKind.Scatter or ChartKind.Radar or ChartKind.Bubble) && chart.Plots.Any(p => p.Series.Count > 0);
 
     /// <summary>The content.xml of the chart object, <paramref name="width"/> × <paramref name="height"/> points; null when it can't be written.</summary>
-    public static string? Content(Chart chart, float width, float height)
+    /// <param name="source">Where the values are, for a chart on a sheet: ".." in the spreadsheet around it (<paramref name="cells"/>), "." in its own table.</param>
+    /// <param name="cells">The cells the series come from, all of them, as addresses ("'My sheet'.$B$2:.$B$9"); the chart's own table is a copy then.</param>
+    public static string? Content(Chart chart, float width, float height, string? source = null, IReadOnlyDictionary<ChartSeries, ChartCells>? cells = null)
     {
         if (!CanWrite(chart))
             return null;
@@ -95,8 +98,8 @@ internal static class OdfChartWriter
         string Range(int column) => $"{Table}{Cell(column, 1)}:{Cell(column, Math.Max(1, rows))}";
 
         var body = new StringBuilder();
-        var area = Style($"<style:graphic-properties{Fill(chart.Area, SKColors.White)}{Stroke(chart.Area.Line, hidden: true)}/>" + Text(chart.Text));
-        body.Append($"<chart:chart svg:width=\"{Pt(width)}\" svg:height=\"{Pt(height)}\" chart:class=\"{Class(first)}\" chart:style-name=\"{area}\">");
+        var area = Style($"<style:graphic-properties{Fill(chart.Area, SKColors.White)}{Stroke(chart.Area.Line, hidden: false, chart.Area.Line is null ? ChartDrawer.GridGray : null)}/>" + Text(chart.Text));
+        body.Append($"<chart:chart{(source is null ? "" : $" xlink:href=\"{source}\" xlink:type=\"simple\"")} svg:width=\"{Pt(width)}\" svg:height=\"{Pt(height)}\" chart:class=\"{Class(first)}\" chart:style-name=\"{area}\">");
         if (chart.Title is { Lines.Count: > 0 } title)
         {
             var titleStyle = Style(Text(title.Style));
@@ -130,13 +133,15 @@ internal static class OdfChartWriter
             plotProperties.Append($" chart:gap-width=\"{first.GapWidth.ToString(CultureInfo.InvariantCulture)}\" chart:overlap=\"{first.Overlap.ToString(CultureInfo.InvariantCulture)}\"");
         plotProperties.Append(LabelProperties(first.Labels));
         var plotStyle = Style($"<style:chart-properties chart:series-source=\"columns\"{plotProperties}/>");
-        body.Append($"<chart:plot-area chart:style-name=\"{plotStyle}\" table:cell-range-address=\"{Table}.$A$1:.${Letters(columns.Count - 1)}${(rows + 1).ToString(CultureInfo.InvariantCulture)}\" chart:data-source-has-labels=\"both\">");
+        var whole = cells is not null ? "" : $" table:cell-range-address=\"{Table}.$A$1:.${Letters(columns.Count - 1)}${(rows + 1).ToString(CultureInfo.InvariantCulture)}\" chart:data-source-has-labels=\"both\"";
+        body.Append($"<chart:plot-area chart:style-name=\"{plotStyle}\"{whole}>");
+        var labels = cells is null ? Range(0) : series.Select(s => cells.GetValueOrDefault(s.Series)?.Categories).FirstOrDefault(c => c is not null) is { } named ? OdfXml.Escape(named) : null;
 
         if (!pie)
         {
             var categoryAxis = chart.Axis(first.AxisIds.ElementAtOrDefault(0));
             var valueAxis = chart.Axis(first.AxisIds.ElementAtOrDefault(1));
-            body.Append(Axis("x", "primary-x", categoryAxis, scatter ? null : Range(0), Style));
+            body.Append(Axis("x", "primary-x", categoryAxis, scatter ? null : labels, Style));
             body.Append(Axis("y", "primary-y", valueAxis, null, Style));
             if (chart.Plots.FirstOrDefault(p => Secondary(first, p)) is { } second)
                 body.Append(Axis("y", "secondary-y", chart.Axis(second.AxisIds[1]), null, Style));
@@ -144,36 +149,41 @@ internal static class OdfChartWriter
         else
         {
             // A pie's categories go along its x axis too.
-            body.Append($"<chart:axis chart:dimension=\"x\" chart:name=\"primary-x\"><chart:categories table:cell-range-address=\"{Range(0)}\"/></chart:axis>");
+            body.Append($"<chart:axis chart:dimension=\"x\" chart:name=\"primary-x\">{(labels is null ? "" : $"<chart:categories table:cell-range-address=\"{labels}\"/>")}</chart:axis>");
         }
 
         for (var i = 0; i < series.Count; i++)
         {
             var (plot, s) = series[i];
             var (values, x, y, label) = addresses[i];
+            var from = cells?.GetValueOrDefault(s);
+            // A bubble series' own values are its sizes.
+            var valueCells = from is null ? Range(values) : OdfXml.Escape((plot.Kind == ChartKind.Bubble ? from.Sizes : from.Values) ?? "");
+            var labelCell = from is null ? Table + Cell(label, 0) : from.Name is { } nameCell ? OdfXml.Escape(nameCell) : null;
             var color = s.Style.Fill is { } own && own != SKColors.Transparent ? own : chart.Palette.Color(s.Index);
             var properties = new StringBuilder();
             if (plot.Kind is ChartKind.Line or ChartKind.Scatter or ChartKind.Radar)
             {
-                var marker = s.Marker ?? (plot.Markers ? new ChartMarker("auto", 5, ChartShapeStyle.Auto) : null);
-                properties.Append(marker is null || marker.Symbol == "none" ? " chart:symbol-type=\"none\"" : " chart:symbol-type=\"automatic\"");
+                properties.Append(ChartDrawer.MarkerOf(plot, s) is { } marker
+                    ? $" chart:symbol-type=\"named-symbol\" chart:symbol-name=\"{Symbol(marker.Symbol)}\" chart:symbol-width=\"{Pt(marker.Size)}\" chart:symbol-height=\"{Pt(marker.Size)}\""
+                    : " chart:symbol-type=\"none\"");
             }
             if (s.Smooth)
                 properties.Append(" chart:interpolation=\"cubic-spline\"");
             properties.Append(LabelProperties(s.Labels));
             var line = plot.Kind is ChartKind.Line or ChartKind.Scatter or ChartKind.Radar && !plot.Filled
-                ? (plot.Kind == ChartKind.Scatter && !plot.Lines ? " draw:stroke=\"none\"" : Stroke(s.Style.Line ?? new ChartLine(color, 2), hidden: false, color))
+                ? (plot.Kind == ChartKind.Scatter && !plot.Lines ? " draw:stroke=\"none\"" : Stroke(s.Style.Line, hidden: false, color, plot.Kind == ChartKind.Scatter ? 1.5f : 2.25f))
                 : Stroke(s.Style.Line, hidden: false);
             var graphic = plot.Kind is ChartKind.Pie or ChartKind.Doughnut ? "" : $"<style:graphic-properties{Fill(s.Style, color)}{line}/>";
             var seriesStyle = Style($"<style:chart-properties{properties}/>{graphic}");
-            body.Append($"<chart:series chart:style-name=\"{seriesStyle}\" chart:values-cell-range-address=\"{Range(values)}\" chart:label-cell-address=\"{Table}{Cell(label, 0)}\" chart:class=\"{Class(plot)}\"");
+            body.Append($"<chart:series chart:style-name=\"{seriesStyle}\" chart:values-cell-range-address=\"{valueCells}\"{(labelCell is null ? "" : $" chart:label-cell-address=\"{labelCell}\"")} chart:class=\"{Class(plot)}\"");
             if (Secondary(first, plot))
                 body.Append(" chart:attached-axis=\"secondary-y\"");
             body.Append('>');
             if (y is { } yColumn)
-                body.Append($"<chart:domain table:cell-range-address=\"{Range(yColumn)}\"/>");
+                body.Append($"<chart:domain table:cell-range-address=\"{(from is null ? Range(yColumn) : OdfXml.Escape(from.Values ?? ""))}\"/>");
             if (x is { } xColumn)
-                body.Append($"<chart:domain table:cell-range-address=\"{Range(xColumn)}\"/>");
+                body.Append($"<chart:domain table:cell-range-address=\"{(from is null ? Range(xColumn) : OdfXml.Escape(from.X ?? ""))}\"/>");
             // Points: their own fills, a pie's slices each in its colour.
             var points = s.Values.Count;
             if (plot.VaryColors || s.Points.Count > 0 || s.Explosion.Count > 0)
@@ -265,7 +275,9 @@ internal static class OdfChartWriter
             properties.Append(" chart:logarithmic=\"true\"");
         if (axis?.Reversed == true)
             properties.Append(" chart:reverse-direction=\"true\"");
-        var sb = new StringBuilder($"<chart:axis chart:dimension=\"{dimension}\" chart:name=\"{name}\" chart:style-name=\"{style($"<style:chart-properties{properties}/>" + (axis is null ? "" : Text(axis.Style)))}\">");
+        if (axis is not null)
+            properties.Append($" chart:tick-marks-major-outer=\"{(axis.MajorTicks is "out" or "cross" ? "true" : "false")}\" chart:tick-marks-major-inner=\"{(axis.MajorTicks is "in" or "cross" ? "true" : "false")}\"");
+        var sb = new StringBuilder($"<chart:axis chart:dimension=\"{dimension}\" chart:name=\"{name}\" chart:style-name=\"{style($"<style:chart-properties{properties}/>" + (axis is null ? "" : $"<style:graphic-properties{Stroke(axis.Line, hidden: false, ChartDrawer.AxisGray)}/>" + Text(axis.Style)))}\">");
         if (axis?.Title is { Lines.Count: > 0 } title)
         {
             sb.Append($"<chart:title chart:style-name=\"{style(Text(title.Style))}\">");
@@ -275,12 +287,26 @@ internal static class OdfChartWriter
         }
         if (categories is not null)
             sb.Append($"<chart:categories table:cell-range-address=\"{categories}\"/>");
-        if (axis?.MajorGridlines is { None: false })
-            sb.Append("<chart:grid chart:class=\"major\"/>");
-        if (axis?.MinorGridlines is { None: false })
-            sb.Append("<chart:grid chart:class=\"minor\"/>");
+        Grid(axis?.MajorGridlines, "major");
+        Grid(axis?.MinorGridlines, "minor");
         return sb.Append("</chart:axis>").ToString();
+
+        void Grid(ChartLine? line, string kind)
+        {
+            if (line is { None: false })
+                sb.Append($"<chart:grid chart:class=\"{kind}\" chart:style-name=\"{style($"<style:graphic-properties{Stroke(line, hidden: false, ChartDrawer.GridGray)}/>")}\"/>");
+        }
     }
+
+    /// <summary>The ODF name of a marker's symbol.</summary>
+    private static string Symbol(string symbol) => symbol switch
+    {
+        "circle" or "diamond" or "plus" or "x" => symbol,
+        "triangle" => "arrow-up",
+        "star" => "asterisk",
+        "dash" or "dot" => "horizontal-bar",
+        _ => "square",
+    };
 
     private static string LabelProperties(ChartLabels? labels)
     {
@@ -302,17 +328,20 @@ internal static class OdfChartWriter
         return color == SKColors.Transparent || color.Alpha == 0 ? " draw:fill=\"none\"" : $" draw:fill=\"solid\" draw:fill-color=\"{Hex(color)}\"";
     }
 
-    private static string Stroke(ChartLine? line, bool hidden, SKColor? automatic = null)
+    /// <summary>A line's attributes; with an <paramref name="automatic"/> colour, what the file doesn't say is written as drawn.</summary>
+    private static string Stroke(ChartLine? line, bool hidden, SKColor? automatic = null, float width = 0.75f)
     {
+        if (line is null && automatic is not null)
+            line = new ChartLine(automatic);
         if (line is null)
-            return hidden ? " draw:stroke=\"none\"" : automatic is { } a ? $" draw:stroke=\"solid\" svg:stroke-color=\"{Hex(a)}\"" : "";
+            return hidden ? " draw:stroke=\"none\"" : "";
         if (line.None)
             return " draw:stroke=\"none\"";
         var sb = new StringBuilder(line.Dash is { Length: > 0 } ? " draw:stroke=\"dash\"" : " draw:stroke=\"solid\"");
         if ((line.Color ?? automatic) is { } color)
             sb.Append($" svg:stroke-color=\"{Hex(color)}\"");
-        if (line.Width is { } width && float.IsFinite(width))
-            sb.Append($" svg:stroke-width=\"{Pt(Math.Clamp(width, 0, 100))}\"");
+        if ((line.Width ?? (automatic is null ? null : width)) is { } drawn && float.IsFinite(drawn))
+            sb.Append($" svg:stroke-width=\"{Pt(Math.Clamp(drawn, 0, 100))}\"");
         return sb.ToString();
     }
 

@@ -486,7 +486,7 @@ public static class FormatRegistry
         // tags and ignores, and only the files Garry's Mod loads go in.
         new("gma", "Garry's Mod addon (GMA)", FormatCategory.Archive, ["gma"]),
         // Valve paks (Source engine games' files, "pak01_dir.vpk" with its "pak01_000.vpk" … parts), read by Filee; a PS
-        // Vita package under the same extension is a ZIP and goes to 7-Zip.
+        // Vita package under the same extension is a ZIP and is unpacked as one.
         new("vpk", "Valve pak (VPK)", FormatCategory.Archive, ["vpk"], Writable: false),
         // Source engine maps: the files packed into a map (its pakfile lump, a ZIP) unpack like an archive.
         new("bsp", "Source map (BSP)", FormatCategory.Archive, ["bsp"], Writable: false),
@@ -496,7 +496,8 @@ public static class FormatRegistry
         new("rpm", "RPM", FormatCategory.Archive, ["rpm"], Writable: false),
         new("dmg", "DMG", FormatCategory.Archive, ["dmg"], Writable: false),
         new("iso", "ISO", FormatCategory.Archive, ["iso"]),
-        new("img", "IMG", FormatCategory.Archive, ["img"], Writable: false),
+        // Disk images; SquashFS ones have names of their own (Snap packages, and AppImages with a program in front).
+        new("img", "IMG", FormatCategory.Archive, ["img", "squashfs", "sqfs", "sfs", "snap", "appimage"], Writable: false),
         new("cue", "CUE (BIN/CUE disc image)", FormatCategory.Archive, ["cue"], Writable: false),
         new("lha", "LHA", FormatCategory.Archive, ["lha", "lzh"], Writable: false),
         new("arj", "ARJ", FormatCategory.Archive, ["arj"], Writable: false),

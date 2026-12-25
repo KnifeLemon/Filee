@@ -1,5 +1,5 @@
-// Writes archive formats Filee only reads, in code and without 7-Zip, so the in-process readers are tested with
-// 7-Zip hidden: 7z (copy or LZMA coder, optionally an AES coder that marks it encrypted), xz (LZMA2 chunks: LZMA
+// Writes archive formats Filee only reads, in code, so the in-process readers are tested without another
+// program: 7z (copy or LZMA coder, optionally an AES coder that marks it encrypted), xz (LZMA2 chunks: LZMA
 // from SharpCompress's encoder or stored), RAR 4 and RAR 5 with stored entries, ISO 9660 with Joliet or Rock Ridge,
 // cpio (newc, crc, odc, old binary), ar / DEB, RPM and Unix compress (.Z, an LZW encoder that pads its code groups
 // as compress does), CAB (stored, MSZIP from .NET's deflate or a fixed-code encoder whose matches reach into the blocks
@@ -36,7 +36,10 @@ public enum CabCompression
     /// <summary>LZX uncompressed blocks.</summary>
     LzxStored,
 
-    /// <summary>Declared Quantum (the data is stored, never decoded).</summary>
+    /// <summary>LZX in data blocks of less than 32 KB, which Windows and 7-Zip refuse.</summary>
+    LzxShort,
+
+    /// <summary>Quantum: bytes and matches of every kind.</summary>
     Quantum,
 }
 
@@ -431,10 +434,12 @@ internal static class ArchiveFormatBuilders
     /// An ISO 9660 image of <paramref name="entries"/> (folders implied by the file paths are added). With
     /// <paramref name="loop"/> a folder "loop" points back at the root; <paramref name="symlink"/> adds a Rock Ridge
     /// symbolic link named "link" pointing there. With <paramref name="interleave"/> the files are recorded a unit of
-    /// sectors at a time with a gap between (filled with 0xEE, which no reader should return).
+    /// sectors at a time with a gap between (filled with 0xEE, which no reader should return). <paramref name="boot"/> are
+    /// El Torito boot images: whether marked bootable, their kind, the sectors the BIOS loads, and their data or the
+    /// file of the disc they are.
     /// </summary>
     public static byte[] Iso(IReadOnlyList<TestEntry> entries, IsoNames names, bool loop = false, string? symlink = null, int multiExtent = 0,
-        (int Unit, int Gap) interleave = default)
+        (int Unit, int Gap) interleave = default, params (bool Bootable, byte Kind, ushort Sectors, byte[]? Data, string? File)[] boot)
     {
         // The tree: path → children.
         var folders = new SortedDictionary<string, List<(string Name, TestEntry? File)>>(StringComparer.Ordinal) { [""] = [] };
@@ -461,8 +466,9 @@ internal static class ArchiveFormatBuilders
         }
 
         // Layout: 16 system sectors, PVD, (SVD), terminator, then folders (one sector each, two trees), then files.
-        var descriptorCount = names == IsoNames.Joliet ? 3 : 2;
+        var descriptorCount = (names == IsoNames.Joliet ? 3 : 2) + (boot.Length > 0 ? 1 : 0);
         var next = 16 + descriptorCount;
+        var catalogSector = boot.Length > 0 ? next++ : 0;
         var folderSector = new Dictionary<string, int>();
         var jolietSector = new Dictionary<string, int>();
         foreach (var path in folders.Keys)
@@ -477,7 +483,43 @@ internal static class ArchiveFormatBuilders
             var sectors = Math.Max(1, (entry.Data!.Length + 2047) / 2048);
             next += interleave.Unit == 0 ? sectors : (sectors + interleave.Unit - 1) / interleave.Unit * (interleave.Unit + interleave.Gap);
         }
+        var bootSectors = new int[boot.Length];
+        for (var i = 0; i < boot.Length; i++)
+        {
+            bootSectors[i] = boot[i].Data is null ? fileSector[entries.Single(e => e.Name == boot[i].File)] : next;
+            next += ((boot[i].Data?.Length ?? 0) + 2047) / 2048;
+        }
         var image = new byte[next * 2048L];
+        if (boot.Length > 0)
+        {
+            // The boot record is the last descriptor before the end one; the first image is the default one, the others
+            // follow in a section of their own each.
+            var record = image.AsSpan((16 + descriptorCount - 2) * 2048);
+            "\0CD001\u0001EL TORITO SPECIFICATION"u8.CopyTo(record);
+            BinaryPrimitives.WriteInt32LittleEndian(record[71..], catalogSector);
+            var catalog = image.AsSpan(catalogSector * 2048);
+            catalog[0] = 1;
+            catalog[30] = 0x55;
+            catalog[31] = 0xAA;
+            BinaryPrimitives.WriteUInt16LittleEndian(catalog[28..], (ushort)(0x10000 - 0xAA55 - 1));
+            var at = 32;
+            for (var i = 0; i < boot.Length; i++)
+            {
+                if (i > 0)
+                {
+                    catalog[at] = i == boot.Length - 1 ? (byte)0x91 : (byte)0x90;
+                    catalog[at + 1] = 0xEF;
+                    catalog[at + 2] = 1;
+                    at += 32;
+                }
+                catalog[at] = boot[i].Bootable ? (byte)0x88 : (byte)0;
+                catalog[at + 1] = boot[i].Kind;
+                BinaryPrimitives.WriteUInt16LittleEndian(catalog[(at + 6)..], boot[i].Sectors);
+                BinaryPrimitives.WriteInt32LittleEndian(catalog[(at + 8)..], bootSectors[i]);
+                boot[i].Data?.CopyTo(image, bootSectors[i] * 2048L);
+                at += 32;
+            }
+        }
 
         byte[] Record(int sector, int size, byte flags, byte[] name, DateTime time, byte[]? systemUse = null)
         {
@@ -958,7 +1000,7 @@ internal static class ArchiveFormatBuilders
     /// A cabinet ([MS-CAB]) of the files of <paramref name="entries"/> (CAB has no folder entries), split over
     /// <paramref name="folders"/> CFFOLDERs (file i in folder i mod n). <paramref name="reserve"/> adds the optional
     /// reserved areas (header, folder and data, filled with non-zero bytes). <paramref name="checksums"/> false writes 0
-    /// (no checksum). <paramref name="window"/> is the LZX window, also written for Quantum.
+    /// (no checksum). <paramref name="window"/> is the LZX or Quantum window.
     /// </summary>
     public static byte[] Cab(IReadOnlyList<TestEntry> entries, CabCompression compression, int folders = 1, bool reserve = false,
         bool checksums = true, int window = 16)
@@ -995,7 +1037,7 @@ internal static class ArchiveFormatBuilders
                 offset += file.Data.Length;
             }
 
-            var blocks = CabBlocks(joined, compression);
+            var blocks = CabBlocks(joined, compression, window);
             folderRecords.Add((dataStart + data.Length, blocks.Count));
             foreach (var (packed, unpacked) in blocks)
             {
@@ -1033,7 +1075,7 @@ internal static class ArchiveFormatBuilders
         {
             CabCompression.None => 0,
             CabCompression.Quantum => 2 | (window << 8),
-            CabCompression.LzxStored => 3 | (window << 8),
+            CabCompression.LzxStored or CabCompression.LzxShort => 3 | (window << 8),
             _ => 1,
         };
         foreach (var (offset, count) in folderRecords)
@@ -1142,15 +1184,15 @@ internal static class ArchiveFormatBuilders
     }
 
     /// <summary>The CFDATA payloads (and unpacked sizes) of one folder's data.</summary>
-    private static List<(byte[] Packed, int Unpacked)> CabBlocks(byte[] joined, CabCompression compression)
+    private static List<(byte[] Packed, int Unpacked)> CabBlocks(byte[] joined, CabCompression compression, int window = 16)
     {
-        const int block = 32768;
+        var block = compression == CabCompression.LzxShort ? 20_000 : 32768;
         var result = new List<(byte[], int)>();
-        if (compression == CabCompression.LzxStored)
+        if (compression is CabCompression.LzxStored or CabCompression.LzxShort)
         {
             // One LZX uncompressed block over the whole folder: E8 bit 0, type 3, 24-bit size, 4 bits of padding up to
             // the 16-bit word (each word little endian), R0-R2, the bytes, a pad byte after an odd count. Cut at the
-            // 32 KB frames.
+            // frames.
             var stream = new MemoryStream();
             var bits = (3u << 28) | ((uint)joined.Length << 4);
             stream.Write([(byte)(bits >> 16), (byte)(bits >> 24), (byte)bits, (byte)(bits >> 8)]);
@@ -1169,18 +1211,131 @@ internal static class ArchiveFormatBuilders
             }
             return result;
         }
+        var quantum = new QuantumEncoder(window);
         for (var start = 0; start < joined.Length; start += block)
         {
             var end = Math.Min(joined.Length, start + block);
             byte[] packed = compression switch
             {
-                CabCompression.None or CabCompression.Quantum => joined[start..end], // Quantum: never decoded
+                CabCompression.None => joined[start..end],
+                CabCompression.Quantum => quantum.Encode(joined, start, end),
                 CabCompression.Mszip => [(byte)'C', (byte)'K', .. RawDeflate(joined[start..end])],
                 _ => [(byte)'C', (byte)'K', .. FixedDeflate(joined, start, end)],
             };
             result.Add((packed, end - start));
         }
         return result;
+    }
+
+    /// <summary>Quantum blocks of one folder (see QuantumDecoder), greedy matches within the window.</summary>
+    private sealed class QuantumEncoder(int windowBits)
+    {
+        private readonly QuantumDecoder.Model _selector = new(7), _length = new(27);
+        private readonly QuantumDecoder.Model[] _bytes = [new(64), new(64), new(64), new(64)];
+        private readonly QuantumDecoder.Model[] _slots =
+            [new(Math.Min(windowBits * 2, 24)), new(Math.Min(windowBits * 2, 36)), new(windowBits * 2)];
+        private readonly Dictionary<int, int> _last = [];
+
+        private uint _low, _high;
+        private int _middle;                    // shifts around the middle whose bit isn't known yet
+        private List<int> _coded = [];          // the coder's bits
+        private List<(int Value, int Count)> _reads = []; // what the decoder reads, in order: coder bits (−1) or extra bits
+
+        public byte[] Encode(byte[] data, int start, int end)
+        {
+            (_low, _high, _middle, _coded, _reads) = (0, 0xFFFF, 0, [], [(-1, 16)]);
+            int Key(int at) => data[at] | data[at + 1] << 8 | data[at + 2] << 16;
+            for (var at = start; at < end;)
+            {
+                var (length, distance) = (0, 0);
+                if (at + 3 <= end && _last.TryGetValue(Key(at), out var candidate) && at - candidate <= 1 << windowBits)
+                {
+                    while (length < 259 && at + length < end && data[candidate + length] == data[at + length])
+                        length++;
+                    distance = at - candidate - 1;
+                }
+                // The slots for 3 and 4 bytes don't reach over the whole window.
+                var kind = Math.Min(length, 5) - 3;
+                if (length < 3 || kind < 2 && distance >= 1 << _slots[kind].Symbols.Length / 2)
+                {
+                    Put(_selector, data[at] >> 6);
+                    Put(_bytes[data[at] >> 6], data[at] & 63);
+                    length = 1;
+                }
+                else
+                {
+                    Put(_selector, 4 + kind);
+                    if (kind == 2)
+                        PutSlot(_length, QuantumDecoder.LengthSlot, length - 5);
+                    PutSlot(_slots[kind], QuantumDecoder.DistanceSlot, distance);
+                }
+                for (; length > 0; length--, at++)
+                {
+                    if (at + 3 <= data.Length)
+                        _last[Key(at)] = at;
+                }
+            }
+            // Any value in the range will do for what the decoder still holds: the lowest.
+            Known((int)(_low >> 15));
+            for (var i = 14; i >= 0; i--)
+                _coded.Add((int)(_low >> i) & 1);
+
+            var writer = new MsbWriter();
+            var next = 0;
+            foreach (var (value, count) in _reads)
+            {
+                if (value >= 0)
+                    writer.Write(value, count);
+                for (var i = 0; value < 0 && i < count; i++)
+                    writer.Write(_coded[next++], 1);
+            }
+            writer.Write(0, 2); // 7-Zip expects a block to end in the byte two bits further on
+            return writer.ToArray();
+        }
+
+        private void PutSlot(QuantumDecoder.Model model, Func<int, (int Least, int Extra)> slotOf, int value)
+        {
+            var slot = Enumerable.Range(0, model.Symbols.Length).Last(s => slotOf(s).Least <= value);
+            Put(model, slot);
+            if (slotOf(slot).Extra > 0)
+                _reads.Add((value - slotOf(slot).Least, slotOf(slot).Extra));
+        }
+
+        private void Put(QuantumDecoder.Model model, int symbol)
+        {
+            var i = Array.IndexOf(model.Symbols, (byte)symbol);
+            var (range, total) = (_high - _low + 1, model.Weights[0]);
+            _high = _low + model.Weights[i] * range / total - 1;
+            _low += model.Weights[i + 1] * range / total;
+            while (true)
+            {
+                if (((_low ^ _high) & 0x8000) == 0)
+                {
+                    Known((int)(_low >> 15));
+                }
+                else if ((_low & 0x4000) != 0 && (_high & 0x4000) == 0)
+                {
+                    _middle++;
+                    _low &= 0x3FFF;
+                    _high |= 0x4000;
+                }
+                else
+                {
+                    break;
+                }
+                _low = _low << 1 & 0xFFFF;
+                _high = _high << 1 & 0xFFFF | 1;
+                _reads.Add((-1, 1));
+            }
+            model.Use(i);
+        }
+
+        private void Known(int bit)
+        {
+            _coded.Add(bit);
+            for (; _middle > 0; _middle--)
+                _coded.Add(1 - bit);
+        }
     }
 
     private static byte[] RawDeflate(byte[] data)
@@ -1291,7 +1446,7 @@ internal static class ArchiveFormatBuilders
 
     /// <summary>
     /// An LHA archive with headers of <paramref name="level"/> (0 to 3) and the data in <paramref name="method"/>
-    /// ("-lh0-", "-lh5-", "-lh6-", "-lh7-"); folders are "-lhd-" entries. Level 0 names use "\" between folders, level 1
+    /// ("-lh0-", "-lh1-", "-lh5-", "-lh6-", "-lh7-", "-lzs-", "-lz5-"); folders are "-lhd-" entries. Level 0 names use "\" between folders, level 1
     /// puts the folder into an extended header, levels 2 and 3 use the 0x01 / 0x02 extended headers.
     /// </summary>
     public static byte[] Lzh(IReadOnlyList<TestEntry> entries, string method = "-lh5-", int level = 2)
@@ -1303,6 +1458,9 @@ internal static class ArchiveFormatBuilders
             var entryMethod = entry.IsFolder ? "-lhd-" : method;
             var packed = entryMethod switch
             {
+                "-lh1-" => Lzhuf(Lz77(data, 4096, 60)),
+                "-lzs-" => Larc(data, lz5: false),
+                "-lz5-" => Larc(data, lz5: true),
                 "-lh5-" => LzhCompress(data, 14, 4, 8192),
                 "-lh6-" => LzhCompress(data, 16, 5, 32768),
                 "-lh7-" => LzhCompress(data, 17, 5, 65536),
@@ -1419,7 +1577,31 @@ internal static class ArchiveFormatBuilders
     /// folders as type 3 entries, and the empty end header. <paramref name="flags"/> go on every local header (0x01 marks
     /// a password, 0x04 a file continued in the next volume).
     /// </summary>
-    public static byte[] Arj(IReadOnlyList<TestEntry> entries, int method = 1, byte flags = 0)
+    public static byte[] Arj(IReadOnlyList<TestEntry> entries, int method = 1, byte flags = 0) => ArjVolumes(entries, method, int.MaxValue, flags)[0];
+
+    /// <summary>An ARJ archive in volumes (the first is .arj, then .a01 …) of up to <paramref name="volumeSize"/> unpacked bytes each.</summary>
+    public static List<byte[]> ArjVolumes(IReadOnlyList<TestEntry> entries, int method, int volumeSize, byte flags = 0)
+    {
+        // Every volume's entries: an entry, its part from … to, and whether it goes on.
+        var volumes = new List<List<(TestEntry Entry, int From, int To)>> { new() };
+        var room = volumeSize;
+        foreach (var entry in entries)
+        {
+            var (from, length) = (0, entry.Data?.Length ?? 0);
+            while (length - from > room)
+            {
+                if (room > 0)
+                    volumes[^1].Add((entry, from, from += room));
+                volumes.Add([]);
+                room = volumeSize;
+            }
+            volumes[^1].Add((entry, from, length));
+            room -= length - from;
+        }
+        return [.. volumes.Select((parts, i) => ArjVolume(parts, method, flags, last: i == volumes.Count - 1))];
+    }
+
+    private static byte[] ArjVolume(List<(TestEntry Entry, int From, int To)> parts, int method, byte flags, bool last)
     {
         var output = new MemoryStream();
         void Header(byte[] basic)
@@ -1430,10 +1612,12 @@ internal static class ArchiveFormatBuilders
             output.Write(BitConverter.GetBytes(Crc32.Compute(basic)));
             output.Write([0, 0]); // no extended header
         }
-        static byte[] Basic(byte type, byte method, byte flags, uint time, uint packed, uint size, uint crc, string name)
+        static byte[] Basic(byte type, byte method, byte flags, uint time, uint packed, uint size, uint crc, string name, int position = 0)
         {
-            var basic = new byte[30];
-            basic[0] = 30;
+            var basic = new byte[(flags & 0x08) != 0 ? 34 : 30];
+            if (basic.Length > 30)
+                BinaryPrimitives.WriteInt32LittleEndian(basic.AsSpan(30), position);
+            basic[0] = (byte)basic.Length;
             basic[1] = 11;
             basic[2] = 1;
             basic[4] = flags;
@@ -1446,18 +1630,19 @@ internal static class ArchiveFormatBuilders
             return [.. basic, .. Encoding.UTF8.GetBytes(name), 0, 0];
         }
 
-        Header(Basic(2, 0, 0, DosTime(KnownTime), 0, 0, 0, "test.arj"));
-        foreach (var entry in entries)
+        Header(Basic(2, 0, (byte)(last ? 0 : 0x04), DosTime(KnownTime), 0, 0, 0, "test.arj"));
+        foreach (var (entry, from, to) in parts)
         {
-            var data = entry.Data ?? [];
+            var data = (entry.Data ?? [])[from..to];
+            var cut = (byte)((from > 0 ? 0x08 : 0) | (to < (entry.Data?.Length ?? 0) ? 0x04 : 0));
             var packed = entry.IsFolder ? [] : method switch
             {
                 0 => data,
                 4 => ArjFastest(data),
                 _ => LzhCompress(data, 17, 5, 26624),
             };
-            Header(Basic(entry.IsFolder ? (byte)3 : (byte)0, entry.IsFolder ? (byte)0 : (byte)method, (byte)(flags | 0x10), DosTime(entry.Time),
-                (uint)packed.Length, (uint)data.Length, Crc32.Compute(data), entry.Name.TrimEnd('/')));
+            Header(Basic(entry.IsFolder ? (byte)3 : (byte)0, entry.IsFolder ? (byte)0 : (byte)method, (byte)(flags | cut | 0x10), DosTime(entry.Time),
+                (uint)packed.Length, (uint)data.Length, Crc32.Compute(data), entry.Name.TrimEnd('/'), from));
             output.Write(packed);
         }
         output.Write([0x60, 0xEA, 0, 0]);
@@ -1748,6 +1933,79 @@ internal static class ArchiveFormatBuilders
     }
 
     /// <summary>Bits most significant first (LHA, ARJ).</summary>
+    /// <summary>-lh1- of LHA: bytes (length 0) and matches (length, distance) in adaptive Huffman codes.</summary>
+    public static byte[] Lzhuf(List<(int Length, int Value)> items)
+    {
+        var tree = new AdaptiveTree();
+        var positions = LhaAdaptiveDecoder.PositionCodeLengths();
+        var codes = CanonicalCodes(positions);
+        var writer = new MsbWriter();
+        foreach (var (length, value) in items)
+        {
+            var symbol = length == 0 ? value : length + 253;
+            foreach (var bit in tree.Path(symbol))
+                writer.Write(bit, 1);
+            tree.Use(symbol);
+            if (length == 0)
+                continue;
+            writer.Write(codes[(value - 1) >> 6], positions[(value - 1) >> 6]);
+            writer.Write((value - 1) & 63, 6);
+        }
+        return writer.ToArray();
+    }
+
+    /// <summary>LArc's -lzs- (bits, 2 KB window) or -lz5- (bytes, 4 KB window that starts with a pattern).</summary>
+    public static byte[] Larc(byte[] data, bool lz5)
+    {
+        var (size, longest, shortest) = lz5 ? (4096, 18, 3) : (2048, 17, 2);
+        var window = lz5 ? LarcDecoder.Lz5Window() : [.. Enumerable.Repeat((byte)' ', size)];
+        var at = size - longest;
+        var bits = new MsbWriter();
+        var bytes = new MemoryStream();
+        var group = new List<byte>();
+        int flags = 0, items = 0;
+        for (var i = 0; i < data.Length;)
+        {
+            // The longest match anywhere in the window that doesn't reach the place being written.
+            var (best, place) = (0, 0);
+            for (var start = 0; start < size; start++)
+            {
+                var length = 0;
+                while (length < longest && i + length < data.Length && ((start + length) & (size - 1)) != at
+                       && window[(start + length) & (size - 1)] == data[i + length])
+                    length++;
+                if (length > best)
+                    (best, place) = (length, start);
+            }
+            var match = best >= shortest;
+            var count = match ? best : 1;
+            if (!lz5)
+            {
+                bits.Write(match ? 0 : 1, 1);
+                bits.Write(match ? place : data[i], match ? 11 : 8);
+                bits.Write(match ? best - 2 : 0, match ? 4 : 0);
+            }
+            else
+            {
+                flags |= (match ? 0 : 1) << items;
+                group.AddRange(match ? [(byte)place, (byte)(place >> 8 << 4 | best - 3)] : [data[i]]);
+                if (++items == 8 || i + count == data.Length)
+                {
+                    bytes.WriteByte((byte)flags);
+                    bytes.Write([.. group]);
+                    group.Clear();
+                    (flags, items) = (0, 0);
+                }
+            }
+            for (; count > 0; count--)
+            {
+                window[at] = data[i++];
+                at = (at + 1) & (size - 1);
+            }
+        }
+        return lz5 ? bytes.ToArray() : bits.ToArray();
+    }
+
     private sealed class MsbWriter
     {
         private readonly MemoryStream _output = new();

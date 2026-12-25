@@ -179,6 +179,9 @@ internal static partial class SheetLinks
     public static string Quote(string sheet) =>
         PlainName().IsMatch(sheet) && !CellLike().IsMatch(sheet) ? sheet : "'" + sheet.Replace("'", "''", StringComparison.Ordinal) + "'";
 
+    /// <summary>Whether a name reads as a cell, a row or a truth value ("AB12", "R1C1", "TRUE").</summary>
+    public static bool IsCellLike(string name) => CellLike().IsMatch(name);
+
     [GeneratedRegex("^[A-Za-z_][A-Za-z0-9_]*$", RegexOptions.CultureInvariant)]
     private static partial Regex PlainName();
 
@@ -190,6 +193,14 @@ internal static partial class SheetLinks
     {
         var first = SheetComments.CellName(range.Top, range.Left);
         return range.Top == range.Bottom && range.Left == range.Right ? first : first + ":" + SheetComments.CellName(range.Bottom, range.Right);
+    }
+
+    /// <summary>Cells in A1 notation that stay where they are when a formula moves: "$B$2", "$A$1:$C$3".</summary>
+    public static string Fixed(CellRange range)
+    {
+        static string Cell(int row, int column) => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"${XlsxWriter.ColumnName(column)}${row + 1}");
+        var first = Cell(range.Top, range.Left);
+        return range.Top == range.Bottom && range.Left == range.Right ? first : first + ":" + Cell(range.Bottom, range.Right);
     }
 
     /// <summary>

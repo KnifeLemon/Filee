@@ -108,10 +108,11 @@ internal sealed partial class OdpWriter
     private bool ChartObject(StringBuilder sb, SlideShape shape, Chart chart, Place place, string effects)
     {
         var (w, h) = (shape.Bounds.Width, shape.Bounds.Height);
+        var cells = _chartCells?.Invoke(chart);
         if (!_charts.TryGetValue((chart, w, h), out var folder))
         {
             folder = null;
-            if (OdfChartWriter.Content(chart, w, h) is { } content && ChartPicture.Png(chart, w, h) is { } png)
+            if (OdfChartWriter.Content(chart, w, h, _chartCells is null ? null : cells is null ? "." : "..", cells) is { } content && ChartPicture.Png(chart, w, h) is { } png)
             {
                 _chartCharacters += content.Length;
                 if (_chartCharacters > MaxChartCharacters)
@@ -128,8 +129,9 @@ internal sealed partial class OdpWriter
             return false;
         var style = Graphic(" draw:fill=\"none\"" + Stroke(shape.Line) + effects + " draw:auto-grow-height=\"false\" draw:auto-grow-width=\"false\"");
         var href = OdfXml.Escape(folder);
+        var follows = cells is null ? "" : $" draw:notify-on-update-of-ranges=\"{OdfXml.Escape(Ranges(cells))}\"";
         sb.Append($"<draw:frame{Name(shape)} draw:style-name=\"{style}\"{_layer} {Placement(place)}>")
-          .Append($"<draw:object xlink:href=\"./{href}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/>")
+          .Append($"<draw:object{follows} xlink:href=\"./{href}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/>")
           .Append($"<draw:image xlink:href=\"./ObjectReplacements/{href}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/>")
           .Append(Events(shape)).Append(Description(shape)).Append("</draw:frame>");
         return true;

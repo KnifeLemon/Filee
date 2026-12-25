@@ -9,8 +9,6 @@
     engines/
       libreoffice/   LibreOffice (MPL-2.0), extracted from the official MSI via an administrative install
       pandoc/        Pandoc (GPL-2.0-or-later, separate program), Markdown/HTML and MD/HTML/ODT/RTF -> HWPX
-      7zip/          7-Zip console (7z.exe + 7z.dll, LGPL-2.1 + unRAR restriction, separate program): the optional
-                     engine for rare archive variants; here for the archive tests and to unpack Tesseract
       ghostscript/   Ghostscript (AGPL-3.0, separate program) from conda-forge, EPS/PS <-> PDF, with the Microsoft
                      C++ runtime DLLs (vcruntime/) copied next to gswin64c.exe
       ffmpeg/        FFmpeg (GPL-3.0 build, separate program), video and audio; bin/ffmpeg.exe + bin/ffprobe.exe
@@ -26,9 +24,12 @@
                      its _internal/ folder (Python, Pango, HarfBuzz, ...) and LICENSE, HTML -> PDF
       rhwp/          rhwp command line (MIT), FOR THE TESTS ONLY and only with -Only rhwp: another program's reading of
                      the HWP and HWPX files Filee writes (tests/Filee.Engines.Tests/Rhwp.cs). Filee doesn't use it.
+      7zip/          7-Zip console (7z.exe + 7z.dll, LGPL-2.1 + unRAR restriction), FOR THE TESTS AND THIS SCRIPT ONLY:
+                     it makes and checks archives in the tests (tests/Filee.Engines.Tests/SevenZipProgram.cs) and
+                     unpacks Tesseract's installer here. Filee doesn't use it.
 
   Every download is pinned to a version and verified with SHA-256 (src/Filee.Engines/Infrastructure/engines.json,
-  shared with the app). Downloads are cached in build/.cache.
+  shared with the app; rhwp and 7-Zip in this script). Downloads are cached in build/.cache.
 
   The Microsoft C++ runtime (the "vcruntime" component: MSVCP140.dll, VCRUNTIME140.dll, ...) is copied next to the
   programs built with Visual C++ that do not ship it themselves (gswin64c.exe, rhwp.exe; LibreOffice's own copy goes
@@ -70,9 +71,14 @@ foreach ($component in $manifest.components.PSObject.Properties) {
     $engines[$component.Name] = @{ Url = $component.Value.url; Sha256 = $component.Value.sha256 }
 }
 
-# rhwp, for the tests only (see above): not in engines.json, so the app, the packages and the mirror don't know it, and
-# fetched only when -Only names it.
-$testOnly = [ordered]@{}
+# rhwp and 7-Zip, for the tests only (see above): not in engines.json, so the app, the packages and the mirror don't know
+# them. rhwp is fetched only when -Only names it. build/fetch-portable-engines.ps1 pins 7-Zip for Linux and macOS.
+$testOnly = [ordered]@{
+    '7zip' = @{
+        Url = 'https://github.com/ip7z/7zip/releases/download/26.06/7z2606-x64.msi'
+        Sha256 = '6DC822569E777D9A3ECD5FFCBC22B55600AF87E6C5D9810A64E8566CF5A4AF9F'
+    }
+}
 if ($Runtime -eq 'win-x64') {
     $testOnly.rhwp = @{
         Url = 'https://github.com/edwardkim/rhwp/releases/download/v0.8.7/rhwp-v0.8.7-windows-x86_64.zip'
@@ -80,23 +86,12 @@ if ($Runtime -eq 'win-x64') {
     }
 }
 
-# The ARM64 build for -Runtime win-arm64, of the version the x64 build uses (engines.json): 7-Zip for the archive tests
-# (the app downloads the x64 one, which Windows 11 on ARM emulates).
+# The ARM64 build for -Runtime win-arm64, of the same version as the x64 build above.
 $arm64Pins = [ordered]@{
     # The official ARM64 installer, a 7z self-extracting archive; it is unpacked, never run.
     '7zip' = @{
-        Version = '26.06'
         Url = 'https://github.com/ip7z/7zip/releases/download/26.06/7z2606-arm64.exe'
         Sha256 = '036A00D478EF81F4B4B85FB37B0F934D558341F3F51AA7D36D2A26454740E625'
-    }
-}
-
-if ($Runtime -eq 'win-arm64') {
-    foreach ($name in $arm64Pins.Keys) {
-        $x64Version = $manifest.components.$name.version
-        if ($arm64Pins[$name].Version -ne $x64Version) {
-            throw "build/fetch-engines.ps1 pins $name $($arm64Pins[$name].Version) for win-arm64, but the x64 build uses $x64Version. Pin the ARM64 build of $x64Version."
-        }
     }
 }
 
@@ -205,7 +200,7 @@ function Optimize-LibreOffice([string]$root) {
     }
 }
 
-$selected = if ($Only) { @($Only -split ',' | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ }) } else { @($engines.Keys) }
+$selected = if ($Only) { @($Only -split ',' | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ }) } else { @($engines.Keys) + '7zip' }
 $valid = @($engines.Keys) + @($testOnly.Keys)
 foreach ($name in $selected) {
     if ($name -notin $valid) { throw "Unknown engine '$name' for $Runtime. Valid: $($valid -join ', ')" }

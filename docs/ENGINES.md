@@ -50,7 +50,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | Pictures to 3D relief | built in | **PNG, JPG, WEBP, … (every picture ImageMagick reads) → GLB, glTF, STL, OBJ, 3MF, PLY**: a relief, brighter areas higher |
 | **Geospatial vector data** | built in | **GeoJSON, KML, KMZ, GPX, RTZ, Shapefile ↔ each other and CSV** (longitude / latitude or WKT); Garmin FIT (activities), OpenStreetMap XML (`.osm`) and OGC GeoPackage vector tables (`.gpkg`), all read only, → each of them and CSV; projected Shapefiles and GeoPackages (UTM, Web Mercator, Lambert, Albers) are converted to WGS 84; through CSV to XLSX, JSON, … (see below) |
 | **Filee renderer** | built in | **HWPX, HWP, Word documents (DOCX and DOC), ODT (+ OTT, FODT), RTF, TXT, Markdown, HTML, e-books, CSV / TSV, UYAP (UDF), the markup languages Filee reads itself (and Pandoc's formats) → PDF** with Filee's own layout engine; **PPTX, PPTM, POTX, POTM, PPSX, PPT ([PPT reader](#ppt-reader)), ODP, OTP, FODP ([ODP / ODG reader](#odp--odg-reader)) → PDF, PNG, JPG** with its slide renderer; files with what it doesn't draw yet go to LibreOffice when it is installed, else it draws them all the same and the result says what was left out (see [Filee renderer: PDF output](#filee-renderer-pdf-output) and [slides](#filee-renderer-slides)) |
-| Archives | built in (SharpCompress, DiscUtils, .NET and Filee's own readers and writers); 7-Zip optional (Settings → *Engines*, ~2 MB download) | **in-process**: ZIP (including ANSYS Workbench WBPZ and Adobe ZXP, and Windows app packages MSIX / APPX), Minecraft and Modrinth packs, Garry's Mod addons (GMA), Valve paks (VPK), the files packed into Source maps (BSP), 7Z (solid ones too), RAR, TAR (+ GZ/BZ2/XZ/Z/7Z/LZ/ZST), GZ, BZ2, XZ, LZMA, Z, ZST, lzip, CPIO, DEB, RPM, ISO (UDF discs too), IMG and DMG disk images, split (.001), ALZ, EGG, CAB, LHA, ARJ; **7-Zip, when installed**: the rare variants the in-process readers leave to it (see [Archives](#archives)) **→ folder, ZIP, 7Z, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, BZ2, XZ, the packs, GMA** (in-process); "Compress into one archive" for any files |
+| Archives | built in (SharpCompress, DiscUtils, .NET and Filee's own readers and writers) | **in-process**: ZIP (including ANSYS Workbench WBPZ and Adobe ZXP, and Windows app packages MSIX / APPX), Minecraft and Modrinth packs, Garry's Mod addons (GMA), Valve paks (VPK), the files packed into Source maps (BSP), 7Z (solid ones too), RAR, TAR (+ GZ/BZ2/XZ/Z/7Z/LZ/ZST), GZ, BZ2, XZ, LZMA, Z, ZST, lzip, CPIO, DEB, RPM, ISO (UDF discs too), IMG, DMG and SquashFS (Snap, AppImage) disk images, split (.001), ALZ, EGG, CAB, LHA, ARJ (see [Archives](#archives)) **→ folder, ZIP, 7Z, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, BZ2, XZ, the packs, GMA** (in-process); "Compress into one archive" for any files |
 | LibreOffice | **optional download** (~370 MB, 1.1 GB on disk) | older and rare formats: Word 6.0 / 95 and Works documents, PowerPoint 95 and older PPT, binary Visio (`.vsd`), and ODP / ODG with what Filee doesn't draw yet (charts, OLE objects, 3D) → PDF; Word documents, ODT, presentations and workbooks with what the Filee renderer or the sheet printer doesn't draw yet → PDF; PPT, RTF and OpenDocument to each other, output as DOCX/ODT/ODS, and ODP for what the [ODP writer](#odp-writer) doesn't take (Keynote, decks with charts, effects or 3D), PPTX for OpenDocument presentations with what the [PPTX writer](#decks-as-pptx) leaves out (animations, videos, form controls); read-only formats (see below) → PDF and their kind's editable formats; SVG → EMF/WMF and → ODG for what the [drawing engine](#odg-output) checks off, and EMF+ only files |
 | Pandoc | **optional download** (~42 MB, 240 MB on disk) | Markdown ↔ DOCX/ODT, DOCX/ODT/HTML/RTF → Markdown, HTML ↔ DOCX/ODT, markup languages (LaTeX, AsciiDoc, Typst, man; and RTF / EPUB from the built-in ones) ↔ Markdown/HTML/DOCX/ODT and each other (and → RTF, EPUB, TXT); their AST feeds the built-in PPTX writer (Pandoc's own slides only where Filee assumes a Pandoc that isn't installed) |
 | Ghostscript | **optional download** (~20 MB, 31 MB on disk) | EPS/PS → PDF, PostScript-based AI/AIT → PDF (images through PDF and PDFium), EPS/PS → PNG; PDF → EPS/PS only when moved above the built-in PostScript writer; smaller PDFs when a preset asks for it; PDF/A-2b for what the built-in PDF/A writer refuses; renders CMYK PDF/AI pages for CMYK JPG/TIFF |
@@ -59,12 +59,11 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | Apple Vision | part of macOS (Mac only) | **text recognition (OCR) on a Mac**, the same step as Tesseract without a download (scans, pictures, Blu-ray `.sup` and DVD subtitles); Tesseract reads the languages Vision doesn't (see "Apple Vision on macOS") |
 | FFmpeg | **optional download** (~100 MB, 272 MB on disk) | **all video and audio**: video ↔ video (H.264, HEVC, AV1), video → animated GIF / APNG / WebP, a still frame or every frame, audio and subtitle extraction, audio ↔ audio (also APE, WavPack, TTA, DSD, DTS, ALAC, …), GIF, APNG and photos → MP4/WEBM/MOV, Live / Motion Photos → their video, a clip of a video → an iPhone Live Photo or Android Motion Photo (experimental), images → HEIC, clips or audio files joined into one, pictures → a slideshow MP4, numbered image sequences → video (MP4/MOV/MKV/WebM), a video split into parts every so often or into equal parts (copied, not encoded), copies without metadata (see "Media tools") |
 | Calibre | **optional download** (~297 MB on Windows, 660 MB on disk) | rare e-book formats: LIT, LRF → EPUB (CHM, PDB, PML, RB, SNB, TCR, OEB too, below the built-in readers); EPUB → LIT, LRF (MOBI, AZW3, PDB, PML, RB, SNB, TCR too, below the built-in writers); LIT, LRF → PDF |
-| Mayo | **optional download** (Windows, also Windows 11 on ARM; ~46 MB download, ~115 MB on disk) | **STEP (.step, .stp) → GLB**. The built-in 3D engine converts that GLB to other meshes and pictures, with a picture route to PDF. |
+| Mayo | **optional download** (Windows x64 and Windows 11 on ARM: ~46 MB download, ~115 MB on disk. Linux x64 and ARM64: ~47–50 MB download, ~140 MB on disk.) | **STEP (.step, .stp) → GLB**. The built-in 3D engine converts that GLB to other meshes and pictures, with a picture route to PDF. |
 | WeasyPrint | **optional download** (Windows only for now; ~32 MB, 65 MB on disk) | **HTML, Markdown, EML, MSG, MHTML → PDF** laid out as a browser prints them (headings, tables, bold, Arabic and Indic shaping), instead of the built-in route; nothing changes without it (see below) |
 | Whisper | **optional download** on Windows (~157 MB with model, ~160 MB on disk); on Linux and macOS your own `whisper-cli` and model | **Speech-to-text transcription**: video and audio → SRT subtitles or plain TXT in ~100 languages using OpenAI Whisper (whisper.cpp); runs locally and offline; needs FFmpeg |
 | ExifTool | **optional download** (~11 MB on Windows, ~8 MB elsewhere; 30 MB on disk) | **the Metadata tool**: reads every metadata field of pictures, PDFs, video and sound, and writes changes into a copy in the file's own format without re-encoding it (JPG, PNG, TIFF, WEBP, HEIC, AVIF, JPEG XL, GIF, PSD, camera RAW, PDF, MP4, MOV, M4A, 3GP, …; not MP3, FLAC, WAV, MKV, AVI or BMP, which it shows read-only). Without it the Metadata tool shows the common fields of pictures and PDFs and offers it **Shift dates** reads and writes the dates of photos through it too (100 files to a read, a run that fails read again a file at a time; EXIF, XMP and IPTC dates and their zones, years 1 to 9999; never GPS dates, maker notes or videos; the dates on disk only with *Replace the original*; see ARCHITECTURE.md, *Shift dates tool*); without it that window offers it the same way. |
 | **Metadata** | built in | **Remove location** and **Remove everything** of the Metadata tool for **JPG, PNG, APNG, WEBP, GIF, HEIC and AVIF**, with or without ExifTool, the picture's bytes unchanged (see [Removing the location or all metadata](#removing-the-location-or-all-metadata)); without ExifTool also the **common fields** of these, TIFF and PDF, which it changes in **JPG, PNG, APNG, WEBP and PDF** (see [The common fields without ExifTool](#the-common-fields-without-exiftool)) |
-| 7-Zip | **optional download** (~2 MB; ~2.5 MB on disk on Windows, ~6.5 MB elsewhere; not suggested) | **rare archive variants** the archive engine's own readers leave out: 7Z with PPMd and other uncommon methods, Quantum CABs, LHA methods other than -lh0-/-lz4-/-lh4- to -lh7-, multi-volume ARJ, classic HFS and sealed APFS volumes in disk images, damaged archives it can read past (see [Archives](#archives)). Without it these are refused with "Install 7-Zip in Settings → Engines"; every common archive works without it |
 
 DOCX, DOC, ODT, XLSX, XLSB, XLS, ODS, PPTX, PPT and ODP → PDF need neither Microsoft Office nor LibreOffice: they are read
 in-process (and VSDX and ODG drawings → PDF, SVG and PNG, see [Drawings](#drawings-visio-odg)).
@@ -88,7 +87,7 @@ the same on every PC. An external engine is looked for in this order:
 1. a copy the user picked in Settings → *Engines*;
 2. Filee's own copy (downloaded);
 3. a copy already on the computer: on `PATH`, in Homebrew's and the usual Unix folders, or where the LibreOffice,
-   calibre, Ghostscript and Tesseract installers put it. Not for WeasyPrint (see *WeasyPrint*), Mayo or 7-Zip: only
+   calibre, Ghostscript and Tesseract installers put it. Not for WeasyPrint (see *WeasyPrint*) or Mayo: only
    Filee's copy or the copy the user picks is used, never one installed on the PC. On Windows, FFmpeg, Tesseract and
    Whisper are also looked for last in the native environments (`ucrt64`, `clang64`, `mingw64`, with `clangarm64` first
    on ARM64) of an MSYS2 installed with its installer, found from its Windows uninstall record. An MSYS2 unpacked from
@@ -160,24 +159,34 @@ they can be installed or removed later in Settings → *Engines*. A conversion t
   intranet) never go through it, and logs show only its scheme, host and port.
 - Engines go to `%LOCALAPPDATA%\Filee\engines`: outside the app folder, so updates keep them, and inside Filee's
   install root, so uninstalling removes them.
-- LibreOffice, calibre and 7-Zip (Windows) come as MSIs and are unpacked with an administrative install
-  (`msiexec /a`): files only, no registry entries, no admin rights. Of 7-Zip only the console program is kept
-  (`7z.exe`, `7z.dll`, its licence and readme). LibreOffice's help, gallery and most dictionaries are removed afterwards
+- LibreOffice and calibre (Windows) come as MSIs and are unpacked with an administrative install
+  (`msiexec /a`): files only, no registry entries, no admin rights. LibreOffice's help, gallery and most dictionaries are removed afterwards
   (~500 MB). msiexec gets the real paths of the package, the target and its log: the Windows Installer service won't
   follow a junction a user made (error 1620 or 1622, #527), as when `AppData\Local` was moved to another drive.
+- Mayo comes as a ZIP on Windows and an AppImage on Linux. The AppImage is never run: Filee's own
+  SquashFS reader unpacks it (`appimage` kind), and its `usr` folder is installed, with `bin/mayo-conv`, the bundled libraries
+  and their notices. So FUSE isn't needed.
 - Ghostscript comes from conda-forge (Artifex publishes only an NSIS installer): a `.conda` package is a zip with a
   zstd tarball, of which only `Library/bin` is unpacked (SharpCompress; `fetch-engines.ps1` uses Windows' `tar.exe`).
   Its fonts and resources are compiled into `gsdll64.dll`. The Microsoft C++ runtime it was built against
   (`vcruntime` component) is copied next to `gswin64c.exe`, so it runs on PCs without the VC++ Redistributable.
 - Tesseract is UB Mannheim's Windows build (the one Tesseract's documentation points to), published only as an NSIS
   installer. It is never run: Filee's own NSIS reader writes the files its script puts in `$INSTDIR` (`nsis` kind, see
-  [NSIS installers](#nsis-installers); no 7-Zip needed), and the training programs, manuals,
+  [NSIS installers](#nsis-installers)), and the training programs, manuals,
   installer files and bundled language data are removed (`TrimTesseract`, ~80 MB). The languages come from
   `tessdata_fast` 4.1.0, pinned like the engines in `Infrastructure/ocr-languages.json` (`traineddata` kind, one
   folder per language under `engines/ocr-languages`), and are downloaded the first time a preset uses one.
 - ExifTool is Phil Harvey's Windows build (a Perl bundled with it), whose `exiftool(-k).exe` is renamed `exiftool.exe`:
   the "-k" makes it wait for a key before it exits. On macOS and Linux it is the Perl distribution
   (`Image-ExifTool-*.tar.gz`), run by the Perl both come with.
+
+- **AppImages** (`EngineInstaller.UnpackAppImageAsync`, for programs whose makers publish Linux builds only so) are not run
+  and need no FUSE:
+  `Archives/AppImage.cs` finds the SquashFS image where the ELF program in front of it ends and writes the `usr` folder
+  with Filee's own reader ([Disk images](#disk-images)). Files keep their Unix permissions (never set-user-ID, always
+  readable and writable by the user), links are made last and only when they stay inside the folder (a target with `..`
+  after a name is left out, since that name may be a link itself); on Windows a link becomes a copy. A full disk or a
+  damaged image is an error, and the copy in use stays. No engine uses it yet.
 
 ### NSIS installers
 
@@ -207,7 +216,7 @@ below; `NsisScope.Everything` also writes `$PLUGINSDIR\…`, as 7-Zip does).
   139 files and 249,571,062 bytes, every SHA-256 equal, and the same times where the script gives one. It takes 20.5 s against 7-Zip's 5.0 s,
   nearly all in the shared LZMA decoder.
 - Tests: `NsisReaderTests` (installers built in code by `NsisBuilder`: every compression, solid and not, the string
-  formats, the hostile cases, an `InstallAsync` of a fake Tesseract package with 7-Zip hidden, and the real installer
+  formats, the hostile cases, an `InstallAsync` of a fake Tesseract package, and the real installer
   when `build/.cache` or `FILEE_TESSERACT_INSTALLER` has it, compared with 7-Zip's output), `NsisFuzzTests`.
 - `build/fetch-engines.ps1 -Only 7zip,tesseract` still unpacks Tesseract with 7-Zip for development: the script can't
   call Filee's reader without building Filee first.
@@ -225,7 +234,7 @@ the runtime next to every program that needs it and does not ship it (`Infrastru
 | calibre (download) | ships its own next to its programs (`app/bin`) |
 | Mayo (download) | ships its own Microsoft Visual C++ runtime DLLs next to mayo-conv.exe |
 | WeasyPrint (download) | ships its own (the MinGW / UCRT runtime and `VCRUNTIME140.dll` of its Python) in `_internal` |
-| 7-Zip, FFmpeg (GyanD), Tesseract (UB Mannheim, MinGW), Pandoc, PDFium, SkiaSharp / HarfBuzz, Magick.Native, the Explorer menu DLL, .NET | import neither (static runtime or MinGW / GHC builds) |
+| FFmpeg (GyanD), Tesseract (UB Mannheim, MinGW), Pandoc, PDFium, SkiaSharp / HarfBuzz, Magick.Native, the Explorer menu DLL, .NET | import neither (static runtime or MinGW / GHC builds) |
 
 Nothing loaded into `Filee.exe` or `filee-cli.exe` imports the runtime (Unhwp's `unhwp.dll` did, until the built-in
 [HWP text](#hwp-text-markdown-and-html) export replaced it), so none is copied next to them.
@@ -270,7 +279,7 @@ Setup's engine list is made when it is packed (`build/tools/make-setup.cs --runt
 that signs the release): the x64 downloads, without the packages the ARM64 app has none of (the upscaler).
 
 `fetch-engines.ps1 -Runtime win-arm64 -Only 7zip` fetches 7-Zip's ARM64 build for the archive tests on the ARM64 runner
-(the app downloads the x64 one like the others): the official ARM64 installer of the version engines.json pins
+(only the tests use 7-Zip): the official ARM64 installer of the version the script pins
 (`$arm64Pins`), a 7z self-extracting archive unpacked by the x64 7-Zip (Windows' `tar.exe` can't undo its ARM64 executable
 filter).
 
@@ -1111,10 +1120,10 @@ the text the spreadsheet shows, the value behind it and its Excel number format.
 
 | Format | Read | Written |
 |---|---|---|
-| XLSX | own reader: values, formulas, hyperlinks, notes, number formats, rich text, fonts, fills, borders, alignment, merges, widths, heights, hidden rows / columns / sheets, frozen rows, print titles; for printing the page setup, print areas, page breaks, headers and footers, conditional formats and pictures | every sheet (hidden ones hidden), numbers and dates as numbers with their formats, formulas, booleans, rich text, hyperlinks, notes, styles, merges, widths, heights, hidden rows / columns, frozen rows |
-| XLSB (Excel binary workbook) | own reader from [MS-XLSB] (`XlsbReader.cs`): the BIFF12 records of the workbook, shared strings, styles and sheets give what the XLSX reader gives (values, formulas, hyperlinks, number formats, rich text, fonts, fills, borders, alignment, merges, widths, heights, hidden rows / columns / sheets, frozen rows, print areas and titles, page setup, breaks, headers and footers, pictures, conditional formats, chart sheets, tables with their table style, notes on cells); data validation is not read (nor by the XLSX reader) | no |
-| XLS (Excel 97–2003, also Excel 2 to 95) | own reader from [MS-XLS], [MS-CFB] and [MS-OFFCRYPTO] and the published description of the older versions (`XlsFile.cs`, `XlsCells.cs`, `XlsLayout.cs`, one walk through the BIFF records): values, formulas and their results, rich text, hyperlinks, notes, number formats, merges, alignment, widths, heights, hidden rows / columns / sheets, frozen rows and the page setup; fonts, fills and borders from BIFF8; files encrypted with Excel's default password open (`XlsDecryption.cs`, `PackageDecryption.cs`) | own writer from [MS-XLS] and [MS-CFB] (`XlsWriter.cs`, also XLT): every sheet (hidden ones hidden), numbers and dates as numbers with their formats, booleans, errors, text in the shared string table with its formatting runs, hyperlinks, notes, fonts, fills, borders, alignment, merges, widths, heights, hidden rows / columns, frozen rows, page setup, print areas and titles, page breaks; BIFF8 holds 65,536 rows, 256 columns and 32,767 characters a cell, what doesn't fit is left out with a note |
-| ODS | own reader (`content.xml`, `styles.xml`, `settings.xml`): repeated rows / columns (the empty repeats up to the end of the sheet are skipped), spans, every value type, the text Calc shows (`text:p`) with its spans, formulas, hyperlinks, annotations, data styles as Excel codes, cell styles, widths, heights, hidden rows / columns / sheets, frozen and header rows | every sheet (hidden ones hidden), typed cells (float, percentage, currency, date, time, boolean) with data styles and the shown text, formulas, rich text, hyperlinks, annotations, styles, merges, widths, heights, hidden rows / columns, frozen rows |
+| XLSX | own reader: values, formulas, hyperlinks, notes, number formats, rich text, fonts, fills, borders, alignment, merges, widths, heights, hidden rows / columns / sheets, frozen rows, print titles; for printing the page setup, print areas, page breaks, headers and footers, conditional formats and pictures; filters, tables, data validations and defined names | every sheet (hidden ones hidden), numbers and dates as numbers with their formats, formulas, booleans, rich text, hyperlinks, notes, styles, merges, widths, heights, hidden rows / columns, frozen rows, page setup with headers and footers, conditional formats, sparklines, pictures, shapes, charts, filters, tables, data validations, defined names |
+| XLSB (Excel binary workbook) | own reader from [MS-XLSB] (`XlsbReader.cs`): the BIFF12 records of the workbook, shared strings, styles and sheets give what the XLSX reader gives (values, formulas, hyperlinks, number formats, rich text, fonts, fills, borders, alignment, merges, widths, heights, hidden rows / columns / sheets, frozen rows, print areas and titles, page setup, breaks, headers and footers, pictures, conditional formats, chart sheets, tables with their table style, notes on cells, filters, data validations, defined names) | no |
+| XLS (Excel 97–2003, also Excel 2 to 95) | own reader from [MS-XLS], [MS-CFB] and [MS-OFFCRYPTO] and the published description of the older versions (`XlsFile.cs`, `XlsCells.cs`, `XlsLayout.cs`, one walk through the BIFF records): values, formulas and their results, rich text, hyperlinks, notes, number formats, merges, alignment, widths, heights, hidden rows / columns / sheets, frozen rows, conditional formats, charts, filters, data validations, defined names and the page setup; fonts, fills and borders from BIFF8; files encrypted with Excel's default password open (`XlsDecryption.cs`, `PackageDecryption.cs`) | own writer from [MS-XLS] and [MS-CFB] (`XlsWriter.cs`, also XLT): every sheet (hidden ones hidden), numbers and dates as numbers with their formats, booleans, errors, text in the shared string table with its formatting runs, hyperlinks, notes, fonts, fills, borders, alignment, merges, widths, heights, hidden rows / columns, frozen rows, page setup, print areas and titles, page breaks, conditional formats, data validations, names of cells; BIFF8 holds 65,536 rows, 256 columns and 32,767 characters a cell, what doesn't fit is left out with a note |
+| ODS | own reader (`content.xml`, `styles.xml`, `settings.xml`): repeated rows / columns (the empty repeats up to the end of the sheet are skipped), spans, every value type, the text Calc shows (`text:p`) with its spans, formulas, hyperlinks, annotations, data styles as Excel codes, cell styles, widths, heights, hidden rows / columns / sheets, frozen and header rows, page styles, conditional formats, pictures, shapes, charts, filters, validations, names | every sheet (hidden ones hidden), typed cells (float, percentage, currency, date, time, boolean) with data styles and the shown text, formulas, rich text, hyperlinks, annotations, styles, merges, widths, heights, hidden rows / columns, frozen rows, page styles with headers and footers, conditional formats, sparklines, pictures, shapes, charts, filters and tables (database ranges), validations, defined names |
 | CSV / TSV | delimiter (CSV: comma, semicolon or tab; TSV: tab) and encoding (UTF-8 / UTF-16 with BOM, CP949 when it looks Korean or on Korean Windows, else the PC's code page) | UTF-8 with BOM, CRLF, one file per sheet |
 | OMV (jamovi, `.omv`, #1818) | own reader (`OmvReader.cs`): single sheet with column names on row 1 and data rows below (`meta` / `META-INF/MANIFEST.MF`, `metadata.json`, `xdata.json`, column-major `data.bin`, `strings.bin`); integer and decimal columns stay real numbers, nominal/ordinal text uses `xdata.json` labels, ID text reads UTF-8 strings from `strings.bin`, missing values stay blank; Filter columns, analyses and results are ignored (every row is kept) | no |
 
@@ -1133,8 +1142,9 @@ the text the spreadsheet shows, the value behind it and its Excel number format.
   walked a limited number of times, however many sheets point at them. XLSX, XLSB and ODS packages are read within `DocumentLimits` (sizes, inflate ratio, XML depth and
   elements; XLSB records count as elements, a record the reader takes apart holds at most 1 MB); ODS repeats expand
   to at most 20,000,000 cells.
-- Only for another spreadsheet (`whole` in the readers) hidden sheets, hyperlinks, formulas and the rich text and
-  notes of XLS are read; PDF, pictures, CSV, HTML and documents are made from what a workbook shows.
+- Only for another spreadsheet (`whole` in the readers) hidden sheets, hyperlinks, formulas, filters, tables, data
+  validations, defined names and the rich text, notes and first and even headers of XLS are read; PDF, pictures, CSV,
+  HTML and documents are made from what a workbook shows.
 - Hyperlinks (`SheetLinks.cs`, `XlsLinks.cs`): http, https, mailto, relative and file paths and places in the workbook,
   with their tooltip, on a cell or a range; also `HYPERLINK("...")` with a written-out address. Other schemes and places on
   sheets that aren't there are dropped and counted. OpenDocument has links on texts only: a number gets a HYPERLINK
@@ -1149,10 +1159,38 @@ the text the spreadsheet shows, the value behind it and its Excel number format.
   CEILING, FLOOR, ...). Workbooks with dates from 1904, precision as displayed or iteration keep values. OpenDocument sets
   per workbook how text is compared: `OdsWriter` writes Excel's rules, and `OdsReader` keeps formulas that compare or look
   up text only from files that have them. XLS is written with values. A text that starts with "=" stays a text.
-- Not converted to other spreadsheets: charts, pictures on the sheet, shapes, conditional formatting, sparklines, data
-  validation; print settings only to XLS, which gets no headers of first or even pages. `SpreadsheetConverter.NotKept`
-  names them, and the links, notes and formulas that were counted, in the notice `notice.sheets_left_out`. Filters,
-  tables, defined names, protection and pivot tables aren't kept either and aren't named.
+- Looks of cells: rotation, indent, shrink to fit, the rarer alignments, patterns and diagonal borders are written to
+  XLSX, XLS and ODS, gradients to XLSX. OpenDocument has one colour a cell, so patterns and gradients become one there, as
+  gradients do in XLS; both are counted.
+- Row heights: a row's own height, the sheet's default, and the heights that fit the text as the source stored them. Where it
+  stored none, ODS and XLS get what Excel's autofit gives (`SheetRowHeights`), and XLSX none, for Excel to fit.
+- Page setup (`XlsxWriter.Page.cs`, `OdsWriter.Page.cs`): paper, orientation, margins, scale or fit, print areas,
+  titles, breaks, order, centring, gridlines, headings, and headers and footers with their fonts, fields, pictures and own
+  first and even pages. XLS has those of first and even pages in a HeaderFooter record; pictures in them are counted.
+- Conditional formats (`XlsxWriter.Rules.cs`, `OdsWriter.Rules.cs`, `BiffConditionalFormatWriter.cs`): XLSX with the
+  Excel 2010 parts, ODS as LibreOffice's `calcext` elements (other programs don't show them), XLS as CF, CFEX and CF12.
+  Rules about standard deviations aren't in ODS and XLS; data bars and icon sets Excel 2007 didn't have take its form in
+  XLS or are left out. A rule whose formula can't be written is left out. All of it is counted. Sparklines go to XLSX and ODS.
+- Pictures, shapes and charts (`SheetDrawingPlaces.cs`, `SheetCharts.cs`) go to XLSX and ODS with the DrawingML, ODF and
+  chart writers PPTX and ODP use. Charts keep pointing at their cells; in ODS only when all they show comes from
+  cells, else they hold the values. Chart kinds of Office 2016 become pictures, trendlines and error bars aren't in ODS, and
+  members of groups stand alone. XLS gets none of them, since there is no way here to check them with Excel.
+- Filters and tables (`SheetFilters.cs`): chosen texts, comparisons and top or bottom values, with the rows they hide;
+  colours, icons, groups of dates and moving days are counted, and their rows stay hidden. OpenDocument has no
+  wildcards without a setting for the whole file and no "these or empty": counted. A table keeps its name, range and
+  filter, not its style (the cells have its looks) and not its total row as such (it stays as cells). Excel names a
+  table's columns by header cells that are different texts; a table without them becomes cells. XLS gets neither.
+- Data validations (`SheetValidations.cs`): every kind, with prompts and messages cut to Excel's lengths, to all three;
+  ones that point at another sheet not to XLS, whose Dv record can't. ODS cells name theirs, `table:content-validation`.
+- Defined names (`SheetNames.cs`), of the workbook or a sheet: written like formulas, part by part, so names of other
+  workbooks, DDE, macros and unknown functions are left out and counted, as are Auto_Open and its kind. XLS gets names of
+  one fixed range. Formulas have the places instead of the names.
+- `SpreadsheetConverter.NotKept` names what was lost or counted in the notice `notice.sheets_left_out`. Only named:
+  pivot tables (their cells stay), macros, and protection: which cells were unlocked isn't kept, so protecting the sheet
+  again would lock them. Neither kept nor named: links to other workbooks and data connections (the values stay), zoom,
+  tab colours, hidden gridlines on screen, frozen columns, outline groups, custom views and scenarios.
+- Checked with tests that write, read back and compare (drawings by the printed page), with the Open XML validator and against
+  the specifications. Not opened in Excel or LibreOffice.
 
 The XLSX donut also offers **PDF + Edit** (`tool-sheet-studio`). This interactive tool preserves the original
 workbook, makes one disposable copy per selected sheet region, applies that region's print settings, and prints it
@@ -2050,7 +2088,9 @@ chart templates are drawn on their own (`ChartTemplate`).
 - **Read** (`ChartReader`): bar and column (clustered, stacked, 100 %, horizontal), line (markers, smooth, stacked),
   area, pie (first slice angle, pulled-out slices), doughnut and scatter plots, several in one plot area against
   their own axes; values and categories from the part's caches (`c:numCache`, `c:strCache`, `c:multiLvlStrCache`,
-  literals), so no formula is evaluated; title (rich text, a cell's text, or the lone series' name Office shows),
+  literals), so no formula is evaluated; in XLSX and XLSB files, references without a cache (other programs than Excel often
+  write none) take the workbook's cells, hidden rows and columns as `c:plotVisOnly` says (`ChartReader.Cells.cs`,
+  `XlsxDrawing.FillCharts`); title (rich text, a cell's text, or the lone series' name Office shows),
   axis titles, category / date / value axes (scaling, logarithmic base, orientation, number format, gridlines, tick
   marks, label position, crossing, label skip and turn), legend (position, deleted entries), data labels (value,
   category, series, percent, position), fills and outlines of the chart area, plot area, series and points (solid,
@@ -4534,12 +4574,15 @@ read and written with [SharpGLTF](https://github.com/vpenades/SharpGLTF) (MIT); 
 3DS readers are Filee's own code.
 
 **STEP (.step, .stp)** is read by Mayo's command-line program, `mayo-conv`. Filee offers a Mayo download in
-**Settings → Engines** on Windows; Windows 11 on ARM runs the same x64 build under emulation. To use an existing
-installation, go to **Settings → Engines**, choose
-**Use my copy…** and select the `mayo-conv` program (`mayo-conv.exe` on Windows, version 0.10 or later).
-Mayo meshes the solid and writes a GLB in metres,
-with the model standing upright and assembly placements kept. That GLB can be saved directly or converted to STL,
-glTF, OBJ, 3MF, PLY, SMD, a picture, or PDF.
+**Settings → Engines** on Windows x64, Windows 11 on ARM (using the x64 build), and Linux x64 and ARM64.
+To use an existing installation, choose **Use my copy…** there and select `mayo-conv` (`mayo-conv.exe` on Windows,
+version 0.10 or later). Mayo meshes the solid and writes a GLB in metres, with the model standing upright and
+assembly placements kept. That GLB can be saved directly or converted to STL, glTF, OBJ, 3MF, PLY, SMD, a picture,
+or PDF.
+
+On Linux, Mayo needs libGL, libX11, fontconfig and FreeType from the system. Desktop installations normally have
+them. On a bare server, install any that are missing (Ubuntu/Debian packages `libgl1`, `libx11-6`,
+`libfontconfig1` and `libfreetype6`).
 
 A preset's **Mesh quality** can be Coarse, Normal (default) or Fine. Fine follows curves more closely and produces
 more triangles. Before launching Mayo, Filee checks that the file starts with `ISO-10303-21;` followed by
@@ -5282,60 +5325,55 @@ Folder contents are stored under the selected folder's name, retaining Unicode n
 and junctions cannot add files outside the selected tree. Custom folder donut layouts are preserved on upgrade.
 
 The archive engine (`Archives/ArchiveConverter.cs`, id `archive`) reads and writes every format in-process
-(`Archives/ArchiveExtractor.cs`, `Archives/ArchivePacker.cs`), so its routes are the same with or without 7-Zip.
-7-Zip is an optional engine for the long tail (Settings → *Engines*, package `7zip`; not bundled, not suggested):
-the 7-Zip console program, a separate process under the LGPL: the copy the user picks in Settings → *Engines*, else
-Filee's download in `engines/7zip` (`7z.exe` on Windows, `7zz` elsewhere), never a 7-Zip installed on the PC
-(`EngineEnvironment.UsesSystemCopy`: its version and switches are unknown, and the Engines page doesn't show it). Filee's download is the official x64 MSI unpacked with `msiexec /a` down to `7z.exe`,
-`7z.dll`, the licence and the readme on Windows, and 7-Zip's own `tar.xz` builds on Linux and macOS, pinned in
-`engines.json`. When it is there, 7-Zip is asked again when an in-process reader meets something it lacks (an
-unknown 7z or RAR method, a GNU sparse file, a Quantum CAB, an LHA method or ARJ volume
-Filee doesn't read, a classic HFS volume) or damage it can't get past, and 7z archives with a method Filee doesn't
-decode (PPMd, RISC-V, …; see below) go to it first. Without it, such an archive is refused with
-`error.archive_needs_7zip` ("Install 7-Zip in Settings → Engines", with the missing feature as the detail; the
-command line adds `"needsEngines": ["7zip"]`); damage stays a "damaged" error. Deliberate refusals (password,
-paths leaving the folder, bombs, entry floods) are final and never retried. Settings → *Engines* shows "built in" or
-"built in + 7-Zip …".
+(`Archives/ArchiveExtractor.cs`, `Archives/ArchivePacker.cs`); no other program is asked. An archive that needs something
+Filee doesn't read (a method, an encryption, a file system) is refused with `error.archive_unsupported` and the feature as
+the detail; a damaged one fails with a "damaged" error that says where. Both, like the refusals for a password, paths
+leaving the folder, bombs and entry floods, are final.
+
+7-Zip used to be an optional engine for the rare variants and for archives another reader gave up on. Filee reads those
+variants itself now, so the package is gone from Settings → *Engines*; an update deletes `engines/7zip`, and settings step
+220 forgets a copy the user had picked. 7-Zip stays in the tests as an independent reader and writer
+(`SevenZipProgram`, `build/fetch-engines.ps1 -Only 7zip`). What it read and Filee doesn't is under *Not supported* below.
 
 | Format | Read | Write |
 |---|---|---|
-| ZIP, JAR, WBPZ, SKILL, ZXP, NUPKG, SNUPKG, APKS, XAPK, APKM, AAB | .NET (System.IO.Compression) when every entry is stored or Deflate, else SharpCompress (MIT: Deflate64, BZip2, LZMA, PPMd and the old methods); encrypted ones by Filee (`ZipEncrypted`: ZipCrypto and WinZip AES); names without the UTF-8 flag as UTF-8 when valid, else the system's OEM code page (CP949 on Korean Windows), as 7-Zip does | in-process (System.IO.Compression): UTF-8 names with the language-encoding flag, times, empty folders |
+| ZIP, JAR, WBPZ, SKILL, ZXP, NUPKG, SNUPKG, APKS, XAPK, APKM, AAB | .NET (System.IO.Compression) when every entry is stored or Deflate, else SharpCompress (MIT: Deflate64, BZip2, LZMA, PPMd and the old methods); encrypted ones by Filee (`ZipEncrypted`: ZipCrypto and WinZip AES); names without the UTF-8 flag as UTF-8 when valid, else the system's OEM code page (CP949 on Korean Windows) | in-process (System.IO.Compression): UTF-8 names with the language-encoding flag, times, empty folders |
 | Minecraft MCPACK, MCADDON, MCWORLD, MCTEMPLATE; Modrinth MRPACK | as ZIP (they are ZIPs) | ZIP in-process, with the marker file at the top (see below) |
-| 7Z | Filee (`SevenZipReader`: Copy, LZMA, LZMA2, BCJ, BCJ2, ARM64, ARM, ARMT, PPC, SPARC, IA64, Delta, Deflate, BZip2, AES; solid blocks decoded once, see below); other methods (PPMd, RISC-V …) by 7-Zip when it is installed, else SharpCompress, else the method is named in the "install 7-Zip" error | in-process (Filee's `SevenZipWriter`, LZMA2): UTF-16 names, times, attributes, empty folders |
+| 7Z | Filee (`SevenZipReader`: Copy, LZMA, LZMA2, BCJ, BCJ2, ARM64, ARM, ARMT, PPC, SPARC, IA64, RISC-V, Swap2, Swap4, Delta, Deflate, Deflate64, BZip2, PPMd, AES; solid blocks decoded once, see below); another method by SharpCompress, else it is named in the error | in-process (Filee's `SevenZipWriter`, LZMA2): UTF-16 names, times, attributes, empty folders |
 | RAR 4 / 5 | SharpCompress (only unpacks, under the unRAR terms, see THIRD-PARTY-NOTICES), with the other volumes (`.part2.rar`, `.r00`); encrypted ones decrypted by Filee first (`RarLocks`) | — |
-| TAR | .NET's System.Formats.Tar (ustar, PAX, GNU, V7): tells symbolic from hard links | in-process (System.Formats.Tar, PAX: UTF-8 names, times) |
+| TAR | Filee (`TarArchiveReader`: ustar, PAX, GNU, V7; sparse files in all four forms GNU tar writes) | in-process (System.Formats.Tar, PAX: UTF-8 names, times) |
 | TAR.GZ, TAR.BZ2, TAR.XZ, TAR.Z, TAR.LZ, TAR.ZST, TAR.7Z | in two stages: the outer layer as below, then the TAR | TAR.GZ, TAR.BZ2 and TAR.XZ in-process |
 | GZ | .NET's gzip decoder (CRC-32 checked) | in-process (GZipStream); one file only |
 | BZ2 | SharpCompress | in-process (Filee's `Bzip2Writer`); one file only |
 | XZ | Filee (`XzReader`) | in-process (Filee's `XzWriter`); one file only |
 | LZMA (`.lzma`) | Filee (`LzmaRawReader`) | — |
-| ZST (Zstandard, #1646) | SharpCompress through `ZstdReader`: frames one after another, skippable frames passed over; not starting with a frame is "not an archive"; windows over 128 MiB (`zstd --long=28` and up) are left to 7-Zip, as the zstd tool needs `--memory` for them | — (rule 5 of [FORMAT-RULES](FORMAT-RULES.md): a new output only developers make waits while that field is on by default) |
+| ZST (Zstandard, #1646) | SharpCompress through `ZstdReader`: frames one after another, skippable frames passed over; not starting with a frame is "not an archive"; windows over 128 MiB (`zstd --long=28` and up) only when they take no more than half of the PC's memory | — (rule 5 of [FORMAT-RULES](FORMAT-RULES.md): a new output only developers make waits while that field is on by default) |
 | Z (Unix compress) | Filee (`UnixCompressStream`: LZW, 9–16-bit codes, block mode with table clears) | — |
 | LZ (lzip) | Filee: members found from the end, each LZMA stream decoded by SharpCompress, CRC-32 and sizes checked (data longer than the trailer states is refused) | — |
 | CPIO | Filee (`CpioReader`: newc, crc with its byte sum checked, odc, old binary in either byte order; newc hard link groups become copies) | — |
 | DEB (ar) | Filee (`ArReader`: GNU and BSD long names, symbol tables skipped): unpacks to `debian-binary`, `control.tar.*`, `data.tar.*` | — |
 | RPM | Filee (`RpmReader`): the payload (gzip, bzip2, xz, LZMA, zstd or plain) becomes `<name>.cpio`, unpacked in the next stage | — |
-| ISO | Filee (`IsoReader`: ISO 9660 with Rock Ridge names, else Joliet, else the plain names; multi-extent files); discs with UDF (Windows install discs, DVD and Blu-ray data discs, UDF 1.02 to 2.60) by DiscUtils.Udf through `DiskImageReader`, and when that fails by 7-Zip, or without 7-Zip by the ISO 9660 part of a bridge disc; a disc image named `.udf` too (Extract only; a `.udf` that is a ZIP is a UYAP document, see [UYAP reader](#uyap-reader)) | — |
+| ISO | Filee (`IsoReader`: ISO 9660 with Rock Ridge names, else Joliet, else the plain names; multi-extent files); discs with UDF (Windows install discs, DVD and Blu-ray data discs, UDF 1.02 to 2.60) by DiscUtils.Udf through `DiskImageReader`, and when that fails by the ISO 9660 part of a bridge disc; boot images (El Torito) go to a `[BOOT]` folder; a disc image named `.udf` too (Extract only; a `.udf` that is a ZIP is a UYAP document, see [UYAP reader](#uyap-reader)) | — |
 | Split archives (.001, .7z.001, .zip.001, .tar.001) | the volumes read as one stream (`SplitVolumes`): 7z by Filee's reader, ZIP and RAR by SharpCompress, TAR by .NET | — |
 | ALZ (ALZip) | Filee: store, deflate and ALZip's bzip2 variant | — |
 | EGG (ALZip) | Filee: store, deflate, bzip2, LZMA (SharpCompress's decoder); several blocks per file | — |
-| CAB | Filee (`CabReader`: stored, MSZIP, LZX; cabinet sets, from any of their cabinets); Quantum by 7-Zip | — |
-| LHA / LZH | Filee (`LhaReader`: -lh0-, -lz4-, -lh4- to -lh7-); other methods by 7-Zip | — |
-| ARJ | Filee (`ArjReader`: methods 0–4); multi-volume archives and other methods by 7-Zip | — |
+| CAB | Filee (`CabReader`: stored, MSZIP, LZX, Quantum; cabinet sets, from any of their cabinets) | — |
+| LHA / LZH | Filee (`LhaReader`: -lh0-, -lh1-, -lh4- to -lh7-, -lzs-, -lz4-, -lz5-, -pm0-) | — |
+| ARJ | Filee (`ArjReader`: methods 0–4; volumes `.arj`, `.a01`, …, from the first one) | — |
 | GMA (Garry's Mod addon) | Filee: versions 1–3, CRCs checked, an `addon.json` written beside the files | Filee, as gmad does (see below) |
 | BSP (Source engine map), its packed files | Filee copies the pakfile lump (a ZIP) out and unpacks it like any ZIP | — |
 | VPK (Valve pak) | Filee: versions 1 and 2, `_dir.vpk` with its `_000.vpk` … parts, CRCs checked; a PS Vita `.vpk` (a ZIP) like any ZIP | — |
 | MSI (Windows Installer) | Filee reads the package's tables (real names and folders) and its CABs (`CabReader`); nothing is run | — |
 | EXE made with NSIS (setup programs, #1369) | Filee (`NsisReader`, see [NSIS installers](#nsis-installers)), to a folder, ZIP, 7Z or a TAR; any other program is refused with `error.exe_not_installer`; nothing is run | — |
-| IMG (raw disk images) | Filee (`DiskImageReader`): GPT, Apple partition map or MBR with extended partitions (`DiskImagePartitions`), a folder `<number> <label>` per volume when there are several; FAT12/16/32 by Filee's own reader (`DiskImageFat`: long names and the lowercase flags), exFAT by Filee's own reader (`DiskImageExFat`), ext2/3/4 by Filee's own reader (`DiskImageExt`: extent trees, block maps, holes and unwritten extents, inline data, hashed folders; the journal is not replayed), NTFS, HFS+ / HFSX and APFS by Filee's own readers (`DiskImageNtfs`, `DiskImageHfsPlus`, `DiskImageApfs`, see [Disk images](#disk-images)), UDF by DiscUtils; a CD or DVD image named .img goes to the disc readers; classic HFS volumes and volumes with features Filee doesn't read (ext compression, NTFS files packed by CompactOS or deduplication, sealed APFS volumes and Fusion drives) send the image to 7-Zip; BitLocker, LUKS and encrypted APFS volumes and NTFS volumes with an encrypted (EFS) file are refused as encrypted | — |
-| DMG | Filee: `UdifDisk` reads the UDIF blocks (raw, zero fill and ignore, ADC, zlib, bzip2, LZFSE, LZMA as .xz) once `UdifCheck` has checked the trailer and block tables, then the disk inside as for IMG (HFS+ and APFS by Filee's own readers); encrypted DMGs are refused | — |
+| IMG (raw disk images; `.squashfs`, `.sqfs`, `.sfs`, `.snap`, `.appimage`) | Filee (`DiskImageReader`): GPT, Apple partition map or MBR with extended partitions (`DiskImagePartitions`), a folder `<number> <label>` per volume when there are several; FAT12/16/32 by Filee's own reader (`DiskImageFat`: long names and the lowercase flags), exFAT by Filee's own reader (`DiskImageExFat`), ext2/3/4 by Filee's own reader (`DiskImageExt`: extent trees, block maps, holes and unwritten extents, inline data, hashed folders; the journal is not replayed), NTFS, HFS+ / HFSX and APFS by Filee's own readers (`DiskImageNtfs`, `DiskImageHfsPlus`, `DiskImageApfs`, see [Disk images](#disk-images)), classic HFS and SquashFS by Filee's own readers (`DiskImageHfs`, `DiskImageSquashFs`), ISO 9660 in a partition, UDF by DiscUtils; an Android sparse image is read as its disk (`SparseImageStream`); a CD or DVD image named .img goes to the disc readers; volumes with features Filee doesn't read (ext compression, NTFS deduplication, sealed APFS volumes and Fusion drives) are refused with the feature named; BitLocker, LUKS and encrypted APFS volumes and NTFS volumes with an encrypted (EFS) file are refused as encrypted | — |
+| DMG | Filee: `UdifDisk` reads the UDIF blocks (raw, zero fill and ignore, ADC, zlib, bzip2, LZFSE, LZMA as .xz) once `UdifCheck` has checked the trailer and block tables (an XML list, or the resource fork of DMGs older than Mac OS X 10.2), then the disk inside as for IMG (HFS+ and APFS by Filee's own readers); encrypted DMGs are refused | — |
 
 - **Extract** (target `folder`): the archive is unpacked into a hidden folder next to the result and moved into place
   when complete. When the archive holds exactly one top folder, its content becomes the result folder (`photos.zip`
   with `photos/…` gives `photos/…`, not `photos/photos/…`). Name conflicts follow the preset: `name (2)`, overwrite
   (files are merged into the existing folder; refused before anything moves when that folder, or any folder in it that
   would receive files, is a link or junction) or skip. Inside one archive, names that clash on Windows ("A.txt" and
-  "a.txt") become `a_1.txt`, as 7-Zip names them.
+  "a.txt") become `a_1.txt`.
 - **Setup programs** (`.exe`, #1369): the format `exe` stays an image format read as the program's icon, on the images
   donut; the archive engine adds direct edges to a folder, ZIP, 7Z and the TARs. An NSIS installer is told by its
   first header (`NsisReader.IsInstaller`), whatever its stub is. Files for the program folder are at the top of the
@@ -5400,10 +5438,10 @@ paths leaving the folder, bombs, entry floods) are final and never retried. Sett
   contents are not an installer. Encrypted `.emsix` and `.eappx` packages are not supported.
 - **Windows Installer packages** (`.msi`, #1960, read only): Filee reads the compound file's database tables to recover
   real file names and folder layout, and unpacks embedded or neighbouring CAB archives with its own `CabReader`, sets
-  whose files go on in the next cabinet too. Only a Quantum cabinet needs 7-Zip. Nothing is run.
+  whose files go on in the next cabinet too. Nothing is run.
 - **Compress into one archive** (`Archive.CombineIntoOne`, the "One ZIP" preset): `JobQueue` hands all dropped files,
   of any type and unconverted, to `IFileCombiner` (implemented by this engine). The archive is named after the first
-  file with the output pattern; files with the same name become `name (2).ext`. No target needs 7-Zip.
+  file with the output pattern; files with the same name become `name (2).ext`.
 - **Passwords** (#1791): an encrypted ZIP, 7Z or RAR throws `ArchivePasswordException`. In a
   job the user started, the app asks for the password (`WindowService.AskArchivePasswordAsync`, one window at a time)
   and tries again, asking again while it is wrong; Cancel fails the file as before, cancelling the job while it asks
@@ -5411,9 +5449,8 @@ paths leaving the folder, bombs, entry floods) are final and never retried. Sett
   Skip doesn't skip it. The password that worked is kept on the job (`ConversionJob.ArchivePassword`) and tried first
   on its next archives, then cleared when the job ends: never on the
   preset, in history, a message or the log. Watched folders don't ask. The CLI takes `--password <password>`
-  (`--password -` reads it from the input). Filee decrypts in-process, without 7-Zip (see
-  [Encrypted archives](#encrypted-archives)); when the optional 7-Zip gets such an archive for another reason, it reads
-  the password from its standard input, not the command line, where other programs could see it.
+  (`--password -` reads it from the input). Filee decrypts in-process (see
+  [Encrypted archives](#encrypted-archives)).
 - **Safety** (`Archives/ArchiveSafety.cs`, the same for every reader): every archive is listed first and checked
   before anything is written. Encrypted entries or archives stop with "password-protected" unless a password opens them (above); entries (or hard links)
   with `..`, a drive or a leading slash stop the job ("points outside the target folder", nothing is written);
@@ -5437,24 +5474,23 @@ paths leaving the folder, bombs, entry floods) are final and never retried. Sett
 - **Single compressed streams** (GZ, BZ2, XZ, LZMA, Z, ZST, and the first stage of TAR.GZ, TAR.BZ2, TAR.XZ, TAR.Z, TAR.ZST) state
   no size (bzip2) or one their author chose (gzip, modulo 4 GiB), so the listing can't be trusted: the in-process
   decoders stop once one passes the room on the drive less a tenth of the free space (`ArchiveSafety.StreamLimit`,
-  "unpacks to more than …, but only … is free") and delete what was written; when 7-Zip decodes one (the fallback),
-  it writes to its standard output (`x -so`) and Filee writes the file, stopping 7-Zip at the same limit.
+  "unpacks to more than …, but only … is free") and delete what was written.
 - **Mark of the Web** (Windows): unpacked files get the archive's `Zone.Identifier` stream, so a ZIP a browser saved
-  still gives SmartScreen prompts and Office's macro block once unpacked. It is copied after unpacking, by Filee's
-  readers and by 7-Zip alike (`Core/Platform/MarkOfTheWeb`; not 7-Zip's `-snz`, which 7-Zip before 22 lacks). A drive
-  without NTFS streams (FAT32, exFAT) gets none, and that never fails the job.
-- **7-Zip hidden**: with the environment variable `FILEE_HIDE_7ZIP=1` Filee behaves as if 7-Zip weren't installed.
-  `FILEE_HIDE_7ZIP=1 dotnet test tests/Filee.Engines.Tests --filter FullyQualifiedName~Filee.Engines.Tests.Archive`
-  runs the archive tests that way; only those that need 7-Zip itself skip (it makes their input or is the
-  independent reader they compare with). CI runs them so on Linux x64 (`portable.yml`, "Archive tests without
-  7-Zip"), pull requests into builtin-engines included; the other legs fetch 7-Zip for the interop tests.
-- **Not supported**: encrypted ARJ, ALZ and EGG archives and disk images (nor does 7-Zip), split (multi-volume) ALZ and EGG, solid EGG, EGG entries compressed with
-  ESTsoft's own AZO method, LZO / TAR.LZO (lzop; 7-Zip has no reader either), and writing RAR, ALZ or EGG. Without
-  7-Zip installed also (refused with the "install 7-Zip" error): classic HFS volumes in disk images, NTFS volumes with files packed by CompactOS or deduplication, sealed APFS volumes (the macOS system volume), DMGs with only a resource fork (no XML block list), UDF discs
-  that use what DiscUtils.Udf lacks (virtual and sparable partitions, extended allocation descriptors), Quantum CABs,
-  PKWARE's strong ZIP encryption, encrypted RARs older than 2.9 and RAR 4 with a password of 28 characters or more, LHA
-  methods other than -lh0-, -lz4- and -lh4- to -lh7-, multi-volume ARJ, GNU sparse files in TARs, the El Torito boot image of an ISO (7-Zip
-  shows it as `[BOOT]`; Filee's ISO reader leaves it out).
+  still gives SmartScreen prompts and Office's macro block once unpacked. It is copied after unpacking
+  (`Core/Platform/MarkOfTheWeb`). A drive without NTFS streams (FAT32, exFAT) gets none, and that never fails the job.
+- **Not supported** (the user gets an error that names the feature, or "encrypted"):
+  - encrypted ARJ, ALZ and EGG archives and disk images, split (multi-volume) ALZ and EGG, solid EGG, EGG entries
+    compressed with ESTsoft's own AZO method, LHA methods -lh2-, -lh3-, -pm1- and -pm2-,
+    NTFS deduplication, macOS' LZBITMAP compression, APFS Fusion drives, LZO / TAR.LZO (lzop; no format of Filee's).
+    7-Zip read none of these either;
+  - what 7-Zip read and Filee gave up with it: PKWARE's strong ZIP encryption, encrypted RARs older than 2.9 (their
+    cipher has no public description), sealed APFS volumes (the macOS system volume), SquashFS packed with
+    LZO or older than 4.0, UDF discs that use what DiscUtils.Udf lacks (virtual and sparable partitions, extended
+    allocation descriptors), CramFS, the raw partitions of a disk without a file system Filee knows, and archives that
+    break their format's rules in a way Filee's reader refuses and 7-Zip lets pass (data that fails its check was an error
+    with 7-Zip too);
+  - not tried with 7-Zip: a later part of a multi-volume TAR on its own, disks of macOS 10.12, ext2 compression;
+  - writing RAR, ALZ or EGG.
 - The ALZ and EGG readers are Filee's own code, written from the format descriptions of unalz (zlib licence), the
   `unalz` Rust crate, EggDotNet and unegg (MIT). ALZip's bzip2 has no `BZh` header, starts every block with `DLZ\x01`
   instead of the block magic, CRC and randomised bit, and ends with `DLZ\x02` (`Archives/Bzip2Decoder.cs`). The .Z,
@@ -5465,12 +5501,12 @@ paths leaving the folder, bombs, entry floods) are final and never retried. Sett
   code by `ArchiveFormatBuilders.cs` — 7z, xz, RAR 4 / 5 with stored entries, ISO, cpio, ar, RPM, .Z — and the hostile
   inputs: traversal, links, passwords, bombs with lowered limits, entry floods, ISO loops, damaged data),
   `DiskImageTests.cs` (FAT, exFAT, ext2/3/4, UDF, partition tables and DMGs built in code by `DiskImageBuilders.cs` and
-  DiscUtils.Fat, compared with 7-Zip (not exFAT); UDF discs written by Windows' IMAPI2 and HFS+ and APFS DMGs by macOS' hdiutil (zlib, bzip2, LZFSE, LZMA and raw) where those exist; loops,
-  bombs, damaged tables, encrypted volumes), `NtfsTests.cs`, `HfsPlusTests.cs` and `ApfsTests.cs` (volumes built in code by
-  `NtfsBuilder.cs`, `HfsPlusBuilder.cs` and `ApfsBuilder.cs`, compared with 7-Zip where it reads them, times included; one
+  DiscUtils.Fat, compared with 7-Zip where it is there (`SevenZipProgram`; not exFAT); UDF discs written by Windows' IMAPI2 and HFS+ and APFS DMGs by macOS' hdiutil (zlib, bzip2, LZFSE, LZMA and raw) where those exist; loops,
+  bombs, damaged tables, encrypted volumes), `NtfsTests.cs`, `HfsPlusTests.cs`, `HfsTests.cs`, `SquashFsTests.cs` and `ApfsTests.cs` (volumes built in code by
+  `NtfsBuilder.cs`, `HfsPlusBuilder.cs`, `HfsBuilder.cs`, `SquashFsBuilder` and `ApfsBuilder.cs`, compared with 7-Zip where it reads them, times included; one
   damaged field at a time), `LzfseTests.cs` (LZFSE streams of every block kind written by
   `LzfseBuilders.cs`, damaged ones, ADC chunks), `ArchiveFuzzTests.cs` (`Category=Fuzz`: mutated ar, cpio, RPM, ISO, .Z,
-  lzip, ALZ, EGG, 7z, xz, LZMA, LZFSE, CAB, LHA, ARJ, FAT / exFAT / NTFS / HFS+ / APFS / ext / MBR / GPT images, UDF discs and DMGs must unpack or be refused
+  lzip, ALZ, EGG, 7z, xz, LZMA, LZFSE, CAB, LHA, ARJ, FAT / exFAT / NTFS / HFS / HFS+ / APFS / ext / SquashFS / MBR / GPT images, UDF discs and DMGs must unpack or be refused
   with `InvalidDataException`) and `ArchiveSpeedTests.cs` (`Category=Benchmark`, only with
   `FILEE_ARCHIVE_BENCHMARK=1`: the in-process readers next to 7-Zip).
 
@@ -5482,18 +5518,18 @@ bzip2 format, [MS-CAB], the LHA and ARJ header layouts), not from other projects
 - **7z reading** (`SevenZipReader.cs`, `SevenZipCoders.cs`): the signature header, packed (encoded) headers, pack,
   unpack and substream info, names, empty files and folders, times and attributes; files are unpacked in their order,
   so a solid block is decoded once from start to end. Coders: Copy, LZMA and LZMA2 (Filee's decoder, `Archives/Lzma`),
-  BCJ, BCJ2, the branch filters for ARM64, ARM, ARM Thumb, PowerPC, SPARC and IA-64 (7-Zip picks ARM64 or ARMT
-  itself for programs built for those processors) and Delta (written there), Deflate (.NET) and BZip2
-  (SharpCompress). File and folder CRCs are checked and
+  BCJ, BCJ2, the branch filters for ARM64, ARM, ARM Thumb, PowerPC, SPARC, IA-64 and RISC-V (7-Zip picks ARM64, ARMT
+  or RISC-V itself for programs built for those processors), Swap2, Swap4 and Delta (written there), Deflate (.NET), BZip2,
+  PPMd and Deflate64 (SharpCompress; PPMd takes two to seven times as long as 7-Zip). File and folder CRCs are checked and
   every coder's output must have the size the header names. AES (an encrypted folder or header) needs the password
-  ([below](#encrypted-archives)). A method Filee doesn't decode (PPMd, the RISC-V filter, Deflate64, Swap) is found
-  before anything is written (`NeedsOtherDecoder`): 7-Zip unpacks such an archive when it is there, else SharpCompress
-  does (slowly for a solid one: it decodes the block again for every file). Headers over 512 MiB, more files than the
+  ([below](#encrypted-archives)). A method Filee doesn't decode is found
+  before anything is written and the archive goes to SharpCompress (slowly for a solid one: it decodes the block again for
+  every file), else the error names the method. Headers over 512 MiB, more files than the
   entry limit, counts the header has no room for, packed streams outside the file, dictionaries over 1.5 GiB and
   folders that would unpack past the bomb ratio are refused before anything is decoded.
 - **xz and LZMA reading** (`Lzma/XzReader.cs`, `LzmaRawReader`): stream and block headers, padding, the CRC32, CRC64
-  and SHA-256 checks, the index checked against the blocks, concatenated streams; the LZMA2 filter alone (a BCJ or
-  delta chain is refused as damage). The dictionary size is checked before anything is allocated, and the window grows
+  and SHA-256 checks, the index checked against the blocks, concatenated streams; the LZMA2 filter, alone or
+  behind delta and branch filters. The dictionary size is checked before anything is allocated, and the window grows
   with the output. RPM payloads in xz or LZMA go through the same code.
 - **7z and xz writing** (`SevenZipWriter.cs`, `XzWriter.cs`, `Lzma/`): Filee's own LZMA2 encoder (hash chains and
   greedy parsing at Fast, binary trees and price-based optimal parsing at Normal and Maximum; dictionaries of 4, 16
@@ -5516,14 +5552,21 @@ bzip2 format, [MS-CAB], the LHA and ARJ header layouts), not from other projects
   inflater, keeping the 32 KB history from block to block) and LZX (the CHM reader's decoder, windows 2^15–2^21);
   a folder is decoded once and shared out to its files. A cabinet of a set is read with the others beside it (by the
   names in their headers, a bare file name only, with the same set id and the next number): a folder that goes on in the
-  next cabinet is one, its cut data block joined. A set with a cabinet missing is refused. Quantum and LZX blocks of
-  other sizes go to 7-Zip.
+  next cabinet is one, its cut data block joined. A set with a cabinet missing is refused. Quantum
+  (`QuantumDecoder.cs`, written from the public description) has windows of 2^10–2^21. An LZX block that isn't a 32 KB
+  frame is damage, as Windows sees it too. No real Quantum cabinet was at hand (today's
+  `makecab` writes none): the tests' own encoder makes them, and 7-Zip reads its cabinets too.
 - **LHA / LZH** (`LhaReader.cs`): header levels 0–3 with the extended headers for names, folders, Windows and Unix
   times, 64-bit sizes and Unix modes, header sums and the data's CRC-16; methods -lh0- and -lz4- (stored) and -lh4- to
-  -lh7-; other methods (-lh1-, -lzs-, -lz5-, -pm?-) go to 7-Zip. Symbolic links are skipped; names are UTF-8 when
+  -lh7-, and the older -lh1-, -lzs- and -lz5- (`LhaOldDecoders.cs`; 7-Zip reads none of them, so the tests'
+  encoders, written from the same descriptions, are the only check) and -pm0-. Symbolic links are skipped; names are UTF-8 when
   valid, else the OEM code page.
 - **ARJ** (`ArjReader.cs`): main and local headers with their CRC-32, methods 0 (stored), 1–3 (the LHA reader's
-  decoder) and 4 ("fastest"); encrypted entries are refused, multi-volume archives and other methods go to 7-Zip.
+  decoder) and 4 ("fastest"); encrypted entries and other methods are refused. The volumes
+  of an archive (`.arj`, `.a01`, …) are read from the first one; a missing one is named.
+- **TAR** (`TarArchiveReader.cs`): old V7, ustar, GNU and PAX headers. Sparse files get their holes back as zeros: GNU's old
+  header type `S`, and the PAX forms 0.0, 0.1 and 1.0 (which used to come out as their packed data). Names, maps, header
+  chains and sizes have limits.
 - Every reader lists and checks the whole archive first (`ArchiveSafety.CheckListing`) and writes through the same
   entry paths and `UnpackBudget` as the others. Tests: `SevenZipReaderTests` (also 7-Zip's own archives with every
   coder chain, when 7-Zip is there), `SevenZipWriterTests`, `Bzip2WriterTests`, `LzmaTests` (also `xz` and 7-Zip on Filee's files, when
@@ -5541,22 +5584,21 @@ unpacked:
   checked), over stored, Deflate, Deflate64, BZip2, LZMA, PPMd, zstd and xz data, beside plain entries, in ZIP64 and
   split ZIPs (`.z01`, `.zip.001`). The password is tried as UTF-8, then in the system's code pages (CP949 on Korean
   Windows).
-- **7Z** (`SevenZipAes.cs`): AES-256 before any other coder, encrypted names (`-mhe`) too. With PPMd or another method
-  Filee doesn't decode, 7-Zip or SharpCompress gets the password.
+- **7Z** (`SevenZipAes.cs`): AES-256 before any other coder, encrypted names (`-mhe`) too. With a method
+  Filee doesn't decode, SharpCompress gets the password.
 - **RAR 4 and 5** (`RarLocks.cs`): files and names, volumes, RAR 5's keyed checksums. SharpCompress unpacks, but sees a
   plain archive: Filee rewrites the headers and decrypts the data while it is read. SharpCompress's own decryption isn't
   used: it corrupts stored files whose size is no multiple of 16, takes only ASCII passwords for RAR 4, and unpacks
-  garbage for a wrong RAR 4 password. RAR 4 hashes passwords of 28 characters and more in its own way, and RAR before 2.9
-  has other ciphers: these go to 7-Zip.
+  garbage for a wrong RAR 4 password. RAR 4's hash changes passwords of 28 characters and more while it
+  runs; Filee does the same (`RarSha1.cs`). RAR before 2.9 has other ciphers and is refused.
 - **Wrong or damaged**: ZIP AES and RAR 5 check the password itself, ZipCrypto one byte of it, 7Z and RAR 4 nothing. The
   password counts as wrong when data doesn't unpack or match its checksum, until something encrypted did; from then on
-  that is damage. When 7-Zip, asked again about damage, says "wrong password", the damage stays the error.
+  that is damage.
 - **Limits**: a key takes at most 2^24 rounds, the keys of one archive 2^30 together; more is refused before any is made.
   Making a key can be cancelled. Codes and check values are compared in constant time.
-- ARJ, ALZ and EGG archives and disk images that are encrypted are refused without asking: neither Filee nor 7-Zip
-  opens them. Filee writes no encrypted archives.
+- ARJ, ALZ and EGG archives and disk images that are encrypted are refused without asking. Filee writes no encrypted archives.
 - Tests: `ArchiveEncryptionTests` (archives built by `EncryptedArchiveBuilders`, which 7-Zip checks where it is
-  installed; what 7-Zip encrypts with every method; FIPS 180 and SP 800-38A vectors), `ArchivePasswordTests` (the
+  there; what 7-Zip encrypts with every method; FIPS 180 and SP 800-38A vectors), `ArchivePasswordTests` (the
   queue), and encrypted ZIP, 7Z and RAR targets in `ArchiveFuzzTests`.
 
 ### Speed next to 7-Zip
@@ -5581,7 +5623,7 @@ A solid 7z was the outlier: SharpCompress 1.0 decodes the block from its start a
 with the square of the file count. Filee's own 7z reader decodes each block once: a solid 7z of 100 files (27.9 MB)
 written by 7-Zip at `-mx5` unpacked in 1.17 s, 7-Zip 0.81 s and SharpCompress 44.3 s (best of two, the PC busy).
 Filee's LZMA decoder takes about twice 7-Zip's CPU time (1.9–2.3× on a 33.6 MB .xz, single-threaded), so 7-Zip is
-still faster, but it is no longer needed for speed. SharpCompress remains only for 7z methods Filee doesn't decode.
+still faster. SharpCompress remains for PPMd, Deflate64 and BZip2, and for 7z methods Filee doesn't know.
 
 ### Disk images
 
@@ -5608,14 +5650,27 @@ extents are looked up as a file is read. None replays a journal, and none reads 
   (the file table's own too), hard links as files, long names (the 8.3 one only when there is no other), the changed time.
   Left out: the system's own files, deleted records, alternate data streams, symbolic links, junctions, app links and
   sockets, and cloud files that are not on the disk. A file whose folder is gone goes to `found.000`. An encrypted (EFS)
-  file refuses the image; files packed by CompactOS or deduplication leave it to 7-Zip.
+  file refuses the image, and so does deduplication. Files Windows packed in place (CompactOS, `compact /exe`; `WofStream.cs`:
+  XPRESS in pieces of 4, 8 and 16 KB, LZX of 32 KB) are read; 7-Zip gives them as holes, so the test's LZX was checked as
+  part of a Windows image, and its XPRESS comes from Windows' own compressor.
 - **HFS+ and HFSX** (`DiskImageHfsPlus.cs`): extents past a fork's eighth, hard links and folder links (inside the volume
   only), names composed (NFC). Left out: symbolic links, devices, resource forks, the journal and the hidden link folders.
   The tests use `DiscUtils.HfsPlus` as an independent reader.
 - **APFS** (`DiskImageApfs.cs`): the newest valid checkpoint, every volume (a folder each when there are several), hashed
   and plain names, holes, cloned files, hard links. Left out: symbolic links, devices, the system's private files, and files
-  whose content is only in iCloud. Encrypted volumes are refused; sealed system volumes, Fusion drives and disks of macOS
-  10.12 are left to 7-Zip.
+  whose content is only in iCloud. Encrypted volumes, sealed system volumes, Fusion drives and disks of macOS
+  10.12 are refused.
+- **HFS** (`DiskImageHfs.cs`, from *Inside Macintosh: Files*): Mac floppies, CDs and disks from before HFS+; the catalog and
+  extents trees, names in Mac OS Roman. An HFS volume that only wraps an HFS+ one is read as that. Left out: resource
+  forks. 7-Zip reads only the HFS+ volume in a wrapper, not classic HFS, so that part is checked
+  against the tests' own builder alone; no old disk was at hand.
+- **SquashFS** (`DiskImageSquashFs.cs`, from the kernel's description): version 4.0 with zlib, LZMA, XZ, LZ4 (a decoder of
+  Filee's own) or zstd blocks, fragments, blocks of zeros, both kinds of inode. Of an AppImage the image right behind the
+  program is read, where its ELF header says the program ends. Left out: symbolic links, devices, extended attributes. 7-Zip
+  agrees on the tests' images except LZ4, which it doesn't open: those blocks are checked against the reference library's.
+  No image of `mksquashfs` and no real Snap or AppImage was at hand.
+- **Android sparse images** (`SparseImageStream.cs`): read as the disk they stand for. `super.img`, whose partitions are
+  Android's logical ones, is refused.
 - **Files macOS keeps compressed** (`DiskImageDecmpfs.cs`, on both): zlib, LZVN, LZFSE and stored, in the extended attribute
   or in 64 KB chunks in the resource fork.
 

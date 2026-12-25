@@ -1,17 +1,20 @@
 // The decoders of a 7z folder (Archives/SevenZipReader): each coder is a read-only stream over its inputs (a packed
 // stream of the archive or the output of another coder), and every coder's output is held to the unpacked size the
 // header names. Filee's own LZMA and LZMA2 decoders (Archives/Lzma), the Copy coder, the x86 branch converters BCJ and
-// BCJ2, the branch converters for ARM64, ARM, ARM Thumb, PowerPC, SPARC and IA-64 (7-Zip picks ARM64 for ARM64
-// programs by itself) and the Delta filter are written here; Deflate comes from .NET and BZip2 from Filee's own
-// decoder (Bzip2Decoder, on threads of its own), as for the .bz2 files Filee reads; in the rare folder where BZip2
-// shares the archive with other packed streams (read on this thread), from SharpCompress (MIT). The AES coder is in
-// SevenZipAes. Other methods (PPMd, RISC-V …) are reported as unsupported before anything is unpacked.
+// BCJ2, the branch converters for ARM64, ARM, ARM Thumb, PowerPC, SPARC, IA-64 and RISC-V (7-Zip picks some by itself
+// for programs of those processors), the Delta filter and the byte swaps are written here; Deflate comes from .NET and
+// BZip2 from Filee's own decoder (Bzip2Decoder, on threads of its own), as for the .bz2 files Filee reads; in the rare
+// folder where BZip2 shares the archive with other packed streams (read on this thread), from SharpCompress (MIT), as
+// Deflate64 and PPMd (variant H) always do. The AES coder is in SevenZipAes. Any other method is reported as
+// unsupported before anything is unpacked.
 
 using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Runtime.CompilerServices;
 using Filee.Engines.Archives.Lzma;
 using SharpCompress.Compressors.BZip2;
+using SharpCompress.Compressors.Deflate64;
+using SharpCompress.Compressors.PPMd;
 using SharpCompressMode = SharpCompress.Compressors.CompressionMode;
 
 namespace Filee.Engines.Archives;
@@ -31,15 +34,28 @@ internal static class SevenZipCoders
     public const ulong ArmThumb = 0x03030701;
     public const ulong Sparc = 0x03030805;
     public const ulong Arm64 = 0x0A;
+    public const ulong RiscV = 0x0B;
+    public const ulong Swap2 = 0x020302;
+    public const ulong Swap4 = 0x020304;
+    public const ulong Ppmd = 0x030401;
     public const ulong Deflate = 0x040108;
+    public const ulong Deflate64 = 0x040109;
     public const ulong Bzip2 = 0x040202;
     public const ulong Aes = 0x06F10701;
+
+    /// <summary>The longest context and the least and most memory PPMd (variant H) works with, as 7-Zip allows.</summary>
+    private const int MinPpmdOrder = 2, MaxPpmdOrder = 64;
+
+    private const uint MinPpmdMemory = 1 << 11;
+
+    /// <summary>The memory a PPMd model may ask for: it is set aside before a byte is decoded. 7-Zip's Ultra takes 192 MB.</summary>
+    internal const uint MaxPpmdMemory = 1u << 30;
 
     /// <summary>The packed-side streams a method Filee decodes takes; null for methods it does not decode.</summary>
     public static int? InputsOf(ulong method) => method switch
     {
-        Copy or Delta or Lzma2 or Lzma or Bcj or Deflate or Bzip2 or Aes => 1,
-        Ppc or Ia64 or Arm or ArmThumb or Sparc or Arm64 => 1,
+        Copy or Delta or Lzma2 or Lzma or Bcj or Deflate or Deflate64 or Bzip2 or Ppmd or Aes => 1,
+        Ppc or Ia64 or Arm or ArmThumb or Sparc or Arm64 or RiscV or Swap2 or Swap4 => 1,
         Bcj2 => 4,
         _ => null,
     };
@@ -56,10 +72,12 @@ internal static class SevenZipCoders
         Deflate => "Deflate",
         Bzip2 => "BZip2",
         Aes => "AES",
-        0x030401 => "PPMd",
-        0x040109 => "Deflate64",
+        Ppmd => "PPMd",
+        Deflate64 => "Deflate64",
         Arm64 => "ARM64",
-        0x0B => "RISCV",
+        RiscV => "RISCV",
+        Swap2 => "Swap2",
+        Swap4 => "Swap4",
         Ppc => "PPC",
         Ia64 => "IA64",
         Arm => "ARM",
@@ -112,11 +130,28 @@ internal static class SevenZipCoders
             case Bcj2:
                 decoder = new Bcj2Stream(inputs[0], inputs[1], inputs[2], inputs[3], size);
                 break;
-            case Ppc or Ia64 or Arm or ArmThumb or Sparc or Arm64:
+            case Ppc or Ia64 or Arm or ArmThumb or Sparc or Arm64 or RiscV:
                 decoder = new BranchStream(inputs[0], coder.Method, props.Length >= 4 ? BitConverter.ToUInt32(props, 0) : 0);
                 break;
             case Delta:
                 decoder = new DeltaStream(inputs[0], props.Length >= 1 ? props[0] + 1 : 1);
+                break;
+            case Swap2 or Swap4:
+                decoder = new SwapStream(inputs[0], coder.Method == Swap2 ? 2 : 4);
+                break;
+            case Ppmd:
+                {
+                    // The longest context, then the memory of the model.
+                    if (props.Length < 5 || props[0] is < MinPpmdOrder or > MaxPpmdOrder || BitConverter.ToUInt32(props, 1) is var memory && memory < MinPpmdMemory)
+                        throw ArchiveSafety.Damaged(name, "the PPMd properties are out of range");
+                    if (memory > MaxPpmdMemory)
+                        throw ArchiveSafety.Oversized(name,
+                            $"it needs {ArchiveSafety.FormatSize(memory)} of memory, more than the {ArchiveSafety.FormatSize(MaxPpmdMemory)} Filee allows");
+                    decoder = size == 0 ? Stream.Null : new PpmdStream(new PpmdProperties(props.AsSpan(0, 5)), new NonClosingStream(inputs[0]), false);
+                    break;
+                }
+            case Deflate64:
+                decoder = new Deflate64Stream(new NonClosingStream(inputs[0]), SharpCompressMode.Decompress);
                 break;
             case Deflate:
                 decoder = new DeflateStream(inputs[0], CompressionMode.Decompress, leaveOpen: true);
@@ -173,7 +208,7 @@ internal abstract class ReadOnlyDecoderStream : Stream
 
 /// <summary>
 /// Exactly <c>size</c> bytes of a decoder: reading stops there, and a decoder that ends sooner is damage. Disposing
-/// it disposes the decoder.
+/// it disposes the decoder. So is what a library's decoder (PPMd, Deflate64) trips over in damaged data.
 /// </summary>
 internal sealed class SizedStream(Stream inner, long size, string name) : ReadOnlyDecoderStream
 {
@@ -185,7 +220,16 @@ internal sealed class SizedStream(Stream inner, long size, string name) : ReadOn
             return 0;
         if (buffer.Length > _left)
             buffer = buffer[..(int)_left];
-        var read = inner.Read(buffer);
+        int read;
+        try
+        {
+            read = inner.Read(buffer);
+        }
+        catch (Exception ex) when (ex is SharpCompress.Common.SharpCompressException or IndexOutOfRangeException or ArgumentException
+                                       or NullReferenceException or InvalidOperationException or ArithmeticException)
+        {
+            throw ArchiveSafety.Damaged(name, "its packed data is invalid", ex);
+        }
         if (read <= 0)
             throw ArchiveSafety.Damaged(name, "a 7z stream unpacks to less than its header says");
         _left -= read;
@@ -283,6 +327,30 @@ internal sealed class DeltaStream(Stream inner, int distance) : ReadOnlyDecoderS
             _position = (_position + 1) & 0xFF;
         }
         return read;
+    }
+}
+
+/// <summary>The byte swaps (Swap2, Swap4): the bytes of every whole group of <c>width</c> are stored back to front.</summary>
+internal sealed class SwapStream(Stream inner, int width) : ReadOnlyDecoderStream
+{
+    private readonly byte[] _buffer = new byte[1 << 16];
+    private int _at;     // the next byte to hand out
+    private int _filled;
+
+    public override int Read(Span<byte> buffer)
+    {
+        if (_at == _filled)
+        {
+            // Whole groups, but at the end, where a shorter one stays as it is.
+            _at = 0;
+            _filled = inner.ReadAtLeast(_buffer, _buffer.Length, throwOnEndOfStream: false);
+            for (var i = 0; i + width <= _filled; i += width)
+                _buffer.AsSpan(i, width).Reverse();
+        }
+        var count = Math.Min(buffer.Length, _filled - _at);
+        _buffer.AsSpan(_at, count).CopyTo(buffer);
+        _at += count;
+        return count;
     }
 }
 
@@ -519,8 +587,8 @@ internal sealed class Bcj2Stream : ReadOnlyDecoderStream
 /// <summary>
 /// The branch converters for other processors. Their encoders turned the relative targets of call instructions (on
 /// ARM64 also of ADRP) into absolute ones, so repeated calls to one function look alike; this turns them back. Each
-/// works on aligned instructions of 2, 4 or 16 bytes, positions counted from the start of the stream plus the start the
-/// properties may give; a tail shorter than an instruction stays as it is.
+/// works on aligned instructions of 2, 4 or 16 bytes (RISC-V on two at once), positions counted from the start of the
+/// stream plus the start the properties may give; a tail shorter than that stays as it is.
 /// </summary>
 internal sealed class BranchStream(Stream inner, ulong method, uint start) : ReadOnlyDecoderStream
 {
@@ -574,6 +642,7 @@ internal sealed class BranchStream(Stream inner, ulong method, uint start) : Rea
         SevenZipCoders.Arm64 => Arm64(data, ip),
         SevenZipCoders.Ppc => PowerPc(data, ip),
         SevenZipCoders.Sparc => Sparc(data, ip),
+        SevenZipCoders.RiscV => RiscV(data, ip),
         _ => Ia64(data, ip),
     };
 
@@ -675,6 +744,75 @@ internal sealed class BranchStream(Stream inner, ulong method, uint start) : Rea
             var offset = (target - (ip + (uint)i)) >> 2;
             offset = (((0u - ((offset >> 22) & 1)) << 22) & 0x3FFFFFFF) | (offset & 0x3FFFFF) | 0x40000000;
             BinaryPrimitives.WriteUInt32BigEndian(data[i..], offset);
+        }
+        return i;
+    }
+
+    /// <summary>
+    /// RISC-V (instructions of 2 or 4 bytes): JAL to x1 or x5, whose 20-bit halfword offset was stored as a big-endian
+    /// address, and AUIPC with the instruction that uses its result. A pair whose second instruction reads the register
+    /// AUIPC writes was stored as "AUIPC x2" with that register in the bits of its immediate, the low 20 bits of the
+    /// second instruction and the 32-bit address, big-endian. A real AUIPC to x0 or x2 that looks like a stored pair was
+    /// stored the other way round, as a pair for the register its immediate names, so that nothing is ambiguous.
+    /// </summary>
+    private static int RiscV(Span<byte> data, uint ip)
+    {
+        const uint opcodeAuipc = 0x17, registerField = 0xF80, stackPointer = 2 << 7;
+        var i = 0;
+        while (i + 8 <= data.Length)
+        {
+            if (data[i] == 0xEF)
+            {
+                // JAL (the opcode with the lowest register bit set): to x1 or x5 when the other register bits but the third are 0.
+                if ((data[i + 1] & 0x0D) != 0)
+                {
+                    i += 2;
+                    continue;
+                }
+                var stored = (uint)(data[i + 1] & 0xF0) << 13 | (uint)data[i + 2] << 9 | (uint)data[i + 3] << 1;
+                var offset = stored - (ip + (uint)i);
+                // J-type: imm[20 | 10:1 | 11 | 19:12] in bits 31 to 12.
+                var immediate = ((offset >> 20) & 1) << 31 | ((offset >> 1) & 0x3FF) << 21 | ((offset >> 11) & 1) << 20 | ((offset >> 12) & 0xFF) << 12;
+                BinaryPrimitives.WriteUInt32LittleEndian(data[i..], immediate | (uint)(data[i + 1] & 0x0F) << 8 | 0xEF);
+                i += 4;
+                continue;
+            }
+            if ((data[i] & 0x7F) != opcodeAuipc)
+            {
+                i += 2;
+                continue;
+            }
+            var first = BinaryPrimitives.ReadUInt32LittleEndian(data[i..]);
+            var second = BinaryPrimitives.ReadUInt32LittleEndian(data[(i + 4)..]);
+            if ((first & registerField & ~stackPointer) != 0)
+            {
+                // Any register but x0 and x2: a real AUIPC, unless the second instruction (one of 4 bytes) reads the
+                // register it writes. Then it stands for an AUIPC x2.
+                if ((((first << 8) ^ second) & 0xF8003) != 3)
+                {
+                    i += 6;
+                    continue;
+                }
+                var address = (first & 0xFFFFF000) + (second >> 20);
+                BinaryPrimitives.WriteUInt32LittleEndian(data[i..], second << 12 | stackPointer | opcodeAuipc);
+                BinaryPrimitives.WriteUInt32LittleEndian(data[(i + 4)..], address);
+            }
+            else
+            {
+                // A stored pair: "AUIPC x2", then bits that make the second one an instruction of 4 bytes, and in the
+                // top five the register, which is neither x0 nor x2.
+                var register = first >> 27;
+                if ((first & 0x3F80) != (0x3000 | stackPointer) || (register & 0x1D) == 0)
+                {
+                    i += 4;
+                    continue;
+                }
+                var offset = BinaryPrimitives.ReadUInt32BigEndian(data[(i + 4)..]) - (ip + (uint)i);
+                // The low 12 bits are signed, so the upper part is rounded.
+                BinaryPrimitives.WriteUInt32LittleEndian(data[i..], ((offset + 0x800) & 0xFFFFF000) | register << 7 | opcodeAuipc);
+                BinaryPrimitives.WriteUInt32LittleEndian(data[(i + 4)..], first >> 12 | offset << 20);
+            }
+            i += 8;
         }
         return i;
     }

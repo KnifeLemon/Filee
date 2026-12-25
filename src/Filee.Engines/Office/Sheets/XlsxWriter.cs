@@ -1,17 +1,19 @@
 // Workbook → XLSX package: every sheet, numbers and dates as numbers with their number formats, booleans, text as
 // inline strings, fonts / fills / borders / alignment, merged cells, column widths, row heights, hidden rows and
 // columns, frozen header rows, and pictures that are cells' values as pictures placed over their cells (every version of
-// Excel shows those). Used for CSV, TSV, XLS and ODS → XLSX; opens in Excel, LibreOffice and Google
-// Sheets.
+// Excel shows those). Used for CSV, TSV, XLS, XLSB and ODS → XLSX. The page setup is in XlsxWriter.Page.cs, conditional
+// formats and sparklines in XlsxWriter.Rules.cs, the drawings of sheets in XlsxWriter.Drawings.cs, and filters, tables,
+// data validations and defined names in XlsxWriter.Data.cs.
 
 using System.Globalization;
 using System.IO.Compression;
 using System.Security;
 using System.Text;
+using Filee.Engines.Charts;
 
 namespace Filee.Engines.Office.Sheets;
 
-internal static class XlsxWriter
+internal static partial class XlsxWriter
 {
     private const string Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
     private const string RelationshipsNs = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -63,9 +65,29 @@ internal static class XlsxWriter
         var active = Worksheet.Active(sheets);
         var links = SheetLinks.Names(sheets, names);
         var external = sheets.Select(_ => new List<string>()).ToList(); // each sheet's addresses: relationships of its part
-        var sheetXml = sheets.Select((s, i) => SheetXml(s, styles, digit, selected: i == active, s.Formulas.Count > 0 ? new SheetFormulas(book, s, links, ods: false) : null, Links(book, s, links, external[i]), notes[i].Count > 0)).ToList();
         var pictures = new CellPictureFiles();
-        var drawings = sheets.Select(s => Drawing(s, pictures)).ToList();
+        var charts = new ChartParts();
+        var drawings = sheets.Select(s => Drawing(book, s, pictures, charts, links, digit)).ToList();
+        var cluster = 1; // of VML shape ids: each thousand belongs to one drawing
+        var headers = sheets.Select(s => HeaderPictures(book, s, pictures, ref cluster)).ToList();
+        var ownNames = SheetNames.Of(book, sheets, links, ods: false);
+        var used = ownNames.Select(n => n.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var tables = sheets.Select(s => Tables(book, s, used)).ToList();
+        var filters = sheets.Select((s, i) => SheetFilters.Of(book, s, tables[i].Select(t => t.Of))).ToList();
+        var sheetXml = sheets.Select((s, i) =>
+        {
+            var formulas = new SheetFormulas(book, s, links, ods: false);
+            var (rules, extended) = ConditionalFormats(book, s, styles, formulas);
+            var rest = rules + Validations(book, s, formulas) + Links(book, s, links, external[i]) + Page(book, s)
+                + (drawings[i] is null ? "" : "<drawing r:id=\"rId1\"/>") + (notes[i].Count > 0 ? "<legacyDrawing r:id=\"rIdNotes\"/>" : "") + (headers[i] is null ? "" : "<legacyDrawingHF r:id=\"rIdHeaders\"/>")
+                + (tables[i].Count == 0 ? "" : $"<tableParts count=\"{tables[i].Count}\">{string.Concat(tables[i].Select((_, n) => $"<tablePart r:id=\"rIdTable{n + 1}\"/>"))}</tableParts>")
+                + Extensions(extended, Sparklines(book, s, links));
+            return SheetXml(s, styles, digit, selected: i == active, s.Formulas.Count > 0 ? formulas : null, filters[i] is { } filter ? Filter(filter) : "", rest);
+        }).ToList();
+        var definedNames = new StringBuilder();
+        for (var i = 0; i < sheets.Count; i++)
+            PrintNames(definedNames, book, sheets[i], i, names[i]);
+        DefinedNames(definedNames, ownNames, filters.Select((f, i) => (i, names[i], f)));
         var extensions = pictures.Files.Select(f => Path.GetExtension(f.Name)).Distinct();
 
         Add(zip, "[Content_Types].xml",
@@ -73,7 +95,9 @@ internal static class XlsxWriter
             string.Concat(sheets.Select((_, i) => $"""<Override PartName="/xl/worksheets/sheet{i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>""")) +
             string.Concat(extensions.Select(e => $"""<Default Extension="{e[1..]}" ContentType="{CellPictureFiles.MediaType(e)}"/>""")) +
             string.Concat(drawings.Select((d, i) => d is null ? "" : $"""<Override PartName="/xl/drawings/drawing{i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>""")) +
-            (notes.Any(n => n.Count > 0) ? """<Default Extension="vml" ContentType="application/vnd.openxmlformats-officedocument.vmlDrawing"/>""" : "") +
+            string.Concat(charts.Parts.Select((_, i) => $"""<Override PartName="/xl/charts/chart{i + 1}.xml" ContentType="{OoxmlChartWriter.ContentType}"/>""")) +
+            string.Concat(Enumerable.Range(1, tables.Sum(t => t.Count)).Select(n => $"""<Override PartName="/xl/tables/table{n}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml"/>""")) +
+            (notes.Any(n => n.Count > 0) || headers.Exists(h => h is not null) ? """<Default Extension="vml" ContentType="application/vnd.openxmlformats-officedocument.vmlDrawing"/>""" : "") +
             string.Concat(notes.Select((n, i) => n.Count == 0 ? "" : $"""<Override PartName="/xl/comments{i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml"/>""")) +
             "</Types>");
         Add(zip, "_rels/.rels", """
@@ -87,7 +111,7 @@ internal static class XlsxWriter
         Add(zip, "xl/workbook.xml",
             $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="{Main}" xmlns:r="{RelationshipsNs}"><bookViews><workbookView activeTab="{active}"/></bookViews><sheets>""" +
             string.Concat(names.Select((name, i) => $"""<sheet name="{Escape(name)}" sheetId="{i + 1}"{State(i)} r:id="rId{i + 1}"/>""")) +
-            "</sheets></workbook>");
+            "</sheets>" + (definedNames.Length > 0 ? $"<definedNames>{definedNames}</definedNames>" : "") + "</workbook>");
         Add(zip, "xl/styles.xml", styles.Xml());
         string State(int i) => i == active ? "" : sheets[i].Visibility switch
         {
@@ -95,7 +119,7 @@ internal static class XlsxWriter
             SheetVisibility.VeryHidden => " state=\"veryHidden\"",
             _ => "",
         };
-        var cluster = 1; // of shape ids: each thousand belongs to one drawing
+        var tableId = 0;
         for (var i = 0; i < sheets.Count; i++)
         {
             Add(zip, $"xl/worksheets/sheet{i + 1}.xml", sheetXml[i]);
@@ -108,14 +132,25 @@ internal static class XlsxWriter
                 Add(zip, $"xl/comments{i + 1}.xml", Comments(notes[i], styles));
                 Add(zip, $"xl/drawings/vmlDrawing{i + 1}.vml", NoteBoxes(notes[i], new SheetNotes.Places(sheets[i], digit, SheetPagination.MaxRow + 1, SheetPagination.MaxColumn + 1), ref cluster));
             }
+            if (headers[i] is var (vml, shown))
+            {
+                relationships += $"""<Relationship Id="rIdHeaders" Type="{RelationshipsNs}/vmlDrawing" Target="../drawings/vmlDrawingHF{i + 1}.vml"/>""";
+                Add(zip, $"xl/drawings/vmlDrawingHF{i + 1}.vml", vml);
+                Add(zip, $"xl/drawings/_rels/vmlDrawingHF{i + 1}.vml.rels", Media(shown));
+            }
+            for (var n = 0; n < tables[i].Count; n++)
+            {
+                relationships += $"""<Relationship Id="rIdTable{n + 1}" Type="{RelationshipsNs}/table" Target="../tables/table{++tableId}.xml"/>""";
+                Add(zip, $"xl/tables/table{tableId}.xml", TablePart(book, sheets[i], tables[i][n], tableId));
+            }
             if (relationships.Length > 0)
                 Add(zip, $"xl/worksheets/_rels/sheet{i + 1}.xml.rels", Relationships(relationships));
             if (drawings[i] is not { } drawing)
                 continue;
             Add(zip, $"xl/drawings/drawing{i + 1}.xml", drawing.Xml);
-            Add(zip, $"xl/drawings/_rels/drawing{i + 1}.xml.rels",
-                Relationships(string.Concat(drawing.Files.Select((f, n) => $"""<Relationship Id="rId{n + 1}" Type="{RelationshipsNs}/image" Target="../media/{f}"/>"""))));
+            Add(zip, $"xl/drawings/_rels/drawing{i + 1}.xml.rels", DrawingRelationships(drawing));
         }
+        charts.Write(zip);
         foreach (var (name, data) in pictures.Files)
         {
             using var stream = zip.CreateEntry("xl/media/" + name, CompressionLevel.NoCompression).Open();
@@ -123,32 +158,13 @@ internal static class XlsxWriter
         }
     }
 
+    /// <summary>The relationships of a drawing: rId1 is the first of its picture files.</summary>
+    private static string Media(List<string> files) =>
+        Relationships(string.Concat(files.Select((file, n) => $"""<Relationship Id="rId{n + 1}" Type="{RelationshipsNs}/image" Target="../media/{file}"/>""")));
+
     private static string Relationships(string relationships) =>
         """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">""" +
         relationships + "</Relationships>";
-
-    /// <summary>The drawing part with the pictures of the sheet's cells and the files it shows; null for a sheet without any.</summary>
-    private static (string Xml, List<string> Files)? Drawing(Worksheet sheet, CellPictureFiles pictures)
-    {
-        const double EmuPerPoint = 12700;
-        var files = new List<string>();
-        var sb = new StringBuilder();
-        var count = 0;
-        foreach (var (row, column, cell) in sheet.Pictures())
-        {
-            var file = pictures.Name(cell.Picture!);
-            if (!files.Contains(file))
-                files.Add(file);
-            var box = cell.Picture!.PlaceIn(sheet, row, column, cell.Style);
-            var (x, y, width, height) = ((long)(box.Left * EmuPerPoint), (long)(box.Top * EmuPerPoint), (long)(box.Width * EmuPerPoint), (long)(box.Height * EmuPerPoint));
-            count++;
-            sb.Append(CultureInfo.InvariantCulture, $"<xdr:oneCellAnchor><xdr:from><xdr:col>{column}</xdr:col><xdr:colOff>{x}</xdr:colOff><xdr:row>{row}</xdr:row><xdr:rowOff>{y}</xdr:rowOff></xdr:from>")
-                .Append(CultureInfo.InvariantCulture, $"<xdr:ext cx=\"{width}\" cy=\"{height}\"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id=\"{count + 1}\" name=\"Picture {count}\"/><xdr:cNvPicPr><a:picLocks noChangeAspect=\"1\"/></xdr:cNvPicPr></xdr:nvPicPr>")
-                .Append(CultureInfo.InvariantCulture, $"<xdr:blipFill><a:blip r:embed=\"rId{files.IndexOf(file) + 1}\"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>")
-                .Append(CultureInfo.InvariantCulture, $"<xdr:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"{width}\" cy=\"{height}\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>");
-        }
-        return count == 0 ? null : ($"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="{RelationshipsNs}">{sb}</xdr:wsDr>""", files);
-    }
 
     /// <summary>&lt;hyperlinks&gt;: addresses through relationships (added to <paramref name="external"/>), places in the workbook written out.</summary>
     /// <param name="names">The sheets' names in the file by the workbook's.</param>
@@ -226,15 +242,17 @@ internal static class XlsxWriter
     }
 
     /// <param name="digit">The width of the default font's digits in pixels, for sheets whose widths are lengths.</param>
-    /// <param name="links">From <see cref="Links"/>.</param>
-    private static string SheetXml(Worksheet sheet, StyleTable styles, int digit, bool selected, SheetFormulas? formulas, string links, bool notes)
+    /// <param name="filter">What comes before the merged cells: the filter.</param>
+    /// <param name="rest">What follows the merged cells: conditional formats, validations, links, the page setup, drawings and extensions.</param>
+    private static string SheetXml(Worksheet sheet, StyleTable styles, int digit, bool selected, SheetFormulas? formulas, string filter, string rest)
     {
         var sb = new StringBuilder("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
-        sb.Append(CultureInfo.InvariantCulture, $"""<worksheet xmlns="{Main}" xmlns:r="{RelationshipsNs}"><sheetViews><sheetView{(selected ? " tabSelected=\"1\"" : "")} workbookViewId="0">""");
+        sb.Append(CultureInfo.InvariantCulture, $"""<worksheet xmlns="{Main}" xmlns:r="{RelationshipsNs}">{(sheet.PageSetup.FitToPage ? "<sheetPr><pageSetUpPr fitToPage=\"1\"/></sheetPr>" : "")}<sheetViews><sheetView{(sheet.RightToLeft ? " rightToLeft=\"1\"" : "")}{(selected ? " tabSelected=\"1\"" : "")} workbookViewId="0">""");
         if (sheet.FrozenRows > 0)
             sb.Append(CultureInfo.InvariantCulture, $"""<pane ySplit="{sheet.FrozenRows}" topLeftCell="A{sheet.FrozenRows + 1}" activePane="bottomLeft" state="frozen"/>""");
         sb.Append("</sheetView></sheetViews>");
-        sb.Append("""<sheetFormatPr defaultRowHeight="15" """);
+        var standard = sheet.DefaultRowHeight is { } stored and > 0 and <= 409 ? stored : 15;
+        sb.Append(CultureInfo.InvariantCulture, $"<sheetFormatPr defaultRowHeight=\"{standard:0.##}\" {(standard == 15 ? "" : "customHeight=\"1\" ")}");
         if (sheet.WidthsInPoints || Math.Abs(sheet.DefaultColumnWidth - Worksheet.StandardColumnWidth) > 0.005)
             sb.Append(CultureInfo.InvariantCulture, $"""defaultColWidth="{SheetPagination.WidthDigits(sheet, sheet.DefaultColumnWidth, digit):0.####}" """);
         sb.Append("/>");
@@ -243,12 +261,15 @@ internal static class XlsxWriter
         sb.Append("<sheetData>");
         var rows = new SortedSet<int>(sheet.Rows.Keys);
         rows.UnionWith(sheet.RowHeights.Keys);
+        rows.UnionWith(sheet.AutoRowHeights.Where(r => r.Value != standard).Select(r => r.Key));
         rows.UnionWith(sheet.HiddenRows);
         foreach (var row in rows)
         {
             sb.Append(CultureInfo.InvariantCulture, $"<row r=\"{row + 1}\"");
             if (sheet.RowHeights.TryGetValue(row, out var height))
                 sb.Append(CultureInfo.InvariantCulture, $" ht=\"{height:0.##}\" customHeight=\"1\"");
+            else if (sheet.AutoRowHeights.TryGetValue(row, out var fitted) && fitted != standard && fitted is > 0 and <= 409.5)
+                sb.Append(CultureInfo.InvariantCulture, $" ht=\"{fitted:0.##}\""); // fits its text: Excel goes on fitting it
             if (sheet.HiddenRows.Contains(row))
                 sb.Append(" hidden=\"1\"");
             sb.Append('>');
@@ -256,7 +277,7 @@ internal static class XlsxWriter
                 Cell(sb, ColumnName(column) + (row + 1).ToString(CultureInfo.InvariantCulture), cell, styles, formulas?.Of(row, column, cell));
             sb.Append("</row>");
         }
-        sb.Append("</sheetData>");
+        sb.Append("</sheetData>").Append(filter);
 
         if (sheet.Merges.Count > 0)
         {
@@ -265,12 +286,7 @@ internal static class XlsxWriter
                 sb.Append(CultureInfo.InvariantCulture, $"<mergeCell ref=\"{ColumnName(merge.Left)}{merge.Top + 1}:{ColumnName(merge.Right)}{merge.Bottom + 1}\"/>");
             sb.Append("</mergeCells>");
         }
-        sb.Append(links);
-        if (sheet.Pictures().Any())
-            sb.Append("<drawing r:id=\"rId1\"/>");
-        if (notes)
-            sb.Append("<legacyDrawing r:id=\"rIdNotes\"/>");
-        sb.Append("</worksheet>");
+        sb.Append(rest).Append("</worksheet>");
         return sb.ToString();
     }
 
@@ -305,7 +321,9 @@ internal static class XlsxWriter
         else if (number is { } value && double.IsFinite(value))
             sb.Append(CultureInfo.InvariantCulture, $"<c r=\"{reference}\"{s}>{f}<v>{value.ToString("R", CultureInfo.InvariantCulture)}</v></c>");
         else if (f.Length > 0) // the text or error the formula gave
-            sb.Append(CultureInfo.InvariantCulture, $"<c r=\"{reference}\"{s} t=\"{(cell.IsError ? "e" : "str")}\">{f}<v>{Escape(cell.Text)}</v></c>");
+            sb.Append(CultureInfo.InvariantCulture, $"<c r=\"{reference}\"{s} t=\"{(IsError(cell) ? "e" : "str")}\">{f}<v>{Escape(cell.Text)}</v></c>");
+        else if (IsError(cell))
+            sb.Append(CultureInfo.InvariantCulture, $"<c r=\"{reference}\"{s} t=\"e\"><v>{cell.Text}</v></c>");
         else if (cell.Text.Length == 0)
             sb.Append(CultureInfo.InvariantCulture, $"<c r=\"{reference}\"{s}/>");
         else if (CellRuns.Of(cell) is { } runs)
@@ -317,6 +335,9 @@ internal static class XlsxWriter
         else
             sb.Append(CultureInfo.InvariantCulture, $"<c r=\"{reference}\"{s} t=\"inlineStr\"><is><t xml:space=\"preserve\">{Escape(cell.Text)}</t></is></c>");
     }
+
+    /// <summary>One of Excel's error values; what other programs call an error is a text here.</summary>
+    private static bool IsError(SheetCell cell) => cell.IsError && XlsWriter.ErrorCode(cell.Text) is not null;
 
     /// <summary>Rich text as runs (r).</summary>
     /// <param name="always">Pieces in the cell's own font say so too.</param>
@@ -378,6 +399,8 @@ internal static class XlsxWriter
         private readonly Dictionary<string, int> _formats = [];
         private readonly List<string> _fonts = [];
         private readonly List<string> _fills = ["""<fill><patternFill patternType="none"/></fill>""", """<fill><patternFill patternType="gray125"/></fill>"""];
+        private readonly List<string> _differentials = [];
+        private readonly Dictionary<DifferentialStyle, int?> _differentialIndexes = [];
         private readonly List<string> _borders = ["<border><left/><right/><top/><bottom/><diagonal/></border>"];
 
         public StyleTable(Workbook book)
@@ -398,16 +421,35 @@ internal static class XlsxWriter
                 : NumberFormatter.IsShortDate(format) ? ShortDateId
                 : FormatId(format);
             var fontId = Add(_fonts, Font(style));
-            var fillId = style.Fill is { } fill ? Add(_fills, $"""<fill><patternFill patternType="solid"><fgColor rgb="{Argb(fill)}"/><bgColor indexed="64"/></patternFill></fill>""") : 0;
-            var borderId = Add(_borders, $"<border>{Side("left", style.Left)}{Side("right", style.Right)}{Side("top", style.Top)}{Side("bottom", style.Bottom)}<diagonal/></border>");
+            var fillId = style.Fill is null && style.Gradient is null ? 0 : Add(_fills, Fill(style));
+            // Both diagonals are one line's look; the one from the top left wins, as in XLS.
+            var diagonal = style.DiagonalDown.IsVisible ? style.DiagonalDown : style.DiagonalUp;
+            var borderId = Add(_borders, $"<border{(style.DiagonalUp.IsVisible ? " diagonalUp=\"1\"" : "")}{(style.DiagonalDown.IsVisible ? " diagonalDown=\"1\"" : "")}>" +
+                $"{Side("left", style.Left)}{Side("right", style.Right)}{Side("top", style.Top)}{Side("bottom", style.Bottom)}{Side("diagonal", diagonal)}</border>");
 
             var alignment = new StringBuilder();
-            if (style.Align != CellAlign.General)
-                alignment.Append(CultureInfo.InvariantCulture, $" horizontal=\"{style.Align.ToString().ToLowerInvariant()}\"");
-            if (style.VerticalAlign != CellVerticalAlign.Bottom)
+            var horizontal = style.SpecialAlign switch
+            {
+                CellSpecialAlign.Fill => "fill",
+                CellSpecialAlign.Justify => "justify",
+                CellSpecialAlign.Distributed => "distributed",
+                CellSpecialAlign.CenterAcross => "centerContinuous",
+                _ => style.Align == CellAlign.General ? null : style.Align.ToString().ToLowerInvariant(),
+            };
+            if (horizontal is not null)
+                alignment.Append(CultureInfo.InvariantCulture, $" horizontal=\"{horizontal}\"");
+            if (style.VerticalJustify)
+                alignment.Append(" vertical=\"justify\"");
+            else if (style.VerticalAlign != CellVerticalAlign.Bottom)
                 alignment.Append(CultureInfo.InvariantCulture, $" vertical=\"{style.VerticalAlign.ToString().ToLowerInvariant()}\"");
             if (style.Wrap)
                 alignment.Append(" wrapText=\"1\"");
+            if (style.Shrink)
+                alignment.Append(" shrinkToFit=\"1\"");
+            if (style.Indent > 0)
+                alignment.Append(CultureInfo.InvariantCulture, $" indent=\"{Math.Min(style.Indent, 250)}\"");
+            if (style.Rotation is CellStyle.Stacked or >= -90 and <= 90 and not 0)
+                alignment.Append(CultureInfo.InvariantCulture, $" textRotation=\"{(style.Rotation < 0 ? 90 - style.Rotation : style.Rotation)}\"");
             var xf = $"""<xf numFmtId="{formatId}" fontId="{fontId}" fillId="{fillId}" borderId="{borderId}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">""" +
                      (alignment.Length > 0 ? $"<alignment{alignment}/>" : "") + "</xf>";
             _xfXml.Add(xf);
@@ -429,7 +471,51 @@ internal static class XlsxWriter
             sb.Append(CultureInfo.InvariantCulture, $"<borders count=\"{_borders.Count}\">{string.Concat(_borders)}</borders>");
             sb.Append("""<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>""");
             sb.Append(CultureInfo.InvariantCulture, $"<cellXfs count=\"{_xfXml.Count}\">{string.Concat(_xfXml)}</cellXfs>");
-            sb.Append("""<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>""");
+            sb.Append("""<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>""");
+            if (_differentials.Count > 0)
+                sb.Append(CultureInfo.InvariantCulture, $"<dxfs count=\"{_differentials.Count}\">{string.Concat(_differentials.Select(d => $"<dxf>{d}</dxf>"))}</dxfs>");
+            return sb.Append("</styleSheet>").ToString();
+        }
+
+        /// <summary>The dxf of a conditional format's look; null for one that changes nothing Excel's rules can.</summary>
+        public int? DifferentialIndex(DifferentialStyle? style)
+        {
+            if (style is null)
+                return null;
+            if (!_differentialIndexes.TryGetValue(style, out var index))
+            {
+                if (Differential(style) is { Length: > 0 } xml)
+                {
+                    _differentials.Add(xml);
+                    index = _differentials.Count - 1;
+                }
+                _differentialIndexes[style] = index;
+            }
+            return index;
+        }
+
+        /// <summary>What a conditional format's look changes: font, number format, fill and borders, all that Excel's rules can.</summary>
+        public string Differential(DifferentialStyle? style)
+        {
+            if (style is null)
+                return "";
+            static string Switch(string name, bool? on) => on is null ? "" : on == true ? $"<{name}/>" : $"<{name} val=\"0\"/>";
+            var sb = new StringBuilder();
+            var font = Switch("b", style.Bold) + Switch("i", style.Italic) + Switch("strike", style.Strike) +
+                (style.Underline switch { null => "", false => "<u val=\"none\"/>", _ => style.DoubleUnderline == true ? "<u val=\"double\"/>" : "<u/>" }) +
+                (style.Color is { } color ? $"<color rgb=\"{Argb(color)}\"/>" : "");
+            if (font.Length > 0)
+                sb.Append("<font>").Append(font).Append("</font>");
+            if (style.NumberFormat is { Length: > 0 and <= 255 } format)
+                sb.Append(CultureInfo.InvariantCulture, $"<numFmt numFmtId=\"{(BuiltInIds.TryGetValue(format, out var builtIn) ? builtIn : FormatId(format))}\" formatCode=\"{Escape(format)}\"/>");
+            // A differential fill has its colour in the background.
+            if (style.Gradient is not null)
+                sb.Append(Fill(new CellStyle { Gradient = style.Gradient, Fill = style.Fill }));
+            else if (style.Fill is { } fill)
+                sb.Append(CultureInfo.InvariantCulture, $"<fill><patternFill patternType=\"solid\"><fgColor rgb=\"{Argb(fill)}\"/><bgColor rgb=\"{Argb(fill)}\"/></patternFill></fill>");
+            var sides = new[] { ("left", style.Left), ("right", style.Right), ("top", style.Top), ("bottom", style.Bottom) }.Where(side => side.Item2 is not null).ToList();
+            if (sides.Count > 0)
+                sb.Append("<border>").Append(string.Concat(sides.Select(side => Side(side.Item1, side.Item2!.Value)))).Append("</border>");
             return sb.ToString();
         }
 
@@ -441,8 +527,25 @@ internal static class XlsxWriter
             return id;
         }
 
+        private static string Fill(CellStyle style)
+        {
+            if (style.Gradient is { Stops.Count: > 1 } gradient)
+            {
+                static double Part(double value) => double.IsFinite(value) ? Math.Clamp(value, 0, 1) : 0;
+                var kind = gradient.Inner is var (left, right, top, bottom)
+                    ? string.Create(CultureInfo.InvariantCulture, $" type=\"path\" left=\"{Part(left)}\" right=\"{Part(right)}\" top=\"{Part(top)}\" bottom=\"{Part(bottom)}\"")
+                    : gradient.Degree != 0 && double.IsFinite(gradient.Degree) ? string.Create(CultureInfo.InvariantCulture, $" degree=\"{gradient.Degree}\"") : "";
+                return $"<fill><gradientFill{kind}>{string.Concat(gradient.Stops.Select(stop => string.Create(CultureInfo.InvariantCulture,
+                    $"<stop position=\"{Part(stop.Position)}\"><color rgb=\"{Argb(stop.Color)}\"/></stop>")))}</gradientFill></fill>";
+            }
+            if (style.FillPattern is { } pattern && XlsWriter.Patterns.ContainsKey(pattern))
+                return $"""<fill><patternFill patternType="{pattern}"><fgColor rgb="{Argb(style.Fill ?? "#000000")}"/>{(style.PatternBackground is { } background ? $"<bgColor rgb=\"{Argb(background)}\"/>" : "")}</patternFill></fill>""";
+            return $"""<fill><patternFill patternType="solid"><fgColor rgb="{Argb(style.Fill ?? "#FFFFFF")}"/><bgColor indexed="64"/></patternFill></fill>""";
+        }
+
         private string Font(CellStyle style) =>
-            "<font>" + (style.Bold ? "<b/>" : "") + (style.Italic ? "<i/>" : "") + (style.Strike ? "<strike/>" : "") + (style.Underline ? "<u/>" : "") +
+            "<font>" + (style.Bold ? "<b/>" : "") + (style.Italic ? "<i/>" : "") + (style.Strike ? "<strike/>" : "") +
+            (style.DoubleUnderline ? "<u val=\"double\"/>" : style.Underline ? "<u/>" : "") + (style.Script switch { > 0 => "<vertAlign val=\"superscript\"/>", < 0 => "<vertAlign val=\"subscript\"/>", _ => "" }) +
             string.Create(CultureInfo.InvariantCulture, $"<sz val=\"{FontSize(style.FontSize ?? _book.DefaultFontSize):0.##}\"/>") +
             (style.Color is { } color ? $"<color rgb=\"{Argb(color)}\"/>" : "") + $"""<name val="{Escape(FontName(style.FontName))}"/><family val="2"/></font>""";
 
@@ -467,10 +570,10 @@ internal static class XlsxWriter
         }
 
         private static string Side(string name, CellBorder border) =>
-            border.IsVisible ? $"<{name} style=\"{border.Style}\"><color rgb=\"{Argb(border.Color ?? "#000000")}\"/></{name}>" : $"<{name}/>";
+            border.IsVisible ? $"<{name} style=\"{(XlsWriter.BorderStyles.ContainsKey(border.Style) ? border.Style : "thin")}\"><color rgb=\"{Argb(border.Color ?? "#000000")}\"/></{name}>" : $"<{name}/>";
 
         /// <summary>"#1F4E79" → "FF1F4E79".</summary>
-        private static string Argb(string color) => "FF" + color.TrimStart('#').ToUpperInvariant();
+        public static string Argb(string color) => "FF" + color.TrimStart('#').ToUpperInvariant();
 
         private static int Add(List<string> list, string xml)
         {

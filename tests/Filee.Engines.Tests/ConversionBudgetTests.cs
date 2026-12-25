@@ -195,8 +195,8 @@ public class ConversionBudgetTests(EngineFixture fx) : IClassFixture<EngineFixtu
         var root = fx.NewFolder();
 
         Assert.Throws<InvalidDataException>(() => ArchiveSafety.ResolveEntryPath(root, Deep(16_000), "deep.alz"));
-        Assert.Throws<InvalidDataException>(() => ArchiveSafety.CheckListing([new SevenZipEntry(Deep(16_000), false, 1, false, null, null)], "deep.tar", 1, root));
-        Assert.Throws<InvalidDataException>(() => ArchiveSafety.CheckListing([new SevenZipEntry("f.txt", false, 1, false, null, Deep(600))], "deep.tar", 1, root));
+        Assert.Throws<InvalidDataException>(() => ArchiveSafety.CheckListing([new ArchiveItem(Deep(16_000), false, 1)], "deep.tar", 1, root));
+        Assert.Throws<InvalidDataException>(() => ArchiveSafety.CheckListing([new ArchiveItem("f.txt", false, 1, HardLink: Deep(600))], "deep.tar", 1, root));
         Assert.False(ArchiveSafety.IsTooDeep(Deep(ArchiveSafety.MaxPathDepth - 1)));
         Assert.True(ArchiveSafety.IsTooDeep(Deep(ArchiveSafety.MaxPathDepth)));
         Assert.False(ArchiveSafety.IsTooDeep("./a//b/./c.txt"));

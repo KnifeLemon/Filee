@@ -20,13 +20,13 @@ public class InstallerTests
         Assert.True(result.Succeeded, result.Error?.ToString());
         var folder = bench.InstallFolder;
 
-        foreach (var file in new[] { "Filee.exe", "Filee.dll", @"cli\filee.cmd", @"engines\7zip\7z.exe", "uninstall.exe", "uninstall.json" })
+        foreach (var file in new[] { "Filee.exe", "Filee.dll", @"cli\filee.cmd", @"engines\exiftool\exiftool.exe", "uninstall.exe", "uninstall.json" })
             Assert.True(File.Exists(Path.Combine(folder, file)), file);
         Assert.Empty(Directory.EnumerateDirectories(folder, FileSwap.WorkFolderPrefix + "*"));
         var record = InstallRecord.Read(folder)!;
         Assert.Equal("2.0.0", record.Version);
         Assert.Contains("uninstall.exe", record.Files);
-        Assert.Contains(@"engines\7zip\7z.exe", record.Files);
+        Assert.Contains(@"engines\exiftool\exiftool.exe", record.Files);
 
         // Apps & Features: Inno Setup's key, with everything Windows shows.
         var registry = bench.Registry;
@@ -269,7 +269,7 @@ public class InstallerTests
     }
 
     [Fact]
-    public void A_portable_copy_over_an_older_one_loses_the_program_filee_no_longer_bundles()
+    public void A_portable_copy_over_an_older_one_loses_the_programs_filee_no_longer_uses()
     {
         // No list of installed files says what the older copy brought.
         using var bench = new SetupBench();
@@ -277,12 +277,15 @@ public class InstallerTests
         var rhwp = Directory.CreateDirectory(Path.Combine(folder, "engines", "rhwp", "docs")).Parent!.FullName;
         File.WriteAllText(Path.Combine(rhwp, "rhwp.exe"), "rhwp");
         File.WriteAllText(Path.Combine(rhwp, "docs", "LICENSE"), "MIT");
+        var sevenZip = Directory.CreateDirectory(Path.Combine(folder, "engines", "7zip")).FullName;
+        File.WriteAllText(Path.Combine(sevenZip, "7z.exe"), "7z");
         File.WriteAllText(Path.Combine(folder, "engines", "notes.txt"), "mine");
         var choices = bench.Choices() with { Folder = folder, Portable = true };
 
         Assert.True(bench.Install(choices, previous: null).Succeeded);
 
         Assert.False(Directory.Exists(rhwp));
+        Assert.False(Directory.Exists(sevenZip));
         Assert.Equal("mine", File.ReadAllText(Path.Combine(folder, "engines", "notes.txt")));
     }
 

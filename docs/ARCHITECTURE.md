@@ -24,7 +24,7 @@
             │   PDF, HTML, EPUB, MOBI, FB2, HWPX, Markdown) · Spreadsheets · OOXML variants      │
             │   · E-mail · Signed files · Data · E-books · CAD · Fonts · Subtitles · 3D models   │
             │   · HWP text · Filee renderer (documents and slides → PDF) · Markdig               │
-            │ Optional: FFmpeg · LibreOffice · calibre · Ghostscript · Pandoc · 7-Zip            │
+            │ Optional: FFmpeg · LibreOffice · calibre · Ghostscript · Pandoc                    │
             │   · WeasyPrint · Mayo (STEP to GLB)                                                │
             └────────────────────────────────────────────────────────────────────────────────────┘
 ```

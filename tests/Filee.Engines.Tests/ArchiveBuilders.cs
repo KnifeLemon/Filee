@@ -65,8 +65,8 @@ internal static class ArchiveBuilders
         return Encoding.UTF8.GetBytes(sb.ToString())[..length];
     }
 
-    /// <summary>7-Zip (an optional engine), or null when it isn't installed or is hidden.</summary>
-    public static string? SevenZipExe => SevenZip.Locate()?.Executable;
+    /// <summary>7-Zip (<see cref="SevenZipProgram"/>), or null when it wasn't fetched.</summary>
+    public static string? SevenZipExe => SevenZipProgram.Executable;
 
     /// <summary>Runs 7-Zip with the given arguments and fails the test on an error.</summary>
     public static Task Run7zAsync(params string[] args) => Run7zAsync(TimeSpan.FromMinutes(5), args);

@@ -496,8 +496,10 @@ internal sealed partial class PptxDeckWriter : IDisposable
     // ───────────────────────── Numbers ─────────────────────────
 
     /// <summary>A length in points in EMU, cut at what PowerPoint's 32-bit coordinates hold.</summary>
-    private long Emu(double points) =>
-        double.IsFinite(points) ? (long)Math.Round(Math.Clamp(points * _scale * EmuPerPoint, -2_000_000_000, 2_000_000_000)) : 0;
+    private long Emu(double points) => Emus(points, _scale);
+
+    private static long Emus(double points, double scale) =>
+        double.IsFinite(points) ? (long)Math.Round(Math.Clamp(points * scale * EmuPerPoint, -2_000_000_000, 2_000_000_000)) : 0;
 
     /// <summary>A length in HWPUNIT (1/100 pt) in EMU.</summary>
     private long EmuOf(int hwp) => Emu(hwp / 100.0);
@@ -507,10 +509,10 @@ internal sealed partial class PptxDeckWriter : IDisposable
     private static string N(long value) => value.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>A fraction in DrawingML's 100 000ths.</summary>
-    private static string Share(double fraction, double min = 0, double max = 1) =>
+    internal static string Share(double fraction, double min = 0, double max = 1) =>
         N((long)Math.Round(Math.Clamp(double.IsFinite(fraction) ? fraction : 0, min, max) * 100_000));
 
     /// <summary>Degrees in DrawingML's 60 000ths, less than a full turn.</summary>
-    private static long Angle(double degrees) =>
+    internal static long Angle(double degrees) =>
         double.IsFinite(degrees) ? (long)Math.Round((degrees % 360 + 360) % 360 * 60_000) % 21_600_000 : 0;
 }

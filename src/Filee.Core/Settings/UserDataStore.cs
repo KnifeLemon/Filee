@@ -606,7 +606,19 @@ internal static class SettingsMigrations
     /// <summary>The schema <paramref name="schema"/> is by today's numbers.</summary>
     private static int Renumbered(int schema) => HasEarlierNumbers(schema) ? schema + 53 : HasBranchNumbers(schema) ? schema + 50 : schema;
 
-    private static bool IsRhwp(string engine) => engine.Equals("rhwp", StringComparison.OrdinalIgnoreCase);
+    /// <summary>
+    /// Forgets an engine Filee no longer uses: its place in the order (the others keep theirs), the user's own copy and
+    /// the update notice already shown.
+    /// </summary>
+    private static void RemoveEngine(AppSettings settings, string engine)
+    {
+        bool Is(string id) => id.Equals(engine, StringComparison.OrdinalIgnoreCase);
+        settings.EnginePriority.RemoveAll(Is);
+        foreach (var id in settings.EngineOwnCopies.Keys.Where(Is).ToList())
+            settings.EngineOwnCopies.Remove(id);
+        foreach (var id in settings.NotifiedEngineVersions.Keys.Where(Is).ToList())
+            settings.NotifiedEngineVersions.Remove(id);
+    }
 
     public static void Apply(AppSettings settings)
     {
@@ -720,13 +732,11 @@ internal static class SettingsMigrations
         //       the Filee renderer", and LibreOffice for HWP before it) are no settings any more: what a file still says
         //       of them is ignored and not written back.
         if (from < 219)
-        {
-            settings.EnginePriority.RemoveAll(IsRhwp);
-            foreach (var id in settings.EngineOwnCopies.Keys.Where(IsRhwp).ToList())
-                settings.EngineOwnCopies.Remove(id);
-            foreach (var id in settings.NotifiedEngineVersions.Keys.Where(IsRhwp).ToList())
-                settings.NotifiedEngineVersions.Remove(id);
-        }
+            RemoveEngine(settings, "rhwp");
+
+        // v220: 7-Zip is gone: Filee reads the archives it was for itself.
+        if (from < 220)
+            RemoveEngine(settings, "7zip");
 
         if (settings.Triggers.Count == 0)
             settings.Triggers = TriggerGesture.Defaults();

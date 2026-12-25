@@ -54,7 +54,7 @@ public class NtfsTests(EngineFixture fx) : VolumeTestBase(fx), IClassFixture<Eng
     [MemberData(nameof(SevenZipVariants))]
     public async Task Sevenzip_unpacks_the_same_volumes_to_the_same_files(string variant)
     {
-        Assert.SkipUnless(SevenZipExe is not null, "7-Zip is the independent reader of the builder's images (optional engine, not installed)");
+        Assert.SkipUnless(SevenZipExe is not null, "7-Zip is the independent reader of the builder's images; it is missing (pwsh build/fetch-engines.ps1 -Only 7zip)");
         var entries = Entries();
         await AssertSevenZipAgreesAsync(NtfsBuilder.Build(entries, OptionsByName[variant]), entries, variant);
     }
@@ -125,6 +125,125 @@ public class NtfsTests(EngineFixture fx) : VolumeTestBase(fx), IClassFixture<Eng
     [DllImport("ntdll.dll")]
     private static extern int RtlDecompressBuffer(ushort format, byte[] data, int room, byte[] packed, int length, out int unpackedLength);
 
+    /// <summary>Files Windows packed in place (CompactOS): XPRESS in pieces of 4, 8 and 16 KB, and LZX.</summary>
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, false)]
+    [InlineData(1, true)]
+    [InlineData(2, false)]
+    [InlineData(3, true)]
+    public async Task Files_packed_by_the_system_compression_unpack(int method, bool fragment)
+    {
+        // Calls, whose places the LZX translation changes, beside the usual files.
+        byte[] program = [.. Enumerable.Range(0, 9_000).SelectMany(i => (byte[])[0xE8, .. BitConverter.GetBytes(i % 7 * 1_000 - i), 0x90, (byte)(i % 5)])];
+        List<TestEntry> entries = [.. Entries(), new("program.exe", program)];
+        var image = NtfsBuilder.Build(entries, new NtfsOptions(SystemMethod: method, Fragment: fragment));
+        await AssertUnpacksAsync(image, entries);
+        if (OperatingSystem.IsWindows() && method != 1)
+            await AssertUnpacksAsync(NtfsBuilder.Build(entries, new NtfsOptions(SystemMethod: method, Compressor: Windows)), entries);
+        // 7-Zip gives such files as holes, but reads the same pieces in a Windows image. It checks the test's LZX encoder;
+        // XPRESS is Windows' own, since 7-Zip wants an end the test's encoder doesn't write.
+        if (SevenZipExe is null || method != 1 && !OperatingSystem.IsWindows())
+            return;
+        var target = Fixture.NewFolder();
+        var data = entries.OrderByDescending(e => e.Data?.Length ?? 0).First().Data!;
+        foreach (var content in new[] { program, data })
+        {
+            await Run7zAsync("x", "-y", "-o" + target, Write("test.wim", WofBuilder.Wim(content, method, method == 1 ? null : Windows)));
+            var file = Assert.Single(Directory.GetFiles(target, "*", SearchOption.AllDirectories), f => new FileInfo(f).Length == content.Length);
+            Assert.Equal(content, await File.ReadAllBytesAsync(file, Ct));
+            File.Delete(file);
+        }
+
+        static byte[]? Windows(byte[] piece)
+        {
+            Assert.Equal(0, RtlGetCompressionWorkSpaceSize(4, out var size, out _));
+            var packed = new byte[piece.Length];
+            return RtlCompressBuffer(4, piece, piece.Length, packed, packed.Length, 4096, out var length, new byte[size]) == 0 ? packed[..length] : null;
+        }
+    }
+
+    [Fact]
+    public void Files_over_4_GB_have_a_table_of_64_bit_places()
+    {
+        const long size = (1L << 32) + 1;
+        const int others = (int)(size / 4096); // pieces but the first
+        var stream = new byte[others * 8 + 3 * 4096];
+        for (var i = 0; i < others; i++)
+            BitConverter.TryWriteBytes(stream.AsSpan(i * 8), Math.Min(i + 1, 3) * 4096L);
+        var data = Noise(3 * 4096, 8);
+        data.CopyTo(stream, others * 8);
+        using var file = new WofStream(new MemoryStream(stream), 0, size, "big.img");
+        var read = new byte[data.Length];
+        file.ReadExactly(read);
+        Assert.Equal(data, read);
+        Assert.Throws<InvalidDataException>(() => file.ReadByte()); // an empty piece
+    }
+
+    [Fact]
+    public async Task Damaged_system_compression_is_refused()
+    {
+        var data = Words(100_000);
+        List<TestEntry> entries = [new("a.txt", data)];
+        async Task<string> Refused(int method, Func<byte[], byte[]> damage)
+        {
+            // The compressor's piece is only passed through, so the table and all pieces can be damaged in the image.
+            var image = NtfsBuilder.Build(entries, new NtfsOptions(SystemMethod: method));
+            var packed = WofBuilder.Pack(data, method);
+            var at = image.AsSpan().IndexOf(packed.AsSpan(0, 512));
+            Assert.True(at > 0);
+            damage((byte[])packed.Clone()).CopyTo(image, at);
+            return await RefusedAsync(image);
+        }
+        foreach (var method in new[] { 0, 1, 2, 3 })
+        {
+            Assert.Contains("pieces are out of bounds", await Refused(method, p => { p.AsSpan(0, 4).Fill(0xFF); return p; }));
+            Assert.Contains("pieces are out of bounds", await Refused(method, p => { p.AsSpan(4, 4).Clear(); return p; }));
+        }
+        Assert.Contains("code lengths", await Refused(0, p => { p.AsSpan(24 * 4, 256).Fill(0x11); return p; }));
+        Assert.Contains("damaged", await Refused(1, p => { p.AsSpan(3 * 4, 300).Fill(0xFF); return p; }));
+
+        // Content that lies in a Windows image elsewhere, and a method Filee doesn't know.
+        foreach (var (offset, value, reason) in new[] { (12, 1, "WIMBoot"), (20, 4, "system method") })
+        {
+            var image = NtfsBuilder.Build(entries, new NtfsOptions(SystemMethod: 1), layout =>
+            {
+                var record = layout["a.txt"];
+                record[NtfsLayout.Find(record, 0xC0) + 24 + offset] = (byte)value;
+            });
+            Assert.Contains(reason, await UnsupportedAsync(image));
+        }
+    }
+
+    /// <summary>XPRESS data that is noise, or damaged anywhere, ends in an error or in some output, never in anything else.</summary>
+    [Fact]
+    public void Noise_through_xpress_and_lzx_ends()
+    {
+        var random = new Random(11);
+        foreach (var good in new[] { WofBuilder.Xpress(Words(8192)), WofBuilder.Lzx(Words(8192)) })
+        {
+            for (var i = 0; i < 3_000; i++)
+            {
+                var bad = (byte[])good.Clone();
+                for (var n = random.Next(1, 6); n > 0; n--)
+                    bad[random.Next(bad.Length)] = (byte)random.Next(256);
+                bad = bad[..random.Next(1, bad.Length + 1)];
+                var target = new byte[8192];
+                try
+                {
+                    if (good[0] == 0x99)
+                        Xpress.Decode(bad, target);
+                    else
+                        new Filee.Engines.Ebooks.LzxDecoder(new Filee.Engines.Ebooks.LzxInput(new MemoryStream(bad), 0, bad.Length), 15, 0, image: true)
+                            .Decompress(new MemoryStream(target), target.Length, CancellationToken.None);
+                }
+                catch (InvalidDataException)
+                {
+                }
+            }
+        }
+    }
+
     /// <summary>A file whose folder's record was given to another one goes to "found.000", with what lies below it.</summary>
     [Fact]
     public async Task Files_whose_folder_is_gone_are_found()
@@ -147,7 +266,7 @@ public class NtfsTests(EngineFixture fx) : VolumeTestBase(fx), IClassFixture<Eng
         await AssertUnpacksAsync(image, moved);
     }
 
-    // ───────── Left to 7-Zip or refused ─────────
+    // ───────── Refused ─────────
 
     [Fact]
     public async Task Encrypted_files_refuse_the_volume()
@@ -161,16 +280,16 @@ public class NtfsTests(EngineFixture fx) : VolumeTestBase(fx), IClassFixture<Eng
     }
 
     [Fact]
-    public async Task Files_packed_by_windows_itself_are_left_to_7zip()
+    public async Task Deduplicated_files_and_unknown_reparse_points_are_refused_by_name()
     {
-        foreach (var (tag, reason) in new[] { (0x80000017u, "system compression"), (0x80000013u, "deduplication"), (0x8000ABCDu, "0x8000ABCD") })
+        foreach (var (tag, reason) in new[] { (0x80000013u, "deduplication"), (0x8000ABCDu, "0x8000ABCD") })
         {
             var image = NtfsBuilder.Build(Entries(ascii: true), new NtfsOptions(Extras: true), layout =>
             {
                 var record = layout["link"];
                 BinaryPrimitives.WriteUInt32LittleEndian(record.AsSpan(NtfsLayout.Find(record, 0xC0) + 24), tag);
             });
-            Assert.Contains(reason, await NeedsSevenZipAsync(image));
+            Assert.Contains(reason, await UnsupportedAsync(image));
         }
     }
 

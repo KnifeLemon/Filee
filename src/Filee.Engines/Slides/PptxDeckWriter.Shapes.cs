@@ -223,7 +223,7 @@ internal sealed partial class PptxDeckWriter
             if (Refit(text, text.Area ?? new SKRect(0, 0, w, h), match.TextRect ?? new SKRect(0, 0, w, h)) is { } frame)
                 return (Preset(candidate), frame);
         }
-        return (Custom(shape.Paths, w, h, text?.Area), null);
+        return (Custom(shape.Paths, w, h, text?.Area, _scale), null);
     }
 
     private static string Preset(SlidePreset preset)
@@ -270,9 +270,11 @@ internal sealed partial class PptxDeckWriter
     };
 
     /// <summary>Outlines as custom geometry in a path space of the box's size, the text area as shares of it.</summary>
-    private string Custom(IReadOnlyList<SlidePath> paths, float width, float height, SKRect? area)
+    /// <param name="scale">Points of the file to a point of the model.</param>
+    internal static string Custom(IReadOnlyList<SlidePath> paths, float width, float height, SKRect? area, double scale)
     {
-        var (w, h) = (Math.Max(1, Size(width)), Math.Max(1, Size(height)));
+        long Emu(double points) => Emus(points, scale);
+        var (w, h) = (Math.Max(1, Emu(width)), Math.Max(1, Emu(height)));
         var sb = new StringBuilder("<a:custGeom><a:avLst/>");
         if (area is { } a && float.IsFinite(a.Left) && float.IsFinite(a.Top) && float.IsFinite(a.Right) && float.IsFinite(a.Bottom))
         {
@@ -287,7 +289,7 @@ internal sealed partial class PptxDeckWriter
         sb.Append("<a:pathLst>");
         foreach (var path in paths)
         {
-            if (path.Fill == PathFill.None && !path.Stroke || Commands(path.Path) is not { Length: > 0 } commands)
+            if (path.Fill == PathFill.None && !path.Stroke || Commands(path.Path, scale) is not { Length: > 0 } commands)
                 continue;
             var fill = path.Fill switch
             {
@@ -304,8 +306,9 @@ internal sealed partial class PptxDeckWriter
     }
 
     /// <summary>An outline's commands; empty when it draws nothing.</summary>
-    private string Commands(SKPath path)
+    private static string Commands(SKPath path, double scale)
     {
+        long Emu(double points) => Emus(points, scale);
         var sb = new StringBuilder();
         var points = new SKPoint[4];
         var drawn = false;

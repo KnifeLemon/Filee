@@ -23,10 +23,13 @@ namespace Filee.Engines.Tests;
 /// <param name="Lists">Runs per further record: files' data then lies in several records named by an attribute list (0: no lists).</param>
 /// <param name="ListInClusters">The attribute lists lie in clusters of their own.</param>
 /// <param name="Extras">A symbolic link, a junction, an app link, a socket, a second data stream and a deleted file.</param>
+/// <param name="Compressor">Packs a unit in place of the builder's LZNT1, or a piece in place of its XPRESS.</param>
+/// <param name="SystemMethod">Files over a kilobyte packed by Windows' system compression (see WofBuilder).</param>
 /// <param name="HardLinks">More names of files: path, and the path of the entry it is.</param>
 public sealed record NtfsOptions(int ClusterSize = 4096, int RecordSize = 1024, bool Fragment = false, int FragmentTable = 0,
     bool Sparse = false, bool Units = false, bool Compress = false, bool Unwritten = false, int Lists = 0, bool ListInClusters = false, bool Extras = false,
-    string Label = "FILEE NTFS", (string Name, string Target)[]? HardLinks = null, Func<byte[], byte[]?>? Compressor = null);
+    string Label = "FILEE NTFS", (string Name, string Target)[]? HardLinks = null, Func<byte[], byte[]?>? Compressor = null,
+    int? SystemMethod = null);
 
 /// <summary>The records of a volume before their fixups are set, for tests that damage one.</summary>
 /// <param name="Records">The file records by number.</param>
@@ -251,13 +254,23 @@ internal static class NtfsBuilder
             var names = Names(path, parent, entry.Time, 0x20).ToList();
             foreach (var link in (o.HardLinks ?? []).Where(l => l.Target == path))
                 names.AddRange(Names(link.Name, Folder(link.Name.Contains('/') ? link.Name[..link.Name.LastIndexOf('/')] : ""), entry.Time, 0x20));
-            var data = Data(entry.Data!);
-            List<(uint, byte[])> own = [(0x10, Times(entry.Time, o.Compress ? 0x820u : 0x20u))];
+            var system = o.SystemMethod is not null && entry.Data!.Length > 1024;
+            var data = system ? [] : Data(entry.Data!);
+            List<(uint, byte[])> own = [(0x10, Times(entry.Time, o.Compress ? 0x820u : system ? 0x620u : 0x20u))];
+            if (system)
+            {
+                var length = entry.Data!.Length;
+                var hole = (length + UnitClusters * cs - 1) / (UnitClusters * cs) * UnitClusters;
+                var packed = WofBuilder.Pack(entry.Data, o.SystemMethod!.Value, o.Compressor);
+                data = [(0, NonResident(0x80, [new Run(-1, hole)], 0, length, length, 0x8000, cs, units: true))];
+                own.Add((0xC0, Resident(0xC0, WofBuilder.Reparse(o.SystemMethod.Value))));
+                names.Add((0x80, Named(NonResident(0x80, [.. Allocate(packed, o.Fragment)], 0, packed.Length, packed.Length, 0, cs), "WofCompressedData")));
+            }
             if (o.Extras && names.Count == 2)
                 own.Add((0x80, Resident(0x80, "[ZoneTransfer]\r\nZoneId=3\r\n"u8.ToArray(), "Zone.Identifier")));
             if (o.Lists == 0 || data.Count == 1 && names.Count <= 2)
             {
-                Record(number, false, [.. own, .. names, .. data.Select(d => (0x80u, d.Bytes))]);
+                Record(number, false, [.. own, .. data.Select(d => (0x80u, d.Bytes)), .. names]);
                 continue;
             }
             // The first name and data part stay, each further part gets a record, and so do the other names together.
@@ -460,6 +473,18 @@ internal static class NtfsBuilder
                 length--;
             return bytes[..length];
         }
+    }
+
+    /// <summary>A non-resident attribute with a name put in front of its runs.</summary>
+    private static byte[] Named(byte[] attribute, string name)
+    {
+        int at = BinaryPrimitives.ReadUInt16LittleEndian(attribute.AsSpan(32));
+        var room = (name.Length * 2 + 7) & ~7;
+        byte[] bytes = [.. attribute.AsSpan(0, at), .. Encoding.Unicode.GetBytes(name), .. new byte[room - name.Length * 2], .. attribute.AsSpan(at)];
+        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(4), bytes.Length);
+        bytes[9] = (byte)name.Length;
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(32), (ushort)(at + room));
+        return bytes;
     }
 
     /// <summary>$STANDARD_INFORMATION: the changed time is the entry's, the others differ from it.</summary>

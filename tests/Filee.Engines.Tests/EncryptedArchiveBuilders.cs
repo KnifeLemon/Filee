@@ -278,6 +278,12 @@ internal static class EncryptedArchiveBuilders
     {
         byte[] seed = [.. Encoding.Unicode.GetBytes(password), .. salt];
         const int rounds = 1 << 18;
+        if (password.Length >= 29) // RAR's own hash; that it is the right one is checked by 7-Zip reading the result
+        {
+            var ivOfLong = new byte[16];
+            var hash = RarSha1.HashRounds(seed, 18, (i, state) => ivOfLong[i] = state[19], CancellationToken.None);
+            return Cbc(data, [.. Enumerable.Range(0, 16).Select(i => hash[i ^ 3])], ivOfLong);
+        }
         using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA1);
         var iv = new byte[16];
         for (var i = 0; i < rounds; i++)

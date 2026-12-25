@@ -38,10 +38,10 @@ public static class SetupNames
     public static readonly IReadOnlyList<string> InnoUninstallerFiles = ["unins000.exe", "unins000.dat", "unins000.msg"];
 
     /// <summary>
-    /// Folders of programs Filee once bundled (rhwp, until its own HWP engine did all of its work). An update removes them
+    /// Folders of programs Filee once bundled (rhwp and 7-Zip, whose work it does itself now). An update removes them
     /// also where no list of installed files names them: a portable copy, or an installation whose list is lost.
     /// </summary>
-    public static readonly IReadOnlyList<string> RetiredFolders = [@"engines\rhwp"];
+    public static readonly IReadOnlyList<string> RetiredFolders = [@"engines\rhwp", @"engines\7zip"];
 
     /// <summary>Start menu and desktop shortcut name.</summary>
     public const string ShortcutName = "Filee.lnk";
