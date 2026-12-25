@@ -97,5 +97,7 @@
     </ScrollViewer>
     <!-- Export… / Import… ask what to include on a card over the whole window (see LibraryPartsCard). -->
     <views:LibraryPartsCard x:Name="PartsCard" Grid.ColumnSpan="2" />
+    <!-- The update progress dialog is a card too while this window is up (see UpdateProgressCard). -->
+    <views:UpdateProgressCard x:Name="UpdateCard" Grid.ColumnSpan="2" />
   </Grid>
 </Window>
