@@ -404,6 +404,8 @@ public sealed class PresetGalleryCheckTests
     [InlineData("pdf.watermark", "~/Documents", "text.personal_path")]
     [InlineData("pdf.watermark", "%USERPROFILE%", "text.personal_path")]
     [InlineData("pdf.watermark", "\\\\server\\share", "text.personal_path")]
+    [InlineData("pdf.headerLeft", "C:\\Users\\kim\\stamp", "text.personal_path")]
+    [InlineData("pdf.footerRight", "see www.example.com", "text.url")]
     [InlineData("name", "evil\u202Egpj.exe", "text.character")]
     [InlineData("name", "line\nbreak", "text.character")]
     [InlineData("shortName", "zero\u200Bwidth", "text.character")]

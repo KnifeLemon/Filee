@@ -285,6 +285,12 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         _flattenPdf = _edit.Pdf.Flatten;
         _watermark = _edit.Pdf.Watermark;
         _pageNumbers = _edit.Pdf.PageNumbers;
+        _headerLeft = _edit.Pdf.HeaderLeft;
+        _headerCenter = _edit.Pdf.HeaderCenter;
+        _headerRight = _edit.Pdf.HeaderRight;
+        _footerLeft = _edit.Pdf.FooterLeft;
+        _footerCenter = _edit.Pdf.FooterCenter;
+        _footerRight = _edit.Pdf.FooterRight;
         _pdfPassword = _edit.Pdf.Password;
         _ocr = _edit.Pdf.Ocr;
         var ocrLanguages = OcrLanguages.Parse(_edit.Pdf.OcrLanguage).Select(l => OcrLanguageChoices.First(c => c.Value == l.Code)).ToList();
@@ -1090,6 +1096,12 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     /// <summary>A PDF target's finishing: watermark text, page numbers, a password to open it (PdfOptions).</summary>
     [ObservableProperty] private string _watermark;
     [ObservableProperty] private bool _pageNumbers;
+    [ObservableProperty] private string _headerLeft;
+    [ObservableProperty] private string _headerCenter;
+    [ObservableProperty] private string _headerRight;
+    [ObservableProperty] private string _footerLeft;
+    [ObservableProperty] private string _footerCenter;
+    [ObservableProperty] private string _footerRight;
     [ObservableProperty] private string _pdfPassword;
 
     /// <summary>AES-256 readers use at most 127 UTF-8 bytes of a password: the box takes no more.</summary>
@@ -1832,6 +1844,12 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         // Only for a PDF target, where they are shown: a password left behind by it must not lock nothing.
         pdf.Watermark = ShowPdfBuild ? Watermark.Trim() : "";
         pdf.PageNumbers = ShowPdfBuild && PageNumbers;
+        pdf.HeaderLeft = ShowPdfBuild ? HeaderLeft.Trim() : "";
+        pdf.HeaderCenter = ShowPdfBuild ? HeaderCenter.Trim() : "";
+        pdf.HeaderRight = ShowPdfBuild ? HeaderRight.Trim() : "";
+        pdf.FooterLeft = ShowPdfBuild ? FooterLeft.Trim() : "";
+        pdf.FooterCenter = ShowPdfBuild ? FooterCenter.Trim() : "";
+        pdf.FooterRight = ShowPdfBuild ? FooterRight.Trim() : "";
         // PDF/A can't be encrypted, so the box is off while it is ticked.
         pdf.Password = ShowPdfBuild && !PdfA ? PdfPassword : "";
         pdf.PasswordLeftOut = false;

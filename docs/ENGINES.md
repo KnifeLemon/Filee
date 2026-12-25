@@ -1483,7 +1483,7 @@ preset whose range has a word needs Filee 2.7.0 in the gallery: an older Filee r
 - Only the page content comes along (as in any N-up): the values of filled form fields, link and comment
   annotations and bookmarks of the source are not on the sheets.
 
-## PDF watermark, page numbers and password
+## PDF watermark, page numbers, header, footer and password
 
 A preset that writes PDF can finish every PDF it makes (`PdfOptions.Watermark`, `PageNumbers`, `Password`;
 `Pdf/PdfFinishing.cs`, PDFsharp only). `JobQueue` runs it (`IPdfFinisher`) on each PDF a file became, whichever engine
@@ -1492,7 +1492,11 @@ wrote it (PDFsharp, rhwp, LibreOffice, Ghostscript …), and once on a merged PD
 - **Watermark**: the text in light grey (22 % opacity), bold, along the page's diagonal over the content, at 70 % of
   the diagonal and at most a quarter of the short side high.
 - **Page numbers**: "3 / 10", 9 pt dark grey, centred 10 mm above the bottom edge.
-- Both go on the page as it is shown: centred in its crop box (the media box when it has none), the right way up
+- **Header and footer** (#2298, `HeaderLeft` … `FooterRight`): up to 100 characters each at the left, centre and right,
+  drawn like the page number, 10 mm from the edges. `{page}`, `{pages}`, `{date}` (today, yyyy-MM-dd) and `{file}`
+  (the source's name without its extension; a merged PDF's own name) are filled in. A text too wide for its part of the
+  line (all, half or a third of it) is made smaller. Page numbers follow a footer in the centre on the same line.
+- All go on the page as it is shown: centred in its crop box (the media box when it has none), the right way up
   for its `/Rotate`. The page is drawn on unturned and its `/Rotate` put back.
 - Text is drawn as glyph outlines (`Vector/GlyphOutlines.cs`, HarfBuzz shaping, shared with SVG text in PDFs). Any
   script works with a font the PC has for it (Skia's font fallback, else Arial or the default face), and no font is

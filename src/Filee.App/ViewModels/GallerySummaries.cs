@@ -95,6 +95,15 @@ internal static class GallerySummaries
                 yield return loc["presets.ocr"];
             if (pdf.Watermark.Length > 0)
                 yield return $"{loc["presets.watermark"]}: “{pdf.Watermark}”";
+            foreach (var (part, texts) in new[]
+            {
+                ("presets.pdf_header", new[] { pdf.HeaderLeft, pdf.HeaderCenter, pdf.HeaderRight }),
+                ("presets.pdf_footer", [pdf.FooterLeft, pdf.FooterCenter, pdf.FooterRight]),
+            })
+            {
+                if (texts.Any(text => text.Length > 0))
+                    yield return $"{loc[part]}: “{string.Join(" · ", texts.Where(text => text.Length > 0))}”";
+            }
         }
         if (pdf.PageRange.Length > 0)
             yield return loc.Format("gallery.option.pages", pdf.PageRange);

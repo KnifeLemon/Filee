@@ -336,14 +336,14 @@ public interface IPdfMerger
 }
 
 /// <summary>
-/// Adds a watermark and page numbers to a finished PDF and locks it with a password
+/// Adds a watermark, page numbers, a header and a footer to a finished PDF and locks it with a password
 /// (<see cref="Presets.PdfOptions.FinishesPdf"/>). Implemented by the PDF engine; <see cref="JobQueue"/> runs it on
 /// every PDF a job writes, whichever engine made it, and on a merged PDF once, after merging.
 /// </summary>
 public interface IPdfFinisher
 {
-    /// <summary>Rewrites <paramref name="path"/> in place.</summary>
-    Task FinishAsync(string path, Presets.PdfOptions options, CancellationToken cancellationToken);
+    /// <summary>Rewrites <paramref name="path"/> in place; <paramref name="fileName"/> is what <c>{file}</c> in a header stands for.</summary>
+    Task FinishAsync(string path, Presets.PdfOptions options, string fileName, CancellationToken cancellationToken);
 }
 
 /// <summary>
