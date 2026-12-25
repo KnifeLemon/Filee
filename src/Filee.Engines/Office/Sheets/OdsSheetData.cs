@@ -37,13 +37,24 @@ internal sealed class OdsSheetData
                 _validations.TryAdd(name, validation);
         }
         book.LeaveOut(SheetFilters.PivotsPart, spreadsheet.Elements(Table + "data-pilot-tables").Elements(Table + "data-pilot-table").Count());
+        book.LeaveOut(SheetLosses.ExternalPart, spreadsheet.Elements(Table + "dde-links").Elements(Table + "dde-link").Count());
+        book.LeaveOut(SheetLosses.HistoryPart, spreadsheet.Elements(Table + "tracked-changes").Count());
+        book.LeaveOut(SheetLosses.ConnectionsPart, spreadsheet.Elements(Table + "database-ranges").Elements(Table + "database-range").Elements()
+            .Count(e => e.Name == Table + "database-source-sql" || e.Name == Table + "database-source-table" || e.Name == Table + "database-source-query"));
         if ((string?)spreadsheet.Attribute(Table + "structure-protected") == "true")
-            book.LeaveOut(SpreadsheetConverter.ProtectionPart);
+            book.Protection = new BookProtection(Structure: true, Windows: false, SheetProtection.PasswordOfOds(book, spreadsheet));
     }
 
     /// <summary>Whether a file of the package is a macro: a module of Calc's own, or a script; the lists of the libraries are there without any too.</summary>
     public static bool IsMacro(string path) => path.StartsWith("Scripts/", StringComparison.Ordinal) && !path.EndsWith('/')
         || path.StartsWith("Basic/", StringComparison.Ordinal) && path.EndsWith(".xml", StringComparison.Ordinal) && !path.EndsWith("/script-lc.xml", StringComparison.Ordinal) && !path.EndsWith("/script-lb.xml", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Whether a table is Calc's copy of a sheet of another workbook ("'file:///C:/prices.ods'#$Sheet1"), for the formulas
+    /// that point there: it isn't a sheet of this one.
+    /// </summary>
+    public static bool IsCopyOfOther(XElement table) =>
+        table.Element(Table + "table-source") is not null && ((string?)table.Attribute(Table + "name") ?? "").Contains("'#$", StringComparison.Ordinal);
 
     // ───────────────────────── Names ─────────────────────────
 
@@ -104,8 +115,9 @@ internal sealed class OdsSheetData
         _cells.Clear();
         _open.Clear();
         _ranges = 0;
-        if ((string?)table.Attribute(Table + "protected") == "true")
-            _book.LeaveOut(SpreadsheetConverter.ProtectionPart);
+        sheet.Protection = SheetProtection.OfOds(_book, table);
+        _book.LeaveOut(SheetLosses.ExternalPart, table.Elements(Table + "table-source").Count() + table.Descendants(Table + "cell-range-source").Count());
+        _book.LeaveOut(SheetLosses.ScenariosPart, table.Elements(Table + "scenario").Count());
     }
 
     private static SheetValidation? Validation(XElement element, List<CellRange> ranges)

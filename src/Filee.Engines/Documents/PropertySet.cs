@@ -1,20 +1,24 @@
 // The summary information of compound file documents (HWP's \005HwpSummaryInformation, Office's
 // \005SummaryInformation): an OLE property set stream with a header, the offset of its first section, then property id /
-// offset pairs. Only the title (property 2) is read, a UTF-16 string or one in the code page property 1 names.
+// offset pairs. Only texts are read, such as the title (property 2): a UTF-16 string or one in the code page property 1
+// names.
 
 using System.Buffers.Binary;
 using System.Text;
 
 namespace Filee.Engines.Documents;
 
-/// <summary>Reads the title of an OLE summary information property set.</summary>
+/// <summary>Reads the texts of an OLE summary information property set.</summary>
 internal static class PropertySet
 {
     private const uint TitleId = 2;
     private const uint CodePageId = 1;
 
     /// <summary>The title in <paramref name="bytes"/>; null when there is none or the stream is damaged.</summary>
-    public static string? Title(byte[]? bytes)
+    public static string? Title(byte[]? bytes) => Text(bytes, TitleId);
+
+    /// <summary>The text of property <paramref name="wanted"/> of the first section; null when there is none or the stream is damaged.</summary>
+    public static string? Text(byte[]? bytes, uint wanted)
     {
         if (bytes is null || bytes.Length < 48)
             return null;
@@ -22,7 +26,7 @@ internal static class PropertySet
         if (section > bytes.Length - 8)
             return null;
         var count = BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan((int)section + 4));
-        uint? titleOffset = null;
+        uint? found = null;
         var codePage = 1252;
         for (var i = 0L; i < count && section + 8 + i * 8 + 8 <= bytes.Length; i++)
         {
@@ -31,12 +35,12 @@ internal static class PropertySet
             var offset = section + (long)BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(entry + 4));
             if (offset > bytes.Length - 8)
                 continue;
-            if (id == TitleId)
-                titleOffset = (uint)offset;
+            if (id == wanted)
+                found = (uint)offset;
             else if (id == CodePageId && BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan((int)offset)) == 2)
                 codePage = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan((int)offset + 4));
         }
-        if (titleOffset is not { } at)
+        if (found is not { } at)
             return null;
         var type = BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan((int)at));
         var length = (long)BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan((int)at + 4));

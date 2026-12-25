@@ -7,8 +7,18 @@ internal sealed partial class XlsbReader
 {
     private const int DVal = 64;
     private const int DVal14 = 1053;
-    private const int SheetProtection = 535;
-    private const int BookProtection = 534;
+    private const int SheetLocks = 535; // BrtSheetProtection
+    private const int SheetLocksIso = 678;
+    private const int BookLocks = 534; // BrtBookProtection
+    private const int BookLocksIso = 677;
+    private const int EditableRange = 536; // BrtRangeProtection
+    private const int EditableRangeIso = 680;
+    private const int FileSharing = 548;
+    private const int FileSharingIso = 676;
+    private const int UserBookView = 397;
+    private const int BeginUserShViews = 422;
+    private const int BeginScenMan = 500;
+    private const int BkHim = 562;
 
     /// <summary>The filter of a sheet or a table, from its records (161 to 175).</summary>
     private sealed class FilterRecords(Workbook book)

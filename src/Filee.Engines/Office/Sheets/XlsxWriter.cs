@@ -82,7 +82,7 @@ internal static partial class XlsxWriter
                 + (drawings[i] is null ? "" : "<drawing r:id=\"rId1\"/>") + (notes[i].Count > 0 ? "<legacyDrawing r:id=\"rIdNotes\"/>" : "") + (headers[i] is null ? "" : "<legacyDrawingHF r:id=\"rIdHeaders\"/>")
                 + (tables[i].Count == 0 ? "" : $"<tableParts count=\"{tables[i].Count}\">{string.Concat(tables[i].Select((_, n) => $"<tablePart r:id=\"rIdTable{n + 1}\"/>"))}</tableParts>")
                 + Extensions(extended, Sparklines(book, s, links));
-            return SheetXml(s, styles, digit, selected: i == active, s.Formulas.Count > 0 ? formulas : null, filters[i] is { } filter ? Filter(filter) : "", rest);
+            return SheetXml(s, styles, digit, selected: i == active, s.Formulas.Count > 0 ? formulas : null, SheetProtection.Xml(book, s) + (filters[i] is { } filter ? Filter(filter) : ""), rest);
         }).ToList();
         var definedNames = new StringBuilder();
         for (var i = 0; i < sheets.Count; i++)
@@ -109,7 +109,7 @@ internal static partial class XlsxWriter
             string.Concat(sheets.Select((_, i) => $"""<Relationship Id="rId{i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet{i + 1}.xml"/>""")) +
             """<Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>""");
         Add(zip, "xl/workbook.xml",
-            $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="{Main}" xmlns:r="{RelationshipsNs}"><bookViews><workbookView activeTab="{active}"/></bookViews><sheets>""" +
+            $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="{Main}" xmlns:r="{RelationshipsNs}">{BookProtection.Xml(book)}<bookViews><workbookView activeTab="{active}"/></bookViews><sheets>""" +
             string.Concat(names.Select((name, i) => $"""<sheet name="{Escape(name)}" sheetId="{i + 1}"{State(i)} r:id="rId{i + 1}"/>""")) +
             "</sheets>" + (definedNames.Length > 0 ? $"<definedNames>{definedNames}</definedNames>" : "") + "</workbook>");
         Add(zip, "xl/styles.xml", styles.Xml());
@@ -242,7 +242,7 @@ internal static partial class XlsxWriter
     }
 
     /// <param name="digit">The width of the default font's digits in pixels, for sheets whose widths are lengths.</param>
-    /// <param name="filter">What comes before the merged cells: the filter.</param>
+    /// <param name="filter">What comes before the merged cells: the protection and the filter.</param>
     /// <param name="rest">What follows the merged cells: conditional formats, validations, links, the page setup, drawings and extensions.</param>
     private static string SheetXml(Worksheet sheet, StyleTable styles, int digit, bool selected, SheetFormulas? formulas, string filter, string rest)
     {
@@ -255,7 +255,7 @@ internal static partial class XlsxWriter
         if (sheet.WidthsInPoints || Math.Abs(sheet.DefaultColumnWidth - Worksheet.StandardColumnWidth) > 0.005)
             sb.Append(CultureInfo.InvariantCulture, $"""defaultColWidth="{SheetPagination.WidthDigits(sheet, sheet.DefaultColumnWidth, digit):0.####}" """);
         sb.Append("/>");
-        Columns(sb, sheet, digit);
+        Columns(sb, sheet, digit, styles);
 
         sb.Append("<sheetData>");
         var rows = new SortedSet<int>(sheet.Rows.Keys);
@@ -263,10 +263,13 @@ internal static partial class XlsxWriter
         rows.UnionWith(sheet.AutoRowHeights.Where(r => r.Value != standard).Select(r => r.Key));
         rows.UnionWith(sheet.HiddenRows);
         rows.UnionWith(sheet.RowOutline.Levels.Keys);
+        rows.UnionWith(sheet.UnlockedRows.Keys);
         rows.UnionWith(sheet.RowOutline.Collapsed.Where(r => r is >= 0 and <= SheetPagination.MaxRow));
         foreach (var row in rows)
         {
             sb.Append(CultureInfo.InvariantCulture, $"<row r=\"{row + 1}\"");
+            if (sheet.UnlockedRows.TryGetValue(row, out var unlocked))
+                sb.Append(CultureInfo.InvariantCulture, $" s=\"{styles.Lock(unlocked)}\" customFormat=\"1\"");
             if (sheet.RowHeights.TryGetValue(row, out var height))
                 sb.Append(CultureInfo.InvariantCulture, $" ht=\"{height:0.##}\" customHeight=\"1\"");
             else if (sheet.AutoRowHeights.TryGetValue(row, out var fitted) && fitted != standard && fitted is > 0 and <= 409.5)
@@ -292,10 +295,10 @@ internal static partial class XlsxWriter
     }
 
     /// <summary>&lt;cols&gt;: runs of neighbouring columns with the same width and visibility share one element.</summary>
-    private static void Columns(StringBuilder sb, Worksheet sheet, int digit)
+    private static void Columns(StringBuilder sb, Worksheet sheet, int digit, StyleTable styles)
     {
         var outline = sheet.ColumnOutline;
-        var columns = sheet.ColumnWidths.Keys.Union(sheet.HiddenColumns).Union(outline.Levels.Keys).Union(outline.Collapsed.Where(c => c is >= 0 and <= SheetPagination.MaxColumn)).Order().ToList();
+        var columns = sheet.ColumnWidths.Keys.Union(sheet.HiddenColumns).Union(outline.Levels.Keys).Union(sheet.UnlockedColumns).Union(outline.Collapsed.Where(c => c is >= 0 and <= SheetPagination.MaxColumn)).Order().ToList();
         if (columns.Count == 0)
             return;
         sb.Append("<cols>");
@@ -305,11 +308,12 @@ internal static partial class XlsxWriter
             var width = sheet.ColumnWidth(first);
             var hidden = sheet.HiddenColumns.Contains(first);
             var group = Outline(outline, first);
+            var unlocked = sheet.UnlockedColumns.Contains(first);
             var last = first;
             while (++i < columns.Count && columns[i] == last + 1 && sheet.ColumnWidth(columns[i]) == width && sheet.HiddenColumns.Contains(columns[i]) == hidden
-                && !outline.Collapsed.Contains(first) && Outline(outline, columns[i]) == group)
+                && !outline.Collapsed.Contains(first) && Outline(outline, columns[i]) == group && sheet.UnlockedColumns.Contains(columns[i]) == unlocked)
                 last = columns[i];
-            sb.Append(CultureInfo.InvariantCulture, $"<col min=\"{first + 1}\" max=\"{last + 1}\" width=\"{SheetPagination.WidthDigits(sheet, width, digit):0.####}\" customWidth=\"1\"{(hidden ? " hidden=\"1\"" : "")}{group}/>");
+            sb.Append(CultureInfo.InvariantCulture, $"<col min=\"{first + 1}\" max=\"{last + 1}\" width=\"{SheetPagination.WidthDigits(sheet, width, digit):0.####}\" customWidth=\"1\"{(hidden ? " hidden=\"1\"" : "")}{(unlocked ? $" style=\"{styles.Lock(true)}\"" : "")}{group}/>");
         }
         sb.Append("</cols>");
     }
@@ -460,6 +464,9 @@ internal static partial class XlsxWriter
             _fonts.Add(Font(CellStyle.Default)); // the Normal style's: Excel counts column widths in its digits
         }
 
+        /// <summary>The cellXfs index of plain cells that are locked or not.</summary>
+        public int Lock(bool unlocked) => unlocked ? Index(CellStyle.Default with { Unlocked = true }, null) : 0;
+
         /// <summary>The cellXfs index of a style with a number format (null = General).</summary>
         public int Index(CellStyle style, string? format)
         {
@@ -501,8 +508,9 @@ internal static partial class XlsxWriter
                 alignment.Append(CultureInfo.InvariantCulture, $" indent=\"{Math.Min(style.Indent, 250)}\"");
             if (style.Rotation is CellStyle.Stacked or >= -90 and <= 90 and not 0)
                 alignment.Append(CultureInfo.InvariantCulture, $" textRotation=\"{(style.Rotation < 0 ? 90 - style.Rotation : style.Rotation)}\"");
-            var xf = $"""<xf numFmtId="{formatId}" fontId="{fontId}" fillId="{fillId}" borderId="{borderId}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">""" +
-                     (alignment.Length > 0 ? $"<alignment{alignment}/>" : "") + "</xf>";
+            var protection = (style.Unlocked ? " locked=\"0\"" : "") + (style.HidesFormula ? " hidden=\"1\"" : "");
+            var xf = $"""<xf numFmtId="{formatId}" fontId="{fontId}" fillId="{fillId}" borderId="{borderId}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"{(protection.Length > 0 ? " applyProtection=\"1\"" : "")}>""" +
+                     (alignment.Length > 0 ? $"<alignment{alignment}/>" : "") + (protection.Length > 0 ? $"<protection{protection}/>" : "") + "</xf>";
             _xfXml.Add(xf);
             return _xfs[(style, format)] = _xfXml.Count - 1;
         }

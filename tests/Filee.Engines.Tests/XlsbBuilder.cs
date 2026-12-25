@@ -288,7 +288,7 @@ internal sealed class XlsbBuilder
 
     private static byte[] Xf(int parent, (int Format, int Font, int Fill, int Border, int Rotation, int Indent, int Horizontal, int Vertical, bool Wrap, bool Shrink) xf)
     {
-        var alignment = (ushort)(xf.Horizontal | xf.Vertical << 3 | (xf.Wrap ? 0x40 : 0) | (xf.Shrink ? 0x100 : 0));
+        var alignment = (ushort)(xf.Horizontal | xf.Vertical << 3 | (xf.Wrap ? 0x40 : 0) | (xf.Shrink ? 0x100 : 0) | 0x1000); // locked
         return [.. U16((ushort)parent), .. U16((ushort)xf.Format), .. U16((ushort)xf.Font), .. U16((ushort)xf.Fill), .. U16((ushort)xf.Border),
             (byte)xf.Rotation, (byte)xf.Indent, .. U16(alignment), .. U16(0)];
     }

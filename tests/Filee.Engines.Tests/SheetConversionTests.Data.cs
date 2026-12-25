@@ -249,9 +249,10 @@ public partial class SheetConversionTests
     }
 
     /// <summary>Writes a workbook and changes one of its parts.</summary>
-    private string Changed(Workbook book, string format, params (string Part, string Old, string New)[] changes)
+    private string Changed(Workbook book, string format, params (string Part, string Old, string New)[] changes) => Changed(Save(book, format), changes);
+
+    private static string Changed(string path, params (string Part, string Old, string New)[] changes)
     {
-        var path = Save(book, format);
         using var zip = ZipFile.Open(path, ZipArchiveMode.Update);
         foreach (var (name, old, now) in changes)
         {
@@ -270,19 +271,19 @@ public partial class SheetConversionTests
     }
 
     [Fact]
-    public async Task Protection_macros_and_pivot_tables_are_named()
+    public async Task Macros_and_pivot_tables_are_named()
     {
         var xlsx = Changed(DataBook(), "xlsx",
             ("xl/worksheets/sheet1.xml", "</sheetData>", "</sheetData><sheetProtection sheet=\"1\"/>"),
             ("xl/_rels/workbook.xml.rels", "</Relationships>", "<Relationship Id=\"rIdMacros\" Type=\"http://schemas.microsoft.com/office/2006/relationships/vbaProject\" Target=\"vbaProject.bin\"/></Relationships>"),
             ("xl/vbaProject.bin", "", "x"));
-        Assert.Equal([new("notice.sheets_left_out.protection", 0), new("notice.sheets_left_out.macros", 0)], (await Convert(xlsx, "ods"))!.Parts);
+        Assert.Equal([new("notice.sheets_left_out.macros", 0)], (await Convert(xlsx, "ods"))!.Parts);
 
         var ods = Changed(DataBook(), "ods",
             ("content.xml", "<table:table table:name=\"Bob&apos;s\"", "<table:table table:protected=\"true\" table:name=\"Bob&apos;s\""),
             ("content.xml", "</office:spreadsheet>", "<table:data-pilot-tables><table:data-pilot-table table:name=\"P\" table:target-range-address=\"$'Bob&apos;s'.$C$1:.$D$3\"/></table:data-pilot-tables></office:spreadsheet>"),
             ("Basic/Standard/script-lb.xml", "", "<x/>"), ("Basic/Standard/Module1.xml", "", "<x/>"));
-        Assert.Equal([new("notice.sheets_left_out.pivots", 1), new("notice.sheets_left_out.protection", 0), new("notice.sheets_left_out.macros", 0)],
+        Assert.Equal([new("notice.sheets_left_out.pivots", 1), new("notice.sheets_left_out.macros", 0)],
             (await Convert(ods, "xlsx"))!.Parts);
     }
 
@@ -399,14 +400,14 @@ public partial class SheetConversionTests
         sheet.ExtraRecords.Add(XlsbRecords.Encode(166, []));
         sheet.ExtraRecords.Add(XlsbRecords.Encode(164, []));
         sheet.ExtraRecords.Add(XlsbRecords.Encode(162, []));
-        sheet.ExtraRecords.Add(XlsbRecords.Encode(535, [0, 0, 1, .. new byte[71]]));
+        sheet.ExtraRecords.Add(XlsbRecords.Encode(535, [0, 0, 1, .. new byte[63]]));
         var path = file.SaveXlsb(Path.Combine(fx.NewFolder(), "book.xlsb"));
 
         var book = ReadWhole(path);
 
         Assert.Equal(At("A1:C10"), book.Sheets[0].Filter!.Range);
         Assert.Equal("1 [t1] False [] False  False", Say(Assert.Single(book.Sheets[0].Filter!.Columns)));
-        Assert.Equal(1, book.LeftOut["protection"]);
+        Assert.Equal(SheetAllowed.None, book.Sheets[0].Protection!.Allowed);
 
         foreach (var damaged in (byte[][])[[1, 2, 3], [.. BitConverter.GetBytes(0x00080101u), 0xFF, 0xFF, 0xFF, 0x7F, .. Range(0, 1, 0, 1)]])
         {

@@ -25,6 +25,9 @@ internal static class XlsLayout
         /// <summary>Cell formats by XF index.</summary>
         public List<CellStyle> Styles { get; } = [];
 
+        /// <summary>What locks the workbook, for another spreadsheet.</summary>
+        public BookProtection? Protection { get; set; }
+
         public string? DefaultFontName { get; set; }
         public double? DefaultFontSize { get; set; }
 
@@ -117,6 +120,9 @@ internal static class XlsLayout
         /// <summary>What is on the sheet and isn't read, by the names <see cref="Workbook.LeaveOut"/> counts it under; for another spreadsheet.</summary>
         public Dictionary<string, int> NotRead { get; } = [];
 
+        /// <summary>What locks the sheet, for another spreadsheet.</summary>
+        public SheetProtection? Protection { get; set; }
+
         /// <summary>The columns of the sheet's filter with their criteria and the filter's range, and the data validations (null for ones that couldn't be read), for another spreadsheet.</summary>
         public List<FilterColumn> FilterColumns { get; } = [];
         public CellRange? FilterRange { get; set; }
@@ -168,6 +174,7 @@ internal static class XlsLayout
     public static Book Read(XlsFile file, XlsCells? cells, bool whole = false)
     {
         var book = new Book();
+        var (lockedStructure, lockedWindows, verifier) = (false, false, (ushort)0);
         var offsets = new List<int>();
         var sheetIndexes = new Dictionary<int, int>(); // BOUNDSHEET position (all sheets) → worksheet index
         var fonts = new List<FontRecord>();
@@ -191,6 +198,8 @@ internal static class XlsLayout
         var biff8 = file.Version == 8;
         int? active = null;
         var position = 0;
+        if (whole && file.HasRevisions)
+            book.NotRead[SheetLosses.HistoryPart] = 1;
         foreach (var record in file.Records(0))
         {
             cells?.Global(record);
@@ -284,10 +293,25 @@ internal static class XlsLayout
                     book.NotRead.Remove(SpreadsheetConverter.MacrosPart);
                     break;
                 case 0x0012 or 0x0019 when whole && data.Length >= 2 && BinaryPrimitives.ReadUInt16LittleEndian(data) != 0: // Protect, WinProtect
+                    (lockedStructure, lockedWindows) = (lockedStructure || record.Id == 0x0012, lockedWindows || record.Id == 0x0019);
+                    break;
+                case 0x0013 when whole && data.Length >= 2: // Password
+                    verifier = BinaryPrimitives.ReadUInt16LittleEndian(data);
+                    break;
+                case 0x0876 when whole: // DConn
+                    book.NotRead[SheetLosses.ConnectionsPart] = 1;
+                    break;
+                case 0x01A9 when whole: // UserBView
+                    book.NotRead[SheetLosses.ScenariosPart] = 1;
+                    break;
+                case 0x0086 when whole: // WriteProtect: a password to write the file
+                case 0x005B when whole && data.Length >= 4 && BinaryPrimitives.ReadUInt32LittleEndian(data) != 0: // FileSharing: opens to read only, or the password's verifier
                     book.NotRead[SpreadsheetConverter.ProtectionPart] = 1;
                     break;
                 case 0x01AE when biff8: // SUPBOOK
                     links.Add(data.Length >= 4 && BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(2)) == 0x0401);
+                    if (whole && data.Length >= 4 && BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(2)) is not (0x0401 or 0x3A01)) // neither this workbook nor add-in functions
+                        book.NotRead[SheetLosses.ExternalPart] = 1;
                     break;
                 case 0x0017 when biff8: // EXTERNSHEET
                     for (var i = 2; i + 6 <= data.Length; i += 6)
@@ -322,6 +346,8 @@ internal static class XlsLayout
                 Script = font.Script switch { 1 => 1, 2 => -1, _ => 0 },
             };
         }
+        if (lockedStructure || lockedWindows)
+            book.Protection = new BookProtection(lockedStructure, lockedWindows, PasswordCheck.OfVerifier(verifier));
         // The sheets formulas refer to by index, and names by number from 1.
         string? SheetOf(int index) => index < references.Count && references[index] is var (link, first, last) && link < links.Count && links[link] && first == last
             && sheetIndexes.TryGetValue(first, out var at) && worksheetNames[at] is { Length: > 0 } sheetName ? sheetName : null;
@@ -334,7 +360,7 @@ internal static class XlsLayout
             book.DefaultFontSize = normal.Size is > 0 and <= 409 ? normal.Size : null;
         }
         foreach (var xf in xfs)
-            book.Styles.Add(Style(xf, Font(BinaryPrimitives.ReadUInt16LittleEndian(xf)), Color));
+            book.Styles.Add(Style(xf, Font(BinaryPrimitives.ReadUInt16LittleEndian(xf)), Color, whole));
         // A program that doesn't know XFEXT keeps the records but not their formats: XFCRC tells. shortcut: by the
         // number of XF records; its checksum of them would also tell formats changed in place.
         if (extendedXfs is null || extendedXfs == xfs.Count)
@@ -485,6 +511,7 @@ internal static class XlsLayout
         var (frozen, pageBreaks) = (false, false);
         var (splitRow, splitColumn) = (0, 0);
         var selections = new Dictionary<int, SheetView>();
+        var (locked, allowed, verifier, editable) = (false, SheetAllowed.Selecting | SheetAllowed.Objects | SheetAllowed.Scenarios, (ushort)0, 0);
         int? noteObject = null; // the note whose text comes next
         var noteTexts = new Dictionary<int, (string Text, List<(int, int)> Runs)>();
         var noteBoxes = new Dictionary<int, Anchor>();
@@ -553,6 +580,8 @@ internal static class XlsLayout
                         var hidden = (data[8] & 0x01) != 0 || width == 0;
                         for (var c = first; c <= last; c++)
                             sheet.Columns[c] = (width, hidden);
+                        if (whole && cells!.IsUnlocked(BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(6))))
+                            cells.Sheet.UnlockedColumns.UnionWith(Enumerable.Range(first, Math.Max(0, last - first + 1)));
                         var levels = whole ? BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(8)) : 0;
                         for (var c = first; c <= last && levels > 0xFF; c++)
                             sheet.ColumnOutline.Set(c, levels >> 8 & 0x07, (levels & 0x1000) != 0 && c == (sheet.ColumnOutline.SummaryBefore ? last : first));
@@ -575,6 +604,8 @@ internal static class XlsLayout
                         sheet.Rows[BinaryPrimitives.ReadUInt16LittleEndian(data)] = (height, (flags & 0x40) != 0, (flags & 0x20) != 0);
                         if (whole)
                             sheet.RowOutline.Set(BinaryPrimitives.ReadUInt16LittleEndian(data), flags & 0x07, (flags & 0x10) != 0);
+                        if (whole && biff8 && data.Length >= 16 && (flags & 0x80) != 0) // the row has a format of its own
+                            cells!.Sheet.LockRow(BinaryPrimitives.ReadUInt16LittleEndian(data), cells.IsUnlocked(BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(14)) & 0x0FFF));
                         break;
                     }
                 case 0x00A1 when data.Length >= 12: // SETUP; BIFF4 ends after the flags
@@ -646,6 +677,17 @@ internal static class XlsLayout
                 case 0x0081 when data.Length >= 2: // WSBOOL
                     fitToPage = (BinaryPrimitives.ReadUInt16LittleEndian(data) & 0x0100) != 0;
                     (sheet.RowOutline.SummaryBefore, sheet.ColumnOutline.SummaryBefore) = ((data[0] & 0x40) == 0, (data[0] & 0x80) == 0);
+                    if (whole && biff8 && (data[0] & 0x10) != 0)
+                        sheet.NotRead[SheetLosses.SheetsPart] = 1; // a dialog sheet: an empty one stands for it
+                    break;
+                case 0x00AE or 0x01AA when whole: // ScenMan, UserSViewBegin
+                    sheet.NotRead[SheetLosses.ScenariosPart] = 1;
+                    break;
+                case 0x01AD when whole: // Qsi: a query table
+                    sheet.NotRead[SheetLosses.ConnectionsPart] = 1;
+                    break;
+                case 0x00E9 when whole: // BkHim: a picture behind the cells, in the window only
+                    sheet.NotRead[SpreadsheetConverter.PicturesPart] = sheet.NotRead.GetValueOrDefault(SpreadsheetConverter.PicturesPart) + 1;
                     break;
                 case 0x01B6 when noteObject is { } textOf && data.Length >= 14: // TXO: a note's text
                     noteObject = null;
@@ -684,8 +726,23 @@ internal static class XlsLayout
                 case 0x00B0 when cells is { Rich: true }: // SxView
                     sheet.NotRead[SheetFilters.PivotsPart] = sheet.NotRead.GetValueOrDefault(SheetFilters.PivotsPart) + 1;
                     break;
-                case 0x0012 when cells is { Rich: true } && data.Length >= 2 && BinaryPrimitives.ReadUInt16LittleEndian(data) != 0: // Protect
-                    sheet.NotRead[SpreadsheetConverter.ProtectionPart] = 1;
+                case 0x0012 when whole && data.Length >= 2: // Protect
+                    locked = BinaryPrimitives.ReadUInt16LittleEndian(data) != 0;
+                    break;
+                case 0x00DD or 0x0063 when whole && data.Length >= 2 && BinaryPrimitives.ReadUInt16LittleEndian(data) != 0: // ScenarioProtect, ObjProtect
+                    allowed &= ~(record.Id == 0x00DD ? SheetAllowed.Scenarios : SheetAllowed.Objects);
+                    break;
+                case 0x0013 when whole && data.Length >= 2: // Password
+                    verifier = BinaryPrimitives.ReadUInt16LittleEndian(data);
+                    break;
+                case 0x0867 when whole && data.Length >= 23 && BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(12)) == 2: // FeatHdr of ISFPROTECTION: an EnhancedProtection
+                    {
+                        const SheetAllowed Told = SheetAllowed.Objects | SheetAllowed.Scenarios; // by records of their own
+                        allowed = allowed & Told | (SheetAllowed)(BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(19)) & 0x7FFF) & ~Told;
+                        break;
+                    }
+                case 0x0868 when whole && data.Length >= 14 && BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(12)) == 2: // Feat: a range with a password of its own
+                    editable++;
                     break;
                 case 0x0011 when data.Length >= 2 && BinaryPrimitives.ReadUInt16LittleEndian(data) != 0: // CALCITER
                     sheet.Iterates = true;
@@ -746,6 +803,12 @@ internal static class XlsLayout
         sheet.FrozenRows = frozen ? splitRow : 0;
         if (whole)
         {
+            if (locked)
+            {
+                sheet.Protection = new SheetProtection(allowed, PasswordCheck.OfVerifier(verifier));
+                if (editable > 0 || !biff8) // which cells of older files aren't locked isn't read
+                    sheet.NotRead[SheetProtection.RulesPart] = 1;
+            }
             sheet.View = sheet.View with { FrozenColumns = frozen ? splitColumn : 0, Split = frozen ? default : (splitColumn / 20.0, splitRow / 20.0) };
             if (selections.TryGetValue((int)(sheet.View.ActivePane ?? SheetPane.TopLeft), out var selection))
                 sheet.View = sheet.View with { ActiveCell = selection.ActiveCell, Selection = selection.Selection };
@@ -960,7 +1023,7 @@ internal static class XlsLayout
         at + 8 <= data.Length && BinaryPrimitives.ReadDoubleLittleEndian(data.AsSpan(at)) is var value && double.IsFinite(value) ? value : null;
 
     /// <summary>A cell format from a BIFF8 XF record.</summary>
-    private static CellStyle Style(byte[] xf, FontRecord? font, Func<int, string?> color)
+    private static CellStyle Style(byte[] xf, FontRecord? font, Func<int, string?> color, bool whole)
     {
         var alignment = xf[6];
         var horizontal = alignment & 0x07;
@@ -1019,6 +1082,8 @@ internal static class XlsLayout
             Rotation = XlsxReader.Rotation(xf[7]),
             Indent = xf[8] & 0x0F,
             Shrink = (xf[8] & 0x10) != 0,
+            Unlocked = whole && (xf[4] & 0x01) == 0,
+            HidesFormula = whole && (xf[4] & 0x02) != 0,
             Left = Border(borders & 0x0F, (borders >> 16) & 0x7F),
             Right = Border((borders >> 4) & 0x0F, (borders >> 23) & 0x7F),
             Top = Border((borders >> 8) & 0x0F, more & 0x7F),

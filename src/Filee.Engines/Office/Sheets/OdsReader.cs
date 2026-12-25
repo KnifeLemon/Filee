@@ -76,6 +76,15 @@ internal sealed class OdsReader
     /// <summary>The window of a table the settings don't name.</summary>
     private SheetView _usualView = SheetView.Default;
 
+    /// <summary>A cell style hides its cells on a protected sheet.</summary>
+    private bool _hidesContent;
+
+    /// <summary>The columns of the table before each one whose cells aren't locked; null for none.</summary>
+    private int[]? _unlocked;
+
+    /// <summary>Some empty cells of the table aren't locked as their columns are, but are repeated too often to be kept.</summary>
+    private bool _lostLocks;
+
     /// <summary>Rows and columns in groups so far, all tables together.</summary>
     private int _outlined;
     private readonly NumberFormatter _formatter = new();
@@ -153,9 +162,10 @@ internal sealed class OdsReader
         {
             Calculation(spreadsheet.Element(Table + "calculation-settings"), book);
             reader._data = new OdsSheetData(book, spreadsheet);
+            SheetLosses.Properties(book, Load(zip, "meta.xml")?.Root?.Elements().FirstOrDefault(e => e.Name.LocalName == "meta"));
             if (zip.Entries.Any(e => OdsSheetData.IsMacro(e.FullName)))
                 book.LeaveOut(SpreadsheetConverter.MacrosPart);
-            reader._sheetNames = [.. spreadsheet.Elements(Table + "table").Select(table => (string?)table.Attribute(Table + "name") ?? "Sheet")];
+            reader._sheetNames = [.. spreadsheet.Elements(Table + "table").Where(table => !OdsSheetData.IsCopyOfOther(table)).Select(table => (string?)table.Attribute(Table + "name") ?? "Sheet")];
         }
         if (reader._defaultCellStyle?.Element(Style + "text-properties") is { } font)
         {
@@ -175,6 +185,11 @@ internal sealed class OdsReader
         var hidden = new List<XElement>();
         foreach (var table in spreadsheet.Elements(Table + "table"))
         {
+            if (whole && OdsSheetData.IsCopyOfOther(table))
+            {
+                book.LeaveOut(SheetLosses.ExternalPart);
+                continue;
+            }
             var hides = false;
             var tableStyle = reader.Find("table", (string?)table.Attribute(Table + "style-name"));
             if ((string?)tableStyle?.Element(Style + "table-properties")?.Attribute(Table + "display") == "false")
@@ -189,6 +204,8 @@ internal sealed class OdsReader
             var sheet = reader.ReadTable(table);
             sheet.Visibility = hides ? SheetVisibility.Hidden : SheetVisibility.Visible;
             sheet.PageSetup = reader.PageSetup((string?)tableStyle?.Attribute(Style + "master-page-name") ?? "Default");
+            if (whole && tableStyle?.Element(Style + "table-properties")?.Element(Style + "background-image")?.Attribute(XLink + "href") is not null)
+                book.LeaveOut(SpreadsheetConverter.PicturesPart);
             sheet.RightToLeft = whole && (string?)tableStyle?.Element(Style + "table-properties")?.Attribute(Style + "writing-mode") == "rl-tb";
             // table:tab-color; before OpenDocument 1.3 in LibreOffice's own namespace.
             if (whole)
@@ -324,7 +341,8 @@ internal sealed class OdsReader
             props.Apply(style);
             dataStyle = (string?)style.Attribute(Style + "data-style-name") ?? dataStyle;
         }
-        return _cellStyles[name] = (props.ToCellStyle(), dataStyle);
+        _hidesContent |= props.HidesContent;
+        return _cellStyles[name] = (props.ToCellStyle(_whole), dataStyle);
     }
 
     /// <summary>The Excel format code of a data style (cached), null when there is none.</summary>
@@ -560,6 +578,7 @@ internal sealed class OdsReader
         private bool? _bold, _italic, _underline, _double, _strike, _wrap, _shrink, _stacked, _repeat;
         private int? _script;
         private double? _size, _rotation, _indent;
+        private string? _protect;
         private string? _color, _fill, _textAlign, _alignSource, _verticalAlign, _font;
         private CellBorder? _left, _right, _top, _bottom, _diagonalUp, _diagonalDown;
 
@@ -623,6 +642,7 @@ internal sealed class OdsReader
                     _rotation = angle;
                 if (Attr(cell, Style + "direction") is { } direction)
                     _stacked = direction == "ttb";
+                _protect = Attr(cell, Style + "cell-protect") ?? _protect;
                 _diagonalDown = Border(Attr(cell, Style + "diagonal-tl-br")) ?? _diagonalDown;
                 _diagonalUp = Border(Attr(cell, Style + "diagonal-bl-tr")) ?? _diagonalUp;
             }
@@ -701,8 +721,14 @@ internal sealed class OdsReader
 
         private int Indent => _indent is > 0 and < 2000 ? (int)Math.Round(_indent.Value / PointsPerIndent) : 0;
 
-        public CellStyle ToCellStyle() => new()
+        /// <summary>Calc hides the whole cell on a protected sheet, not only its formula: no other format does.</summary>
+        public bool HidesContent => _protect == "hidden-and-protected";
+
+        /// <param name="locks">Whether the cell is locked is read too; without a word on it, it is (as in Calc).</param>
+        public CellStyle ToCellStyle(bool locks) => new()
         {
+            Unlocked = locks && _protect is "none" or "formula-hidden",
+            HidesFormula = locks && _protect is not null && (HidesContent || _protect.Contains("formula-hidden", StringComparison.Ordinal)),
             Bold = _bold ?? false,
             Italic = _italic ?? false,
             Underline = _underline ?? false,
@@ -892,6 +918,22 @@ internal sealed class OdsReader
             c += count;
         }
 
+        (_unlocked, _lostLocks) = (null, false);
+        if (_whole)
+        {
+            foreach (var span in columns)
+            {
+                if (span.DefaultStyle is not null && CellStyleOf(span.DefaultStyle).Style.Unlocked)
+                    sheet.UnlockedColumns.UnionWith(Enumerable.Range(span.Start, span.Count));
+            }
+            if (sheet.UnlockedColumns.Count > 0)
+            {
+                _unlocked = new int[MaxColumns + 1];
+                for (var i = 0; i < MaxColumns; i++)
+                    _unlocked[i + 1] = _unlocked[i] + (sheet.UnlockedColumns.Contains(i) ? 1 : 0);
+            }
+        }
+
         var rows = new List<Span>();
         var autoHeights = new List<(int Start, int Count, double Height)>();
         var r = 0;
@@ -920,11 +962,18 @@ internal sealed class OdsReader
                 lastHeaderRow = r + count - 1;
             }
 
-            var cells = Cells(row, columns, r, count);
+            if (_whole && (string?)row.Attribute(Table + "default-cell-style-name") is { } look && (_unlocked is not null || CellStyleOf(look).Style.Unlocked))
+            {
+                for (var i = 0; i < count && count <= MaxStyledRepeat; i++)
+                    sheet.LockRow(r + i, CellStyleOf(look).Style.Unlocked);
+                _lostLocks |= count > MaxStyledRepeat;
+            }
+            var cells = Cells(row, columns, r, count, sheet);
             Drawings(row, r, sheet, drawings);
             Notes(row, r, sheet, drawings);
             var hasText = cells.Any(run => run.Cell is { Text.Length: > 0 } || run.ColumnSpan > 1 || run.RowSpan > 1 || run.Formula is not null);
             var copies = hasText ? count : cells.Any(run => run.Cell is not null) && count <= MaxStyledRepeat ? count : 0;
+            _lostLocks |= copies == 0 && cells.Any(run => run.Cell is { HasContent: false });
             // Repeats multiply: a row of text repeated a million times across every column is billions of cells.
             _cells += (long)copies * cells.Sum(run => (long)run.Count);
             if (_cells > MaxCells)
@@ -1015,6 +1064,8 @@ internal sealed class OdsReader
         sheet.Drawings.AddRange(drawings.Drawings);
         _conditional.Finish(table, sheet);
         _data?.Finish(table, sheet);
+        if (sheet.Protection is not null && (_lostLocks || _hidesContent))
+            _book!.LeaveOut(SheetProtection.RulesPart);
         sheet.FrozenRows = _frozenRows.TryGetValue(name, out var frozen) ? frozen : _whole ? 0 : headerRows;
         sheet.View = _views.TryGetValue(name, out var view) ? view : _usualView;
         if (_whole && _activeTable == name)
@@ -1254,7 +1305,7 @@ internal sealed class OdsReader
     private static bool IsCollapsed(XElement element) => (string?)element.Attribute(Table + "visibility") is "collapse" or "filter";
 
     /// <summary>The cells of one row element as runs of repeated cells; covered cells (inside a merge) stay empty.</summary>
-    private List<RowCells> Cells(XElement row, List<Span> columns, int rowIndex, int rows)
+    private List<RowCells> Cells(XElement row, List<Span> columns, int rowIndex, int rows, Worksheet sheet)
     {
         var runs = new List<RowCells>();
         var rowDefault = (string?)row.Attribute(Table + "default-cell-style-name");
@@ -1271,11 +1322,17 @@ internal sealed class OdsReader
             {
                 var styleName = (string?)element.Attribute(Table + "style-name") ?? rowDefault ?? ColumnAt(columns, c)?.DefaultStyle;
                 _conditional.Cells(styleName, rowIndex, rows, c, count);
-                var cell = Cell(element, styleName);
+                SheetCell? cell = Cell(element, styleName);
                 if (cell is { Text.Length: 0, Value: null } && (string?)element.Attribute(Office + "value-type") == "string")
                     _conditional.EmptyTexts(rowIndex, rows, c, count);
-                if (cell is { HasContent: false } || cell is { Text.Length: 0 } && count > MaxStyledRepeat)
+                // Empty cells with a style of their own matter if they aren't locked as the rest of their row or column is.
+                var locks = _whole && !cell.HasContent && element.Attribute(Table + "style-name") is not null && (sheet.UnlockedRows.TryGetValue(rowIndex, out var rowUnlocked) ? cell.Style.Unlocked != rowUnlocked
+                    : cell.Style.Unlocked ? _unlocked is null || _unlocked[c + count] - _unlocked[c] < count : _unlocked is not null && _unlocked[c + count] > _unlocked[c]);
+                if (!cell.HasContent && !locks || cell.Text.Length == 0 && count > MaxStyledRepeat)
+                {
+                    _lostLocks |= locks;
                     cell = null;
+                }
                 // Spans past the sheet's edge end there.
                 var columnSpan = Math.Min(Repeat(element, "number-columns-spanned"), MaxColumns);
                 var rowSpan = Math.Min(Repeat(element, "number-rows-spanned"), MaxRows);

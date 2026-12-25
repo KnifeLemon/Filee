@@ -1199,10 +1199,22 @@ the text the spreadsheet shows, the value behind it and its Excel number format.
 - Defined names (`SheetNames.cs`), of the workbook or a sheet: written like formulas, part by part, so names of other
   workbooks, DDE, macros and unknown functions are left out and counted, as are Auto_Open and its kind. XLS gets names of
   one fixed range. Formulas have the places instead of the names.
-- `SpreadsheetConverter.NotKept` names what was lost or counted in the notice `notice.sheets_left_out`. Only named:
-  pivot tables (their cells stay), macros, and protection: which cells were unlocked isn't kept, so protecting the sheet
-  again would lock them. Neither kept nor named: links to other workbooks and data connections (the values stay),
-  custom views and scenarios.
+- Protection (`SheetProtection.cs`), of sheets and of the workbook's structure and windows: which cells, rows and columns
+  are open to typing and which hide their formula, and in XLSX and XLS what a protected sheet still allows (15 settings).
+  OpenDocument has words for none of those settings but selecting cells, nor for locked windows: counted. The check of the
+  password goes along where both formats have the same kind: the 16-bit verifier of XLS, XLSB and XLSX, the salted hash of
+  XLSB and XLSX, and OpenDocument's digest. One can't be made from another, and Filee neither guesses nor recovers
+  passwords: the sheet stays protected, anyone can lift it, and the notice says that the password is gone. Ranges that open with
+  their own password, the element Calc keeps such settings in (nothing documents it), files that ask to be opened read-only,
+  the open cells of Excel 2 to 95 files, and open columns past the 1,024th, where Filee's ODS sheets end, are left out and
+  named.
+- `SpreadsheetConverter.NotKept` names what was lost or counted in the notice `notice.sheets_left_out`. Only named
+  (`SheetLosses.cs`; the values and cells stay): pivot tables, macros, links to other workbooks and programs, queries, data
+  connections and the data model, scenarios and custom views, the change history of shared workbooks, the style of a table
+  (its cells have its looks), pictures behind the cells of a sheet, document properties (title, subject, keywords, comments,
+  category and custom ones), phonetic guides, and dialog sheets, chart sheets without a chart Filee reads and sheets whose part
+  is missing. Neither kept nor named: the author and dates of the file, which nearly every workbook has, page break previews
+  and several sheets selected at once.
 - Checked with tests that write, read back and compare (drawings by the printed page), with the Open XML validator and against
   the specifications. Not opened in Excel or LibreOffice.
 

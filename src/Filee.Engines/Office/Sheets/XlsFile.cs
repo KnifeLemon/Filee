@@ -84,9 +84,10 @@ internal sealed class XlsFile
         if (new FileInfo(path).Length > Limits.MaxPartBytes)
             throw DocumentLimits.TooLarge($"The workbook is larger than {DocumentLimits.Megabytes(Limits.MaxPartBytes)}.");
         byte[] stream;
+        var (revisions, properties) = (false, false);
         if (CompoundFile.HasSignature(path))
         {
-            stream = WorkbookStream(path);
+            stream = WorkbookStream(path, out revisions, out properties);
         }
         else
         {
@@ -97,8 +98,14 @@ internal sealed class XlsFile
         if (!IsBof(stream))
             throw new InvalidDataException("The Excel 97–2003 workbook could not be read: its stream starts neither a workbook nor a worksheet.");
         cancellationToken.ThrowIfCancellationRequested();
-        return new XlsFile(stream, cancellationToken);
+        return new XlsFile(stream, cancellationToken) { HasRevisions = revisions, HasProperties = properties };
     }
+
+    /// <summary>A shared workbook: the changes made to it are in a stream of their own, which isn't read.</summary>
+    public bool HasRevisions { get; private init; }
+
+    /// <summary>The file has a title, a subject, keywords, comments or a category.</summary>
+    public bool HasProperties { get; private init; }
 
     // ───────────────────────── Records ─────────────────────────
 
@@ -244,11 +251,15 @@ internal sealed class XlsFile
     // ───────────────────────── Compound file ─────────────────────────
 
     /// <summary>The workbook's stream: Excel 97's before Excel 5's, which files for both hold side by side.</summary>
-    private static byte[] WorkbookStream(string path)
+    private static byte[] WorkbookStream(string path, out bool revisions, out bool properties)
     {
+        (revisions, properties) = (false, false);
         try
         {
             using var file = CompoundFile.Open(path, Limits);
+            revisions = file.Streams.Contains("Revision Log", StringComparer.OrdinalIgnoreCase);
+            var (summary, more) = (Summary(file, "\u0005SummaryInformation"), Summary(file, "\u0005DocumentSummaryInformation"));
+            properties = new uint[] { 2, 3, 5, 6 }.Any(id => PropertySet.Text(summary, id) is not null) || PropertySet.Text(more, 2) is not null;
             if ((file.Read("Workbook") ?? file.Read("Book")) is { } stream)
                 return stream;
             // One inside a storage, where no document is around it.
@@ -261,6 +272,19 @@ internal sealed class XlsFile
         {
             return Salvage(File.ReadAllBytes(path))
                 ?? throw new InvalidDataException("The Excel 97–2003 workbook could not be read: " + ex.Message, ex);
+        }
+    }
+
+    /// <summary>A property set's stream; null when it is missing or damaged, which doesn't matter to the workbook.</summary>
+    private static byte[]? Summary(CompoundFile file, string name)
+    {
+        try
+        {
+            return file.Read(name);
+        }
+        catch (InvalidDataException)
+        {
+            return null;
         }
     }
 
