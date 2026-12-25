@@ -11,6 +11,10 @@ using Filee.Core.Presets;
 using Filee.Engines.Hwp.Hwpx;
 using Filee.Engines.Pdf;
 using ImageMagick;
+using UglyToad.PdfPig.Content;
+using UglyToad.PdfPig.Core;
+using UglyToad.PdfPig.Graphics.Colors;
+using UglyToad.PdfPig.PdfFonts;
 using static Filee.Engines.Tests.DocxAssert;
 
 namespace Filee.Engines.Tests;
@@ -478,6 +482,103 @@ public class PdfReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     /// <summary>
+    /// A word whose letters differ in colour (a dark label glued to a white entry: CJK text without spaces is one
+    /// word to the extractor) is split into runs of one colour each, so no colour paints over the other.
+    /// </summary>
+    [Fact]
+    public void Letters_of_one_word_with_differing_colours_are_split_into_runs()
+    {
+        Letter Letter(char value, IColor? fill, int sequence) => new(value.ToString(),
+            new PdfRectangle(sequence * 10, 100, sequence * 10 + 8, 108), new PdfRectangle(sequence * 10, 100, sequence * 10 + 8, 108),
+            new PdfPoint(sequence * 10, 100), new PdfPoint(sequence * 10 + 8, 100), 8, 11, null! as FontDetails,
+            TextRenderingMode.Fill, null, fill, 11, sequence);
+
+        var run1 = PdfDocumentReader.ColourRuns([Letter('被', new GrayColor(0), 0), Letter('保', new GrayColor(0), 1)]);
+        Assert.Single(run1);
+        var runs = PdfDocumentReader.ColourRuns([Letter('人', new GrayColor(0), 0), Letter('：', new GrayColor(0), 1),
+            Letter('定', new GrayColor(1), 2), Letter('位', new GrayColor(1), 3)]);
+        Assert.Equal(2, runs.Count);
+        Assert.Equal([0, 1], runs[0].Select(l => l.TextSequence));
+        Assert.Equal([2, 3], runs[1].Select(l => l.TextSequence));
+    }
+
+    /// <summary>
+    /// White text on the plain white paper, with no dark filled rectangle behind it (a placeholder under a stamp or
+    /// a signature line, say), was drawn not to be seen: it stays white instead of turning into readable text the
+    /// PDF never showed.
+    /// </summary>
+    [Fact]
+    public async Task White_text_without_a_dark_cover_stays_white()
+    {
+        var dir = fx.NewFolder();
+        var pdf = new PdfBuilder().NewPage();
+        pdf.Line("To be stamped by the client", 11, pdf.Font(), 50, 100, (255, 255, 255));
+        pdf.Line("Shown on the page", 11, pdf.Font(), 50, 130);
+        var path = pdf.Save(Path.Combine(dir, "placeholder.pdf"));
+
+        var docx = await ConvertAsync(path, "docx");
+
+        ValidPackage(docx);
+        var section = Assert.Single(ReadBack(docx).Sections);
+        var texts = Paragraphs(section.Blocks).SelectMany(p => p.Inlines.OfType<HText>()).ToList();
+        Assert.Contains(texts, t => t.Text.Trim() == "To be stamped by the client" && t.Format.Color == "#FFFFFF");
+        Assert.Contains(texts, t => t.Text.Trim() == "Shown on the page");
+    }
+
+    /// <summary>White text on a picture or a coloured shape shows in the PDF, so it must show without them too.</summary>
+    [Fact]
+    public async Task White_text_on_a_picture_or_a_coloured_band_is_written_in_the_automatic_colour()
+    {
+        var dir = fx.NewFolder();
+        var pdf = new PdfBuilder().NewPage();
+        pdf.Picture(PdfBuilder.Photo(dir, "photo", MagickFormat.Jpeg), 40, 80, 300, 60);
+        pdf.Bar(40, 200, 300, 40, (240, 140, 40));
+        pdf.Line("On a photo", 11, pdf.Font(), 60, 110, (255, 255, 255));
+        pdf.Line("On an orange band", 11, pdf.Font(), 60, 222, (255, 255, 255));
+        pdf.Line("Plain text", 11, pdf.Font(), 60, 300);
+
+        var docx = await ConvertAsync(pdf.Save(Path.Combine(dir, "cover.pdf")), "docx");
+
+        var texts = Paragraphs(Assert.Single(ReadBack(docx).Sections).Blocks).SelectMany(p => p.Inlines.OfType<HText>()).ToList();
+        Assert.Contains(texts, t => t.Text.Contains("photo"));
+        Assert.Contains(texts, t => t.Text.Contains("orange"));
+        Assert.All(texts, t => Assert.NotEqual("#FFFFFF", t.Format.Color));
+    }
+
+    [Fact]
+    public async Task A_word_in_two_colours_stays_one_word()
+    {
+        var pdf = new PdfBuilder().NewPage();
+        pdf.Line("The logo says Fil", 11, pdf.Font(), 50, 100);
+        pdf.Line("ee here", 11, pdf.Font(), 50 + pdf.Width("The logo says Fil", 11, pdf.Font()), 100, (200, 0, 0));
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "logo.pdf"));
+
+        var texts = Paragraphs(Assert.Single(ReadBack(await ConvertAsync(path, "docx")).Sections).Blocks)
+            .SelectMany(p => p.Inlines.OfType<HText>()).ToList();
+
+        Assert.Equal("The logo says Filee here", string.Concat(texts.Select(t => t.Text)).Trim());
+        Assert.Contains(texts, t => t.Text.StartsWith("ee") && t.Format.Color == "#C80000");
+        Assert.Contains("says Filee here", await File.ReadAllTextAsync(await ConvertAsync(path, "txt"), TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Only_a_line_as_long_as_the_words_above_it_underlines_them()
+    {
+        var pdf = new PdfBuilder().NewPage();
+        pdf.Line("Running head", 11, pdf.Font(), 50, 60);
+        pdf.Rule(50, 63, 545, 63);
+        pdf.Line("Signed here", 11, pdf.Font(), 50, 200);
+        pdf.Rule(50, 203, 50 + pdf.Width("Signed here", 11, pdf.Font()), 203);
+        pdf.Line("Plain text", 11, pdf.Font(), 50, 300);
+
+        var docx = await ConvertAsync(pdf.Save(Path.Combine(fx.NewFolder(), "lines.pdf")), "docx");
+
+        var texts = Paragraphs(Assert.Single(ReadBack(docx).Sections).Blocks).SelectMany(p => p.Inlines.OfType<HText>()).ToList();
+        Assert.Contains(texts, t => t.Text.Contains("Signed") && t.Format.Underline == true);
+        Assert.DoesNotContain(texts, t => !t.Text.Contains("Signed") && t.Format.Underline == true);
+    }
+
+    /// <summary>
     /// The white words of a shaded table header sit on a fill the table keeps, so they are left alone: the table
     /// stays a table (not a page picture) and its header keeps its fill.
     /// </summary>
@@ -700,6 +801,73 @@ public class PdfReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
             "甲方\t大同公司\t姓名\t金一\t電話\t1234", "甲方\t東方大學\t姓名\t李三\t電話\t5678",
             "注意", "1." + full + "大小中", "2." + full + "東西南北",
         ], text1.TrimStart('\uFEFF').Split("\r\n", StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    /// <summary>
+    /// A word that runs across a table's column edge (the wrapped texts of two cells joined without a space) is cut
+    /// at the edge, so each side can go to the cell it belongs to. With no rule in its gaps, it stays one word.
+    /// </summary>
+    [Fact]
+    public void A_word_across_a_column_edge_is_cut_at_the_edge()
+    {
+        Letter Letter(char value, double x, int sequence) => new(value.ToString(),
+            new PdfRectangle(x, 100, x + 9, 108), new PdfRectangle(x, 100, x + 9, 108),
+            new PdfPoint(x, 100), new PdfPoint(x + 9, 100), 9, 11, null! as FontDetails,
+            TextRenderingMode.Fill, null, null, 11, sequence);
+
+        var letters = new List<Letter> { Letter('信', 406, 0), Letter('用', 415, 1), Letter('期', 424, 2), Letter('限', 433, 3),
+            Letter('式', 450, 4), Letter('下', 459, 5), Letter('扩', 468, 6), Letter('展', 477, 7) };
+        var rule = new PdfDocumentReader.Rule(false, 448.8, 90, 290, 0.37, "#000000", false);
+        var parts = PdfDocumentReader.SplitAtRules(letters, [rule]);
+        Assert.Equal(2, parts.Count);
+        Assert.Equal("信用期限", string.Concat(parts[0].Select(l => l.Value)));
+        Assert.Equal("式下扩展", string.Concat(parts[1].Select(l => l.Value)));
+        Assert.Single(PdfDocumentReader.SplitAtRules(letters, []));
+
+        // Letters at an even distance are one text that runs on over the rule (the emoji line of #1311), not two cells'.
+        var even = Enumerable.Range(0, 8).Select(i => Letter('口', 406 + i * 12, i)).ToList();
+        var between = new PdfDocumentReader.Rule(false, 452.5, 90, 290, 0.37, "#000000", false);
+        Assert.Same(even, Assert.Single(PdfDocumentReader.SplitAtRules(even, [between])));
+    }
+
+    /// <summary>
+    /// A lone row of form fields under the title of a form has no second row to match against, but its wide gaps and
+    /// its Han labels still give it tab stops: the fields stay on one line (#1311).
+    /// </summary>
+    [Fact]
+    public async Task A_lone_row_of_form_fields_keeps_its_tab_stops()
+    {
+        var font = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "malgun.ttf");
+        Assert.SkipUnless(File.Exists(font), "no font with Han characters (Malgun Gothic) on this system");
+        var pdf = new PdfBuilder().NewPage();
+        var han = pdf.TrueType(await File.ReadAllBytesAsync(font, TestContext.Current.CancellationToken));
+        pdf.Line("申請書", 14, han, 250, 120);
+        pdf.Line("大同公司：ABC123456", 10, han, 50, 160);
+        pdf.Line("李三：2025-11-10", 10, han, 300, 160);
+        pdf.Line("電話：0411-8888", 10, han, 480, 160);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "loneform.pdf"));
+
+        var text1 = await File.ReadAllTextAsync(await ConvertAsync(path, "txt"), TestContext.Current.CancellationToken);
+
+        Assert.Equal(
+        [
+            "申請書",
+            "大同公司：ABC123456\t李三：2025-11-10\t電話：0411-8888",
+        ], text1.TrimStart('\uFEFF').Split("\r\n", StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    [Fact]
+    public async Task A_title_set_wide_gets_no_tabs()
+    {
+        var font = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "malgun.ttf");
+        Assert.SkipUnless(File.Exists(font), "no font with Han characters (Malgun Gothic) on this system");
+        var pdf = new PdfBuilder().NewPage();
+        var han = pdf.TrueType(await File.ReadAllBytesAsync(font, TestContext.Current.CancellationToken));
+        for (var i = 0; i < 3; i++)
+            pdf.Line("申請書"[i].ToString(), 14, han, 200 + i * 60, 120);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "title.pdf"));
+
+        Assert.DoesNotContain("\t", await File.ReadAllTextAsync(await ConvertAsync(path, "txt"), TestContext.Current.CancellationToken));
     }
 
     /// <summary>TCPDF names the plain font it embeds "…,Italic" when a style is asked for: the page shows upright text (#1311).</summary>

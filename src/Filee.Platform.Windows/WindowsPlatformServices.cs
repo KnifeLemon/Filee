@@ -56,6 +56,12 @@ public sealed class WindowsPlatformServices : IPlatformServices
 
     public TrashRefusal? MoveToTrash(string path) => RecycleBin.Move(path);
 
+    public bool SupportsClipboard => true;
+
+    public ClipboardContent? ReadClipboard() => WindowsClipboard.Read();
+
+    public bool CopyToClipboard(IReadOnlyList<string> paths) => WindowsClipboard.Write(paths);
+
     public bool IsFileManagerAt(int x, int y)
     {
         // Over a window the desktop owns (a desktop icon layer), a gesture is in the desktop's scope. Only here: the
@@ -69,7 +75,21 @@ public sealed class WindowsPlatformServices : IPlatformServices
     /// <summary>True for a top-level window of Explorer, the desktop or another file manager.</summary>
     public static bool IsFileManager(string? windowClass, string? processName) =>
         windowClass is not null && FileManagerClasses.Contains(windowClass)
-        || processName is not null && FileManagerProcesses.Contains(processName);
+        || processName is not null
+            && (FileManagerProcesses.Contains(processName) || FileManagerProcesses.Contains(WithoutVersion(processName)));
+
+    /// <summary>
+    /// "arke-0.13.2" as "arke": a program run from the file it was downloaded as has its version in its name (#2394).
+    /// </summary>
+    private static string WithoutVersion(string processName)
+    {
+        var name = processName.TrimEnd("0123456789.".ToCharArray());
+        if (name.Length == processName.Length)
+            return processName;
+        if (name.EndsWith('v') || name.EndsWith('V'))
+            name = name[..^1];
+        return name.Length > 1 && name[^1] is '-' or '_' or ' ' ? name[..^1] : processName;
+    }
 
     public string? ProcessNameAt(int x, int y)
     {
@@ -119,14 +139,29 @@ public sealed class WindowsPlatformServices : IPlatformServices
     /// </summary>
     public IReadOnlyList<string> GetFileManagerSelection()
     {
+        _lastSelection = "";
         var foreground = NativeMethods.GetForegroundWindow();
         if (foreground == 0)
             return [];
-        return IsDesktop(NativeMethods.ClassNameOf(ForegroundRoot())) ? DesktopSelection() : SelectionOf(foreground);
+        var read = IsDesktop(NativeMethods.ClassNameOf(ForegroundRoot())) ? DesktopSelection() : SelectionOf(foreground);
+        _lastSelection = read.Describe();
+        return read.Paths;
+    }
+
+    private string _lastSelection = "";
+
+    public string DescribeLastSelection() => _lastSelection;
+
+    /// <summary>What a selection read found, for the log (#2432): the files, how many items Explorer reported, and where.</summary>
+    internal sealed record SelectionRead(IReadOnlyList<string> Paths, int Reported, string Where)
+    {
+        public static readonly SelectionRead None = new([], 0, "nothing read");
+
+        public string Describe() => $"{Paths.Count} of {Reported} selected item(s) are files, read from {Where}";
     }
 
     /// <summary>The files selected on the desktop (#450).</summary>
-    internal static IReadOnlyList<string> DesktopSelection()
+    internal static SelectionRead DesktopSelection()
     {
         try
         {
@@ -136,7 +171,8 @@ public sealed class WindowsPlatformServices : IPlatformServices
                 dynamic items = folderView.SelectedItems();
                 try
                 {
-                    return ExistingFiles((object)items);
+                    var (paths, reported) = ExistingFiles((object)items);
+                    return new SelectionRead(paths, reported, "the desktop");
                 }
                 finally
                 {
@@ -148,30 +184,33 @@ public sealed class WindowsPlatformServices : IPlatformServices
                                        or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException or MissingMemberException)
         {
             // No Explorer desktop (another shell, Explorer restarting): nothing selected to read.
-            return [];
+            return SelectionRead.None;
         }
     }
 
-    /// <summary>The paths of a shell item collection that are files on disk.</summary>
-    private static List<string> ExistingFiles(object items)
+    /// <summary>The paths of a shell item collection that are files on disk, and how many items it held.</summary>
+    internal static (List<string> Paths, int Reported) ExistingFiles(object items)
     {
         var paths = new List<string>();
+        var reported = 0;
         foreach (dynamic item in (dynamic)items)
         {
+            reported++;
             string path = item.Path;
             if (File.Exists(path))
                 paths.Add(path);
         }
-        return paths;
+        return (paths, reported);
     }
 
     /// <summary>The selected files of an Explorer window; with tabs, of its active tab (see <see cref="ExplorerTabs"/>).</summary>
-    internal static IReadOnlyList<string> SelectionOf(nint foreground)
+    internal static SelectionRead SelectionOf(nint foreground)
     {
         var type = Type.GetTypeFromProgID("Shell.Application");
         if (type is null)
-            return [];
+            return SelectionRead.None;
 
+        var last = SelectionRead.None;
         dynamic? shell = null;
         try
         {
@@ -205,7 +244,11 @@ public sealed class WindowsPlatformServices : IPlatformServices
                 entries.Add(new ShellWindowEntry(topLevel, tab));
             }
 
-            foreach (var i in ExplorerTabs.Candidates(entries, foreground, activeTab))
+            var candidates = ExplorerTabs.Candidates(entries, foreground, activeTab);
+            var where = candidates.Count == 1
+                ? activeTab != 0 && entries[candidates[0]].Tab == activeTab ? "the active tab" : "the window"
+                : $"the first of {candidates.Count} tabs with a selection (active tab not matched)";
+            foreach (var i in candidates)
             {
                 dynamic? window = found[i];
                 if (window is null)
@@ -213,9 +256,10 @@ public sealed class WindowsPlatformServices : IPlatformServices
                 try
                 {
                     dynamic items = window.Document.SelectedItems();
-                    var paths = ExistingFiles((object)items);
+                    var (paths, reported) = ExistingFiles((object)items);
+                    last = new SelectionRead(paths, reported, where);
                     if (paths.Count > 0)
-                        return paths;
+                        return last;
                 }
                 catch (COMException) { }
                 catch (Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { } // e.g. Internet Explorer windows
@@ -231,7 +275,7 @@ public sealed class WindowsPlatformServices : IPlatformServices
             if (shell is not null)
                 Marshal.FinalReleaseComObject(shell);
         }
-        return [];
+        return last;
     }
 
     public string DescribeForegroundWindow()

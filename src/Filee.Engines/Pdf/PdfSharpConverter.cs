@@ -334,6 +334,8 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
         var frames = ImageEncoder.SelectFrames(images, AvifSequence.SourceFormat(step.From, step.InputPath), "pdf");
 
         using var document = new PdfDocument();
+        // The watermark's logo (#2093), read once for all pages.
+        using var logo = options.Watermark is { } watermark ? Watermarker.Logo.Open(watermark) : null;
         for (var i = 0; i < frames.Count; i++)
         {
             ct.ThrowIfCancellationRequested();
@@ -348,7 +350,7 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
                 ? FrameTags.FromText(frame.GetAttribute(FrameTags.Key)) : null;
 
             // "pdf" as target: resize / grayscale / metadata apply, no format-specific encoding settings.
-            ImageEncoder.ApplyOptions(frame, options, "pdf");
+            ImageEncoder.ApplyOptions(frame, options, "pdf", logo);
 
             var imageWidthPt = frame.Width / dpi * PointsPerInch;
             var imageHeightPt = frame.Height / dpi * PointsPerInch;
@@ -727,7 +729,7 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
         PdfPreflight.Check(path, cancellationToken);
         try
         {
-            return DropDanglingReferences(PdfReader.Open(path, mode), mode);
+            return Settle(PdfReader.Open(path, mode), mode, () => File.OpenRead(path), cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException
             && !ex.Message.Contains("password", StringComparison.OrdinalIgnoreCase))
@@ -738,7 +740,7 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
             PdfPreflight.Check(repaired, cancellationToken);
             try
             {
-                var document = DropDanglingReferences(PdfReader.Open(new MemoryStream(repaired), mode), mode);
+                var document = Settle(PdfReader.Open(new MemoryStream(repaired), mode), mode, () => new MemoryStream(repaired), cancellationToken);
                 mended = repaired;
                 return document;
             }
@@ -748,6 +750,14 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
                 throw;
             }
         }
+    }
+
+    /// <summary>What an opened PDF needs before it is used: its palettes as in the file, and no references to nothing.</summary>
+    private static PdfDocument Settle(PdfDocument document, PdfDocumentOpenMode mode, Func<Stream> file, CancellationToken cancellationToken)
+    {
+        using (var pdf = file())
+            PdfPaletteMarks.Restore(document, PdfPaletteMarks.Find(pdf, cancellationToken));
+        return DropDanglingReferences(document, mode);
     }
 
     /// <summary>

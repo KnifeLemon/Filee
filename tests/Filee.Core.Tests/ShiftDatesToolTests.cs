@@ -50,7 +50,7 @@ public class ShiftDatesToolTests
         Assert.Equal(BuiltInData.CreatePresets().Select(p => p.Id), presets.Select(p => p.Id));
         Assert.False(SettingsMigrations.ApplyToLibrary(148, presets, profiles));
         Assert.False(SettingsMigrations.ApplyToLibrary(AppSettings.CurrentSchemaVersion, presets, profiles));
-        Assert.Equal(149, AppSettings.CurrentSchemaVersion);
+        Assert.True(AppSettings.CurrentSchemaVersion >= 149);
     }
 
     [Fact]

@@ -66,11 +66,12 @@ public sealed class PdfiumConverter : IConverter, IImageTransformer
                 }
                 else
                 {
+                    var renderProfile = cmyk.OutputProfile ?? cmyk.EmbeddedProfile;
                     IReadOnlyList<string> files = [];
                     try
                     {
                         files = await GhostscriptConverter.RenderCmykAsync(gs, step.InputPath, pages.Count < pageCount ? pages : null, dpi,
-                            cmyk.OutputProfile, step.WorkDirectory, cancellationToken, progress is null ? null : new SubProgress(progress, 0, 0.6));
+                            renderProfile, step.WorkDirectory, cancellationToken, progress is null ? null : new SubProgress(progress, 0, 0.6));
                     }
                     catch (InvalidOperationException)
                     {
@@ -78,6 +79,7 @@ public sealed class PdfiumConverter : IConverter, IImageTransformer
                     }
                     if (files.Count == pages.Count)
                     {
+                        // Only an output intent profile is written into the picture; an embedded colour-space profile is not.
                         var frames = files.Select(file => ReadCmyk(file, dpi, cmyk.OutputProfile));
                         return Encode(step, pages, dpi, frames, progress is null ? null : new SubProgress(progress, 0.6, 0.4), cancellationToken);
                     }
@@ -99,6 +101,8 @@ public sealed class PdfiumConverter : IConverter, IImageTransformer
         var (format, extension) = ImageEncoder.OutputFormat(step.To, step.Preset.Image);
         var stack = step.Preset.Pdf.CombinePages && pages.Count > 1 && !MultiPageTargets.Contains(step.To);
 
+        // The watermark's logo (#2093), read once for all pages.
+        using var logo = step.Preset.Image.Watermark is { } watermark ? Watermarker.Logo.Open(watermark) : null;
         try
         {
             var index = 0;
@@ -118,7 +122,7 @@ public sealed class PdfiumConverter : IConverter, IImageTransformer
                     progress?.Report((double)index / pages.Count * 0.8);
                     continue;
                 }
-                ImageEncoder.ApplyOptions(frame, step.Preset.Image, step.To);
+                ImageEncoder.ApplyOptions(frame, step.Preset.Image, step.To, logo);
 
                 if (MultiPageTargets.Contains(step.To))
                 {
@@ -148,7 +152,7 @@ public sealed class PdfiumConverter : IConverter, IImageTransformer
                 for (var part = 0; part < parts.Count; part++)
                 {
                     using var tall = Stack(parts[part]);
-                    ImageEncoder.ApplyOptions(tall, unturned, step.To); // also scales it to fit the format
+                    ImageEncoder.ApplyOptions(tall, unturned, step.To, logo); // also scales it to fit the format
                     if (step.Output.Allocate(extension, parts.Count > 1 ? $"_{part + 1}" : null) is { } path)
                     {
                         tall.Write(path, format);

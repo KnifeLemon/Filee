@@ -20,10 +20,10 @@ internal static class SharedPresetVersions
     public const string First = "2.5.0";
 
     /// <summary>The Filee being made now, the one a settings schema newer than every released one comes with.</summary>
-    public const string Next = "2.8.0";
+    public const string Next = "2.9.0";
 
     /// <summary>The newest settings schema each released Filee reads (settingsSchema's range there), oldest first.</summary>
-    public static readonly IReadOnlyList<(string Version, int Schema)> Schemas = [(First, 94), ("2.6.0", 119), ("2.7.0", 141)];
+    public static readonly IReadOnlyList<(string Version, int Schema)> Schemas = [(First, 94), ("2.6.0", 119), ("2.7.0", 141), ("2.8.0", 149)];
 
     /// <summary>
     /// Fields added to the allow-list after <see cref="First"/>, by their path in preset.json (as
@@ -63,8 +63,8 @@ internal static class SharedPresetVersions
         ["presets[].pdf.jpegAboveWidth"] = "2.6.0",
         ["presets[].pdf.insertBlankPageBetweenFiles"] = "2.7.0",
         ["presets[].pdf.flatten"] = "2.7.0",
-        ["presets[].pdf.rasterize"] = Next,
-        ["presets[].pdf.cleanUp"] = Next,
+        ["presets[].pdf.rasterize"] = "2.8.0",
+        ["presets[].pdf.cleanUp"] = "2.8.0",
         ["presets[].media.frameSequence"] = "2.6.0",
         ["presets[].media.sequenceFrameRate"] = "2.6.0",
         ["presets[].media.cropPosition"] = "2.7.0",
@@ -87,7 +87,18 @@ internal static class SharedPresetVersions
         ["presets[].image.adjustEachRaw"] = "2.7.0",
         ["presets[].trace.limitPathCommands"] = "2.7.0",
         ["presets[].pdf.editableSlides"] = "2.7.0",
-        ["presets[].media.readPictureSubtitles"] = Next,
+        ["presets[].media.readPictureSubtitles"] = "2.8.0",
+        ["presets[].model"] = Next,
+        ["presets[].model.meshQuality"] = Next,
+        // The logo watermark (#2093).
+        ["presets[].image.watermark"] = Next,
+        ["presets[].image.watermark.logo"] = Next,
+        ["presets[].image.watermark.logoName"] = Next,
+        ["presets[].image.watermark.position"] = Next,
+        ["presets[].image.watermark.size"] = Next,
+        ["presets[].image.watermark.margin"] = Next,
+        ["presets[].image.watermark.opacity"] = Next,
+        ["presets[].image.watermark.colour"] = Next,
     };
 
     /// <summary>Formats added after <see cref="First"/>, by id: a preset's target, or a donut's extension of theirs.</summary>
@@ -116,6 +127,7 @@ internal static class SharedPresetVersions
         ["smd"] = "2.6.0",
         ["wbk"] = "2.6.0",
         ["3ds"] = "2.6.0",
+        ["step"] = Next,
         ["ppsm"] = "2.6.0",
         ["omv"] = "2.6.0",
         ["msi"] = "2.6.0",
@@ -144,6 +156,14 @@ internal static class SharedPresetVersions
         ["aseprite"] = "2.8.0",
         ["dwfx"] = "2.8.0",
         ["ttc"] = "2.8.0",
+        ["dpx"] = Next,
+        ["y4m"] = Next,
+        ["ivf"] = Next,
+        ["nut"] = Next,
+        ["ora"] = Next,
+        ["excalidraw"] = Next,
+        ["aup4"] = Next,
+        ["ris"] = Next,
     };
 
     /// <summary>
@@ -174,6 +194,9 @@ internal static class SharedPresetVersions
         ["jsx"] = "2.7.0",
         ["trp"] = "2.7.0",
         ["tsx"] = "2.8.0",
+        ["vbs"] = Next,
+        ["patch"] = Next,
+        ["diff"] = Next,
     };
 
     /// <summary>Tools added to <see cref="SharedPresetRules.Tools"/> after <see cref="First"/>, by name.</summary>

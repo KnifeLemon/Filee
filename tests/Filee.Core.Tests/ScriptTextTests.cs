@@ -1,7 +1,7 @@
 // Lua, PowerShell, AutoHotkey and batch scripts, SQL and HiveQL, DBML database schemas, INI files, RouterOS exports, CSS
 // style sheets, C, C++, C#, Dart and Java source files, Arduino / Processing sketches, JavaServer Pages templates and
 // React components are plain text (issues #388, #368, #442, #607, #536, #630, #661, #660, #864, #828, #980, #997, #854,
-// #1176, #1789, #2233), and so are CrossOver logs (#1383): recognised, and learnt by existing text donuts.
+// #1176, #1789, #2233, #2510), patches (#2500), and so are CrossOver logs (#1383): recognised, and learnt by existing text donuts.
 
 using Filee.Core.Formats;
 using Filee.Core.Presets;
@@ -45,6 +45,9 @@ public class ScriptTextTests
     [InlineData("Widget.JSX")]
     [InlineData("App.tsx")]
     [InlineData("Widget.TSX")]
+    [InlineData("logon.vbs")]
+    [InlineData("0001-fix.patch")]
+    [InlineData("changes.DIFF")]
     public void Scripts_and_style_sheets_are_text(string name) => Assert.Equal("txt", FormatRegistry.Detect(name)?.Id);
 
     [Fact]
@@ -285,5 +288,21 @@ public class ScriptTextTests
         profiles.Insert(0, new ToolbarProfile { Id = "my-tsx", Name = "TSX", Extensions = ["TSX"] });
         Assert.False(SettingsMigrations.ApplyToLibrary(141, presets, profiles));
         Assert.DoesNotContain("tsx", text); // the user's own donut has it
+    }
+
+    [Fact]
+    public void Version_152_text_donuts_learn_vbscript_and_patches_without_taking_custom_claims()
+    {
+        var presets = BuiltInData.CreatePresets();
+        var profiles = BuiltInData.CreateProfiles();
+        var text = profiles.Single(p => p.Id == "text").Extensions;
+        text.RemoveAll(e => e is "vbs" or "patch" or "diff");
+        profiles.Insert(0, new ToolbarProfile { Id = "my-patches", Name = "Patches", Extensions = ["patch"] });
+
+        Assert.True(SettingsMigrations.ApplyToLibrary(152, presets, profiles));
+        Assert.Contains("vbs", text);
+        Assert.Contains("diff", text);
+        Assert.DoesNotContain("patch", text);
+        Assert.False(SettingsMigrations.ApplyToLibrary(152, presets, profiles));
     }
 }

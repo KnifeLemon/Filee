@@ -16,7 +16,11 @@ internal sealed class CanvasSvg
     public const int MaxLength = 96 * 1024 * 1024;
 
     private readonly StringBuilder _svg = new();
+    private readonly string _tooLargeKey;
     private int _clips;
+
+    /// <param name="tooLargeKey">The error key raised when the drawing outgrows <see cref="MaxLength"/>.</param>
+    public CanvasSvg(string tooLargeKey = "error.canvas_too_large") => _tooLargeKey = tooLargeKey;
 
     /// <summary>Characters written so far.</summary>
     public int Length => _svg.Length;
@@ -50,11 +54,13 @@ internal sealed class CanvasSvg
         Check();
     }
 
-    public void Path(string data, string? fill, string? stroke = null, double strokeWidth = 0)
+    public void Path(string data, string? fill, string? stroke = null, double strokeWidth = 0, string? extra = null)
     {
         _svg.Append($"""<path d="{data}" fill="{fill ?? "none"}" """);
         if (stroke is not null)
             _svg.Append($"""stroke="{stroke}" stroke-width="{N(strokeWidth)}" stroke-linecap="round" stroke-linejoin="round" """);
+        if (extra is not null)
+            _svg.Append(extra).Append(' ');
         _svg.Append("/>");
         Check();
     }
@@ -205,6 +211,6 @@ internal sealed class CanvasSvg
     private void Check()
     {
         if (_svg.Length > MaxLength)
-            throw new ConversionRefusedException("error.canvas_too_large", "too much to draw");
+            throw new ConversionRefusedException(_tooLargeKey, "too much to draw");
     }
 }

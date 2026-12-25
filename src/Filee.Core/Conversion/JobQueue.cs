@@ -4,8 +4,10 @@
 using System.Collections.Concurrent;
 using System.Threading.Channels;
 using Filee.Core.Formats;
+using Filee.Core.History;
 using Filee.Core.Platform;
 using Filee.Core.Presets;
+using Filee.Core.Settings;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -55,12 +57,14 @@ public sealed partial class JobQueue : IAsyncDisposable
     /// Memory-aware concurrency gate for the ImageMagick engine (<c>"magick"</c>); null falls back to the plain
     /// per-engine semaphore.
     /// </param>
+    /// <param name="userData">Desktop user data for recovery of interrupted batches.</param>
     public JobQueue(ConverterCatalog catalog, IPdfMerger? pdfMerger = null, ILogger<JobQueue>? log = null, IFileCombiner? combiner = null,
         ITiffMerger? tiffMerger = null, IMediaJoiner? mediaJoiner = null, Func<string, Platform.TrashRefusal?>? moveToTrash = null,
-        ImageMemoryGate? imageMemoryGate = null)
+        ImageMemoryGate? imageMemoryGate = null, UserDataStore? userData = null)
     {
         _moveToTrash = moveToTrash;
         _imageMemoryGate = imageMemoryGate;
+        _userData = userData;
         _catalog = catalog;
         _pdfMerger = pdfMerger;
         _combiner = combiner;
@@ -83,9 +87,16 @@ public sealed partial class JobQueue : IAsyncDisposable
     /// <param name="fetcher">Saves sources that aren't files yet (files from a browser) when the job runs.</param>
     /// <param name="askArchivePassword">Asks for the password of an encrypted archive (#1791); null fails such a file.</param>
     public ConversionJob Enqueue(IReadOnlyList<string> sources, Preset preset, string presetDisplayName, ISourceFetcher? fetcher = null,
-        IReadOnlySet<string>? folderSources = null, Func<ArchivePasswordRequest, CancellationToken, Task<string?>>? askArchivePassword = null)
+        IReadOnlySet<string>? folderSources = null, Func<ArchivePasswordRequest, CancellationToken, Task<string?>>? askArchivePassword = null,
+        bool recoverable = false) =>
+        EnqueueJob(new ConversionJob(sources, preset, presetDisplayName, fetcher, folderSources)
+        {
+            AskArchivePassword = askArchivePassword,
+            RecordBatchProgress = recoverable,
+        });
+
+    private ConversionJob EnqueueJob(ConversionJob job)
     {
-        var job = new ConversionJob(sources, preset, presetDisplayName, fetcher, folderSources) { AskArchivePassword = askArchivePassword };
         Interlocked.Increment(ref _busy); // until the worker is done with it
         lock (_live)
             _live.Add(job);
@@ -121,9 +132,11 @@ public sealed partial class JobQueue : IAsyncDisposable
         Notify(job);
 
         var workDir = Path.Combine(DefaultWorkRoot, job.Id);
-        Directory.CreateDirectory(workDir);
+        var recovery = job.Recovery;
+        var finishedNormally = false;
         try
         {
+            Directory.CreateDirectory(workDir);
             if (job.Fetcher is { } fetcher)
                 await FetchSourcesAsync(job, fetcher);
 
@@ -165,16 +178,32 @@ public sealed partial class JobQueue : IAsyncDisposable
                 else if (combine)
                     await RunCombinedAsync(job, workDir);
                 else
+                {
+                    recovery ??= StartRecovery(job, planner);
                     await Parallel.ForEachAsync(
                         job.Files.Select((f, i) => (File: f, Index: i + 1)),
                         new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount, CancellationToken = CancellationToken.None },
-                        async (item, _) => await RunFileAsync(job, item.File, item.Index, planner, workDir, finalOutput: true));
+                        async (item, _) =>
+                        {
+                            if (recovery is { Plan: { } plan, Saved: { } saved } &&
+                                (plan[item.Index - 1].State != BatchRecoveryState.Pending ||
+                                 BatchRecovery.CheckSource(saved.Header.Sources[item.Index - 1]) != BatchRecoveryState.Pending))
+                            {
+                                item.File.State = FileState.Skipped;
+                                item.File.Progress = 1;
+                                Notify(job);
+                                return;
+                            }
+                            await RunFileAsync(job, item.File, item.Index, planner, workDir, finalOutput: true, recovery: recovery);
+                        });
+                }
             }
 
             job.State = job.CancellationToken.IsCancellationRequested ? JobState.Cancelled
                 : job.Files.All(f => f.State is FileState.Done or FileState.Skipped) ? JobState.Completed
                 : job.Files.Any(f => f.State == FileState.Done) ? JobState.CompletedWithErrors
                 : JobState.Failed;
+            finishedNormally = job.State != JobState.Cancelled;
         }
         catch (Exception ex)
         {
@@ -183,6 +212,8 @@ public sealed partial class JobQueue : IAsyncDisposable
         }
         finally
         {
+            if (recovery is not null)
+                await FinishRecoveryAsync(recovery, finishedNormally);
             lock (_reservedOutputs)
             {
                 // One allocation is one reservation per file, so a name two files both wrote is released twice. The
@@ -200,7 +231,7 @@ public sealed partial class JobQueue : IAsyncDisposable
         }
 
         Notify(job);
-        JobFinished?.Invoke(this, job);
+        RaiseFinished(job);
     }
 
     /// <summary>Share of a fetched file's progress that saving it takes; converting it fills the rest.</summary>
@@ -951,12 +982,12 @@ public sealed partial class JobQueue : IAsyncDisposable
     }
 
     /// <summary>
-    /// Why a file the preset turns, mirrors, covers parts of, draws on or sets on a background can't be: no step of its
-    /// route changes images.
+    /// Why a file the preset turns, mirrors, covers parts of, draws on, sets on a background or puts a watermark on
+    /// can't be: no step of its route changes images.
     /// </summary>
     private static string CannotReworkKey(ImageOptions image) =>
         image.HidesAreas ? "error.cannot_hide"
-        : image.HasAnnotations || image.AddsBackdrop ? "error.images_only"
+        : image.HasAnnotations || image.AddsBackdrop || image.HasWatermark ? "error.images_only"
         : "error.cannot_turn";
 
     /// <summary>
@@ -1130,7 +1161,7 @@ public sealed partial class JobQueue : IAsyncDisposable
     /// </summary>
     private async Task<IReadOnlyList<string>> RunFileAsync(
         ConversionJob job, FileResult file, int index, RoutePlanner planner, string workDir, bool finalOutput,
-        string intermediate = "pdf", double ceiling = 1, Preset? options = null)
+        string intermediate = "pdf", double ceiling = 1, Preset? options = null, RecoveryRun? recovery = null)
     {
         var ct = job.CancellationToken;
         var runWith = options ?? job.Preset;
@@ -1318,7 +1349,7 @@ public sealed partial class JobQueue : IAsyncDisposable
                 var step = route.Steps[s];
                 var isLast = s == route.Steps.Count - 1;
                 IOutputAllocator plainAllocator = isLast && finalOutput && !zipResult
-                    ? final = CreateFinalAllocator(job, file.SourcePath, index)
+                    ? final = CreateFinalAllocator(job, file.SourcePath, index, recovery: recovery)
                     : new TempAllocator(workDir, file.IsFolder ? Path.GetFileName(Path.TrimEndingDirectorySeparator(file.SourcePath)) : FormatRegistry.NameWithoutExtension(file.SourcePath));
                 var translatesCaptions = step.Translate && s > 0 && route.Steps[s - 1].Caption;
                 // Translated captions are "{name}.{lang}.srt" unless the preset names its files itself; with the
@@ -1494,9 +1525,10 @@ public sealed partial class JobQueue : IAsyncDisposable
                 inputs = [.. KeepOriginalCaptions(captionOutputs, zipResult ? null : final), .. inputs];
 
             // Under "Save as ZIP" the output is still in the work folder: the source copied over it goes into the ZIP.
-            // Never with hidden parts: the source copied over the result would show them again. Never for an envelope,
-            // which isn't a file of the result's format.
-            var copiedSource = finalOutput && runWith.Output.OnlyIfSmaller && !runWith.Image.HidesAreas && opener is null && inputs.Count == 1
+            // Never with hidden parts or a watermark (KeepsSmallerOriginal), nor for an envelope, which isn't a file of
+            // the result's format.
+            var copiedSource = finalOutput && runWith.KeepsSmallerOriginal
+                && opener is null && inputs.Count == 1
                 && CopyIfNotSmaller(file.SourcePath, inputs[0]);
             if (copiedSource)
                 file.NoticeKey = "notice.pdf_not_smaller";
@@ -1516,7 +1548,7 @@ public sealed partial class JobQueue : IAsyncDisposable
             if (zipResult && inputs.Count > 0)
                 inputs = PackZip(job, file, index, inputs, ct);
             // One output, and nothing else handed out for it (a Markdown file's picture folder goes with it).
-            else if (finalOutput && inputs.Count == 1 && final is { Handed: 1 })
+            else if (finalOutput && inputs.Count == 1 && final is { Handed: 1, StagesOutputs: false })
                 inputs = [NextToSource(job, file, index, inputs[0], final)];
 
             // The source's dates and Mark of the Web are read now: "Replace the original" may send it to the Trash below.
@@ -1531,18 +1563,21 @@ public sealed partial class JobQueue : IAsyncDisposable
             if (finalOutput && !zipResult && !copiedSource)
                 TrashOriginal(job, file, source.Id, inputs);
 
-            // A name the engine took but wrote nothing to is free again.
-            final?.Release(except: inputs);
             if (finalOutput)
             {
-                file.Outputs.AddRange(inputs);
                 // The mark first: writing its stream sets the file's modified date on NTFS.
                 if (mark is not null)
                     foreach (var output in inputs.Where(File.Exists))
                         Platform.MarkOfTheWeb.TryWrite(output, mark, _log);
                 if (dates is { } kept)
                     CopyDates(kept, inputs);
+                if (final is { StagesOutputs: true })
+                    inputs = await final.PublishAsync(inputs, ct);
             }
+            // A name the engine took but wrote nothing to is free again.
+            final?.Release(except: inputs);
+            if (finalOutput)
+                file.Outputs.AddRange(inputs);
             file.State = inputs.Count == 0 && finalOutput ? FileState.Skipped : FileState.Done;
             file.Progress = ceiling;
             Notify(job);
@@ -1576,6 +1611,7 @@ public sealed partial class JobQueue : IAsyncDisposable
             copy.Image.HiddenAreas = null;
             copy.Image.Annotations = null;
             copy.Image.Backdrop = null;
+            copy.Image.Watermark = null;
             copy.Image.Frame = null;
             copy.Image.FrameCaption = null;
             copy.Image.FrameVideo = null;
@@ -1717,10 +1753,11 @@ public sealed partial class JobQueue : IAsyncDisposable
         });
 
     /// <param name="oneFile">The output is one file whatever happens (a merged PDF, a multi-page TIFF, an archive).</param>
-    private FinalAllocator CreateFinalAllocator(ConversionJob job, string sourcePath, int index, bool oneFile = false) =>
+    private FinalAllocator CreateFinalAllocator(ConversionJob job, string sourcePath, int index, bool oneFile = false, RecoveryRun? recovery = null) =>
         new(this, oneFile ? ForOneFile(job.Preset.Output) : job.Preset.Output,
             new OutputPathResolver.Tokens(sourcePath, job.PresetDisplayName, index, job.CreatedAt,
-                job.Files.Any(f => f.IsFolder && FileSystemPaths.Comparer.Equals(f.SourcePath, sourcePath))));
+                recovery is null && job.Files.Any(f => f.IsFolder && FileSystemPaths.Comparer.Equals(f.SourcePath, sourcePath))),
+            recovery, index - 1);
 
     /// <summary>The rule for a single output file (<see cref="OutputRule.ForOneFile"/>).</summary>
     private static OutputRule ForOneFile(OutputRule rule) => rule.ForOneFile();
@@ -1995,6 +2032,25 @@ public sealed partial class JobQueue : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Tells every handler the job ended. One that throws (the history couldn't be written) is logged: it would
+    /// otherwise end the worker, and no later job would ever start.
+    /// </summary>
+    private void RaiseFinished(ConversionJob job)
+    {
+        foreach (var handler in JobFinished?.GetInvocationList().Cast<EventHandler<ConversionJob>>() ?? [])
+        {
+            try
+            {
+                handler(this, job);
+            }
+            catch (Exception ex)
+            {
+                _log.LogError(ex, "JobFinished handler threw for job {Job}", job.Id);
+            }
+        }
+    }
+
     private async Task WorkLoopAsync()
     {
         await foreach (var job in _channel.Reader.ReadAllAsync())
@@ -2004,9 +2060,11 @@ public sealed partial class JobQueue : IAsyncDisposable
                 if (job.CancellationToken.IsCancellationRequested)
                 {
                     job.State = JobState.Cancelled;
+                    if (job.Recovery is { } recovery)
+                        await FinishRecoveryAsync(recovery, finishedNormally: false);
                     Release(job);
                     Notify(job);
-                    JobFinished?.Invoke(this, job);
+                    RaiseFinished(job);
                     continue;
                 }
                 await RunAsync(job);
@@ -2099,26 +2157,33 @@ public sealed partial class JobQueue : IAsyncDisposable
     }
 
     /// <summary>Allocates final output paths according to the preset's <see cref="OutputRule"/>.</summary>
-    private sealed class FinalAllocator(JobQueue queue, OutputRule rule, OutputPathResolver.Tokens tokens) : IOutputAllocator
+    private sealed class FinalAllocator(JobQueue queue, OutputRule rule, OutputPathResolver.Tokens tokens,
+        RecoveryRun? recovery = null, int sourceIndex = 0) : IOutputAllocator
     {
         /// <summary>
         /// Every path handed out, and whether it is this conversion's alone: nothing was there before (not a file it
         /// overwrites) and no other conversion had it.
         /// </summary>
         private readonly List<(string Path, bool Own)> _allocated = [];
+        private readonly Dictionary<string, string> _staged = new(ReservedPaths);
 
         /// <summary>How many paths were handed out: an output and the picture folder that goes with it are two.</summary>
         public int Handed => _allocated.Count;
+        public bool StagesOutputs => recovery is not null;
 
         public string? Allocate(string extension, string? suffix = null)
         {
+            string? path;
             // Reserve under a lock so two parallel files never pick the same name.
             lock (queue._reservedOutputs)
             {
-                var path = OutputPathResolver.Resolve(rule, tokens, extension,
-                    p => File.Exists(p) || Directory.Exists(p) || queue._reservedOutputs.ContainsKey(p), suffix);
+                path = OutputPathResolver.Resolve(rule, tokens, extension,
+                    p => File.Exists(p) || Directory.Exists(p) ||
+                         queue._reservedOutputs.ContainsKey(recovery is null ? p : Path.GetFullPath(p)), suffix);
                 if (path is null)
                     return null;
+                if (recovery is not null)
+                    path = Path.GetFullPath(path);
 
                 var nothingThere = !File.Exists(path) && !Directory.Exists(path);
                 // "Overwrite" and a confirmed path hand the same name out again: that is one output, so it is reserved
@@ -2132,9 +2197,45 @@ public sealed partial class JobQueue : IAsyncDisposable
                     Directory.CreateDirectory(folder);
                     queue._madeFolders.Add(folder);
                 }
-                // An empty extension asks for a folder (archive extraction): the converter creates it.
-                return path;
             }
+            // An empty extension asks for a folder (archive extraction): the converter creates it.
+            if (recovery is null)
+                return path;
+
+            var temporary = BatchRecovery.TemporaryPath(recovery.Id, path);
+            _staged.Add(temporary, path);
+            // The allocator is synchronous. Never wait for disk while holding the reservation lock.
+            recovery.RecordAsync(new(sourceIndex, BatchProgressStage.Temporary, temporary, new HistoryOutput { Path = path }))
+                .GetAwaiter().GetResult();
+            return temporary;
+        }
+
+        public async Task<IReadOnlyList<string>> PublishAsync(IReadOnlyList<string> outputs, CancellationToken ct)
+        {
+            if (recovery is null || outputs.Count == 0)
+                return outputs;
+
+            // A multi-frame input can surprise a still-image route. Its files can still convert, but a journal
+            // that tracks one result per input cannot safely resume this batch.
+            if (outputs.Count != 1 || _staged.Count != 1)
+                await recovery.AbandonAsync();
+
+            List<string> published = new(outputs.Count);
+            foreach (var temporary in outputs)
+            {
+                ct.ThrowIfCancellationRequested();
+                var path = _staged[temporary];
+                using (var stream = new FileStream(temporary, FileMode.Open, FileAccess.Write, FileShare.Read))
+                    stream.Flush(flushToDisk: true);
+                var info = new FileInfo(temporary);
+                var output = new HistoryOutput { Path = path, Length = info.Length, WrittenUtc = info.LastWriteTimeUtc };
+                await recovery.RecordAsync(new(sourceIndex, BatchProgressStage.Ready, temporary, output));
+                ct.ThrowIfCancellationRequested();
+                File.Move(temporary, path, overwrite: false);
+                await recovery.RecordAsync(new(sourceIndex, BatchProgressStage.Published, temporary, output));
+                published.Add(path);
+            }
+            return published;
         }
 
         /// <summary>The one output was moved to <paramref name="to"/> (next to its source): its name goes with it.</summary>
@@ -2158,6 +2259,8 @@ public sealed partial class JobQueue : IAsyncDisposable
         /// </summary>
         public void Release(IEnumerable<string> except)
         {
+            foreach (var temporary in _staged.Keys)
+                queue.DeleteStagedFile(temporary);
             var kept = except.ToHashSet(ReservedPaths);
             lock (queue._reservedOutputs)
             {
@@ -2178,11 +2281,13 @@ public sealed partial class JobQueue : IAsyncDisposable
         /// </summary>
         public void Discard()
         {
+            foreach (var temporary in _staged.Keys)
+                queue.DeleteStagedFile(temporary);
             lock (queue._reservedOutputs)
             {
                 foreach (var (path, own) in _allocated)
                 {
-                    if (own && queue._reservedOutputs.TryGetValue(path, out var reservation) && !reservation.Shared)
+                    if (!StagesOutputs && own && queue._reservedOutputs.TryGetValue(path, out var reservation) && !reservation.Shared)
                         TryDeleteOutput(path);
                     queue.Unreserve(path);
                 }

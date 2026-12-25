@@ -25,7 +25,7 @@
             │   · E-mail · Signed files · Data · E-books · CAD · Fonts · Subtitles · 3D models   │
             │ Bundled: rhwp (HWP→PDF, HWP↔HWPX) · 7-Zip (archives) · Unhwp · Markdig             │
             │ Optional: FFmpeg · LibreOffice + H2Orestart · calibre · Ghostscript · Pandoc       │
-            │   · WeasyPrint                                                                     │
+            │   · WeasyPrint · Mayo (STEP to GLB)                                                │
             └────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -845,16 +845,20 @@ registers too (see "Files dragged from a web browser"). A click-mode donut opene
 focus within a second of opening (`ActivationGrace`): Filee becoming the active app can take focus away from it.
 
 A keyboard shortcut with `TriggerGesture.Clipboard` reads the clipboard instead of the selection
-(`IPlatformServices.ReadClipboard`, `MacOSClipboard`): copied files (file URLs, then `NSFilenamesPboardType`; copied
-files that are gone give nothing, not Finder's icon), else a picture (`PasteboardPaths.PictureTypes`, PNG first, TIFF
-last). With neither on the clipboard the shortcut does nothing — it never falls back to the file manager's selection,
-which for an Everywhere shortcut could sit in a Finder window in the background. A picture becomes a one-item `WebDrop`
-with `SaveOnlyConverted`, so it is saved into the browser-drop folder when it converts and only the result stays. The
-donut's jobs are started with `toClipboard`, and `ConversionService` puts their outputs back on the clipboard when they
-finish (`CopyToClipboard`: a file URL per item, a single picture also as itself; the log also carries how many files
-failed). No shortcut has `Clipboard` on by default and no settings migration adds one: the global hook can't hold the
-keys back, so a preset combination would also reach the app in front (Shift + Cmd + V is Paste and Match Style in most
-text fields). Whoever wants it turns the switch on in Settings → Shortcuts for a shortcut with keys of their own choosing.
+(`IPlatformServices.ReadClipboard`: `WindowsClipboard` and `MacOSClipboard`; Linux has none). On macOS: copied files
+(file URLs, then `NSFilenamesPboardType`), else a picture (`PasteboardPaths.PictureTypes`, PNG first, TIFF last). On
+Windows: copied files and folders (`CF_HDROP`), else the "PNG" format, else `CF_DIB` as a .bmp (`CF_DIBV5` when its
+alpha mask has something in it; a picture over 256 MB is left alone). Copied files that are gone give nothing, not the
+picture beside them. With neither on the clipboard the shortcut does nothing — it never falls back to the file manager's
+selection, which for an Everywhere shortcut could sit in a file manager window in the background. A picture becomes a
+one-item `WebDrop` with `SaveOnlyConverted`, so it is saved into the browser-drop folder when it converts and only the
+result stays. The donut's jobs are started with `toClipboard`, and `ConversionService` puts their outputs back on the
+clipboard when they finish (`CopyToClipboard`: the files, and a single picture of up to 64 MB also as itself — on
+Windows "PNG" for a .png and `CF_DIB` for a .bmp only, since the platform project has no image decoder; the log also
+carries how many files failed). No shortcut has `Clipboard` on by default and no settings migration adds one: the global
+hook can't hold the keys back, so a preset combination would also reach the app in front (Shift + Cmd + V is Paste and
+Match Style in most text fields). Whoever wants it turns the switch on in Settings → Shortcuts for a shortcut with keys
+of their own choosing.
 
 The donut, the toast and the notices are transparent windows. On Windows Filee keeps Avalonia's rendering defaults
 (ANGLE on Direct3D 11 composed through WinUI composition, then DirectComposition, then the window's redirection

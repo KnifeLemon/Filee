@@ -451,6 +451,9 @@ public sealed partial class UpdateService : ObservableObject
     /// <summary>Checks shortly after start and then every few hours while <paramref name="enabled"/> says so.</summary>
     public void StartPeriodicChecks(Func<bool> enabled, TimeSpan firstDelay)
     {
+        // Running from source: About still offers a manual check, but startup never nags about public releases.
+        if (!IsReleaseBuild)
+            return;
         if (_timer is not null)
             return;
         _timer = new DispatcherTimer { Interval = firstDelay };

@@ -4,10 +4,10 @@
 // (Filee's own reader, as ImageMagick's Q8 build reads only 8-bit DICOM), FITS (Filee's own reader, stretched and
 // debayered as the preset says), SRTM elevation tiles (HGT, Filee's own reader), CALS Type 1 raster drawings
 // (Filee's own header reader wrapping the CCITT Group 4 stream into a TIFF), the photo of an iPhone LIVP, the
-// merged picture of a Krita KRA, the layers of a Paint.NET PDN merged as Paint.NET shows them, those of a GIMP XCF
-// as GIMP shows them (Filee's own reader, as ImageMagick reads only 8-bit files without zlib and merges them its own
-// way), the frames of a Valve texture (VTF), a Blizzard texture (BLP), Deluxe Paint IFF ILBM / PBM pictures and the
-// icon of a Windows program. Used by every engine that takes a raster image as input.
+// merged picture of a Krita KRA or an OpenRaster ORA, the layers of a Paint.NET PDN merged as Paint.NET shows them,
+// those of a GIMP XCF as GIMP shows them (Filee's own reader, as ImageMagick reads only 8-bit files without zlib and
+// merges them its own way), the frames of a Valve texture (VTF), a Blizzard texture (BLP), Deluxe Paint IFF ILBM / PBM
+// pictures and the icon of a Windows program. Used by every engine that takes a raster image as input.
 
 using Filee.Core.Formats;
 using Filee.Core.Presets;
@@ -41,6 +41,8 @@ internal static class ImageReader
             return ReadLivePhoto(path, preset);
         if (formatId == "kra")
             return ReadPackaged(Krita.ReadMerged(path), "png", preset);
+        if (formatId == "ora")
+            return ReadPackaged(OpenRaster.ReadMerged(path), "png", preset);
         if (formatId == "pdn")
             return [PaintNet.ReadFlattened(path)];
         if (formatId == "xcf")
@@ -218,6 +220,17 @@ internal static class ImageReader
         }
     }
 
+    /// <summary>
+    /// Photoshop keeps a TIFF's layers in tag 37724 beside the flattened picture; read as frames they'd each become a
+    /// file or a page (#2508). This reads the picture and the real pages only. Other formats ignore the define.
+    /// </summary>
+    internal static MagickReadSettings WithoutTiffLayers(MagickReadSettings? settings = null)
+    {
+        settings ??= new MagickReadSettings();
+        settings.SetDefine(MagickFormat.Tiff, "ignore-layers", "true");
+        return settings;
+    }
+
     /// <summary>Read settings per source format.</summary>
     internal static MagickReadSettings Settings(string formatId, Preset preset)
     {
@@ -235,6 +248,9 @@ internal static class ImageReader
                 // file was saved without "maximize compatibility"); asking for that frame only skips decoding layers.
                 settings.FrameIndex = 0;
                 settings.FrameCount = 1;
+                break;
+            case "tiff":
+                WithoutTiffLayers(settings);
                 break;
             case "emf":
             case "wmf":

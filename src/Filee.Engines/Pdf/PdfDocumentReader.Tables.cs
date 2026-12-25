@@ -3,20 +3,23 @@
 // The page's vector paths give the rules: stroked straight lines and rectangle edges, and thin filled rectangles
 // (thick rules are often drawn that way). Rules on one line are joined, rules that touch each other form a grid,
 // and the grid's lines are the column and row edges. A unit of the grid without a rule between it and its neighbour
-// is merged with it (a spanned cell). Words go into the cell under their centre; each cell's text is read like the
+// is merged with it (a spanned cell). Words go into the cell under their centre; a word that runs on past its cell's
+// right rule stays in the cell where it starts (spreadsheets clip long text, and some PDFs measure emoji as two
+// glyphs, #1311). Each cell's text is read like the
 // page (lines, paragraphs, alignment within the cell), and cell borders, shading and row heights come from the PDF.
 // Pictures lying in a cell go into it too (#1082), between its paragraphs from top to bottom as in the PDF, shrunk to
 // the cell's width when they are wider.
 //
 // Conservative on purpose: a grid needs 2 rows and 2 columns, merged cells must be rectangles, text must sit in the
-// cells (a rule through a word means a chart or a strike-through, not a table; only a few words may run on past
-// their cell's right rule, as long spreadsheet text does) and at least two cells hold text.
+// cells (a rule through a word means a chart or a strike-through, not a table) and at least two cells hold text.
 // Anything else stays text in reading order as before. Tables without rules (aligned by white space only) are not
 // detected; a table running over several pages becomes one table per page.
 
 using Filee.Engines.Hwp.Hwpx;
+using UglyToad.PdfPig.Content;
 using UglyToad.PdfPig.Core;
 using UglyToad.PdfPig.Graphics;
+using UglyToad.PdfPig.Graphics.Operations;
 
 namespace Filee.Engines.Pdf;
 
@@ -41,7 +44,7 @@ internal sealed partial class PdfDocumentReader
     private const int MaxSegments = 5000;
 
     /// <summary>A straight rule: horizontal (Position is y, Start..End is x) or vertical (Position is x, Start..End is y).</summary>
-    private sealed record Rule(bool Horizontal, double Position, double Start, double End, double Thickness, string Color, bool Dashed)
+    internal sealed record Rule(bool Horizontal, double Position, double Start, double End, double Thickness, string Color, bool Dashed)
     {
         public double Length => End - Start;
     }
@@ -163,6 +166,28 @@ internal sealed partial class PdfDocumentReader
         return (JoinRules(rules), shades);
     }
 
+    /// <summary>
+    /// What light text of a page can lie on: its pictures and its filled shapes of any form that aren't light
+    /// themselves. The whole page when it paints a gradient, which has no bounds of its own.
+    /// </summary>
+    private static List<PdfRectangle> Backgrounds(Page page)
+    {
+        if (page.Operations.OfType<PaintShading>().Any())
+            return [new PdfRectangle(double.MinValue, double.MinValue, double.MaxValue, double.MaxValue)];
+        var backgrounds = page.GetImages().Select(i => i.BoundingBox).ToList();
+        foreach (var path in page.Paths)
+        {
+            if (path.IsClipping || !path.IsFilled || (Color(path.FillColor) is { } fill && Luminance(fill) >= LightText))
+                continue;
+            foreach (var subpath in path)
+            {
+                if (subpath.GetBoundingRectangle() is { } box && box.Height > MaxRuleThickness && box.Width > MaxRuleThickness)
+                    backgrounds.Add(box);
+            }
+        }
+        return backgrounds;
+    }
+
     private static bool IsWhite(string color) =>
         Convert.ToInt32(color[1..3], 16) >= 242 && Convert.ToInt32(color[3..5], 16) >= 242 && Convert.ToInt32(color[5..7], 16) >= 242;
 
@@ -210,12 +235,12 @@ internal sealed partial class PdfDocumentReader
     // ───────────────────────── Grids ─────────────────────────
 
     /// <summary>
-    /// Ruled tables of a page; the words in them are taken out of <paramref name="words"/>. Grids are tried largest
+    /// Ruled tables of a page, from the <paramref name="rules"/> and <paramref name="shades"/> of
+    /// <see cref="PageRules"/>; the words in them are taken out of <paramref name="words"/>. Grids are tried largest
     /// first, and a grid inside a table already found (a table in a cell) stays part of that cell.
     /// </summary>
-    private static List<RuledTable> RuledTables(IEnumerable<PdfPath> paths, List<TextWord> words)
+    private static List<RuledTable> RuledTables(List<Rule> rules, List<(PdfRectangle Bounds, string Color)> shades, List<TextWord> words)
     {
-        var (rules, shades) = PageRules(paths);
         var tables = new List<RuledTable>();
         foreach (var group in Grids(rules).OrderByDescending(g => Area(Extent(g))))
         {
@@ -380,12 +405,16 @@ internal sealed partial class PdfDocumentReader
         if (cells.Count < 4 && (cells.Select(c => c.Row).Distinct().Count() < 2 || cells.Select(c => c.Column).Distinct().Count() < 2))
             return null;
 
-        // Words by their centre; a rule through the middle of a word means this is no table around text. Except a word
-        // that runs on past its cell's right rule: a spreadsheet cuts long text off at the cell (the PDF only clips the
-        // rest) or lets it run into the empty cell next to it. A few of those stay in the cell they start in.
+        // Words by their centre; a rule through the middle of a word means this is no table around text. A word that
+        // runs on past its cell's right rule still belongs to the cell it starts in: spreadsheets clip long text at
+        // the cell (the PDF only clips the rest), and some PDFs write an emoji as two glyphs so its measured width
+        // runs over the following cells (#1311). Text measured wider than its column must not drop the table; text
+        // crossing rules in several columns still looks like a chart or a grid around paragraphs and keeps the old
+        // small allowance.
         var bounds = new PdfRectangle(xs[0], ys[^1], xs[^1], ys[0]);
         bool Inside(double x, double y) => x > bounds.Left && x < bounds.Right && y > bounds.Bottom && y < bounds.Top;
-        var overflows = Math.Max(1, words.Count(w => Inside((w.Left + w.Right) / 2, (w.Top + w.Bottom) / 2)) / 20);
+        var allowance = Math.Max(1, words.Count(w => Inside((w.Left + w.Right) / 2, (w.Top + w.Bottom) / 2)) / 20);
+        var overflows = new int[columns]; // words crossing a vertical rule, by the column they start in
         foreach (var word in words)
         {
             var (x, y) = ((word.Left + word.Right) / 2, (word.Top + word.Bottom) / 2);
@@ -397,14 +426,16 @@ internal sealed partial class PdfDocumentReader
             var through = vertical.Where(v => v.Position > word.Left + 1 && v.Position < word.Right - 1 && v.Start < y && v.End > y).ToList();
             if (through.Count > 0)
             {
-                if (--overflows < 0)
-                    return null;
+                // Halfway to the first rule crossed: a word may start a hair left of its own cell's rule.
                 x = (word.Left + through.Min(v => v.Position)) / 2;
+                overflows[Math.Clamp(xs.FindLastIndex(e => e <= x), 0, columns - 1)]++;
             }
             var column = Math.Clamp(xs.FindLastIndex(e => e <= x), 0, columns - 1);
             var row = Math.Clamp(ys.FindLastIndex(e => e >= y), 0, rows - 1);
             cells[owner[row, column]].Words.Add(word);
         }
+        if (overflows.Sum() - overflows.Max() > allowance)
+            return null; // text runs over the rules of more than one column
         if (cells.Count(c => c.Words.Count > 0) < 2)
             return null;
 

@@ -13,7 +13,7 @@ namespace Filee.Engines.Magick;
 
 /// <summary>
 /// Converts between PNG, JPG, WEBP, TIFF, BMP, GIF, ICO, AVIF, JPEG XL, JPEG 2000, PSD/PSB, TGA, PPM, APNG, MNG, QOI,
-/// DDS, PCX, CUR, XPM, XBM, WBMP, PAM, PFM, SGI, Sun Raster and MIFF, reads and writes Paint.NET's PDN and GIMP's XCF
+/// DDS, PCX, CUR, XPM, XBM, WBMP, PAM, PFM, SGI, Sun Raster, MIFF and DPX, reads and writes Paint.NET's PDN and GIMP's XCF
 /// (Filee's own readers and writers, keeping layers between PDN, XCF and PSD), and reads HEIC, camera RAW, DICOM,
 /// Photo CD, OpenEXR, Radiance HDR, FITS, SRTM elevation tiles (HGT), CALS raster drawings (CAL), Deluxe Paint
 /// pictures (ILBM / PBM), animated cursors (ANI) and (on Windows) EMF/WMF.
@@ -26,7 +26,7 @@ public sealed class MagickImageConverter(ILogger? logger = null) : IConverter, I
     /// </summary>
     private static readonly HashSet<string> SkipPingEstimate = new(StringComparer.Ordinal)
     {
-        "raw", "pdn", "xcf", "vtf", "blp", "ilbm", "aseprite", "fits", "hgt", "kra", "livp", "ani", "dcm", "emf", "wmf", FormatRegistry.Program,
+        "raw", "pdn", "xcf", "vtf", "blp", "ilbm", "aseprite", "fits", "hgt", "kra", "ora", "livp", "ani", "dcm", "emf", "wmf", FormatRegistry.Program,
     };
 
     public string Id => "magick";
@@ -118,7 +118,7 @@ public sealed class MagickImageConverter(ILogger? logger = null) : IConverter, I
             foreach (var path in inputPaths)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                using var source = new MagickImageCollection(path);
+                using var source = new MagickImageCollection(path, ImageReader.WithoutTiffLayers());
                 foreach (var frame in source)
                 {
                     var page = frame.Clone();
@@ -227,10 +227,13 @@ public sealed class MagickImageConverter(ILogger? logger = null) : IConverter, I
         // Before the options: frames dropped for speed aren't resized for nothing.
         if (animation && step.Preset.Image.ChangesSpeed)
             frames = AnimationTiming.ChangeSpeed(frames, step.Preset.Image.PlaybackSpeed, step.To);
+        // The watermark's logo (#2093) is read once for all frames; an animation's keeps the colour the first frame
+        // decided, so it doesn't flash as it plays.
+        using var logo = step.Preset.Image.Watermark is { } watermark ? Watermarker.Logo.Open(watermark, settle: animation) : null;
         foreach (var frame in frames)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            ImageEncoder.ApplyOptions(frame, step.Preset.Image, step.To);
+            ImageEncoder.ApplyOptions(frame, step.Preset.Image, step.To, logo);
             // Animations aren't trimmed: each frame trimmed alone would shift. Trimming all frames to one box could be added.
             if (step.Preset.Image.TrimTransparent && !(animation && frames.Count > 1))
                 ImageEncoder.TrimTransparentBorders(frame);
