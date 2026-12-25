@@ -1320,6 +1320,8 @@
   "presets.sheet_order": "Ordem das páginas",
   "presets.sheet_order.AcrossFirst": "Na horizontal, depois para baixo",
   "presets.sheet_order.DownFirst": "Na vertical, depois para o lado",
+  "presets.sheet_order.Booklet": "Livreto (dobrar ao meio)",
+  "presets.sheet_booklet_hint": "Duas páginas em cada lado de uma folha em paisagem, com páginas em branco até um múltiplo de 4. Imprima frente e verso, virando na borda curta, e dobre a pilha ao meio.",
   "presets.sheet_margin": "Margem da folha (mm)",
   "presets.sheet_gap": "Espaço entre as páginas (mm)",
   "presets.sheet_borders": "Borda fina em volta de cada página",

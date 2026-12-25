@@ -1305,6 +1305,8 @@
   "presets.sheet_order": "Orden de las páginas",
   "presets.sheet_order.AcrossFirst": "A lo ancho y luego hacia abajo",
   "presets.sheet_order.DownFirst": "Hacia abajo y luego a lo ancho",
+  "presets.sheet_order.Booklet": "Folleto (doblar por la mitad)",
+  "presets.sheet_booklet_hint": "Dos páginas en cada cara de una hoja horizontal, con páginas en blanco hasta un múltiplo de 4. Imprime a doble cara, volteando por el borde corto, y dobla el conjunto por la mitad.",
   "presets.sheet_margin": "Margen de la hoja (mm)",
   "presets.sheet_gap": "Espacio entre páginas (mm)",
   "presets.sheet_borders": "Borde fino alrededor de cada página",

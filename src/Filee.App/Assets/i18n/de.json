@@ -1305,6 +1305,8 @@
   "presets.sheet_order": "Reihenfolge",
   "presets.sheet_order.AcrossFirst": "Erst nach rechts, dann nach unten",
   "presets.sheet_order.DownFirst": "Erst nach unten, dann nach rechts",
+  "presets.sheet_order.Booklet": "Broschüre (in der Mitte falten)",
+  "presets.sheet_booklet_hint": "Zwei Seiten auf jeder Seite eines Blatts im Querformat, mit leeren Seiten bis zu einem Vielfachen von 4. Beidseitig drucken, über die kurze Kante spiegeln, dann den Stapel in der Mitte falten.",
   "presets.sheet_margin": "Blattrand (mm)",
   "presets.sheet_gap": "Abstand zwischen den Seiten (mm)",
   "presets.sheet_borders": "Dünner Rahmen um jede Seite",

@@ -923,7 +923,7 @@
           </StackPanel>
           <StackPanel IsVisible="{Binding ShowSheets}" Margin="0,0,12,10">
             <TextBlock Classes="label" Text="{DynamicResource presets.pages_per_sheet}" />
-            <ComboBox ItemsSource="{Binding SheetLayouts}" SelectedItem="{Binding PagesPerSheet}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.pages_per_sheet}" />
+            <ComboBox ItemsSource="{Binding SheetLayouts}" SelectedItem="{Binding PagesPerSheet}" IsEnabled="{Binding !IsBooklet}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.pages_per_sheet}" />
           </StackPanel>
           <StackPanel IsVisible="{Binding ShowSheets}" Margin="0,0,12,10">
             <TextBlock Classes="label" Text="{DynamicResource presets.sheet_paper}" />
@@ -931,7 +931,7 @@
           </StackPanel>
           <StackPanel IsVisible="{Binding ShowSheets}" Margin="0,0,12,10">
             <TextBlock Classes="label" Text="{DynamicResource presets.sheet_orientation}" />
-            <ComboBox ItemsSource="{Binding SheetOrientations}" SelectedItem="{Binding SheetOrientation}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.sheet_orientation}" />
+            <ComboBox ItemsSource="{Binding SheetOrientations}" SelectedItem="{Binding SheetOrientation}" IsEnabled="{Binding !IsBooklet}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.sheet_orientation}" />
           </StackPanel>
           <StackPanel IsVisible="{Binding ShowSheets}" Margin="0,0,12,10">
             <TextBlock Classes="label" Text="{DynamicResource presets.sheet_order}" />
@@ -976,6 +976,7 @@
                      IsEnabled="{Binding !PdfA}" AutomationProperties.Name="{DynamicResource presets.pdf_password}" />
           </StackPanel>
         </WrapPanel>
+        <TextBlock x:Name="BookletHint" Classes="caption" TextWrapping="Wrap" Text="{DynamicResource presets.sheet_booklet_hint}" IsVisible="{Binding ShowBookletHint}" />
         <!-- PDF → PDF: make the file smaller (the level itself is one of the fields above) -->
         <StackPanel Spacing="2" IsVisible="{Binding ShowPdfCompression}">
           <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource presets.pdf_compression_hint}" />

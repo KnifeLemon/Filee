@@ -1305,6 +1305,8 @@
   "presets.sheet_order": "ページの順序",
   "presets.sheet_order.AcrossFirst": "横方向が先",
   "presets.sheet_order.DownFirst": "縦方向が先",
+  "presets.sheet_order.Booklet": "小冊子（中央で折る）",
+  "presets.sheet_booklet_hint": "横向きの用紙の各面に2ページずつ置き、4の倍数になるまで白紙を足します。短辺とじで両面印刷し、重ねて中央で折ってください。",
   "presets.sheet_margin": "用紙の余白 (mm)",
   "presets.sheet_gap": "ページの間隔 (mm)",
   "presets.sheet_borders": "各ページに細い枠線",

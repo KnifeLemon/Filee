@@ -1301,6 +1301,8 @@
   "presets.sheet_order": "पेजको क्रम",
   "presets.sheet_order.AcrossFirst": "पहिले तेर्सो, अनि तल",
   "presets.sheet_order.DownFirst": "पहिले तल, अनि तेर्सो",
+  "presets.sheet_order.Booklet": "पुस्तिका (बीचमा पट्याउने)",
+  "presets.sheet_booklet_hint": "तेर्सो कागजको प्रत्येक पट्टि दुई पृष्ठ, र ४ को गुणज नपुगेसम्म खाली पृष्ठ। छोटो किनाराबाट पल्टाएर दुवैतिर छाप्नुहोस्, अनि थुप्रोलाई बीचमा पट्याउनुहोस्।",
   "presets.sheet_margin": "पानाको किनारा (mm)",
   "presets.sheet_gap": "पेजबीचको खाली ठाउँ (mm)",
   "presets.sheet_borders": "प्रत्येक पेज वरिपरि पातलो किनारा",

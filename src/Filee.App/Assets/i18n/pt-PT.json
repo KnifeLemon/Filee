@@ -1320,6 +1320,8 @@
   "presets.sheet_order": "Ordem das páginas",
   "presets.sheet_order.AcrossFirst": "Na horizontal, depois para baixo",
   "presets.sheet_order.DownFirst": "Na vertical, depois para o lado",
+  "presets.sheet_order.Booklet": "Brochura (dobrar ao meio)",
+  "presets.sheet_booklet_hint": "Duas páginas em cada face de uma folha na horizontal, com páginas em branco até um múltiplo de 4. Imprima frente e verso, virando na margem curta, e dobre o conjunto ao meio.",
   "presets.sheet_margin": "Margem da folha (mm)",
   "presets.sheet_gap": "Espaço entre as páginas (mm)",
   "presets.sheet_borders": "Contorno fino à volta de cada página",

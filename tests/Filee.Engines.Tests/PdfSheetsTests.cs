@@ -137,6 +137,34 @@ public class PdfSheetsTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal(["P10", "P9"], Words(pdf.GetPage(3)).Keys.Order());
     }
 
+    [Theory]
+    [InlineData(1, new[] { -1, 0, -1, -1 })]
+    [InlineData(4, new[] { 3, 0, 1, 2 })]
+    [InlineData(6, new[] { -1, 0, 1, -1, 5, 2, 3, 4 })]
+    [InlineData(8, new[] { 7, 0, 1, 6, 5, 2, 3, 4 })]
+    public void A_booklet_puts_the_last_page_beside_the_first_and_fills_up_with_blanks(int count, int[] order) =>
+        Assert.Equal(order, PdfSheets.Booklet(count));
+
+    [Theory]
+    [InlineData(4, 595, 842)] // the preset's 4 per sheet and portrait don't count
+    [InlineData(2, 842, 595)] // landscape pages: still two side by side
+    public async Task A_booklet_of_six_pages_folds_into_reading_order(int perSheet, double width, double height)
+    {
+        var output = await SheetsAsync(Numbered(fx.NewFolder(), 6, (width, height)),
+            new PdfOptions { PagesPerSheet = perSheet, SheetOrder = PdfSheetOrder.Booklet, SheetOrientation = PdfSheetOrientation.Portrait });
+        using var pdf = PigDocument.Open(output);
+        Assert.Equal(4, pdf.NumberOfPages);
+        (string? Left, string? Right)[] sides = [(null, "1"), ("2", null), ("6", "3"), ("4", "5")];
+        foreach (var (page, side) in pdf.GetPages().Zip(sides))
+        {
+            Assert.True(page.Width > page.Height);
+            // A turned page's text is no word, so its digits are looked for.
+            var digits = page.Letters.Where(l => char.IsAsciiDigit(l.Value[0])).ToList();
+            Assert.Equal(side.Left, digits.SingleOrDefault(l => l.GlyphRectangle.Centroid.X < page.Width / 2)?.Value);
+            Assert.Equal(side.Right, digits.SingleOrDefault(l => l.GlyphRectangle.Centroid.X > page.Width / 2)?.Value);
+        }
+    }
+
     [Fact]
     public async Task Down_first_puts_the_second_page_under_the_first()
     {

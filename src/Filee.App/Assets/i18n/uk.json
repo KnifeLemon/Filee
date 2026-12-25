@@ -1304,6 +1304,8 @@
   "presets.sheet_order": "Порядок сторінок",
   "presets.sheet_order.AcrossFirst": "Спершу горизонтально",
   "presets.sheet_order.DownFirst": "Спершу вертикально",
+  "presets.sheet_order.Booklet": "Брошура (згин посередині)",
+  "presets.sheet_booklet_hint": "По дві сторінки на кожному боці альбомного аркуша, з порожніми сторінками до числа, кратного 4. Друкуйте з обох боків із перевертанням за коротким краєм, потім зігніть стос посередині.",
   "presets.sheet_margin": "Поля аркуша (мм)",
   "presets.sheet_gap": "Проміжок між сторінками (мм)",
   "presets.sheet_borders": "Тонка рамка навколо кожної сторінки",

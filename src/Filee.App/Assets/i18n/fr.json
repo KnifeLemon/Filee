@@ -1320,6 +1320,8 @@
   "presets.sheet_order": "Ordre des pages",
   "presets.sheet_order.AcrossFirst": "En ligne, puis vers le bas",
   "presets.sheet_order.DownFirst": "En colonne, puis vers la droite",
+  "presets.sheet_order.Booklet": "Livret (à plier au milieu)",
+  "presets.sheet_booklet_hint": "Deux pages sur chaque face d'une feuille en paysage, avec des pages blanches jusqu'à un multiple de 4. Imprimez en recto verso, retournement sur le bord court, puis pliez la pile au milieu.",
   "presets.sheet_margin": "Marge de la feuille (mm)",
   "presets.sheet_gap": "Espace entre les pages (mm)",
   "presets.sheet_borders": "Fin cadre autour de chaque page",

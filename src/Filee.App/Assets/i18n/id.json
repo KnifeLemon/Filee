@@ -1305,6 +1305,8 @@
   "presets.sheet_order": "Urutan halaman",
   "presets.sheet_order.AcrossFirst": "Ke samping, lalu ke bawah",
   "presets.sheet_order.DownFirst": "Ke bawah, lalu ke samping",
+  "presets.sheet_order.Booklet": "Buklet (lipat di tengah)",
+  "presets.sheet_booklet_hint": "Dua halaman di tiap sisi lembar lanskap, dengan halaman kosong hingga kelipatan 4. Cetak dua sisi, balik pada tepi pendek, lalu lipat tumpukannya di tengah.",
   "presets.sheet_margin": "Margin lembar (mm)",
   "presets.sheet_gap": "Jarak antarhalaman (mm)",
   "presets.sheet_borders": "Garis tipis di sekeliling setiap halaman",

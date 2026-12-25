@@ -181,6 +181,9 @@ internal static class SharedPresetVersions
     /// <summary>The first Filee that reads <c>odd</c>, <c>even</c> and <c>reverse</c> in a page range (#2298).</summary>
     public const string PageRangeWords = "2.7.0";
 
+    /// <summary>The first Filee that makes booklets (<see cref="Presets.PdfSheetOrder.Booklet"/>, #2298).</summary>
+    public const string BookletOrder = Next;
+
     /// <summary>The first Filee that reads the HAP video codecs (<see cref="Presets.VideoCodec.Hap"/>, …; #2331).</summary>
     public const string HapVideoCodec = "2.7.0";
 
@@ -248,6 +251,9 @@ internal static class SharedPresetVersions
             // An older Filee reads "odd", "even" or "reverse" as every page (#2298)
             if (Conversion.PageRange.UsesWords(preset.Pdf.PageRange))
                 needed = Newest(needed, PageRangeWords);
+            // An older Filee puts a booklet's pages in reading order (#2298)
+            if (preset.Pdf.SheetOrder == Presets.PdfSheetOrder.Booklet)
+                needed = Newest(needed, BookletOrder);
             // An older Filee rejects the HAP video codec values (#2331)
             if (Presets.MediaCodecs.IsHap(preset.Media.VideoCodec))
                 needed = Newest(needed, HapVideoCodec);

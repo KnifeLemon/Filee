@@ -1320,6 +1320,8 @@
   "presets.sheet_order": "Порядок страниц",
   "presets.sheet_order.AcrossFirst": "Сначала по горизонтали",
   "presets.sheet_order.DownFirst": "Сначала по вертикали",
+  "presets.sheet_order.Booklet": "Брошюра (сгиб посередине)",
+  "presets.sheet_booklet_hint": "По две страницы на каждой стороне альбомного листа, с пустыми страницами до числа, кратного 4. Печатайте с двух сторон с переворотом по короткому краю, затем сложите стопку посередине.",
   "presets.sheet_margin": "Поля листа (мм)",
   "presets.sheet_gap": "Промежуток между страницами (мм)",
   "presets.sheet_borders": "Тонкая рамка вокруг каждой страницы",

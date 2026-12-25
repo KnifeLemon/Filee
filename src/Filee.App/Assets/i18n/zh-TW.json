@@ -1320,6 +1320,8 @@
   "presets.sheet_order": "頁面順序",
   "presets.sheet_order.AcrossFirst": "先橫後直",
   "presets.sheet_order.DownFirst": "先直後橫",
+  "presets.sheet_order.Booklet": "小冊子（中間對折）",
+  "presets.sheet_booklet_hint": "在橫向紙張的每一面放兩頁，並補空白頁到 4 的倍數。雙面列印並選擇短邊翻轉，然後將整疊從中間對折。",
   "presets.sheet_margin": "紙張邊距 (公釐)",
   "presets.sheet_gap": "頁間距 (公釐)",
   "presets.sheet_borders": "每頁加細邊框",

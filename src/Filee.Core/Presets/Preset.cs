@@ -1611,6 +1611,11 @@ public enum PdfSheetOrder
     AcrossFirst,
     /// <summary>Top to bottom, then the next column.</summary>
     DownFirst,
+    /// <summary>
+    /// Two pages side by side in the order of a folded booklet (#2298): printed on both sides and folded in the middle,
+    /// the pages follow each other. Always 2 per sheet, landscape.
+    /// </summary>
+    Booklet,
 }
 
 /// <summary>PDF related options.</summary>

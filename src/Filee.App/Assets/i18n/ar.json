@@ -1305,6 +1305,8 @@
   "presets.sheet_order": "ترتيب الصفحات",
   "presets.sheet_order.AcrossFirst": "أفقيًا ثم إلى الأسفل",
   "presets.sheet_order.DownFirst": "إلى الأسفل ثم أفقيًا",
+  "presets.sheet_order.Booklet": "كتيّب (يُطوى من المنتصف)",
+  "presets.sheet_booklet_hint": "صفحتان على كل وجه من ورقة أفقية، مع صفحات فارغة حتى مضاعفات 4. اطبع على الوجهين مع القلب على الحافة القصيرة، ثم اطوِ الأوراق من المنتصف.",
   "presets.sheet_margin": "هامش الورقة (مم)",
   "presets.sheet_gap": "المسافة بين الصفحات (مم)",
   "presets.sheet_borders": "إطار رفيع حول كل صفحة",

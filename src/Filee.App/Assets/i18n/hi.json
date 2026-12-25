@@ -1305,6 +1305,8 @@
   "presets.sheet_order": "पेजों का क्रम",
   "presets.sheet_order.AcrossFirst": "पहले आड़ा, फिर नीचे",
   "presets.sheet_order.DownFirst": "पहले नीचे, फिर आड़ा",
+  "presets.sheet_order.Booklet": "पुस्तिका (बीच से मोड़ें)",
+  "presets.sheet_booklet_hint": "लैंडस्केप काग़ज़ की हर तरफ़ दो पेज, और 4 के गुणज तक ख़ाली पेज। छोटे किनारे से पलटते हुए दोनों तरफ़ प्रिंट करें, फिर गड्डी को बीच से मोड़ें।",
   "presets.sheet_margin": "शीट का हाशिया (mm)",
   "presets.sheet_gap": "पेजों के बीच जगह (mm)",
   "presets.sheet_borders": "हर पेज के चारों ओर पतली रेखा",

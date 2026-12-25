@@ -1304,6 +1304,8 @@
 "presets.sheet_order": "Ordine delle pagine",
 "presets.sheet_order.AcrossFirst": "In orizzontale, poi in basso",
 "presets.sheet_order.DownFirst": "In verticale, poi a destra",
+"presets.sheet_order.Booklet": "Opuscolo (piega al centro)",
+"presets.sheet_booklet_hint": "Due pagine su ogni facciata di un foglio orizzontale, con pagine bianche fino a un multiplo di 4. Stampa fronte/retro capovolgendo sul lato corto, poi piega i fogli al centro.",
 "presets.sheet_margin": "Margine del foglio (mm)",
 "presets.sheet_gap": "Spazio tra le pagine (mm)",
 "presets.sheet_borders": "Bordo sottile attorno a ogni pagina",
