@@ -137,6 +137,11 @@ zh: Windows 上也可以用快捷键转换已复制的文件或图片（在“�
   below what a printer can show: a 12.4 MB brochure became 8.9 MB with no visible change. Text, matrices and pictures
   keep their numbers.
 
+- **Compress PDF makes more pictures smaller** (by @cre8ive-marketing, #2405). Scans saved as colour JPEGs that only
+  look gray, JPEGs stored packed a second time, CMYK photos from print PDFs, photos stored with a palette and JPEG 2000
+  pictures stayed as they were. They are now scaled down and compressed like other photos, each only when the result
+  is smaller. CMYK photos stay CMYK.
+
 - **A layered TIFF from Photoshop becomes one picture** (by @cre8ive-marketing, #2508). A TIFF saved with its layers
   became one JPG (or PNG, …) per layer, and a PDF a page per layer. It now becomes one picture of the whole image, as
   Photoshop shows it; the pages of a multi-page TIFF are still converted one by one.
