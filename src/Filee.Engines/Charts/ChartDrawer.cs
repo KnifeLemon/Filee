@@ -43,7 +43,7 @@ internal sealed partial class ChartDrawer
     private static readonly string[] AutoSymbols = ["diamond", "square", "triangle", "x", "star", "circle", "plus", "dash", "dot"];
 
     /// <summary>Lines of axes and gridlines when the file doesn't say.</summary>
-    private static readonly SKColor AxisGray = new(0x86, 0x86, 0x86), GridGray = new(0xD9, 0xD9, 0xD9);
+    internal static readonly SKColor AxisGray = new(0x86, 0x86, 0x86), GridGray = new(0xD9, 0xD9, 0xD9);
 
     private readonly Chart _chart;
     private readonly PageContent _page;
@@ -1957,7 +1957,7 @@ internal sealed partial class ChartDrawer
     // ───────────────────────── Lines, areas, scatter ─────────────────────────
 
     /// <summary>The marker a line or scatter series draws, or null for none.</summary>
-    private static ChartMarker? MarkerOf(ChartPlot plot, ChartSeries series)
+    internal static ChartMarker? MarkerOf(ChartPlot plot, ChartSeries series)
     {
         var symbol = series.Marker?.Symbol ?? "auto";
         if (symbol == "none" || series.Marker is null && !plot.Markers)

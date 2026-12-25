@@ -248,7 +248,7 @@ public partial class SheetConversionTests
         Assert.Equal(cells, chart.Plots[0].Series[0].Cells is not null);
         Assert.Equal(chart.Plots[0].Series.Select(s => s.Name), read.Chart.Plots[0].Series.Select(s => s.Name));
         Assert.Equal(chart.Plots[0].Series.SelectMany(s => s.Values), read.Chart.Plots[0].Series.SelectMany(s => s.Values));
-        Assert.True(Difference(book, back) < 0.25);
+        Assert.True(Difference(book, back) < 0.05);
     }
 
     [Theory]
