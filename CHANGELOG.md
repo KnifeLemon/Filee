@@ -152,6 +152,9 @@ zh: Windows 上也可以用快捷键转换已复制的文件或图片（在“�
   text running across a column line goes to its own cells, a single row of fields stays on one line, a line under a
   name becomes its underline, and text that is invisible in the PDF stays so in Word.
 
+- **Pictures in a PDF no longer change colour**. A picture with a palette whose first colour is nearly white (red 255,
+  green 254) came out in wrong colours after a change to the PDF, such as compressing, merging or rotating it.
+
 - **CMYK colours of print PDFs stay as they are** (by @HarryHeYu, #1027). A PDF whose colours name an embedded CMYK
   profile, without an output intent, had its ink values converted on the way to CMYK JPG and TIFF.
 
