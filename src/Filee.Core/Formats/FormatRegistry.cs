@@ -114,6 +114,58 @@ public static class FormatRegistry
         new("jef", "JEF", FormatCategory.Vector, ["jef"]),
         // Brother embroidery designs, read and written in their PEC thread colours (issue #2116).
         new("pes", "PES", FormatCategory.Vector, ["pes"]),
+        // Machine embroidery formats shared by the built-in stitch codecs.
+        new("10o", "Toyota 10o", FormatCategory.Vector, ["10o"]),
+        new("101", "Mitsubishi HD", FormatCategory.Vector, ["101"]),
+        new("a100", "Toyota A100", FormatCategory.Vector, ["a100", "100"]),
+        new("bro", "Brother BRO", FormatCategory.Vector, ["bro"]),
+        new("csd", "Singer CSD", FormatCategory.Vector, ["csd"]),
+        new("dsb", "Barudan DSB", FormatCategory.Vector, ["dsb"]),
+        new("dsz", "ZSK DSZ", FormatCategory.Vector, ["dsz"]),
+        new("emd", "Elna EMD", FormatCategory.Vector, ["emd"]),
+        new("exp", "Melco EXP", FormatCategory.Vector, ["exp"]),
+        new("exy", "EXY", FormatCategory.Vector, ["exy", "e00", "e01", "e02"]),
+        new("fxy", "Fortron FXY", FormatCategory.Vector, ["fxy", "f00", "f01", "f02"]),
+        new("gt", "Gold Thread GT", FormatCategory.Vector, ["gt"]),
+        new("hus", "Husqvarna Viking HUS", FormatCategory.Vector, ["hus"]),
+        new("inb", "INB", FormatCategory.Vector, ["inb"]),
+        new("iqp", "Intelliquilter IQP", FormatCategory.Vector, ["iqp"]),
+        new("emb-jefplus", "Janome JEF+", FormatCategory.Vector, ["jef+"]),
+        new("ksm", "Pfaff KSM", FormatCategory.Vector, ["ksm"]),
+        new("m3", "Juki AMS M3", FormatCategory.Vector, ["m3"]),
+        new("max", "Pfaff MAX", FormatCategory.Vector, ["max"]),
+        new("mit", "Mitsubishi MIT", FormatCategory.Vector, ["mit"]),
+        new("new", "NEW", FormatCategory.Vector, ["new"]),
+        new("pcq", "Pfaff PCQ", FormatCategory.Vector, ["pcq"]),
+        new("pcs", "Pfaff PCS", FormatCategory.Vector, ["pcs"]),
+        new("pcm", "Pfaff PCM", FormatCategory.Vector, ["pcm"]),
+        new("pec", "Brother PEC", FormatCategory.Vector, ["pec"]),
+        new("phb", "Brother PHB", FormatCategory.Vector, ["phb"]),
+        new("phc", "Brother PHC", FormatCategory.Vector, ["phc"]),
+        new("pmu", "Proel ProWin PMU", FormatCategory.Vector, ["pmu"]),
+        new("pum", "Proel ProFlex PUM", FormatCategory.Vector, ["pum"]),
+        new("sew", "Janome SEW", FormatCategory.Vector, ["sew"]),
+        new("sef", "Wings SEF", FormatCategory.Vector, ["sef"]),
+        new("shv", "Husqvarna Viking SHV", FormatCategory.Vector, ["shv"]),
+        new("sst", "Sunstar SST", FormatCategory.Vector, ["sst"]),
+        new("stc", "Sunstar STC", FormatCategory.Vector, ["stc"]),
+        new("stx", "Sunstar STX", FormatCategory.Vector, ["stx"]),
+        new("emb-tap", "Happy TAP", FormatCategory.Vector, ["tap"], Readable: false),
+        new("tbf", "Tajima TBF", FormatCategory.Vector, ["tbf"]),
+        new("u01", "Barudan U01", FormatCategory.Vector, ["u01", "u00", "u02"]),
+        new("vip", "Pfaff VIP", FormatCategory.Vector, ["vip"]),
+        new("vp3", "Pfaff VP3", FormatCategory.Vector, ["vp3"]),
+        new("vp4", "Pfaff VP4", FormatCategory.Vector, ["vp4"]),
+        new("xxx", "Singer XXX", FormatCategory.Vector, ["xxx"]),
+        new("z01", "ZSK TC Z01", FormatCategory.Vector, ["z01"]),
+        new("zhs", "Zangs ZHS", FormatCategory.Vector, ["zhs"]),
+        new("zxy", "Zangs ZXY", FormatCategory.Vector, ["zxy", "z00", "z02"]),
+        // Extensions shared with image, video and audio formats keep their original readers;
+        // the embroidery codecs remain available as output targets under distinct ids.
+        new("emb-dat", "Barudan DAT (Embroidery)", FormatCategory.Vector, ["dat"], Readable: false),
+        new("emb-jpx", "Janome JPX (Embroidery)", FormatCategory.Vector, ["jpx"], Readable: false),
+        new("emb-pcd", "Pfaff PCD (Embroidery)", FormatCategory.Vector, ["pcd"], Readable: false),
+        new("emb-spx", "Singer SPX (Embroidery)", FormatCategory.Vector, ["spx"], Readable: false),
         new("odg", "ODG", FormatCategory.Vector, ["odg"]),
         // Obsidian's visual boards (JSON Canvas 1.0): cards, groups and the lines between them, read by Filee itself and
         // drawn as SVG (then PDF and pictures), or their text as Markdown. A .canvas that isn't one is refused.
@@ -567,8 +619,45 @@ public static class FormatRegistry
     public static FileFormat? FindByExtension(string extension) =>
         extension.TrimStart('.') is { Length: > 0 } ext ? ByExtension.GetValueOrDefault(ext) : null;
 
-    /// <summary>Detects the format of a file from its extension, or <c>null</c> if it is not supported.</summary>
-    public static FileFormat? Detect(string path) => FindByExtension(ExtensionOf(path));
+    /// <summary>Every embroidery design format Filee reads and writes.</summary>
+    public static readonly IReadOnlySet<string> EmbroideryFormats = new HashSet<string>(
+        [
+            "101", "10o", "a100", "bro", "csd", "dst", "dsb", "dsz", "emb-dat", "emb-jefplus",
+            "emb-jpx", "emb-pcd", "emb-spx", "emb-tap", "emd", "exp", "exy", "fxy", "gt", "hus",
+            "inb", "iqp", "jef", "ksm", "m3", "max", "mit", "new", "pcm", "pcq", "pcs",
+            "pec", "pes", "phb", "phc", "pmu", "pum", "sef", "sew", "shv", "sst", "stc", "stx",
+            "tbf", "u01", "vip", "vp3", "vp4", "xxx", "z01", "zhs", "zxy",
+        ], StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>True for one of the 52 built-in embroidery design formats.</summary>
+    public static bool IsEmbroidery(string id) => EmbroideryFormats.Contains(id);
+
+    /// <summary>
+    /// Detects the format of a file from its extension. Five extensions shared with other file types are checked
+    /// against the file's header first, so embroidery designs reach the embroidery readers.
+    /// </summary>
+    public static FileFormat? Detect(string path)
+    {
+        var extension = ExtensionOf(path);
+        if (extension is "dat" or "jpx" or "pcd" or "spx" or "tap" && File.Exists(path))
+        {
+            try
+            {
+                var info = new FileInfo(path);
+                if (info.Length is > 12 and <= 32 * 1024 * 1024)
+                {
+                    var head = new byte[Math.Min(info.Length, 64 * 1024)];
+                    using var stream = File.OpenRead(path);
+                    stream.ReadExactly(head, 0, head.Length);
+                    if (EmbroiderySniff.IsEmbroidery(head, info.Length, extension))
+                        return ById.GetValueOrDefault("emb-" + extension);
+                }
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+        return FindByExtension(extension);
+    }
 
     /// <summary>
     /// True when <paramref name="format"/> is a waveform / audio-stream format (<see cref="FileFormat.IsSound"/>),
