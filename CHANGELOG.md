@@ -237,6 +237,10 @@ zh: Windows 上也可以用快捷键转换已复制的文件或图片（在“�
   Excel 97–2003 doesn't have.
 - **Pictures, shapes and charts come along to XLSX and ODS**, and charts still follow their cells. Conditional formats
   and sparklines come along too, conditional formats also to XLS.
+- **Pictures, shapes and text boxes come along to XLS too**, with their place, size, crop, rotation, colours, gradients,
+  arrows and text. Charts, and a few shapes XLS doesn't have, become pictures there, and the notice says so.
+- **Pictures and shapes in XLS files show** in PDF, and stay when the file becomes XLSX or ODS. Its pictures come along to
+  Word, HWPX and ODT as well.
 - **Charts made by programs other than Excel are no longer empty in PDF**. Many write only which cells a chart shows, not
   its values. Filee now takes the values from the cells.
 - **Page setup comes along to XLSX and ODS**: paper, margins, scale, print areas and titles, page breaks, and headers and

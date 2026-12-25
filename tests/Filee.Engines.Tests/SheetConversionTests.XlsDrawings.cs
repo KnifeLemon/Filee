@@ -25,7 +25,7 @@ public partial class SheetConversionTests
     /// <summary>The stream's substreams from BOF to EOF: the globals first, then the sheets.</summary>
     private static List<List<Biff>> Substreams(string path)
     {
-        var stream = XlsFile.Open(path).Stream;
+        var stream = XlsFile.Open(path, Cancel).Stream;
         var parts = new List<List<Biff>>();
         for (var at = 0; at + 4 <= stream.Length;)
         {
@@ -371,6 +371,100 @@ public partial class SheetConversionTests
         Assert.Equal(["notice.renderer_left_out.pictures", "notice.renderer_left_out.shapes_left_out"], SpreadsheetConverter.NotKept(book, "xls", 0)!.Parts.Select(p => p.Key).Order());
     }
 
+    /// <summary>A shape's records: its type, FSP flags, properties and anchor, with client data for the OBJ record after it.</summary>
+    private static byte[] Sp(int type, int id, int flags, OfficeArtPropertyTable? table, byte[] anchor, byte[]? space = null) => OfficeArtWriter.Container(0xF004,
+    [
+        .. space is null ? [] : OfficeArtWriter.Record(1, 0, 0xF009, space), .. OfficeArtWriter.Record(2, type, 0xF00A, [.. OfficeArtWriter.U32(id), .. OfficeArtWriter.U32(flags)]),
+        .. table?.ToRecord() ?? [], .. anchor, .. anchor.Length > 0 ? OfficeArtWriter.Record(0, 0, 0xF011, []) : [],
+    ]);
+
+    /// <summary>Whole numbers of 32 bits.</summary>
+    private static byte[] Four(params int[] numbers) => [.. numbers.SelectMany(OfficeArtWriter.U32)];
+
+    /// <summary>What Filee doesn't write itself: groups in groups, colours by index and of other colours, WordArt, controls, embedded objects, metafiles.</summary>
+    [Fact]
+    public async Task Groups_and_the_other_objects_of_excel_are_read_from_xls()
+    {
+        static byte[] OnSheet(int left, int top, int right, int bottom) => OfficeArtWriter.Record(0, 0, 0xF010, [.. new[] { 0, left, 0, top, 0, right, 0, bottom, 0 }.SelectMany(OfficeArtWriter.U16)]);
+        static byte[] InGroup(int left, int top, int right, int bottom) => OfficeArtWriter.Record(0, 0, 0xF00F, Four(left, top, right, bottom));
+        static OfficeArtPropertyTable Table(params (int Pid, uint Value)[] values)
+        {
+            var table = new OfficeArtPropertyTable();
+            foreach (var (pid, value) in values)
+                table.Set(pid, value);
+            return table;
+        }
+        var wordArt = Table();
+        wordArt.Text(0xC0, "Big words");
+        byte[][] shapes =
+        [
+            OfficeArtWriter.Container(0xF003,
+            [
+                .. Sp(0, 1025, 0x201, null, OnSheet(1, 1, 5, 11), Four(0, 0, 1000, 1000)),
+                .. Sp(1, 1026, 0xA02, Table((0x181, 0x0800000A)), InGroup(0, 0, 500, 500)), // the palette's red
+                .. OfficeArtWriter.Container(0xF003,
+                [
+                    .. Sp(0, 1027, 0x203, null, InGroup(500, 500, 1000, 1000), Four(100, 100, 300, 300)),
+                    .. Sp(3, 1028, 0xA02, Table((0x181, 0x00FF0000), (0x1C0, 0x100001F0 | 0x800000)), InGroup(200, 100, 300, 300)), // its line half as light as its fill
+                ]),
+            ]),
+            Sp(144, 1029, 0xA00, wordArt, OnSheet(1, 12, 3, 14)),
+            Sp(201, 1030, 0xA00, null, OnSheet(1, 15, 3, 16)),
+            Sp(75, 1031, 0xA10, Table((0x104, 0x1)), OnSheet(1, 17, 3, 19)),
+            Sp(12, 1032, 0xA00, Table((0x182, 0x8000)), OnSheet(4, 17, 6, 19)),
+        ];
+        var drawing = OfficeArtWriter.Container(0xF002, [.. OfficeArtWriter.Record(0, 1, 0xF008, Four(9, 1032)), .. OfficeArtWriter.Container(0xF003, [.. Sp(0, 1024, 5, null, [], new byte[16]), .. shapes.SelectMany(s => s)])]);
+        var file = new BiffBuilder(8);
+        var store = new OfficeArtBlipStore();
+        Assert.Equal(1, store.Use(Quarters()));
+        file.Globals.Add((0x00EB, OfficeArtWriter.Container(0xF000, store.ToRecord())));
+        var sheet = file.Sheet("S").Number(0, 0, 1);
+        int[] kinds = [0, 2, 0, 3, 0x1E, 0x0B, 8, 0x1E];
+        var at = 0;
+        foreach (var (data, i) in Arts(drawing, 0, drawing.Length)[0].All.Where(a => a.Type == 0xF011).Select((a, i) => (a, i)))
+        {
+            // A shape goes on in a CONTINUE record after OBJ in some files.
+            sheet.Record(i is 4 or 7 ? 0x003C : 0x00EC, drawing[at..data.End]);
+            at = data.End;
+            // The picture is an embedded object's: ftPictFmla.
+            sheet.Record(0x005D, [.. OfficeArtWriter.U16(0x15), .. OfficeArtWriter.U16(0x12), .. OfficeArtWriter.U16(kinds[i]), .. OfficeArtWriter.U16(i + 1), .. OfficeArtWriter.U16(0x11), .. new byte[12],
+                .. kinds[i] == 8 ? (byte[])[7, 0, 2, 0, 0xFF, 0xFF, 8, 0, 2, 0, 1, 0, 9, 0, 2, 0, 0, 0] : [], 0, 0, 0, 0]);
+        }
+        var path = file.Save(Path.Combine(fx.NewFolder(), "book.xls"));
+
+        var drawings = ReadWhole(path).Sheets[0].Drawings;
+        Assert.Equal(5, drawings.Count);
+        var (red, blue, words, star) = (Assert.IsType<SheetShape>(drawings[0]), Assert.IsType<SheetShape>(drawings[1]), Assert.IsType<SheetShape>(drawings[2]), Assert.IsType<SheetShape>(drawings[4]));
+        Assert.Equal(("rect", (0.0, 0.0, 0.5, 0.5), SKColors.Red), (red.Preset, red.Part!.Value, red.Fill!.Value));
+        Assert.Equal(("ellipse", (0.75, 0.5, 1.0, 1.0), SKColors.Blue, new SKColor(0, 0, 128)), (blue.Preset, blue.Part!.Value, blue.Fill!.Value, blue.Line!.Value));
+        Assert.Equal((1, 1, 11, 5), (red.Row, red.Column, red.To!.Value.Row, red.To.Value.Column));
+        Assert.Equal("Big words", words.Text!.Paragraphs[0].Runs[0].Text);
+        Assert.IsType<SheetPicture>(drawings[3]);
+        Assert.Equal(("star5", new SKColor(255, 255, 255, 128)), (star.Preset, star.Fill!.Value));
+        Assert.Equal(["notice.renderer_left_out.form_controls", "notice.renderer_left_out.objects", "notice.renderer_left_out.wordart"], (await Convert(path, "xlsx"))!.Parts.Select(p => p.Key).Order());
+        Assert.Equal("text along a path", XlsLayout.FirstObject(path));
+    }
+
+    [Fact]
+    public void Metafiles_stay_metafiles_in_xls()
+    {
+        // An EMF of a header and an end, and a WMF with its placeable header.
+        byte[] emf = [.. Four(1, 88, 0, 0, 100, 50, 0, 0, 2646, 1323), .. " EMF"u8, .. Four(0x10000, 108, 2), 1, 0, 0, 0, .. Four(0, 0, 0, 1920, 1080, 508, 286), .. Four(14, 20, 0, 0, 20)];
+        byte[] placed = [0xD7, 0xCD, 0xC6, 0x9A, 0, 0, 0, 0, 0, 0, 0xA0, 5, 0xD0, 2, 0xA0, 5, 0, 0, 0, 0, 0, 0];
+        for (var i = 0; i < 20; i += 2)
+            (placed[20], placed[21]) = ((byte)(placed[20] ^ placed[i]), (byte)(placed[21] ^ placed[i + 1]));
+        byte[] wmf = [.. placed, 1, 0, 9, 0, 0, 3, 12, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0];
+        var path = Save(DrawnBook(new SheetPicture(emf, 1, 1, 0, 0, 100, 50), new SheetPicture(wmf, 8, 1, 0, 0, 100, 50)), "xls");
+
+        var (_, store) = CheckDrawings(path);
+        Assert.Equal([2, 3], store.Select(e => e.Instance)); // msoblipEMF, msoblipWMF
+        var back = ReadWhole(path).Sheets[0].Drawings.Cast<SheetPicture>().ToList();
+        Assert.Equal(emf, back[0].Data);
+        Assert.Equal(wmf, back[1].Data);
+        Assert.Equal("EMF and WMF pictures", XlsLayout.FirstObject(path));
+        Assert.Empty(Read(path).Sheets[0].Drawings);
+    }
+
     /// <summary>What isn't drawn on paper is named for the printer: the workbook then goes to another program.</summary>
     [Fact]
     public void The_printer_draws_the_drawings_of_xls_or_names_them()
@@ -383,6 +477,10 @@ public partial class SheetConversionTests
         Assert.Null(First(new SheetShape("line", 1, 1, 0, 0, 50, 50) { Line = SKColors.Red, Tail = new LineEnd(LineEndKind.Arrow), NotPrinted = true }));
         Assert.Null(First(new SheetShape("line", 1, 1, 0, 0, 50, 50) { Line = SKColors.Red, Tail = new LineEnd(LineEndKind.Arrow), Hidden = true }));
 
+        // Documents place a picture by its size.
+        var size = Read(Save(DrawnBook(Kind("turned")), "xls")).Sheets[0].Drawings[0].Size!.Value;
+        Assert.Equal((120, 60), (Math.Round(size.Width), Math.Round(size.Height)));
+
         // The same page from the file as another spreadsheet reads it and as the printer does.
         var path = Save(DrawnBook([.. Kind("shapes")]), "xls");
         Assert.Equal(0, Difference(ReadWhole(path), Read(path)));
@@ -394,7 +492,7 @@ public partial class SheetConversionTests
     {
         var book = DrawnBook([.. Kind("picture"), .. Kind("shapes"), .. Kind("a gradient"), .. Kind("a picture in a shape"), .. Kind("an outline of its own"), .. Kind("text")]);
         book.Sheets[0].Comments.Add(Note(1, "One"));
-        var stream = XlsFile.Open(Save(book, "xls")).Stream;
+        var stream = XlsFile.Open(Save(book, "xls"), Cancel).Stream;
         var places = new List<(int Start, int Length)>();
         for (var at = 0; at + 4 <= stream.Length && (Word(stream, at) != 0 || Word(stream, at + 2) != 0); at += 4 + Word(stream, at + 2))
         {

@@ -204,9 +204,10 @@ internal static class XlsReader
                 OffsetY = Down(anchored.Row, anchored.OffsetY),
                 To = anchored.To is { } to ? (to.Row, to.Column, Across(to.Column, to.OffsetX), Down(to.Row, to.OffsetY)) : null,
             };
-            if (drawing is SheetShape shape && adjust is not null && OfficeArtPresets.Reads(shape.Preset) && places.Of(shape) is var box)
+            var box = places.Of(drawing);
+            if (drawing is SheetShape shape && adjust is not null && OfficeArtPresets.Reads(shape.Preset))
                 drawing = shape with { Adjust = OfficeArtPresets.Read(shape.Preset, box.Width, box.Height, adjust) };
-            sheet.Drawings.Add(drawing);
+            sheet.Drawings.Add(drawing with { Size = (box.Width, box.Height) }); // documents place pictures by it
         }
         return sheet;
     }

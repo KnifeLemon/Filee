@@ -21,15 +21,31 @@ internal static class OfficeArtPresets
     /// <summary>Shapes with the same outline in a box of any proportions, by their types.</summary>
     private static readonly Dictionary<string, int> Fixed = new(StringComparer.Ordinal)
     {
-        ["rect"] = 1, ["ellipse"] = 3, ["diamond"] = 4, ["rtTriangle"] = 6, ["star5"] = 12, ["line"] = 20, ["straightConnector1"] = 20,
-        ["irregularSeal1"] = 71, ["irregularSeal2"] = 72, ["lightningBolt"] = 73, ["heart"] = 74,
+        ["rect"] = 1,
+        ["ellipse"] = 3,
+        ["diamond"] = 4,
+        ["rtTriangle"] = 6,
+        ["star5"] = 12,
+        ["line"] = 20,
+        ["straightConnector1"] = 20,
+        ["irregularSeal1"] = 71,
+        ["irregularSeal2"] = 72,
+        ["lightningBolt"] = 73,
+        ["heart"] = 74,
     };
 
     /// <summary>The types with adjust values that are translated: OfficeArt's defaults.</summary>
     private static readonly Dictionary<string, (int Type, int First, int Second)> Adjusted = new(StringComparer.Ordinal)
     {
-        ["roundRect"] = (2, 3600, 0), ["triangle"] = (5, 10800, 0), ["parallelogram"] = (7, 5400, 0), ["homePlate"] = (15, 16200, 0), ["chevron"] = (55, 16200, 0),
-        ["rightArrow"] = (13, 16200, 5400), ["leftArrow"] = (66, 5400, 5400), ["downArrow"] = (67, 16200, 5400), ["upArrow"] = (68, 5400, 5400),
+        ["roundRect"] = (2, 3600, 0),
+        ["triangle"] = (5, 10800, 0),
+        ["parallelogram"] = (7, 5400, 0),
+        ["homePlate"] = (15, 16200, 0),
+        ["chevron"] = (55, 16200, 0),
+        ["rightArrow"] = (13, 16200, 5400),
+        ["leftArrow"] = (66, 5400, 5400),
+        ["downArrow"] = (67, 16200, 5400),
+        ["upArrow"] = (68, 5400, 5400),
     };
 
     /// <summary>The type of a preset shape of the given size with its adjust values; null when it has none that surely looks the same.</summary>

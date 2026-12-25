@@ -110,7 +110,7 @@ internal sealed class XlsSheetDrawing(XlsDrawings book, bool read)
 
     /// <summary>The objects by where the shape's client data ends in the drawing's records: at the record OBJ came after.</summary>
     private readonly Dictionary<long, SheetObject> _objects = [];
-    private readonly List<SheetObject> _all = [];
+    private readonly List<(long At, SheetObject Object)> _all = []; // in the file's order
     private SheetObject? _last;
 
     /// <summary>What an OBJ record says, and the text of the TXO after it.</summary>
@@ -155,14 +155,15 @@ internal sealed class XlsSheetDrawing(XlsDrawings book, bool read)
         var picture = kind == 8 && U(28) == 0x08 ? U(32) : 0;
         for (var at = 22; kind == 8 && at + 4 <= data.Length && U(at) != 0; at += 4 + U(at + 2))
             embedded |= U(at) == 0x09;
-        _all.Add(_last = _objects[_data.Length] = new SheetObject
+        _last = _objects[_data.Length] = new SheetObject
         {
             Kind = kind,
             Prints = (flags & 0x10) != 0,
             OfWindow = (flags & 0x100) != 0,
             Control = kind == 0x07 || kind is >= 0x0B and <= 0x14 || (picture & 0x10) != 0,
             Embedded = embedded && (picture & 0x80) == 0, // a camera's picture of cells is a picture
-        });
+        };
+        _all.Add((_data.Length, _last));
     }
 
     /// <summary>The text of the last object.</summary>
@@ -202,13 +203,15 @@ internal sealed class XlsSheetDrawing(XlsDrawings book, bool read)
                     Group(bytes, child, default, 0);
             }
         }
-        foreach (var lost in _all.Where(o => !o.Found))
+        var charts = new List<(SheetDrawing, IReadOnlyDictionary<int, int>?)>();
+        foreach (var (_, lost) in _all.Where(o => !o.Object.Found))
         {
             if (lost.Chart is { } chart)
-                Drawings.Insert(0, (Placed(chart.Chart, At(chart.Anchor)), null));
+                charts.Add((Placed(chart.Chart, At(chart.Anchor)), null));
             else if (lost is { Kind: not (0x00 or 0x05 or 0x19), OfWindow: false } && (book.Whole || lost.Prints))
                 LeftOut.Add(Name(lost));
         }
+        Drawings.InsertRange(0, charts);
     }
 
     /// <summary>The cells and offsets of an anchor, the offsets as shares of the cell (<see cref="XlsLayout.Sheet.Drawings"/>).</summary>
@@ -271,8 +274,14 @@ internal sealed class XlsSheetDrawing(XlsDrawings book, bool read)
     /// <summary>The objects of a container that isn't read were seen all the same.</summary>
     private void Skip(OfficeArtRecord container)
     {
-        foreach (var (at, own) in _objects)
-            own.Found |= at > container.Start && at <= container.End;
+        var (low, high) = (0, _all.Count);
+        while (low < high)
+        {
+            var middle = (low + high) / 2;
+            (low, high) = _all[middle].At > container.Start ? (low, middle) : (middle + 1, high);
+        }
+        for (; low < _all.Count && _all[low].At <= container.End; low++)
+            _all[low].Object.Found = true;
     }
 
     private SheetObject? ObjectOf(OfficeArtShape shape)
@@ -328,6 +337,11 @@ internal sealed class XlsSheetDrawing(XlsDrawings book, bool read)
         var printed = !place.NotPrinted && (own?.Prints ?? OfficeArtProperties.Flag(properties, OfficeArtProperties.GroupBooleans, 0, true));
         if (!book.Whole && (hidden || !printed))
             return;
+        if (Drawings.Count >= XlsxDrawing.MaxDrawings)
+        {
+            LeftOut.Add("more drawings than Filee prints on one sheet");
+            return;
+        }
         SheetDrawing? drawing;
         IReadOnlyDictionary<int, int>? adjust = null;
         if (own is { Kind: 0x05 })
@@ -366,12 +380,8 @@ internal sealed class XlsSheetDrawing(XlsDrawings book, bool read)
             if (OfficeArtProperties.Flag(properties, ShadowBooleans, 1, false))
                 LeftOut.Add("effects");
         }
-        if (!read)
-            return;
-        if (Drawings.Count < XlsxDrawing.MaxDrawings)
+        if (read)
             Drawings.Add((drawing, adjust));
-        else
-            LeftOut.Add("more drawings than Filee prints on one sheet");
     }
 
     /// <summary>A complex property's text, up to its null character; null for none.</summary>
@@ -404,7 +414,12 @@ internal sealed class XlsSheetDrawing(XlsDrawings book, bool read)
         double Crop(int pid) => Math.Clamp((int)properties.GetValueOrDefault(pid) / 65536.0, -10, 1);
         return new SheetPicture(data, at.Row, at.Column, at.OffsetX, at.OffsetY, 0, 0)
         {
-            To = at.To, KeepsSize = at.KeepsSize, Part = at.Part, Rotation = at.Rotation, FlipH = at.FlipH, FlipV = at.FlipV,
+            To = at.To,
+            KeepsSize = at.KeepsSize,
+            Part = at.Part,
+            Rotation = at.Rotation,
+            FlipH = at.FlipH,
+            FlipV = at.FlipV,
             Crop = (Crop(OfficeArtProperties.CropFromLeft), Crop(OfficeArtProperties.CropFromTop), Crop(OfficeArtProperties.CropFromRight), Crop(OfficeArtProperties.CropFromBottom)),
         };
     }
@@ -659,7 +674,12 @@ internal sealed class XlsSheetDrawing(XlsDrawings book, bool read)
             static float Step(uint size) => size switch { 0 => 2, 2 => 5, _ => 3 };
             var kind = properties.GetValueOrDefault(LineStartArrow + i) switch
             {
-                1 => LineEndKind.Triangle, 2 => LineEndKind.Stealth, 3 => LineEndKind.Diamond, 4 => LineEndKind.Oval, 5 => LineEndKind.Arrow, _ => LineEndKind.None,
+                1 => LineEndKind.Triangle,
+                2 => LineEndKind.Stealth,
+                3 => LineEndKind.Diamond,
+                4 => LineEndKind.Oval,
+                5 => LineEndKind.Arrow,
+                _ => LineEndKind.None,
             };
             return kind == LineEndKind.None ? LineEnd.None
                 : new LineEnd(kind, Step(properties.GetValueOrDefault(LineStartWidth + i * 2, 1u)), Step(properties.GetValueOrDefault(LineStartWidth + i * 2 + 1, 1u)));
