@@ -33,6 +33,7 @@ ko: Excalidraw 그림(.excalidraw)을 SVG, PDF와 이미지로 변환할 수 있
 ko: 사진 프리셋에 로고 워터마크를 넣을 수 있어요. 사진이 밝은지 어두운지 보고 로고를 흰색이나 검은색으로 맞춰요
 ko: Audacity 프로젝트(.aup4, .aup3)를 MP3, M4A 등 오디오로 변환할 수 있어요 (실시간 효과는 적용되지 않아요)
 ko: 참고문헌 파일(.ris)을 CSV와 엑셀 표로 변환할 수 있어요
+ko: 전자 송장(XRechnung, Peppol의 .xml)을 PDF, 워드, 엑셀로 변환할 수 있어요
 ko: MusicXML 악보(.musicxml, .mxl)를 MIDI로 변환할 수 있어요
 ko: 윈도우에서도 복사한 파일이나 이미지를 단축키로 변환할 수 있어요 (설정의 단축키에서 켜세요)
 ko: 선택한 파일 단축키를 RustyFiles, Total Commander 같은 다른 파일 관리자에서도 쓸 수 있어요 (윈도우, 설정에서 켜세요)
@@ -49,6 +50,7 @@ en: Excalidraw drawings (.excalidraw) convert to SVG, PDF and pictures
 en: Picture presets can put your logo on every picture, white or black to stand out where it lands
 en: Audacity projects (.aup4, .aup3) convert to MP3, M4A and other audio; realtime effects aren't applied
 en: Reference files (.ris) convert to CSV and Excel tables
+en: Electronic invoices (XRechnung and Peppol .xml) convert to PDF, Word and Excel
 en: MusicXML sheet music (.musicxml, .mxl) converts to MIDI
 en: On Windows too, a shortcut can convert the files or picture you copied (turn it on in Settings → Shortcuts)
 en: The shortcut for selected files works in other file managers such as RustyFiles and Total Commander (Windows, turn it on in Settings)
@@ -65,6 +67,7 @@ zh: Excalidraw 绘图（.excalidraw）可转换为 SVG、PDF 和图片
 zh: 图片预设可以在每张图片上加上你的标志，并按所在位置的明暗自动用白色或黑色
 zh: Audacity 项目（.aup4、.aup3）可转换为 MP3、M4A 等音频（不应用实时效果）
 zh: 参考文献文件（.ris）可转换为 CSV 和 Excel 表格
+zh: 电子发票（XRechnung、Peppol 的 .xml）可转换为 PDF、Word 和 Excel
 zh: MusicXML 乐谱（.musicxml、.mxl）可转换为 MIDI
 zh: Windows 上也可以用快捷键转换已复制的文件或图片（在“设置 → 快捷操作”中开启）
 zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他文件管理器（Windows，需在设置中开启）
@@ -106,7 +109,19 @@ zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他�
   convert to CSV, Excel and the other table formats, one row per reference, with its title, authors, year, publication,
   DOI, abstract and more.
 
+- **Electronic invoices (XRechnung, Peppol) become a page or a table** (by @clean99, #2555). Invoices that companies in
+  the EU send as XML alone convert to PDF, Word, HTML and text as a page to read, and to CSV and Excel with one row per
+  item. Amounts stay as the file has them. The page is a copy in English; the XML stays the actual invoice.
+
+- **YouTube captions (`.sbv`)** (by @tamdt131005, #2057) convert to SRT, VTT and the other subtitle formats.
+
+- **Camera previews (`.lrv`)** (#2570). The small videos GoPro and Insta360 cameras save next to each recording open
+  like MP4.
+
 ### New tools and features
+
+- **The update shows its progress inside the main window** (by @adnan-bhaldar), as a card instead of a window of its
+  own.
 
 - **Convert what you copied, on Windows too** (by @YusufMntm, #2504). Copy files in any file manager, press a shortcut
   with **Convert what's on the clipboard** turned on, and the donut opens with them. A copied picture, such as a

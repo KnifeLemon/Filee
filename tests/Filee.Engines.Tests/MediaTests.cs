@@ -572,13 +572,15 @@ public class MediaTests(EngineFixture fx) : IClassFixture<EngineFixture>
         }
     }
 
-    [Fact]
-    public async Task An_mpg4_named_video_converts_like_an_mp4()
+    [Theory]
+    [InlineData("reel.mpg4")]
+    [InlineData("GL010123.LRV")]
+    public async Task An_mp4_under_another_name_converts_like_an_mp4(string name)
     {
-        // #1397: FFmpeg probes the content, so the .mpg4 name only has to reach the MP4 routes; an MP4 output is written
+        // #1397, #2570: FFmpeg probes the content, so the name only has to reach the MP4 routes; an MP4 output is written
         // as .mp4.
         SkipUnlessInstalled();
-        var video = await MakeClipAsync(fx.NewFolder(), "reel.mpg4", size: "160x120", extra: ["-c:v", "libx264", "-c:a", "aac", "-f", "mp4"]);
+        var video = await MakeClipAsync(fx.NewFolder(), name, size: "160x120", extra: ["-c:v", "libx264", "-c:a", "aac", "-f", "mp4"]);
 
         foreach (var target in new[] { "mp4", "mov", "mp3" })
         {

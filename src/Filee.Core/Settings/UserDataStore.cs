@@ -1657,6 +1657,9 @@ internal static class SettingsMigrations
         // v159: YouTube captions (.sbv, #2057) learn the subtitles donut; custom claims stay put.
         if (from < 159)
             changed |= LearnExtensions(profiles, out _, ["sbv"]);
+        // v160: camera previews (.lrv, #2570), MP4 inside, learn the video donut; custom claims stay put.
+        if (from < 160)
+            changed |= LearnExtensions(profiles, out _, ["lrv"]);
         return changed;
     }
 
