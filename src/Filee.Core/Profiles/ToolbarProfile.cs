@@ -98,6 +98,14 @@ public static class ProfileSelector
     /// </summary>
     public static ToolbarProfile? Select(IReadOnlyList<ToolbarProfile> profiles, IEnumerable<string> filePaths)
     {
+        // Five extensions are shared with pictures, audio and data. When every such file's header says embroidery,
+        // the whole selection goes to the embroidery donut, not to the donut of the other format.
+        var ambiguous = filePaths.Where(p => FormatRegistry.ExtensionOf(p).ToLowerInvariant()
+            is "dat" or "jpx" or "pcd" or "spx" or "tap").ToList();
+        if (ambiguous.Count > 0 && profiles.FirstOrDefault(p => p.Id == "embroidery") is { } embroidery
+            && ambiguous.All(p => DetectFormats([p]) is [{ } format] && FormatRegistry.IsEmbroidery(format.Id)))
+            return embroidery;
+
         var extensions = filePaths
             .Select(FormatRegistry.ExtensionOf)
             .Distinct(StringComparer.OrdinalIgnoreCase)

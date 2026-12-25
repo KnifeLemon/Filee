@@ -619,8 +619,45 @@ public static class FormatRegistry
     public static FileFormat? FindByExtension(string extension) =>
         extension.TrimStart('.') is { Length: > 0 } ext ? ByExtension.GetValueOrDefault(ext) : null;
 
-    /// <summary>Detects the format of a file from its extension, or <c>null</c> if it is not supported.</summary>
-    public static FileFormat? Detect(string path) => FindByExtension(ExtensionOf(path));
+    /// <summary>Every embroidery design format Filee reads and writes.</summary>
+    public static readonly IReadOnlySet<string> EmbroideryFormats = new HashSet<string>(
+        [
+            "101", "10o", "a100", "bro", "csd", "dst", "dsb", "dsz", "emb-dat", "emb-jefplus",
+            "emb-jpx", "emb-pcd", "emb-spx", "emb-tap", "emd", "exp", "exy", "fxy", "gt", "hus",
+            "inb", "iqp", "jef", "ksm", "m3", "max", "mit", "new", "pcm", "pcq", "pcs",
+            "pec", "pes", "phb", "phc", "pmu", "pum", "sef", "sew", "shv", "sst", "stc", "stx",
+            "tbf", "u01", "vip", "vp3", "vp4", "xxx", "z01", "zhs", "zxy",
+        ], StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>True for one of the 52 built-in embroidery design formats.</summary>
+    public static bool IsEmbroidery(string id) => EmbroideryFormats.Contains(id);
+
+    /// <summary>
+    /// Detects the format of a file from its extension. Five extensions shared with other file types are checked
+    /// against the file's header first, so embroidery designs reach the embroidery readers.
+    /// </summary>
+    public static FileFormat? Detect(string path)
+    {
+        var extension = ExtensionOf(path);
+        if (extension is "dat" or "jpx" or "pcd" or "spx" or "tap" && File.Exists(path))
+        {
+            try
+            {
+                var info = new FileInfo(path);
+                if (info.Length is > 12 and <= 32 * 1024 * 1024)
+                {
+                    var head = new byte[Math.Min(info.Length, 64 * 1024)];
+                    using var stream = File.OpenRead(path);
+                    stream.ReadExactly(head, 0, head.Length);
+                    if (EmbroiderySniff.IsEmbroidery(head, info.Length, extension))
+                        return ById.GetValueOrDefault("emb-" + extension);
+                }
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+        return FindByExtension(extension);
+    }
 
     /// <summary>
     /// True when <paramref name="format"/> is a waveform / audio-stream format (<see cref="FileFormat.IsSound"/>),
