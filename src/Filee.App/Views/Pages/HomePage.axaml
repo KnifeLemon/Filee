@@ -136,6 +136,58 @@
       </ItemsControl>
     </StackPanel>
 
+    <!-- Interrupted batches remain separate from finished conversions. Reading the cards starts no jobs. -->
+    <StackPanel IsVisible="{Binding HasRecovery}" Spacing="10">
+      <TextBlock Classes="h2" Text="{DynamicResource home.recovery_title}" />
+      <TextBlock Classes="caption danger" Text="{Binding RecoveryError}" IsVisible="{Binding HasRecoveryError}" TextWrapping="Wrap" />
+      <ItemsControl ItemsSource="{Binding InterruptedBatches}" IsEnabled="{Binding !RecoveryBusy}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <StackPanel Spacing="8" />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:InterruptedBatchViewModel">
+            <Border Classes="card" Padding="14,10">
+              <StackPanel Spacing="8">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                  <TextBlock Text="{Binding PresetName}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                  <TextBlock Grid.Column="1" Classes="caption" Text="{Binding Started}" VerticalAlignment="Center" />
+                </Grid>
+                <TextBlock Classes="muted" Text="{Binding Summary}" TextWrapping="Wrap" />
+                <WrapPanel ItemSpacing="6" LineSpacing="6">
+                  <Button x:Name="ResumeRecoveryButton" Classes="accent" Content="{DynamicResource home.recovery_resume}"
+                          IsEnabled="{Binding CanResume}" CommandParameter="{Binding}"
+                          Command="{Binding $parent[ItemsControl].((vm:HomePageViewModel)DataContext).ResumeBatchCommand}" />
+                  <Button x:Name="RecoveryDetailsButton" Classes="ghost" Command="{Binding ToggleDetailsCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <PathIcon Classes="chevron" Classes.open="{Binding ShowDetails}" Width="12" Height="12"
+                                Data="{StaticResource Icon.ChevronRight}" />
+                      <TextBlock Text="{DynamicResource home.recovery_details}" />
+                    </StackPanel>
+                  </Button>
+                  <Button x:Name="DismissRecoveryButton" Classes="ghost" Content="{DynamicResource home.recovery_dismiss}"
+                          CommandParameter="{Binding}"
+                          Command="{Binding $parent[ItemsControl].((vm:HomePageViewModel)DataContext).DismissBatchCommand}" />
+                </WrapPanel>
+                <ListBox x:Name="RecoveryFiles" ItemsSource="{Binding Files}" IsVisible="{Binding ShowDetails}" MaxHeight="196"
+                         AutomationProperties.Name="{DynamicResource home.recovery_details}">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:InterruptedFileViewModel">
+                      <StackPanel ToolTip.Tip="{Binding SourcePath}">
+                        <TextBlock Classes="caption" FontWeight="SemiBold" Text="{Binding Name}" TextWrapping="Wrap" />
+                        <TextBlock Classes="caption muted" Text="{Binding Status}" TextWrapping="Wrap" />
+                      </StackPanel>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+              </StackPanel>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+
     <!-- Recent conversions -->
     <StackPanel Spacing="10">
       <DockPanel>

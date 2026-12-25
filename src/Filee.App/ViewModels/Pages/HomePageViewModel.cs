@@ -1,4 +1,4 @@
-// Home: drop zone (handled in the view) and recent conversions.
+// Home: drop zone, interrupted batches, and recent conversions.
 
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
@@ -220,6 +220,8 @@ public sealed partial class HomePageViewModel : ObservableObject, IDisposable
     private readonly ConversionService? _conversions;
     private readonly ElevationService? _elevation;
     private readonly StagedFiles _staged;
+    private bool _disposed;
+    private int _recoveryLoadVersion;
 
     public HomePageViewModel(UserDataStore store, ILocalizer loc, IPlatformServices platform, StagedFiles staged,
         Services.Triggers.TriggerService? triggers = null,
@@ -239,10 +241,12 @@ public sealed partial class HomePageViewModel : ObservableObject, IDisposable
         var drag = store.Settings.Triggers.FirstOrDefault(t => t.Enabled && t.Kind == TriggerKind.Drag);
         DropHint = loc.Format(OperatingSystem.IsMacOS() ? "home.drop_hint_macos" : OperatingSystem.IsLinux() ? "home.drop_hint_linux" : "home.drop_hint", drag is null ? "—" : GestureText.Modifiers(drag.Modifiers));
         store.HistoryChanged += OnHistoryChanged;
+        store.SettingsChanged += OnSettingsChanged;
         // The queue outlives this page (it is the service's), so these are unsubscribed in Dispose.
         Queue.CollectionChanged += OnQueueChanged;
         _staged.PropertyChanged += OnStagedChanged;
         Reload();
+        RefreshRecovery();
     }
 
     private void OnQueueChanged(object? sender, NotifyCollectionChangedEventArgs e) => OnPropertyChanged(nameof(HasQueue));
@@ -257,13 +261,20 @@ public sealed partial class HomePageViewModel : ObservableObject, IDisposable
 
     private void OnHistoryChanged(object? sender, EventArgs e) => Dispatcher.UIThread.Post(() =>
     {
+        if (_disposed)
+            return;
         Reload();
+        RefreshRecovery();
     });
+
+    private void OnSettingsChanged(object? sender, EventArgs e) => Dispatcher.UIThread.Post(RefreshRecovery);
 
     public void Dispose()
     {
+        _disposed = true;
         _thumbnails?.Cancel();
         _store.HistoryChanged -= OnHistoryChanged;
+        _store.SettingsChanged -= OnSettingsChanged;
         Queue.CollectionChanged -= OnQueueChanged;
         _staged.PropertyChanged -= OnStagedChanged;
         if (_triggers is not null)
@@ -391,6 +402,84 @@ public sealed partial class HomePageViewModel : ObservableObject, IDisposable
     /// <summary>The error notice's X: closes it.</summary>
     [RelayCommand]
     private void DismissQueueError() => _staged.Error = "";
+
+    /// <summary>The saved batches that Home can offer to resume or dismiss.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasRecovery))]
+    private IReadOnlyList<InterruptedBatchViewModel> _interruptedBatches = [];
+
+    /// <summary>Whether the recovery section has a batch or action feedback to show.</summary>
+    public bool HasRecovery => InterruptedBatches.Count > 0 || RecoveryError.Length > 0;
+
+    [ObservableProperty] private bool _recoveryBusy;
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasRecovery)), NotifyPropertyChangedFor(nameof(HasRecoveryError))]
+    private string _recoveryError = "";
+
+    /// <summary>Whether a failed recovery action needs a message.</summary>
+    public bool HasRecoveryError => RecoveryError.Length > 0;
+
+    /// <summary>The current recovery refresh, also awaited by the headless page tests.</summary>
+    internal Task RecoveryLoaded { get; private set; } = Task.CompletedTask;
+
+    private void RefreshRecovery() => RecoveryLoaded = LoadRecoveryAsync();
+
+    private async Task LoadRecoveryAsync()
+    {
+        if (_disposed || _conversions is null)
+            return;
+
+        var version = ++_recoveryLoadVersion;
+        if (!_store.Settings.KeepHistory)
+        {
+            InterruptedBatches = [];
+            RecoveryError = "";
+            return;
+        }
+
+        var batches = await _conversions.ReadInterruptedBatchesAsync();
+        if (_disposed || version != _recoveryLoadVersion || !_store.Settings.KeepHistory)
+            return;
+
+        var expanded = InterruptedBatches.Where(batch => batch.ShowDetails).Select(batch => batch.Id).ToHashSet();
+        InterruptedBatches = batches.Select(batch => new InterruptedBatchViewModel(batch, _loc, expanded.Contains(batch.Id))).ToArray();
+    }
+
+    [RelayCommand]
+    private Task ResumeBatchAsync(InterruptedBatchViewModel batch) =>
+        RunRecoveryActionAsync(batch, resume: true);
+
+    [RelayCommand]
+    private Task DismissBatchAsync(InterruptedBatchViewModel batch) =>
+        RunRecoveryActionAsync(batch, resume: false);
+
+    private async Task RunRecoveryActionAsync(InterruptedBatchViewModel batch, bool resume)
+    {
+        if (_disposed || _conversions is null || RecoveryBusy || !InterruptedBatches.Contains(batch) || resume && !batch.CanResume)
+            return;
+
+        RecoveryBusy = true;
+        RecoveryError = "";
+        try
+        {
+            var succeeded = resume
+                ? await _conversions.ResumeBatchAsync(batch.Id)
+                : await _conversions.DismissBatchAsync(batch.Id);
+            if (_disposed)
+                return;
+
+            if (succeeded)
+                InterruptedBatches = InterruptedBatches.Where(item => item.Id != batch.Id).ToArray();
+            else if (_store.Settings.KeepHistory)
+                RecoveryError = _loc["home.recovery_action_failed"];
+
+            RefreshRecovery();
+            await RecoveryLoaded;
+        }
+        finally
+        {
+            RecoveryBusy = false;
+        }
+    }
 
     /// <summary>How many conversions the page lists: the newest, or the newest that match the search.</summary>
     internal const int Shown = 40;
