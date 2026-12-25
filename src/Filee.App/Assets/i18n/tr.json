@@ -993,6 +993,8 @@
   "triggers.clipboard": "Panodakini dönüştür",
   "triggers.clipboard_note": "Önce kopyalanan dosyalar, yoksa kopyalanan bir resim (Control basılıyken alınan ekran görüntüsü). Sonuç panoda onun yerini alır ve yapıştırmaya hazırdır; bir resmin sonucu tarayıcıdan gelen dosyaların kaydedildiği yere kaydedilir. İkisi de yoksa hiçbir şey olmaz.",
   "triggers.clipboard_note_windows": "Önce kopyalanan dosyalar, yoksa kopyalanan bir resim (PrintScreen ya da Win+Shift+S ile alınan ekran görüntüsü). Sonuç panoda onun yerini alır ve yapıştırmaya hazırdır; bir resmin sonucu tarayıcıdan gelen dosyaların kaydedildiği yere kaydedilir. İkisi de yoksa hiçbir şey olmaz.",
+  "triggers.copy_selection": "Diğer dosya yöneticilerinde seçimi kopyala",
+  "triggers.copy_selection_note": "Filee'nin tanıdığı Explorer dışındaki dosya yöneticilerinde (RustyFiles, Files, Total Commander ve diğerleri) kısayol, seçili dosyaları kopyalamak için Ctrl + C gönderir, sonra panonuzu eski haline getirir. Başka hiçbir pencereye tuş gönderilmez.",
   "triggers.late_modifier": "Tuşlar sürükleme sırasında basılınca da aç",
   "triggers.late_modifier_note": "Kapalıyken tuşlar yalnızca fare düğmesine basmadan önce basılı tutulursa sayılır. Sürükleme sırasında basılan tuşlar dosya yöneticisine kalır; örneğin taşımak yerine kopyalamak için.",
   "triggers.recording_key": "Bir tuşa basın…",

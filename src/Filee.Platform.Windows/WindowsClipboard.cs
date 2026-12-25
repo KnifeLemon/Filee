@@ -16,7 +16,7 @@ internal static class WindowsClipboard
     /// The largest data read from the clipboard. A DIB is uncompressed, 4 bytes a pixel: four times the 64 MB of
     /// <see cref="PictureLimit"/> holds an 8K screenshot.
     /// </summary>
-    private const int ReadLimit = 256 << 20;
+    internal const int ReadLimit = 256 << 20;
 
     /// <summary>
     /// The largest picture also put on the clipboard as itself, beside the file (as on macOS); a larger one goes as the
@@ -197,13 +197,13 @@ internal static class WindowsClipboard
         return memory;
     }
 
-    private static bool Open(nint owner)
+    internal static bool Open(nint owner, int attempts = Attempts)
     {
         for (var attempt = 1; ; attempt++)
         {
             if (NativeMethods.OpenClipboard(owner))
                 return true;
-            if (attempt == Attempts)
+            if (attempt == attempts)
                 return Failed("open the clipboard");
             Thread.Sleep(RetryMilliseconds);
         }

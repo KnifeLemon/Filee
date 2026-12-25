@@ -158,16 +158,23 @@ public partial class App : Application
                     }
                     return;
                 }
-                var files = OperatingSystem.IsMacOS()
-                    ? await Task.Run(platform.GetFileManagerSelection) : platform.GetFileManagerSelection();
+                // A file manager whose selection can't be read copies it instead, where the shortcut is set to (#2504).
+                var copy = e.Gesture is { Kind: TriggerKind.KeyChord, CopySelection: true } && platform.SupportsCopySelection
+                    ? await platform.CopyFileManagerSelectionAsync(e.KeyCode, triggers.ExpectSentCopy) : null;
+                var files = copy?.Files ?? (OperatingSystem.IsMacOS()
+                    ? await Task.Run(platform.GetFileManagerSelection) : platform.GetFileManagerSelection());
+                if (copy is not null)
+                    log.LogInformation("The selection shortcut copied from {Process}: {Outcome}, {Count} file(s){Detail}{Restored}",
+                        copy.Process, copy.Outcome, copy.Files.Count, copy.Detail.Length > 0 ? $" ({copy.Detail})" : "",
+                        copy.Restored ? "" : "; the clipboard was not put back");
                 // How many selected items Explorer gave and how many were files, without paths (#2432).
-                if (platform.DescribeLastSelection() is { Length: > 0 } read)
+                else if (platform.DescribeLastSelection() is { Length: > 0 } read)
                     log.LogInformation("The selection shortcut: {Read}", read);
                 if (files.Count > 0 && !store.Settings.Paused && e.Gesture is { OpensClean: true })
                     AppHost.Get<WindowService>().ShowCleanWindow(files, CleanToolOf(store), new PixelPoint(e.X, e.Y));
                 else if (files.Count > 0 && !store.Settings.Paused)
                     radial.ShowForFiles(e.X, e.Y, files, backFace: OpensBack(e));
-                else if (files.Count == 0 && Throttle.TryEnter("empty-selection", out var held))
+                else if (copy is null && files.Count == 0 && Throttle.TryEnter("empty-selection", out var held))
                     log.LogInformation("The selection shortcut found no selected files in {Window}{Elevation}{Held}",
                         platform.DescribeForegroundWindow() is { Length: > 0 } window ? window : "the foreground window",
                         Program.Elevation.ShellCannotReachFilee ? " (Filee runs as administrator and can't read Explorer)" : "",

@@ -62,7 +62,11 @@ public sealed class TriggerService : IDisposable
         };
         _detector.DragEnded += (x, y) => Post(() => DragEnded?.Invoke(this, new GestureEventArgs(null, x, y)));
         _detector.HoldTriggered += (g, x, y) => Post(() => SelectionGesture?.Invoke(this, new GestureEventArgs(g, x, y)));
-        _detector.KeyChordTriggered += (g, x, y) => Post(() => SelectionGesture?.Invoke(this, new GestureEventArgs(g, x, y)));
+        _detector.KeyChordTriggered += (g, x, y) =>
+        {
+            var key = _keyDownCode; // this runs inside the key's own event
+            Post(() => SelectionGesture?.Invoke(this, new GestureEventArgs(g, x, y) { KeyCode = key }));
+        };
         _detector.ClickTriggered += (g, x, y) => Post(() => ClickTriggered?.Invoke(this, new GestureEventArgs(g, x, y)));
         _detector.HoldTimerRequested += (token, ms) =>
             _ = Task.Delay(ms).ContinueWith(_ => _detector.HoldElapsed(token), TaskScheduler.Default);
@@ -90,6 +94,7 @@ public sealed class TriggerService : IDisposable
     private volatile string? _flipKey = DonutSettings.DefaultFlipKey;
     private volatile bool _flipWheel = true;
     private bool _flipKeyDown; // hook thread only
+    private int _keyDownCode; // the system's code of the last key down (hook thread only)
 
     /// <summary>
     /// On while the drag-mode donut shows files: the flip key (Tab unless set otherwise) and the mouse wheel are
@@ -226,10 +231,17 @@ public sealed class TriggerService : IDisposable
             _hook.MouseMovedRelative += (_, e) => OnRelativeMove(e);
             _hook.KeyPressed += (_, e) =>
             {
+                if (IsSentCopyKey(e.Data.KeyCode, e.IsEventSimulated))
+                    return;
+                _keyDownCode = e.Data.RawCode;
                 OnKey(e.Data.KeyCode, down: true);
                 _detector.KeyDown(KeyName(e.Data.KeyCode), Map(e.RawEvent.Mask));
             };
-            _hook.KeyReleased += (_, e) => OnKey(e.Data.KeyCode, down: false);
+            _hook.KeyReleased += (_, e) =>
+            {
+                if (!IsSentCopyKey(e.Data.KeyCode, e.IsEventSimulated))
+                    OnKey(e.Data.KeyCode, down: false);
+            };
             _hook.MouseWheel += (_, e) => OnWheel(e.Data);
             // Own the actual Run thread. SharpHook's RunAsync task completes BEFORE its finally
             // clears the native callback, so awaiting that task alone is not a safe restart barrier.
@@ -388,6 +400,25 @@ public sealed class TriggerService : IDisposable
                || gesture.Kind == TriggerKind.Drag && WebBrowsers.IsBrowser(process);
     }
 
+    /// <summary>How long after Filee sends Ctrl + C the hook takes injected presses of those keys for Filee's.</summary>
+    private const long SentCopyMilliseconds = 1000;
+
+    private long _sentCopyUntil;
+
+    /// <summary>
+    /// Filee is about to send Ctrl + C (<see cref="TriggerGesture.CopySelection"/>): the hook sees those keys too, and
+    /// they must not fire a shortcut set to Ctrl + C or flip a donut.
+    /// </summary>
+    internal void ExpectSentCopy() => Interlocked.Exchange(ref _sentCopyUntil, Environment.TickCount64 + SentCopyMilliseconds);
+
+    /// <summary>
+    /// A key event of the Ctrl + C Filee just sent. Only injected ones: the user's keys always count, and so do other
+    /// programs' injected keys (remappers, remote desktops) the rest of the time.
+    /// </summary>
+    internal bool IsSentCopyKey(KeyCode code, bool simulated) =>
+        simulated && code is KeyCode.VcLeftControl or KeyCode.VcC
+        && Environment.TickCount64 < Interlocked.Read(ref _sentCopyUntil);
+
     private static void Post(Action action) => Dispatcher.UIThread.Post(action);
 
     internal static TriggerMouseButton Map(MouseButton button) => button switch
@@ -524,4 +555,7 @@ public sealed class GestureEventArgs(TriggerGesture? gesture, int x, int y) : Ev
     public TriggerGesture? Gesture { get; } = gesture;
     public int X { get; } = x;
     public int Y { get; } = y;
+
+    /// <summary>For a keyboard shortcut, the system's code of its key (Windows: the virtual key); else 0.</summary>
+    public int KeyCode { get; init; }
 }
