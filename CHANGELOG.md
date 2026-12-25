@@ -48,6 +48,7 @@ en: Picture presets can put your logo on every picture, white or black to stand 
 en: Audacity projects (.aup4, .aup3) convert to MP3, M4A and other audio; realtime effects aren't applied
 en: Reference files (.ris) convert to CSV and Excel tables
 en: On Windows too, a shortcut can convert the files or picture you copied (turn it on in Settings → Shortcuts)
+en: Embroidery designs convert between 52 machine formats, with nine popular formats in the Embroidery folder
 zh: 在资源管理器中按 Ctrl + Alt + Space 打开圆环时，不再漏掉一个选中的文件
 zh: 历史记录无法保存后，后续转换不再一直等待
 zh: Photoshop 保存的分层 TIFF 会转换成一张图片，不再每个图层一张
@@ -65,6 +66,13 @@ zh: Windows 上也可以用快捷键转换已复制的文件或图片（在“�
 -->
 
 ### New formats
+
+- **Embroidery designs convert between 52 machine formats** (by @Fahad090NP, #397). On top of DST, JEF and PES,
+  Filee now reads and writes 49 more embroidery formats, including DSB, DSZ, EXP, HUS, PEC, SEW, TBF, U01, VP3,
+  VP4 and XXX. The Embroidery donut has an **Embroidery Formats** folder with nine popular targets (DST, JEF, PES,
+  EXP, VP3, HUS, PEC, XXX, SEW); hold the modifier key and move outward to choose one. The folder is called
+  **Embroidery** on the donut. When every selected file is
+  already in one format, that same-format target is left out of the donut instead of shown disabled.
 
 - **OpenRaster layered art (`.ora`)** (by @clean99, #2057). Layered artwork saved by Krita, MyPaint or GIMP opens as
   its merged picture (`mergedimage.png`), so it converts to PNG, JPG, PDF and the other image formats as its editor

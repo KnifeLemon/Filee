@@ -25,6 +25,10 @@ public class FormatFieldsTests
     // Every specialist and legacy format.
     private static readonly string[] HiddenWithEverythingOff =
     [
+        "101", "10o", "a100", "bro", "csd", "dsb", "dsz", "emb-dat", "emb-jefplus", "emb-jpx", "emb-pcd", "emb-spx",
+        "emb-tap", "emd", "exp", "exy", "fxy", "gt", "hus", "inb", "iqp", "ksm", "m3", "max", "mit", "new", "pcm",
+        "pcq", "pcs", "pec", "phb", "phc", "pmu", "pum", "sef", "sew", "shv", "sst", "stc", "stx", "tbf", "u01",
+        "vip", "vp3", "vp4", "xxx", "z01", "zhs", "zxy",
         "3ds", "3g2", "3gp", "3mf", "602", "aab", "ac3", "act", "adoc", "ai", "amr", "ani", "ape", "apks", "arj", "aseprite", "ass", "au", "aup4", "azw",
         "azw4", "bik", "blp", "bsp", "bz2", "cab", "caf", "cal", "cavs", "cdr", "cgm", "chm", "cpio", "cue", "cur", "cwk", "dav", "dbk", "dcm", "dds", "deb",
         "dff", "dna", "dot", "dpx", "dsf", "dss", "dst", "dts", "dv", "dwfx", "dwg", "eac3", "eot", "eps", "exr", "fasta", "fbx", "fcp7xml", "fcpxml", "fit", "fits",
@@ -46,7 +50,10 @@ public class FormatFieldsTests
         { "geo", ["fit", "geojson", "gpkg", "gpx", "hgt", "kml", "kmz", "osm", "rtz", "shp"] },
         { "font", ["otf", "ttc", "ttf", "woff", "woff2"] },
         { "game", ["bik", "blp", "bsp", "cue", "dds", "gma", "mcaddon", "mcpack", "mctemplate", "mcworld", "mdl", "mrpack", "smd", "usm", "vpk", "vtf"] },
-        { "design", ["act", "ai", "cdr", "dpx", "dst", "eps", "exr", "gpl", "hdr", "jef", "kra", "ora", "pdn", "pes", "plt", "ps", "psb", "psd", "raw", "xcf"] },
+        { "design", ["act", "ai", "cdr", "dpx", "dst", "eps", "exr", "gpl", "hdr", "jef", "kra", "ora", "pdn", "pes", "plt", "ps", "psb", "psd", "raw", "xcf",
+            "101", "10o", "a100", "bro", "csd", "dsb", "dsz", "emb-dat", "emb-jefplus", "emb-jpx", "emb-pcd", "emb-spx", "emb-tap",
+            "emd", "exp", "exy", "fxy", "gt", "hus", "inb", "iqp", "ksm", "m3", "max", "mit", "new", "pcm", "pcq", "pcs", "pec",
+            "phb", "phc", "pmu", "pum", "sef", "sew", "shv", "sst", "stc", "stx", "tbf", "u01", "vip", "vp3", "vp4", "xxx", "z01", "zhs", "zxy"] },
         { "science", ["dcm", "dna", "fasta", "fits", "gb", "mol", "nex", "omv", "phy"] },
         { "developer", [
                 "aab", "ani", "apks", "bz2", "cab", "cpio", "cur", "deb", "fodg", "fodp", "fods", "fodt", "gz", "har",
@@ -73,7 +80,10 @@ public class FormatFieldsTests
         { "geo", ["fit", "geojson", "gpkg", "gpx", "hgt", "kml", "kmz", "osm", "rtz", "shp"] },
         { "font", ["eot", "fon", "otf", "ttc", "ttf", "woff", "woff2"] },
         { "game", ["aseprite", "bik", "blp", "bsp", "cue", "dds", "flc", "gma", "ilbm", "it", "mcaddon", "mcpack", "mctemplate", "mcworld", "mdl", "mrpack", "pal", "smd", "tga", "usm", "vpk", "vtf", "xm"] },
-        { "design", ["act", "ai", "aseprite", "cdr", "dpx", "dst", "eps", "exr", "gpl", "hdr", "jef", "jp2", "kra", "ora", "pal", "pcd", "pdn", "pes", "plt", "ps", "psb", "psd", "raw", "xcf"] },
+        { "design", ["act", "ai", "aseprite", "cdr", "dpx", "dst", "eps", "exr", "gpl", "hdr", "jef", "jp2", "kra", "ora", "pal", "pcd", "pdn", "pes", "plt", "ps", "psb", "psd", "raw", "xcf",
+            "101", "10o", "a100", "bro", "csd", "dsb", "dsz", "emb-dat", "emb-jefplus", "emb-jpx", "emb-pcd", "emb-spx", "emb-tap",
+            "emd", "exp", "exy", "fxy", "gt", "hus", "inb", "iqp", "ksm", "m3", "max", "mit", "new", "pcm", "pcq", "pcs", "pec",
+            "phb", "phc", "pmu", "pum", "sef", "sew", "shv", "sst", "stc", "stx", "tbf", "u01", "vip", "vp3", "vp4", "xxx", "z01", "zhs", "zxy"] },
         { "science", ["dcm", "dna", "fasta", "fits", "gb", "ipynb", "jp2", "mol", "nex", "omv", "phy", "ris"] },
         { "developer", [
                 "aab", "ani", "apks", "bz2", "cab", "caf", "chm", "cpio", "cur", "deb", "fodg", "fodp", "fods", "fodt",
@@ -145,7 +155,7 @@ public class FormatFieldsTests
             {
                 [FormatGrade.Everyday] = 19,
                 [FormatGrade.General] = 109,
-                [FormatGrade.Specialist] = 173,
+                [FormatGrade.Specialist] = 222,
                 [FormatGrade.Legacy] = 55,
             },
             counts);
