@@ -23,7 +23,7 @@
 // A caption goes its gap below, above or beside the object (as wide as the object, or its own width beside it).
 //
 // Text wrap: lines on 한글's stored layout already leave the room 한글 left for the objects beside or above them. Lines
-// laid out anew go around them (PageComposer.Room): below an object text goes above and below (TOP_AND_BOTTOM), and
+// laid out anew go around them (Room): below an object text goes above and below (TOP_AND_BOTTOM), and
 // beside one it goes around (SQUARE; Word's tight and through wraps too) on both sides, its left or right side only or
 // its wider side (TextFlow), a row of text taking a part in each stretch. Each keeps its distance from the text (its
 // outer margin: 한글 outMargin, Word distT / distB / distL / distR); a tight or through wrap's polygon narrows a line
@@ -118,6 +118,12 @@ internal sealed record PlacedObject(HInline Object, SKRect Area, string Wrap, in
         }
         return left <= right ? (left - Distance.Left, right + Distance.Right) : null;
     }
+}
+
+/// <summary>The rows of a Word floating table (all, or its part on one page), placed as a floating object.</summary>
+internal sealed class FloatingTable(IReadOnlyList<RowBox> rows) : HObject
+{
+    public IReadOnlyList<RowBox> Rows { get; } = rows;
 }
 
 internal static class FloatingObjects
@@ -259,6 +265,62 @@ internal static class FloatingObjects
             }
         }
         return spans;
+    }
+
+    /// <summary>The narrowest stretch beside an object a line's text goes in, in points; narrower ones stay empty.</summary>
+    private const float NarrowestSpan = 18;
+
+    /// <summary>
+    /// Where a line laid out anew from <paramref name="top"/> goes and the stretches of the page across (left to right)
+    /// its text goes in there, between the column's edges and beside the objects text goes around; null stretches
+    /// for the whole column. The line goes below the objects text goes above and below, and further down past
+    /// objects beside it until a stretch is at least <see cref="NarrowestSpan"/> wide, and wide enough for the
+    /// picture or other object the line starts with: one too wide for every stretch goes below what is beside it
+    /// instead of over it. (No document says what Word and 한글 do with it; text can break, an object can't.)
+    /// </summary>
+    /// <param name="objects">The objects that reach into the column, by the top of their bounds.</param>
+    public static (float Top, List<(float Start, float End)>? Spans) Room(List<PlacedObject> objects, float left, float right, float top, float height,
+        LineNeed? need, LayoutGuard? guard)
+    {
+        if (objects.Count == 0)
+            return (top, null);
+        // Each round moves the line below one more object at least.
+        for (var round = 1; ; round++)
+        {
+            if (round % 64 == 0)
+                guard?.Paragraph();
+            top = AboveAndBelow(objects, top, height);
+            var spans = Beside(objects, left, right, top, height, out var below);
+            if (spans is null)
+                return (top, null);
+            spans.RemoveAll(s => s.End - s.Start < NarrowestSpan);
+            var wide = spans.Count > 0 && (need is not { } room || spans.Any(s => room.Fits(s.Start - left, s.End - left, right - left)));
+            if (wide || below <= top + Epsilon)
+                return (top, spans.Count > 0 ? spans : null);
+            top = below;
+        }
+    }
+
+    /// <summary>Where a line from <paramref name="top"/> goes below the objects text goes above and below.</summary>
+    private static float AboveAndBelow(List<PlacedObject> objects, float top, float height)
+    {
+        // From the top down, so one pass moves the line below all of them; the next only confirms it.
+        var moved = true;
+        while (moved)
+        {
+            moved = false;
+            foreach (var item in objects)
+            {
+                if (item.Bounds.Top >= top + height - Epsilon)
+                    break;
+                if (item.Wrap == "TOP_AND_BOTTOM" && item.Bounds.Bottom > top + Epsilon)
+                {
+                    top = item.Bounds.Bottom;
+                    moved = true;
+                }
+            }
+        }
+        return top;
     }
 
     private const float Epsilon = 0.01f;
@@ -407,12 +469,18 @@ internal static class FloatingObjects
             _ => 0,
         };
         var text = new PageContent(page.Width, page.Height);
+        var rows = new List<TextRow>();
         foreach (var piece in pieces)
+        {
+            var start = text.Items.Count;
             piece.Draw(text, inner.Left, top + piece.Top);
+            if (art?.Warp is not null)
+                rows.Add(Row(text, start, inner.Left, Math.Max(inner.Width, ArtWidth), top + piece.Top + piece.Height));
+        }
         var matrix = SKMatrix.Identity;
         if (art is { Ink: true } && inner is { Width: > 0, Height: > 0 })
         {
-            text = TextArt(text, art, inner);
+            text = TextArt(text, rows, art, inner);
         }
         else if (fit && pieces.Count > 0 && Across(text) is var (left, right))
         {
@@ -431,53 +499,60 @@ internal static class FloatingObjects
         page.Add(text, matrix);
     }
 
-    /// <summary>
-    /// Text art (한글 글맵시) in <paramref name="area"/>: the outlines of its glyphs stretched over it, bent into its shape
-    /// and drawn with its colours, its line and, below, its shadow. The glyphs themselves stay in the page too, all but
-    /// transparent, so that the PDF has the text; text art that is nothing but its text in one colour is drawn with them.
-    /// </summary>
-    private static PageContent TextArt(PageContent layer, HTextArt art, SKRect area)
+    /// <summary>A line of text art to be bent: the items from <paramref name="start"/> on, laid out in <paramref name="width"/> from <paramref name="left"/>.</summary>
+    /// <param name="bottom">Of the line, for one without letters.</param>
+    private static TextRow Row(PageContent text, int start, float left, float width, float bottom)
     {
-        var runs = layer.Items.OfType<GlyphItem>().Select(i => i.Run).ToList();
-        var result = new PageContent(layer.Width, layer.Height);
-        var outlines = new SKPath();
-        foreach (var run in runs)
-        {
-            using var outline = MetafileWriter.Outlines(run);
-            outlines.AddPath(outline);
-        }
-        var ink = outlines.TightBounds;
-        if (!(ink.Width > 0.01f))
-            return result;
-        // A dash or an underscore isn't blown up to the box's height.
-        var size = runs.Max(r => r.Size);
-        if (ink.Height < size / 4)
-            ink = new SKRect(ink.Left, ink.MidY - size / 2, ink.Right, ink.MidY + size / 2);
-        var stretch = SKMatrix.CreateTranslation(area.Left, area.Top)
-            .PreConcat(SKMatrix.CreateScale(area.Width / ink.Width, area.Height / ink.Height))
-            .PreConcat(SKMatrix.CreateTranslation(-ink.Left, -ink.Top));
-        if (art is { Warp: null, Gradient: null, Hollow: false, Shadow: null, Line.Style: HBorderStyle.None })
-        {
-            result.Add(layer, stretch);
-            return result;
-        }
+        var line = new PageContent(text.Width, text.Height);
+        foreach (var item in text.Items.Skip(start))
+            line.Add(item);
+        if (Across(line) is not var (from, to))
+            return new TextRow(text.Items.Count, 0, left, 0, bottom);
+        var baseline = line.Items.OfType<GlyphItem>().First(i => i.Run.Glyphs.Length > 0).Run.Positions[0].Y;
+        // How it is aligned shows in how the room it leaves is divided.
+        var share = width - (to - from) is > 0.01f and var spare ? Math.Clamp((from - left) / spare, 0, 1) : 0;
+        return new TextRow(text.Items.Count, share, from, to - from, baseline);
+    }
 
-        SKPath shape;
-        if (art.Warp is { } warp)
+    /// <summary>
+    /// Text art (한글 글맵시, bent WordArt) in <paramref name="area"/>: the outlines of its glyphs stretched over it, bent
+    /// into its shape and drawn with its colours, its line and, below, its shadow. The glyphs themselves stay in the page
+    /// too, all but transparent, so that the PDF has the text; text art that is nothing but its text in one colour is drawn
+    /// with them.
+    /// </summary>
+    private static PageContent TextArt(PageContent layer, IReadOnlyList<TextRow> rows, HTextArt art, SKRect area)
+    {
+        var result = new PageContent(layer.Width, layer.Height);
+        var bent = art.Warp is { } warp ? TextArtBend.Bend(layer, rows, warp, area) : null;
+        if (bent is null)
         {
-            shape = TextWarp.Bend(outlines, ink, warp, area);
+            List<GlyphItem> glyphs = [.. layer.Items.OfType<GlyphItem>()];
+            List<SKPath?> outlines = [.. glyphs.Select(i => MetafileWriter.Outlines(i.Run))];
+            if (TextWarp.Ink(glyphs, outlines, spaces: false) is not { } ink)
+                return result;
+            var stretch = SKMatrix.CreateTranslation(area.Left, area.Top)
+                .PreConcat(SKMatrix.CreateScale(area.Width / ink.Width, area.Height / ink.Height))
+                .PreConcat(SKMatrix.CreateTranslation(-ink.Left, -ink.Top));
+            if (art is { Gradient: null, Hollow: false, Shadow: null, Line.Style: HBorderStyle.None })
+            {
+                result.Add(layer, stretch);
+                return result;
+            }
+            bent = new BentText([], []);
+            for (var i = 0; i < glyphs.Count; i++)
+            {
+                using var outline = outlines[i]!;
+                outline.Transform(stretch);
+                bent.Add(outline, glyphs[i].Run.Color);
+                bent.Letters.Add(TextWarp.Moved(glyphs[i].Run, stretch));
+            }
         }
-        else
-        {
-            shape = outlines;
-            shape.Transform(stretch);
-        }
-        var color = runs[0].Color;
+        var shapes = bent.Shapes;
         if (art.Shadow is { } shadow && ParagraphText.Color(shadow.Color) is { } dark)
         {
             var (x, y) = ((float)(shadow.X / 100 * area.Width), (float)(shadow.Y / 100 * area.Height));
             // Joined to the text: copies half a point apart, fewer of a long text.
-            var most = Math.Clamp(200_000 / Math.Max(1, shape.PointCount), 1, 40);
+            var most = Math.Clamp(200_000 / Math.Max(1, shapes.Sum(p => p.Path.PointCount)), 1, 40);
             var copies = shadow.Joined ? (int)Math.Clamp(Math.Max(Math.Abs(x), Math.Abs(y)) * 2, 1, most) : 1;
             result.Draw(canvas =>
             {
@@ -485,26 +560,33 @@ internal static class FloatingObjects
                 {
                     canvas.Save();
                     canvas.Translate(x * i / copies, y * i / copies);
-                    if (!art.Hollow)
+                    foreach (var (path, _) in shapes)
                     {
-                        using var paint = new SKPaint { Color = dark, IsAntialias = true };
-                        canvas.DrawPath(shape, paint);
+                        if (!art.Hollow)
+                        {
+                            using var paint = new SKPaint { Color = dark, IsAntialias = true };
+                            canvas.DrawPath(path, paint);
+                        }
+                        Stroke(canvas, art.Line with { Color = shadow.Color }, path);
                     }
-                    Stroke(canvas, art.Line with { Color = shadow.Color }, shape);
                     canvas.Restore();
                 }
             });
         }
-        result.Add(Faded(layer, 1 / 255.0), stretch);
+        foreach (var letter in bent.Letters)
+            result.Add(new GlyphItem(letter with { Color = letter.Color.WithAlpha(1) }));
         result.Draw(canvas =>
         {
-            if (!art.Hollow)
+            foreach (var (path, color) in shapes)
             {
-                using var shader = art.Gradient is null ? null : Gradient(art.Gradient, area);
-                using var paint = new SKPaint { Color = color, IsAntialias = true, Shader = shader };
-                canvas.DrawPath(shape, paint);
+                if (!art.Hollow)
+                {
+                    using var shader = art.Gradient is null ? null : Gradient(art.Gradient, area);
+                    using var paint = new SKPaint { Color = color, IsAntialias = true, Shader = shader };
+                    canvas.DrawPath(path, paint);
+                }
+                Stroke(canvas, art.Line, path);
             }
-            Stroke(canvas, art.Line, shape);
         });
         return result;
     }
@@ -541,7 +623,7 @@ internal static class FloatingObjects
             switch (item)
             {
                 case GlyphItem { Run: var run }:
-                    faded.DrawGlyphs(run with { Color = run.Color.WithAlpha((byte)(run.Color.Alpha * alpha / 255)) });
+                    faded.DrawGlyphs(run with { Color = run.Color.WithAlpha((byte)Math.Max(run.Color.Alpha * alpha / 255, Math.Min(run.Color.Alpha, (byte)1))) });
                     break;
                 case DrawingItem { Drawing: var drawing }:
                     faded.Draw(canvas =>

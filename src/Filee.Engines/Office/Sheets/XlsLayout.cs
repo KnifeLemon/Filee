@@ -7,6 +7,7 @@
 // Fonts, fills, borders, headers and names are read from BIFF8 (Excel 97–2003); older files get alignment, widths,
 // heights and the page setup. Conditional formats: BiffConditionalFormats; filters and data validations, for
 // another spreadsheet: XlsSheetData.
+// Pictures and shapes (BIFF8): XlsDrawings, from MSODRAWINGGROUP, MSODRAWING, OBJ and TXO.
 // Charts (BIFF8): an embedded chart's substream follows its OBJ record inside the worksheet's, placed by the
 // OfficeArt client anchor of the MSODRAWING before it; a chart sheet is a substream of its own. BiffChartReader reads
 // both; the workbook's charts count against one ChartBudget.
@@ -104,8 +105,8 @@ internal static class XlsLayout
         /// <summary>The conditional formats (BiffConditionalFormats; BIFF8 only).</summary>
         public List<ConditionalFormat> ConditionalFormats { get; } = [];
 
-        /// <summary>The embedded charts BiffChartReader draws, placed by their anchors.</summary>
-        public List<SheetChart> Charts { get; } = [];
+        /// <summary>The pictures and shapes, and the embedded charts BiffChartReader draws, from back to front. Offsets are shares of their column's and row's size; adjust values are the file's.</summary>
+        public List<(SheetDrawing Drawing, IReadOnlyDictionary<int, int>? Adjust)> Drawings { get; } = [];
 
         /// <summary>The hyperlinks (HLINK records) with their tooltips, for another spreadsheet.</summary>
         public List<(CellRange Range, string? Address, string? Location, string? Tooltip)> Links { get; } = [];
@@ -132,7 +133,7 @@ internal static class XlsLayout
         /// <summary>The workbook works out circular formulas (each sheet says so).</summary>
         public bool Iterates { get; set; }
 
-        /// <summary>The first object the sheet printer doesn't draw (pictures, text boxes, ..., charts not read), or null.</summary>
+        /// <summary>The first object the sheet printer doesn't draw (form controls, metafiles, ..., charts not read), or null.</summary>
         public string? FirstObject { get; set; }
     }
 
@@ -142,7 +143,7 @@ internal static class XlsLayout
     private const int MaxThemeRecords = 1000;
 
     /// <summary>
-    /// The first object of a visible sheet the sheet printer doesn't draw (pictures, text boxes, shapes, form controls,
+    /// The first object of a visible sheet the sheet printer doesn't draw (what XlsDrawings names, objects of older files,
     /// charts BiffChartReader doesn't read; comments aside, which print only when the page setup says so), or a visible
     /// chart sheet whose chart isn't read; null when there is none or the file can't be read.
     /// </summary>
@@ -190,6 +191,8 @@ internal static class XlsLayout
         uint? themeVersion = null;
         var theme = new List<byte[]>();
         var themeContinues = false;
+        using var pictures = new MemoryStream(); // MSODRAWINGGROUP
+        var picturesContinue = false;
         int? extendedXfs = null;
         var extensions = new List<byte[]>();
         var defined = new List<(string Name, int Sheet, byte[] Formula, bool Hidden)>(); // every name in order, a built-in one without its text
@@ -210,6 +213,13 @@ internal static class XlsLayout
                 continue;
             }
             themeContinues = false;
+            // Its data goes on in CONTINUE records, or in more of its own.
+            picturesContinue = biff8 && (record.Id == 0x00EB || picturesContinue && record.Id == XlsFile.Continue);
+            if (picturesContinue)
+            {
+                pictures.Write(record.Data);
+                continue;
+            }
             if (record.Id is 0x00FC or XlsFile.Continue)
                 continue; // the shared strings, by far the most of the globals: XlsCells' alone
             var data = record.Data.ToArray();
@@ -332,20 +342,20 @@ internal static class XlsLayout
         var colors = new XlsColors(Color, themeVersion, [.. theme.SelectMany(part => part)]);
         // Font 4 doesn't exist in BIFF: indexes above it are one lower in the list.
         FontRecord? Font(int index) => (index >= 4 ? index - 1 : index) is var i && i >= 0 && i < fonts.Count ? fonts[i] : null;
-        if (whole && cells is not null)
+        CellRun? RunFont(int index) => Font(index) is not { } font ? null : new CellRun("")
         {
-            cells.RunFont = index => Font(index) is not { } font ? null : new CellRun("")
-            {
-                Bold = font.Bold,
-                Italic = font.Italic,
-                Underline = font.Underline != 0,
-                Strike = font.Strike,
-                FontSize = font.Size is > 0 and <= 409 ? font.Size : null,
-                FontName = font.Name.Length > 0 ? font.Name : null,
-                Color = Color(font.Color),
-                Script = font.Script switch { 1 => 1, 2 => -1, _ => 0 },
-            };
-        }
+            Bold = font.Bold,
+            Italic = font.Italic,
+            Underline = font.Underline != 0,
+            Strike = font.Strike,
+            FontSize = font.Size is > 0 and <= 409 ? font.Size : null,
+            FontName = font.Name.Length > 0 ? font.Name : null,
+            Color = Color(font.Color),
+            Script = font.Script switch { 1 => 1, 2 => -1, _ => 0 },
+        };
+        if (whole && cells is not null)
+            cells.RunFont = RunFont;
+        var drawings = biff8 ? new XlsDrawings(pictures.ToArray(), RunFont, Color, whole) : null;
         if (lockedStructure || lockedWindows)
             book.Protection = new BookProtection(lockedStructure, lockedWindows, PasswordCheck.OfVerifier(verifier));
         // The sheets formulas refer to by index, and names by number from 1.
@@ -404,7 +414,7 @@ internal static class XlsLayout
             var content = reads && cells is not null ? new Worksheet(worksheetNames[i].Length > 0 ? worksheetNames[i] : "Sheet") : null;
             if (content is not null)
                 cells!.Begin(content, book.Styles);
-            var sheet = reads ? ReadSheet(file, offsets[i], charts, content is null ? null : cells, Color) : new Sheet();
+            var sheet = reads ? ReadSheet(file, offsets[i], charts, content is null ? null : cells, Color, drawings) : new Sheet();
             if (!reads && cells is not null && offsets[i] >= 0 && offsets[i] < file.Stream.Length)
                 sheet.Hidden = (worksheetNames[i], offsets[i]);
             if (whole && content is not null)
@@ -481,8 +491,6 @@ internal static class XlsLayout
         return book;
     }
 
-    /// <param name="charts">The workbook's chart context (BIFF8), or null to read no chart.</param>
-    /// <param name="cells">Takes the sheet's cells, or null to read the layout only.</param>
     /// <summary>What an OBJ record's object counts as when it isn't read; null for charts (read, or counted by <see cref="Sheet.FirstObject"/>), notes, groups and the arrows of filters.</summary>
     private static string? NotReadKind(int kind, bool chartWithoutData) => chartWithoutData ? SpreadsheetConverter.ChartsPart : kind switch
     {
@@ -492,15 +500,19 @@ internal static class XlsLayout
         _ => SpreadsheetConverter.ShapesPart,
     };
 
+    /// <param name="charts">The workbook's chart context (BIFF8), or null to read no chart.</param>
+    /// <param name="cells">Takes the sheet's cells, or null to read the layout only.</param>
     /// <param name="color">The palette's colours, for the sheet's tab.</param>
-    private static Sheet ReadSheet(XlsFile file, int offset, ChartRecords? charts, XlsCells? cells, Func<int, string?>? color = null)
+    /// <param name="drawings">The workbook's pictures and what shapes refer to (BIFF8), or null to read no drawings.</param>
+    private static Sheet ReadSheet(XlsFile file, int offset, ChartRecords? charts, XlsCells? cells, Func<int, string?>? color = null, XlsDrawings? drawings = null)
     {
         var whole = cells is { Rich: true };
         var biff8 = file.Version == 8;
         var sheet = new Sheet();
-        Anchor? anchor = null;
-        (Anchor? Anchor, bool Prints)? chartObject = null;
-        var placed = new List<(Chart Chart, Anchor Anchor)>();
+        XlsAnchor? anchor = null;
+        (XlsAnchor? Anchor, bool Prints)? chartObject = null;
+        var over = drawings is null ? null : new XlsSheetDrawing(drawings, read: cells is not null);
+        var drawingContinues = false;
         int? paper = null, scale = null, firstPage = null, fitWidth = null, fitHeight = null;
         bool portrait = true, overThenDown = false, setupValid = false, usePage = false, fitToPage = false;
         double? left = null, right = null, top = null, bottom = null, header = null, footer = null;
@@ -514,10 +526,18 @@ internal static class XlsLayout
         var (locked, allowed, verifier, editable) = (false, SheetAllowed.Selecting | SheetAllowed.Objects | SheetAllowed.Scenarios, (ushort)0, 0);
         int? noteObject = null; // the note whose text comes next
         var noteTexts = new Dictionary<int, (string Text, List<(int, int)> Runs)>();
-        var noteBoxes = new Dictionary<int, Anchor>();
+        var noteBoxes = new Dictionary<int, XlsAnchor>();
         var notes = new List<(int Row, int Column, int Object, string? Author, bool Shown)>();
         foreach (var record in file.Records(offset))
         {
+            // MSODRAWING's data goes on in CONTINUE records; one after an OBJ or TXO record may hold the next shape.
+            drawingContinues = record.Id == 0x00EC || record.Id == XlsFile.Continue && (drawingContinues || XlsSheetDrawing.IsShape(record.Data));
+            if (drawingContinues && over is not null)
+            {
+                over.Add(record.Data.ToArray());
+                if (record.Id == XlsFile.Continue)
+                    continue;
+            }
             // The records most sheets consist of aren't looked at again when only the layout is asked for.
             if (cells?.Cell(record) ?? record.Id is 0x00BD or 0x00BE or 0x00FD or 0x0201 or 0x0203 or 0x027E or 0x0006)
                 continue;
@@ -535,7 +555,8 @@ internal static class XlsLayout
                             noteBoxes[noteBox] = corners;
                         if (chartObject is { Prints: true })
                             sheet.FirstObject ??= "charts"; // a chart OBJ without its substream
-                        if (cells is { Rich: true } && NotReadKind(kind, chartObject is not null) is { } notRead)
+                        over?.Object(data);
+                        if (cells is { Rich: true } && NotReadKind(over is null ? kind : 0, chartObject is not null) is { } notRead)
                             sheet.NotRead[notRead] = sheet.NotRead.GetValueOrDefault(notRead) + 1;
                         chartObject = null;
                         if (kind == 0x05 && charts is not null)
@@ -543,7 +564,7 @@ internal static class XlsLayout
                             // ftCmo fPrint: a chart set not to print is left out, as Excel leaves it out.
                             chartObject = (anchor, data.Length >= 10 && (data[8] & 0x10) != 0);
                         }
-                        else if (kind != 0x19) // a comment's note prints only when the page setup says so
+                        else if (over is null && kind != 0x19) // a comment's note prints only when the page setup says so
                         {
                             sheet.FirstObject ??= kind switch
                             {
@@ -560,14 +581,21 @@ internal static class XlsLayout
                 case 0x0809 when start != offset: // an embedded chart's substream, after its OBJ record
                     if (chartObject is { } chart && charts is not null)
                     {
-                        var before = placed.Count;
+                        var placed = false;
                         if (charts.Read(file.Substream(start)) is not { } read)
+                        {
                             sheet.FirstObject ??= "charts";
-                        else if (chart.Prints && chart.Anchor is { } where)
-                            placed.Add((read, where));
+                        }
+                        else if ((chart.Prints || whole) && chart.Anchor is { } where)
+                        {
+                            over?.Chart(read, where);
+                            placed = true;
+                        }
                         else if (chart.Prints)
+                        {
                             sheet.FirstObject ??= "charts"; // no anchor to place it by
-                        if (placed.Count == before && cells is { Rich: true })
+                        }
+                        if (!placed && cells is { Rich: true })
                             sheet.NotRead[SpreadsheetConverter.ChartsPart] = sheet.NotRead.GetValueOrDefault(SpreadsheetConverter.ChartsPart) + 1;
                     }
                     chartObject = null;
@@ -697,6 +725,9 @@ internal static class XlsLayout
                         var text = new XlsText(record).TextObject(BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(10)), runs, BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(12)) / 8 - 1);
                         noteTexts[textOf] = (text, runs);
                     }
+                    break;
+                case 0x01B6 when noteObject is null: // the text of a shape
+                    over?.Text(record, data);
                     break;
                 case 0x001C when biff8 && cells is { Rich: true }: // NOTE
                     if (notes.Count < SheetComments.MaxComments && XlsNotes.Read(record) is { } note)
@@ -841,26 +872,26 @@ internal static class XlsLayout
             HeaderFooter = (moreHeaders ?? new SheetHeaderFooter()) with { OddHeader = headerText, OddFooter = footerText },
             Comments = comments,
         };
-        foreach (var (chart, where) in placed)
+        if (over is not null)
         {
-            sheet.Charts.Add(new SheetChart(chart, where.Row1, where.Column1, where.Dx1 / 1024.0 * ColumnPoints(sheet, where.Column1),
-                where.Dy1 / 256.0 * RowPoints(sheet, where.Row1), 0, 0)
-            {
-                To = (where.Row2, where.Column2, where.Dx2 / 1024.0 * ColumnPoints(sheet, where.Column2), where.Dy2 / 256.0 * RowPoints(sheet, where.Row2)),
-            });
+            over.Read();
+            sheet.Drawings.AddRange(over.Drawings);
+            sheet.FirstObject ??= over.LeftOut.FirstOrDefault();
+            foreach (var lost in whole ? over.LeftOut.Select(SheetDrawingLosses.PartOf).Concat(over.Lost) : [])
+                sheet.NotRead[lost] = sheet.NotRead.GetValueOrDefault(lost) + 1;
         }
         foreach (var (row, column, id, author, shown) in notes)
         {
             if (!noteTexts.TryGetValue(id, out var note))
                 continue;
-            var box = noteBoxes.TryGetValue(id, out var at) && at.Column2 >= at.Column1 && at.Row2 >= at.Row1
+            var box = noteBoxes.TryGetValue(id, out var at) && at.Right >= at.Left && at.Bottom >= at.Top
                 ? SheetComments.DefaultBox(new SheetComment(row, column, "")) with
                 {
-                    Row = at.Row1,
-                    Column = at.Column1,
-                    OffsetX = at.Dx1 / 1024.0 * ColumnPoints(sheet, at.Column1),
-                    OffsetY = at.Dy1 / 256.0 * RowPoints(sheet, at.Row1),
-                    To = (at.Row2, at.Column2, at.Dx2 / 1024.0 * ColumnPoints(sheet, at.Column2), at.Dy2 / 256.0 * RowPoints(sheet, at.Row2)),
+                    Row = at.Top,
+                    Column = at.Left,
+                    OffsetX = at.Dx1 / 1024.0 * ColumnPoints(sheet, at.Left),
+                    OffsetY = at.Dy1 / 256.0 * RowPoints(sheet, at.Top),
+                    To = (at.Bottom, at.Right, at.Dx2 / 1024.0 * ColumnPoints(sheet, at.Right), at.Dy2 / 256.0 * RowPoints(sheet, at.Bottom)),
                 } : null;
             sheet.Notes.Add(new SheetComment(row, column, note.Text) { Author = author, Shown = shown, Box = box, Runs = note.Runs.Count > 0 ? cells!.Pieces(note.Text, note.Runs) : null });
         }
@@ -897,18 +928,12 @@ internal static class XlsLayout
     }
 
     /// <summary>
-    /// An OfficeArt client anchor (OfficeArtClientAnchorSheet: the cells under the corners and offsets in 1/1024 of the
-    /// column's width and 1/256 of the row's height), corners in order.
-    /// </summary>
-    private readonly record struct Anchor(int Column1, int Dx1, int Row1, int Dy1, int Column2, int Dx2, int Row2, int Dy2);
-
-    /// <summary>
     /// The last client anchor (0xF010) of the OfficeArt records in an MSODRAWING record: containers (version 0xF) are
     /// entered, the other records skipped; null when there is none.
     /// </summary>
-    private static Anchor? ClientAnchor(byte[] data)
+    private static XlsAnchor? ClientAnchor(byte[] data)
     {
-        Anchor? found = null;
+        XlsAnchor? found = null;
         var at = 0L;
         while (at + 8 <= data.Length)
         {
@@ -922,12 +947,7 @@ internal static class XlsLayout
                 continue;
             }
             if (type == 0xF010 && length >= 18 && i + 8 + 18 <= data.Length)
-            {
-                int U(int offset) => BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(i + 8 + offset));
-                int S(int offset) => Math.Clamp((int)BinaryPrimitives.ReadInt16LittleEndian(data.AsSpan(i + 8 + offset)), 0, 1024);
-                found = new Anchor(Math.Min(U(2), MaxColumn), S(4), Math.Min(U(6), SheetPagination.MaxRow), S(8),
-                    Math.Min(U(10), MaxColumn), S(12), Math.Min(U(14), SheetPagination.MaxRow), S(16));
-            }
+                found = XlsSheetDrawing.Anchor(data.AsSpan(i + 8, 18));
             at += 8 + (long)length;
         }
         return found;

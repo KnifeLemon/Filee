@@ -18,6 +18,7 @@
 using System.Globalization;
 using System.Text;
 using Filee.Engines.Office.OfficeArt;
+using Filee.Engines.Slides;
 using SkiaSharp;
 
 namespace Filee.Engines.Office.Ppt;
@@ -43,17 +44,6 @@ internal sealed partial class PptToPptx
     private const int GtextUnicode = 0x00C0;
     private const int GtextFont = 0x00C5;
     private const int GtextBooleans = 0x00FF;
-
-    /// <summary>The DrawingML warps of WordArt shapes 136–175 (MSOSPT order); 136 (plain text) has none.</summary>
-    private static readonly string[] Warps =
-    [
-        "", "textStop", "textTriangle", "textTriangleInverted", "textChevron", "textChevronInverted", "textRingInside",
-        "textRingOutside", "textArchUp", "textArchDown", "textCircle", "textButton", "textArchUpPour", "textArchDownPour",
-        "textCirclePour", "textButtonPour", "textCurveUp", "textCurveDown", "textCascadeUp", "textCascadeDown", "textWave1",
-        "textWave2", "textDoubleWave1", "textWave4", "textInflate", "textDeflate", "textInflateBottom", "textDeflateBottom",
-        "textInflateTop", "textDeflateTop", "textDeflateInflate", "textDeflateInflateDeflate", "textFadeRight", "textFadeLeft",
-        "textFadeUp", "textFadeDown", "textSlantUp", "textSlantDown", "textCanUp", "textCanDown",
-    ];
 
     /// <summary>Pattern pictures written, by the BLIP index and the two colours.</summary>
     private readonly Dictionary<(uint Pib, uint Fore, uint Back), string?> _patterns = [];
@@ -152,7 +142,7 @@ internal sealed partial class PptToPptx
             return null;
         var opacity = properties.GetValueOrDefault(OfficeArtProperties.FillOpacity, 0x10000u);
         var list = new List<(double, string)>();
-        foreach (var element in ArrayElements(data))
+        foreach (var element in OfficeArtOutline.Elements(data))
         {
             if (element.Count < 8)
                 return null;
@@ -274,7 +264,7 @@ internal sealed partial class PptToPptx
         var width = box.Width / 8.0;
         var longest = Math.Max(1, lines.Max(l => l.Length));
         var size = Math.Clamp(Math.Min(height / lines.Length / 1.2, width / (longest * 0.55)), 1, 4000);
-        var warp = shape.Type is >= 137 and <= 175 ? Warps[shape.Type - 136] : shape.Type is >= 25 and <= 31 ? "textArchUp" : "";
+        var warp = TextWarps.OfShapeType(shape.Type) ?? (shape.Type is >= 25 and <= 31 ? "textArchUp" : "");
 
         var fill = OfficeArtProperties.Flag(properties, OfficeArtProperties.FillBooleans, 4, true) ? FillXml(properties, sheet, shape) ?? "<a:noFill/>" : "<a:noFill/>";
         var outline = OfficeArtProperties.Flag(properties, OfficeArtProperties.LineBooleans, 3, true) ? LineXml(properties) : "";

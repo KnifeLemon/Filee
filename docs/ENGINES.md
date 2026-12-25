@@ -1122,7 +1122,7 @@ the text the spreadsheet shows, the value behind it and its Excel number format.
 |---|---|---|
 | XLSX | own reader: values, formulas, hyperlinks, notes, number formats, rich text, fonts, fills, borders, alignment, merges, widths, heights, hidden rows / columns / sheets, frozen rows, print titles; for printing the page setup, print areas, page breaks, headers and footers, conditional formats and pictures; filters, tables, data validations and defined names | every sheet (hidden ones hidden), numbers and dates as numbers with their formats, formulas, booleans, rich text, hyperlinks, notes, styles, merges, widths, heights, hidden rows / columns, frozen rows, page setup with headers and footers, conditional formats, sparklines, pictures, shapes, charts, filters, tables, data validations, defined names |
 | XLSB (Excel binary workbook) | own reader from [MS-XLSB] (`XlsbReader.cs`): the BIFF12 records of the workbook, shared strings, styles and sheets give what the XLSX reader gives (values, formulas, hyperlinks, number formats, rich text, fonts, fills, borders, alignment, merges, widths, heights, hidden rows / columns / sheets, frozen rows, print areas and titles, page setup, breaks, headers and footers, pictures, conditional formats, chart sheets, tables with their table style, notes on cells, filters, data validations, defined names) | no |
-| XLS (Excel 97–2003, also Excel 2 to 95) | own reader from [MS-XLS], [MS-CFB] and [MS-OFFCRYPTO] and the published description of the older versions (`XlsFile.cs`, `XlsCells.cs`, `XlsLayout.cs`, one walk through the BIFF records): values, formulas and their results, rich text, hyperlinks, notes, number formats, merges, alignment, widths, heights, hidden rows / columns / sheets, frozen rows, conditional formats, charts, filters, data validations, defined names and the page setup; fonts, fills and borders from BIFF8; files encrypted with Excel's default password open (`XlsDecryption.cs`, `PackageDecryption.cs`) | own writer from [MS-XLS] and [MS-CFB] (`XlsWriter.cs`, also XLT): every sheet (hidden ones hidden), numbers and dates as numbers with their formats, formulas with their values, booleans, errors, text in the shared string table with its formatting runs, hyperlinks, notes, fonts, fills, borders, alignment, merges, widths, heights, hidden rows / columns, frozen rows, page setup, print areas and titles, page breaks, conditional formats, data validations, names of cells; BIFF8 holds 65,536 rows, 256 columns and 32,767 characters a cell, what doesn't fit is left out with a note |
+| XLS (Excel 97–2003, also Excel 2 to 95) | own reader from [MS-XLS], [MS-CFB] and [MS-OFFCRYPTO] and the published description of the older versions (`XlsFile.cs`, `XlsCells.cs`, `XlsLayout.cs`, `XlsDrawings.cs`, one walk through the BIFF records): values, formulas and their results, rich text, hyperlinks, notes, number formats, merges, alignment, widths, heights, hidden rows / columns / sheets, frozen rows, conditional formats, charts, pictures and shapes, filters, data validations, defined names and the page setup; fonts, fills, borders and drawings from BIFF8; files encrypted with Excel's default password open (`XlsDecryption.cs`, `PackageDecryption.cs`) | own writer from [MS-XLS] and [MS-CFB] (`XlsWriter.cs`, also XLT): every sheet (hidden ones hidden), numbers and dates as numbers with their formats, formulas with their values, booleans, errors, text in the shared string table with its formatting runs, hyperlinks, notes, fonts, fills, borders, alignment, merges, widths, heights, hidden rows / columns, frozen rows, page setup, print areas and titles, page breaks, conditional formats, data validations, names of cells, pictures, shapes and text boxes, charts as pictures; BIFF8 holds 65,536 rows, 256 columns and 32,767 characters a cell, what doesn't fit is left out with a note |
 | ODS | own reader (`content.xml`, `styles.xml`, `settings.xml`): repeated rows / columns (the empty repeats up to the end of the sheet are skipped), spans, every value type, the text Calc shows (`text:p`) with its spans, formulas, hyperlinks, annotations, data styles as Excel codes, cell styles, widths, heights, hidden rows / columns / sheets, frozen and header rows, page styles, conditional formats, pictures, shapes, charts, filters, validations, names | every sheet (hidden ones hidden), typed cells (float, percentage, currency, date, time, boolean) with data styles and the shown text, formulas, rich text, hyperlinks, annotations, styles, merges, widths, heights, hidden rows / columns, frozen rows, page styles with headers and footers, conditional formats, sparklines, pictures, shapes, charts, filters and tables (database ranges), validations, defined names |
 | CSV / TSV | delimiter (CSV: comma, semicolon or tab; TSV: tab) and encoding (UTF-8 / UTF-16 with BOM, CP949 when it looks Korean or on Korean Windows, else the PC's code page) | UTF-8 with BOM, CRLF, one file per sheet |
 | OMV (jamovi, `.omv`, #1818) | own reader (`OmvReader.cs`): single sheet with column names on row 1 and data rows below (`meta` / `META-INF/MANIFEST.MF`, `metadata.json`, `xdata.json`, column-major `data.bin`, `strings.bin`); integer and decimal columns stay real numbers, nominal/ordinal text uses `xdata.json` labels, ID text reads UTF-8 strings from `strings.bin`, missing values stay blank; Filter columns, analyses and results are ignored (every row is kept) | no |
@@ -1188,7 +1188,20 @@ the text the spreadsheet shows, the value behind it and its Excel number format.
 - Pictures, shapes and charts (`SheetDrawingPlaces.cs`, `SheetCharts.cs`) go to XLSX and ODS with the DrawingML, ODF and
   chart writers PPTX and ODP use. Charts keep pointing at their cells; in ODS only when all they show comes from
   cells (error lengths by point don't), else they hold the values. Chart kinds of Office 2016 become pictures, and
-  members of groups stand alone. XLS gets none of them, since there is no way here to check them with Excel.
+  members of groups stand alone, in XLS too.
+- Pictures and shapes in XLS (`XlsWriter.Drawings.cs`, `XlsObjects.cs`, `OfficeArt/OfficeArtWriter.cs`): OfficeArt shapes
+  ([MS-ODRAW]) in MSODRAWING records with OBJ and TXO, in one drawing with the boxes of the notes. Equal pictures are
+  stored once (`OfficeArtBlipStore`): JPEG, PNG, EMF and WMF as they are, others as PNG. A preset has OfficeArt's own type
+  when its outline is the same in any box, or when its adjust values are translated (`OfficeArtPresets`: rounded
+  rectangles, triangles, parallelograms, block arrows, pentagons, chevrons); the others and freeforms are written as the
+  outline Filee draws. Shapes in several shades of their fill (cubes, cans) have OfficeArt's type too, but are pictures of
+  themselves when their adjust values are set. Counted: those pictures, charts (always pictures there), mixed alignments,
+  indents, line spacing and bullets of text (TXO has one alignment for all; a bullet becomes text), text linked to a cell,
+  round gradients (rectangular there), and what lies past row 65,536 or column 256.
+  *Assumptions*, which no document settles and which weren't checked with Excel: how OfficeArt's adjust values are measured
+  and their defaults, that TXO's alignments go with the lines of turned text, and that the largest shape id of the
+  file's drawings is given as one more. The files were read back by Filee only, and checked record by record against
+  the specifications (`SheetConversionTests.XlsDrawings.cs`).
 - Filters and tables (`SheetFilters.cs`): chosen texts, comparisons and top or bottom values, with the rows they hide;
   colours, icons, groups of dates and moving days are counted, and their rows stay hidden. OpenDocument has no
   wildcards without a setting for the whole file and no "these or empty": counted. A table keeps its name, range and
@@ -1315,7 +1328,10 @@ services (FontResolver with font fallback, the HarfBuzz shaper, the UAX #14 line
   TIFF read as PNG (#2461; DOCX, HWPX and ODT get them after the sheet's table, `SheetDocument`,
   those in groups at their share of the group's size, a tiled or cut fill drawn as a PNG). A pageSetup without
   paperSize means Letter (the schema's default, as Excel reads it); a sheet without pageSetup gets the region's paper (A4, or Letter where the
-  region measures in inches). XLS (BIFF8): FONT, XF and PALETTE for every cell (blank cells with fills or borders
+  region measures in inches). Pictures and shapes of XLS (`XlsDrawings.cs`) come from the OfficeArt records: type or own
+  outline, fill, line, text, crop, turn, groups, palette and system colours; gradients, arrowheads, metafiles, form controls,
+  embedded objects (their picture is drawn), WordArt (plain text), turned groups and adjust values of other presets are
+  named as not drawn. XLS (BIFF8): FONT, XF and PALETTE for every cell (blank cells with fills or borders
   too), SETUP, the margin records, HCENTER / VCENTER, PRINTGRIDLINES / PRINTHEADERS, HEADER / FOOTER, page
   breaks, WSBOOL fit to page, the Print_Area and Print_Titles names, DEFCOLWIDTH / STANDARDWIDTH / DEFAULTROWHEIGHT
   and WINDOW2's right-to-left. ODS: the master page of each table's style and its page layout (paper, orientation,
@@ -1334,8 +1350,8 @@ services (FontResolver with font fallback, the HarfBuzz shaper, the UAX #14 line
   `rdRichValueWebImage.xml`. WPS names a picture of `cellimages.xml` in the formula `DISPIMG("ID_…",1)`. The cell shows
   the picture instead of `#VALUE!` or the formula: as large as the cell or merged area allows with its proportions kept
   (`IMAGE()` sizes 1 to 3: stretched, its own size, the size given; cut off at the cell), on the side a left, right or
-  top alignment names, else in the middle. XLSX and ODS output place it over its cell, HWPX, DOCX, HTML and the other
-  document formats put it into the table cell; XLS, CSV and TSV leave it out with a note. A picture the file doesn't
+  top alignment names, else in the middle. XLSX, XLS and ODS output place it over its cell, HWPX, DOCX, HTML and the other
+  document formats put it into the table cell; CSV and TSV leave it out with a note. A picture the file doesn't
   hold, or in a format Skia doesn't read (EMF, WMF, TIFF, SVG), leaves the cell empty with the same note.
   What WPS crops off such a picture (`a:srcRect`) is cut off its file when it is read, so every output has the rest only.
 - **Hostile input.** Packages are read within `DocumentLimits` (a malformed part is `InvalidDataException`, a bomb
@@ -1747,20 +1763,28 @@ in `src/Filee.Engines/Typesetting`.
     over the box, not their lines. Its fill (one colour or a gradient over the whole text), its outline and its shadow
     (`DROP` a copy, `CONTINUOUS` one joined to the text; the offsets are percent of the text's width and height) are drawn
     as outlines of the glyphs; the glyphs stay on the page all but transparent, for the PDF's text.
-    - **Shapes** (`TextArtShapes.cs`, `TextWarp.cs`): `textShape` bends those outlines: slants, narrowing to one end or the
-      middle, trapezoids, notches, chevrons, bow tie, hexagon, waves, bulging and pinched ones, sectors and arches, as far
-      as the shape's point (`hp:outline`) says.
-    - **What it rests on.** Hancom's document of HWPML numbers the shapes but neither names nor shows them, and the list of
-      names here wasn't checked against a published one. 한글 comes with a file of 25 styles with pictures of them
-      (`textart_preset.hwp`); they use 21 of the numbers, and the picture fits the name at that number in all. `WAVE2`, `WAVE3`, `REDUCE_*`, `INVERTED_DOWNWARD_CASCADE`,
-      `ISOSCELES_TRAPEZOID`, `TOP_WIDE_CYLINDER`, `DEFLATE`, `INFLATE_TOP`, `INFLATE_BOTTOM` and `ARCH_*` are drawn by
-      their names and those they mirror, unchecked, as is the element name `hp:outline`.
-    - Not drawn along their shape, but straight and noted: the parallelograms (which way each leans isn't known), the
-      tilted cylinders, `THIN_CURVE_*`, the fingernails and ginkgo leaves, the circles, and names or numbers after
-      `RECTANGLE` (42), which is the plain box.
+    - **Shapes** (`TextArtShapes.cs`, `TextArtBend.cs`, `TextArtCircles.cs`): `textShape` bends those outlines, all 55 names
+      and numbers (0 to 54). Shapes 0 to 47 have a left, right, upper and lower edge the text is stretched between, by the
+      shape's points (`hp:outline`) where the file moves them; the outlines are bent by the code slides use (`TextWarp.cs`).
+      The arches and circles (48 to 54) have their letters standing on a circle, whole, each stretched with the box.
+    - **What it rests on.** Hancom's document of HWPML numbers the shapes but doesn't show them; the order of the names is
+      that of the element model Hancom publishes. No document says how a shape looks. The edges and circles were measured
+      on what 한글 2024 draws, and all 55 were compared with its pictures by eye, for one line of text. Assumed: a curved
+      shape whose points are moved keeps its curve, scaled (up to 0.03 of the box off 한글's where it was checked); the
+      circles' measures come from one font, texts of one to seven lines, and are within a few hundredths of the circle;
+      the space between the lines doesn't change with the text art's line spacing there.
+    - A name or number after 54 is the plain box, and the note says so.
     - **HWP** has the rest of the record after the font style (font type, shape number, line and character spacing,
-      alignment, shadow, points) in the order HWPML has them. Both directions carry it; a shape without a number known here
-      (`ARCH_UP`, …) becomes `RECTANGLE` in an HWP.
+      alignment, shadow, points) in the order HWPML has them. Both directions carry it.
+  - **Word's WordArt** is bent too: a text box with `a:prstTxWarp` into the shape slides have, with its adjust values, and
+    VML text of the built-in WordArt types (`o:spt` 137 to 175) into the DrawingML shape [MS-ODRAW] 2.4.24 names for the
+    number. A VML adjust value is taken over only where the file's `v:shapetype` shows that it counts the same thing (its
+    default is DrawingML's); else the shape has its default. Plain text (136), which watermarks are, and text on other
+    shapes are stretched over the box as before. VML WordArt in the line of text (no position of its own) is drawn in its
+    shape when that isn't the plain one, and stays text for the other formats. How text goes along the arch shapes isn't
+    in the standard (the slides' WordArt has the same choice); that `fitpath` spreads the letters from one end of the
+    line to the other is an assumption. Not compared with Word. Text of more than 1,000 letters is stretched, not bent.
+    WordArt in `.doc` files isn't read, nor is a turned or mirrored text of its own.
   - Direction: a simplified bidirectional algorithm (strong letters and numbers set the levels, neutrals take the
     direction around them, rule L2 reorders). The runs stay in logical order in the page, so the PDF's text reads as
     it was written. Explicit embeddings, isolates and brackets come with the bidi milestone.
@@ -1919,8 +1943,17 @@ in `src/Filee.Engines/Typesetting`.
     with its seals (against the paper, beside the paragraph, in a table cell over "(인)") where 한글 puts them.
   - Sizes: drawings other than pictures take the size 한글 laid them out at (hp:curSz) where it is given, as hp:sz may be
     a share of the column or not grown to the text.
-  - Not yet: pictures' effects (shadow, glow, soft edge, reflection), objects' captions, text in a text box turned
-    with it, text on both sides of an object, and the distance objects keep from text (outer margins).
+    A picture or other object in the line that is too wide for every stretch beside an object goes below it; no document
+    says what Word and 한글 do there, but text can break and an object can't.
+  - Word's floating tables have the text beside them in table cells, headers, footers and text boxes too (`TableLayout.Stack`),
+    placed from the top of the paragraph after them. Assumed: two that would overlap go one below the other, a table in
+    the flow goes below them, and the cell or header grows to hold them. The text still goes under one placed against the
+    margins or the paper inside a cell or text box, and around none that a header places down the page.
+  - Not yet: pictures' effects (shadow, glow, soft edge, reflection), and text beside pictures and shapes in table cells,
+    headers and text boxes.
+  - Word's automatic paragraph spacing (`w:beforeAutospacing`, `w:afterAutospacing`) is 14 pt, or 5 and 10 with the
+    compatibility setting. Whether Word leaves it out at the edges of a cell or in lists is in neither ECMA-376 nor
+    [MS-OI29500] (17.3.1.33) nor [MS-DOC], so it isn't.
 - **Equations** (`MathLayout.cs`, `Hwp/Hwpx/EquationParser.cs`, built-in engines board item *Layout engine: equations*):
   - 한글's equation script is read into the equation tree Word math is read into, the way 한글 reads it: command words
     split off the start of a run of letters ("rmA" → rm A, "cupB" → cup B, "itn" → it n), the letters left one
@@ -5870,7 +5903,7 @@ installed). `LibreOfficeTableTests` works this out from the edges of every forma
 | XLSX, XLSB, XLS, ODS → PDF: only a workbook `SheetCapabilities` names something in | yes, with a notice | the same |
 
 Nothing in the settings chooses LibreOffice for a PDF: installed, it gets the files Filee's own check names something in
-(OLE objects, ActiveX controls, SmartArt without its drawing, WordArt warps, ...), and every other file stays with
+(OLE objects, ActiveX controls, SmartArt without its drawing, ...), and every other file stays with
 Filee. Up to 2.x three switches (Settings → Engines → LibreOffice → *Settings*: presentations, Word documents,
 spreadsheets → PDF) sent every file of a kind there; what an older settings file still says of them is ignored.
 

@@ -2,7 +2,7 @@
 // 20.1.10.76 (ST_TextShapeType) and its presetTextWarpDefinitions, in Filee's own compact notation
 // (ShapeGeometry.ParseNotation): the same adjust values, guide formulas and paths. Two paths are the top and the bottom
 // edge of a band the text fills (more pairs, more bands, one below the other); the shapes that end up with one path a
-// line (Follows) have the text run along it. Used by SlideRenderer.Letters.
+// line (Follows) have the text run along it. Used by SlideRenderer.Letters and, for Word, Typesetting/TextArtBend.
 
 using SkiaSharp;
 
@@ -25,6 +25,22 @@ internal static class TextWarps
     /// <summary>The text runs along the paths, a line on each, instead of filling the room between two of them.</summary>
     public static bool Follows(string name) => name is "textArchUp" or "textArchDown" or "textCircle" or "textButton";
 
+    /// <summary>
+    /// The warp of a WordArt shape of the older formats ([MS-ODRAW] MSOSPT, VML's o:spt), 137 to 175 in the order of their
+    /// numbers; null for others, 136 (plain text) among them.
+    /// </summary>
+    public static string? OfShapeType(int type) => type is >= 137 and <= 175 ? OfShapeTypes[type - 137] : null;
+
+    private static readonly string[] OfShapeTypes =
+    [
+        "textStop", "textTriangle", "textTriangleInverted", "textChevron", "textChevronInverted", "textRingInside",
+        "textRingOutside", "textArchUp", "textArchDown", "textCircle", "textButton", "textArchUpPour", "textArchDownPour",
+        "textCirclePour", "textButtonPour", "textCurveUp", "textCurveDown", "textCascadeUp", "textCascadeDown", "textWave1",
+        "textWave2", "textDoubleWave1", "textWave4", "textInflate", "textDeflate", "textInflateBottom", "textDeflateBottom",
+        "textInflateTop", "textDeflateTop", "textDeflateInflate", "textDeflateInflateDeflate", "textFadeRight", "textFadeLeft",
+        "textFadeUp", "textFadeDown", "textSlantUp", "textSlantDown", "textCanUp", "textCanDown",
+    ];
+
     /// <summary>Edges of one text at most; those after them are left out.</summary>
     private const int MaxEdges = 64;
 
@@ -43,11 +59,12 @@ internal static class TextWarps
     {
         if (frame.Edges is { } own)
             return own.Paths.Count is > 0 and <= MaxEdges ? own : own with { Paths = [.. own.Paths.Take(MaxEdges)] };
-        if (frame.Warp is not { } warp || Find(warp.Name) is not { } definition)
-            return null;
-        var room = Room(frame, size);
-        return room.Width > 0.01f && room.Height > 0.01f ? new SlideTextEdges(At(definition, warp.Adjust, room), Follows(warp.Name)) : null;
+        return frame.Warp is { } warp ? EdgesOf(warp.Name, warp.Adjust, Room(frame, size)) : null;
     }
+
+    /// <summary>The edges of a warp in <paramref name="room"/>; null for one that isn't known or has no room.</summary>
+    public static SlideTextEdges? EdgesOf(string name, IReadOnlyDictionary<string, double>? adjust, SKRect room) =>
+        Find(name) is { } definition && room.Width > 0.01f && room.Height > 0.01f ? new SlideTextEdges(At(definition, adjust, room), Follows(name)) : null;
 
     private static List<SKPath> At(GeometryDefinition definition, IReadOnlyDictionary<string, double>? adjust, SKRect room)
     {

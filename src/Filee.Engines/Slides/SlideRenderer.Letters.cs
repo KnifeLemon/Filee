@@ -17,7 +17,7 @@
 // has them letter by letter, each through the flat mapping that is closest to the bend there.
 //
 // Hostile input: a deck's outlines have at most MaxDeckLetterPoints points; text after that is drawn unbent and in one
-// colour. A text of more than MaxTurnedLetters letters isn't bent.
+// colour. A text of more than TextWarp.MaxLetters letters isn't bent.
 
 using Filee.Engines.Hwp.Hwpx;
 using Filee.Engines.Rendering;
@@ -31,16 +31,7 @@ internal sealed partial class SlideRenderer
     /// <summary>Points of the letters of a deck kept as outlines at most.</summary>
     internal const long MaxDeckLetterPoints = 2_000_000;
 
-    /// <summary>Letters of one bent text at most (so many outlines squeezed into one shape take minutes to fill).</summary>
-    private const int MaxTurnedLetters = 1000;
-
-    /// <summary>Straight pieces an edge of a warp is measured as.</summary>
-    private const int EdgePieces = 1024;
-
     private long _letterPoints;
-
-    /// <summary>A line of a text about to be bent: where its items end on the layer, how it is aligned (0 left, 1 right), its left end, width and baseline there.</summary>
-    private readonly record struct TextRow(int End, float Share, float Left, float Width, float Baseline);
 
     private static SlideTextPaint? PaintOf(PageItem item) => item switch
     {
@@ -197,12 +188,12 @@ internal sealed partial class SlideRenderer
     /// </summary>
     private PageContent? Warped(PageContent text, SlideTextEdges shape, List<TextRow>? rows)
     {
-        if (text.Items.Count == 0 || !Keeps(0) || text.Items.OfType<GlyphItem>().Sum(g => (long)g.Run.Glyphs.Length) > MaxTurnedLetters)
+        if (text.Items.Count == 0 || !Keeps(0) || text.Items.OfType<GlyphItem>().Sum(g => (long)g.Run.Glyphs.Length) > TextWarp.MaxLetters)
             return null;
-        var edges = new List<Edge>();
+        var edges = new List<TextEdge>();
         foreach (var path in shape.Paths)
         {
-            if (Edge.Of(path) is not { } edge)
+            if (TextEdge.Of(path) is not { } edge)
                 return null;
             edges.Add(edge);
         }
@@ -219,14 +210,10 @@ internal sealed partial class SlideRenderer
         var result = new PageContent(text.Width, text.Height);
         if (rows is null || bands == 1)
             return Bent(result, [.. text.Items], edges[0], edges[2 * bands - 1]) ? Boxed(result) : null;
-        var start = 0;
-        for (int band = 0, line = 0; band < bands && line < rows.Count; band++)
+        foreach (var (band, start, end) in TextRow.Deal(rows, bands))
         {
-            line += rows.Count / bands + (band < rows.Count % bands ? 1 : 0);
-            var end = rows[line - 1].End;
             if (!Bent(result, [.. text.Items.Skip(start).Take(end - start)], edges[2 * band], edges[2 * band + 1]))
                 return null;
-            start = end;
         }
         return Boxed(result);
     }
@@ -245,7 +232,7 @@ internal sealed partial class SlideRenderer
     }
 
     /// <summary>Adds <paramref name="items"/> bent into the room between two edges; false when they have more points than the deck may keep.</summary>
-    private bool Bent(PageContent page, List<PageItem> items, Edge top, Edge bottom)
+    private bool Bent(PageContent page, List<PageItem> items, TextEdge top, TextEdge bottom)
     {
         var outlines = items.Select(i => i switch
         {
@@ -253,42 +240,12 @@ internal sealed partial class SlideRenderer
             DrawingItem { Bars: { } bars } drawing => Path(bars, drawing.Place),
             _ => null,
         }).ToList();
-        var ink = SKRect.Empty;
-        var size = 0f;
-        for (var i = 0; i < items.Count; i++)
-        {
-            if (items[i] is GlyphItem { Run: { Glyphs.Length: > 0 } run })
-            {
-                size = Math.Max(size, run.Size);
-                ink = Union(ink, outlines[i]!.TightBounds);
-            }
-        }
-        // A letter has room; a line of spaces has none to fill. A dash isn't blown up to the shape's height.
-        if (!(ink.Width > 0.01f) || !float.IsFinite(ink.Width * ink.Height))
+        // A line of spaces has no room to fill.
+        if (TextWarp.Ink(items, outlines, spaces: true) is not { } ink)
             return true;
-        if (ink.Height < size / 4)
-            ink = new SKRect(ink.Left, ink.MidY - size / 2, ink.Right, ink.MidY + size / 2);
-        ink = Spaced(ink, items);
 
-        SKPoint Map(double u, double v)
-        {
-            var (a, b) = (top.At(u), bottom.At(u));
-            return new SKPoint((float)(a.X + (b.X - a.X) * v), (float)(a.Y + (b.Y - a.Y) * v));
-        }
-        // The flat mapping closest to the bend at a point.
-        SKMatrix Near(SKPoint at)
-        {
-            const double Step = 1e-3;
-            var (u, v) = (Math.Clamp((at.X - ink.Left) / ink.Width, 0, 1), Math.Clamp((at.Y - ink.Top) / ink.Height, 0, 1));
-            var (left, right, over, under, to) = (Map(u - Step, v), Map(u + Step, v), Map(u, v - Step), Map(u, v + Step), Map(u, v));
-            var (a, b) = ((float)((right.X - left.X) / (2 * Step * ink.Width)), (float)((under.X - over.X) / (2 * Step * ink.Height)));
-            var (c, d) = ((float)((right.Y - left.Y) / (2 * Step * ink.Width)), (float)((under.Y - over.Y) / (2 * Step * ink.Height)));
-            // At a point where the shape closes there is no room left: as large as the text was.
-            if (!(Math.Abs(a * d - b * c) > 1e-4f))
-                (a, b, c, d) = (1, 0, 0, 1);
-            return new SKMatrix(a, b, to.X - a * at.X - b * at.Y, c, d, to.Y - c * at.X - d * at.Y, 0, 0, 1);
-        }
-
+        var map = TextEdge.Between(top, bottom);
+        SKMatrix Near(SKPoint at) => TextWarp.Near(map, ink, at);
         for (var i = 0; i < items.Count; i++)
         {
             _cancellationToken.ThrowIfCancellationRequested();
@@ -302,7 +259,7 @@ internal sealed partial class SlideRenderer
                 {
                     if (!outline.IsEmpty)
                     {
-                        var bent = TextWarp.Bend(outline, ink, Map);
+                        var bent = TextWarp.Bend(outline, ink, map);
                         if (!Keeps(bent.PointCount))
                             return false;
                         var color = item is GlyphItem { Run: var colored } ? colored.Color : ((DrawingItem)item).Bars![0].Color;
@@ -313,8 +270,8 @@ internal sealed partial class SlideRenderer
             switch (item)
             {
                 case GlyphItem { Run: { Glyphs.Length: > 0 } run }:
-                    foreach (var part in Letters(run))
-                        page.Add(new GlyphItem(Moved(seen ? part with { Paint = null } : Unseen(part), Near(Middle(part)))));
+                    foreach (var part in TextWarp.Letters(run))
+                        page.Add(new GlyphItem(TextWarp.Moved(seen ? part with { Paint = null } : Unseen(part), Near(TextWarp.Middle(part)))));
                     break;
                 case DrawingItem { Bars: null }:
                     Put(page, item, Near(new SKPoint(ink.MidX, ink.MidY)));
@@ -332,20 +289,6 @@ internal sealed partial class SlideRenderer
         return true;
     }
 
-    /// <summary>The ink box with the spaces a line begins or ends with, which count as text.</summary>
-    private static SKRect Spaced(SKRect ink, List<PageItem> items)
-    {
-        foreach (var run in items.OfType<GlyphItem>().Select(g => g.Run).Where(r => r.Glyphs.Length > 0 && r.Text.Length > 0 && (char.IsWhiteSpace(r.Text[0]) || char.IsWhiteSpace(r.Text[^1]))))
-        {
-            var place = run.Transform ?? SKMatrix.Identity;
-            var (from, to) = (place.MapPoint(run.Positions.MinBy(p => p.X)), place.MapPoint(run.Positions.MaxBy(p => p.X)));
-            ink = new SKRect(Math.Min(ink.Left, Math.Min(from.X, to.X)), ink.Top, Math.Max(ink.Right, Math.Max(from.X, to.X)), ink.Bottom);
-        }
-        return ink;
-    }
-
-    private static GlyphRun Moved(GlyphRun run, SKMatrix matrix) => run with { Transform = run.Transform is { } own ? matrix.PreConcat(own) : matrix };
-
     private static void Put(PageContent page, PageItem item, SKMatrix matrix)
     {
         var layer = new PageContent(page.Width, page.Height);
@@ -353,35 +296,10 @@ internal sealed partial class SlideRenderer
         page.Add(layer, matrix);
     }
 
-    /// <summary>About the middle of a letter, where its run puts it.</summary>
-    private static SKPoint Middle(GlyphRun letter) => (letter.Transform ?? SKMatrix.Identity)
-        .MapPoint(new SKPoint((letter.Positions[0].X + letter.Positions[^1].X) / 2 + letter.Size * 0.25f, letter.Positions[0].Y - letter.Size * 0.3f));
-
-    /// <summary>A run letter by letter (what the shaper made one cluster stays together), whichever way it runs.</summary>
-    private static IEnumerable<GlyphRun> Letters(GlyphRun run)
-    {
-        int[] starts = [.. run.Clusters.Distinct().Order(), run.Text.Length];
-        for (int start = 0, end; start < run.Glyphs.Length; start = end)
-        {
-            end = start + 1;
-            while (end < run.Glyphs.Length && run.Clusters[end] == run.Clusters[start])
-                end++;
-            var from = run.Clusters[start];
-            var next = Array.BinarySearch(starts, 0, starts.Length - 1, from) + 1;
-            yield return run with
-            {
-                Glyphs = run.Glyphs[start..end],
-                Positions = run.Positions[start..end],
-                Text = run.Text[from..starts[next]],
-                Clusters = new int[end - start],
-            };
-        }
-    }
-
     // ───────────────────────── Along a line ─────────────────────────
 
     /// <summary>The text's lines along the edges, one on each, the rest beside the last; null when the deck keeps no more points.</summary>
-    private PageContent? Along(PageContent text, List<Edge> edges, List<TextRow> rows)
+    private PageContent? Along(PageContent text, List<TextEdge> edges, List<TextRow> rows)
     {
         var result = new PageContent(text.Width, text.Height);
         var start = 0;
@@ -395,22 +313,15 @@ internal sealed partial class SlideRenderer
             var edge = edges[on].Beside(row.Baseline - rows[on].Baseline);
             var scale = row.Width > edge.Length && row.Width > 0 ? edge.Length / row.Width : 1;
             var begin = row.Share * (edge.Length - row.Width * scale);
-            // What stands at x on the line, put on the edge and turned with it.
-            SKMatrix At(float x)
-            {
-                var (point, along) = edge.On(begin + (x - row.Left) * scale);
-                return SKMatrix.CreateTranslation(point.X, point.Y)
-                    .PreConcat(new SKMatrix(along.X * scale, -along.Y * scale, 0, along.Y * scale, along.X * scale, 0, 0, 0, 1))
-                    .PreConcat(SKMatrix.CreateTranslation(-x, -row.Baseline));
-            }
+            SKMatrix At(float x) => edge.Stand(x, row.Baseline, begin + (x - row.Left) * scale, scale, scale);
             SKPoint To(float x, float y) => At(x).MapPoint(x, y);
             foreach (var item in text.Items.Skip(start).Take(row.End - start))
             {
                 switch (item)
                 {
                     case GlyphItem { Run: { Glyphs.Length: > 0 } run }:
-                        foreach (var letter in Letters(run))
-                            result.Add(new GlyphItem(Moved(letter, At(Middle(letter).X))));
+                        foreach (var letter in TextWarp.Letters(run))
+                            result.Add(new GlyphItem(TextWarp.Moved(letter, At(TextWarp.Middle(letter).X))));
                         break;
                     case DrawingItem { Bars: { } bars } drawing:
                         var path = new SKPath();
@@ -434,83 +345,5 @@ internal sealed partial class SlideRenderer
             }
         }
         return result;
-    }
-
-    // ───────────────────────── Edges ─────────────────────────
-
-    /// <summary>A line cut into short straight pieces, measured by its length.</summary>
-    private sealed class Edge
-    {
-        private readonly SKPoint[] _points;
-        private readonly double[] _lengths;
-
-        private Edge(SKPoint[] points)
-        {
-            _points = points;
-            _lengths = new double[points.Length];
-            for (var i = 1; i < points.Length; i++)
-                _lengths[i] = _lengths[i - 1] + SKPoint.Distance(points[i - 1], points[i]);
-        }
-
-        public float Length => (float)_lengths[^1];
-
-        /// <summary>A path's first contour; null for one without numbers a canvas can take.</summary>
-        public static Edge? Of(SKPath path)
-        {
-            using var measure = new SKPathMeasure(path, false, 4);
-            var length = measure.Length;
-            if (!float.IsFinite(length) || path.PointCount == 0)
-                return null;
-            var points = new SKPoint[EdgePieces + 1];
-            for (var i = 0; i < points.Length; i++)
-                points[i] = length > 0 ? measure.GetPosition(length * i / EdgePieces) : path.Points[0];
-            return points.All(p => float.IsFinite(p.X) && float.IsFinite(p.Y)) ? new Edge(points) : null;
-        }
-
-        /// <summary>The point at a share of the length; past the ends straight on.</summary>
-        public SKPoint At(double share)
-        {
-            var (from, part) = Find(share * _lengths[^1]);
-            var (a, b) = (_points[from], _points[from + 1]);
-            return new SKPoint((float)(a.X + (b.X - a.X) * part), (float)(a.Y + (b.Y - a.Y) * part));
-        }
-
-        /// <summary>The point so far along, and the direction there.</summary>
-        public (SKPoint Point, SKPoint Along) On(double length)
-        {
-            var (from, part) = Find(length);
-            var (a, b) = (_points[from], _points[from + 1]);
-            var (dx, dy) = (b.X - a.X, b.Y - a.Y);
-            var piece = MathF.Sqrt(dx * dx + dy * dy);
-            var along = piece > 0 ? new SKPoint(dx / piece, dy / piece) : new SKPoint(1, 0);
-            return (new SKPoint((float)(a.X + dx * part), (float)(a.Y + dy * part)), along);
-        }
-
-        /// <summary>The piece a length falls in, and where in it.</summary>
-        private (int From, double Part) Find(double length)
-        {
-            if (!double.IsFinite(length))
-                length = 0;
-            var at = Array.BinarySearch(_lengths, length);
-            at = Math.Clamp(at < 0 ? ~at - 1 : at, 0, _lengths.Length - 2);
-            var piece = _lengths[at + 1] - _lengths[at];
-            return (at, piece > 0 ? (length - _lengths[at]) / piece : 0);
-        }
-
-        /// <summary>The line <paramref name="down"/> points beside it, on the side a text on it has its next line.</summary>
-        public Edge Beside(float down)
-        {
-            if (down == 0 || !float.IsFinite(down))
-                return this;
-            var points = new SKPoint[_points.Length];
-            for (var i = 0; i < points.Length; i++)
-            {
-                var (a, b) = (_points[Math.Max(0, i - 1)], _points[Math.Min(points.Length - 1, i + 1)]);
-                var (dx, dy) = (b.X - a.X, b.Y - a.Y);
-                var length = MathF.Sqrt(dx * dx + dy * dy);
-                points[i] = length > 0 ? new SKPoint(_points[i].X - dy / length * down, _points[i].Y + dx / length * down) : _points[i];
-            }
-            return new Edge(points);
-        }
     }
 }

@@ -701,10 +701,10 @@ internal sealed class PageComposer
         {
             // Paragraphs in cells, headers, footers and text boxes check the time and cancellation as the body's do: a
             // single table can hold most of a document.
-            var tables = new TableLayout((p, width) =>
+            var tables = new TableLayout((p, width, marker, wrap) =>
             {
                 _guard.Paragraph();
-                return Layout(composer.Resolve(p), width);
+                return Layout(composer.Resolve(p), width, marker, wrap);
             }, composer._styles is not null, () => Frame(_y), p =>
             {
                 // Word's autofit tables measure their cells' paragraphs first; a list item is measured with the number it
@@ -1003,7 +1003,7 @@ internal sealed class PageComposer
             }
         }
 
-        private ParagraphBox Layout(HParagraph paragraph, float width, string? marker = null, Func<float, float, LineRoom>? wrap = null,
+        private ParagraphBox Layout(HParagraph paragraph, float width, string? marker = null, LineWrap? wrap = null,
             string? noteNumber = null, int from = 0)
         {
             marker ??= paragraph.List is { Numbered: true } list ? _numbers.Next(list) : null;
@@ -1046,9 +1046,9 @@ internal sealed class PageComposer
             if (!beside && !_wrapped.Contains(box))
                 return null;
             var left = ColumnEdges.Left;
-            LineRoom Beside(float y, float height)
+            LineRoom Beside(float y, float height, LineNeed? need)
             {
-                var (at, spans) = Room(objects, top + y, height);
+                var (at, spans) = Room(objects, top + y, height, need);
                 return new LineRoom(at - top, spans?.ConvertAll(s => (s.Start - left, s.End - left)));
             }
             var fresh = Layout(paragraph, ColumnWidth, box.Marker, beside ? Beside : null, from: box.Lines[from].Start);
@@ -1123,7 +1123,7 @@ internal sealed class PageComposer
                     var along = j > i && lines[j].Beside;
                     var top = along ? rowTop
                         : box.StoredLines && j > i && SameRow(lines, j) ? y - lines[j - 1].Height
-                        : stored && lines[j].StoredTop is { } storedTop ? Math.Max(y, _regionTop + storedTop) : stored ? y : Clear(y, lines[j].Height);
+                        : stored && lines[j].StoredTop is { } storedTop ? Math.Max(y, _regionTop + storedTop) : stored ? y : Clear(y, lines[j].Height, lines[j].Need);
                     var fresh = NewNotes(lines[j]).ToList();
                     noteSum ??= FootnotesSum();
                     foreach (var note in fresh)
@@ -1212,7 +1212,7 @@ internal sealed class PageComposer
             else if (stored && line.StoredTop is { } top)
                 _y = Math.Max(_y, _regionTop + top);
             else if (!stored)
-                _y = Clear(_y, line.Height);
+                _y = Clear(_y, line.Height, line.Need);
             int? outline = null;
             if (first && paragraph.HeadingLevel > 0)
             {
@@ -1276,60 +1276,11 @@ internal sealed class PageComposer
         /// Where a line laid out anew from <paramref name="top"/> goes: below the objects text goes above and below, and
         /// below those beside it where they leave it no stretch wide enough (see Room).
         /// </summary>
-        private float Clear(float top, float height) => Current.Objects.Count == 0 ? top : Room(InTheWay(), top, height).Top;
+        private float Clear(float top, float height, LineNeed? need) => Current.Objects.Count == 0 ? top : Room(InTheWay(), top, height, need).Top;
 
-        /// <summary>The narrowest stretch beside an object a line's text goes in, in points; narrower ones stay empty.</summary>
-        private const float NarrowestSpan = 18;
-
-        /// <summary>
-        /// Where a line laid out anew from <paramref name="top"/> goes and the stretches of the page across (left to right)
-        /// its text goes in there, between the column's edges and beside the objects text goes around; null stretches
-        /// for the whole column. The line goes below the objects text goes above and below, and further down past
-        /// objects beside it until a stretch is at least <see cref="NarrowestSpan"/> wide.
-        /// </summary>
-        /// <param name="objects">The objects in the way (InTheWay).</param>
-        private (float Top, List<(float Start, float End)>? Spans) Room(List<PlacedObject> objects, float top, float height)
-        {
-            if (objects.Count == 0)
-                return (top, null);
-            var (left, right) = ColumnEdges;
-            // Each round moves the line below one more object at least.
-            for (var round = 1; ; round++)
-            {
-                if (round % 64 == 0)
-                    _guard.Paragraph();
-                top = AboveAndBelow(objects, top, height);
-                var spans = FloatingObjects.Beside(objects, left, right, top, height, out var below);
-                if (spans is null)
-                    return (top, null);
-                spans.RemoveAll(s => s.End - s.Start < NarrowestSpan);
-                if (spans.Count > 0 || below <= top + Epsilon)
-                    return (top, spans.Count > 0 ? spans : null);
-                top = below;
-            }
-        }
-
-        /// <summary>Where a line from <paramref name="top"/> goes below the objects text goes above and below.</summary>
-        private static float AboveAndBelow(List<PlacedObject> objects, float top, float height)
-        {
-            // From the top down, so one pass moves the line below all of them; the next only confirms it.
-            var moved = true;
-            while (moved)
-            {
-                moved = false;
-                foreach (var item in objects)
-                {
-                    if (item.Bounds.Top >= top + height - Epsilon)
-                        break;
-                    if (item.Wrap == "TOP_AND_BOTTOM" && item.Bounds.Bottom > top + Epsilon)
-                    {
-                        top = item.Bounds.Bottom;
-                        moved = true;
-                    }
-                }
-            }
-            return top;
-        }
+        /// <summary>The room of a line in the current column (see FloatingObjects.Room).</summary>
+        private (float Top, List<(float Start, float End)>? Spans) Room(List<PlacedObject> objects, float top, float height, LineNeed? need) =>
+            FloatingObjects.Room(objects, ColumnEdges.Left, ColumnEdges.Right, top, height, need, _guard);
 
         /// <summary>
         /// A paragraph laid out anew again with its lines beside the objects text goes around (see Room), its own
@@ -1345,9 +1296,9 @@ internal sealed class PageComposer
                 return null;
             var left = ColumnEdges.Left;
             // Lines go below the objects text goes above and below first (as they will be placed), and then beside.
-            LineRoom Beside(float y, float height)
+            LineRoom Beside(float y, float height, LineNeed? need)
             {
-                var (at, spans) = Room(objects, top + y, height);
+                var (at, spans) = Room(objects, top + y, height, need);
                 return new LineRoom(at - top, spans?.ConvertAll(s => (s.Start - left, s.End - left)));
             }
             var wrapped = Layout(paragraph, ColumnWidth, box.Marker, Beside);
@@ -1461,12 +1412,6 @@ internal sealed class PageComposer
             for (var k = low; k < objects.Count && (objects[k].At < line.End || last); k++)
                 result.Add((objects[k].Object, objects[k].Anchor));
             return result;
-        }
-
-        /// <summary>The rows of a Word floating table (all, or its part on one page), placed as a floating object.</summary>
-        private sealed class FloatingTable(IReadOnlyList<RowBox> rows) : HObject
-        {
-            public IReadOnlyList<RowBox> Rows { get; } = rows;
         }
 
         /// <summary>A Word floating table split across pages: the rows still to place, from the next column's top (FloatParts).</summary>
@@ -2352,6 +2297,9 @@ internal sealed class PageComposer
                         _layouter.Number(resolved, new HText(numberText.Text, Format(numberText.Format)));
                     numberBox = null;
                     yield return resolved;
+                    break;
+                case HWordArt art:
+                    yield return art.Box;
                     break;
                 case HTextObject item:
                     yield return item.In(Format);

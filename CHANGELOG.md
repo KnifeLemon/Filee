@@ -182,7 +182,12 @@ zh: Windows 上也可以用快捷键转换已复制的文件或图片（在“�
   The list boxes and scroll bars of HWPX files are drawn too.
 - **덧말, 글자 겹치기 and 글맵시 are drawn** (HWP and HWPX): the small text above or below, characters over each other or in
   their circle or square, and text art along its wave, slant, arch or other shape with its colours, outline and shadow.
-  The result says so when a shape isn't known and the text is drawn straight. HWP and HWPX keep the shape between them.
+  All 55 of 한글's shapes are drawn, the circles and arches included. HWP and HWPX keep the shape between them.
+- **WordArt of Word files is bent into its shape** in PDFs and pictures, new and old WordArt, with the amount set in Word.
+  It was stretched over its box or drawn as plain text.
+- **Wide pictures no longer cover what is beside them.** A picture in the text too wide for the room beside another one
+  goes below it.
+- **Text goes beside Word's floating tables in table cells, headers and footers**, not only on the page itself.
 - **HWP needs no extra program any more.** Filee opens, writes and draws HWP and HWPX itself. The program that did part of
   it (rhwp) no longer comes with Filee, which makes the download smaller, and the switch **Use the Filee renderer** in
   Settings → Engines is gone: Filee's own renderer is always used.
@@ -237,6 +242,10 @@ zh: Windows 上也可以用快捷键转换已复制的文件或图片（在“�
   Excel 97–2003 doesn't have.
 - **Pictures, shapes and charts come along to XLSX and ODS**, and charts still follow their cells. Conditional formats
   and sparklines come along too, conditional formats also to XLS.
+- **Pictures, shapes and text boxes come along to XLS too**, with their place, size, crop, rotation, colours, gradients,
+  arrows and text. Charts, and a few shapes XLS doesn't have, become pictures there, and the notice says so.
+- **Pictures and shapes in XLS files show** in PDF, and stay when the file becomes XLSX or ODS. Its pictures come along to
+  Word, HWPX and ODT as well.
 - **Charts made by programs other than Excel are no longer empty in PDF**. Many write only which cells a chart shows, not
   its values. Filee now takes the values from the cells.
 - **Page setup comes along to XLSX and ODS**: paper, margins, scale, print areas and titles, page breaks, and headers and

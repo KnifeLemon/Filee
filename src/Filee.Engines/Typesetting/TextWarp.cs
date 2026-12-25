@@ -1,9 +1,8 @@
-// Text art bent into a shape (HTextWarp): where a point of the unbent text goes, and glyph outlines taken there. Both the
-// text and the shape are in the unit square, y down. Straight pieces of an outline are cut short enough to bend with the
-// shape, curves cut into shorter ones whose control points are moved. Slides' WordArt (Slides/TextWarps) is bent the
-// same way.
+// Bending text: outlines taken where a mapping of the unit square (y down) puts them, and the letters that go with them.
+// Straight pieces of an outline are cut short enough to bend with the shape, curves cut into shorter ones whose control
+// points are moved. Used for slides' WordArt (Slides/SlideRenderer.Letters) and that of documents (TextArtBend).
 
-using Filee.Engines.Hwp.Hwpx;
+using Filee.Engines.Rendering;
 using SkiaSharp;
 
 namespace Filee.Engines.Typesetting;
@@ -14,89 +13,11 @@ internal static class TextWarp
     private const int LinePieces = 32;
     private const int CurvePieces = 12;
 
+    /// <summary>Letters of one bent text at most (so many outlines squeezed into one shape take minutes to fill).</summary>
+    public const int MaxLetters = 1000;
+
     /// <summary>Points of outlines that are bent piece by piece; beyond, only the outlines' own points are moved.</summary>
     private const int MaxPoints = 200_000;
-
-    /// <summary>Where the point <paramref name="u"/> across and <paramref name="v"/> down goes.</summary>
-    public static (double X, double Y) Map(HTextWarp warp, double u, double v)
-    {
-        if (warp.FlipHorizontal)
-            u = 1 - u;
-        if (warp.FlipVertical)
-            v = 1 - v;
-        var (x, y) = Unflipped(warp.Kind, warp.Amount, u, v);
-        return (warp.FlipHorizontal ? 1 - x : x, warp.FlipVertical ? 1 - y : y);
-    }
-
-    private static (double X, double Y) Unflipped(HTextWarpKind kind, double amount, double u, double v)
-    {
-        // 0 at both ends and 1 in the middle: straight, and round.
-        var tent = 1 - Math.Abs(2 * u - 1);
-        var round = 4 * u * (1 - u);
-        switch (kind)
-        {
-            case HTextWarpKind.Taper:
-                return Between(0, 1 - (1 - amount) * u);
-            case HTextWarpKind.Reduce:
-                return Between(Half(amount) * u, 1 - Half(amount) * u);
-            case HTextWarpKind.Trapezoid:
-                return (Narrowed(Math.Min(amount, 0.49) * (1 - v)), v);
-            case HTextWarpKind.Notch:
-                return Between(amount * tent, 1);
-            case HTextWarpKind.Chevron:
-                return Between(amount * (1 - tent), 1 - amount * tent);
-            case HTextWarpKind.BowTie:
-                return Between(Half(amount) * tent, 1 - Half(amount) * tent);
-            case HTextWarpKind.Hexagon:
-                return Between(Half(amount) * (1 - tent), 1 - Half(amount) * (1 - tent));
-            case HTextWarpKind.Wave:
-                {
-                    var top = amount * (1 + Math.Sin(2 * Math.PI * u)) / 2;
-                    return Between(top, top + 1 - amount);
-                }
-            case HTextWarpKind.Hill:
-                {
-                    var top = amount * (1 + Math.Cos(2 * Math.PI * u)) / 2;
-                    return Between(top, top + 1 - amount);
-                }
-            case HTextWarpKind.SunkenTop:
-                return Between(amount * round, 1);
-            case HTextWarpKind.Deflate:
-                return Between(Half(amount) * round, 1 - Half(amount) * round);
-            case HTextWarpKind.Inflate:
-                return Between(Half(amount) * (1 - round), 1 - Half(amount) * (1 - round));
-            case HTextWarpKind.RoundTop:
-                return Between(amount * (1 - round), 1);
-            case HTextWarpKind.Grow:
-                {
-                    var edge = Math.Min(2 * Half(amount) * (1 - u), 0.37);
-                    return Between(edge, 1 - edge);
-                }
-            case HTextWarpKind.Fan:
-                return (Narrowed(amount * v), 0.15 * round + 0.85 * v);
-            case HTextWarpKind.Bowl:
-                return (Narrowed(amount * v), 0.25 * round + 0.75 * v);
-            case HTextWarpKind.Arch:
-                {
-                    var (sin, cos) = Math.SinCos(Math.PI * (1 - u));
-                    var radius = 1 - amount * v;
-                    return (0.5 + 0.5 * radius * cos, 1 - radius * sin);
-                }
-            default:
-                return (u, v);
-        }
-
-        (double, double) Between(double top, double bottom) => (u, top + (bottom - top) * v);
-        double Narrowed(double side) => side + (1 - 2 * side) * u;
-        static double Half(double share) => Math.Min(share, 0.49); // of two edges that must not meet
-    }
-
-    /// <summary><paramref name="outlines"/>, whose text spans <paramref name="from"/>, bent into the shape in <paramref name="into"/>.</summary>
-    public static SKPath Bend(SKPath outlines, SKRect from, HTextWarp warp, SKRect into) => Bend(outlines, from, (u, v) =>
-    {
-        var (x, y) = Map(warp, u, v);
-        return new SKPoint((float)(into.Left + x * into.Width), (float)(into.Top + y * into.Height));
-    });
 
     /// <summary>
     /// <paramref name="outlines"/>, whose text spans <paramref name="from"/>, with every point where
@@ -184,5 +105,79 @@ internal static class TextWarp
                 bent.LineTo(To(Mix(a, b, i / (float)pieces)));
         }
         static SKPoint Mix(SKPoint a, SKPoint b, float t) => new(a.X + (b.X - a.X) * t, a.Y + (b.Y - a.Y) * t);
+    }
+
+    /// <summary>The flat mapping closest at a point to the bend <paramref name="map"/> does to what spans <paramref name="ink"/>.</summary>
+    public static SKMatrix Near(Func<double, double, SKPoint> map, SKRect ink, SKPoint at)
+    {
+        const double Step = 1e-3;
+        var (u, v) = (Math.Clamp((at.X - ink.Left) / ink.Width, 0, 1), Math.Clamp((at.Y - ink.Top) / ink.Height, 0, 1));
+        var (left, right, over, under, to) = (map(u - Step, v), map(u + Step, v), map(u, v - Step), map(u, v + Step), map(u, v));
+        var (a, b) = ((float)((right.X - left.X) / (2 * Step * ink.Width)), (float)((under.X - over.X) / (2 * Step * ink.Height)));
+        var (c, d) = ((float)((right.Y - left.Y) / (2 * Step * ink.Width)), (float)((under.Y - over.Y) / (2 * Step * ink.Height)));
+        // At a point where the shape closes there is no room left: as large as the text was.
+        if (!(Math.Abs(a * d - b * c) > 1e-4f))
+            (a, b, c, d) = (1, 0, 0, 1);
+        return new SKMatrix(a, b, to.X - a * at.X - b * at.Y, c, d, to.Y - c * at.X - d * at.Y, 0, 0, 1);
+    }
+
+    /// <summary>
+    /// The box a text's outlines fill (null for an item without), which is what is bent; null when nothing is drawn. A dash
+    /// isn't blown up to the shape's height.
+    /// </summary>
+    /// <param name="spaces">The spaces a line begins or ends with count as text.</param>
+    public static SKRect? Ink(IReadOnlyList<PageItem> items, IReadOnlyList<SKPath?> outlines, bool spaces)
+    {
+        var ink = SKRect.Empty;
+        var size = 0f;
+        for (var i = 0; i < items.Count; i++)
+        {
+            if (items[i] is GlyphItem { Run: { Glyphs.Length: > 0 } run } && outlines[i] is { } outline)
+            {
+                size = Math.Max(size, run.Size);
+                var bounds = outline.TightBounds;
+                ink = ink.IsEmpty ? bounds : bounds.IsEmpty ? ink : SKRect.Union(ink, bounds);
+            }
+        }
+        if (!(ink.Width > 0.01f) || !float.IsFinite(ink.Width * ink.Height))
+            return null;
+        if (ink.Height < size / 4)
+            ink = new SKRect(ink.Left, ink.MidY - size / 2, ink.Right, ink.MidY + size / 2);
+        if (!spaces)
+            return ink;
+        foreach (var run in items.OfType<GlyphItem>().Select(g => g.Run).Where(r => r.Glyphs.Length > 0 && r.Text.Length > 0 && (char.IsWhiteSpace(r.Text[0]) || char.IsWhiteSpace(r.Text[^1]))))
+        {
+            var place = run.Transform ?? SKMatrix.Identity;
+            var (from, to) = (place.MapPoint(run.Positions.MinBy(p => p.X)), place.MapPoint(run.Positions.MaxBy(p => p.X)));
+            ink = new SKRect(Math.Min(ink.Left, Math.Min(from.X, to.X)), ink.Top, Math.Max(ink.Right, Math.Max(from.X, to.X)), ink.Bottom);
+        }
+        return ink;
+    }
+
+    public static GlyphRun Moved(GlyphRun run, SKMatrix matrix) => run with { Transform = run.Transform is { } own ? matrix.PreConcat(own) : matrix };
+
+    /// <summary>About the middle of a letter, where its run puts it.</summary>
+    public static SKPoint Middle(GlyphRun letter) => (letter.Transform ?? SKMatrix.Identity)
+        .MapPoint(new SKPoint((letter.Positions[0].X + letter.Positions[^1].X) / 2 + letter.Size * 0.25f, letter.Positions[0].Y - letter.Size * 0.3f));
+
+    /// <summary>A run letter by letter (what the shaper made one cluster stays together), whichever way it runs.</summary>
+    public static IEnumerable<GlyphRun> Letters(GlyphRun run)
+    {
+        int[] starts = [.. run.Clusters.Distinct().Order(), run.Text.Length];
+        for (int start = 0, end; start < run.Glyphs.Length; start = end)
+        {
+            end = start + 1;
+            while (end < run.Glyphs.Length && run.Clusters[end] == run.Clusters[start])
+                end++;
+            var from = run.Clusters[start];
+            var next = Array.BinarySearch(starts, 0, starts.Length - 1, from) + 1;
+            yield return run with
+            {
+                Glyphs = run.Glyphs[start..end],
+                Positions = run.Positions[start..end],
+                Text = run.Text[from..starts[next]],
+                Clusters = new int[end - start],
+            };
+        }
     }
 }

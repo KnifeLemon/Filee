@@ -35,8 +35,8 @@
 //   w:tblCellSpacing) sit that far in from their grid columns and their row on every side (twice that between two
 //   cells), measured with it, and the table's outer border (HTable.Frame) is drawn around them.
 // - Word floating tables in a cell, header or footer (HTable.Float) go across to their place and down from the
-//   paragraph after them, or onto the page where their anchor says (see Floating); a list's paragraphs keep the
-//   larger of two neighbours' spaces between them in a Word document (CollapseSpacing).
+//   paragraph after them, the text beside them, or onto the page where their anchor says (see Floating); a list's
+//   paragraphs keep the larger of two neighbours' spaces between them in a Word document (CollapseSpacing).
 // - Right to left (Word w:bidiVisual, RTF \rtlrow): the first column is the rightmost, and the table's alignment and
 //   indent and each cell's left and right borders and padding name the start and the end side, so they change places.
 // - Drawing: each cell's fill (a colour, a picture; EMF / WMF as vector drawing), then its content, then its borders (the cell's, else the table's, else a thin grid);
@@ -158,13 +158,18 @@ internal sealed record TableBox(float Offset, float Width, IReadOnlyList<RowBox>
     public int HeaderRows => Rows.TakeWhile(r => r.Header).Count();
 }
 
+/// <summary>Lays out a paragraph of a list <paramref name="width"/> wide.</summary>
+/// <param name="marker">The list number it was laid out with before; null counts it.</param>
+/// <param name="wrap">The room of its lines beside floating tables; null for the whole width.</param>
+internal delegate ParagraphBox ListParagraph(HParagraph paragraph, float width, string? marker = null, LineWrap? wrap = null);
+
 /// <summary>Lays out tables and paragraph lists for a layout job.</summary>
 /// <param name="frame">The page areas floating objects relative to the paper or the page are placed in; null places them in the list.</param>
 /// <param name="measure">
 /// The narrowest and the natural width of a paragraph (ParagraphLayouter.ContentWidths), which Word's autofit tables size
 /// their columns by; null sizes them by their preferred widths alone.
 /// </param>
-internal sealed class TableLayout(Func<HParagraph, float, ParagraphBox> paragraph, bool fitToWidth, Func<AnchorFrame>? frame = null,
+internal sealed class TableLayout(ListParagraph paragraph, bool fitToWidth, Func<AnchorFrame>? frame = null,
     Func<HParagraph, (float Min, float Max)>? measure = null)
 {
     /// <summary>한글's default cell padding: 1.8 mm left and right, 0.5 mm top and bottom (HWPUNIT).</summary>
@@ -245,6 +250,15 @@ internal sealed class TableLayout(Func<HParagraph, float, ParagraphBox> paragrap
         (BoxBorder Border, int Index, float Bottom)? box = null;
         // The space after the paragraph just stacked, while it is the last block.
         float? after = null;
+        // The floating tables the text goes around, in the list's own places, and how far down the list's tables reach.
+        var tables = new List<PlacedObject>();
+        float reach = 0;
+        // Room for a line among them.
+        (float Top, List<(float Start, float End)>? Spans) Room(float top, float height, LineNeed? need) =>
+            FloatingObjects.Room(tables, 0, width, top, height, need, Layouter?.Guard);
+        // The space above a paragraph. Word's paragraph spacing: the larger of the space after the paragraph before and this one's before.
+        float Above(HParagraph p, ParagraphBox laid) =>
+            skipBefore ? 0 : CollapseSpacing && after is { } above && !p.PageBreakBefore && !p.ColumnBreakBefore ? Math.Max(0, laid.SpaceBefore - above) : laid.SpaceBefore;
         for (var i = 0; i < blocks.Count; i++)
         {
             switch (blocks[i])
@@ -255,9 +269,19 @@ internal sealed class TableLayout(Func<HParagraph, float, ParagraphBox> paragrap
                 case HParagraph p:
                     var laid = ahead is (var at, var early) && at == i ? early : paragraph(p, width);
                     ahead = null;
-                    // Word's paragraph spacing: the larger of the space after the paragraph before and this one's before.
-                    y += skipBefore ? 0 : CollapseSpacing && after is { } above && !p.PageBreakBefore && !p.ColumnBreakBefore ? Math.Max(0, laid.SpaceBefore - above) : laid.SpaceBefore;
+                    y += Above(p, laid);
                     skipBefore = false;
+                    tables.RemoveAll(o => o.Bounds.Bottom <= y + Epsilon);
+                    var beside = tables.Count > 0 && !laid.StoredLines;
+                    if (beside)
+                    {
+                        var start = y;
+                        laid = paragraph(p, width, laid.Marker, (at, height, need) =>
+                        {
+                            var (lineTop, spans) = Room(start + at, height, need);
+                            return new LineRoom(lineTop - start, spans);
+                        });
+                    }
                     var (opens, closes) = (true, true);
                     if (laid.Border is { } border)
                     {
@@ -271,19 +295,24 @@ internal sealed class TableLayout(Func<HParagraph, float, ParagraphBox> paragrap
                     }
                     if (laid.Lines.Count == 0)
                         Objects(p, y);
+                    var rowTop = y;
                     for (var l = 0; l < laid.Lines.Count; l++)
                     {
                         var line = laid.Lines[l];
                         if (laid.StoredLines && inStep && line.StoredTop is { } top)
                             y = Math.Max(y, top);
+                        else if (beside && !line.Beside)
+                            y = Room(y, line.Height, line.Need).Top;
+                        // A line on the row of the one before it, further along beside a table, starts at its height.
+                        rowTop = beside && line.Beside ? rowTop : y;
                         if (l == 0)
                             Objects(p, y);
                         if (laid.Border is { } own)
                         {
-                            var gap = l == 0 && !opens && box is (_, _, var bottom) ? Math.Max(0, y - bottom) : 0;
+                            var gap = l == 0 && !opens && box is (_, _, var bottom) ? Math.Max(0, rowTop - bottom) : 0;
                             var slice = own.Slice(laid, l == 0, l == laid.Lines.Count - 1, opens, closes, gap);
                             var height = line.Height;
-                            pieces.Add(new Piece(y, height, (page, left, lineTop) =>
+                            pieces.Add(new Piece(rowTop, height, (page, left, lineTop) =>
                             {
                                 page.Draw(canvas => slice.Draw(canvas, left, lineTop, height));
                                 line.Draw(page, left, lineTop);
@@ -291,9 +320,9 @@ internal sealed class TableLayout(Func<HParagraph, float, ParagraphBox> paragrap
                         }
                         else
                         {
-                            pieces.Add(new Piece(y, line.Height, line.Draw, line.Below));
+                            pieces.Add(new Piece(rowTop, line.Height, line.Draw, line.Below));
                         }
-                        y += line.Height;
+                        y = beside && line.Beside ? Math.Max(y, rowTop + line.Height) : y + line.Height;
                     }
                     box = laid.Border is { } drawn ? (drawn, i, y) : null;
                     y += laid.SpaceAfter;
@@ -309,9 +338,22 @@ internal sealed class TableLayout(Func<HParagraph, float, ParagraphBox> paragrap
                         // A Word floating table in a cell, header or footer: at its place (see Floating).
                         if (t.Float is { } anchor && holder is null)
                         {
-                            Floating(t, anchor, width, ref y, pieces);
+                            var laidTable = Layout(t, width);
+                            float space = 0;
+                            if (i + 1 < blocks.Count && blocks[i + 1] is HParagraph next && !HoldsTable(blocks, i + 1))
+                            {
+                                ahead = (i + 1, paragraph(next, width));
+                                space = Above(next, ahead.Value.Box);
+                            }
+                            tables.RemoveAll(o => o.Bounds.Bottom <= y + Epsilon);
+                            if (!Floating(t, laidTable, anchor, width, y, space, tables, pieces, ref reach))
+                                y = Math.Max(y, reach);
                             break;
                         }
+                        // A table in the flow goes below the floating ones.
+                        if (tables.Count > 0)
+                            y = Math.Max(y, reach);
+                        tables.Clear();
                         // The 한글 line the table is: the holder's, or the table's own when it is all its paragraph holds.
                         var follower = Follower(blocks, i);
                         var line = holder?.Lines?.Segments.FirstOrDefault() ?? (follower is null ? t.Line : null);
@@ -362,20 +404,32 @@ internal sealed class TableLayout(Func<HParagraph, float, ParagraphBox> paragrap
         }
         pieces.InsertRange(0, behind.OrderBy(o => o.Item1).Select(o => o.Item2 with { Behind = true }));
         pieces.AddRange(front.OrderBy(o => o.Item1).Select(o => o.Item2));
-        extent = y;
+        extent = reach > 0 ? Math.Max(y, reach) : y;
         return pieces;
     }
 
+    /// <summary>The most floating tables text goes around at one place in a list; it goes on under more.</summary>
+    private const int MaxBeside = 64;
+
+    private const float Epsilon = 0.01f;
+
     /// <summary>
-    /// A Word floating table (HTable.Float) in a paragraph list: across at its place in the list (the list as its
-    /// column and margins) or, given the page's frame, against the margins or the paper; down from where the paragraph
-    /// after it starts (its tblpY, never above it), the list growing to hold it as a cell grows to hold a picture at its
-    /// paragraph, or against the page (a header's letterhead table), taking no room in the list. The text after it
-    /// goes on under it: lists don't wrap text around objects.
+    /// Places a Word floating table (HTable.Float) in a paragraph list: across at its place in the list (the list as its
+    /// column and margins) or, given the page's frame, against the margins or the paper; down from the top of the
+    /// paragraph after it (its tblpY, never above <paramref name="y"/>), the list growing to hold it as a cell grows to
+    /// hold a picture at its paragraph, or against the page (a header's letterhead table), taking no room in the list.
+    /// The text after it goes around it, as in the body, and a second one goes below the first where they would overlap
+    /// (no document says what Word does there; the text of both stays readable).
     /// </summary>
-    private void Floating(HTable t, HAnchor anchor, float width, ref float y, List<Piece> pieces)
+    /// <param name="space">The space above the paragraph after it.</param>
+    /// <param name="tables">The floating tables text goes around here; this one is added.</param>
+    /// <param name="reach">How far down the list's floating tables go.</param>
+    /// <returns>
+    /// False where the text goes on under it: against the margins or the paper in a cell or a text box, whose place on the
+    /// page isn't known while its text is laid out, and in vertical text.
+    /// </returns>
+    private bool Floating(HTable t, TableBox table, HAnchor anchor, float width, float y, float space, List<PlacedObject> tables, List<Piece> pieces, ref float reach)
     {
-        var table = Layout(t, width);
         var (w, h) = (table.Width, table.Height);
         var list = new SKRect(0, 0, width, 0);
         var page = frame?.Invoke();
@@ -385,11 +439,38 @@ internal sealed class TableLayout(Func<HParagraph, float, ParagraphBox> paragrap
         var pageX = page is not null && anchor.HorizontalRelativeTo is "PAPER" or "PAGE";
         var pageY = page is not null && anchor.VerticalRelativeTo is "PAPER" or "PAGE";
         var rows = table.Rows;
-        var drop = pageY ? 0 : Math.Max(0, inList.Top);
-        pieces.Add(new Piece(y, pageY ? 0 : drop + h, (content, x, top) =>
-            Draw(content, rows, pageX ? onPage.Left : x + inList.Left, pageY ? onPage.Top : top + drop)));
-        if (!pageY)
-            y += drop + h;
+        if (pageY)
+        {
+            pieces.Add(new Piece(y, 0, (content, x, _) => Draw(content, rows, pageX ? onPage.Left : x + inList.Left, onPage.Top)));
+            return true;
+        }
+        // A header or footer is as wide as the text area and starts at its left edge.
+        var left = !pageX ? inList.Left : _inCell == 0 && page is { } area && Math.Abs(area.Page.Width - width) < Epsilon ? onPage.Left - area.Page.Left : (float?)null;
+        var drop = anchor.VerticalRelativeTo == "PARA" ? anchor.VerticalOffset / 100f : inList.Top;
+        var beside = left is not null && tables.Count < MaxBeside && (Layouter?.TextFlow ?? HTextFlow.Horizontal) == HTextFlow.Horizontal;
+        var place = SKRect.Create(left ?? 0, beside ? Math.Max(y, y + space + drop) : Math.Max(y, reach) + Math.Max(0, drop), w, h);
+        for (var round = 0; beside && round < tables.Count; round++)
+        {
+            if (tables.Find(o => o.Bounds.Left < place.Right - Epsilon && o.Bounds.Right > place.Left + Epsilon
+                && o.Bounds.Top < place.Bottom - Epsilon && o.Bounds.Bottom > place.Top + Epsilon) is not { } inTheWay)
+                break;
+            place.Offset(0, inTheWay.Bounds.Bottom - place.Top);
+        }
+        pieces.Add(new Piece(place.Top, h, (content, x, top) => Draw(content, rows, pageX ? onPage.Left : x + inList.Left, top)));
+        reach = Math.Max(reach, place.Bottom);
+        if (!beside)
+        {
+            tables.Clear();
+            return false;
+        }
+        var placed = FloatingObjects.Placed(new FloatingTable(rows) { OuterMargin = t.FloatDistance }, anchor, place, 0);
+        if (placed.Bounds.Right > Epsilon && placed.Bounds.Left < width - Epsilon)
+        {
+            // By the top of their bounds, as Room goes through them.
+            var at = tables.FindIndex(o => o.Bounds.Top > placed.Bounds.Top);
+            tables.Insert(at < 0 ? tables.Count : at, placed);
+        }
+        return true;
     }
 
     /// <summary>

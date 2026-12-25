@@ -755,6 +755,15 @@ internal class HText(string text, HCharFormat format) : HInline
 }
 
 /// <summary>
+/// Bent WordArt in the line of the text (VML): text for the writers, which have none, and <paramref name="box"/> for the
+/// layout engine.
+/// </summary>
+internal sealed class HWordArt(string text, HCharFormat format, HTextBox box) : HText(text, format)
+{
+    public HTextBox Box { get; } = box;
+}
+
+/// <summary>
 /// An equation (from Word math, a 한글 equation or Markdown's TeX math): a 한글 equation object in HWPX, Word math in
 /// DOCX, MathML in HTML and EPUB. It is text too, for the writers without equations (Markdown, plain text …): its TeX
 /// source as written (<paramref name="source"/>, "$\frac{a}{b}$"), else its linear form ("(a)/(b)", "x^2").

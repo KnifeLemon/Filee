@@ -170,6 +170,83 @@ public sealed class FloatingWrapTests : IDisposable
         Assert.Equal(10f, first.Runs.Min(r => r.Positions[0].X), 0.5f);
     }
 
+    /// <summary>A red rectangle in the line of text, its place found by its colour.</summary>
+    private static HShape InLine(int width, int height) => new(HShapeKind.Rectangle) { Width = width, Height = height, Fill = "#FF0000", Line = HBorder.None };
+
+    private static SKRectI Red(SKBitmap pixels)
+    {
+        var area = SKRectI.Empty;
+        for (var y = 0; y < pixels.Height; y++)
+        {
+            for (var x = 0; x < pixels.Width; x++)
+            {
+                if (pixels.GetPixel(x, y) is { Red: > 200, Green: < 60 })
+                    area = area.IsEmpty ? new SKRectI(x, y, x + 1, y + 1) : SKRectI.Union(area, new SKRectI(x, y, x + 1, y + 1));
+            }
+        }
+        return area;
+    }
+
+    [Theory]
+    // Beside a 100 × 60 pt object at the column's left edge (10–110, 20–80) 180 pt are free, less 40 of an indent on the right.
+    [InlineData(170, 0, 110, 20)]
+    [InlineData(200, 0, 10, 80)]
+    [InlineData(170, 4000, 10, 80)]
+    // Wider than the column: nothing to fit beside, but it isn't drawn over the object.
+    [InlineData(285, 0, 10, 80)]
+    public void An_object_in_the_line_too_wide_for_the_room_beside_another_goes_below_it(int width, int indent, int left, int top)
+    {
+        var paragraph = new HParagraph { Format = new HParaFormat(Before: 0, After: 0) with { Right = indent }, MarkFormat = Format() };
+        paragraph.Inlines.Add(Box(10000, 6000, Floating("SQUARE")));
+        paragraph.Inlines.Add(InLine(width * 100, 3000));
+        paragraph.Inlines.Add(new HText(" after", Format()));
+
+        var page = Compose(paragraph)[0];
+
+        using var pixels = Pixels(page);
+        var red = Red(pixels);
+        Assert.InRange(red.Left, left - 1, left + 1);
+        Assert.InRange(red.Top, top - 1, top + 6);
+        Assert.True(Dark(pixels, 60, 50));
+        Assert.Contains(Runs(page), r => r.Text.Contains("after", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void An_object_in_the_line_goes_in_the_stretch_it_fits_and_the_text_before_it_stays()
+    {
+        // 50 pt free on the left of an object at 60–110 and 180 on its right: a 100 pt object goes on the right.
+        var paragraph = new HParagraph { Format = new HParaFormat(Before: 0, After: 0), MarkFormat = Format() };
+        paragraph.Inlines.Add(Box(5000, 6000, Floating("SQUARE", offset: 5000)));
+        paragraph.Inlines.Add(InLine(10000, 3000));
+        using (var pixels = Pixels(Compose(paragraph)[0]))
+            Assert.Equal((110, true), (Red(pixels).Left, Red(pixels).Top < 30));
+
+        // Text, then an object too wide for either: the text stays beside, the object goes below.
+        paragraph = Paragraph("word word ");
+        paragraph.Inlines.Insert(0, Box(5000, 6000, Floating("SQUARE", offset: 5000)));
+        paragraph.Inlines.Add(InLine(20000, 3000));
+        var page = Compose(paragraph)[0];
+        using var below = Pixels(page);
+        Assert.Equal(20 + Ascent, Rows(page)[0].Baseline, 0.05f);
+        Assert.Equal((10, 80), (Red(below).Left, Red(below).Top));
+    }
+
+    [Fact]
+    public void An_object_too_wide_beside_another_goes_on_the_next_page_when_the_page_ends_below_it()
+    {
+        // A body 100 pt high; the object beside the text reaches to 90 of them, so one 30 pt high has no room below it.
+        var small = new HPage(30000, 14000, 1000, 1000, 1000, 1000, 1000, 1000, 0);
+        var paragraph = Paragraph("word ");
+        paragraph.Inlines.Insert(0, Box(10000, 9000, Floating("SQUARE")));
+        paragraph.Inlines.Add(InLine(20000, 3000));
+
+        var pages = Compose(paragraph, small);
+
+        Assert.Equal(2, pages.Count);
+        using var pixels = Pixels(pages[1]);
+        Assert.Equal((10, true), (Red(pixels).Left, Red(pixels).Top is >= 19 and < 30));
+    }
+
     [Fact]
     public void Top_and_bottom_keeps_the_objects_distance_below_it()
     {
@@ -374,6 +451,108 @@ public sealed class FloatingWrapTests : IDisposable
         Assert.False(Dark(pixels, (int)(right + 2), (int)(bottom - 2)));
         Assert.False(Dark(pixels, (int)(right - 2), (int)(bottom + 2)));
         Assert.False(Dark(pixels, (int)(right - size - 2), (int)(bottom - size / 2)));
+    }
+
+    /// <summary>A floating table of one cell, 1 inch wide and 36 pt high, at <paramref name="across"/> of the text around it.</summary>
+    private static string FloatingTable(string text, string across = "w:horzAnchor=\"text\" w:tblpX=\"1\"", string down = "w:vertAnchor=\"text\" w:tblpY=\"1\"", int width = 1440) =>
+        $"<w:tbl><w:tblPr><w:tblpPr w:leftFromText=\"200\" w:rightFromText=\"200\" {down} {across}/><w:tblW w:w=\"{width}\" w:type=\"dxa\"/><w:tblLayout w:type=\"fixed\"/></w:tblPr>" +
+        $"<w:tblGrid><w:gridCol w:w=\"{width}\"/></w:tblGrid><w:tr><w:trPr><w:trHeight w:val=\"720\" w:hRule=\"exact\"/></w:trPr><w:tc><w:tcPr><w:tcW w:w=\"{width}\" w:type=\"dxa\"/></w:tcPr>{P(R(text))}</w:tc></w:tr></w:tbl>";
+
+    /// <summary>A table in the flow with one cell 4 inches wide holding <paramref name="content"/>.</summary>
+    private static string Cell(string content) =>
+        "<w:tbl><w:tblPr><w:tblW w:w=\"5760\" w:type=\"dxa\"/><w:tblLayout w:type=\"fixed\"/></w:tblPr><w:tblGrid><w:gridCol w:w=\"5760\"/></w:tblGrid>" +
+        $"<w:tr><w:tc><w:tcPr><w:tcW w:w=\"5760\" w:type=\"dxa\"/></w:tcPr>{content}</w:tc></w:tr></w:tbl>";
+
+    private static SKPoint Where(PageContent page, string text) => Runs(page).First(r => r.Text.Contains(text, StringComparison.Ordinal)).Positions[0];
+
+    private static string Tight(string text) => P(R(text), "<w:spacing w:before=\"0\" w:after=\"0\"/>");
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Text_goes_beside_a_floating_table_in_a_cell_and_in_a_header(bool header)
+    {
+        var content = Tight("Above") + FloatingTable("Float") + Tight(string.Join(' ', Enumerable.Repeat("word", 80))) + Tight("Last");
+        var docx = new DocxBuilder();
+        if (header)
+        {
+            docx.SectionProperties = $"<w:headerReference w:type=\"default\" r:id=\"{docx.Header(content)}\"/>" + DefaultPage;
+            docx.Paragraph(P(R("Body")));
+        }
+        else
+        {
+            docx.Paragraph(Cell(content) + P(R("Body")));
+        }
+
+        var page = ComposeDocx(docx)[0];
+
+        var (above, table) = (Where(page, "Above"), Where(page, "Float"));
+        var rows = Rows(page).Where(r => r.Runs.Any(run => run.Text.Contains("word", StringComparison.Ordinal))).ToList();
+        // The first rows start 10 pt right of the table, on the height of its top; those below it at the text's edge.
+        var pitch = rows[1].Baseline - rows[0].Baseline;
+        Assert.Equal(above.Y + pitch, rows[0].Baseline, 0.5f);
+        Assert.True(table.Y < rows[1].Baseline);
+        var beside = rows.TakeWhile(r => r.Baseline - pitch < above.Y + 36).ToList();
+        Assert.True(beside.Count >= 2 && rows.Count > beside.Count, $"{beside.Count} of {rows.Count} rows beside the table");
+        Assert.All(beside, r => Assert.Equal(above.X + 72 + 10, r.Runs.Where(run => run.Text.Contains("word", StringComparison.Ordinal)).Min(run => run.Positions[0].X), 1f));
+        Assert.Equal(above.X, rows[^1].Runs.Min(r => r.Positions[0].X), 0.5f);
+        Assert.Equal(80, Runs(page).Sum(r => r.Text.Split("word").Length - 1));
+        Assert.True(Where(page, "Body").Y > Where(page, "Last").Y);
+    }
+
+    [Fact]
+    public void A_cell_holds_a_floating_table_higher_than_the_text_beside_it()
+    {
+        var page = ComposeDocx(new DocxBuilder().Paragraph(Cell(FloatingTable("Float") + Tight("Beside")) + Tight("Body")))[0];
+
+        var (beside, body) = (Where(page, "Beside"), Where(page, "Body"));
+        Assert.True(beside.X > Where(page, "Float").X + 60 && Math.Abs(beside.Y - Where(page, "Float").Y) < 3);
+        Assert.InRange(body.Y - beside.Y, 35, 40);
+    }
+
+    [Fact]
+    public void Floating_tables_in_a_cell_never_cover_each_other_or_the_table_after_them()
+    {
+        // Two at one place, then a table in the flow: one under the other. A table as wide as the cell leaves no room beside it.
+        var page = ComposeDocx(new DocxBuilder().Paragraph(Cell(FloatingTable("First") + FloatingTable("Second") + Tight("Beside") + Cell(P(R("Inner"))) + Tight("Last") +
+            FloatingTable("Whole", width: 5500) + Tight("Under")) + Tight("Body")))[0];
+
+        var y = new[] { "First", "Second", "Inner", "Last", "Whole", "Under", "Body" }.Select(t => Where(page, t).Y).ToList();
+        Assert.Equal(y.Order(), y);
+        Assert.Equal(36, y[1] - y[0], 1f);
+        Assert.True(y[2] - y[1] > 25 && y[5] - y[4] > 25, string.Join(" ", y));
+        Assert.InRange(Where(page, "Beside").Y, y[0] - 3, y[0] + 3);
+    }
+
+    [Fact]
+    public void A_header_goes_beside_a_floating_table_placed_from_the_margin_and_not_one_placed_on_the_page()
+    {
+        const string Margin = "w:horzAnchor=\"margin\" w:tblpXSpec=\"right\"";
+        PageContent Page(string down)
+        {
+            var docx = new DocxBuilder();
+            docx.SectionProperties = $"<w:headerReference w:type=\"default\" r:id=\"{docx.Header(FloatingTable("Float", Margin, down) + Tight(string.Join(' ', Enumerable.Repeat("word", 40))))}\"/>" + DefaultPage;
+            return ComposeDocx(docx.Paragraph(P(R("Body"))))[0];
+        }
+
+        var beside = Page("w:vertAnchor=\"text\" w:tblpY=\"1\"");
+        var table = Where(beside, "Float");
+        Assert.Equal(11906 / 20f - 72 - 72, table.X, 7f);
+        Assert.All(Runs(beside).Where(r => r.Text.Contains("word", StringComparison.Ordinal) && r.Positions[0].Y < table.Y + 20),
+            r => Assert.All(r.Positions, p => Assert.True(p.X < table.X - 10)));
+
+        var apart = Page("w:vertAnchor=\"page\" w:tblpY=\"8000\"");
+        Assert.InRange(Where(apart, "Float").Y, 400, 420);
+        Assert.Contains(Runs(apart), r => r.Text.Contains("word", StringComparison.Ordinal) && r.Positions.Any(p => p.X > table.X));
+    }
+
+    [Fact]
+    public void Hundreds_of_floating_tables_in_a_cell_are_laid_out_in_the_order_they_are_in()
+    {
+        var page = ComposeDocx(new DocxBuilder().Paragraph(Cell(string.Concat(Enumerable.Range(0, 200).Select(i => FloatingTable($"T{i}."))) + Tight("Last"))));
+
+        Assert.Equal(200, page.Sum(p => Runs(p).Count(r => r.Text.StartsWith('T'))));
+        Assert.Single(page.SelectMany(Runs), r => r.Text.Contains("Last", StringComparison.Ordinal));
     }
 
     // ───────────────────────── 한글 documents ─────────────────────────

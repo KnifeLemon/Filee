@@ -806,8 +806,8 @@ public partial class SheetConversionTests(EngineFixture fx) : IClassFixture<Engi
         book.LeaveOut("print_settings", 3);
         Assert.Equal(
             [
-                new("notice.renderer_left_out.charts", 2), new("notice.sheets_left_out.charts_pictured", 3), new("notice.renderer_left_out.pictures", 2), new("notice.renderer_left_out.conditional_formats", 1),
-                new("notice.renderer_left_out.shapes_left_out", 1), new("notice.sheets_left_out.shape_details", 0), new("notice.renderer_left_out.smartart", 1), new("notice.sheets_left_out.links", 1), new("notice.sheets_left_out.comments", 4),
+                new("notice.renderer_left_out.charts", 2), new("notice.sheets_left_out.charts_pictured", 3), new("notice.renderer_left_out.pictures", 1), new("notice.renderer_left_out.conditional_formats", 1),
+                new("notice.sheets_left_out.shape_details", 0), new("notice.renderer_left_out.smartart", 1), new("notice.sheets_left_out.links", 1), new("notice.sheets_left_out.comments", 4),
                 new("notice.sheets_left_out.validation", 0), new("notice.sheets_left_out.fills", 0), new("notice.sheets_left_out.print_settings", 0),
             ],
             SpreadsheetConverter.NotKept(book, "xls", 1)!.Parts);
@@ -819,7 +819,7 @@ public partial class SheetConversionTests(EngineFixture fx) : IClassFixture<Engi
         var file = new BiffBuilder(8);
         var sheet = file.Sheet("S").Number(0, 0, 1);
         foreach (var kind in new[] { 0x08, 0x08, 0x02, 0x0B, 0x14, 0x00, 0x19 }) // pictures, a rectangle, a check box, a filter's arrow, a group, a note
-            sheet.Record(0x005D, [0x15, 0, 0x12, 0, (byte)kind, 0, 1, 0, 0x11, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+            sheet.Record(0x005D, [0x15, 0, 0x12, 0, (byte)kind, 0, 1, 0, 0x11, (byte)(kind == 0x14 ? 1 : 0), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
         sheet.Record(0x01BE, new byte[20]);
         var path = file.Save(Path.Combine(fx.NewFolder(), "book.xls"));
 

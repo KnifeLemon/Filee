@@ -153,6 +153,7 @@ public partial class SheetConversionTests
         {
             data.Add(kind, "xlsx");
             data.Add(kind, "ods");
+            data.Add(kind, "xls");
         }
         return data;
     }
@@ -166,8 +167,15 @@ public partial class SheetConversionTests
         var back = ReadWhole(path);
 
         Assert.Equal(book.Sheets[0].Drawings.Select(d => d.GetType()), back.Sheets[0].Drawings.Select(d => d.GetType()));
-        Assert.Null(SpreadsheetConverter.NotKept(book, format, 0));
+        // TXO has one alignment for the whole text, and neither indents nor bullets.
+        Assert.Equal(kind == "text" && format == "xls" ? ["notice.sheets_left_out.shape_details"] : [], SpreadsheetConverter.NotKept(book, format, 0)?.Parts.Select(p => p.Key) ?? []);
         Assert.Null(SpreadsheetConverter.NotKept(back, format, 0));
+        if (kind == "text" && format == "xls")
+        {
+            Assert.Equal(["Left <text> & more", "Middle", "big and small", "second line", "• Bullet", "3. Three", "4. Four"],
+                Assert.IsType<SheetShape>(back.Sheets[0].Drawings[0]).Text!.Paragraphs.Select(p => string.Concat(p.Runs.Select(run => run.Text))));
+            return;
+        }
         var difference = Difference(book, back);
         if (difference >= 0.02)
         {
@@ -183,6 +191,7 @@ public partial class SheetConversionTests
     [Theory]
     [InlineData("xlsx")]
     [InlineData("ods")]
+    [InlineData("xls")]
     public void Names_marks_and_what_is_not_shown_are_kept(string format)
     {
         var book = DrawnBook(
@@ -298,6 +307,7 @@ public partial class SheetConversionTests
     [Theory]
     [InlineData("xlsx")]
     [InlineData("ods")]
+    [InlineData("xls")]
     public void Drawings_lie_over_each_other_as_they_did(string format)
     {
         var book = DrawnBook(
@@ -310,6 +320,7 @@ public partial class SheetConversionTests
     [Theory]
     [InlineData("xlsx")]
     [InlineData("ods")]
+    [InlineData("xls")]
     public void Drawings_with_broken_numbers_or_contents_do_no_harm(string format)
     {
         double[] odd = [double.NaN, double.PositiveInfinity, double.NegativeInfinity, -1e300, 1e300, 0, -5];
