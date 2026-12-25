@@ -153,7 +153,7 @@ public sealed class SlideWordArtTests : IDisposable
         // Nothing is far from the box.
         Assert.Equal(Count(picture, SKRectI.Inflate(Area, 30, 30), Dark), Count(picture, new SKRectI(0, 0, picture.Width, 500), Dark));
 
-        using var pdf = PigDocument.Open(SlideOutput.ToPdf(deck));
+        using var pdf = PigDocument.Open(SlideOutput.ToPdf(deck, cancellationToken: Token));
         Assert.Equal("Someart", string.Concat(pdf.GetPage(1).Letters.Select(l => l.Value)).Replace(" ", "", StringComparison.Ordinal));
     }
 
@@ -264,7 +264,7 @@ public sealed class SlideWordArtTests : IDisposable
         Assert.Null(Paint(Read("", Run("HHH", "<a:ln><a:noFill/></a:ln><a:solidFill><a:srgbClr val=\"000000\"/></a:solidFill>"))));
         foreach (var deck in new[] { hollow, both, gradient, pattern, faint })
         {
-            using var pdf = PigDocument.Open(SlideOutput.ToPdf(deck));
+            using var pdf = PigDocument.Open(SlideOutput.ToPdf(deck, cancellationToken: Token));
             Assert.Equal("HHH", string.Concat(pdf.GetPage(1).Letters.Select(l => l.Value)));
         }
     }
@@ -283,7 +283,7 @@ public sealed class SlideWordArtTests : IDisposable
     [Fact]
     public void An_svg_has_the_letters_as_they_look_and_no_unseen_ones()
     {
-        var svg = Encoding.UTF8.GetString(SlideOutput.ToSvg(Read(Warp("textInflate"), Run("HHH", "<a:ln w=\"12700\"><a:solidFill><a:srgbClr val=\"C00000\"/></a:solidFill></a:ln><a:noFill/>"))).First());
+        var svg = Encoding.UTF8.GetString(SlideOutput.ToSvg(Read(Warp("textInflate"), Run("HHH", "<a:ln w=\"12700\"><a:solidFill><a:srgbClr val=\"C00000\"/></a:solidFill></a:ln><a:noFill/>")), cancellationToken: Token).First());
         Assert.Contains("stroke=\"#C00000\"", svg);
         Assert.DoesNotContain("opacity=\"0.003", svg);
     }
@@ -418,7 +418,7 @@ public sealed class SlideWordArtTests : IDisposable
         var path = new SlideDeckBuilder().Slide(shapes.ToString()).Save(Path.Combine(_folder, "absurd.pptx"));
         var deck = PptxSlideReader.Read(path, cancellationToken: Token);
         using var picture = Picture(deck);
-        SlideOutput.ToPdf(deck);
+        SlideOutput.ToPdf(deck, cancellationToken: Token);
         AsPptx(deck, out _);
         AsOdp(deck, out _);
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(60), clock.Elapsed.ToString());

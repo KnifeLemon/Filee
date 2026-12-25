@@ -134,7 +134,7 @@ public sealed class SlidePictureFormatTests : IDisposable
         {
             var path = Deck(bytes, extension);
             Assert.Equal(name, SlideCapabilities.FirstUnsupported(path, Token));
-            SlideOutput.ToPdf(PptxSlideReader.Read(path, cancellationToken: Token));
+            SlideOutput.ToPdf(PptxSlideReader.Read(path, cancellationToken: Token), cancellationToken: Token);
         }
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), clock.Elapsed.ToString());
     }
