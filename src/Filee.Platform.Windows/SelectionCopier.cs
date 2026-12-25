@@ -1,8 +1,9 @@
 // The selection shortcut in a file manager whose selection can't be read (TriggerGesture.CopySelection): send it
-// Ctrl + C, take the copied files and put the clipboard back. This is the order of things and what happens when one
-// fails; Windows itself is behind ISelectionCopySystem (SelectionCopySystem), so it is tested without the real
-// clipboard or keyboard.
+// Ctrl + C, take the copied files and put the clipboard back (also when the copy comes late). This is the order of
+// things and what happens when one fails; Windows itself is behind ISelectionCopySystem (SelectionCopySystem), so it is
+// tested without the real clipboard or keyboard.
 
+using System.Diagnostics;
 using Filee.Core.Platform;
 
 namespace Filee.Platform.Windows;
@@ -52,9 +53,9 @@ internal interface ISelectionCopySystem
 
     /// <summary>
     /// Puts <paramref name="snapshot"/> back, when <see cref="SelectionCopier.MayRestore"/> says so of the clipboard as
-    /// it is then.
+    /// it is then. A null <paramref name="sequence"/> leaves only the owner to say so.
     /// </summary>
-    bool Restore(IDisposable snapshot, uint sequence, int target);
+    bool Restore(IDisposable snapshot, uint? sequence, int target);
 
     bool Exists(string path);
 }
@@ -71,7 +72,15 @@ internal sealed class SelectionCopier(ISelectionCopySystem system)
     /// <summary>Shift, Ctrl, Alt and the two Windows keys: Ctrl + C with one of them held is another command.</summary>
     private static readonly int[] ModifierKeys = [0x10, 0x11, 0x12, 0x5B, 0x5C];
 
+    /// <summary>How often, and how many times, the sequence number is looked at for a late copy (about 5 s).</summary>
+    private const int LatePollMilliseconds = 100, LatePolls = 50;
+
     private int _running;
+
+    /// <summary>The watch for the last copy that didn't come in time; only the running copy touches these.</summary>
+    private Task<LateCopy>? _watch;
+
+    private CancellationTokenSource? _stopWatch;
 
     /// <summary>
     /// The files selected in the window in front, or why there are none; null, having done nothing, when that window
@@ -90,13 +99,17 @@ internal sealed class SelectionCopier(ISelectionCopySystem system)
 
         if (Interlocked.Exchange(ref _running, 1) != 0)
             return End(SelectionCopyOutcome.Busy);
+        IDisposable? snapshot = null;
         try
         {
             if (!await WaitFor(() => !Held(shortcutKey)))
                 return End(SelectionCopyOutcome.KeysHeld);
             if (system.Foreground().Window != window)
                 return End(SelectionCopyOutcome.WindowChanged);
-            using var snapshot = system.Snapshot(out var reason);
+            // An earlier copy still watched for ends first: its late data must be off the clipboard, or given up on,
+            // before the clipboard is saved again.
+            await StopWatching();
+            snapshot = system.Snapshot(out var reason);
             if (snapshot is null)
                 return End(SelectionCopyOutcome.ClipboardNotSaved, reason);
             // Saving a large clipboard takes a moment: look again right before the keys go out.
@@ -110,45 +123,114 @@ internal sealed class SelectionCopier(ISelectionCopySystem system)
             if (!system.SendCopy())
                 return End(SelectionCopyOutcome.NotSent);
             if (!await WaitFor(() => system.SequenceNumber() != before))
-                return End(SelectionCopyOutcome.NothingCopied);
+            {
+                // The keys are out, and a slow file manager still fills the clipboard: watch for it without keeping
+                // the next shortcut waiting. The snapshot is the watch's to dispose from here.
+                _stopWatch = new CancellationTokenSource();
+                _watch = WatchAsync(snapshot, before, target, _stopWatch.Token);
+                snapshot = null;
+                return new SelectionCopy([], SelectionCopyOutcome.NothingCopied, process, Restored: null, Late: _watch);
+            }
 
-            var copied = system.SequenceNumber();
+            var read = new CopyRead { Sequence = system.SequenceNumber() };
             var restored = false;
-            var foreign = false;
-            List<string> files = [];
             try
             {
-                for (var read = 0; read < Reads; read++)
-                {
-                    var (names, sequence, owner) = system.ReadFiles();
-                    // Another program's copy: none of it is ours to read or to replace.
-                    if (owner != 0 && target != 0 && owner != target)
-                    {
-                        foreign = true;
-                        break;
-                    }
-                    if (sequence != 0)
-                        copied = sequence;
-                    if (names is { Count: > 0 })
-                    {
-                        files = [.. names.Where(p => Path.IsPathFullyQualified(p) && system.Exists(p))
-                            .Distinct(FileSystemPaths.Comparer)];
-                        break;
-                    }
-                    await system.Delay(PollMilliseconds);
-                }
+                await ReadCopyAsync(read, target);
             }
             finally
             {
-                restored = !foreign && system.Restore(snapshot, copied, target);
+                restored = !read.Foreign && system.Restore(snapshot, read.Sequence, target);
             }
+            List<string> files = [.. read.Names.Where(p => Path.IsPathFullyQualified(p) && system.Exists(p))
+                .Distinct(FileSystemPaths.Comparer)];
             return new SelectionCopy(files, files.Count > 0 ? SelectionCopyOutcome.Copied : SelectionCopyOutcome.NoFiles,
-                process, foreign ? "another program copied meanwhile" : "", restored);
+                process, read.Foreign ? "another program copied meanwhile" : "", restored);
         }
         finally
         {
+            snapshot?.Dispose();
             Volatile.Write(ref _running, 0);
         }
+    }
+
+    /// <summary>What has been read of the file manager's copy.</summary>
+    private sealed class CopyRead
+    {
+        public IReadOnlyList<string> Names = [];
+        public uint Sequence;
+        public int Owner;
+        public bool Foreign;
+    }
+
+    /// <summary>Reads the copy, which may fill the clipboard in several steps, until its files are there.</summary>
+    private async Task ReadCopyAsync(CopyRead read, int target)
+    {
+        for (var attempt = 0; attempt < Reads; attempt++)
+        {
+            var (names, sequence, owner) = system.ReadFiles();
+            // 0: the clipboard couldn't be opened, so nothing is known of it.
+            if (sequence != 0)
+            {
+                read.Sequence = sequence;
+                read.Owner = owner;
+            }
+            // Another program's copy: none of it is ours to read or to replace.
+            if (owner != 0 && target != 0 && owner != target)
+            {
+                read.Foreign = true;
+                return;
+            }
+            if (names is { Count: > 0 })
+            {
+                read.Names = names;
+                return;
+            }
+            await system.Delay(PollMilliseconds);
+        }
+    }
+
+    /// <summary>
+    /// Waits for the copy that didn't come in time and puts the clipboard back over it, only when its owner is the
+    /// file manager: a change that can't be told apart may be the user's own copy. Ends when
+    /// <paramref name="stop"/> asks, after a last look. Disposes <paramref name="snapshot"/>; never throws.
+    /// </summary>
+    private async Task<LateCopy> WatchAsync(IDisposable snapshot, uint before, int target, CancellationToken stop)
+    {
+        using (snapshot)
+        {
+            try
+            {
+                for (var poll = 0; system.SequenceNumber() == before; poll++)
+                {
+                    if (poll >= LatePolls || stop.IsCancellationRequested)
+                        return LateCopy.None;
+                    await system.Delay(LatePollMilliseconds);
+                }
+                var read = new CopyRead();
+                await ReadCopyAsync(read, target);
+                if (target == 0 || read.Owner != target || read.Foreign)
+                    return LateCopy.Left;
+                // No number: the owner is asked once more with the clipboard held, and only it will do.
+                return system.Restore(snapshot, null, target) ? LateCopy.PutBack : LateCopy.Failed;
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                Trace.TraceWarning($"Watching for a late copy failed: {ex}");
+                return LateCopy.Failed;
+            }
+        }
+    }
+
+    private async Task StopWatching()
+    {
+        if (_watch is null)
+            return;
+        _stopWatch!.Cancel();
+        await _watch;
+        _stopWatch.Dispose();
+        _stopWatch = null;
+        _watch = null;
     }
 
     private bool Held(int shortcutKey) =>
@@ -168,9 +250,10 @@ internal sealed class SelectionCopier(ISelectionCopySystem system)
     /// <summary>
     /// Whether the clipboard may be replaced with what was saved. Its owner's process says whose content it holds: the
     /// file manager's own copy may be replaced however far the sequence number moved (a program may fill it in several
-    /// steps), another program's never. Without a known owner or target, the number must still be that of the copy.
+    /// steps), another program's never. Without a known owner or target, the number must still be that of the copy
+    /// (<paramref name="expected"/>; null when there is none to go by).
     /// </summary>
-    internal static bool MayRestore(int owner, int target, uint now, uint expected) =>
+    internal static bool MayRestore(int owner, int target, uint now, uint? expected) =>
         owner != 0 && target != 0 ? owner == target : now == expected;
 
     /// <summary>

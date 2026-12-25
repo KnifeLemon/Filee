@@ -274,8 +274,109 @@ public class SelectionCopierTests
     [Fact]
     public void Without_the_file_managers_process_the_number_decides()
     {
+        // A late copy has no number to go by: only the owner will do.
+        Assert.False(SelectionCopier.MayRestore(owner: 0, target: 7, now: 11, expected: null));
+        Assert.True(SelectionCopier.MayRestore(owner: 7, target: 7, now: 11, expected: null));
+
         Assert.True(SelectionCopier.MayRestore(owner: 99, target: 0, now: 11, expected: 11));
         Assert.False(SelectionCopier.MayRestore(owner: 99, target: 0, now: 12, expected: 11));
+    }
+
+    /// <summary>The delays after the keys at which a slow file manager fills the clipboard: past the second waited for.</summary>
+    private const int Late = 80;
+
+    [Fact]
+    public async Task A_copy_that_comes_after_the_wait_is_taken_off_the_clipboard()
+    {
+        var fake = new Fake { Names = [Rooted("a.png")], LateAfter = Late, Owner = Fake.Target };
+
+        var copy = await Copy(fake);
+
+        Assert.Equal(SelectionCopyOutcome.NothingCopied, copy!.Outcome);
+        Assert.Null(copy.Restored); // not known when the call returns
+        Assert.Equal(LateCopy.PutBack, await copy.Late!);
+        Assert.Equal(["snapshot", "sending", "send", "read", "restore"], fake.Calls.Select(c => c.Split(' ')[0]));
+        Assert.Equal(1, Assert.Single(fake.Snapshots).Disposed);
+    }
+
+    [Theory]
+    [InlineData(0)] // can't be told: it may be the user's own copy
+    [InlineData(99)]
+    public async Task A_late_change_that_is_not_the_file_managers_is_left(int owner)
+    {
+        var fake = new Fake { Names = [Rooted("a.png")], LateAfter = Late, Owner = owner };
+
+        var copy = await Copy(fake);
+
+        Assert.Equal(LateCopy.Left, await copy!.Late!);
+        Assert.DoesNotContain(fake.Calls, c => c.StartsWith("restore", StringComparison.Ordinal));
+        Assert.Equal(1, Assert.Single(fake.Snapshots).Disposed);
+    }
+
+    [Fact]
+    public async Task A_late_copy_in_several_steps_is_put_back_after_its_files()
+    {
+        var fake = new Fake { Names = [Rooted("a.png")], LateAfter = Late, Owner = Fake.Target, EmptyReads = 3 };
+
+        var copy = await Copy(fake);
+
+        Assert.Equal(LateCopy.PutBack, await copy!.Late!);
+        Assert.Equal("restore", fake.Calls[^1]);
+    }
+
+    [Fact]
+    public async Task When_nothing_ever_comes_the_clipboard_is_untouched()
+    {
+        var fake = new Fake { CopyChanges = false };
+
+        var copy = await Copy(fake);
+
+        Assert.Equal(LateCopy.None, await copy!.Late!);
+        Assert.Equal(["snapshot", "sending", "send"], fake.Calls);
+        Assert.Equal(1, Assert.Single(fake.Snapshots).Disposed);
+        Assert.InRange(fake.Waited, 5000, 7000);
+    }
+
+    [Fact]
+    public async Task A_late_restore_that_throws_is_reported_not_thrown()
+    {
+        var fake = new Fake { LateAfter = Late, Owner = Fake.Target, ReadThrows = true };
+
+        var copy = await Copy(fake);
+
+        Assert.Equal(LateCopy.Failed, await copy!.Late!);
+        Assert.Equal(1, Assert.Single(fake.Snapshots).Disposed);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // the late copy came just before the second press
+    public async Task A_new_copy_ends_the_watch_before_it_saves_the_clipboard(bool came)
+    {
+        var gate = new TaskCompletionSource();
+        var fake = new Fake { Names = [], CopyChanges = false, Owner = Fake.Target, LateGate = gate.Task };
+        var copier = new SelectionCopier(fake);
+        var first = await Copy(fake, copier);
+        if (came)
+            fake.Change();
+
+        var second = Copy(fake, copier);
+        Assert.Single(fake.Snapshots); // waiting for the watch
+        gate.SetResult();
+
+        Assert.Equal(came ? LateCopy.PutBack : LateCopy.None, await first!.Late!);
+        Assert.Equal(SelectionCopyOutcome.NothingCopied, (await second)!.Outcome);
+        Assert.Equal(2, fake.Snapshots.Count);
+        Assert.True(fake.EarlierDisposedAtSnapshot);
+        await (await second)!.Late!;
+        Assert.All(fake.Snapshots, s => Assert.Equal(1, s.Disposed));
+    }
+
+    private sealed class Saved : IDisposable
+    {
+        public int Disposed { get; private set; }
+
+        public void Dispose() => Disposed++;
     }
 
     private sealed class Fake : ISelectionCopySystem
@@ -285,6 +386,14 @@ public class SelectionCopierTests
         private bool _snapshot;
 
         public List<string> Calls { get; } = [];
+        public List<Saved> Snapshots { get; } = [];
+        public bool EarlierDisposedAtSnapshot { get; private set; } = true;
+        public int LateAfter { get; init; }
+        public Task? LateGate { get; init; }
+        public int Waited { get; private set; }
+        private int _sinceSend = -1;
+
+        public void Change() => _sequence++;
         public string? Process { get; init; } = "rustyfiles";
         public int Held { get; init; }
         public int ReleasedAfter { get; init; }
@@ -318,6 +427,15 @@ public class SelectionCopierTests
         public async Task Delay(int milliseconds)
         {
             _polls++;
+            if (_sinceSend >= 0)
+            {
+                Waited += milliseconds;
+                if (++_sinceSend == LateAfter)
+                    _sequence++;
+            }
+            // Only the watch for a late copy waits this long at a time.
+            if (milliseconds >= 100 && LateGate is not null)
+                await LateGate;
             if (Gate is not null)
                 await Gate;
         }
@@ -327,7 +445,11 @@ public class SelectionCopierTests
             Calls.Add("snapshot");
             _snapshot = true;
             reason = Refusal ?? "";
-            return Refusal is null ? new MemoryStream() : null;
+            if (Refusal is not null)
+                return null;
+            EarlierDisposedAtSnapshot &= Snapshots.All(s => s.Disposed == 1);
+            Snapshots.Add(new Saved());
+            return Snapshots[^1];
         }
 
         public uint SequenceNumber() => _sequence;
@@ -337,7 +459,8 @@ public class SelectionCopierTests
             Calls.Add("send");
             if (SendFails)
                 return false;
-            if (CopyChanges)
+            _sinceSend = 0;
+            if (CopyChanges && LateAfter == 0)
                 _sequence++;
             return true;
         }
@@ -356,9 +479,10 @@ public class SelectionCopierTests
             return read;
         }
 
-        public bool Restore(IDisposable snapshot, uint sequence, int target)
+        public bool Restore(IDisposable snapshot, uint? sequence, int target)
         {
-            Calls.Add($"restore {sequence}");
+            Assert.Equal(0, ((Saved)snapshot).Disposed);
+            Calls.Add(LateAfter > 0 || LateGate is not null ? "restore" : $"restore {sequence}");
             return SelectionCopier.MayRestore(Owner, target, _sequence, sequence);
         }
 

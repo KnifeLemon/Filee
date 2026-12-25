@@ -196,7 +196,7 @@ internal sealed class SelectionCopySystem : ISelectionCopySystem
         }
     }
 
-    public bool Restore(IDisposable snapshot, uint sequence, int target)
+    public bool Restore(IDisposable snapshot, uint? sequence, int target)
     {
         var formats = ((Snapshot)snapshot).Formats;
         var items = new List<(uint Format, nint Handle, bool MetaFile)>();

@@ -867,7 +867,10 @@ read as before, and no other window is ever sent keys (in a terminal Ctrl + C st
 `SelectionCopier` waits up to about a second for the modifiers and the shortcut's key to be let go, saves every
 clipboard format (global memory up to 256 MB, enhanced metafiles; what Windows synthesizes and OLE's bookkeeping are
 left out), sends the keys, waits for the clipboard sequence number to change, reads `CF_HDROP` and puts the clipboard
-back, unless something else was copied meanwhile. If any format can't be copied, nothing is sent. The restored content
+back, unless something else was copied meanwhile. A copy that hasn't come after about a second ends the call with
+`NothingCopied`; the snapshot is kept and the number watched for about 5 s more, and the clipboard is put back only if
+its owner is then the file manager (`SelectionCopy.Late`, logged). The next copy ends that watch before it saves the
+clipboard. If any format can't be copied, nothing is sent. The restored content
 is marked so clipboard history doesn't list it again. The files open the donut or Clean as a selection does, and the
 global hook ignores the injected Ctrl + C (`TriggerService.ExpectSentCopy`).
 

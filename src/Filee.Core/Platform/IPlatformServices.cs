@@ -290,11 +290,31 @@ public enum SelectionCopyOutcome
     Busy,
 }
 
+/// <summary>What became of a copy that came after <see cref="SelectionCopyOutcome.NothingCopied"/> was reported.</summary>
+public enum LateCopy
+{
+    /// <summary>Nothing came while it was watched for, or a new copy ended the watch.</summary>
+    None,
+
+    /// <summary>The file manager's copy came and the clipboard was put back.</summary>
+    PutBack,
+
+    /// <summary>The clipboard changed and isn't known to hold the file manager's copy: left as it is.</summary>
+    Left,
+
+    /// <summary>The file manager's copy came and the clipboard couldn't be put back.</summary>
+    Failed,
+}
+
 /// <summary>What <see cref="IPlatformServices.CopyFileManagerSelectionAsync"/> did in <see cref="Process"/>.</summary>
 /// <param name="Detail">Why the clipboard couldn't be saved, for the log; never its contents.</param>
-/// <param name="Restored">False when the clipboard was changed and couldn't or shouldn't be put back.</param>
+/// <param name="Restored">
+/// False when the clipboard was changed and couldn't or shouldn't be put back; null when the keys were sent and
+/// nothing has come yet, so <see cref="Late"/> tells.
+/// </param>
+/// <param name="Late">With <see cref="SelectionCopyOutcome.NothingCopied"/>: the watch for a late copy. It never faults.</param>
 public sealed record SelectionCopy(IReadOnlyList<string> Files, SelectionCopyOutcome Outcome, string Process,
-    string Detail = "", bool Restored = true);
+    string Detail = "", bool? Restored = true, Task<LateCopy>? Late = null);
 
 /// <summary>
 /// What <see cref="IPlatformServices.ReadClipboard"/> found: <see cref="Files"/>, or else the bytes of a picture in
