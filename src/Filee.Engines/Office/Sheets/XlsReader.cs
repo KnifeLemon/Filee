@@ -58,6 +58,11 @@ internal static class XlsReader
             {
                 book.Sheets.Add(Arrange(content, sheet, whole));
                 content.Visibility = sheet.Visible ? SheetVisibility.Visible : sheet.VeryHidden ? SheetVisibility.VeryHidden : SheetVisibility.Hidden;
+                if (whole)
+                {
+                    content.Comments.AddRange(sheet.Notes);
+                    book.LeaveOut(SheetNotes.Part, sheet.LostNotes);
+                }
                 foreach (var (range, address, location, tooltip) in whole ? sheet.Links : [])
                     SheetLinks.Add(book, content, range, address, location, tooltip);
             }

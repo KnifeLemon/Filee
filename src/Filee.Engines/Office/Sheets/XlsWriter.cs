@@ -73,25 +73,42 @@ internal static class XlsWriter
         var names = XlsxWriter.UniqueNames(sheets.Select(s => s.Name));
         var context = new Context(book);
         // The cell formats and strings every cell uses, first: the globals come before the sheets.
+        var notes = new List<List<SheetNote>>();
         foreach (var sheet in sheets)
         {
             cancellationToken.ThrowIfCancellationRequested();
             context.Collect(sheet);
+            var own = SheetNotes.Of(book, sheet, MaxRows, MaxColumns);
+            if (own.Count > 0 && notes.Count(n => n.Count > 0) >= XlsNotes.MaxDrawings)
+            {
+                book.LeaveOut(SheetNotes.Part, own.Count);
+                own.Clear();
+            }
+            foreach (var note in own)
+                context.NoteRuns(note);
+            notes.Add(own);
         }
         context.Styles.Palette.Assign();
 
-        var (globals, sheetOffsets) = Globals(book, sheets, names, context, template);
+        var (globals, sheetOffsets) = Globals(book, sheets, names, context, template, [.. notes.Select(n => n.Count)]);
         var links = SheetLinks.Names(sheets, names);
         using var fonts = new SheetFonts();
         var parts = new List<byte[]> { globals };
         var offset = (long)globals.Length;
+        var (drawing, cluster) = (0, 1);
         for (var i = 0; i < sheets.Count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (offset > int.MaxValue)
                 throw new InvalidDataException("The workbook is too large for an Excel 97–2003 file.");
             BinaryPrimitives.WriteInt32LittleEndian(globals.AsSpan(sheetOffsets[i]), (int)offset);
-            var part = SheetStream(book, sheets[i], links, context, (int)offset, selected: i == Worksheet.Active(sheets), fonts, cancellationToken);
+            IEnumerable<(int Id, byte[] Data)> boxes = [];
+            if (notes[i].Count > 0)
+            {
+                boxes = XlsNotes.Records(Notes(book, sheets[i], notes[i], context, fonts), ++drawing, cluster);
+                cluster = XlsNotes.Next(cluster, notes[i].Count);
+            }
+            var part = SheetStream(book, sheets[i], links, context, (int)offset, selected: i == Worksheet.Active(sheets), fonts, boxes, cancellationToken);
             parts.Add(part);
             offset += part.Length;
         }
@@ -186,6 +203,10 @@ internal static class XlsWriter
         public int StringReferences { get; private set; }
         public bool Clipped { get; set; }
 
+        /// <summary>The fonts of a note's text, which the workbook gets when they are new.</summary>
+        public List<(int Start, int Font)> NoteRuns(SheetNote note) =>
+            [.. (CellRuns.Of(note.Cell) ?? [(0, note.Cell.Style)]).Select(run => (run.Start, Styles.CellFont(run.Font)))];
+
         public void Collect(Worksheet sheet)
         {
             foreach (var (row, cells) in sheet.Rows)
@@ -222,7 +243,8 @@ internal static class XlsWriter
     // ───────────────────────── Globals ─────────────────────────
 
     /// <summary>The globals substream, and where each BOUNDSHEET's offset to its sheet goes.</summary>
-    private static (byte[] Stream, List<int> SheetOffsets) Globals(Workbook book, IList<Worksheet> sheets, List<string> names, Context context, bool template)
+    private static (byte[] Stream, List<int> SheetOffsets) Globals(Workbook book, IList<Worksheet> sheets, List<string> names, Context context, bool template,
+        List<int> notes)
     {
         var w = new RecordWriter();
         w.Record(Bof, BofData(0x0005));
@@ -302,6 +324,8 @@ internal static class XlsWriter
             }
         }
 
+        if (notes.Any(n => n > 0))
+            w.Long(0x00EB, XlsNotes.Group(notes)); // MSODRAWINGGROUP
         SharedStrings(w, context);
         w.Record(Eof, []);
         return (w.ToArray(), sheetOffsets);
@@ -392,9 +416,24 @@ internal static class XlsWriter
 
     // ───────────────────────── Worksheets ─────────────────────────
 
+    /// <summary>The notes with their fonts' indexes and their boxes in BIFF8's measures.</summary>
+    private static List<XlsNotes.Note> Notes(Workbook book, Worksheet sheet, List<SheetNote> notes, Context context, SheetFonts fonts)
+    {
+        var places = new SheetNotes.Places(sheet, fonts.Pixels(book.DefaultFontName, book.DefaultFontSize).DigitWidth, MaxRows, MaxColumns);
+        static int Part(double offset, double size, int parts) => size <= 0 ? 0 : (int)Math.Clamp(Math.Round(offset / size * parts), 0, parts - 1);
+        return [.. notes.Select(note =>
+        {
+            var (left, x1, top, y1, right, x2, bottom, y2) = places.Of(note);
+            var (fill, line) = SheetNotes.Colors(note);
+            return new XlsNotes.Note(note.Row, note.Column, note.Cell.Text, context.NoteRuns(note), note.Author, note.Shown,
+                (left, Part(x1, places.Width(left), 1024), top, Part(y1, places.Height(top), 256), right, Part(x2, places.Width(right), 1024), bottom, Part(y2, places.Height(bottom), 256)), fill, line);
+        })];
+    }
+
     /// <param name="names">The sheets' names in the file by the workbook's.</param>
+    /// <param name="notes">The records of its notes.</param>
     private static byte[] SheetStream(Workbook book, Worksheet sheet, IReadOnlyDictionary<string, string> names, Context context, int offset, bool selected, SheetFonts fonts,
-        CancellationToken cancellationToken)
+        IEnumerable<(int Id, byte[] Data)> notes, CancellationToken cancellationToken)
     {
         var w = new RecordWriter(offset);
         var setup = sheet.PageSetup;
@@ -489,6 +528,9 @@ internal static class XlsWriter
             dbCells.Add(w.Position);
             w.Record(0x00D7, [.. U32(w.Position - firstRow), .. offsets.SelectMany(o => U16(o))]);
         }
+
+        foreach (var (id, data) in notes)
+            w.Record(id, data);
 
         // WINDOW2: gridlines, headings and zeros shown, default gridline colour, outline symbols; the first sheet selected.
         var frozen = sheet.FrozenRows is > 0 and < MaxRows ? sheet.FrozenRows : 0;

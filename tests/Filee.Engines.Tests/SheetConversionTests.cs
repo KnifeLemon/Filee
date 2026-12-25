@@ -9,6 +9,7 @@ using System.Xml.Linq;
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Validation;
+using Filee.Engines.Hwp.Binary;
 using Filee.Engines.Office;
 using Filee.Engines.Office.Sheets;
 
@@ -385,6 +386,97 @@ public class SheetConversionTests(EngineFixture fx) : IClassFixture<EngineFixtur
         for (var row = 0; row < 3000; row++)
             Assert.Equal(Looks(book, sheet.Get(row, 0)!), Looks(back, back.Sheets[0].Get(row, 0)!));
     }
+
+    // ───────────────────────── Notes ─────────────────────────
+
+    [Theory]
+    [InlineData("xlsx")]
+    [InlineData("xls")]
+    [InlineData("ods")]
+    public void Notes_keep_their_text_author_and_place(string format)
+    {
+        var book = new Workbook();
+        var (first, plain, second) = (new Worksheet("One"), new Worksheet("Two"), new Worksheet("Three"));
+        book.Sheets.AddRange([first, plain, second]);
+        first.Set(0, 0, new SheetCell("a", CellStyle.Default));
+        first.Merges.Add(new CellRange(10, 0, 11, 1));
+        first.Set(10, 0, new SheetCell("merged", CellStyle.Default));
+        CellRun[] runs = [new("Kim:") { Bold = true, FontName = "Tahoma", FontSize = 9 }, new("\ncheck <this> & 한글") { FontName = "Tahoma", FontSize = 9 }];
+        first.Comments.Add(new SheetComment(0, 0, string.Concat(runs.Select(r => r.Text))) { Runs = runs, Author = "Kim" });
+        first.Comments.Add(new SheetComment(4, 3, "On an empty cell") { Shown = true });
+        first.Comments.Add(new SheetComment(11, 1, "In a merged one") { Author = new string('n', 80) });
+        first.Comments.Add(new SheetComment(20, 0, "Why?") { Threaded = true, Author = "Ann", Replies = [("Bob", "Because."), (null, "Fine")] });
+        first.Comments.Add(new SheetComment(65_535, 255, new string('가', 20_000)) { Author = "End" });
+        for (var i = 0; i < 2500; i++) // more shapes than a thousand of ids holds
+            second.Comments.Add(new SheetComment(i, i % 3, "Note " + i.ToString(CultureInfo.InvariantCulture)));
+
+        var path = Save(book, format);
+        var back = ReadWhole(path);
+
+        Assert.Empty(book.LeftOut);
+        Assert.Equal([5, 0, 2500], back.Sheets.Select(s => s.Comments.Count));
+        var notes = back.Sheets[0].Comments.ToDictionary(n => (n.Row, n.Column));
+        Assert.Equal(("Kim:\ncheck <this> & 한글", "Kim", false), (notes[(0, 0)].Text, notes[(0, 0)].Author, notes[(0, 0)].Shown));
+        if (format != "ods")
+            Assert.Equal([("Kim:", true), ("\ncheck <this> & 한글", false)], notes[(0, 0)].Runs!.Select(r => (r.Text, r.Bold == true)));
+        Assert.Equal(("On an empty cell", true), (notes[(4, 3)].Text, notes[(4, 3)].Shown));
+        Assert.Equal(new string('n', format == "xls" ? 54 : 80), notes[(11, 1)].Author);
+        Assert.Equal("Ann:\nWhy?\nBob:\nBecause.\nFine", notes[(20, 0)].Text);
+        Assert.Equal(new string('가', 20_000), notes[(65_535, 255)].Text);
+        Assert.All(back.Sheets[2].Comments, (note, i) => Assert.Equal((i, i % 3, "Note " + i.ToString(CultureInfo.InvariantCulture)), (note.Row, note.Column, note.Text)));
+        if (format == "xls")
+            Assert.Empty(Read(path).Sheets[0].Comments); // as ever: the printer has no notes of XLS
+        else
+            Assert.Equal((3, 4), (notes[(4, 3)].Column, notes[(4, 3)].Row));
+        if (format != "ods")
+        {
+            // Excel's own place for a note: beside its cell, 108 points wide.
+            var box = notes[(4, 3)].Box!;
+            Assert.Equal((3, 4), (box.Row, box.Column));
+            Assert.InRange(box.To!.Value.Column, 5, 7);
+            Assert.InRange(box.To!.Value.Row, 6, 8);
+        }
+    }
+
+    [Fact]
+    public void Xls_leaves_out_notes_past_its_sheet_and_counts_them()
+    {
+        var book = new Workbook { Sheets = { new Worksheet("S") { Comments = { new SheetComment(65_536, 0, "a"), new SheetComment(0, 256, "b"), new SheetComment(1, 1, "c"), new SheetComment(1, 1, "twice") } } } };
+        Assert.Equal("c", Assert.Single(ReadWhole(Save(book, "xls")).Sheets[0].Comments).Text);
+        Assert.Equal(3, book.LeftOut["comments"]);
+    }
+
+    [Fact]
+    public void Damaged_xls_notes_do_not_stop_the_reader()
+    {
+        var book = new Workbook { Sheets = { new Worksheet("S") { Comments = { new SheetComment(1, 1, "Some text") { Author = "Kim" }, new SheetComment(2, 1, "More") } } } };
+        SheetLinks.Add(book, book.Sheets[0], new CellRange(0, 0, 0, 0), "https://filee.sh", "x", "tip");
+        CellRun[] runs = [new("rich "), new("text") { Bold = true }];
+        book.Sheets[0].Set(0, 0, new SheetCell("rich text", CellStyle.Default) { Runs = runs });
+        var stream = XlsWriter.Build(book, template: false, out _);
+        var random = new Random(5353);
+        for (var i = 0; i < 1500; i++)
+        {
+            var copy = (byte[])stream.Clone();
+            for (var n = 0; n < 4; n++)
+                copy[random.Next(copy.Length)] = (byte)random.Next(256);
+            var path = Path.Combine(_damaged ??= fx.NewFolder(), "damaged.xls");
+            var file = new CompoundFileWriter();
+            file.Add("Workbook", copy);
+            using (var output = File.Create(path))
+                file.Write(output);
+            try
+            {
+                XlsReader.Read(path, whole: true, Cancel);
+            }
+            catch (Exception exception) when (exception is InvalidDataException or Core.Conversion.ConversionRefusedException)
+            {
+                // Told as a damaged file.
+            }
+        }
+    }
+
+    private string? _damaged;
 
     [Fact]
     public void Rows_and_columns_before_the_first_are_not_measured()

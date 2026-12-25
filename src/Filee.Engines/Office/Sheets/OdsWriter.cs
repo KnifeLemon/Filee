@@ -26,7 +26,8 @@ internal static class OdsWriter
         "xmlns:number=\"urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0\" " +
         "xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" " +
         "xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" " +
-        "xmlns:xlink=\"http://www.w3.org/1999/xlink\"";
+        "xmlns:xlink=\"http://www.w3.org/1999/xlink\" " +
+        "xmlns:dc=\"http://purl.org/dc/elements/1.1/\"";
 
     /// <summary>Columns written per sheet: LibreOffice before 7.4 stops at 1024 and warns about anything beyond.</summary>
     private const int SheetColumns = 1024;
@@ -60,7 +61,7 @@ internal static class OdsWriter
         var written = SheetLinks.Names(sheets, names);
         var active = Worksheet.Active(sheets);
         for (var i = 0; i < sheets.Count; i++)
-            Table(body, sheets[i], names[i], styles, pictures, digit, Links(book, sheets[i], written), hidden: i != active && sheets[i].Visibility != SheetVisibility.Visible);
+            Table(body, sheets[i], names[i], styles, pictures, digit, Links(book, sheets[i], written), SheetNotes.Of(book, sheets[i]).ToDictionary(n => (n.Row, n.Column)), hidden: i != active && sheets[i].Visibility != SheetVisibility.Visible);
 
         var content = Declaration +
                       $"<office:document-content {Namespaces} office:version=\"{Version}\"><office:automatic-styles>{styles.Xml()}</office:automatic-styles>" +
@@ -124,13 +125,14 @@ internal static class OdsWriter
 
     /// <param name="digit">The width of the default font's digits in pixels: Excel counts column widths in them.</param>
     private static void Table(StringBuilder sb, Worksheet sheet, string name, AutomaticStyles styles, CellPictureFiles pictures, int digit,
-        Dictionary<(int Row, int Column), Link> links, bool hidden)
+        Dictionary<(int Row, int Column), Link> links, Dictionary<(int Row, int Column), SheetNote> notes, bool hidden)
     {
         var standard = SheetPagination.StandardWidth(sheet, digit);
         double Points(int column) => sheet.ColumnWidths.TryGetValue(column, out var own) ? SheetPagination.WidthPoints(sheet, own, digit) : standard;
         var range = sheet.UsedRange();
-        var right = range?.Right ?? 0;
-        var bottom = range?.Bottom ?? 0;
+        var right = Math.Max(range?.Right ?? 0, notes.Count == 0 ? 0 : notes.Keys.Max(n => n.Column));
+        var bottom = Math.Max(range?.Bottom ?? 0, notes.Count == 0 ? 0 : notes.Keys.Max(n => n.Row));
+        var noteRows = notes.Keys.Select(n => n.Row).ToHashSet();
         sb.Append(CultureInfo.InvariantCulture, $"<table:table table:name=\"{Escape(name)}\" table:style-name=\"{AutomaticStyles.Table(hidden)}\">");
 
         for (var c = 0; c <= right;)
@@ -161,16 +163,17 @@ internal static class OdsWriter
                         covered.Add((r, c));
         }
 
+        var full = covered.Select(c => c.Item1).Concat(noteRows).ToHashSet(); // rows with something besides their cells
         for (var r = 0; r <= bottom;)
         {
             var height = sheet.RowHeights.TryGetValue(r, out var points) ? points : (double?)null;
             var collapsed = sheet.HiddenRows.Contains(r);
             var visibility = collapsed ? " table:visibility=\"collapse\"" : "";
-            if (IsEmptyRow(sheet, r, right, covered))
+            if (IsEmptyRow(sheet, r, full))
             {
                 // Runs of empty rows alike become one repeated row.
                 var count = 1;
-                while (r + count <= bottom && IsEmptyRow(sheet, r + count, right, covered) && sheet.HiddenRows.Contains(r + count) == collapsed &&
+                while (r + count <= bottom && IsEmptyRow(sheet, r + count, full) && sheet.HiddenRows.Contains(r + count) == collapsed &&
                        (sheet.RowHeights.TryGetValue(r + count, out var next) ? next : (double?)null) == height)
                     count++;
                 sb.Append(CultureInfo.InvariantCulture, $"<table:table-row table:style-name=\"{styles.Row(height)}\"{Repeated("rows", count)}{visibility}><table:table-cell{Repeated("columns", right + 1)}/></table:table-row>");
@@ -183,17 +186,24 @@ internal static class OdsWriter
             {
                 var cell = sheet.Get(r, c);
                 var isCovered = covered.Contains((r, c));
-                if (isCovered || cell is null && !anchors.ContainsKey((r, c)))
+                var note = noteRows.Contains(r) && notes.TryGetValue((r, c), out var found) ? Note(found, styles) : "";
+                if (isCovered && note.Length > 0)
+                {
+                    sb.Append("<table:covered-table-cell>").Append(note).Append("</table:covered-table-cell>");
+                    c++;
+                    continue;
+                }
+                if (isCovered || cell is null && note.Length == 0 && !anchors.ContainsKey((r, c)))
                 {
                     var count = 1;
-                    while (c + count <= right && covered.Contains((r, c + count)) == isCovered && (isCovered || sheet.Get(r, c + count) is null && !anchors.ContainsKey((r, c + count))))
+                    while (c + count <= right && covered.Contains((r, c + count)) == isCovered && !(noteRows.Contains(r) && notes.ContainsKey((r, c + count))) && (isCovered || sheet.Get(r, c + count) is null && !anchors.ContainsKey((r, c + count))))
                         count++;
                     sb.Append(isCovered ? "<table:covered-table-cell" : "<table:table-cell").Append(Repeated("columns", count)).Append("/>");
                     c += count;
                     continue;
                 }
                 var frame = cell?.Picture is { } picture ? Frame(picture.PlaceIn(sheet, r, c, cell.Style), pictures.Name(picture)) : "";
-                Cell(sb, cell, anchors.TryGetValue((r, c), out var merge) ? merge : null, styles, frame, links.GetValueOrDefault((r, c)));
+                Cell(sb, cell, anchors.TryGetValue((r, c), out var merge) ? merge : null, styles, note, frame, links.GetValueOrDefault((r, c)));
                 c++;
             }
             sb.Append("</table:table-row>");
@@ -202,15 +212,25 @@ internal static class OdsWriter
         sb.Append("</table:table>");
     }
 
-    private static bool IsEmptyRow(Worksheet sheet, int row, int right, HashSet<(int, int)> covered) =>
-        !sheet.Rows.ContainsKey(row) && !Enumerable.Range(0, right + 1).Any(c => covered.Contains((row, c)));
+    private static bool IsEmptyRow(Worksheet sheet, int row, HashSet<int> full) => !sheet.Rows.ContainsKey(row) && !full.Contains(row);
 
     /// <summary>A picture anchored to its cell, <paramref name="box"/> in points from the cell's corner.</summary>
     private static string Frame(SkiaSharp.SKRect box, string file) => string.Create(CultureInfo.InvariantCulture,
         $"<draw:frame svg:x=\"{box.Left:0.##}pt\" svg:y=\"{box.Top:0.##}pt\" svg:width=\"{box.Width:0.##}pt\" svg:height=\"{box.Height:0.##}pt\"><draw:image xlink:href=\"Pictures/{file}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/></draw:frame>");
 
+    /// <summary>A note as an annotation; Calc places its box itself, and gives text without a style its own font.</summary>
+    private static string Note(SheetNote note, AutomaticStyles styles)
+    {
+        var sb = new StringBuilder("<office:annotation").Append(note.Shown ? " office:display=\"true\">" : ">");
+        if (note.Author is { Length: > 0 } author)
+            sb.Append(CultureInfo.InvariantCulture, $"<dc:creator>{Escape(author)}</dc:creator>");
+        Paragraphs(sb, note.Cell, styles, null);
+        return sb.Append("</office:annotation>").ToString();
+    }
+
+    /// <param name="note">The note on the cell, or "".</param>
     /// <param name="frame">The picture that is the cell's value, or "".</param>
-    private static void Cell(StringBuilder sb, SheetCell? cell, CellRange? merge, AutomaticStyles styles, string frame, Link? link)
+    private static void Cell(StringBuilder sb, SheetCell? cell, CellRange? merge, AutomaticStyles styles, string note, string frame, Link? link)
     {
         sb.Append("<table:table-cell");
         if (merge is { } m)
@@ -222,7 +242,7 @@ internal static class OdsWriter
         }
         if (cell is null)
         {
-            sb.Append("/>");
+            sb.Append(note.Length == 0 ? "/>" : ">" + note + "</table:table-cell>");
             return;
         }
 
@@ -249,12 +269,12 @@ internal static class OdsWriter
         if (styles.Cell(cell.Style, dataStyle) is { } styleName)
             sb.Append(CultureInfo.InvariantCulture, $" table:style-name=\"{styleName}\"");
 
-        if (cell.Text.Length == 0 && frame.Length == 0)
+        if (cell.Text.Length == 0 && frame.Length == 0 && note.Length == 0)
         {
             sb.Append("/>");
             return;
         }
-        sb.Append('>').Append(frame);
+        sb.Append('>').Append(note).Append(frame);
         if (cell.Text.Length > 0)
             Paragraphs(sb, cell, styles, link);
         sb.Append("</table:table-cell>");

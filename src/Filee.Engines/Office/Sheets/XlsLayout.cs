@@ -90,6 +90,10 @@ internal static class XlsLayout
         /// <summary>The hyperlinks (HLINK records) with their tooltips, for another spreadsheet.</summary>
         public List<(CellRange Range, string? Address, string? Location, string? Tooltip)> Links { get; } = [];
 
+        /// <summary>The notes on cells, for another spreadsheet, and how many of an older file weren't read.</summary>
+        public List<SheetComment> Notes { get; } = [];
+        public int LostNotes { get; set; }
+
         /// <summary>The first object the sheet printer doesn't draw (pictures, text boxes, ..., charts not read), or null.</summary>
         public string? FirstObject { get; set; }
     }
@@ -393,6 +397,10 @@ internal static class XlsLayout
         string? headerText = null, footerText = null;
         var frozen = false;
         var splitRow = 0;
+        int? noteObject = null; // the note whose text comes next
+        var noteTexts = new Dictionary<int, (string Text, List<(int, int)> Runs)>();
+        var noteBoxes = new Dictionary<int, Anchor>();
+        var notes = new List<(int Row, int Column, int Object, string? Author, bool Shown)>();
         foreach (var record in file.Records(offset))
         {
             // The records most sheets consist of aren't looked at again when only the layout is asked for.
@@ -407,6 +415,9 @@ internal static class XlsLayout
                 case 0x005D when data.Length >= 6: // OBJ: the object's type is at offset 4, in BIFF8's ftCmo as in BIFF5's header
                     {
                         var kind = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(4));
+                        noteObject = kind == 0x19 && cells is { Rich: true } ? XlsNotes.ObjectId(data) : null;
+                        if (noteObject is { } noteBox && anchor is { } corners && noteBoxes.Count < SheetComments.MaxComments)
+                            noteBoxes[noteBox] = corners;
                         if (chartObject is { Prints: true })
                             sheet.FirstObject ??= "charts"; // a chart OBJ without its substream
                         chartObject = null;
@@ -529,7 +540,23 @@ internal static class XlsLayout
                 case 0x0081 when data.Length >= 2: // WSBOOL
                     fitToPage = (BinaryPrimitives.ReadUInt16LittleEndian(data) & 0x0100) != 0;
                     break;
-                case 0x01B8 when biff8 && cells is not null && sheet.Links.Count <= SheetLinks.MaxLinks: // HLINK
+                case 0x01B6 when noteObject is { } textOf && data.Length >= 14: // TXO: a note's text
+                    noteObject = null;
+                    if (noteTexts.Count < SheetComments.MaxComments)
+                    {
+                        var runs = new List<(int, int)>();
+                        var text = new XlsText(record).TextObject(BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(10)), runs, BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(12)) / 8 - 1);
+                        noteTexts[textOf] = (text, runs);
+                    }
+                    break;
+                case 0x001C when biff8 && cells is { Rich: true }: // NOTE
+                    if (notes.Count < SheetComments.MaxComments && XlsNotes.Read(record) is { } note)
+                        notes.Add(note);
+                    break;
+                case 0x001C when cells is { Rich: true } && data.Length >= 2 && BinaryPrimitives.ReadUInt16LittleEndian(data) != 0xFFFF: // NOTE, BIFF5 and older (0xFFFF: more of the one before)
+                    sheet.LostNotes++;
+                    break;
+                case 0x01B8 when biff8 && cells is { Rich: true } && sheet.Links.Count <= SheetLinks.MaxLinks: // HLINK
                     if (XlsLinks.Read(data) is { } link)
                         sheet.Links.Add(link);
                     break;
@@ -593,6 +620,21 @@ internal static class XlsLayout
             {
                 To = (where.Row2, where.Column2, where.Dx2 / 1024.0 * ColumnPoints(sheet, where.Column2), where.Dy2 / 256.0 * RowPoints(sheet, where.Row2)),
             });
+        }
+        foreach (var (row, column, id, author, shown) in notes)
+        {
+            if (!noteTexts.TryGetValue(id, out var note))
+                continue;
+            var box = noteBoxes.TryGetValue(id, out var at) && at.Column2 >= at.Column1 && at.Row2 >= at.Row1
+                ? SheetComments.DefaultBox(new SheetComment(row, column, "")) with
+                {
+                    Row = at.Row1,
+                    Column = at.Column1,
+                    OffsetX = at.Dx1 / 1024.0 * ColumnPoints(sheet, at.Column1),
+                    OffsetY = at.Dy1 / 256.0 * RowPoints(sheet, at.Row1),
+                    To = (at.Row2, at.Column2, at.Dx2 / 1024.0 * ColumnPoints(sheet, at.Column2), at.Dy2 / 256.0 * RowPoints(sheet, at.Row2)),
+                } : null;
+            sheet.Notes.Add(new SheetComment(row, column, note.Text) { Author = author, Shown = shown, Box = box, Runs = note.Runs.Count > 0 ? cells!.Pieces(note.Text, note.Runs) : null });
         }
         return sheet;
     }

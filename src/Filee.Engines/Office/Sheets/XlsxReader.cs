@@ -859,6 +859,7 @@ internal sealed class XlsxReader
         if (_package.TargetOfType(partPath, "/comments") is not { } part || _package.Part(part)?.Root is not { } comments)
             return;
         var vml = SheetComments.Vml(_package, _package.Target(partPath, (string?)xml.Element(S + "legacyDrawing")?.Attribute(R + "id")));
+        List<string> authors = _whole ? [.. (comments.Element(S + "authors")?.Elements(S + "author") ?? []).Take(SheetComments.MaxComments).Select(a => a.Value)] : [];
         foreach (var comment in comments.Element(S + "commentList")?.Elements(S + "comment") ?? [])
         {
             if (sheet.Comments.Count >= SheetComments.MaxComments)
@@ -866,7 +867,7 @@ internal sealed class XlsxReader
             if (!CellRange.TryParseCell((string?)comment.Attribute("ref") ?? "", out var row, out var column) || comment.Element(S + "text") is not { } text)
                 continue;
             var (plain, runs) = RichText(text);
-            SheetComments.Add(sheet, row, column, plain, runs, vml);
+            SheetComments.Add(sheet, row, column, plain, runs, vml, SheetComments.Author(authors, Index(comment, "authorId")));
         }
     }
 

@@ -348,7 +348,12 @@ internal sealed class XlsCells(XlsFile file, long maxCells, long maxTextCharacte
             return null;
         if (_richStrings.TryGetValue(index, out var known))
             return known;
-        var text = _strings[index];
+        return _richStrings[index] = Pieces(_strings[index], starts);
+    }
+
+    /// <summary>A text in the pieces its formatting runs make, each in its font.</summary>
+    public List<CellRun> Pieces(string text, IReadOnlyList<(int Start, int Font)> starts)
+    {
         var runs = new List<CellRun>();
         var (at, look) = (0, new CellRun(""));
         foreach (var (start, font) in starts)
@@ -358,10 +363,10 @@ internal sealed class XlsCells(XlsFile file, long maxCells, long maxTextCharacte
             if (start > at)
                 runs.Add(look with { Text = text[at..start] });
             if (start >= at)
-                (at, look) = (start, RunFont(font) ?? new CellRun(""));
+                (at, look) = (start, RunFont?.Invoke(font) ?? new CellRun(""));
         }
         runs.Add(look with { Text = text[at..] });
-        return _richStrings[index] = runs;
+        return runs;
     }
 
     private void Text(Place place, string text) => Set(place, new SheetCell(text, StyleOf(place)));
@@ -578,6 +583,28 @@ internal struct XlsText(XlsRecord record)
             runs.Add((U16(), U16()));
         Skip(runCount * 4L + phonetic);
         return text;
+    }
+
+    /// <summary>The text of a TXO record, which is in the CONTINUE records after it: its characters, then its formatting runs.</summary>
+    /// <param name="count">Characters the record says there are.</param>
+    /// <param name="runs">Gets the runs: first character and font.</param>
+    /// <param name="runCount">Runs the record says there are.</param>
+    public string TextObject(int count, List<(int Start, int Font)> runs, int runCount)
+    {
+        _at = _end;
+        var pieces = new StringBuilder();
+        while (pieces.Length < count && Next())
+        {
+            var wide = (_stream[_at++] & 0x01) != 0;
+            pieces.Append(Characters(Math.Min(count - pieces.Length, wide ? (_end - _at) / 2 : _end - _at), wide));
+        }
+        _at = _end;
+        for (; runCount > 0 && !AtEnd; runCount--)
+        {
+            runs.Add((U16(), U16()));
+            Skip(4);
+        }
+        return pieces.ToString();
     }
 
     private string Characters(int count, bool wide)

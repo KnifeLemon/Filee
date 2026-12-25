@@ -114,6 +114,13 @@ internal static class SheetComments
     }
 
     /// <summary>
+    /// The author a comments part names for a note, for another spreadsheet: printed notes have only the name Excel put
+    /// into their text. The "tc={...}" of a threaded comment's stand-in is no name.
+    /// </summary>
+    public static string? Author(IReadOnlyList<string> authors, int index) =>
+        index >= 0 && index < authors.Count && authors[index] is { Length: > 0 } name && !name.StartsWith("tc={", StringComparison.Ordinal) ? name : null;
+
+    /// <summary>
     /// Adds a note to <paramref name="sheet"/> with what the VML says about its cell; past <see cref="MaxComments"/>
     /// notes are left out.
     /// </summary>

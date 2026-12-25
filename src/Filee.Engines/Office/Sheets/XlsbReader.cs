@@ -1421,6 +1421,7 @@ internal sealed partial class XlsbReader
             return;
         var authors = new List<string>();
         (int Row, int Column)? cell = null;
+        var author = -1;
         var records = new Records(stream, partPath, this);
         while (records.Next() && sheet.Comments.Count < SheetComments.MaxComments)
         {
@@ -1431,14 +1432,14 @@ internal sealed partial class XlsbReader
                     break;
                 case BeginComment:
                     var begin = records.Fields();
-                    begin.I32(); // iauthor
+                    author = begin.I32();
                     var (top, _, left, _) = (begin.U32(), begin.U32(), begin.U32(), begin.U32());
                     cell = top <= SheetPagination.MaxRow && left <= SheetPagination.MaxColumn ? ((int)top, (int)left) : null;
                     break;
                 case CommentText when cell is { } at:
                     var text = records.Fields();
                     var (plain, runs) = RichText(ref text);
-                    SheetComments.Add(sheet, at.Row, at.Column, plain, runs, vml);
+                    SheetComments.Add(sheet, at.Row, at.Column, plain, runs, vml, _whole ? SheetComments.Author(authors, author) : null);
                     cell = null;
                     break;
             }
