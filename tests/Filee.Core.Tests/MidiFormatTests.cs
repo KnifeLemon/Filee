@@ -137,6 +137,26 @@ public class MidiFormatTests
     }
 
     [Fact]
+    public void Existing_libraries_learn_mxl_and_the_midi_target_without_taking_custom_claims()
+    {
+        var presets = BuiltInData.CreatePresets();
+        var profiles = BuiltInData.CreateProfiles();
+        var audio = profiles.Single(p => p.Id == "audio");
+        audio.Extensions.Remove("mxl");
+        presets.RemoveAll(p => p.Id == "to-mid");
+
+        Assert.True(SettingsMigrations.ApplyToLibrary(157, presets, profiles));
+        Assert.Contains("mxl", audio.Extensions);
+        Assert.Single(presets, p => p.Id == "to-mid");
+        Assert.False(SettingsMigrations.ApplyToLibrary(157, presets, profiles));
+
+        audio.Extensions.Remove("mxl");
+        profiles.Insert(0, new ToolbarProfile { Id = "my-scores", Name = "Scores", Extensions = ["MXL"] });
+        Assert.False(SettingsMigrations.ApplyToLibrary(157, presets, profiles));
+        Assert.DoesNotContain("mxl", audio.Extensions, StringComparer.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void Shared_preset_versions_lists_mid_musicxml_and_mxl()
     {
         Assert.True(SharedPresetVersions.Formats.TryGetValue("mid", out var midVersion));

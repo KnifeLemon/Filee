@@ -324,7 +324,7 @@
   "notice.pdfa_form_fields": "PDF/A dibuat: kolom formulir tidak lagi bisa diisi",
   "notice.pdf_clean_unlocked": "File asli dikunci dari perubahan; salinan yang dibersihkan tidak",
   "notice.cmyk_render_failed": "File ini CMYK, tetapi Ghostscript tidak bisa menggambarnya, jadi disimpan sebagai RGB",
-  "notice.musicxml_simplified": "Sebagian notasi (not hias, dinamika, artikulasi, atau perubahan instrumen) tidak ditulis ke MIDI",
+  "notice.musicxml_simplified": "Sebagian notasi (perkusi tak bernada, lompatan D.C./D.S., not hias, dinamika, artikulasi, atau perubahan instrumen) tidak ditulis ke MIDI",
   "notice.original_kept": "File asli dipertahankan, hasil konversi disimpan sebagai salinan",
   "notice.original_in_trash": "File asli ada di Tong Sampah, hasil konversi mempertahankan namanya sendiri",
   "notice.trash_original_kept": "File asli dipertahankan karena tidak dapat dipindahkan ke Tong Sampah",

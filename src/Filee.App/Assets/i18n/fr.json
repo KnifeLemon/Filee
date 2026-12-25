@@ -330,7 +330,7 @@
   "notice.pdfa_form_fields": "PDF/A créé : les champs du formulaire ne peuvent plus être remplis",
   "notice.pdf_clean_unlocked": "L'original était verrouillé contre les modifications ; la copie nettoyée ne l'est pas",
   "notice.cmyk_render_failed": "Ce fichier est en CMJN, mais Ghostscript n'a pas pu le dessiner : il a été enregistré en RVB",
-  "notice.musicxml_simplified": "Certaines notations (notes d'agrément, nuances, articulations ou changements d'instrument) ne sont pas représentées dans le MIDI",
+  "notice.musicxml_simplified": "Certaines notations (percussions sans hauteur, renvois D.C./D.S., notes d'agrément, nuances, articulations ou changements d'instrument) ne sont pas représentées dans le MIDI",
   "notice.original_kept": "L'original a été conservé, le résultat a été enregistré en copie",
   "notice.original_in_trash": "L'original est dans la Corbeille, le résultat a gardé son propre nom",
   "notice.trash_original_kept": "L'original a été conservé, car il n'a pas pu être mis à la Corbeille",

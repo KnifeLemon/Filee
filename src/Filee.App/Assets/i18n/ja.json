@@ -324,7 +324,7 @@
   "notice.pdfa_form_fields": "PDF/A に変換しました。フォームの入力欄には入力できなくなりました",
   "notice.pdf_clean_unlocked": "元のファイルは変更がロックされていましたが、クリーンアップしたコピーはロックされていません",
   "notice.cmyk_render_failed": "CMYK のファイルですが、Ghostscript で描画できなかったため RGB で保存しました",
-  "notice.musicxml_simplified": "一部の記譜（装飾音、強弱記号、アーティキュレーション、楽器変更）は MIDI に書き込まれません",
+  "notice.musicxml_simplified": "一部の記譜（音高のない打楽器、D.C./D.S. の反復、装飾音、強弱記号、アーティキュレーション、楽器変更）は MIDI に書き込まれません",
   "notice.original_kept": "元のファイルを残し、結果をコピーとして保存しました",
   "notice.original_in_trash": "元のファイルはごみ箱にあります。結果は別の名前のままです",
   "notice.trash_original_kept": "元のファイルをごみ箱に移動できなかったため、残しました",

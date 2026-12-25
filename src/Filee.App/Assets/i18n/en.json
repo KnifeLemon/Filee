@@ -330,7 +330,7 @@
   "notice.pdfa_form_fields": "Made PDF/A: its form fields can no longer be filled in",
   "notice.pdf_clean_unlocked": "The original was locked against changes; the cleaned copy isn't",
   "notice.cmyk_render_failed": "This file is CMYK, but Ghostscript couldn't draw it, so it was saved as RGB",
-  "notice.musicxml_simplified": "Some notation (grace notes, dynamics, articulations or instrument changes) isn't represented in the MIDI",
+  "notice.musicxml_simplified": "Some notation (unpitched percussion, D.C./D.S. jumps, grace notes, dynamics, articulations or instrument changes) isn't represented in the MIDI",
   "notice.original_kept": "The original was kept, the result was saved as a copy",
   "notice.original_in_trash": "The original is in the Recycle Bin / Trash, the result kept its own name",
   "notice.trash_original_kept": "The original was kept, it couldn't be moved to the Recycle Bin / Trash",

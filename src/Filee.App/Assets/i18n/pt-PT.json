@@ -330,7 +330,7 @@
   "notice.pdfa_form_fields": "PDF/A criado: os campos do formulário já não podem ser preenchidos",
   "notice.pdf_clean_unlocked": "O original estava bloqueado contra alterações; a cópia limpa não está",
   "notice.cmyk_render_failed": "Este ficheiro é CMYK, mas o Ghostscript não o conseguiu desenhar, por isso foi guardado em RGB",
-  "notice.musicxml_simplified": "Algumas notações (notas de ornamento, dinâmicas, articulações ou mudanças de instrumento) não são representadas no MIDI",
+  "notice.musicxml_simplified": "Algumas notações (percussão sem altura, saltos D.C./D.S., notas de ornamento, dinâmicas, articulações ou mudanças de instrumento) não são representadas no MIDI",
   "notice.original_kept": "O original foi mantido e o resultado foi guardado como cópia",
   "notice.original_in_trash": "O original está na Reciclagem ou no Lixo; o resultado manteve o seu próprio nome",
   "notice.trash_original_kept": "O original foi mantido porque não foi possível movê-lo para a Reciclagem ou para o Lixo",

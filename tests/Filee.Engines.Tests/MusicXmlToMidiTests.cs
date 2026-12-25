@@ -594,6 +594,33 @@ public class MusicXmlToMidiTests(EngineFixture fx) : IClassFixture<EngineFixture
         Assert.Equal([(60, 0L, 960L), (62, 960, 1920), (60, 1920, 2880), (64, 2880, 3840)], notes.Select(n => (n.Pitch, n.StartTick, n.EndTick)));
     }
 
+    // F = forward repeat, B = backward repeat, 1 / 2 / 12 / 3 = the endings a measure stands in; the measures are pitches 60, 61, ...
+    [Theory]
+    [InlineData("F,1B,2B,3", new[] { 60, 61, 60, 62, 60, 63 }, false)] // three endings, three passes
+    [InlineData("F,12B,3", new[] { 60, 61, 60, 61, 60, 62 }, false)]
+    [InlineData("F,B,-,B", new[] { 60, 61, 60, 61, 62, 63, 62, 63 }, false)] // the second repeat goes back to where the first one ended
+    [InlineData("F,1B,2,-,B", new[] { 60, 61, 60, 62, 63, 64, 63, 64 }, false)]
+    [InlineData("-,B,-", new[] { 60, 61, 60, 61, 62 }, false)]
+    [InlineData("F,1B,4,-", new[] { 60, 61, 62, 63 }, true)] // no pass 2 or 3: played once rather than leaving music out
+    public async Task Repeats_play_every_measure(string layout, int[] expected, bool noticed)
+    {
+        var measures = string.Concat(layout.Split(',').Select((marks, m) =>
+        {
+            var numbers = string.Join(",", marks.Where(char.IsDigit));
+            var left = (marks.Contains('F') ? "<repeat direction=\"forward\"/>" : "") + (numbers.Length > 0 ? $"<ending number=\"{numbers}\" type=\"start\"/>" : "");
+            var right = (numbers.Length > 0 ? $"<ending number=\"{numbers}\" type=\"stop\"/>" : "") + (marks.Contains('B') ? "<repeat direction=\"backward\"/>" : "");
+            return Measure((m == 0 ? Attributes("4") : "") + $"<barline location=\"left\">{left}</barline>" + Note(60 + m, 4)
+                + $"<barline location=\"right\">{right}</barline>", $"{m + 1}");
+        }));
+        var path = Path.Combine(fx.NewFolder(), "repeats.musicxml");
+        await File.WriteAllTextAsync(path, Score(Part("P1", measures)), TestContext.Current.CancellationToken);
+
+        var score = MusicXmlToMidi.Read(path, "musicxml", MusicXmlLimits.Default, TestContext.Current.CancellationToken, out var simplified);
+
+        Assert.Equal(expected, Assert.Single(score.Tracks).Notes.OrderBy(n => n.StartTick).Select(n => n.Pitch));
+        Assert.Equal(noticed, simplified);
+    }
+
     [Fact]
     public async Task Conflicting_part_repeat_markers_play_once_with_a_notice()
     {

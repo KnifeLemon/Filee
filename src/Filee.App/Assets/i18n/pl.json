@@ -330,7 +330,7 @@
   "notice.pdfa_form_fields": "Utworzono PDF/A: pól formularza nie można już wypełniać",
   "notice.pdf_clean_unlocked": "Oryginał był zablokowany przed zmianami; wyczyszczona kopia nie jest",
   "notice.cmyk_render_failed": "Ten plik jest w CMYK, ale Ghostscript nie mógł go narysować, więc zapisano go w RGB",
-  "notice.musicxml_simplified": "Niektóre oznaczenia (przednutki, dynamika, artykulacja lub zmiany instrumentu) nie są zapisane w MIDI",
+  "notice.musicxml_simplified": "Niektóre oznaczenia (perkusja bez wysokości dźwięku, skoki D.C./D.S., przednutki, dynamika, artykulacja lub zmiany instrumentu) nie są zapisane w MIDI",
   "notice.original_kept": "Oryginał został zachowany, wynik zapisano jako kopię",
   "notice.original_in_trash": "Oryginał jest w Koszu, wynik zachował własną nazwę",
   "notice.trash_original_kept": "Oryginał został zachowany, bo nie udało się przenieść go do Kosza",

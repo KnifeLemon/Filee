@@ -33,6 +33,7 @@ ko: Excalidraw 그림(.excalidraw)을 SVG, PDF와 이미지로 변환할 수 있
 ko: 사진 프리셋에 로고 워터마크를 넣을 수 있어요. 사진이 밝은지 어두운지 보고 로고를 흰색이나 검은색으로 맞춰요
 ko: Audacity 프로젝트(.aup4, .aup3)를 MP3, M4A 등 오디오로 변환할 수 있어요 (실시간 효과는 적용되지 않아요)
 ko: 참고문헌 파일(.ris)을 CSV와 엑셀 표로 변환할 수 있어요
+ko: MusicXML 악보(.musicxml, .mxl)를 MIDI로 변환할 수 있어요
 ko: 윈도우에서도 복사한 파일이나 이미지를 단축키로 변환할 수 있어요 (설정의 단축키에서 켜세요)
 en: In File Explorer, Ctrl + Alt + Space no longer leaves out one of the selected files
 en: Conversions no longer wait forever after the history could not be saved
@@ -47,6 +48,7 @@ en: Excalidraw drawings (.excalidraw) convert to SVG, PDF and pictures
 en: Picture presets can put your logo on every picture, white or black to stand out where it lands
 en: Audacity projects (.aup4, .aup3) convert to MP3, M4A and other audio; realtime effects aren't applied
 en: Reference files (.ris) convert to CSV and Excel tables
+en: MusicXML sheet music (.musicxml, .mxl) converts to MIDI
 en: On Windows too, a shortcut can convert the files or picture you copied (turn it on in Settings → Shortcuts)
 zh: 在资源管理器中按 Ctrl + Alt + Space 打开圆环时，不再漏掉一个选中的文件
 zh: 历史记录无法保存后，后续转换不再一直等待
@@ -61,6 +63,7 @@ zh: Excalidraw 绘图（.excalidraw）可转换为 SVG、PDF 和图片
 zh: 图片预设可以在每张图片上加上你的标志，并按所在位置的明暗自动用白色或黑色
 zh: Audacity 项目（.aup4、.aup3）可转换为 MP3、M4A 等音频（不应用实时效果）
 zh: 参考文献文件（.ris）可转换为 CSV 和 Excel 表格
+zh: MusicXML 乐谱（.musicxml、.mxl）可转换为 MIDI
 zh: Windows 上也可以用快捷键转换已复制的文件或图片（在“设置 → 快捷操作”中开启）
 -->
 
@@ -89,6 +92,12 @@ zh: Windows 上也可以用快捷键转换已复制的文件或图片（在“�
 - **Audacity projects convert to audio** (by @YusufMntm, #1767). Drop an `.aup4` or `.aup3` and get an MP3, M4A,
   FLAC, WAV or any other audio format, without opening Audacity. Clips, volume, envelopes, pan, mute and solo are mixed
   down. Realtime effects aren't applied and stretched clips are left out, and the result says so.
+
+- **Sheet music to MIDI** (by @HarryHeYu, #2236). MusicXML (`.musicxml`) and compressed MXL (`.mxl`), which MuseScore
+  and other notation programs save, become a `.mid` file. Repeats and numbered endings are played out, and transposing
+  instruments sound at the right pitch. Percussion without a pitch, D.C. and D.S. jumps, dynamics and instrument sounds
+  aren't in the MIDI, and the result says so. Add "MIDI" to a donut in Settings; the format belongs to the Pro audio
+  field.
 
 - **References (`.ris`) become a table** (by @luis3698, #2386). Files exported by Zotero, EndNote and library databases
   convert to CSV, Excel and the other table formats, one row per reference, with its title, authors, year, publication,

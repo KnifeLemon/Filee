@@ -330,7 +330,7 @@
   "notice.pdfa_form_fields": "Đã tạo PDF/A: không thể điền các trường biểu mẫu nữa",
   "notice.pdf_clean_unlocked": "Tệp gốc bị khóa chống sửa đổi; bản đã dọn dẹp thì không",
   "notice.cmyk_render_failed": "Tệp này là CMYK, nhưng Ghostscript không vẽ được nên đã lưu dưới dạng RGB",
-  "notice.musicxml_simplified": "Một số ký hiệu (nốt hoa mỹ, sắc thái, cách diễn tấu hoặc thay đổi nhạc cụ) không được ghi vào MIDI",
+  "notice.musicxml_simplified": "Một số ký hiệu (bộ gõ không cao độ, bước nhảy D.C./D.S., nốt hoa mỹ, sắc thái, cách diễn tấu hoặc thay đổi nhạc cụ) không được ghi vào MIDI",
   "notice.original_kept": "Bản gốc được giữ lại, kết quả được lưu thành bản sao",
   "notice.original_in_trash": "Bản gốc đã ở trong Thùng rác, kết quả giữ tên riêng của nó",
   "notice.trash_original_kept": "Bản gốc được giữ lại vì không thể chuyển vào Thùng rác",

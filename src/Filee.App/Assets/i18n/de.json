@@ -324,7 +324,7 @@
   "notice.pdfa_form_fields": "PDF/A erstellt: Die Formularfelder können nicht mehr ausgefüllt werden",
   "notice.pdf_clean_unlocked": "Das Original war gegen Änderungen gesperrt, die bereinigte Kopie ist es nicht",
   "notice.cmyk_render_failed": "Diese Datei ist CMYK, aber Ghostscript konnte sie nicht zeichnen, daher wurde sie als RGB gespeichert",
-  "notice.musicxml_simplified": "Einige Notation (Vorschlagsnoten, Dynamik, Artikulation oder Instrumentwechsel) wird nicht in MIDI übernommen",
+  "notice.musicxml_simplified": "Einige Notation (Schlagzeug ohne Tonhöhe, D.C.-/D.S.-Sprünge, Vorschlagsnoten, Dynamik, Artikulation oder Instrumentwechsel) wird nicht in MIDI übernommen",
   "notice.original_kept": "Das Original wurde beibehalten und das Ergebnis als Kopie gespeichert",
   "notice.original_in_trash": "Das Original liegt im Papierkorb. Das Ergebnis hat seinen eigenen Namen behalten",
   "notice.trash_original_kept": "Das Original wurde beibehalten, weil es sich nicht in den Papierkorb verschieben ließ",

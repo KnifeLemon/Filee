@@ -330,7 +330,7 @@
   "notice.pdfa_form_fields": "已產生 PDF/A：表單欄位無法再填寫",
   "notice.pdf_clean_unlocked": "原始檔案已鎖定禁止修改，清理後的副本未鎖定",
   "notice.cmyk_render_failed": "這是 CMYK 檔案，但 Ghostscript 無法繪製，所以儲存成了 RGB",
-  "notice.musicxml_simplified": "部分記號（裝飾音、力度、演奏法或樂器變更）未寫入 MIDI",
+  "notice.musicxml_simplified": "部分記號（無音高打擊樂、D.C./D.S. 反覆跳轉、裝飾音、力度、演奏法或樂器變更）未寫入 MIDI",
   "notice.original_kept": "已保留原始檔案，結果另存為副本",
   "notice.original_in_trash": "原始檔案已在資源回收筒/垃圾桶中，結果保留了自己的名稱",
   "notice.trash_original_kept": "已保留原始檔案，因為無法將其移到資源回收筒/垃圾桶",

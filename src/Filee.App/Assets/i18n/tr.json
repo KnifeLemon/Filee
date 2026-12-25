@@ -324,7 +324,7 @@
   "notice.pdfa_form_fields": "PDF/A oluşturuldu: form alanları artık doldurulamaz",
   "notice.pdf_clean_unlocked": "Asıl dosya değişikliklere karşı kilitliydi; temizlenen kopya kilitli değil",
   "notice.cmyk_render_failed": "Bu dosya CMYK ama Ghostscript onu çizemedi, bu yüzden RGB olarak kaydedildi",
-  "notice.musicxml_simplified": "Bazı gösterimler (süsleme notaları, dinamikler, artikülasyonlar veya enstrüman değişiklikleri) MIDI'ye aktarılmadı",
+  "notice.musicxml_simplified": "Bazı gösterimler (perdesiz vurmalılar, D.C./D.S. atlamaları, süsleme notaları, dinamikler, artikülasyonlar veya enstrüman değişiklikleri) MIDI'ye aktarılmadı",
   "notice.original_kept": "Özgün dosya korundu, sonuç kopya olarak kaydedildi",
   "notice.original_in_trash": "Özgün dosya Geri Dönüşüm Kutusu'nda / Çöp Sepeti'nde; sonuç kendi adını korudu",
   "notice.trash_original_kept": "Özgün dosya Geri Dönüşüm Kutusu'na taşınamadığı için korundu",

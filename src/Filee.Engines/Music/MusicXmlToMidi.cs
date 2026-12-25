@@ -1242,6 +1242,7 @@ internal static class MusicXmlToMidi
         int? activeStart = null;
         int? activeBackward = null;
         var activeTimes = 2;
+        var afterRepeat = 0; // where a backward repeat without a forward one goes back to
         var i = 0;
         var visited = 0;
         var time = Fraction.Zero;
@@ -1257,9 +1258,10 @@ internal static class MusicXmlToMidi
                 i++;
                 continue;
             }
-            if (measure.RepeatForward)
+            // On a later pass over the same section its state stays.
+            if (measure.RepeatForward && activeStart != i)
             {
-                if (activeStart.HasValue && activeStart.Value != i)
+                if (activeStart.HasValue)
                 {
                     if (activeBackward is { } previousEnd && i > previousEnd
                         && passes.GetValueOrDefault(activeStart.Value, 1) >= activeTimes)
@@ -1286,8 +1288,9 @@ internal static class MusicXmlToMidi
 
             if (measure.RepeatBackward)
             {
-                var start = activeStart ?? 0;
-                var times = Math.Max(1, measure.RepeatTimes);
+                var start = activeStart ?? afterRepeat;
+                // Three endings need three passes, whatever the first barline says.
+                var times = Math.Max(measure.RepeatTimes, HighestEnding(control.Measures, start, i));
                 var pass = passes.GetValueOrDefault(start, 1);
                 var endIndex = i;
                 activeStart = start;
@@ -1299,6 +1302,14 @@ internal static class MusicXmlToMidi
                     i = start;
                     continue;
                 }
+                // Without another ending to come, the repeated section is over.
+                if (i + 1 >= control.Measures.Count || control.Measures[i + 1].EndingNumbers.Count == 0)
+                {
+                    activeStart = null;
+                    activeBackward = null;
+                    activeTimes = 2;
+                    afterRepeat = i + 1;
+                }
             }
             if (measure.EndingStop && activeStart.HasValue && activeBackward is { } back
                 && i >= back && passes.GetValueOrDefault(activeStart.Value, 1) >= activeTimes)
@@ -1306,10 +1317,23 @@ internal static class MusicXmlToMidi
                 activeStart = null;
                 activeBackward = null;
                 activeTimes = 2;
+                afterRepeat = i + 1;
             }
             i++;
         }
-        return order.Count > 0;
+        // Music that no pass reaches must not be lost: the score is played once from start to end instead.
+        fallback = order.Distinct().Count() != control.Measures.Count;
+        return !fallback;
+    }
+
+    /// <summary>The highest ending number of the section that starts at <paramref name="start"/> and repeats at <paramref name="backward"/>.</summary>
+    private static int HighestEnding(IReadOnlyList<MeasureData> measures, int start, int backward)
+    {
+        var highest = 1;
+        for (var m = start; m < measures.Count && (m <= backward || (measures[m].EndingNumbers.Count > 0 && !measures[m].RepeatForward)); m++)
+            foreach (var number in measures[m].EndingNumbers)
+                highest = Math.Max(highest, number);
+        return highest;
     }
 
     private static MidiScore Build(Parser parser, MusicXmlLimits limits, CancellationToken ct, out bool simplified)

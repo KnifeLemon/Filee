@@ -1850,9 +1850,10 @@ it also reads **MusicXML** (`.musicxml`) and compressed **MXL** (`.mxl`) and wri
   moved to concert pitch with the part's transpose before the shared MIDI key meta events are written; sounding pitches
   use the same transpose. Positions are exact rational quarter notes converted once to 960 ticks per quarter (round half
   up), so changing divisions and long scores do not accumulate errors from individual note durations; final quantization
-  is still per note. Simple forward/backward repeats, repeat counts and first/second endings expand into one playback
-  order shared by all parts, with the played-measure budget enforced during expansion. Complex, nested or disagreeing
-  repeat layouts and `<sound dacapo>`, `dalsegno`, `tocoda`, `coda`, `segno`, `fine` jumps are not expanded: the score
+  is still per note. Forward/backward repeats, repeat counts and numbered endings expand into one playback order
+  shared by all parts (as many passes as the highest ending; a backward repeat without a forward one goes back to where
+  the last repeat ended), with the played-measure budget enforced during expansion. Nested or disagreeing repeat
+  layouts, layouts in which some measure would never be played, and `<sound dacapo>`, `dalsegno`, `tocoda`, `coda`, `segno`, `fine` jumps are not expanded: the score
   plays linearly once with `notice.musicxml_simplified`. Unpitched notes are skipped (their time position is kept) with
   the same notice; pitched parts still convert. Tempo/time/key events that land on one MIDI tick keep the last event and
   set the simplified notice when they differ; they are not refused as too large. Notes whose quantized events would
