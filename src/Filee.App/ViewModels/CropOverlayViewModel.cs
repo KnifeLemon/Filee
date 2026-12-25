@@ -57,13 +57,13 @@ public sealed partial class CropOverlayViewModel : ObservableObject, IDisposable
     [ObservableProperty] private double _aspectRatio;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsPerspectiveOn), nameof(CanUseAspect))]
+    [NotifyPropertyChangedFor(nameof(IsPerspectiveOn), nameof(CanUseAspect), nameof(ShowsCustomRatio))]
     private bool _isPerspective;
 
     private bool _isCircle;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsPerspectiveOn), nameof(CanUsePerspective), nameof(PerspectiveToolTip),
+    [NotifyPropertyChangedFor(nameof(IsPerspectiveOn), nameof(CanUsePerspective), nameof(PerspectiveToolTip), nameof(ShowsCustomRatio),
         nameof(IsCircleOn), nameof(CanUseAspect), nameof(ShowsCirclePngNotice))]
     private bool _isPdf;
 
@@ -115,7 +115,7 @@ public sealed partial class CropOverlayViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(SelectedAspectIndex))]
     [NotifyPropertyChangedFor(nameof(CanSwapOrientation))]
     [NotifyPropertyChangedFor(nameof(IsAspectFree))]
-    [NotifyPropertyChangedFor(nameof(IsCustomAspect))]
+    [NotifyPropertyChangedFor(nameof(IsCustomAspect), nameof(ShowsCustomRatio))]
     private string _selectedAspect = "free";
 
     /// <summary>The fixed ratios (5:4, 4:3, 3:2, 16:9) turned upright: 4:5, 3:4, 2:3, 9:16; the custom one as H × W.</summary>
@@ -144,6 +144,9 @@ public sealed partial class CropOverlayViewModel : ObservableObject, IDisposable
     public string CustomLabel => CropMath.CustomNumbers(CustomWidth, CustomHeight, IsPortrait && IsCustomAspect);
 
     public bool IsCustomAspect => SelectedAspect == "custom";
+
+    /// <summary>The W × H boxes: not in perspective, which has no ratio and needs their room for its Auto button.</summary>
+    public bool ShowsCustomRatio => IsCustomAspect && !IsPerspectiveOn;
 
     partial void OnCustomWidthChanged(int value) => CustomChanged();
 
@@ -233,6 +236,7 @@ public sealed partial class CropOverlayViewModel : ObservableObject, IDisposable
     public event Action<Rect?>? ResetRequested;
     public event Action<double>? AspectRatioChanged;
     public event Action? CornersResetRequested;
+    public event Action<CropQuad>? CornersFound;
     public event Action? PerspectiveTurnedOn;
 
     /// <summary>
@@ -269,6 +273,7 @@ public sealed partial class CropOverlayViewModel : ObservableObject, IDisposable
         }
 
         IsBusy = true;
+        HideNoPageNotice();
         CurrentIndex = index;
         var path = _files[index];
         CurrentFileName = Path.GetFileName(path);
@@ -411,6 +416,50 @@ public sealed partial class CropOverlayViewModel : ObservableObject, IDisposable
         {
             FinishAndClose();
         }
+    }
+
+    /// <summary>Puts the four corners on the paper page in the photo (#1603); they stay when there is no clear one.</summary>
+    [RelayCommand]
+    public async Task FindPageAsync()
+    {
+        if (IsBusy || !IsPerspectiveOn || _closed)
+            return;
+
+        IsBusy = true;
+        HideNoPageNotice();
+        var path = _files[CurrentIndex];
+        CropQuad? found = null;
+        try
+        {
+            found = await CropService.FindPageAsync(path);
+        }
+        catch (Exception ex)
+        {
+            _log?.LogError(ex, "Failed to look for a page in {File}", path);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+
+        if (_closed)
+            RecordHistoryOnce(); // left to us by Shutdown while busy
+        else if (!IsPerspectiveOn)
+            return; // turned off meanwhile
+        else if (found is { } corners)
+            CornersFound?.Invoke(corners);
+        else
+            StatusNotice = _noPageNotice = _loc["crop.auto_none"];
+    }
+
+    private string? _noPageNotice;
+
+    /// <summary>The notice is about one try on one picture; one about a failed file stays.</summary>
+    private void HideNoPageNotice()
+    {
+        if (_noPageNotice is not null && StatusNotice == _noPageNotice)
+            StatusNotice = "";
+        _noPageNotice = null;
     }
 
     [RelayCommand]

@@ -258,7 +258,14 @@ so a separate ARM64 one would break their updates.
 ## Images and vector graphics
 
 - **Clean scan** (preset *Clean scan*, `ImageOptions.CleanScan`, #1512) cleans a phone photo of a paper page with
-  ImageMagick alone (`Magick/ScanCleaner.cs`): no model and no download. Before the picture is resized, a border
+  ImageMagick alone (`Magick/ScanCleaner.cs`): no model and no download. First the page's four corners are looked for
+  on an 800 px copy (`Magick/PageCorners.cs`, #1603): the ink is closed away, Otsu splits bright from dark, and the
+  outermost points of the largest bright area along both diagonals are the corners. They count only when the area
+  covers 20 % of the photo, lies whole inside it, fills a shape of four 45° to 135° corners, has no second bright area
+  a fifth its size, and is clearly brighter than one even surrounding on every side and past the corners (a shadow's
+  edge isn't). Then a perspective warp makes them the whole picture and 0.5 % is shaved off each side; otherwise, or
+  when the page is already upright and square, this step does nothing. Crop's **Perspective → Auto** uses the same
+  search and warp. Next, before the picture is resized, a border
   darker than the middle of the page in all four corner patches (a table, a scanner lid) is trimmed with a 12 % fuzz
   and its colour noted; a shadow across paper that fills the photo leaves a corner light, is not a border and stays.
   After resizing, a page that had such a border is turned straight first, the uncovered corners filled with the

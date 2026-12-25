@@ -306,6 +306,105 @@ public class CleanScanTests(EngineFixture fx) : IClassFixture<EngineFixture>
         }
     }
 
+    /// <summary>
+    /// The page photographed at an angle on a dark, grainy table (#1603): <paramref name="corners"/> in pixels of the
+    /// 1700 × 2200 photo, clockwise from the top left.
+    /// </summary>
+    private static MagickImage AtAnAngle(params double[] corners)
+    {
+        var photo = new MagickImage(new MagickColor("#4A3A2C"), 1700, 2200);
+        photo.AddNoise(NoiseType.Gaussian, 0.6);
+        using var page = Page(shadow: false);
+        page.Alpha(AlphaAction.Set);
+        page.BackgroundColor = MagickColors.Transparent;
+        page.VirtualPixelMethod = VirtualPixelMethod.Transparent;
+        page.Distort(new DistortSettings(DistortMethod.Perspective) { Viewport = new MagickGeometry(0, 0, 1700, 2200) },
+            [0, 0, corners[0], corners[1], 1240, 0, corners[2], corners[3], 1240, 1754, corners[4], corners[5], 0, 1754, corners[6], corners[7]]);
+        page.ResetPage();
+        photo.Composite(page, CompositeOperator.Over);
+        return photo;
+    }
+
+    [Theory]
+    [InlineData(420, 300, 1290, 260, 1530, 1950, 180, 1900)] // from below: the top is farther away
+    [InlineData(250, 420, 1350, 200, 1480, 1800, 330, 2020)] // turned and from the side
+    public void A_page_photographed_at_an_angle_becomes_a_rectangle(double x1, double y1, double x2, double y2, double x3, double y3, double x4, double y4)
+    {
+        double[] corners = [x1, y1, x2, y2, x3, y3, x4, y4];
+        using var photo = AtAnAngle(corners);
+
+        var found = PageCorners.Find(photo);
+
+        Assert.NotNull(found);
+        for (var i = 0; i < 4; i++)
+        {
+            Assert.InRange(found[i].X, corners[i * 2] / 1700 - 0.02, corners[i * 2] / 1700 + 0.02);
+            Assert.InRange(found[i].Y, corners[i * 2 + 1] / 2200 - 0.02, corners[i * 2 + 1] / 2200 + 0.02);
+        }
+
+        using var cleaned = Cleaned(photo, CleanScanMode.Grey);
+        Assert.InRange(Tilt(cleaned), -0.5, 0.5);
+        // The text's left and right margins are the same at the top and at the bottom, and no table is left on any side.
+        var (w, h) = ((int)cleaned.Width, (int)cleaned.Height);
+        foreach (var (x, y, sw, sh) in new[] { (0, 0, w, 6), (0, h - 6, w, 6), (0, 0, 6, h), (w - 6, 0, 6, h) })
+        {
+            using var strip = cleaned.CloneArea(new MagickGeometry(x, y, (uint)sw, (uint)sh));
+            var darkest = strip.GetPixels().ToByteArray(PixelMapping.RGB)!.Chunk(3).Select(p => p.Average(b => (double)b))
+                .Chunk(Math.Max(sw, sh) / 20).Select(part => part.Average()).Min();
+            Assert.True(darkest > 220, $"the edge strip at {x},{y} has a part at {darkest:0}");
+        }
+        var pixels = cleaned.GetPixels().ToByteArray(PixelMapping.RGB)!;
+        double FirstInk(double from, double to) => Enumerable.Range(20, w / 2)
+            .First(x => Enumerable.Range((int)(h * from), (int)(h * (to - from))).Any(y => pixels[(y * w + x) * 3] < 100)) / (double)w;
+        Assert.InRange(FirstInk(0.35, 0.4) - FirstInk(0.55, 0.62), -0.015, 0.015);
+    }
+
+    [Fact]
+    public void A_photo_without_one_clear_page_gives_no_corners()
+    {
+        using var filling = Page(); // all paper, a shadow across it
+        Assert.Null(PageCorners.Find(filling));
+
+        using var white = new MagickImage(new MagickColor("#E4E1DA"), 1700, 2200); // white paper on a white table
+        using (var page = Page(shadow: false))
+            white.Composite(page, Gravity.Center);
+        Assert.Null(PageCorners.Find(white));
+
+        double[] corners = [420, 300, 1290, 260, 1530, 1950, 180, 1900];
+        using var shadowed = AtAnAngle(corners); // a hard shadow over the lower half of the page
+        using (var shade = new MagickImage(new MagickColor("#5A5A5A"), 1700, 1100))
+            shadowed.Composite(shade, 0, 1100, CompositeOperator.Multiply);
+        Assert.Null(PageCorners.Find(shadowed));
+
+        using var second = new MagickImage(new MagickColor("#4A3A2C"), 2600, 2200); // a window, brighter and larger
+        using (var page = AtAnAngle(corners))
+            second.Composite(page, 0, 0);
+        new Drawables().FillColor(MagickColors.White).Rectangle(1700, 100, 2500, 2100).Draw(second);
+        Assert.Null(PageCorners.Find(second));
+
+        using var cut = AtAnAngle(-150, 300, 1290, 260, 1530, 1950, -200, 1900); // past the photo's edge
+        Assert.Null(PageCorners.Find(cut));
+
+        using var plate = new MagickImage(new MagickColor("#4A3A2C"), 1700, 2200); // bright, but not a page's shape
+        new Drawables().FillColor(MagickColors.White).Circle(850, 1100, 850, 400).Draw(plate);
+        Assert.Null(PageCorners.Find(plate));
+    }
+
+    [Fact]
+    public void A_form_with_a_frame_around_its_text_is_found_whole()
+    {
+        double[] corners = [420, 300, 1290, 260, 1530, 1950, 180, 1900];
+        using var photo = AtAnAngle(corners);
+        new Drawables().FillColor(MagickColors.Transparent).StrokeColor(MagickColors.Black).StrokeWidth(8)
+            .Polygon(new PointD(480, 380), new PointD(1240, 345), new PointD(1440, 1860), new PointD(270, 1820)).Draw(photo);
+
+        var found = PageCorners.Find(photo);
+
+        Assert.NotNull(found);
+        Assert.InRange(found[0].X, 420 / 1700.0 - 0.02, 420 / 1700.0 + 0.02);
+        Assert.InRange(found[2].Y, 1950 / 2200.0 - 0.02, 1950 / 2200.0 + 0.02);
+    }
+
     private sealed class SinglePath(string path) : IOutputAllocator
     {
         public string? Allocate(string extension, string? suffix = null) => path;

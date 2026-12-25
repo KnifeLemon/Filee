@@ -357,7 +357,9 @@ internal static class ImageEncoder
         if (Filter(options.ResizeFilter) is { } filter)
             image.FilterType = filter;
 
-        // "Clean scan" (#1512): the border around the page trimmed before it is sized, so the page fills it.
+        // "Clean scan" (#1512): the page made a rectangle (#1603) and the border around it trimmed before it is sized, so
+        // the page fills it.
+        ScanCleaner.SquareUp(image, options.CleanScan);
         ScanCleaner.TrimBorder(image, options.CleanScan);
 
         // A hand-edited presets.json or an imported bundle can carry sizes the editor would never write, and a

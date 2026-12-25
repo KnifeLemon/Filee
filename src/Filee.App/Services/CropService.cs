@@ -1,6 +1,7 @@
 // Loads image previews and performs crops using ImageMagick and OutputPathResolver.
 
 using System.IO;
+using Avalonia;
 using Avalonia.Media.Imaging;
 using Filee.App.Controls;
 using Filee.Core.Formats;
@@ -61,6 +62,28 @@ public static class CropService
             throw new NotSupportedException("Multi-frame / animated images cannot be cropped interactively.");
     }
 
+    /// <summary>The picture the right way up, as the preview shows it and the crop cuts it.</summary>
+    private static MagickImage Read(string inputPath)
+    {
+        var settings = CreateReadSettings(inputPath);
+        var image = settings.Format != MagickFormat.Unknown ? new MagickImage(inputPath, settings) : new MagickImage(inputPath);
+        if (settings.Format == MagickFormat.Dds)
+            DdsChannelOrder.Correct(inputPath, image);
+        image.AutoOrient();
+        return image;
+    }
+
+    /// <summary>The corners of the paper page in the photo at <paramref name="inputPath"/>; null without a clear one.</summary>
+    public static Task<CropQuad?> FindPageAsync(string inputPath) => Task.Run(() =>
+    {
+        using var image = Read(inputPath);
+        return PageCorners.Find(image) is [var topLeft, var topRight, var bottomRight, var bottomLeft]
+            ? new CropQuad(At(topLeft), At(topRight), At(bottomRight), At(bottomLeft))
+            : (CropQuad?)null;
+
+        static Point At((double X, double Y) corner) => new(corner.X, corner.Y);
+    });
+
     /// <summary>
     /// Loads an image as a standard Avalonia Bitmap along with its true pixel dimensions,
     /// properly oriented according to EXIF.
@@ -77,14 +100,7 @@ public static class CropService
             }
             EnsureNotAnimated(inputPath);
 
-            var readSettings = CreateReadSettings(inputPath);
-            using var image = readSettings.Format != MagickFormat.Unknown
-                ? new MagickImage(inputPath, readSettings)
-                : new MagickImage(inputPath);
-
-            if (readSettings.Format == MagickFormat.Dds)
-                DdsChannelOrder.Correct(inputPath, image);
-            image.AutoOrient();
+            using var image = Read(inputPath);
             var origWidth = (int)image.Width;
             var origHeight = (int)image.Height;
 
@@ -160,14 +176,7 @@ public static class CropService
                     return new CropResult(CropStatus.Success, outputPath, null, null);
                 }
 
-                var readSettings = CreateReadSettings(inputPath);
-                using var image = readSettings.Format != MagickFormat.Unknown
-                    ? new MagickImage(inputPath, readSettings)
-                    : new MagickImage(inputPath);
-
-                if (readSettings.Format == MagickFormat.Dds)
-                    DdsChannelOrder.Correct(inputPath, image);
-                image.AutoOrient();
+                using var image = Read(inputPath);
 
                 if (corners is { } quad)
                 {
@@ -178,7 +187,7 @@ public static class CropService
                         image.ResetPage();
                     }
                     else
-                        Straighten(image, quad);
+                        PageCorners.Warp(image, quad.ToCorners());
                 }
                 else
                 {
@@ -235,25 +244,6 @@ public static class CropService
         new Drawables().FillColor(MagickColors.White).Circle(center, center, center, center + radius).Draw(mask);
         image.Alpha(AlphaAction.Set);
         image.Composite(mask, CompositeOperator.DstIn);
-    }
-
-    private static void Straighten(MagickImage image, CropQuad quad)
-    {
-        var size = CropMath.PerspectiveSize(quad, (int)image.Width, (int)image.Height);
-        var width = image.Width;
-        var height = image.Height;
-        var w = (uint)size.Width;
-        var h = (uint)size.Height;
-        image.VirtualPixelMethod = VirtualPixelMethod.Edge;
-        var settings = new DistortSettings(DistortMethod.Perspective) { Viewport = new MagickGeometry(0, 0, w, h) };
-        image.Distort(settings,
-        [
-            quad.TopLeft.X * width, quad.TopLeft.Y * height, 0, 0,
-            quad.TopRight.X * width, quad.TopRight.Y * height, w, 0,
-            quad.BottomRight.X * width, quad.BottomRight.Y * height, w, h,
-            quad.BottomLeft.X * width, quad.BottomLeft.Y * height, 0, h,
-        ]);
-        image.ResetPage();
     }
 
     private static void PreserveDates(string inputPath, string outputPath, Preset preset, UserDataStore store, ILogger? log)

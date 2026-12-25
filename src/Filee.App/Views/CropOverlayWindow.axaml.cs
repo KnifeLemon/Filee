@@ -99,6 +99,7 @@ public partial class CropOverlayWindow : Window
             vm.ResetRequested += frame => Canvas.ResetCrop(frame);
             vm.AspectRatioChanged += ratio => Canvas.SetAspectRatio(ratio);
             vm.CornersResetRequested += Canvas.ResetCorners;
+            vm.CornersFound += corners => Canvas.NormalizedCorners = corners;
             vm.PerspectiveTurnedOn += () =>
                 Dispatcher.UIThread.Post(() => CornerTopLeft.Focus(NavigationMethod.Tab), DispatcherPriority.Input);
             vm.PropertyChanged += OnViewModelChanged;
