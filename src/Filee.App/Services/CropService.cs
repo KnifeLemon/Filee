@@ -55,9 +55,9 @@ public static class CropService
             throw new NotSupportedException("Animated PNG files cannot be cropped interactively.");
 
         var readSettings = CreateReadSettings(inputPath);
-        var infos = MagickImageInfo.ReadCollection(inputPath, readSettings).ToList();
+        var frames = MagickImageInfo.ReadCollection(inputPath, readSettings).Count();
 
-        if (infos.Count > 1)
+        if (TiffPages.Of(inputPath, frames).Count > 1)
             throw new NotSupportedException("Multi-frame / animated images cannot be cropped interactively.");
     }
 
@@ -78,9 +78,7 @@ public static class CropService
             EnsureNotAnimated(inputPath);
 
             var readSettings = CreateReadSettings(inputPath);
-            using var image = readSettings.Format != MagickFormat.Unknown
-                ? new MagickImage(inputPath, readSettings)
-                : new MagickImage(inputPath);
+            using var image = new MagickImage(inputPath, TiffPages.First(inputPath, readSettings));
 
             if (readSettings.Format == MagickFormat.Dds)
                 DdsChannelOrder.Correct(inputPath, image);
@@ -161,9 +159,7 @@ public static class CropService
                 }
 
                 var readSettings = CreateReadSettings(inputPath);
-                using var image = readSettings.Format != MagickFormat.Unknown
-                    ? new MagickImage(inputPath, readSettings)
-                    : new MagickImage(inputPath);
+                using var image = new MagickImage(inputPath, TiffPages.First(inputPath, readSettings));
 
                 if (readSettings.Format == MagickFormat.Dds)
                     DdsChannelOrder.Correct(inputPath, image);

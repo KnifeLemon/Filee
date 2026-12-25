@@ -177,7 +177,7 @@ public sealed class CompressionEstimator : IDisposable
     /// </summary>
     internal static MagickImage ReadTile(string path, ImageOptions options, out double pixelFactor)
     {
-        var image = new MagickImage(path, new MagickReadSettings { FrameIndex = 0, FrameCount = 1 });
+        var image = new MagickImage(path, TiffPages.First(path, new MagickReadSettings { FrameIndex = 0, FrameCount = 1 }));
         try
         {
             double width = image.Width, height = image.Height;

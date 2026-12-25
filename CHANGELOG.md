@@ -23,6 +23,7 @@ level: required
 ko: 탐색기에서 Ctrl + Alt + Space로 도넛을 열 때 선택한 파일 하나가 빠지던 문제를 고쳤어요
 ko: 변환이 끝나는 순간 기록 파일을 저장하지 못하면 다음 변환이 모두 멈춰 있던 문제를 고쳤어요
 ko: 포토샵에서 레이어째 저장한 TIFF가 여러 장으로 나뉘지 않고 한 장으로 변환돼요
+ko: 지도 TIFF의 축소본이나 미리보기, 마스크가 따로 한 장씩 변환되지 않아요
 ko: PDF 압축이 도면과 벡터 그림이 많은 PDF도 더 작게 줄여요
 ko: 셀을 넘치는 긴 글이나 이모지가 있어도 PDF의 표가 워드에서 표로 남아요
 ko: 인쇄용 PDF의 CMYK 색이 JPG와 TIFF에서 그대로 유지돼요
@@ -37,6 +38,7 @@ ko: 윈도우에서도 복사한 파일이나 이미지를 단축키로 변환�
 en: In File Explorer, Ctrl + Alt + Space no longer leaves out one of the selected files
 en: Conversions no longer wait forever after the history could not be saved
 en: A TIFF saved with layers in Photoshop becomes one picture, not one per layer
+en: Smaller copies and masks inside a TIFF, such as a map's overviews, no longer become extra pictures or pages
 en: Compress PDF makes PDFs full of vector drawings smaller
 en: Tables in a PDF stay tables in Word when a cell holds emoji or text too long for it
 en: CMYK colours of print PDFs stay as they are in JPG and TIFF
@@ -51,6 +53,7 @@ en: On Windows too, a shortcut can convert the files or picture you copied (turn
 zh: 在资源管理器中按 Ctrl + Alt + Space 打开圆环时，不再漏掉一个选中的文件
 zh: 历史记录无法保存后，后续转换不再一直等待
 zh: Photoshop 保存的分层 TIFF 会转换成一张图片，不再每个图层一张
+zh: TIFF 内的缩小副本和蒙版（如地图的概览图）不再各自变成单独的图片或页面
 zh: “压缩 PDF”能把含大量矢量图形的 PDF 压得更小
 zh: 单元格里有表情符号或过长文字时，PDF 中的表格转换到 Word 后仍是表格
 zh: 印刷用 PDF 的 CMYK 颜色在 JPG 和 TIFF 中保持不变
@@ -140,6 +143,11 @@ zh: Windows 上也可以用快捷键转换已复制的文件或图片（在“�
 - **A layered TIFF from Photoshop becomes one picture** (by @cre8ive-marketing, #2508). A TIFF saved with its layers
   became one JPG (or PNG, …) per layer, and a PDF a page per layer. It now becomes one picture of the whole image, as
   Photoshop shows it; the pages of a multi-page TIFF are still converted one by one.
+
+- **Smaller copies inside a TIFF are no longer pages** (by @clean99). Map programs (GDAL) keep reduced copies of a
+  map in its TIFF, and some other programs a preview. Each became one more picture or PDF page, and so did a transparency
+  mask; Crop and Pixelate / blur refused the file. Only the pages are read now, also when the preview comes first. A
+  TIFF saved as TIFF no longer has the copies.
 
 - **Word text with a phonetic guide no longer disappears**. Words with small letters over them, such as Japanese kanji
   with furigana, went missing when Filee converted a DOCX. The words are there now; the small letters over them are still

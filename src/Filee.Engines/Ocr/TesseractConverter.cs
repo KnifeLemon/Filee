@@ -133,7 +133,7 @@ public sealed class TesseractConverter(ILogger? logger = null) : IConverter
         {
             // A copy with a plain name: the picture's own folder and name may not be readable for Tesseract (Run).
             var picture = "picture" + Path.GetExtension(step.InputPath).ToLowerInvariant();
-            File.Copy(step.InputPath, Path.Combine(scratch, picture));
+            CopyPages(step.InputPath, Path.Combine(scratch, picture));
             if (Enlarge(scratch, picture, step.From) is { } enlarged)
             {
                 // Only the text comes from Tesseract; the page shows the picture as it was, not the enlarged copy.
@@ -142,7 +142,7 @@ public sealed class TesseractConverter(ILogger? logger = null) : IConverter
             }
             else
             {
-                await ocr.ToPdfAsync(picture, "page", HasResolution(step.InputPath) ? null : Dpi, cancellationToken);
+                await ocr.ToPdfAsync(picture, "page", HasResolution(Path.Combine(scratch, picture)) ? null : Dpi, cancellationToken);
                 File.Move(Path.Combine(scratch, "page.pdf"), output, overwrite: true);
             }
         }
@@ -428,6 +428,31 @@ public sealed class TesseractConverter(ILogger? logger = null) : IConverter
             return true;
         // A page drawn with little text and no picture under it (a cover, a short note) is not a scan.
         return !page.GetImages().Any(image => image.BoundingBox.Area >= area / 2);
+    }
+
+    /// <summary>
+    /// Copies a picture for Tesseract, which reads every picture of a TIFF as a page: one with smaller copies or masks
+    /// beside its pages (<see cref="TiffPages"/>) is written again without them.
+    /// </summary>
+    internal static void CopyPages(string path, string copy)
+    {
+        if (!TiffPages.HasCopies(path))
+        {
+            File.Copy(path, copy);
+            return;
+        }
+        try
+        {
+            using var pages = new MagickImageCollection(path, ImageReader.WithoutTiffLayers());
+            TiffPages.Keep(path, pages);
+            foreach (var page in pages)
+                page.Settings.Compression = CompressionMethod.LZW;
+            pages.Write(copy, MagickFormat.Tiff);
+        }
+        catch (MagickException)
+        {
+            File.Copy(path, copy, overwrite: true); // Tesseract reads the file as it is and says what is wrong with it
+        }
     }
 
     /// <summary>
