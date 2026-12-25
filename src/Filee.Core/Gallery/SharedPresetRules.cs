@@ -374,7 +374,8 @@ internal static class SharedPresetRules
             ("version", Enum<CadVersion>()),
             ("colors", Enum<CadColors>()))),
         ("model", Obj(
-            ("meshQuality", Enum<MeshQuality>()))),
+            ("meshQuality", Enum<MeshQuality>()),
+            ("fileUnit", Enum<ModelUnit>()))),
         ("gcode", Obj(
             ("view", Enum<GcodeView>()))),
         ("translate", Obj(
