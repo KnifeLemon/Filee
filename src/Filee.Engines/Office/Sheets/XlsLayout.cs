@@ -27,6 +27,9 @@ internal static class XlsLayout
         public string? DefaultFontName { get; set; }
         public double? DefaultFontSize { get; set; }
 
+        /// <summary>What <see cref="Workbook.KeepsFormulas"/> says.</summary>
+        public bool KeepsFormulas { get; set; } = true;
+
         /// <summary>Worksheets in workbook order (chart, macro and module sheets left out).</summary>
         public List<Sheet> Sheets { get; } = [];
 
@@ -90,9 +93,15 @@ internal static class XlsLayout
         /// <summary>The hyperlinks (HLINK records) with their tooltips, for another spreadsheet.</summary>
         public List<(CellRange Range, string? Address, string? Location, string? Tooltip)> Links { get; } = [];
 
+        /// <summary>The cells' formulas, for another spreadsheet.</summary>
+        public List<(int Row, int Column, SheetFormula? Formula, CellStyle Style)> Formulas { get; set; } = [];
+
         /// <summary>The notes on cells, for another spreadsheet, and how many of an older file weren't read.</summary>
         public List<SheetComment> Notes { get; } = [];
         public int LostNotes { get; set; }
+
+        /// <summary>The workbook works out circular formulas (each sheet says so).</summary>
+        public bool Iterates { get; set; }
 
         /// <summary>The first object the sheet printer doesn't draw (pictures, text boxes, ..., charts not read), or null.</summary>
         public string? FirstObject { get; set; }
@@ -194,6 +203,10 @@ internal static class XlsLayout
                     break;
                 case 0x0022 when data.Length >= 2: // DATE1904
                     date1904 = BinaryPrimitives.ReadUInt16LittleEndian(data) == 1;
+                    book.KeepsFormulas &= !date1904;
+                    break;
+                case 0x000E when data.Length >= 2: // CALCPRECISION
+                    book.KeepsFormulas &= BinaryPrimitives.ReadUInt16LittleEndian(data) != 0;
                     break;
                 case 0x0031 when biff8 && data.Length >= 16: // FONT
                     fonts.Add(new FontRecord(BinaryPrimitives.ReadUInt16LittleEndian(data) / 20.0,
@@ -269,6 +282,12 @@ internal static class XlsLayout
                 Script = font.Script switch { 1 => 1, 2 => -1, _ => 0 },
             };
         }
+        // The sheets formulas refer to by index, and names by number from 1.
+        string? SheetOf(int index) => index < references.Count && references[index] is var (link, first, last) && link < links.Count && links[link] && first == last
+            && sheetIndexes.TryGetValue(first, out var at) && worksheetNames[at] is { Length: > 0 } sheetName ? sheetName : null;
+        string? NameOf(uint number) => number >= 1 && number <= defined.Count && defined[(int)number - 1].Name is { Length: > 0 } other ? other : null;
+        if (whole && cells is not null)
+            cells.FormulaWords = (tokens, origin) => new FormulaTokens(true, origin, SheetOf, NameOf, cells: true).Text(tokens);
         if (Font(0) is { } normal)
         {
             book.DefaultFontName = normal.Name.Length > 0 ? normal.Name : null;
@@ -321,6 +340,8 @@ internal static class XlsLayout
             var sheet = reads ? ReadSheet(file, offsets[i], charts, content is null ? null : cells) : new Sheet();
             if (!reads && cells is not null && offsets[i] >= 0 && offsets[i] < file.Stream.Length)
                 sheet.Hidden = (worksheetNames[i], offsets[i]);
+            if (whole && content is not null)
+                sheet.Formulas = cells!.TakeFormulas();
             sheet.Visible = visible[i];
             sheet.VeryHidden = veryHidden.Contains(i);
             sheet.Content = content;
@@ -341,10 +362,7 @@ internal static class XlsLayout
                 return content;
             };
             // Names of cells, for the formulas of conditional formats.
-            var words = new FormulaTokens(true, default,
-                index => index < references.Count && references[index] is var (link, first, last) && link < links.Count && links[link] && first == last
-                    && sheetIndexes.TryGetValue(first, out var at) && worksheetNames[at] is { Length: > 0 } sheetName ? sheetName : null,
-                number => number >= 1 && number <= defined.Count && defined[(int)number - 1].Name is { Length: > 0 } other ? other : null);
+            var words = new FormulaTokens(true, default, SheetOf, NameOf);
             foreach (var (name, sheet, formula) in defined.Where(d => d.Name.Length > 0 && d.Formula.Length > 0))
             {
                 if (words.Text(formula) is not { } text)
@@ -555,6 +573,9 @@ internal static class XlsLayout
                     break;
                 case 0x001C when cells is { Rich: true } && data.Length >= 2 && BinaryPrimitives.ReadUInt16LittleEndian(data) != 0xFFFF: // NOTE, BIFF5 and older (0xFFFF: more of the one before)
                     sheet.LostNotes++;
+                    break;
+                case 0x0011 when data.Length >= 2 && BinaryPrimitives.ReadUInt16LittleEndian(data) != 0: // CALCITER
+                    sheet.Iterates = true;
                     break;
                 case 0x01B8 when biff8 && cells is { Rich: true } && sheet.Links.Count <= SheetLinks.MaxLinks: // HLINK
                     if (XlsLinks.Read(data) is { } link)

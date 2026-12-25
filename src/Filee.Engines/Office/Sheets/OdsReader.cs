@@ -117,7 +117,7 @@ internal sealed class OdsReader
     public static Workbook Read(string path) => Read(path, whole: false);
 
     /// <summary>Reads <paramref name="path"/> as far as its output needs it.</summary>
-    /// <param name="whole">For another spreadsheet: also what only spreadsheets keep (hidden sheets, hyperlinks).</param>
+    /// <param name="whole">For another spreadsheet: also what only spreadsheets keep (hidden sheets, hyperlinks, formulas).</param>
     internal static Workbook Read(string path, bool whole)
     {
         using var zip = DocumentPackage.Open(path, DocumentLimits.Default,
@@ -132,6 +132,8 @@ internal sealed class OdsReader
         var reader = new OdsReader { _zip = zip, _whole = whole, _book = book };
         reader.ReadStyles(Load(zip, "styles.xml"), content);
         reader.ReadSettings(Load(zip, "settings.xml"));
+        if (whole)
+            Calculation(spreadsheet.Element(Table + "calculation-settings"), book);
         if (whole)
             reader._sheetNames = [.. spreadsheet.Elements(Table + "table").Select(table => (string?)table.Attribute(Table + "name") ?? "Sheet")];
         if (reader._defaultCellStyle?.Element(Style + "text-properties") is { } font)
@@ -735,6 +737,9 @@ internal sealed class OdsReader
     {
         /// <summary>The cells' hyperlink (text:a or a HYPERLINK formula) with its title, or null.</summary>
         public (string Target, string? Title)? Link { get; init; }
+
+        /// <summary>The cells' formula as the file has it, or null.</summary>
+        public XAttribute? Formula { get; init; }
     }
 
     private Worksheet ReadTable(XElement table)
@@ -798,7 +803,7 @@ internal sealed class OdsReader
             var cells = Cells(row, columns, r, count);
             Drawings(row, r, sheet, drawings);
             Notes(row, r, sheet, drawings);
-            var hasText = cells.Any(run => run.Cell is { Text.Length: > 0 } || run.ColumnSpan > 1 || run.RowSpan > 1);
+            var hasText = cells.Any(run => run.Cell is { Text.Length: > 0 } || run.ColumnSpan > 1 || run.RowSpan > 1 || run.Formula is not null);
             var copies = hasText ? count : cells.Any(run => run.Cell is not null) && count <= MaxStyledRepeat ? count : 0;
             // Repeats multiply: a row of text repeated a million times across every column is billions of cells.
             _cells += (long)copies * cells.Sum(run => (long)run.Count);
@@ -814,6 +819,9 @@ internal sealed class OdsReader
             {
                 if (run.Link is var (target, title))
                     Link(sheet, new CellRange(r, run.Column, r + copies - 1, run.Column + run.Count - 1), target, title);
+                // A repeated formula would point to the same cells every time: it is kept where it stands once.
+                if (run.Formula is not null && copies * (long)run.Count > 1)
+                    _book!.LeaveOut(SheetFormulas.Part, copies * run.Count);
             }
             for (var copy = 0; copy < copies; copy++)
             {
@@ -829,6 +837,8 @@ internal sealed class OdsReader
                                 Math.Min(run.Column + i + run.ColumnSpan - 1, MaxColumns - 1)));
                         }
                     }
+                    if (run.Formula is { } formula && copies == 1 && run.Count == 1)
+                        SheetFormulas.Add(_book!, sheet, r, run.Column, Formula(formula, r, run.Column), run.Cell?.Style ?? CellStyle.Default);
                 }
             }
             r += count;
@@ -1063,8 +1073,12 @@ internal sealed class OdsReader
                 // Spans past the sheet's edge end there.
                 var columnSpan = Math.Min(Repeat(element, "number-columns-spanned"), MaxColumns);
                 var rowSpan = Math.Min(Repeat(element, "number-rows-spanned"), MaxRows);
-                if (cell is not null || columnSpan > 1 || rowSpan > 1)
-                    runs.Add(new RowCells(c, count, cell, columnSpan, rowSpan) { Link = _whole && cell is not null ? LinkOf(element) : null });
+                var link = _whole ? LinkOf(element) : null;
+                var formula = _whole ? element.Attribute(Table + "formula") : null;
+                if (link is not null && formula is not null && !element.Descendants(Text + "a").Any())
+                    formula = null; // the formula is the link
+                if (cell is not null || columnSpan > 1 || rowSpan > 1 || formula is not null)
+                    runs.Add(new RowCells(c, count, cell, columnSpan, rowSpan) { Link = cell is null ? null : link, Formula = formula });
             }
             c += count;
         }
@@ -1079,6 +1093,29 @@ internal sealed class OdsReader
             return (target, (string?)link.Attribute(Office + "title"));
         return (string?)cell.Attribute(Table + "formula") is { } formula && formula.Contains("HYPERLINK", StringComparison.OrdinalIgnoreCase)
             && SheetLinks.OfFormula(OdsFormula.ToA1(formula)?.TrimStart('=')) is { Length: > 0 } written ? (written, null) : null;
+    }
+
+    /// <summary>A cell's formula in Excel's notation, or null for one that can't be said in it or is in another language than OpenFormula.</summary>
+    private static SheetFormula? Formula(XAttribute formula, int row, int column)
+    {
+        if (!formula.Value.StartsWith("of:=", StringComparison.Ordinal) && !formula.Value.StartsWith("oooc:=", StringComparison.Ordinal) || OdsFormula.ToA1(formula.Value) is not { Length: > 1 } text)
+            return null;
+        // An array formula says how many cells it fills.
+        var array = formula.Parent!.Attribute(Table + "number-matrix-rows-spanned") is not null || formula.Parent.Attribute(Table + "number-matrix-columns-spanned") is not null
+            ? new CellRange(row, column, row + Math.Min(Repeat(formula.Parent, "number-matrix-rows-spanned"), MaxRows) - 1, column + Math.Min(Repeat(formula.Parent, "number-matrix-columns-spanned"), MaxColumns) - 1)
+            : (CellRange?)null;
+        return new SheetFormula(text[1..], row, column) { Array = array };
+    }
+
+    /// <summary>What the workbook's calculation settings mean for its formulas; the ones left out are OpenDocument's, not Excel's.</summary>
+    private static void Calculation(XElement? settings, Workbook book)
+    {
+        string? Setting(string name) => (string?)settings?.Attribute(Table + name);
+        book.OpenFormula = true;
+        book.KeepsFormulas = Setting("precision-as-shown") != "true" && (string?)settings?.Element(Table + "iteration")?.Attribute(Table + "status") != "enable"
+            && ((string?)settings?.Element(Table + "null-date")?.Attribute(Table + "date-value") ?? "1899-12-30") == "1899-12-30";
+        book.ExcelTextRules = Setting("case-sensitive") == "false" && Setting("search-criteria-must-apply-to-whole-cell") != "false"
+            && Setting("use-wildcards") == "true" && Setting("use-regular-expressions") == "false";
     }
 
     /// <summary>Puts a link on cells of the sheet; its target as OpenDocument has it ("#Sheet1.A1", "../other.ods") becomes Excel's.</summary>

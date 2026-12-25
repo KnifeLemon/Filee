@@ -478,6 +478,290 @@ public class SheetConversionTests(EngineFixture fx) : IClassFixture<EngineFixtur
 
     private string? _damaged;
 
+    // ───────────────────────── Formulas ─────────────────────────
+
+    /// <summary>A formula of B2 on the sheet "Sum" as it is written for one format, or null when it stays a value.</summary>
+    private static string? Formula(string text, bool ods, Action<Workbook>? change = null, SheetFormula? formula = null)
+    {
+        var book = new Workbook { Sheets = { new Worksheet("Sum"), new Worksheet("It's data") } };
+        book.Names["Rate"] = "'It''s data'!$C$1";
+        book.Names["Moving"] = "'It''s data'!C1";
+        book.Names["Gone"] = "Other!$C$1";
+        book.Names["Two"] = "Sum!$A$1,Sum!$A$3";
+        change?.Invoke(book);
+        var sheet = book.Sheets[0];
+        SheetFormulas.Add(book, sheet, 1, 1, formula ?? new SheetFormula(text, 1, 1), CellStyle.Default);
+        var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["Sum"] = "Sum", ["It's data"] = "It's data" };
+        var written = new SheetFormulas(book, sheet, names, ods).Of(1, 1, new SheetCell("1", CellStyle.Default, IsNumber: true) { Value = 1 });
+        Assert.Equal(written is null ? 1 : 0, book.LeftOut.GetValueOrDefault("formulas"));
+        return written?.Text;
+    }
+
+    [Theory]
+    [InlineData("SUM(A1:A3)", "SUM(A1:A3)", "SUM([.A1:.A3])")]
+    [InlineData(" sum( $A$1 : A3 , 2 ) ", null, null)] // spaces in a reference
+    [InlineData("sum($A$1,\nA3) * 2%", "SUM($A$1,A3)*2%", "SUM([.$A$1];[.A3])*2%")]
+    [InlineData("-2^2+(1-3)/.5", "-2^2+(1-3)/0.5", "-2^2+(1-3)/0.5")]
+    [InlineData("IF(A1>=1.5E3,\"a\"\"b;,\"&A2,TRUE)", "IF(A1>=1500,\"a\"\"b;,\"&A2,TRUE)", "IF([.A1]>=1500;\"a\"\"b;,\"&[.A2];TRUE())")]
+    [InlineData("'It''s data'!A1:B2", "'It''s data'!A1:B2", "[$'It''s data'.A1:.B2]")]
+    [InlineData("SUM(sum!A:$B)", "SUM(Sum!A:$B)", "SUM([$'Sum'.A$1:.$B$1048576])")]
+    [InlineData("SUM(1:3)", "SUM(1:3)", null)]
+    [InlineData("A1*Rate", "A1*'It''s data'!$C$1", "[.A1]*[$'It''s data'.$C$1]")]
+    [InlineData("SUM({1,2;3,-4})", "SUM({1,2;3,-4})", "SUM({1;2|3;-4})")]
+    [InlineData("SUM({1,2;3})", null, null)]
+    [InlineData("SUM({TRUE,\"x\"})", "SUM({TRUE,\"x\"})", null)]
+    [InlineData("IF(A1,,2)", "IF(A1,,2)", null)]
+    [InlineData("IFERROR(A1,#N/A)", "IFERROR(A1,#N/A)", null)]
+    [InlineData("VLOOKUP(A1,A1:B3,2,FALSE)", "VLOOKUP(A1,A1:B3,2,FALSE)", "VLOOKUP([.A1];[.A1:.B3];2;FALSE())")]
+    [InlineData("INDEX(A1:A9,2)", "INDEX(A1:A9,2)", "INDEX([.A1:.A9];2)")]
+    [InlineData("INDEX(A1:C1,2)", "INDEX(A1:C1,2)", null)]
+    [InlineData("SUBTOTAL(109,A1:A3)", "SUBTOTAL(109,A1:A3)", "SUBTOTAL(109;[.A1:.A3])")]
+    [InlineData("SUBTOTAL(9,A1:A3)", null, null)]
+    [InlineData("DATE(2026,A1,1)", "DATE(2026,A1,1)", "DATE(2026;[.A1];1)")]
+    [InlineData("DATE(YEAR(A1)+1,1,1)", "DATE(YEAR(A1)+1,1,1)", "DATE(YEAR([.A1])+1;1;1)")]
+    [InlineData("DATE(A1,1,1)", "DATE(A1,1,1)", null)] // the year 20 is another one in Calc
+    [InlineData("TEXT(A1,\"0.0\")", "TEXT(A1,\"0.0\")", null)]
+    [InlineData("COUNTIF(A1:A3,\"a*\")", "COUNTIF(A1:A3,\"a*\")", "COUNTIF([.A1:.A3];\"a*\")")]
+    [InlineData("SUMIFS(A1:A3,B4:B6,1)", "SUMIFS(A1:A3,B4:B6,1)", "SUMIFS([.A1:.A3];[.B4:.B6];1)")]
+    [InlineData("COUNTIF({1,2},1)", null, null)] // Excel takes a range only
+    [InlineData("SUMIFS(A1:A3,B4:B6)", null, null)]
+    [InlineData("SUM()", null, null)]
+    [InlineData("WEBSERVICE(\"https://filee.sh\")", null, null)]
+    [InlineData("CALL(\"a\",\"b\",\"c\")", null, null)]
+    [InlineData("REGISTER(\"a\")", null, null)]
+    [InlineData("SUM(CALL(\"a\"))", null, null)]
+    [InlineData("INDIRECT(\"A1\")", null, null)]
+    [InlineData("_xlfn.SINGLE(A1)", null, null)]
+    [InlineData("cmd|'/c calc'!A0", null, null)]
+    [InlineData("DDE(\"a\",\"b\",\"c\")", null, null)]
+    [InlineData("[1]Sheet1!A1", null, null)]
+    [InlineData("'[other.xlsx]Sheet1'!A1", null, null)]
+    [InlineData("'C:\\[other.xlsx]Sheet1'!A1", null, null)]
+    [InlineData("SUM(Sum:Data!A1)", null, null)]
+    [InlineData("Table1[Amount]", null, null)]
+    [InlineData("SUM(@A1)", null, null)]
+    [InlineData("A1#", null, null)]
+    [InlineData("SUM((A1,A3))", null, null)]
+    [InlineData("SUM(A1:A3 A2:B2)", null, null)]
+    [InlineData("Nobody!A1", null, null)]
+    [InlineData("Gone", null, null)]
+    [InlineData("Moving", null, null)]
+    [InlineData("Two", null, null)]
+    [InlineData("Unknown", null, null)]
+    [InlineData("#REF!+1", null, null)]
+    [InlineData("A1+", null, null)]
+    [InlineData("SUM(A1", null, null)]
+    [InlineData("A1)", null, null)]
+    [InlineData("\"open", null, null)]
+    [InlineData("{1,2", null, null)]
+    [InlineData("'open", null, null)]
+    [InlineData("A1048577", null, null)]
+    [InlineData("XFE1", null, null)]
+    [InlineData("A0", null, null)]
+    [InlineData("=1", null, null)]
+    [InlineData("", null, null)]
+    public void Formulas_are_written_only_when_every_part_is_known(string formula, string? excel, string? open)
+    {
+        Assert.Equal(excel, Formula(formula, ods: false));
+        Assert.Equal(open, Formula(formula, ods: true));
+    }
+
+    [Fact]
+    public void Formulas_nested_deep_or_long_stay_values()
+    {
+        Assert.NotNull(Formula(new string('(', 60) + "1" + new string(')', 60), ods: false));
+        Assert.Null(Formula(new string('(', 5000) + "1" + new string(')', 3000), ods: false));
+        Assert.Null(Formula(string.Concat(Enumerable.Repeat("ABS(", 2000)), ods: true));
+        Assert.Null(Formula("SUM(" + string.Join(",", Enumerable.Repeat("1", 256)) + ")", ods: false));
+        Assert.Null(Formula("\"" + new string('x', 256) + "\"", ods: false));
+        Assert.Null(Formula("1" + string.Concat(Enumerable.Repeat("+1", 4096)), ods: false));
+    }
+
+    [Fact]
+    public void Formulas_follow_the_rules_of_their_workbook()
+    {
+        // Text compared by other rules; circles, rounded numbers or dates from 1904.
+        Assert.Null(Formula("A1=\"a\"", ods: false, book => book.ExcelTextRules = false));
+        Assert.Null(Formula("MATCH(A1,A1:A3)", ods: false, book => book.ExcelTextRules = false));
+        Assert.Equal("SUM(A1)", Formula("SUM(A1)", ods: false, book => book.ExcelTextRules = false));
+        Assert.Null(Formula("SUM(A1)", ods: false, book => book.KeepsFormulas = false));
+        Assert.Null(Formula("TEXT(A1,\"0\")", ods: false, book => book.OpenFormula = true));
+
+        // Shared by cells: moved to this one, but not past the edge of the sheet it comes from.
+        Assert.Equal("$A$1+C2+C$1", Formula("", ods: false, formula: new SheetFormula("$A$1+B1+B$1", 0, 0)));
+        Assert.Null(Formula("", ods: false, formula: new SheetFormula("B1", 2, 0)));
+        Assert.Equal("[.IW2]", Formula("", ods: true, formula: new SheetFormula("IV1", 0, 0)));
+        Assert.Null(Formula("", ods: true, book => book.FormulaSheet = (65536, 256), new SheetFormula("IV1", 0, 0)));
+    }
+
+    /// <summary>A workbook with formulas of every kind of result, written by hand into an XLSX.</summary>
+    private string FormulaBook()
+    {
+        var book = new Workbook { Sheets = { new Worksheet("Sum") } };
+        book.Sheets[0].Set(0, 0, new SheetCell("=1+1", CellStyle.Default)); // a text
+        var path = Path.Combine(fx.NewFolder(), "source.xlsx");
+        XlsxWriter.Write(book, path);
+        using var zip = ZipFile.Open(path, ZipArchiveMode.Update);
+        var entry = zip.Entries.Single(e => e.FullName.StartsWith("xl/worksheets/sheet", StringComparison.Ordinal));
+        string xml;
+        using (var reader = new StreamReader(entry.Open()))
+            xml = reader.ReadToEnd();
+        var name = entry.FullName;
+        entry.Delete();
+        using var writer = new StreamWriter(zip.CreateEntry(name).Open());
+        writer.Write(xml.Replace("</sheetData>", """
+            <row r="2"><c r="A2"><v>2</v></c><c r="B2"><f>A2*2</f><v>4</v></c><c r="C2" t="str"><f>"a &amp; "&amp;A2</f><v>a &amp; 2</v></c><c r="D2" t="b"><f>A2&gt;1</f><v>1</v></c><c r="E2" t="e"><f>A2/0</f><v>#DIV/0!</v></c><c r="F2" t="str"><f>IF(A2&gt;1,"")</f><v></v></c></row>
+            <row r="3"><c r="A3"><v>3</v></c><c r="B3"><f t="shared" ref="B3:B4" si="0">A3*$A$2</f><v>6</v></c><c r="C3"><f>WEBSERVICE("https://filee.sh")</f><v>7</v></c></row>
+            <row r="4"><c r="A4"><v>4</v></c><c r="B4"><f t="shared" si="0"/><v>8</v></c><c r="C4"><f t="shared" si="9"/><v>1</v></c></row>
+            <row r="5"><c r="A5"><f t="array" ref="A5:A6">A2:A3*2</f><v>4</v></c><c r="B5"><f t="dataTable" ref="B5:B6" r1="A1"/><v>5</v></c></row>
+            <row r="6"><c r="A6"><v>6</v></c><c r="B6" t="str"><f>HYPERLINK("https://filee.sh","Site")</f><v>Site</v></c></row>
+            </sheetData>
+            """, StringComparison.Ordinal));
+        return path;
+    }
+
+    private static List<string> Written(Workbook book) => [.. book.Sheets[0].Formulas.OrderBy(f => f.Key)
+        .Select(f => $"{XlsxWriter.ColumnName(f.Key.Column)}{f.Key.Row + 1}={f.Value.Text}{(f.Value.Array is { } array ? " " + array : "")}")];
+
+    [Theory]
+    [InlineData("xlsx")]
+    [InlineData("ods")]
+    public void Formulas_are_kept_with_their_values(string format)
+    {
+        var source = ReadWhole(FormulaBook());
+        var path = Save(source, format);
+        Assert.Equal(3, source.LeftOut["formulas"]); // the web, a group without a first cell, a data table
+
+        var book = ReadWhole(path);
+        Assert.Equal(["B2=A2*2", "C2=\"a & \"&A2", "D2=A2>1", "E2=A2/0", "F2=IF(A2>1,\"\")", "B3=A3*$A$2", "B4=A4*$A$2", "A5=A2:A3*2 " + new CellRange(4, 0, 5, 0)],
+            Written(book).OrderBy(f => int.Parse(f[1..2], CultureInfo.InvariantCulture)));
+        var sheet = book.Sheets[0];
+        Assert.Equal(["4", "a & 2", "TRUE", "#DIV/0!", ""], Enumerable.Range(1, 5).Select(c => sheet.Get(1, c)?.Text ?? ""));
+        Assert.Equal("7", sheet.Get(2, 2)!.Text);
+        Assert.Equal("=1+1", sheet.Get(0, 0)!.Text);
+        Assert.Equal("https://filee.sh", Assert.Single(sheet.Links).Address);
+        Assert.Equal(sheet.Rows.Sum(r => r.Value.Count(c => c.Value.HasContent)), Read(path).Sheets[0].Rows.Sum(r => r.Value.Count(c => c.Value.HasContent)));
+        Assert.Empty(Read(path).Sheets[0].Formulas);
+    }
+
+    [Fact]
+    public void Xls_keeps_the_values_of_formulas_and_counts_them()
+    {
+        var source = ReadWhole(FormulaBook());
+        var book = ReadWhole(Save(source, "xls"));
+
+        Assert.Equal(2 + 8 + 1, source.LeftOut["formulas"]);
+        Assert.Empty(book.Sheets[0].Formulas);
+        Assert.Equal("a & 2", book.Sheets[0].Get(1, 2)!.Text);
+    }
+
+    [Theory]
+    [InlineData("<calcPr iterate=\"1\"/>", false)]
+    [InlineData("<calcPr fullPrecision=\"0\"/>", false)]
+    [InlineData("<calcPr calcId=\"1\"/>", true)]
+    public void Workbooks_that_calculate_by_other_rules_keep_values(string settings, bool kept)
+    {
+        var path = FormulaBook();
+        using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+        {
+            var xml = Part(zip, "xl/workbook.xml");
+            zip.GetEntry("xl/workbook.xml")!.Delete();
+            using var writer = new StreamWriter(zip.CreateEntry("xl/workbook.xml").Open());
+            writer.Write(xml.Replace("</sheets>", "</sheets>" + settings, StringComparison.Ordinal));
+        }
+        Assert.Equal(kept, ReadWhole(path).Sheets[0].Formulas.Count > 0);
+    }
+
+    [Theory]
+    [InlineData("of:=SUM([.A1:.A2])", "case-sensitive=\"false\" table:use-wildcards=\"true\" table:use-regular-expressions=\"false\"", "SUM(A1:A2)")]
+    [InlineData("oooc:=[.A1]=[.A2]", "case-sensitive=\"false\" table:use-wildcards=\"true\" table:use-regular-expressions=\"false\"", "A1=A2")]
+    [InlineData("of:=[.A1]=[.A2]", "case-sensitive=\"true\"", null)]
+    [InlineData("of:=SUM({1;2|3;4})", "precision-as-shown=\"false\"", "SUM({1,2;3,4})")]
+    [InlineData("of:=SUM([.A1])", "precision-as-shown=\"true\"", null)]
+    [InlineData("=SUM(A1)", "null-year=\"1930\"", null)]
+    [InlineData("msoxl:=SUM(A1)", "null-year=\"1930\"", null)]
+    [InlineData("of:=['file:///C:/other.ods'#$Sheet1.A1]", "null-year=\"1930\"", null)]
+    [InlineData("of:=DDE(\"soffice\";\"a\";\"b\")", "null-year=\"1930\"", null)]
+    [InlineData("of:=SUM([.A1]~[.A2])", "null-year=\"1930\"", null)]
+    [InlineData("of:=CEILING([.A1];2)", "null-year=\"1930\"", null)]
+    public void Openformula_goes_into_xlsx(string formula, string settings, string? expected)
+    {
+        var book = new Workbook { Sheets = { new Worksheet("S") } };
+        book.Sheets[0].Set(0, 0, new SheetCell("1", CellStyle.Default, IsNumber: true) { Value = 1 });
+        SheetFormulas.Add(book, book.Sheets[0], 0, 1, new SheetFormula("PI()", 0, 1), CellStyle.Default);
+        book.Sheets[0].Set(0, 1, new SheetCell("5", CellStyle.Default, IsNumber: true) { Value = 5 });
+        var path = Save(book, "ods");
+        using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+        {
+            var xml = Part(zip, "content.xml");
+            Assert.Contains("table:formula=\"of:=PI()\"", xml, StringComparison.Ordinal);
+            zip.GetEntry("content.xml")!.Delete();
+            var start = xml.IndexOf("<table:calculation-settings", StringComparison.Ordinal);
+            var end = xml.IndexOf("/>", start, StringComparison.Ordinal);
+            using var writer = new StreamWriter(zip.CreateEntry("content.xml").Open());
+            writer.Write((xml[..start] + "<table:calculation-settings table:" + settings + xml[end..]).Replace("of:=PI()", formula.Replace("\"", "&quot;", StringComparison.Ordinal), StringComparison.Ordinal));
+        }
+
+        var source = ReadWhole(path);
+        var result = ReadWhole(Save(source, "xlsx"));
+
+        Assert.Equal(expected is null ? [] : ["B1=" + expected], Written(result));
+        Assert.Equal("5", result.Sheets[0].Get(0, 1)!.Text);
+        Assert.Equal(expected is null ? 1 : 0, source.LeftOut.GetValueOrDefault("formulas"));
+    }
+
+    [Fact]
+    public void Xls_formulas_are_read_from_their_tokens()
+    {
+        var file = new BiffBuilder(8);
+        var sheet = file.Sheet("S");
+        BiffSheet Formula(int row, int column, double value, params byte[] tokens) => sheet.Record(0x0006,
+            [.. BiffBuilder.U16(row), .. BiffBuilder.U16(column), 0, 0, .. BitConverter.GetBytes(value), 0, 0, 0, 0, 0, 0, .. BiffBuilder.U16(tokens.Length), .. tokens]);
+        sheet.Number(0, 0, 2);
+        Formula(0, 1, 6, 0x44, 0, 0, 0, 0xC0, 0x1E, 3, 0, 0x05); // A1*3
+        Formula(1, 1, 8, 0x01, 1, 0, 1, 0); // shared by B2:B3
+        sheet.Record(0x04BC, [1, 0, 2, 0, 1, 1, 0, 2, 9, 0, 0x4C, 0, 0, 0xFF, 0xC0, 0x1E, 4, 0, 0x05]); // the cell to the left * 4
+        Formula(2, 1, 0, 0x01, 1, 0, 1, 0);
+        Formula(3, 1, 3.5, 0x1E, 1, 0, 0x42, 1, 15, 0); // SIN(1), said to take a varying number of arguments
+        Formula(4, 1, 1, 0x01, 9, 0, 9, 0); // shares a formula that isn't there
+        Formula(5, 1, 1, 0x18, 1, 2, 3); // no such token here
+        var path = file.Save(Path.Combine(fx.NewFolder(), "book.xls"));
+
+        var book = ReadWhole(path);
+        var result = ReadWhole(Save(book, "xlsx"));
+
+        Assert.Equal(["B1=A1*3", "B2=A2*4", "B3=A3*4", "B4=SIN(1)"], Written(result));
+        Assert.Equal(["6", "8", "0", "3.5", "1", "1"], Enumerable.Range(0, 6).Select(r => result.Sheets[0].Get(r, 1)!.Text));
+        Assert.Equal(2, book.LeftOut["formulas"]);
+        Assert.Empty(XlsReader.Read(path, Cancel).Sheets[0].Formulas);
+    }
+
+    [Fact]
+    public void Xlsb_formulas_are_read_from_their_tokens()
+    {
+        var file = new XlsbBuilder();
+        var sheet = file.Sheet("S");
+        static byte[] Record(int type, int column, byte[] value, byte[] tokens, byte[] extra) => XlsbRecords.Encode(type,
+            [.. XlsbBuilder.U32((uint)column), .. XlsbBuilder.U32(0), .. value, .. XlsbBuilder.U16(0), .. XlsbBuilder.U32((uint)tokens.Length), .. tokens, .. XlsbBuilder.U32((uint)extra.Length), .. extra]);
+        sheet.Text(4, 0, "last");
+        byte[] a5 = [0x44, 4, 0, 0, 0, 0, 0xC0];
+        sheet.ExtraRecords.Add(Record(9, 1, XlsbBuilder.F64(6), [.. a5, 0x1E, 3, 0, 0x05], [])); // A5*3
+        sheet.ExtraRecords.Add(Record(8, 2, XlsbBuilder.WideString("x"), [0x01, 4, 0, 0, 0], XlsbBuilder.U32(2))); // shared from C5
+        byte[] left = [0x4C, 0, 0, 0, 0, 0xFF, 0xFF, 0x17, 1, 0, (byte)'x', 0, 0x08];
+        sheet.ExtraRecords.Add(XlsbRecords.Encode(427, [.. XlsbBuilder.U32(4), .. XlsbBuilder.U32(4), .. XlsbBuilder.U32(2), .. XlsbBuilder.U32(3), .. XlsbBuilder.U32((uint)left.Length), .. left, .. XlsbBuilder.U32(0)]));
+        sheet.ExtraRecords.Add(Record(10, 3, [1], [0x01, 4, 0, 0, 0], XlsbBuilder.U32(2)));
+        sheet.ExtraRecords.Add(Record(11, 4, [0x07], [0x18], []));
+        var path = file.SaveXlsb(Path.Combine(fx.NewFolder(), "book.xlsb"));
+
+        var book = ReadWhole(path);
+        var result = ReadWhole(Save(book, "xlsx"));
+
+        Assert.Equal(["B5=A5*3", "C5=B5&\"x\"", "D5=C5&\"x\""], Written(result));
+        Assert.Equal(["last", "6", "x", "TRUE", "#DIV/0!"], Enumerable.Range(0, 5).Select(c => result.Sheets[0].Get(4, c)!.Text));
+        Assert.Equal(1, book.LeftOut["formulas"]);
+        Assert.Empty(XlsbReader.Read(path).Sheets[0].Formulas);
+    }
+
     [Fact]
     public void Rows_and_columns_before_the_first_are_not_measured()
     {

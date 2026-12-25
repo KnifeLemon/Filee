@@ -78,6 +78,8 @@ internal static class XlsWriter
         {
             cancellationToken.ThrowIfCancellationRequested();
             context.Collect(sheet);
+            // Formulas are values here: BIFF8 holds them as tokens, which would have to be worked out from the text.
+            book.LeaveOut(SheetFormulas.Part, sheet.Formulas.Count);
             var own = SheetNotes.Of(book, sheet, MaxRows, MaxColumns);
             if (own.Count > 0 && notes.Count(n => n.Count > 0) >= XlsNotes.MaxDrawings)
             {

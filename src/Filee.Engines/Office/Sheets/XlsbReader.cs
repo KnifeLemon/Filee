@@ -118,6 +118,8 @@ internal sealed partial class XlsbReader
     private const int EndColBrk = 395;
     private const int Brk = 396;
     private const int HLink = 494;
+    private const int CalcProp = 157;
+    private const int ShrFmla = 427;
     private const int Margins = 476;
     private const int PrintOptions = 477;
     private const int PageSetup = 478;
@@ -200,7 +202,7 @@ internal sealed partial class XlsbReader
     /// <summary>Reads every visible sheet of <paramref name="path"/>.</summary>
     public static Workbook Read(string path) => Read(path, DocumentLimits.Default);
 
-    /// <param name="whole">For another spreadsheet: also what only spreadsheets keep (hidden sheets, hyperlinks).</param>
+    /// <param name="whole">For another spreadsheet: also what only spreadsheets keep (hidden sheets, hyperlinks, formulas).</param>
     internal static Workbook Read(string path, DocumentLimits limits, bool whole = false)
     {
         // An encrypted workbook is a compound file holding the encrypted package; an Excel 97–2003 workbook may also
@@ -276,6 +278,11 @@ internal sealed partial class XlsbReader
                 case WbProp:
                     var properties = records.Fields();
                     result.Date1904 = (properties.U32() & 1) != 0;
+                    break;
+                case CalcProp:
+                    var calculation = records.Fields();
+                    calculation.Skip(24);
+                    _book.KeepsFormulas = (calculation.U16() & 0x0C) == 0x08; // full precision, no iteration
                     break;
                 case BundleSh:
                     // Sheet ids run from 1 to 0xFFFF: more sheets than that is no workbook Excel wrote.
@@ -397,6 +404,7 @@ internal sealed partial class XlsbReader
         _part = part;
         _cellPictures = new CellPictures(_package, workbookPath, ValueMetadata);
         _date1904 = part.Date1904;
+        _book.KeepsFormulas &= !_date1904;
         _formatter = new NumberFormatter(_date1904);
         _theme = _package.TargetOfType(workbookPath, "/theme") is { } theme ? _package.Part(theme) : null;
         _colors = OoxmlColors.FromTheme(_theme);
@@ -438,6 +446,7 @@ internal sealed partial class XlsbReader
             if (!relationship.Type.EndsWith("/worksheet", StringComparison.Ordinal))
                 continue; // dialog and macro sheets
             var sheet = ReadSheet(entry.Name.Length > 0 ? entry.Name : "Sheet", relationship.Target);
+            ShareFormulas(sheet);
             sheet.Visibility = entry.State switch { 0 => SheetVisibility.Visible, 2 => SheetVisibility.VeryHidden, _ => SheetVisibility.Hidden };
             if (part.Titles.TryGetValue(index, out var titles))
             {
@@ -1117,6 +1126,12 @@ internal sealed partial class XlsbReader
                     if (top <= bottom && left <= right && (bottom > top || right > left) && bottom <= SheetPagination.MaxRow && right <= SheetPagination.MaxColumn)
                         sheet.Merges.Add(new CellRange((int)top, (int)left, (int)bottom, (int)right));
                     break;
+                case ShrFmla when _whole && _shared is { } group:
+                    var formula = records.Fields();
+                    formula.Skip(16);
+                    if (formula.U32() is var sharedLength && sharedLength <= formula.Left)
+                        _sharedFormulas[group] = FormulaText(formula.Bytes((int)sharedLength).ToArray(), group, cells: true) is { } words ? new SheetFormula(words, group.Row, group.Column) : null;
+                    break;
                 case HLink when _whole:
                     var link = records.Fields();
                     var (linkTop, linkBottom, linkLeft, linkRight) = (link.U32(), link.U32(), link.U32(), link.U32());
@@ -1557,9 +1572,52 @@ internal sealed partial class XlsbReader
             sheet.RowHeights[row] = stored;
         if (cell.HasContent)
             sheet.Set(row, (int)column, cell);
+        if (_whole && cell.Picture is null && type is FmlaNum or FmlaString or FmlaBool or FmlaError)
+            ReadFormula(ref fields, row, (int)column, sheet, style);
         // Text of no characters: what a formula gives for "nothing".
         if (cell is { Text.Length: 0, Picture: null } && text.Length == 0)
             sheet.EmptyTexts.Add((row, (int)column));
+    }
+
+    /// <summary>The cell the last formula that points to a shared one points to; the shared formula's record follows the first of them.</summary>
+    private (int Row, int Column)? _shared;
+
+    /// <summary>The sheet's shared formulas by the cell the others point to (null for one that can't be put into words), and the cells that point to one.</summary>
+    private readonly Dictionary<(int Row, int Column), SheetFormula?> _sharedFormulas = [];
+    private readonly List<((int Row, int Column) Cell, (int Row, int Column) Shared, CellStyle Style)> _sharing = [];
+
+    /// <summary>A formula cell's formula, after its value.</summary>
+    private void ReadFormula(ref Fields fields, int row, int column, Worksheet sheet, CellStyle style)
+    {
+        string? text = null;
+        if (fields.Left >= 6)
+        {
+            fields.U16(); // flags
+            var length = fields.U32();
+            if (length <= fields.Left)
+            {
+                var rgce = fields.Bytes((int)length).ToArray();
+                if (rgce.Length == 5 && rgce[0] == 0x01 && fields.Left >= 8) // PtgExp: the row, and the column after the formula
+                {
+                    fields.U32();
+                    _shared = ((int)Math.Min(BitConverter.ToUInt32(rgce, 1), int.MaxValue), (int)Math.Min(fields.U32(), int.MaxValue));
+                    _sharing.Add(((row, column), _shared.Value, style));
+                    return;
+                }
+                text = FormulaText(rgce, (row, column), cells: true);
+            }
+        }
+        SheetFormulas.Add(_book, sheet, row, column, text is null ? null : new SheetFormula(text, row, column), style);
+    }
+
+    /// <summary>Gives the cells that share formulas theirs, once the sheet is read.</summary>
+    private void ShareFormulas(Worksheet sheet)
+    {
+        foreach (var (cell, shared, style) in _sharing)
+            SheetFormulas.Add(_book, sheet, cell.Row, cell.Column, _sharedFormulas.GetValueOrDefault(shared), style);
+        _sharing.Clear();
+        _sharedFormulas.Clear();
+        _shared = null;
     }
 
     private SheetCell RichCell(ref Fields fields, CellStyle style)

@@ -76,8 +76,53 @@ internal sealed class XlsCells(XlsFile file, long maxCells, long maxTextCharacte
     /// </summary>
     public Func<int, CellRun?>? RunFont { get; set; }
 
-    /// <summary>Reads the shared strings' formatting runs too.</summary>
+    /// <summary>Reads the shared strings' formatting runs and the cells' formulas too.</summary>
     public bool Rich { get; init; }
+
+    /// <summary>A formula's tokens as text, its relative references for a cell; null for one that can't be put into words.</summary>
+    public Func<byte[], (int Row, int Column), string?>? FormulaWords { get; set; }
+
+    /// <summary>The sheet's formulas (null for one that can't be put into words) with the looks of their cells.</summary>
+    private List<(int Row, int Column, SheetFormula? Formula, CellStyle Style)> _formulas = [];
+
+    /// <summary>The cell the last formula that points to a shared one points to; the shared formula's record follows the first of them.</summary>
+    private (int Row, int Column)? _shared;
+    private readonly Dictionary<(int Row, int Column), SheetFormula?> _sharedFormulas = [];
+    private readonly List<(int Row, int Column, (int, int) Shared, CellStyle Style)> _sharing = [];
+
+    /// <summary>The formulas of the sheet just read, those that share one included.</summary>
+    public List<(int Row, int Column, SheetFormula? Formula, CellStyle Style)> TakeFormulas()
+    {
+        var formulas = _formulas;
+        foreach (var (row, column, shared, style) in _sharing)
+            formulas.Add((row, column, _sharedFormulas.GetValueOrDefault(shared), style));
+        _formulas = [];
+        _sharing.Clear();
+        _sharedFormulas.Clear();
+        _shared = null;
+        return formulas;
+    }
+
+    /// <summary>The formula of a FORMULA record: 22 bytes into it, its length before it.</summary>
+    private void Tokens(Place place, ReadOnlySpan<byte> data)
+    {
+        if (place is { Row: >= MaxRows } or { Column: >= MaxColumns })
+            return;
+        SheetFormula? formula = null;
+        if (_version == 8 && data.Length >= 22 && U16(data, 20) is var length && length <= data.Length - 22)
+        {
+            var tokens = data.Slice(22, length);
+            if (length == 5 && tokens[0] == 0x01) // ptgExp
+            {
+                _shared = (U16(tokens, 1), U16(tokens, 3));
+                _sharing.Add((place.Row, place.Column, _shared.Value, StyleOf(place)));
+                return;
+            }
+            if (FormulaWords?.Invoke(tokens.ToArray(), (place.Row, place.Column)) is { } text)
+                formula = new SheetFormula(text, place.Row, place.Column);
+        }
+        _formulas.Add((place.Row, place.Column, formula, StyleOf(place)));
+    }
 
     // ───────────────────────── Globals ─────────────────────────
 
@@ -215,6 +260,10 @@ internal sealed class XlsCells(XlsFile file, long maxCells, long maxTextCharacte
                         : new XlsText(record).Bytes(record.Id == 0x0207, EncodingOf(xf)));
                 }
                 return true;
+            case 0x04BC when Rich && _shared is { } group && data.Length >= 10: // SHRFMLA: its range, then the formula
+                if (U16(data, 8) is var size && size <= data.Length - 10)
+                    _sharedFormulas[group] = FormulaWords?.Invoke(data.Slice(10, size).ToArray(), group) is { } words ? new SheetFormula(words, group.Row, group.Column) : null;
+                return true;
             case 0x00E5 when data.Length >= 2: // MERGEDCELLS: first and last row, first and last column of each range
                 for (int i = 0, count = Math.Min(U16(data, 0), (data.Length - 2) / 8); i < count; i++)
                 {
@@ -289,6 +338,8 @@ internal sealed class XlsCells(XlsFile file, long maxCells, long maxTextCharacte
                 break;
             case 0x0006 or 0x0206 or 0x0406 when data.Length >= 8:
                 Formula(place, data);
+                if (Rich)
+                    Tokens(place, record.Data);
                 break;
         }
     }

@@ -479,10 +479,11 @@ internal sealed partial class XlsbReader
 
     /// <summary>A formula as SpreadsheetML would write it; null for one <see cref="FormulaTokens"/> doesn't put into words.</summary>
     /// <param name="origin">The cell the formula's relative references are written for.</param>
-    private string? FormulaText(byte[] rgce, (int Row, int Column) origin) => new FormulaTokens(false, origin,
+    /// <param name="cells">For a cell's formula: see <see cref="FormulaTokens"/>.</param>
+    private string? FormulaText(byte[] rgce, (int Row, int Column) origin, bool cells = false) => new FormulaTokens(false, origin,
         // A single sheet of this workbook.
         index => _part is { } part && index < part.References.Count && part.References[index] is var (link, first, last)
             && link < part.Links.Count && part.Links[(int)link] && first == last && first >= 0 && first < part.Sheets.Count ? part.Sheets[first].Name : null,
         // Names are numbered from 1.
-        number => _part is { } part && number >= 1 && number <= part.Names.Count ? part.Names[(int)number - 1].Name : null).Text(rgce);
+        number => _part is { } part && number >= 1 && number <= part.Names.Count ? part.Names[(int)number - 1].Name : null, cells).Text(rgce);
 }

@@ -56,6 +56,21 @@ internal sealed class Workbook
     /// </summary>
     public Dictionary<string, int> LeftOut { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// The cells' formulas mean the same in another spreadsheet. Not in workbooks that count dates from 1904, calculate
+    /// with rounded numbers or work out circles, whose rules outputs don't have: they keep the values.
+    /// </summary>
+    public bool KeepsFormulas { get; set; } = true;
+
+    /// <summary>The rows and columns of a sheet where the formulas come from: a reference moved past its edge goes on at the other one there.</summary>
+    public (int Rows, int Columns) FormulaSheet { get; set; } = (SheetPagination.MaxRow + 1, SheetPagination.MaxColumn + 1);
+
+    /// <summary>The formulas come from OpenDocument.</summary>
+    public bool OpenFormula { get; set; }
+
+    /// <summary>Text is compared and searched as Excel does: capitals or not, whole cells, "*" and "?" for any characters.</summary>
+    public bool ExcelTextRules { get; set; } = true;
+
     /// <summary>Counts <paramref name="count"/> things of a kind as left out.</summary>
     public void LeaveOut(string kind, int count = 1)
     {
@@ -173,6 +188,9 @@ internal sealed class Worksheet(string name)
 
     /// <summary>The hyperlinks on the sheet's cells; read only for another spreadsheet.</summary>
     public List<SheetLink> Links { get; } = [];
+
+    /// <summary>The formulas behind the cells' values; read only for another spreadsheet.</summary>
+    public Dictionary<(int Row, int Column), SheetFormula> Formulas { get; } = [];
 
     /// <summary>The chart of a chart sheet (<see cref="Workbook.ChartSheets"/>), printed alone on one page; null for a worksheet.</summary>
     public Charts.Chart? Chart { get; set; }

@@ -63,7 +63,7 @@ internal static class XlsxWriter
         var active = Worksheet.Active(sheets);
         var links = SheetLinks.Names(sheets, names);
         var external = sheets.Select(_ => new List<string>()).ToList(); // each sheet's addresses: relationships of its part
-        var sheetXml = sheets.Select((s, i) => SheetXml(s, styles, digit, selected: i == active, Links(book, s, links, external[i]), notes[i].Count > 0)).ToList();
+        var sheetXml = sheets.Select((s, i) => SheetXml(s, styles, digit, selected: i == active, s.Formulas.Count > 0 ? new SheetFormulas(book, s, links, ods: false) : null, Links(book, s, links, external[i]), notes[i].Count > 0)).ToList();
         var pictures = new CellPictureFiles();
         var drawings = sheets.Select(s => Drawing(s, pictures)).ToList();
         var extensions = pictures.Files.Select(f => Path.GetExtension(f.Name)).Distinct();
@@ -227,7 +227,7 @@ internal static class XlsxWriter
 
     /// <param name="digit">The width of the default font's digits in pixels, for sheets whose widths are lengths.</param>
     /// <param name="links">From <see cref="Links"/>.</param>
-    private static string SheetXml(Worksheet sheet, StyleTable styles, int digit, bool selected, string links, bool notes)
+    private static string SheetXml(Worksheet sheet, StyleTable styles, int digit, bool selected, SheetFormulas? formulas, string links, bool notes)
     {
         var sb = new StringBuilder("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
         sb.Append(CultureInfo.InvariantCulture, $"""<worksheet xmlns="{Main}" xmlns:r="{RelationshipsNs}"><sheetViews><sheetView{(selected ? " tabSelected=\"1\"" : "")} workbookViewId="0">""");
@@ -253,7 +253,7 @@ internal static class XlsxWriter
                 sb.Append(" hidden=\"1\"");
             sb.Append('>');
             foreach (var (column, cell) in sheet.Rows.GetValueOrDefault(row) ?? [])
-                Cell(sb, ColumnName(column) + (row + 1).ToString(CultureInfo.InvariantCulture), cell, styles);
+                Cell(sb, ColumnName(column) + (row + 1).ToString(CultureInfo.InvariantCulture), cell, styles, formulas?.Of(row, column, cell));
             sb.Append("</row>");
         }
         sb.Append("</sheetData>");
@@ -294,15 +294,18 @@ internal static class XlsxWriter
         sb.Append("</cols>");
     }
 
-    private static void Cell(StringBuilder sb, string reference, SheetCell cell, StyleTable styles)
+    private static void Cell(StringBuilder sb, string reference, SheetCell cell, StyleTable styles, (string Text, CellRange? Array)? formula)
     {
+        var f = formula is not var (words, array) ? "" : array is { } range ? $"<f t=\"array\" ref=\"{SheetLinks.Cells(range)}\">{Escape(words)}</f>" : $"<f>{Escape(words)}</f>";
         var number = cell.Value ?? (cell.IsNumber && double.TryParse(cell.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) ? parsed : null);
         var style = styles.Index(cell.Style, number is null || cell.IsBoolean ? null : cell.NumberFormat);
         var s = style == 0 ? "" : $" s=\"{style}\"";
         if (cell.IsBoolean && number is { } flag)
-            sb.Append(CultureInfo.InvariantCulture, $"<c r=\"{reference}\"{s} t=\"b\"><v>{(flag != 0 ? 1 : 0)}</v></c>");
+            sb.Append(CultureInfo.InvariantCulture, $"<c r=\"{reference}\"{s} t=\"b\">{f}<v>{(flag != 0 ? 1 : 0)}</v></c>");
         else if (number is { } value && double.IsFinite(value))
-            sb.Append(CultureInfo.InvariantCulture, $"<c r=\"{reference}\"{s}><v>{value.ToString("R", CultureInfo.InvariantCulture)}</v></c>");
+            sb.Append(CultureInfo.InvariantCulture, $"<c r=\"{reference}\"{s}>{f}<v>{value.ToString("R", CultureInfo.InvariantCulture)}</v></c>");
+        else if (f.Length > 0) // the text or error the formula gave
+            sb.Append(CultureInfo.InvariantCulture, $"<c r=\"{reference}\"{s} t=\"{(cell.IsError ? "e" : "str")}\">{f}<v>{Escape(cell.Text)}</v></c>");
         else if (cell.Text.Length == 0)
             sb.Append(CultureInfo.InvariantCulture, $"<c r=\"{reference}\"{s}/>");
         else if (CellRuns.Of(cell) is { } runs)

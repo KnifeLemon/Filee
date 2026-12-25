@@ -27,7 +27,11 @@ internal static class OdsWriter
         "xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" " +
         "xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" " +
         "xmlns:xlink=\"http://www.w3.org/1999/xlink\" " +
-        "xmlns:dc=\"http://purl.org/dc/elements/1.1/\"";
+        "xmlns:dc=\"http://purl.org/dc/elements/1.1/\" " +
+        "xmlns:calcext=\"urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0\"";
+
+    /// <summary>How Excel compares and searches text, which the formulas count on: capitals or not, whole cells, "*" and "?".</summary>
+    private const string ExcelRules = "<table:calculation-settings table:case-sensitive=\"false\" table:automatic-find-labels=\"false\" table:use-regular-expressions=\"false\" table:use-wildcards=\"true\"/>";
 
     /// <summary>Columns written per sheet: LibreOffice before 7.4 stops at 1024 and warns about anything beyond.</summary>
     private const int SheetColumns = 1024;
@@ -61,11 +65,11 @@ internal static class OdsWriter
         var written = SheetLinks.Names(sheets, names);
         var active = Worksheet.Active(sheets);
         for (var i = 0; i < sheets.Count; i++)
-            Table(body, sheets[i], names[i], styles, pictures, digit, Links(book, sheets[i], written), SheetNotes.Of(book, sheets[i]).ToDictionary(n => (n.Row, n.Column)), hidden: i != active && sheets[i].Visibility != SheetVisibility.Visible);
+            Table(body, sheets[i], names[i], styles, pictures, digit, sheets[i].Formulas.Count > 0 ? new SheetFormulas(book, sheets[i], written, ods: true) : null, Links(book, sheets[i], written), SheetNotes.Of(book, sheets[i]).ToDictionary(n => (n.Row, n.Column)), hidden: i != active && sheets[i].Visibility != SheetVisibility.Visible);
 
         var content = Declaration +
                       $"<office:document-content {Namespaces} office:version=\"{Version}\"><office:automatic-styles>{styles.Xml()}</office:automatic-styles>" +
-                      $"<office:body><office:spreadsheet>{body}</office:spreadsheet></office:body></office:document-content>";
+                      $"<office:body><office:spreadsheet>{(sheets.Any(s => s.Formulas.Count > 0) ? ExcelRules : "")}{body}</office:spreadsheet></office:body></office:document-content>";
         var frozen = sheets.Select((s, i) => (Name: names[i], s.FrozenRows)).Where(f => f.FrozenRows > 0).ToList();
 
         using var zip = ZipFile.Open(path, ZipArchiveMode.Create);
@@ -124,7 +128,7 @@ internal static class OdsWriter
     private sealed record Link(string Target, string? Tooltip);
 
     /// <param name="digit">The width of the default font's digits in pixels: Excel counts column widths in them.</param>
-    private static void Table(StringBuilder sb, Worksheet sheet, string name, AutomaticStyles styles, CellPictureFiles pictures, int digit,
+    private static void Table(StringBuilder sb, Worksheet sheet, string name, AutomaticStyles styles, CellPictureFiles pictures, int digit, SheetFormulas? formulas,
         Dictionary<(int Row, int Column), Link> links, Dictionary<(int Row, int Column), SheetNote> notes, bool hidden)
     {
         var standard = SheetPagination.StandardWidth(sheet, digit);
@@ -132,6 +136,8 @@ internal static class OdsWriter
         var range = sheet.UsedRange();
         var right = Math.Max(range?.Right ?? 0, notes.Count == 0 ? 0 : notes.Keys.Max(n => n.Column));
         var bottom = Math.Max(range?.Bottom ?? 0, notes.Count == 0 ? 0 : notes.Keys.Max(n => n.Row));
+        foreach (var (row, column) in sheet.Formulas.Keys)
+            (right, bottom) = (Math.Max(right, column), Math.Max(bottom, row));
         var noteRows = notes.Keys.Select(n => n.Row).ToHashSet();
         sb.Append(CultureInfo.InvariantCulture, $"<table:table table:name=\"{Escape(name)}\" table:style-name=\"{AutomaticStyles.Table(hidden)}\">");
 
@@ -203,7 +209,10 @@ internal static class OdsWriter
                     continue;
                 }
                 var frame = cell?.Picture is { } picture ? Frame(picture.PlaceIn(sheet, r, c, cell.Style), pictures.Name(picture)) : "";
-                Cell(sb, cell, anchors.TryGetValue((r, c), out var merge) ? merge : null, styles, note, frame, links.GetValueOrDefault((r, c)));
+                var formula = cell is null ? null : formulas?.Of(r, c, cell);
+                if (formula is not null && links.Remove((r, c)))
+                    formulas!.LeaveOutLink();
+                Cell(sb, cell, anchors.TryGetValue((r, c), out var merge) ? merge : null, styles, note, frame, links.GetValueOrDefault((r, c)), formula);
                 c++;
             }
             sb.Append("</table:table-row>");
@@ -230,7 +239,8 @@ internal static class OdsWriter
 
     /// <param name="note">The note on the cell, or "".</param>
     /// <param name="frame">The picture that is the cell's value, or "".</param>
-    private static void Cell(StringBuilder sb, SheetCell? cell, CellRange? merge, AutomaticStyles styles, string note, string frame, Link? link)
+    private static void Cell(StringBuilder sb, SheetCell? cell, CellRange? merge, AutomaticStyles styles, string note, string frame, Link? link,
+        (string Text, CellRange? Array)? formula)
     {
         sb.Append("<table:table-cell");
         if (merge is { } m)
@@ -246,6 +256,12 @@ internal static class OdsWriter
             return;
         }
 
+        if (formula is var (words, array))
+        {
+            sb.Append(CultureInfo.InvariantCulture, $" table:formula=\"of:={Escape(words)}\"");
+            if (array is { } range)
+                sb.Append(CultureInfo.InvariantCulture, $" table:number-matrix-columns-spanned=\"{range.Right - range.Left + 1}\" table:number-matrix-rows-spanned=\"{range.Bottom - range.Top + 1}\"");
+        }
         var number = cell.Value ?? (cell.IsNumber && double.TryParse(cell.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) ? parsed : null);
         string? dataStyle = null;
         if (cell.IsBoolean && number is { } flag)
@@ -265,6 +281,12 @@ internal static class OdsWriter
         else if (cell.Text.Length > 0)
         {
             sb.Append(" office:value-type=\"string\"");
+            if (formula is not null && cell.IsError)
+                sb.Append(" calcext:value-type=\"error\"");
+        }
+        else if (formula is not null)
+        {
+            sb.Append(" office:value-type=\"string\" office:string-value=\"\"");
         }
         if (styles.Cell(cell.Style, dataStyle) is { } styleName)
             sb.Append(CultureInfo.InvariantCulture, $" table:style-name=\"{styleName}\"");

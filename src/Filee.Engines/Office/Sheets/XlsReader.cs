@@ -24,12 +24,12 @@ internal static class XlsReader
     public static Workbook Read(string path, CancellationToken cancellationToken = default) => Read(path, MaxCells, MaxTextCharacters, cancellationToken);
 
     /// <summary>Reads <paramref name="path"/> as far as its output needs it.</summary>
-    /// <param name="whole">For another spreadsheet: also what only spreadsheets keep (hidden sheets, hyperlinks).</param>
+    /// <param name="whole">For another spreadsheet: also what only spreadsheets keep (hidden sheets, hyperlinks, formulas).</param>
     internal static Workbook Read(string path, bool whole, CancellationToken cancellationToken = default) =>
         Read(path, MaxCells, MaxTextCharacters, cancellationToken, whole);
 
     /// <summary>Reads every visible sheet of <paramref name="path"/> with explicit cell and text budgets.</summary>
-    /// <param name="whole">For another spreadsheet: also what only spreadsheets keep (hidden sheets, hyperlinks).</param>
+    /// <param name="whole">For another spreadsheet: also what only spreadsheets keep (hidden sheets, hyperlinks, formulas).</param>
     internal static Workbook Read(string path, long maxCells, long maxTextCharacters, CancellationToken cancellationToken = default, bool whole = false)
     {
         // Web apps often save XLSX with an .xls name.
@@ -60,6 +60,11 @@ internal static class XlsReader
                 content.Visibility = sheet.Visible ? SheetVisibility.Visible : sheet.VeryHidden ? SheetVisibility.VeryHidden : SheetVisibility.Hidden;
                 if (whole)
                 {
+                    book.FormulaSheet = (0x10000, 0x100);
+                    book.KeepsFormulas = layout.KeepsFormulas && !layout.Sheets.Exists(s => s.Iterates);
+                    foreach (var (row, column, formula, style) in sheet.Formulas)
+                        SheetFormulas.Add(book, content, row, column, formula, style);
+                    sheet.Formulas.Clear();
                     content.Comments.AddRange(sheet.Notes);
                     book.LeaveOut(SheetNotes.Part, sheet.LostNotes);
                 }
