@@ -710,6 +710,8 @@ internal static class XlsWriter
                 Clipped = true;
                 return DefaultCellXf;
             }
+            if (style.Gradient is not null)
+                _book.LeaveOut(SpreadsheetConverter.FillsPart);
             foreach (var color in (string?[])[style.Fill, style.PatternBackground, style.Left.Color, style.Right.Color, style.Top.Color,
                          style.Bottom.Color, style.DiagonalDown.Color, style.DiagonalUp.Color])
                 Palette.Use(color);
@@ -888,7 +890,7 @@ internal static class XlsWriter
     };
 
     /// <summary>Border styles by their XF number (XlsLayout reads them back by the same table).</summary>
-    private static readonly Dictionary<string, int> BorderStyles = new(StringComparer.Ordinal)
+    internal static readonly Dictionary<string, int> BorderStyles = new(StringComparer.Ordinal)
     {
         ["thin"] = 1,
         ["medium"] = 2,
@@ -906,7 +908,7 @@ internal static class XlsWriter
     };
 
     /// <summary>Fill patterns other than solid by their fls number.</summary>
-    private static readonly Dictionary<string, int> Patterns = new(StringComparer.Ordinal)
+    internal static readonly Dictionary<string, int> Patterns = new(StringComparer.Ordinal)
     {
         ["mediumGray"] = 2,
         ["darkGray"] = 3,

@@ -84,6 +84,9 @@ public sealed class SpreadsheetConverter : IConverter
     /// <summary>What readers count under in <see cref="Workbook.LeaveOut"/> for things they don't read.</summary>
     internal const string ChartsPart = "charts", PicturesPart = "pictures", ShapesPart = "shapes", ControlsPart = "form_controls", ValidationPart = "validation";
 
+    /// <summary>What writers count looks of cells under whose pattern or gradient their format has only a plain colour for.</summary>
+    internal const string FillsPart = "fills";
+
     /// <summary>
     /// Whether print settings someone made are lost: XLS has all but the headers of first and even pages; XLSX and ODS
     /// are written without any. Calc puts a header and footer on every sheet by itself, so those of an ODS say nothing.

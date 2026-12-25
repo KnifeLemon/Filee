@@ -881,7 +881,7 @@ internal sealed partial class XlsbReader
         {
             var type = fill.U32();
             var degree = fill.F64();
-            fill.Skip(32); // the inner rectangle of a rectangular gradient
+            var inner = (fill.F64(), fill.F64(), fill.F64(), fill.F64());
             var count = fill.U32();
             var stops = new List<(double Position, string Color)>();
             for (var i = 0; i < Math.Min(count, 16u) && fill.Left >= 16; i++)
@@ -894,7 +894,7 @@ internal sealed partial class XlsbReader
             if (stops.Count == 0)
                 return default;
             // A rectangular (path) gradient is drawn as a linear one from its first colour to its last.
-            return (stops[0].Color, null, null, stops.Count > 1 ? new CellGradient(type == 0 && double.IsFinite(degree) ? degree : 0, stops) : null);
+            return (stops[0].Color, null, null, stops.Count > 1 ? new CellGradient(type == 0 && double.IsFinite(degree) ? degree : 0, stops) { Inner = type == 0 ? null : inner } : null);
         }
         if (pattern >= Patterns.Length || Patterns[pattern] is not { } name || name == "gray125")
             return default;

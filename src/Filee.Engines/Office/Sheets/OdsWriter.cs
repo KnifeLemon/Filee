@@ -28,6 +28,7 @@ internal static class OdsWriter
         "xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" " +
         "xmlns:xlink=\"http://www.w3.org/1999/xlink\" " +
         "xmlns:dc=\"http://purl.org/dc/elements/1.1/\" " +
+        "xmlns:css3t=\"http://www.w3.org/TR/css3-text/\" " +
         "xmlns:calcext=\"urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0\"";
 
     /// <summary>How Excel compares and searches text, which the formulas count on: capitals or not, whole cells, "*" and "?".</summary>
@@ -53,7 +54,7 @@ internal static class OdsWriter
     {
         var sheets = book.Sheets.Count > 0 ? book.Sheets : [new Worksheet("Sheet1")];
         var names = XlsxWriter.UniqueNames(sheets.Select(s => s.Name));
-        var styles = new AutomaticStyles();
+        var styles = new AutomaticStyles(book);
         var pictures = new CellPictureFiles();
         var body = new StringBuilder();
         var digit = 0;
@@ -438,7 +439,7 @@ internal static class OdsWriter
     }
 
     /// <summary>office:automatic-styles of content.xml: one style per distinct column width, row height, cell look and number format.</summary>
-    private sealed class AutomaticStyles
+    private sealed class AutomaticStyles(Workbook book)
     {
         private readonly StringBuilder _columns = new();
         private readonly StringBuilder _rows = new();
@@ -513,9 +514,15 @@ internal static class OdsWriter
             _cells.Append(CultureInfo.InvariantCulture, $"<style:style style:name=\"{name}\" style:family=\"table-cell\" style:parent-style-name=\"Default\"");
             if (dataStyle is not null)
                 _cells.Append(CultureInfo.InvariantCulture, $" style:data-style-name=\"{dataStyle}\"");
+            // Cells have no patterns or gradients in OpenDocument: a pattern becomes the colour it looks like from afar, a gradient its first one.
+            if (style.FillPattern is not null || style.Gradient is not null)
+                book.LeaveOut(SpreadsheetConverter.FillsPart);
             _cells.Append("><style:table-cell-properties");
             if (style.Fill is { } fill)
-                _cells.Append(CultureInfo.InvariantCulture, $" fo:background-color=\"{fill}\"");
+            {
+                var mixed = SheetPageRenderer.FillColor(style);
+                _cells.Append(CultureInfo.InvariantCulture, $" fo:background-color=\"{(style.FillPattern is null ? fill : $"#{mixed.Red:X2}{mixed.Green:X2}{mixed.Blue:X2}")}\"");
+            }
             if (style.Left == style.Right && style.Left == style.Top && style.Left == style.Bottom)
             {
                 if (style.Left.IsVisible)
@@ -526,17 +533,38 @@ internal static class OdsWriter
                 foreach (var (side, border) in new[] { ("left", style.Left), ("right", style.Right), ("top", style.Top), ("bottom", style.Bottom) })
                     _cells.Append(CultureInfo.InvariantCulture, $" fo:border-{side}=\"{(border.IsVisible ? Border(border) : "none")}\"");
             }
+            if (style.DiagonalDown.IsVisible)
+                _cells.Append(CultureInfo.InvariantCulture, $" style:diagonal-tl-br=\"{Border(style.DiagonalDown)}\"");
+            if (style.DiagonalUp.IsVisible)
+                _cells.Append(CultureInfo.InvariantCulture, $" style:diagonal-bl-tr=\"{Border(style.DiagonalUp)}\"");
             if (style.VerticalAlign != CellVerticalAlign.Bottom)
                 _cells.Append(CultureInfo.InvariantCulture, $" style:vertical-align=\"{(style.VerticalAlign == CellVerticalAlign.Top ? "top" : "middle")}\"");
             if (style.Wrap)
                 _cells.Append(" fo:wrap-option=\"wrap\"");
-            if (style.Align != CellAlign.General)
-                _cells.Append(" style:text-align-source=\"fix\" style:repeat-content=\"false\"");
-            _cells.Append("/>");
-            if (style.Align != CellAlign.General)
+            if (style.Shrink)
+                _cells.Append(" style:shrink-to-fit=\"true\"");
+            if (style.Rotation == CellStyle.Stacked)
+                _cells.Append(" style:direction=\"ttb\"");
+            else if (style.Rotation is >= -90 and <= 90 and not 0)
+                _cells.Append(CultureInfo.InvariantCulture, $" style:rotation-angle=\"{(style.Rotation + 360) % 360}\" style:rotation-align=\"none\"");
+            // Centred across the empty cells to the right: centred text runs over them too, from its own cell's middle.
+            var align = style.SpecialAlign switch
             {
-                var align = style.Align switch { CellAlign.Left => "start", CellAlign.Center => "center", _ => "end" };
-                _cells.Append(CultureInfo.InvariantCulture, $"<style:paragraph-properties fo:text-align=\"{align}\"/>");
+                CellSpecialAlign.Fill => "start",
+                CellSpecialAlign.Justify or CellSpecialAlign.Distributed => "justify",
+                _ => style.Align switch { CellAlign.Left => "start", CellAlign.Center => "center", CellAlign.Right => "end", _ => null },
+            };
+            if (align is not null)
+                _cells.Append(CultureInfo.InvariantCulture, $" style:text-align-source=\"fix\" style:repeat-content=\"{(style.SpecialAlign == CellSpecialAlign.Fill ? "true" : "false")}\"");
+            _cells.Append("/>");
+            if (align is not null || style.Indent > 0)
+            {
+                _cells.Append("<style:paragraph-properties");
+                if (align is not null)
+                    _cells.Append(CultureInfo.InvariantCulture, $" fo:text-align=\"{align}\"{(style.SpecialAlign == CellSpecialAlign.Distributed ? " css3t:text-justify=\"distribute\"" : "")}");
+                if (style.Indent > 0)
+                    _cells.Append(CultureInfo.InvariantCulture, $" fo:margin-left=\"{style.Indent * OdsReader.PointsPerIndent:0.##}pt\"");
+                _cells.Append("/>");
             }
 
             var text = TextProperties(style, whole: false);
@@ -568,14 +596,14 @@ internal static class OdsWriter
                     text.Append(CultureInfo.InvariantCulture, $" fo:{attribute}=\"{(set ? on : off)}\" style:{attribute}-asian=\"{(set ? on : off)}\" style:{attribute}-complex=\"{(set ? on : off)}\"");
             }
             if (style.Underline)
-                text.Append(" style:text-underline-style=\"solid\" style:text-underline-width=\"auto\" style:text-underline-color=\"font-color\"");
+                text.Append(CultureInfo.InvariantCulture, $"{(style.DoubleUnderline ? " style:text-underline-type=\"double\"" : whole ? " style:text-underline-type=\"single\"" : "")} style:text-underline-style=\"solid\" style:text-underline-width=\"auto\" style:text-underline-color=\"font-color\"");
             else if (whole)
                 text.Append(" style:text-underline-style=\"none\"");
             if (style.Strike)
                 text.Append(" style:text-line-through-style=\"solid\" style:text-line-through-type=\"single\"");
             else if (whole)
                 text.Append(" style:text-line-through-style=\"none\"");
-            if (whole)
+            if (whole || style.Script != 0)
                 text.Append(style.Script switch { > 0 => " style:text-position=\"super 58%\"", < 0 => " style:text-position=\"sub 58%\"", _ => " style:text-position=\"0% 100%\"" });
             if (style.FontName is { } font)
                 text.Append(FontName(font));

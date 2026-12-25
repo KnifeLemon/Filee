@@ -394,7 +394,14 @@ internal enum CellSpecialAlign
 }
 
 /// <summary>A linear gradient: the angle in degrees (0 = left to right) and colour stops by position from 0 to 1.</summary>
-internal sealed record CellGradient(double Degree, IReadOnlyList<(double Position, string Color)> Stops);
+internal sealed record CellGradient(double Degree, IReadOnlyList<(double Position, string Color)> Stops)
+{
+    /// <summary>
+    /// A gradient from a rectangle inside the cell (its edges as fractions from the cell's left and top) out to the
+    /// edges, or null for a linear one. Only the writers use it: the printer draws a linear one.
+    /// </summary>
+    public (double Left, double Right, double Top, double Bottom)? Inner { get; init; }
+}
 
 /// <summary>A piece of a rich-text cell in its own font (null members: the cell's).</summary>
 internal sealed record CellRun(string Text)

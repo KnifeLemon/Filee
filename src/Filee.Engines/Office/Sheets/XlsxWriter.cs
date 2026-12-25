@@ -398,16 +398,35 @@ internal static class XlsxWriter
                 : NumberFormatter.IsShortDate(format) ? ShortDateId
                 : FormatId(format);
             var fontId = Add(_fonts, Font(style));
-            var fillId = style.Fill is { } fill ? Add(_fills, $"""<fill><patternFill patternType="solid"><fgColor rgb="{Argb(fill)}"/><bgColor indexed="64"/></patternFill></fill>""") : 0;
-            var borderId = Add(_borders, $"<border>{Side("left", style.Left)}{Side("right", style.Right)}{Side("top", style.Top)}{Side("bottom", style.Bottom)}<diagonal/></border>");
+            var fillId = style.Fill is null && style.Gradient is null ? 0 : Add(_fills, Fill(style));
+            // Both diagonals are one line's look; the one from the top left wins, as in XLS.
+            var diagonal = style.DiagonalDown.IsVisible ? style.DiagonalDown : style.DiagonalUp;
+            var borderId = Add(_borders, $"<border{(style.DiagonalUp.IsVisible ? " diagonalUp=\"1\"" : "")}{(style.DiagonalDown.IsVisible ? " diagonalDown=\"1\"" : "")}>" +
+                $"{Side("left", style.Left)}{Side("right", style.Right)}{Side("top", style.Top)}{Side("bottom", style.Bottom)}{Side("diagonal", diagonal)}</border>");
 
             var alignment = new StringBuilder();
-            if (style.Align != CellAlign.General)
-                alignment.Append(CultureInfo.InvariantCulture, $" horizontal=\"{style.Align.ToString().ToLowerInvariant()}\"");
-            if (style.VerticalAlign != CellVerticalAlign.Bottom)
+            var horizontal = style.SpecialAlign switch
+            {
+                CellSpecialAlign.Fill => "fill",
+                CellSpecialAlign.Justify => "justify",
+                CellSpecialAlign.Distributed => "distributed",
+                CellSpecialAlign.CenterAcross => "centerContinuous",
+                _ => style.Align == CellAlign.General ? null : style.Align.ToString().ToLowerInvariant(),
+            };
+            if (horizontal is not null)
+                alignment.Append(CultureInfo.InvariantCulture, $" horizontal=\"{horizontal}\"");
+            if (style.VerticalJustify)
+                alignment.Append(" vertical=\"justify\"");
+            else if (style.VerticalAlign != CellVerticalAlign.Bottom)
                 alignment.Append(CultureInfo.InvariantCulture, $" vertical=\"{style.VerticalAlign.ToString().ToLowerInvariant()}\"");
             if (style.Wrap)
                 alignment.Append(" wrapText=\"1\"");
+            if (style.Shrink)
+                alignment.Append(" shrinkToFit=\"1\"");
+            if (style.Indent > 0)
+                alignment.Append(CultureInfo.InvariantCulture, $" indent=\"{Math.Min(style.Indent, 250)}\"");
+            if (style.Rotation is CellStyle.Stacked or >= -90 and <= 90 and not 0)
+                alignment.Append(CultureInfo.InvariantCulture, $" textRotation=\"{(style.Rotation < 0 ? 90 - style.Rotation : style.Rotation)}\"");
             var xf = $"""<xf numFmtId="{formatId}" fontId="{fontId}" fillId="{fillId}" borderId="{borderId}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">""" +
                      (alignment.Length > 0 ? $"<alignment{alignment}/>" : "") + "</xf>";
             _xfXml.Add(xf);
@@ -441,8 +460,25 @@ internal static class XlsxWriter
             return id;
         }
 
+        private static string Fill(CellStyle style)
+        {
+            if (style.Gradient is { Stops.Count: > 1 } gradient)
+            {
+                static double Part(double value) => double.IsFinite(value) ? Math.Clamp(value, 0, 1) : 0;
+                var kind = gradient.Inner is var (left, right, top, bottom)
+                    ? string.Create(CultureInfo.InvariantCulture, $" type=\"path\" left=\"{Part(left)}\" right=\"{Part(right)}\" top=\"{Part(top)}\" bottom=\"{Part(bottom)}\"")
+                    : gradient.Degree != 0 && double.IsFinite(gradient.Degree) ? string.Create(CultureInfo.InvariantCulture, $" degree=\"{gradient.Degree}\"") : "";
+                return $"<fill><gradientFill{kind}>{string.Concat(gradient.Stops.Select(stop => string.Create(CultureInfo.InvariantCulture,
+                    $"<stop position=\"{Part(stop.Position)}\"><color rgb=\"{Argb(stop.Color)}\"/></stop>")))}</gradientFill></fill>";
+            }
+            if (style.FillPattern is { } pattern && XlsWriter.Patterns.ContainsKey(pattern))
+                return $"""<fill><patternFill patternType="{pattern}"><fgColor rgb="{Argb(style.Fill ?? "#000000")}"/>{(style.PatternBackground is { } background ? $"<bgColor rgb=\"{Argb(background)}\"/>" : "")}</patternFill></fill>""";
+            return $"""<fill><patternFill patternType="solid"><fgColor rgb="{Argb(style.Fill ?? "#FFFFFF")}"/><bgColor indexed="64"/></patternFill></fill>""";
+        }
+
         private string Font(CellStyle style) =>
-            "<font>" + (style.Bold ? "<b/>" : "") + (style.Italic ? "<i/>" : "") + (style.Strike ? "<strike/>" : "") + (style.Underline ? "<u/>" : "") +
+            "<font>" + (style.Bold ? "<b/>" : "") + (style.Italic ? "<i/>" : "") + (style.Strike ? "<strike/>" : "") +
+            (style.DoubleUnderline ? "<u val=\"double\"/>" : style.Underline ? "<u/>" : "") + (style.Script switch { > 0 => "<vertAlign val=\"superscript\"/>", < 0 => "<vertAlign val=\"subscript\"/>", _ => "" }) +
             string.Create(CultureInfo.InvariantCulture, $"<sz val=\"{FontSize(style.FontSize ?? _book.DefaultFontSize):0.##}\"/>") +
             (style.Color is { } color ? $"<color rgb=\"{Argb(color)}\"/>" : "") + $"""<name val="{Escape(FontName(style.FontName))}"/><family val="2"/></font>""";
 
@@ -467,7 +503,7 @@ internal static class XlsxWriter
         }
 
         private static string Side(string name, CellBorder border) =>
-            border.IsVisible ? $"<{name} style=\"{border.Style}\"><color rgb=\"{Argb(border.Color ?? "#000000")}\"/></{name}>" : $"<{name}/>";
+            border.IsVisible ? $"<{name} style=\"{(XlsWriter.BorderStyles.ContainsKey(border.Style) ? border.Style : "thin")}\"><color rgb=\"{Argb(border.Color ?? "#000000")}\"/></{name}>" : $"<{name}/>";
 
         /// <summary>"#1F4E79" → "FF1F4E79".</summary>
         private static string Argb(string color) => "FF" + color.TrimStart('#').ToUpperInvariant();

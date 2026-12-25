@@ -569,7 +569,11 @@ internal sealed class XlsxReader
                 .Where(s => s.Color is not null).Select(s => (s.Position, s.Color!)).Take(16).ToList();
             if (stops.Count == 0)
                 return default;
-            return (stops[0].Item2, null, null, stops.Count > 1 ? new CellGradient(Number(gradient.Attribute("degree")) ?? 0, stops) : null);
+            return (stops[0].Item2, null, null, stops.Count > 1 ? new CellGradient(Number(gradient.Attribute("degree")) ?? 0, stops)
+            {
+                Inner = (string?)gradient.Attribute("type") == "path"
+                    ? (Number(gradient.Attribute("left")) ?? 0, Number(gradient.Attribute("right")) ?? 0, Number(gradient.Attribute("top")) ?? 0, Number(gradient.Attribute("bottom")) ?? 0) : null,
+            } : null);
         }
         var pattern = f.Element(S + "patternFill");
         var type = (string?)pattern?.Attribute("patternType");

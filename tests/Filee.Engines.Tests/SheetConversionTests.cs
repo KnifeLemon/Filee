@@ -17,7 +17,7 @@ using XlsbRecords = Filee.Engines.Tests.RecordWriter;
 
 namespace Filee.Engines.Tests;
 
-public class SheetConversionTests(EngineFixture fx) : IClassFixture<EngineFixture>
+public partial class SheetConversionTests(EngineFixture fx) : IClassFixture<EngineFixture>
 {
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 

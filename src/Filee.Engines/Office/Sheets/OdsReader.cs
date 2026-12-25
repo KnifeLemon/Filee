@@ -58,6 +58,9 @@ internal sealed class OdsReader
     /// <summary>Points per character of column width (7 pixels of Calibri 11 at 96 dpi), as in the XLSX writer.</summary>
     internal const double PointsPerCharacter = 5.25;
 
+    /// <summary>Points per level of indent: three spaces of Calibri 11.</summary>
+    internal const double PointsPerIndent = 7.5;
+
     private readonly Dictionary<(string Family, string Name), XElement> _styles = [];
     private readonly Dictionary<string, XElement> _dataStyles = [];
     private readonly Dictionary<string, (CellStyle Style, string? DataStyle)> _cellStyles = [];
@@ -622,8 +625,7 @@ internal sealed class OdsReader
             _ => CellVerticalAlign.Bottom,
         };
 
-        // Excel's indent level is three spaces (about 7.5 pt of Calibri 11).
-        private int Indent => _indent is > 0 and < 2000 ? (int)Math.Round(_indent.Value / 7.5) : 0;
+        private int Indent => _indent is > 0 and < 2000 ? (int)Math.Round(_indent.Value / PointsPerIndent) : 0;
 
         public CellStyle ToCellStyle() => new()
         {
