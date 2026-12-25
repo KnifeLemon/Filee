@@ -100,6 +100,45 @@ internal sealed partial class SlideRenderer
         };
     });
 
+    /// <summary>The shadows, glow and reflection of a table as a whole, without the table.</summary>
+    public SlidePart? Behind(SlideTable table, SKMatrix parent, SKSize page) => Part(page, () =>
+    {
+        var drawn = new PageContent(page.Width, page.Height);
+        _effectGroups++;
+        var size = Table(drawn, table, parent.PreConcat(Local(table)));
+        _effectGroups--;
+        var subject = Drawn(drawn, parent.PreConcat(Local(table, mirror: false)), SKRect.Create(size));
+        return canvas =>
+        {
+            Reflections(canvas, table.Effects ?? new SlideEffects(), subject);
+            Behind(canvas, table.Effects ?? new SlideEffects(), subject);
+        };
+    });
+
+    /// <summary>The fill of a cell with its bevelled edge, <paramref name="size"/> points large; null for a cell without.</summary>
+    public SlidePart? Bevelled(SlideTableCell cell, SKSize size) => Part(size, () =>
+    {
+        var solid = Bevelled(cell, size, SKMatrix.Identity);
+        return canvas =>
+        {
+            if (solid is null || cell.Fill is not { } fill)
+                return;
+            canvas.ClipRect(SKRect.Create(size));
+            using var path = new SKPath();
+            path.AddRect(SKRect.Create(size));
+            SlidePaint.Fill(canvas, path, fill, SKRect.Create(size), _images);
+            solid.Over(canvas);
+        };
+    });
+
+    /// <summary>A slide's background with its effects, over white.</summary>
+    public SlidePart? Background(Slide slide, SKSize page) => Part(page, () => canvas =>
+    {
+        canvas.ClipRect(SKRect.Create(page));
+        canvas.Clear(SKColors.White);
+        Background(canvas, slide, SKRect.Create(page));
+    });
+
     /// <summary>What a shape's effects are about, as <see cref="Shape"/> takes them.</summary>
     private (Subject? Body, Subject? Whole, Subject? Mirrored, PageContent? Text, Solid3D? Solid) Pieces(SlideShape shape, SKMatrix parent, SKSize page)
     {

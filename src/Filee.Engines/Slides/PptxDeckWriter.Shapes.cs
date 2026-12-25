@@ -501,7 +501,7 @@ internal sealed partial class PptxDeckWriter
         var (scaleX, scaleY) = (table.Bounds.Width > 0 ? box.Width / table.Bounds.Width : 1, table.Bounds.Height > 0 ? box.Height / table.Bounds.Height : 1);
         var id = _part.Id(table);
         sb.Append($"<p:graphicFrame><p:nvGraphicFramePr>{NonVisual(id, table, "Table")}<p:cNvGraphicFramePr><a:graphicFrameLocks noGrp=\"1\"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr>")
-          .Append($"<p:xfrm>{Offset(box)}</p:xfrm><a:graphic><a:graphicData uri=\"{TableUri}\"><a:tbl><a:tblPr><a:tableStyleId>{PlainTable}</a:tableStyleId></a:tblPr><a:tblGrid>");
+          .Append($"<p:xfrm>{Offset(box)}</p:xfrm><a:graphic><a:graphicData uri=\"{TableUri}\"><a:tbl><a:tblPr>{(table.Fill is null ? "" : Fill(table.Fill))}{Effects(table.Effects)}<a:tableStyleId>{PlainTable}</a:tableStyleId></a:tblPr><a:tblGrid>");
         foreach (var width in table.Columns)
             sb.Append($"<a:gridCol w=\"{N(Size(float.IsFinite(width) ? width * scaleX : 0))}\"/>");
         sb.Append("</a:tblGrid>");
@@ -567,6 +567,8 @@ internal sealed partial class PptxDeckWriter
             if (line is not null)
                 sb.Append(Line(line, name: name));
         }
+        if (cell.ThreeD is { BevelTop: { } bevel } three)
+            sb.Append($"<a:cell3D prstMaterial=\"{Name(three.Material, "plastic")}\">{Bevel("bevel", bevel)}{LightRig(three.Light)}</a:cell3D>");
         return sb.Append(cell.Fill is null ? "<a:noFill/>" : Fill(cell.Fill)).Append("</a:tcPr>").ToString();
     }
 

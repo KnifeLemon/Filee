@@ -287,6 +287,9 @@ internal sealed partial class PptxSlideReader
     private void Equations(SlideContext context, string part, XElement math, XElement? pPr, LevelStyles styles, XElement? fontRef, double fontScale, HParagraph paragraph)
     {
         var format = Format(context, part, math.Descendants(A + "rPr").FirstOrDefault(), pPr, styles, fontRef, fontScale, "");
+        // Hollow signs: the lines of roots and fractions are in the outline's colour.
+        if (format.Layout?.Paint is { Hollow: true, Line: { } outline })
+            format = format with { Color = Hex(SlidePaint.Representative(outline.Fill)) };
         foreach (var content in math.Elements())
         {
             var display = content.Name.LocalName == "oMathPara";

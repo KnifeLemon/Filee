@@ -44,6 +44,9 @@ internal sealed class Slide
     /// <summary>The fill behind everything; null = white.</summary>
     public SlideFill? Background { get; set; }
 
+    /// <summary>Effects of the background, which is drawn as a shape as large as the slide.</summary>
+    public SlideEffects? BackgroundEffects { get; set; }
+
     public List<SlideElement> Elements { get; } = [];
 
     /// <summary>The slide's own name; null for none (editable decks only, as the members below).</summary>
@@ -368,6 +371,12 @@ internal sealed class SlideTable : SlideElement
 {
     public float[] Columns { get; set; } = [];
     public List<SlideTableRow> Rows { get; } = [];
+
+    /// <summary>The fill behind all cells; null for none.</summary>
+    public SlideFill? Fill { get; set; }
+
+    /// <summary>Effects of the table as a whole.</summary>
+    public SlideEffects? Effects { get; set; }
 }
 
 internal sealed class SlideTableRow
@@ -387,6 +396,10 @@ internal sealed class SlideTableCell
     public bool Covered { get; set; }
 
     public SlideFill? Fill { get; set; }
+
+    /// <summary>The bevelled edge of a filled cell, with its light and material (always flat); null for none.</summary>
+    public SlideThreeD? ThreeD { get; set; }
+
     public SlideLine? Left { get; set; }
     public SlideLine? Right { get; set; }
     public SlideLine? Top { get; set; }

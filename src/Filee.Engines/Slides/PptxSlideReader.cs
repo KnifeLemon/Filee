@@ -297,7 +297,8 @@ internal sealed partial class PptxSlideReader
             Number = number,
         };
 
-        var result = new Slide { Background = Background(context) };
+        var (background, backgroundEffects) = Background(context);
+        var result = new Slide { Background = background, BackgroundEffects = backgroundEffects };
         var showMaster = Flag(slide.Attribute("showMasterSp"), true) && Flag(layout?.Attribute("showMasterSp"), true);
         if (showMaster && master is not null)
             Elements(context, masterPart!, Tree(master), result.Elements, templates: true, null);
@@ -320,19 +321,19 @@ internal sealed partial class PptxSlideReader
 
     private static XElement? Tree(XElement part) => part.Element(P + "cSld")?.Element(P + "spTree");
 
-    /// <summary>The first background of slide, layout and master; null for white.</summary>
-    private SlideFill? Background(SlideContext context)
+    /// <summary>The first background of slide, layout and master, with its effects; null for white.</summary>
+    private (SlideFill? Fill, SlideEffects? Effects) Background(SlideContext context)
     {
         foreach (var (part, name) in new[] { (context.Slide, context.SlidePart), (context.Layout, context.LayoutPart), (context.Master, context.MasterPart) })
         {
             if (part?.Element(P + "cSld")?.Element(P + "bg") is not { } bg || name is null)
                 continue;
             if (bg.Element(P + "bgPr") is { } properties)
-                return Fill(context, name, properties, null, null, out _);
+                return (Fill(context, name, properties, null, null, out _), Effects(context, name, [properties], null));
             if (bg.Element(P + "bgRef") is { } reference)
-                return ThemeFill(context, name, reference);
+                return (ThemeFill(context, name, reference), null);
         }
-        return null;
+        return default;
     }
 
     // ───────────────────────── Elements ─────────────────────────

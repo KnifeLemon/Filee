@@ -7,6 +7,8 @@
 // - a:effectDag where it says no more than a list could: containers of siblings, or a tree of one effect
 //   (SimpleDag). SlideCapabilities names the others.
 // - prstShdw: the standard's twenty presets (20.1.10.56) are named, not measured; Preset makes an outer shadow of each.
+// - The same of a table as a whole (a:tblPr, else the a:tblBg of its style) and of the slide's background (p:bgPr).
+// - a:cell3D of a table cell (or of its table's style): the bevel of its edge.
 // - a:scene3d (the camera: SlideCamera; the light rig) and a:sp3d (extrusion, contour, bevels, material) of the same
 //   spPr, else of the theme effect style, and of a:bodyPr for letters.
 
@@ -245,23 +247,30 @@ internal sealed partial class PptxSlideReader
 
         SKColor? Colored(string name) => shape?.Element(A + name) is { } element ? context.Colors.Color(element, placeholder) : null;
         float Depth(string name) => shape is null ? 0 : Math.Clamp(Points(Number(shape.Attribute(name))), 0, 10_000);
-        SlideBevel? Bevel(string name) => shape?.Element(A + name) is { } bevel
-            && Points(Number(bevel.Attribute("w"), 76200)) is > 0 and var width && Points(Number(bevel.Attribute("h"), 76200)) is > 0 and var height
-            ? new SlideBevel(Math.Min(width, 1000), Math.Min(height, 1000), NonEmpty((string?)bevel.Attribute("prst")) ?? "circle")
-            : null;
-        var rig = scene?.Element(A + "lightRig");
         var three = new SlideThreeD(x, y, z, Depth("extrusionH"), Colored("extrusionClr"), view.Perspective, view.Skew, view.SkewAngle)
         {
             FieldOfView = view.FieldOfView,
-            BevelTop = Bevel("bevelT"),
-            BevelBottom = Bevel("bevelB"),
+            BevelTop = Bevel(shape?.Element(A + "bevelT")),
+            BevelBottom = Bevel(shape?.Element(A + "bevelB")),
             ContourWidth = Depth("contourW"),
             ContourColor = Colored("contourClr"),
             Elevation = shape is null ? 0 : Math.Clamp(Points(Number(shape.Attribute("z"))), -10_000, 10_000),
             Material = NonEmpty((string?)shape?.Attribute("prstMaterial")),
-            Light = new SlideLight(NonEmpty((string?)rig?.Attribute("rig")) ?? "threePt", NonEmpty((string?)rig?.Attribute("dir")) ?? "t",
-                rig?.Element(A + "rot") is { } turn ? Angle(turn, "rev") : 0),
+            Light = Light(scene?.Element(A + "lightRig")),
         };
         return three.IsFlat && !three.HasSurface ? null : three;
     }
+
+    private static SlideBevel? Bevel(XElement? bevel) => bevel is not null
+        && Points(Number(bevel.Attribute("w"), 76200)) is > 0 and var width && Points(Number(bevel.Attribute("h"), 76200)) is > 0 and var height
+        ? new SlideBevel(Math.Min(width, 1000), Math.Min(height, 1000), NonEmpty((string?)bevel.Attribute("prst")) ?? "circle")
+        : null;
+
+    private static SlideLight Light(XElement? rig) =>
+        new(NonEmpty((string?)rig?.Attribute("rig")) ?? "threePt", NonEmpty((string?)rig?.Attribute("dir")) ?? "t", rig?.Element(A + "rot") is { } turn ? Angle(turn, "rev") : 0);
+
+    /// <summary>The bevelled edge of a table cell (a:cell3D); null for none.</summary>
+    private static SlideThreeD? CellBevel(XElement? cell) => Bevel(cell?.Element(A + "bevel")) is { } bevel
+        ? new SlideThreeD(0, 0, 0, 0) { BevelTop = bevel, Material = NonEmpty((string?)cell!.Attribute("prstMaterial")) ?? "plastic", Light = Light(cell.Element(A + "lightRig")) }
+        : null;
 }

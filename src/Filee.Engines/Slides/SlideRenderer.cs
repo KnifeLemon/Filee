@@ -44,10 +44,21 @@ internal sealed partial class SlideRenderer : IDisposable
         _cancellationToken = cancellationToken;
     }
 
+    /// <summary>Equations are drawn as their text in one line: what lies behind a text of an ODP, which has them so.</summary>
+    public bool LinearEquations
+    {
+        init => _layouter.LinearEquations = value;
+    }
+
     /// <summary>The pictures the pages draw; they live as long as the renderer.</summary>
     public SlideImages Images => _images;
 
-    public void Dispose() => _images.Dispose();
+    public void Dispose()
+    {
+        _images.Dispose();
+        foreach (var bevel in _cellBevels.Values)
+            bevel.Dispose();
+    }
 
     /// <summary>One page per slide.</summary>
     public List<PageContent> Render(SlideDeck deck)
@@ -72,17 +83,37 @@ internal sealed partial class SlideRenderer : IDisposable
             {
                 using var white = new SKPaint { Color = SKColors.White };
                 canvas.DrawRect(area, white);
-                if (slide.Background is { } background)
-                {
-                    using var path = new SKPath();
-                    path.AddRect(area);
-                    SlidePaint.Fill(canvas, path, background, area, _images);
-                }
+                Background(canvas, slide, area);
             });
         }
         foreach (var element in slide.Elements)
             Element(page, element, SKMatrix.Identity);
         return page;
+    }
+
+    /// <summary>The slide's background: a shape as large as the slide, with its effects.</summary>
+    private void Background(SKCanvas canvas, Slide slide, SKRect area)
+    {
+        if (slide.Background is not { } background)
+            return;
+        void Draw(SKCanvas target)
+        {
+            using var path = new SKPath();
+            path.AddRect(area);
+            SlidePaint.Fill(target, path, background, area, _images);
+        }
+        if (slide.BackgroundEffects is not { IsNone: false } effects)
+        {
+            Draw(canvas);
+            return;
+        }
+        var subject = new Subject((target, _) => Draw(target), null, false, area, SKMatrix.Identity, area);
+        canvas.Save();
+        canvas.ClipRect(area);
+        Reflections(canvas, effects, subject);
+        Behind(canvas, effects, subject);
+        Finished(canvas, effects, subject);
+        canvas.Restore();
     }
 
     /// <summary>The element's own coordinates (its box from 0, 0) → its parent's.</summary>
@@ -124,6 +155,13 @@ internal sealed partial class SlideRenderer : IDisposable
             case SlideShape shape:
                 Shape(page, shape, parent);
                 break;
+            case SlideTable { Effects: { IsNone: false } shared } table when _effectGroups < MaxEffectGroups:
+                {
+                    var whole = new PageContent(page.Width, page.Height);
+                    var size = Table(whole, table, matrix);
+                    GroupEffects(page, whole, shared, parent.PreConcat(Local(table, mirror: false)), size);
+                    break;
+                }
             case SlideTable table:
                 Table(page, table, matrix);
                 break;
@@ -448,7 +486,8 @@ internal sealed partial class SlideRenderer : IDisposable
 
     // ───────────────────────── Tables ─────────────────────────
 
-    private void Table(PageContent page, SlideTable table, SKMatrix matrix)
+    /// <summary>Draws a table; the size it has with its rows grown to their text.</summary>
+    private SKSize Table(PageContent page, SlideTable table, SKMatrix matrix)
     {
         var columns = table.Columns;
         var xs = new float[columns.Length + 1];
@@ -489,9 +528,16 @@ internal sealed partial class SlideRenderer : IDisposable
         SKRect Area(SlideTableCell cell, int r, int c) =>
             new(xs[c], ys[r], xs[Math.Min(columns.Length, c + cell.ColumnSpan)], ys[Math.Min(rows.Count, r + cell.RowSpan)]);
         var visible = cells.Where(x => !x.Cell.Covered).ToList();
+        var size = new SKSize(xs[^1], ys[^1]);
         page.Draw(canvas =>
         {
             canvas.Concat(in matrix);
+            if (table.Fill is { } behind)
+            {
+                using var path = new SKPath();
+                path.AddRect(SKRect.Create(size));
+                SlidePaint.Fill(canvas, path, behind, SKRect.Create(size), _images);
+            }
             foreach (var (cell, r, c) in visible)
             {
                 if (cell.Fill is not { } fill)
@@ -502,6 +548,15 @@ internal sealed partial class SlideRenderer : IDisposable
                 SlidePaint.Fill(canvas, path, fill, area, _images);
             }
         });
+        if (visible.Any(x => x.Cell is { ThreeD: not null, Fill: not null }))
+        {
+            page.Draw(canvas =>
+            {
+                canvas.Concat(in matrix);
+                foreach (var (cell, r, c) in visible)
+                    Bevel(canvas, cell, Area(cell, r, c));
+            });
+        }
         foreach (var (cell, r, c) in visible)
         {
             if (cell.Text.IsEmpty)
@@ -525,6 +580,70 @@ internal sealed partial class SlideRenderer : IDisposable
                 Border(canvas, cell.DiagonalUp, area.Left, area.Bottom, area.Right, area.Top);
             }
         });
+        return size;
+    }
+
+    /// <summary>The light and shade of cells already made, by their bevel, size and pixels per point.</summary>
+    private readonly Dictionary<(SlideThreeD, SKSize, float), SKImage> _cellBevels = [];
+
+    /// <summary>
+    /// Lights the bevelled edge of a cell at <paramref name="area"/>. Cells of the same look and size share one picture: a
+    /// table has many, and effects around it draw each several times.
+    /// </summary>
+    private void Bevel(SKCanvas canvas, SlideTableCell cell, SKRect area)
+    {
+        if (Bevelled(cell, area.Size, SKMatrix.Identity) is not { } solid || !canvas.LocalClipBounds.IntersectsWith(area))
+            return;
+        _cancellationToken.ThrowIfCancellationRequested();
+        var matrix = canvas.TotalMatrix;
+        var fine = Math.Max(matrix.MapVector(1, 0).Length, matrix.MapVector(0, 1).Length);
+        var scale = SharpScale;
+        while (scale < fine && scale < 64)
+            scale *= 2;
+        scale = Math.Min(scale, MathF.Sqrt((_effectPixels > MaxTotalPixels ? MaxLatePixels : MaxBakePixels) / (area.Width * area.Height)));
+        var key = (cell.ThreeD!, area.Size, scale);
+        if (!_cellBevels.TryGetValue(key, out var image))
+        {
+            var (width, height) = ((int)Math.Clamp(area.Width * scale, 1, 16384), (int)Math.Clamp(area.Height * scale, 1, 16384));
+            _effectPixels += (long)width * height;
+            using var bitmap = new SKBitmap(new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Premul));
+            using (var target = new SKCanvas(bitmap))
+            {
+                target.Clear(SKColors.Transparent);
+                target.Scale(width / area.Width, height / area.Height);
+                solid.Over(target);
+            }
+            bitmap.SetImmutable();
+            image = SKImage.FromBitmap(bitmap);
+            _cellPixels += (long)width * height;
+            if (_cellPixels > MaxCellPixels)
+            {
+                foreach (var old in _cellBevels.Values)
+                    old.Dispose();
+                _cellBevels.Clear();
+                _cellPixels = (long)width * height;
+            }
+            _cellBevels[key] = image;
+        }
+        canvas.DrawImage(image, area, new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
+    }
+
+    /// <summary>Pixels of bevels kept; a table with more looks than fit has them made again.</summary>
+    private const long MaxCellPixels = 32_000_000;
+
+    private long _cellPixels;
+
+    /// <summary>The solid of a filled cell with a bevelled edge; null for any other cell.</summary>
+    private Solid3D? Bevelled(SlideTableCell cell, SKSize size, SKMatrix matrix)
+    {
+        if (cell.ThreeD is not { HasSurface: true } three || cell.Fill is null || !(size.Width > 0 && size.Height > 0))
+            return null;
+        var box = SKRect.Create(size);
+        return new Solid3D(this, three, size, matrix, [[new(0, 0), new(box.Right, 0), new(box.Right, box.Bottom), new(0, box.Bottom)]], canvas =>
+        {
+            using var paint = new SKPaint { Color = SKColors.Black };
+            canvas.DrawRect(box, paint);
+        }, _ => SKColors.Gray, 0);
     }
 
     private static void Border(SKCanvas canvas, SlideLine? line, float x1, float y1, float x2, float y2)

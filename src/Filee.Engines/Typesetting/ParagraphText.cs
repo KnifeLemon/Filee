@@ -143,8 +143,9 @@ internal sealed class ParagraphText
     /// The pieces an inline equation's lines may break between (ParagraphLayout.Equations.cs), each its own U+FFFC; null
     /// (or null for an equation) keeps it one object.
     /// </param>
+    /// <param name="linearEquations">Equations are their text in one line, not objects.</param>
     public static ParagraphText From(HParagraph paragraph, string? marker = null, Func<HField, string>? fields = null, Func<HNote, string>? notes = null,
-        string? noteNumber = null, Func<HEquation, IReadOnlyList<HEquation>?>? pieces = null)
+        string? noteNumber = null, Func<HEquation, IReadOnlyList<HEquation>?>? pieces = null, bool linearEquations = false)
     {
         var text = new StringBuilder();
         var spans = new List<TextSpan>();
@@ -185,7 +186,7 @@ internal sealed class ParagraphText
             {
                 switch (inline)
                 {
-                    case HText { Whole: false } run:
+                    case HText run when !run.Whole || linearEquations && run is HEquation:
                         // Paragraph and line feeds inside a run are line breaks; other controls are left out.
                         Add(Clean(run.Text), run.Format, link);
                         break;

@@ -4,9 +4,8 @@
 //
 // Named: charts ChartReader doesn't draw (3D, radar, stock, ..., and chartex) without a stored picture, SmartArt without its stored drawing, OLE objects and other embedded content
 // without a picture, ink, effect DAGs that say more than a list of effects could (PptxSlideReader.SimpleDag; every
-// effect of a list is drawn, on shapes, pictures, groups and text), solids drawn as wire frames, text warps not in TextWarps,
-// preset shapes not in PresetShapes, and TIFF and JPEG XR pictures that can't be read. Only counted for the note, as
-// no other converter here does better: effects of tables, of the background and of equations, and bevelled table cells.
+// effect of a list is drawn, on shapes, pictures, groups, tables, backgrounds and text), solids drawn as wire frames,
+// text warps not in TextWarps, preset shapes not in PresetShapes, and TIFF and JPEG XR pictures that can't be read.
 //
 // For a deck written as another one (editable) hidden slides are looked at too, and its note also counts what a picture
 // of the slides doesn't show: animations and transitions, videos and sounds (their picture stays) and form controls.
@@ -33,8 +32,6 @@ internal static class SlideCapabilities
     private static readonly XNamespace P = "http://schemas.openxmlformats.org/presentationml/2006/main";
     private static readonly XNamespace A = DrawingColors.A;
     private static readonly XNamespace R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-
-    private static readonly XNamespace M = "http://schemas.openxmlformats.org/officeDocument/2006/math";
 
     /// <summary>The first thing in the deck the renderer doesn't draw; null when it draws everything (or the file can't be read).</summary>
     /// <param name="editable">For a deck written as another one, its hidden slides too.</param>
@@ -197,7 +194,6 @@ internal static class SlideCapabilities
                 "effectRef" when int.TryParse((string?)element.Attribute("idx"), out var index) && themedEffects.Contains(index) =>
                     new Finding("shadows and effects", "effects"),
                 "sp3d" when (string?)element.Attribute("prstMaterial") == "legacyWireframe" => new Finding("3D effects", "effects"),
-                "cell3D" => new Finding(null, "effects"),
                 "prstTxWarp" when (string?)element.Attribute("prst") is { } warp && !TextWarps.Known(warp) => new Finding($"the text warp {warp}", "wordart"),
                 "prstGeom" when (string?)element.Attribute("prst") is { } preset && !PresetShapes.Known(preset) =>
                     new Finding($"the preset shape {preset}", "shapes"),
@@ -216,17 +212,16 @@ internal static class SlideCapabilities
         return first;
     }
 
-    /// <summary>Whether the effects in <paramref name="properties"/> are drawn: a shape's, a group's or a run's, but not an equation's.</summary>
+    /// <summary>Whether the effects in <paramref name="properties"/> are drawn: a shape's, a group's, a table's, the background's or a run's.</summary>
     private static bool Effective(XElement? properties) => properties?.Name.LocalName switch
     {
-        "spPr" or "grpSpPr" => true,
-        "rPr" or "defRPr" or "endParaRPr" => properties.Parent?.Name.Namespace != M,
+        "spPr" or "grpSpPr" or "tblPr" or "bgPr" or "rPr" or "defRPr" or "endParaRPr" => true,
         _ => false,
     };
 
-    /// <summary>Whether <paramref name="properties"/> are those of a group in so many groups with effects that its own aren't drawn.</summary>
-    private static bool IsDeep(XElement? properties) => properties?.Name.LocalName == "grpSpPr"
-        && properties.Ancestors(P + "grpSp").Skip(1).Count(g => g.Element(P + "grpSpPr")?.Elements().Any(e => e.Name.LocalName is "effectLst" or "effectDag" && e.HasElements) == true)
+    /// <summary>Whether <paramref name="properties"/> are those of a group or table in so many groups with effects that its own aren't drawn.</summary>
+    private static bool IsDeep(XElement? properties) => properties?.Name.LocalName is "grpSpPr" or "tblPr"
+        && properties.Ancestors(P + "grpSp").Skip(properties.Name.LocalName == "tblPr" ? 0 : 1).Count(g => g.Element(P + "grpSpPr")?.Elements().Any(e => e.Name.LocalName is "effectLst" or "effectDag" && e.HasElements) == true)
             >= SlideRenderer.MaxEffectGroups;
 
     /// <summary>

@@ -467,7 +467,7 @@ internal sealed partial class PptxDeckWriter : IDisposable
         if (hasNotes)
             _part.Relate("notesSlide", $"../notesSlides/notesSlide{N(number)}.xml");
         // The master's own background shows through unless the slide has another.
-        var background = ReferenceEquals(slide.Background, layout.Master.Source.Background) ? "" : Background(slide.Background);
+        var background = ReferenceEquals(slide.Background, layout.Master.Source.Background) && slide.BackgroundEffects is null ? "" : Background(slide.Background, slide.BackgroundEffects);
         var name = slide.Name is { } own && !IsPageName(own) ? $" name=\"{OdfXml.Escape(own)}\"" : "";
         var file = $"ppt/slides/slide{N(number)}.xml";
         Write(file,
@@ -487,10 +487,10 @@ internal sealed partial class PptxDeckWriter : IDisposable
     }
 
     /// <summary>A background (p:bg) of <paramref name="fill"/>; white without one.</summary>
-    private string Background(SlideFill? fill)
+    private string Background(SlideFill? fill, SlideEffects? effects = null)
     {
         var xml = fill is null ? "" : Fill(fill);
-        return $"<p:bg><p:bgPr>{(xml.Length == 0 ? "<a:solidFill><a:schemeClr val=\"bg1\"/></a:solidFill>" : xml)}<a:effectLst/></p:bgPr></p:bg>";
+        return $"<p:bg><p:bgPr>{(xml.Length == 0 ? "<a:solidFill><a:schemeClr val=\"bg1\"/></a:solidFill>" : xml)}{(effects is { IsNone: false } ? Effects(effects) : "<a:effectLst/>")}</p:bgPr></p:bg>";
     }
 
     // ───────────────────────── Numbers ─────────────────────────

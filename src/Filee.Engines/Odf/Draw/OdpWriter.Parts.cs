@@ -5,12 +5,13 @@
 // - Behind a shape's text: glow, reflection and such shadows of its runs. A run's plain shadow is fo:text-shadow.
 // - Over a shape: its inner shadow, and the light and shade of its bevelled edge.
 // - Instead of the shape's fill and line: the whole body where it is blurred or has a second fill blended over it.
-// - Behind a group: its shadows, glow and reflection as a whole.
+// - Behind a group or a table: its shadows, glow and reflection as a whole. (The fill behind a table's cells is a shape.)
+// - Instead of a cell's fill: the fill with its bevelled edge. Instead of a background with effects: all of it.
 // - Instead of bent text Fontwork can't hold (IsFontwork): the text, described by its words.
 //
 // Shape and pictures are a group, the text above the pictures that lie on the shape. Text stays text everywhere: what
 // would change its letters themselves (an inner shadow, blur, soft edges, a second fill, letters as solids) is left out,
-// as are glow and reflection of text in tables and on turned solids, effects other than those behind a group, and the
+// as are glow and reflection of text in tables and on turned solids, effects other than those behind a group or table, and the
 // bevels, contours and materials of turned or extruded shapes, which ODF's extrusions don't have. LosesEffects tells.
 
 using System.Text;
@@ -32,6 +33,10 @@ internal sealed partial class OdpWriter
     /// <summary>The pictures of elements, which are written twice (Masters).</summary>
     private readonly Dictionary<(SlideElement Element, SKMatrix Parent, string Part), (string Path, SKRect Area)?> _parts = [];
 
+    /// <summary>The pictures of cells with bevelled edges, and of backgrounds with effects.</summary>
+    private readonly Dictionary<SlideTableCell, PictureFill?> _bevels = [];
+    private readonly Dictionary<(SlideFill, SlideEffects), SlideFill> _backgrounds = [];
+
     private SKSize Page => new(_deck.Width, _deck.Height);
 
     private SlideRenderer Drawer
@@ -41,7 +46,7 @@ internal sealed partial class OdpWriter
             if (_drawer is null)
             {
                 var shaper = new Shaper();
-                _drawer = (shaper, new SlideRenderer(new FontResolver(), shaper, _token));
+                _drawer = (shaper, new SlideRenderer(new FontResolver(), shaper, _token) { LinearEquations = true });
             }
             return _drawer.Value.Renderer;
         }
@@ -116,7 +121,7 @@ internal sealed partial class OdpWriter
                         open.Push(child);
                     break;
                 case SlideTable table:
-                    if (table.Rows.SelectMany(r => r.Cells).SelectMany(c => RunEffects(c.Text)).Any(e => Changes(e) || !BehindRun(e).IsNone)
+                    if (Changes(table.Effects) || table.Rows.SelectMany(r => r.Cells).SelectMany(c => RunEffects(c.Text)).Any(e => Changes(e) || !BehindRun(e).IsNone)
                         || table.Rows.SelectMany(r => r.Cells).Any(c => RunPaints(c.Text).Any(p => !IsOutlined(p))))
                         return true;
                     break;
@@ -315,6 +320,42 @@ internal sealed partial class OdpWriter
     {
         if (group.Effects is { HasUnder: true })
             Part(sb, Drawn(group, parent, "behind", () => Drawer.Behind(group, parent, Page)), null);
+    }
+
+    /// <summary>What lies behind a table: the picture of its effects, and a shape with the fill of the whole table.</summary>
+    private void BehindTable(StringBuilder sb, SlideTable table, SKMatrix parent)
+    {
+        if (table.Effects is { HasUnder: true } && _effectGroups < SlideRenderer.MaxEffectGroups)
+            Part(sb, Drawn(table, parent, "behind", () => Drawer.Behind(table, parent, Page)), null);
+        if (table.Fill is null)
+            return;
+        var path = new SKPath();
+        path.AddRect(SKRect.Create(table.Bounds.Width, table.Bounds.Height));
+        var back = new SlideShape { Bounds = table.Bounds, Rotation = table.Rotation, Paths = [new SlidePath(path)], Fill = table.Fill };
+        Shape(sb, back, parent.PreConcat(Local(back)));
+    }
+
+    /// <summary>The fill of a cell with a bevelled edge as a picture; null for any other cell.</summary>
+    private PictureFill? Bevelled(SlideTable table, SlideTableCell cell, int row, int column)
+    {
+        if (cell.ThreeD is not { HasSurface: true } || cell.Fill is null)
+            return null;
+        if (!_bevels.TryGetValue(cell, out var known))
+        {
+            var size = new SKSize(table.Columns.Skip(column).Take(cell.ColumnSpan).Sum(), table.Rows.Skip(row).Take(cell.RowSpan).Sum(r => r.Height));
+            _bevels[cell] = known = Drawer.Bevelled(cell, size) is { } part ? new PictureFill(new SlideImage(part.Png), SKRect.Empty, SKRect.Empty, null, null) : null;
+        }
+        return known;
+    }
+
+    /// <summary>A slide's background: one with effects as a picture of it.</summary>
+    private SlideFill? BackgroundOf(Slide slide)
+    {
+        if (slide.Background is not { } fill || slide.BackgroundEffects is not { IsNone: false } effects)
+            return slide.Background;
+        if (!_backgrounds.TryGetValue((fill, effects), out var known))
+            _backgrounds[(fill, effects)] = known = Drawer.Background(slide, Page) is { } part ? new PictureFill(new SlideImage(part.Png), SKRect.Empty, SKRect.Empty, null, null) : fill;
+        return known;
     }
 
     /// <summary>A part's picture in the package and where it goes; null when it shows nothing.</summary>

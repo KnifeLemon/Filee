@@ -1,5 +1,6 @@
 // Tables of PPTX slides (a:tbl in a graphic frame): the grid, merged cells, each cell's fill, borders, margins and
-// text, with the table's style applied first. A style comes from ppt/tableStyles.xml; PowerPoint's default style
+// text, with the table's style applied first; the fill behind all cells, effects and bevelled cells
+// (PptxSlideReader.Effects.cs). A style comes from ppt/tableStyles.xml; PowerPoint's default style
 // ("Medium Style 2 – Accent 1"), which files often name without writing it out, is built in. The style's parts apply
 // in PowerPoint's order: the whole table, banded rows and columns, the first and last column, the first and last row;
 // the cell's own properties win over all of them.
@@ -27,6 +28,14 @@ internal sealed partial class PptxSlideReader
         var style = properties?.Element(A + "tableStyle")
                     ?? _tableStyles?.Elements(A + "tblStyle").FirstOrDefault(s => (string?)s.Attribute("styleId") == styleId)
                     ?? (styleId == DefaultTableStyle || properties?.Element(A + "tableStyleId") is not null ? BuiltInStyle : null);
+        var background = style?.Element(A + "tblBg");
+        result.Fill = Fill(context, part, properties, null, null, out var isFilled);
+        if (!isFilled)
+        {
+            result.Fill = background?.Element(A + "fillRef") is { } fillRef ? ThemeFill(context, part, fillRef)
+                : Fill(context, part, background?.Element(A + "fill"), null, null, out _);
+        }
+        result.Effects = Effects(context, part, [properties, background?.Element(A + "effect")], background);
         bool On(string name) => Flag(properties?.Attribute(name));
         var (firstRow, lastRow, firstColumn, lastColumn, bandRows, bandColumns) =
             (On("firstRow"), On("lastRow"), On("firstCol"), On("lastCol"), On("bandRow"), On("bandCol"));
@@ -100,6 +109,8 @@ internal sealed partial class PptxSlideReader
             }
         }
         cell.Fill = fill;
+        cell.ThreeD = CellBevel(properties?.Element(A + "cell3D")
+            ?? Enumerable.Reverse(styleParts).Select(s => s.Element(A + "tcStyle")?.Element(A + "cell3D")).FirstOrDefault(e => e is not null));
 
         // Borders: the cell's own line, else the style's (its outer border on the table's edges, inside lines between).
         SlideLine? Border(string own, string outer, string inside, bool edge)

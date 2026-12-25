@@ -516,7 +516,7 @@ internal sealed partial class OdfDrawReader
     private SlideTable? OdfTable(XElement table, Placement place, List<XElement> chain, PageContext context, OdfScope scope)
     {
         using var nesting = _budget.Enter();
-        var result = new SlideTable { Bounds = place.Bounds, Rotation = place.Rotation, FlipHorizontal = place.FlipHorizontal, FlipVertical = place.FlipVertical };
+        var result = new SlideTable { Bounds = place.Bounds, Rotation = place.Rotation, FlipHorizontal = place.FlipHorizontal, FlipVertical = place.FlipVertical, Effects = Effects(OdfGraphicStyles.Props(chain, "graphic-properties")) };
         var maxColumns = Math.Min(_budget.Limits.MaxTableColumns, MaxRepeat);
         static int Repeat(XElement element, string attribute) =>
             int.TryParse(Attr(element, Table + attribute), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? Math.Clamp(n, 1, MaxRepeat) : 1;

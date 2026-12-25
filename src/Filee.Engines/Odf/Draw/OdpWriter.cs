@@ -142,7 +142,7 @@ internal sealed partial class OdpWriter : IDisposable
                 list.Add(sb.ToString());
             }
             keys.Add(list);
-            backgrounds[keys.Count - 1] = PageFill(slide.Background);
+            backgrounds[keys.Count - 1] = PageFill(BackgroundOf(slide));
         }
         _styles = _contentStyles;
         _characters = 0;
@@ -171,14 +171,14 @@ internal sealed partial class OdpWriter : IDisposable
             Master master;
             if (shared == 0)
             {
-                master = plain ??= new Master("Default", [], slides[background].Background, backgrounds[background]);
+                master = plain ??= new Master("Default", [], BackgroundOf(slides[background]), backgrounds[background]);
                 if (!masters.Contains(master))
                     masters.Add(master);
             }
             else
             {
                 master = new Master($"Master{masters.Count(m => m != plain) + 1}", slides[members[0]].Elements.Take(shared).ToList(),
-                    slides[background].Background, backgrounds[background]);
+                    BackgroundOf(slides[background]), backgrounds[background]);
                 masters.Add(master);
             }
             foreach (var i in members)
@@ -234,7 +234,7 @@ internal sealed partial class OdpWriter : IDisposable
             _token.ThrowIfCancellationRequested();
             var slide = _deck.Slides[i];
             var master = ofSlide[i];
-            var own = PageFill(slide.Background);
+            var own = PageFill(BackgroundOf(slide));
             var fill = own == master.BackgroundKey ? "" : own;
             var pageProperties = _drawing
                 ? fill
