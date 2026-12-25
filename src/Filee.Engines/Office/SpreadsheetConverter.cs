@@ -56,7 +56,7 @@ public sealed class SpreadsheetConverter : IConverter
     {
         int Of(string kind) => book.LeftOut.GetValueOrDefault(kind);
         // What the writers of the others can't write they count.
-        var drawings = (format == "xls" ? book.Sheets.SelectMany(s => s.Drawings) : []).Concat(book.ChartSheets.SelectMany(s => s.Sheet.Drawings)).ToList();
+        var drawings = (format is "xls" or "xlt" ? book.Sheets.SelectMany(s => s.Drawings) : []).Concat(book.ChartSheets.SelectMany(s => s.Sheet.Drawings)).ToList();
         var charts = drawings.Count(d => d is SheetChart);
         var pictures = drawings.Count(d => d is SheetPicture);
         var parts = new List<LeftOutPart>();
@@ -86,6 +86,7 @@ public sealed class SpreadsheetConverter : IConverter
         Say("notice.sheets_left_out.macros", MacrosPart);
         Say("notice.sheets_left_out.fills", FillsPart);
         Say("notice.sheets_left_out.print_settings", PrintPart);
+        Say("notice.sheets_left_out.view", SheetView.Part);
         return parts.Count == 0 ? null : new("notice.sheets_left_out", parts);
 
         void Add(string key, int count)

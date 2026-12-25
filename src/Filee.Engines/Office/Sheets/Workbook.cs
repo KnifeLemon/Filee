@@ -74,6 +74,16 @@ internal sealed class Workbook
     /// <summary>Text is compared and searched as Excel does: capitals or not, whole cells, "*" and "?" for any characters.</summary>
     public bool ExcelTextRules { get; set; } = true;
 
+    /// <summary>The sheet the workbook opens with; null for the first one that shows.</summary>
+    public Worksheet? ActiveSheet { get; set; }
+
+    /// <summary>
+    /// The place in <paramref name="sheets"/> of the one an output opens with: the workbook's own if it shows, else the
+    /// first one that does. Without any (a workbook must have one) the first sheet is shown.
+    /// </summary>
+    public int Active(IList<Worksheet> sheets) => ActiveSheet is { Visibility: SheetVisibility.Visible } sheet && sheets.IndexOf(sheet) is >= 0 and var at ? at
+        : Math.Max(0, sheets.ToList().FindIndex(s => s.Visibility == SheetVisibility.Visible));
+
     /// <summary>Counts <paramref name="count"/> things of a kind as left out.</summary>
     public void LeaveOut(string kind, int count = 1)
     {
@@ -99,9 +109,6 @@ internal sealed class Worksheet(string name)
 
     /// <summary>Hidden sheets are in <see cref="Workbook.Sheets"/> only when the workbook is read for another spreadsheet.</summary>
     public SheetVisibility Visibility { get; set; }
-
-    /// <summary>The sheet of an output that is open first: the first one that shows. Without any (a workbook must have one) the first sheet is shown.</summary>
-    public static int Active(IEnumerable<Worksheet> sheets) => Math.Max(0, sheets.ToList().FindIndex(sheet => sheet.Visibility == SheetVisibility.Visible));
 
     /// <summary>Cells by 0-based row, then 0-based column. Only cells with a value or visible formatting.</summary>
     public SortedDictionary<int, SortedDictionary<int, SheetCell>> Rows { get; } = [];
@@ -167,6 +174,16 @@ internal sealed class Worksheet(string name)
 
     /// <summary>Columns run from right to left (Arabic and Hebrew sheets: Page Layout → Sheet Right-to-Left).</summary>
     public bool RightToLeft { get; set; }
+
+    /// <summary>The window: frozen columns, zoom, what shows, the selection; read only for another spreadsheet.</summary>
+    public SheetView View { get; set; } = SheetView.Default;
+
+    /// <summary>The colour of the sheet's tab ("#1F4E79"), or null.</summary>
+    public string? TabColor { get; set; }
+
+    /// <summary>The rows and columns grouped under a summary; read only for another spreadsheet.</summary>
+    public SheetOutline RowOutline { get; } = new();
+    public SheetOutline ColumnOutline { get; } = new();
 
     /// <summary>Conditional formats that change how cells look (fills, font colours, borders), in priority order.</summary>
     public List<ConditionalFormat> ConditionalFormats { get; } = [];

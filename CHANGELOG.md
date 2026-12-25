@@ -220,8 +220,11 @@ zh: Windows 上也可以用快捷键转换已复制的文件或图片（在“�
   rules in XLS files may use the workbook's names, and sparklines with a date axis have their points where the days are.
 - **Spreadsheets keep more on their way to XLSX, XLS and ODS**: links and their tooltips, hidden sheets, notes with their
   author, and the fonts of words inside a cell. Hidden rows and columns keep their size for when they are shown again.
-- **Formulas stay formulas in XLSX and ODS**, with the values they had, when Filee is sure they give the same result
-  there. Others, such as those that reach other workbooks or the web, stay values, and so do all formulas in XLS.
+- **Sheets open as they were** in XLSX, XLS and ODS: frozen rows and columns, zoom, tab colours, hidden gridlines, the open
+  sheet with its selected cell, and rows and columns in groups, folded ones too.
+- **Formulas stay formulas in XLSX, XLS and ODS**, with the values they had, when Filee is sure they give the same
+  result there. Others, such as those that reach other workbooks or the web, stay values, and in XLS those with functions
+  Excel 97–2003 doesn't have.
 - **Pictures, shapes and charts come along to XLSX and ODS**, and charts still follow their cells. Conditional formats
   and sparklines come along too, conditional formats also to XLS.
 - **Charts made by programs other than Excel are no longer empty in PDF**. Many write only which cells a chart shows, not

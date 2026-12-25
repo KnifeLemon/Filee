@@ -156,6 +156,7 @@ internal sealed class XlsxReader
                 result.LeaveOut(SpreadsheetConverter.ProtectionPart);
         }
 
+        var active = Index(workbook.Element(S + "bookViews")?.Element(S + "workbookView") ?? workbook, "activeTab");
         var index = -1;
         var hidden = new List<XElement>();
         foreach (var sheet in workbook.Element(S + "sheets")?.Elements(S + "sheet") ?? [])
@@ -185,6 +186,8 @@ internal sealed class XlsxReader
                 continue; // dialog sheets and macro sheets have no cells the printer prints
             var read = ReadSheet((string?)sheet.Attribute("name") ?? "Sheet", xml, target);
             read.Visibility = state;
+            if (index == active)
+                result.ActiveSheet = read;
             if (titles.TryGetValue(index, out var title))
             {
                 read.TitleRows = PrintTitleRows(title);
@@ -655,6 +658,16 @@ internal sealed class XlsxReader
         var pane = view?.Element(S + "pane");
         if ((string?)pane?.Attribute("state") is "frozen" or "frozenSplit" && Number(pane.Attribute("ySplit")) is { } frozen and >= 0 and <= SheetPagination.MaxRow)
             sheet.FrozenRows = (int)frozen;
+        if (_whole)
+        {
+            sheet.View = XlsxSheetData.View(view);
+            if (On(format?.Attribute("zeroHeight")))
+                _book.LeaveOut(SheetView.Part); // every row the file doesn't list is hidden
+            var properties = xml.Element(S + "sheetPr");
+            sheet.TabColor = _colors.Spreadsheet(properties?.Element(S + "tabColor"));
+            sheet.RowOutline.SummaryBefore = properties?.Element(S + "outlinePr")?.Attribute("summaryBelow")?.Value is "0" or "false";
+            sheet.ColumnOutline.SummaryBefore = properties?.Element(S + "outlinePr")?.Attribute("summaryRight")?.Value is "0" or "false";
+        }
 
         foreach (var col in xml.Element(S + "cols")?.Elements(S + "col") ?? [])
         {
@@ -668,8 +681,10 @@ internal sealed class XlsxReader
                 if ((_columnEntries += max - min + 1) > MaxColumnEntries)
                     throw DocumentLimits.Exceeded("The workbook sets more than 4,000,000 column widths.");
             }
+            var (level, folded) = _whole ? XlsxSheetData.Level(col) : default;
             for (var c = min; c <= max && c > 0; c++)
             {
+                sheet.ColumnOutline.Set(c - 1, level, folded && c == (sheet.ColumnOutline.SummaryBefore ? max : min));
                 if (width is { } w)
                     sheet.ColumnWidths[c - 1] = w;
                 if (hidden)
@@ -699,6 +714,8 @@ internal sealed class XlsxReader
             nextRow = r + 1;
             if (On(row.Attribute("hidden")))
                 sheet.HiddenRows.Add(r);
+            if (_whole && XlsxSheetData.Level(row) is var (rowLevel, rowFolded))
+                sheet.RowOutline.Set(r, rowLevel, rowFolded);
             if (Number(row.Attribute("ht")) is { } height and >= 0 and <= 409.5)
             {
                 if (On(row.Attribute("customHeight")))

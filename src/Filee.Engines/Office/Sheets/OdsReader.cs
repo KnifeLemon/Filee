@@ -68,6 +68,16 @@ internal sealed class OdsReader
     private readonly Dictionary<string, string?> _formats = [];
     private readonly Dictionary<string, DifferentialStyle?> _differentials = [];
     private readonly Dictionary<string, int> _frozenRows = [];
+
+    /// <summary>The windows of the tables, and the one that is open, for another spreadsheet.</summary>
+    private readonly Dictionary<string, SheetView> _views = [];
+    private string? _activeTable;
+
+    /// <summary>The window of a table the settings don't name.</summary>
+    private SheetView _usualView = SheetView.Default;
+
+    /// <summary>Rows and columns in groups so far, all tables together.</summary>
+    private int _outlined;
     private readonly NumberFormatter _formatter = new();
     private readonly Dictionary<string, XElement> _masterPages = [];
     private readonly OdsConditionalFormats _conditional;
@@ -180,6 +190,9 @@ internal sealed class OdsReader
             sheet.Visibility = hides ? SheetVisibility.Hidden : SheetVisibility.Visible;
             sheet.PageSetup = reader.PageSetup((string?)tableStyle?.Attribute(Style + "master-page-name") ?? "Default");
             sheet.RightToLeft = whole && (string?)tableStyle?.Element(Style + "table-properties")?.Attribute(Style + "writing-mode") == "rl-tb";
+            // table:tab-color; before OpenDocument 1.3 in LibreOffice's own namespace.
+            if (whole)
+                sheet.TabColor = XlsWriter.HexColor(tableStyle?.Element(Style + "table-properties")?.Attributes().FirstOrDefault(a => a.Name.LocalName == "tab-color")?.Value) is { } tab ? "#" + tab : null;
             sheet.PrintArea.AddRange(PrintRanges((string?)table.Attribute(Table + "print-ranges")));
             book.Sheets.Add(sheet);
             reader._data?.Names(table, sheet.Names, sheet.HiddenNames);
@@ -786,11 +799,50 @@ internal sealed class OdsReader
     private void ReadSettings(XDocument? settings)
     {
         var tables = settings?.Descendants(Config + "config-item-map-named").FirstOrDefault(m => (string?)m.Attribute(Config + "name") == "Tables");
+        static string? Of(XElement? map, string name) => (string?)map?.Elements(Config + "config-item").FirstOrDefault(i => (string?)i.Attribute(Config + "name") == name);
+        _activeTable = Of(tables?.Parent, "ActiveTable");
+        var (headings, zeros) = (Of(tables?.Parent, "HasColumnRowHeaders") != "false", Of(tables?.Parent, "ShowZeroValues") != "false");
+        _usualView = SheetView.Default with { Headings = headings, Zeros = zeros };
         foreach (var entry in tables?.Elements(Config + "config-item-map-entry") ?? [])
         {
-            string? Item(string name) => (string?)entry.Elements(Config + "config-item").FirstOrDefault(i => (string?)i.Attribute(Config + "name") == name);
-            if (Item("VerticalSplitMode") == "2" && int.TryParse(Item("VerticalSplitPosition"), out var rows) && rows > 0 && (string?)entry.Attribute(Config + "name") is { } sheet)
+            string? Item(string name) => Of(entry, name);
+            if ((string?)entry.Attribute(Config + "name") is not { } sheet)
+                continue;
+            int Number(string name, int most) => int.TryParse(Item(name), NumberStyles.None, CultureInfo.InvariantCulture, out var value) && value <= most ? value : 0;
+            var rows = Item("VerticalSplitMode") == "2" ? Number("VerticalSplitPosition", MaxRows - 1) : 0;
+            if (rows > 0)
                 _frozenRows[sheet] = rows;
+            if (!_whole)
+                continue;
+            var columns = Item("HorizontalSplitMode") == "2" ? Number("HorizontalSplitPosition", MaxColumns - 1) : 0;
+            // Split without being frozen: how many of the screen's pixels each pane has isn't a size a file can give another program.
+            if (Item("VerticalSplitMode") == "1" || Item("HorizontalSplitMode") == "1")
+                _book!.LeaveOut(SheetView.Part);
+            var top = Number(rows > 0 ? "PositionTop" : "PositionBottom", MaxRows - 1);
+            var left = Number("PositionLeft", MaxColumns - 1);
+            // The rows and columns before the window's corner are out of reach while the panes are frozen.
+            (top, left) = (rows > 0 && top >= rows ? 0 : top, columns > 0 && left >= columns ? 0 : left);
+            if (rows > 0)
+                _frozenRows[sheet] = rows - top;
+            _views[sheet] = new SheetView
+            {
+                Zoom = SheetView.ZoomOf(Number("ZoomValue", 9_999)),
+                GridLines = Item("ShowGrid") != "false",
+                Headings = headings,
+                Zeros = zeros,
+                TopLeft = (top, left),
+                FrozenColumns = columns > 0 ? columns - left : 0,
+                PaneTopLeft = rows > 0 || columns > 0 ? (rows > 0 ? Number("PositionBottom", MaxRows - 1) : top, columns > 0 ? Number("PositionRight", MaxColumns - 1) : left) : null,
+                ActivePane = Item("ActiveSplitRange") switch
+                {
+                    "0" => SheetPane.TopLeft,
+                    "1" => rows > 0 ? SheetPane.TopRight : SheetPane.BottomRight,
+                    "2" => rows > 0 ? SheetPane.BottomLeft : SheetPane.TopLeft,
+                    "3" => rows > 0 && columns > 0 ? SheetPane.BottomRight : null,
+                    _ => null,
+                },
+                ActiveCell = (Number("CursorPositionY", MaxRows - 1), Number("CursorPositionX", MaxColumns - 1)),
+            };
         }
     }
 
@@ -818,6 +870,7 @@ internal sealed class OdsReader
             Drawing(element, 0, 0, sheet, drawings);
         int? firstHeaderColumn = null, lastHeaderColumn = null;
 
+        var (columnGroups, rowGroups) = _whole ? (new Groups(table, "table-column-group"), new Groups(table, "table-row-group")) : default;
         var columns = new List<Span>();
         var c = 0;
         foreach (var (column, header) in Children(table, "table-column", "table-header-columns", "table-column-group", "table-columns"))
@@ -834,6 +887,7 @@ internal sealed class OdsReader
                 firstHeaderColumn ??= c;
                 lastHeaderColumn = c + count - 1;
             }
+            columnGroups?.Add(column, c, count);
             columns.Add(new Span(c, count, width / PointsPerCharacter, IsCollapsed(column), (string?)column.Attribute(Table + "default-cell-style-name")));
             c += count;
         }
@@ -856,6 +910,7 @@ internal sealed class OdsReader
                 autoHeights.Add((r, count, measured));
             if ((string?)properties?.Attribute(Fo + "break-before") == "page" && r > 0)
                 sheet.RowBreaks.Add(r);
+            rowGroups?.Add(row, r, count);
             rows.Add(new Span(r, count, height, IsCollapsed(row), null));
             if (header && headerRows == r)
                 headerRows += count;
@@ -928,6 +983,8 @@ internal sealed class OdsReader
             right = Math.Max(right, Math.Min(farColumn, MaxColumns - 1));
             bottom = Math.Max(bottom, Math.Min(farRow, MaxRows - 1));
         }
+        Outline(columnGroups, sheet.ColumnOutline, sheet.HiddenColumns, ref right);
+        Outline(rowGroups, sheet.RowOutline, sheet.HiddenRows, ref bottom);
         foreach (var span in columns)
         {
             for (var i = span.Start; i < span.Start + span.Count && i <= right; i++)
@@ -959,6 +1016,9 @@ internal sealed class OdsReader
         _conditional.Finish(table, sheet);
         _data?.Finish(table, sheet);
         sheet.FrozenRows = _frozenRows.TryGetValue(name, out var frozen) ? frozen : _whole ? 0 : headerRows;
+        sheet.View = _views.TryGetValue(name, out var view) ? view : _usualView;
+        if (_whole && _activeTable == name)
+            _book!.ActiveSheet = sheet;
         if (firstHeaderRow is { } firstRow && lastHeaderRow is { } lastRow)
             sheet.TitleRows = (firstRow, lastRow);
         if (firstHeaderColumn is { } firstColumn && lastHeaderColumn is { } lastColumn)
@@ -1109,6 +1169,63 @@ internal sealed class OdsReader
         {
             return false;
         }
+    }
+
+    /// <summary>Puts a table's groups onto its sheet, whose sizes then matter up to the last of them.</summary>
+    private void Outline(Groups? groups, SheetOutline outline, HashSet<int> hidden, ref int last)
+    {
+        if (groups is null)
+            return;
+        var kept = new List<SheetGroup>();
+        foreach (var group in groups.All())
+        {
+            if (_outlined > SheetOutline.MaxEntries - (group.Last - group.First + 1))
+            {
+                _book!.LeaveOut(SheetView.Part);
+                break;
+            }
+            _outlined += group.Last - group.First + 1;
+            kept.Add(group);
+            last = Math.Max(last, group.Last);
+        }
+        if (groups.TooDeep || !outline.Take(kept, hidden))
+            _book!.LeaveOut(SheetView.Part);
+    }
+
+    /// <summary>The groups of a table's rows or columns, filled as these are read.</summary>
+    private sealed class Groups(XElement table, string name)
+    {
+        private readonly Dictionary<XElement, int> _places = [];
+        private readonly List<(int First, int Last, int Level, bool Collapsed)> _groups = [];
+
+        /// <summary>The groups around what was added last, from the inner one: neighbours mostly have the same.</summary>
+        private (XElement? Parent, List<int> Places) _around = (null, []);
+
+        /// <summary>There are groups inside more others than a spreadsheet shows.</summary>
+        public bool TooDeep { get; private set; }
+
+        public void Add(XElement element, int start, int count)
+        {
+            if (element.Parent != _around.Parent)
+            {
+                var groups = element.Ancestors().TakeWhile(e => e != table).Where(e => e.Name == Table + name).Reverse().ToList();
+                TooDeep |= groups.Count > SheetOutline.MaxLevel;
+                _around = (element.Parent, []);
+                foreach (var (group, i) in groups.Take(SheetOutline.MaxLevel).Select((g, i) => (g, i)))
+                {
+                    if (!_places.TryGetValue(group, out var place))
+                    {
+                        _places[group] = place = _groups.Count;
+                        _groups.Add((start, start, i + 1, (string?)group.Attribute(Table + "display") == "false"));
+                    }
+                    _around.Places.Add(place);
+                }
+            }
+            foreach (var place in _around.Places)
+                _groups[place] = _groups[place] with { Last = start + count - 1 };
+        }
+
+        public IEnumerable<SheetGroup> All() => _groups.Select(g => new SheetGroup(g.First, g.Last, g.Level, g.Collapsed));
     }
 
     /// <summary>Rows (or columns) of a table in order, also inside groups; the flag marks header rows.</summary>

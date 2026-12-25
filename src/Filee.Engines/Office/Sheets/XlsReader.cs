@@ -60,6 +60,8 @@ internal static class XlsReader
                 content.Visibility = sheet.Visible ? SheetVisibility.Visible : sheet.VeryHidden ? SheetVisibility.VeryHidden : SheetVisibility.Hidden;
                 if (whole)
                 {
+                    if (sheet.Active)
+                        book.ActiveSheet = content;
                     book.FormulaSheet = (0x10000, 0x100);
                     book.KeepsFormulas = layout.KeepsFormulas && !layout.Sheets.Exists(s => s.Iterates);
                     foreach (var (row, column, formula, style) in sheet.Formulas)
@@ -143,6 +145,15 @@ internal static class XlsReader
         sheet.BaseColumnWidth = layout.BaseColumnWidth;
         sheet.RightToLeft = layout.RightToLeft;
         sheet.FrozenRows = layout.FrozenRows;
+        sheet.View = layout.View;
+        sheet.TabColor = layout.TabColor;
+        foreach (var (from, to) in new[] { (layout.RowOutline, sheet.RowOutline), (layout.ColumnOutline, sheet.ColumnOutline) })
+        {
+            to.SummaryBefore = from.SummaryBefore;
+            to.Collapsed.UnionWith(from.Collapsed);
+            foreach (var (at, level) in from.Levels)
+                to.Levels[at] = level;
+        }
         if (layout.DefaultColumnWidth is { } standard and > 0)
         {
             sheet.DefaultColumnWidth = standard;

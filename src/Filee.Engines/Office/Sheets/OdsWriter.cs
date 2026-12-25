@@ -72,7 +72,7 @@ internal static partial class OdsWriter
         var defaultFont = fonts.Pixels(book.DefaultFontName, book.DefaultFontSize);
         var digit = defaultFont.DigitWidth;
         var written = SheetLinks.Names(sheets, names);
-        var active = Worksheet.Active(sheets);
+        var active = book.Active(sheets);
         var ownNames = SheetNames.Of(book, sheets, written, ods: true);
         var used = ownNames.Select(n => n.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var (databases, validations, validationCount) = (new StringBuilder(), new StringBuilder(), 0);
@@ -80,7 +80,7 @@ internal static partial class OdsWriter
         {
             var formulas = new SheetFormulas(book, sheets[i], written, ods: true);
             var drawings = objects is null ? [] : Drawings(book, sheets[i], names[i], objects, charts, written, digit);
-            Table(body, sheets[i], names[i], new FittedRows(book, sheets[i], fonts, defaultFont), styles.Table(i != active && sheets[i].Visibility != SheetVisibility.Visible, sheets[i].RightToLeft, pages.Master(sheets[i].PageSetup)), styles, pictures, digit, sheets[i].Formulas.Count > 0 ? formulas : null, Links(book, sheets[i], written), SheetNotes.Of(book, sheets[i]).ToDictionary(n => (n.Row, n.Column)), drawings,
+            Table(body, sheets[i], names[i], new FittedRows(book, sheets[i], fonts, defaultFont), styles.Table(i != active && sheets[i].Visibility != SheetVisibility.Visible, sheets[i].RightToLeft, XlsWriter.HexColor(sheets[i].TabColor), pages.Master(sheets[i].PageSetup)), styles, pictures, digit, sheets[i].Formulas.Count > 0 ? formulas : null, Links(book, sheets[i], written), SheetNotes.Of(book, sheets[i]).ToDictionary(n => (n.Row, n.Column)), drawings,
                 DatabaseRanges(databases, book, sheets[i], names[i], i, used), Validations(validations, book, sheets[i], names[i], formulas, ref validationCount));
             body.Append(Names(ownNames, i, names[0])).Append(ConditionalFormats(book, sheets[i], names[i], styles, formulas)).Append(Sparklines(book, sheets[i], names[i], written)).Append("</table:table>");
         }
@@ -90,16 +90,15 @@ internal static partial class OdsWriter
                       $"<office:body><office:spreadsheet>{(sheets.Any(s => s.Formulas.Count > 0) ? ExcelRules : "")}" +
                       (validations.Length > 0 ? $"<table:content-validations>{validations}</table:content-validations>" : "") + $"{body}{Names(ownNames, null, names[0])}" +
                       (databases.Length > 0 ? $"<table:database-ranges>{databases}</table:database-ranges>" : "") + "</office:spreadsheet></office:body></office:document-content>";
-        var frozen = sheets.Select((s, i) => (Name: names[i], s.FrozenRows)).Where(f => f.FrozenRows > 0).ToList();
+        var settings = Settings(book, sheets, names, active);
 
         using var zip = ZipFile.Open(path, ZipArchiveMode.Create);
         // OpenDocument rule: "mimetype" first and stored uncompressed, so the type can be read at a fixed offset.
         Add(zip, "mimetype", MimeType, CompressionLevel.NoCompression);
         Add(zip, "content.xml", content);
         Add(zip, "styles.xml", StylesXml(book, styles, pages, objects?.Named ?? ""));
-        var settings = frozen.Count > 0 || active > 0;
-        if (settings)
-            Add(zip, "settings.xml", Settings(frozen, active > 0 ? names[active] : null));
+        if (settings is not null)
+            Add(zip, "settings.xml", settings);
         foreach (var (name, data) in pictures.Files)
         {
             using var stream = zip.CreateEntry("Pictures/" + name, CompressionLevel.NoCompression).Open();
@@ -120,7 +119,7 @@ internal static partial class OdsWriter
             $"<manifest:file-entry manifest:full-path=\"/\" manifest:version=\"{Version}\" manifest:media-type=\"{MimeType}\"/>" +
             "<manifest:file-entry manifest:full-path=\"content.xml\" manifest:media-type=\"text/xml\"/>" +
             "<manifest:file-entry manifest:full-path=\"styles.xml\" manifest:media-type=\"text/xml\"/>" +
-            (settings ? "<manifest:file-entry manifest:full-path=\"settings.xml\" manifest:media-type=\"text/xml\"/>" : "") +
+            (settings is not null ? "<manifest:file-entry manifest:full-path=\"settings.xml\" manifest:media-type=\"text/xml\"/>" : "") +
             string.Concat(pictures.Files.Select(f => $"<manifest:file-entry manifest:full-path=\"Pictures/{f.Name}\" manifest:media-type=\"{CellPictureFiles.MediaType(f.Name)}\"/>")) +
             string.Concat(parts.Select(p => $"<manifest:file-entry manifest:full-path=\"{Escape(p.Path)}\" manifest:media-type=\"{p.MediaType}\"/>")) +
             "</manifest:manifest>");
@@ -176,9 +175,11 @@ internal static partial class OdsWriter
         var (right, bottom) = (range?.Right ?? 0, range?.Bottom ?? 0);
         foreach (var (row, column) in extras.Concat(sheet.Formulas.Keys))
             (right, bottom) = (Math.Max(right, column), Math.Max(bottom, row));
-        var (columns, rows) = (new Spans("column", sheet.ColumnBreaks, sheet.TitleColumns, SheetPagination.MaxColumn), new Spans("row", sheet.RowBreaks, sheet.TitleRows, SheetPagination.MaxRow));
-        right = Math.Max(right, columns.LastTitle);
-        bottom = Math.Max(bottom, rows.LastTitle);
+        var (columns, rows) = (new Spans("column", sheet.ColumnBreaks, sheet.TitleColumns, SheetPagination.MaxColumn, sheet.ColumnOutline.Groups(sheet.HiddenColumns, SheetPagination.MaxColumn + 1)),
+            new Spans("row", sheet.RowBreaks, sheet.TitleRows, SheetPagination.MaxRow, sheet.RowOutline.Groups(sheet.HiddenRows, SheetPagination.MaxRow + 1)));
+        // Hidden rows and columns may follow the last cell.
+        right = Math.Max(right, Math.Max(Math.Max(columns.LastTitle, columns.LastGrouped), sheet.HiddenColumns.Where(c => c < SheetColumns).DefaultIfEmpty(-1).Max()));
+        bottom = Math.Max(bottom, Math.Max(Math.Max(rows.LastTitle, rows.LastGrouped), sheet.HiddenRows.Where(r => r <= SheetPagination.MaxRow).DefaultIfEmpty(-1).Max()));
         if (validated is not null)
             (right, bottom) = (Math.Max(right, Math.Min(validated.Right, SheetColumns - 1)), Math.Max(bottom, validated.Bottom));
         sb.Append(CultureInfo.InvariantCulture, $"<table:table table:name=\"{Escape(name)}\" table:style-name=\"{style}\"{PrintRanges(sheet, name)}>");
@@ -453,34 +454,63 @@ internal static partial class OdsWriter
     private static string Repeated(string what, int count) =>
         count > 1 ? string.Create(CultureInfo.InvariantCulture, $" table:number-{what}-repeated=\"{count}\"") : "";
 
-    /// <param name="active">The sheet to open with, when it isn't the first one.</param>
-    private static string Settings(List<(string Name, int FrozenRows)> frozen, string? active)
+    /// <summary>settings.xml with the windows of the sheets in LibreOffice's items, or null when they all are as they are without it.</summary>
+    private static string? Settings(Workbook book, IList<Worksheet> sheets, List<string> names, int active)
     {
+        var tables = new StringBuilder();
+        for (var i = 0; i < sheets.Count; i++)
+        {
+            var view = SheetView.Within(sheets[i], SheetPagination.MaxRow + 1, SheetPagination.MaxColumn + 1, out var frozenRows);
+            if (view.Split != default)
+                book.LeaveOut(SheetView.Part);
+            var (rows, columns) = (frozenRows, view.FrozenColumns);
+            if (rows == 0 && columns == 0 && view is { Zoom: 100, GridLines: true, ActiveCell: (0, 0), TopLeft: (0, 0) })
+                continue;
+            tables.Append(CultureInfo.InvariantCulture, $"<config:config-item-map-entry config:name=\"{Escape(names[i])}\">");
+            Item(tables, "CursorPositionX", "int", view.ActiveCell.Column);
+            Item(tables, "CursorPositionY", "int", view.ActiveCell.Row);
+            // Frozen is 2 (1 is split), and a split's position is the first row or column after the frozen ones.
+            Item(tables, "HorizontalSplitMode", "short", columns > 0 ? 2 : 0);
+            Item(tables, "VerticalSplitMode", "short", rows > 0 ? 2 : 0);
+            Item(tables, "HorizontalSplitPosition", "int", columns > 0 ? view.TopLeft.Column + columns : 0);
+            Item(tables, "VerticalSplitPosition", "int", rows > 0 ? view.TopLeft.Row + rows : 0);
+            // The panes from 0: upper left, upper right, lower left, lower right. A window that isn't split is the lower left one.
+            var upper = view.ActivePane is SheetPane.TopLeft or SheetPane.TopRight && rows > 0;
+            var right = view.ActivePane is SheetPane.TopRight or SheetPane.BottomRight && columns > 0;
+            Item(tables, "ActiveSplitRange", "short", (upper ? 0 : 2) + (right ? 1 : 0));
+            var pane = view.PaneTopLeft ?? view.TopLeft;
+            Item(tables, "PositionLeft", "int", view.TopLeft.Column);
+            Item(tables, "PositionRight", "int", columns > 0 ? pane.Column : 0);
+            Item(tables, "PositionTop", "int", rows > 0 ? view.TopLeft.Row : 0);
+            Item(tables, "PositionBottom", "int", rows > 0 ? pane.Row : view.TopLeft.Row);
+            Item(tables, "ZoomType", "short", 0);
+            Item(tables, "ZoomValue", "int", view.Zoom);
+            Switch(tables, "ShowGrid", view.GridLines);
+            tables.Append("</config:config-item-map-entry>");
+        }
+        // Headings and zeros are shown or not in the whole workbook: hidden where every sheet hides them.
+        var (headings, zeros) = (sheets.Any(s => s.View.Headings), sheets.Any(s => s.View.Zeros));
+        book.LeaveOut(SheetView.Part, (headings ? sheets.Count(s => !s.View.Headings) : 0) + (zeros ? sheets.Count(s => !s.View.Zeros) : 0));
+        if (tables.Length == 0 && active == 0 && headings && zeros)
+            return null;
+
         var sb = new StringBuilder(Declaration);
         sb.Append(CultureInfo.InvariantCulture, $"<office:document-settings xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:config=\"urn:oasis:names:tc:opendocument:xmlns:config:1.0\" office:version=\"{Version}\">");
         sb.Append("<office:settings><config:config-item-set config:name=\"ooo:view-settings\"><config:config-item-map-indexed config:name=\"Views\"><config:config-item-map-entry>");
-        sb.Append("<config:config-item config:name=\"ViewId\" config:type=\"string\">view1</config:config-item>");
-        if (active is not null)
-            sb.Append(CultureInfo.InvariantCulture, $"<config:config-item config:name=\"ActiveTable\" config:type=\"string\">{Escape(active)}</config:config-item>");
-        sb.Append("<config:config-item-map-named config:name=\"Tables\">");
-        foreach (var (name, rows) in frozen)
-        {
-            sb.Append(CultureInfo.InvariantCulture, $"<config:config-item-map-entry config:name=\"{Escape(name)}\">");
-            void Item(string item, string type, int value) =>
-                sb.Append(CultureInfo.InvariantCulture, $"<config:config-item config:name=\"{item}\" config:type=\"{type}\">{value}</config:config-item>");
-            Item("HorizontalSplitMode", "short", 0);
-            Item("VerticalSplitMode", "short", 2);
-            Item("HorizontalSplitPosition", "int", 0);
-            Item("VerticalSplitPosition", "int", rows);
-            Item("ActiveSplitRange", "short", 2);
-            Item("PositionLeft", "int", 0);
-            Item("PositionRight", "int", 0);
-            Item("PositionTop", "int", 0);
-            Item("PositionBottom", "int", rows);
-            sb.Append("</config:config-item-map-entry>");
-        }
-        sb.Append("</config:config-item-map-named></config:config-item-map-entry></config:config-item-map-indexed></config:config-item-set></office:settings></office:document-settings>");
+        Item(sb, "ViewId", "string", "view1");
+        if (active > 0)
+            Item(sb, "ActiveTable", "string", Escape(names[active]));
+        if (!headings)
+            Switch(sb, "HasColumnRowHeaders", false);
+        if (!zeros)
+            Switch(sb, "ShowZeroValues", false);
+        sb.Append(CultureInfo.InvariantCulture, $"<config:config-item-map-named config:name=\"Tables\">{tables}</config:config-item-map-named>");
+        sb.Append("</config:config-item-map-entry></config:config-item-map-indexed></config:config-item-set></office:settings></office:document-settings>");
         return sb.ToString();
+
+        static void Item(StringBuilder sb, string item, string type, object value) =>
+            sb.Append(CultureInfo.InvariantCulture, $"<config:config-item config:name=\"{item}\" config:type=\"{type}\">{value}</config:config-item>");
+        static void Switch(StringBuilder sb, string item, bool on) => Item(sb, item, "boolean", on ? "true" : "false");
     }
 
     private static string Escape(string text) =>
@@ -502,20 +532,21 @@ internal static partial class OdsWriter
         private readonly StringBuilder _texts = new();
         private readonly Dictionary<string, string> _textNames = new(StringComparer.Ordinal);
         private readonly StringBuilder _tables = new();
-        private readonly Dictionary<(bool, bool, string?), string> _tableNames = [];
+        private readonly Dictionary<(bool, bool, string?, string?), string> _tableNames = [];
         private readonly Dictionary<(double, bool), string> _columnNames = [];
         private readonly Dictionary<((double, bool), bool), string> _rowNames = [];
         private readonly Dictionary<string, (string? Name, string ValueType)> _dataNames = [];
         private readonly Dictionary<(CellStyle, string?), string?> _cellNames = [];
 
+        /// <param name="tab">The six digits of the tab's colour, or null.</param>
         /// <param name="master">The master page with the sheet's page setup, or null.</param>
-        public string Table(bool hidden, bool rightToLeft, string? master)
+        public string Table(bool hidden, bool rightToLeft, string? tab, string? master)
         {
-            if (!_tableNames.TryGetValue((hidden, rightToLeft, master), out var name))
+            if (!_tableNames.TryGetValue((hidden, rightToLeft, tab, master), out var name))
             {
-                _tableNames[(hidden, rightToLeft, master)] = name = "ta" + (_tableNames.Count + 1).ToString(CultureInfo.InvariantCulture);
+                _tableNames[(hidden, rightToLeft, tab, master)] = name = "ta" + (_tableNames.Count + 1).ToString(CultureInfo.InvariantCulture);
                 _tables.Append(CultureInfo.InvariantCulture,
-                    $"<style:style style:name=\"{name}\" style:family=\"table\"{(master is null ? "" : $" style:master-page-name=\"{master}\"")}><style:table-properties table:display=\"{(hidden ? "false" : "true")}\" style:writing-mode=\"{(rightToLeft ? "rl" : "lr")}-tb\"/></style:style>");
+                    $"<style:style style:name=\"{name}\" style:family=\"table\"{(master is null ? "" : $" style:master-page-name=\"{master}\"")}><style:table-properties table:display=\"{(hidden ? "false" : "true")}\" style:writing-mode=\"{(rightToLeft ? "rl" : "lr")}-tb\"{(tab is null ? "" : $" table:tab-color=\"#{tab}\"")}/></style:style>");
             }
             return name;
         }

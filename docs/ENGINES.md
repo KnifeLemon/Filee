@@ -1122,7 +1122,7 @@ the text the spreadsheet shows, the value behind it and its Excel number format.
 |---|---|---|
 | XLSX | own reader: values, formulas, hyperlinks, notes, number formats, rich text, fonts, fills, borders, alignment, merges, widths, heights, hidden rows / columns / sheets, frozen rows, print titles; for printing the page setup, print areas, page breaks, headers and footers, conditional formats and pictures; filters, tables, data validations and defined names | every sheet (hidden ones hidden), numbers and dates as numbers with their formats, formulas, booleans, rich text, hyperlinks, notes, styles, merges, widths, heights, hidden rows / columns, frozen rows, page setup with headers and footers, conditional formats, sparklines, pictures, shapes, charts, filters, tables, data validations, defined names |
 | XLSB (Excel binary workbook) | own reader from [MS-XLSB] (`XlsbReader.cs`): the BIFF12 records of the workbook, shared strings, styles and sheets give what the XLSX reader gives (values, formulas, hyperlinks, number formats, rich text, fonts, fills, borders, alignment, merges, widths, heights, hidden rows / columns / sheets, frozen rows, print areas and titles, page setup, breaks, headers and footers, pictures, conditional formats, chart sheets, tables with their table style, notes on cells, filters, data validations, defined names) | no |
-| XLS (Excel 97–2003, also Excel 2 to 95) | own reader from [MS-XLS], [MS-CFB] and [MS-OFFCRYPTO] and the published description of the older versions (`XlsFile.cs`, `XlsCells.cs`, `XlsLayout.cs`, one walk through the BIFF records): values, formulas and their results, rich text, hyperlinks, notes, number formats, merges, alignment, widths, heights, hidden rows / columns / sheets, frozen rows, conditional formats, charts, filters, data validations, defined names and the page setup; fonts, fills and borders from BIFF8; files encrypted with Excel's default password open (`XlsDecryption.cs`, `PackageDecryption.cs`) | own writer from [MS-XLS] and [MS-CFB] (`XlsWriter.cs`, also XLT): every sheet (hidden ones hidden), numbers and dates as numbers with their formats, booleans, errors, text in the shared string table with its formatting runs, hyperlinks, notes, fonts, fills, borders, alignment, merges, widths, heights, hidden rows / columns, frozen rows, page setup, print areas and titles, page breaks, conditional formats, data validations, names of cells; BIFF8 holds 65,536 rows, 256 columns and 32,767 characters a cell, what doesn't fit is left out with a note |
+| XLS (Excel 97–2003, also Excel 2 to 95) | own reader from [MS-XLS], [MS-CFB] and [MS-OFFCRYPTO] and the published description of the older versions (`XlsFile.cs`, `XlsCells.cs`, `XlsLayout.cs`, one walk through the BIFF records): values, formulas and their results, rich text, hyperlinks, notes, number formats, merges, alignment, widths, heights, hidden rows / columns / sheets, frozen rows, conditional formats, charts, filters, data validations, defined names and the page setup; fonts, fills and borders from BIFF8; files encrypted with Excel's default password open (`XlsDecryption.cs`, `PackageDecryption.cs`) | own writer from [MS-XLS] and [MS-CFB] (`XlsWriter.cs`, also XLT): every sheet (hidden ones hidden), numbers and dates as numbers with their formats, formulas with their values, booleans, errors, text in the shared string table with its formatting runs, hyperlinks, notes, fonts, fills, borders, alignment, merges, widths, heights, hidden rows / columns, frozen rows, page setup, print areas and titles, page breaks, conditional formats, data validations, names of cells; BIFF8 holds 65,536 rows, 256 columns and 32,767 characters a cell, what doesn't fit is left out with a note |
 | ODS | own reader (`content.xml`, `styles.xml`, `settings.xml`): repeated rows / columns (the empty repeats up to the end of the sheet are skipped), spans, every value type, the text Calc shows (`text:p`) with its spans, formulas, hyperlinks, annotations, data styles as Excel codes, cell styles, widths, heights, hidden rows / columns / sheets, frozen and header rows, page styles, conditional formats, pictures, shapes, charts, filters, validations, names | every sheet (hidden ones hidden), typed cells (float, percentage, currency, date, time, boolean) with data styles and the shown text, formulas, rich text, hyperlinks, annotations, styles, merges, widths, heights, hidden rows / columns, frozen rows, page styles with headers and footers, conditional formats, sparklines, pictures, shapes, charts, filters and tables (database ranges), validations, defined names |
 | CSV / TSV | delimiter (CSV: comma, semicolon or tab; TSV: tab) and encoding (UTF-8 / UTF-16 with BOM, CP949 when it looks Korean or on Korean Windows, else the PC's code page) | UTF-8 with BOM, CRLF, one file per sheet |
 | OMV (jamovi, `.omv`, #1818) | own reader (`OmvReader.cs`): single sheet with column names on row 1 and data rows below (`meta` / `META-INF/MANIFEST.MF`, `metadata.json`, `xdata.json`, column-major `data.bin`, `strings.bin`); integer and decimal columns stay real numbers, nominal/ordinal text uses `xdata.json` labels, ID text reads UTF-8 strings from `strings.bin`, missing values stay blank; Filter columns, analyses and results are ignored (every row is kept) | no |
@@ -1158,7 +1158,14 @@ the text the spreadsheet shows, the value behind it and its Excel number format.
   names that aren't one fixed place. Between Excel and OpenDocument also functions the two work out differently (TEXT,
   CEILING, FLOOR, ...). Workbooks with dates from 1904, precision as displayed or iteration keep values. OpenDocument sets
   per workbook how text is compared: `OdsWriter` writes Excel's rules, and `OdsReader` keeps formulas that compare or look
-  up text only from files that have them. XLS is written with values. A text that starts with "=" stays a text.
+  up text only from files that have them. A text that starts with "=" stays a text.
+- Formulas in XLS (`CellFormulaTokens.cs`, `XlsFormulas.cs`): the same text becomes the tokens of [MS-XLS] 2.5.198 in a FORMULA
+  record with its value, array formulas an ARRAY record, constants in braces a PtgExtraArray. References to other sheets go through
+  EXTERNSHEET. Each formula is read back with `FormulaTokens` before it counts, and stays a value when the text differs. So do
+  functions of Excel 2007 and of add-ins (IFERROR, SUMIFS, EDATE, ...), references past 65,536 rows or 256 columns, and formulas past
+  the limits of [MS-XLS] (30 arguments, 8 functions inside each other, 1,800 bytes). A token says whether a reference, one value or
+  an array is meant; where Excel's choice isn't certain (`SUM(A1:A3*2)` or `LOOKUP(2,1/(...))` that aren't array formulas) the value
+  stays as well. A row holds up to 40,000 bytes of formulas and array formulas up to 65,536 cells a sheet.
 - Looks of cells: rotation, indent, shrink to fit, the rarer alignments, patterns and diagonal borders are written to
   XLSX, XLS and ODS, gradients to XLSX. OpenDocument has one colour a cell, so patterns and gradients become one there, as
   gradients do in XLS; both are counted.
@@ -1167,6 +1174,13 @@ the text the spreadsheet shows, the value behind it and its Excel number format.
 - Page setup (`XlsxWriter.Page.cs`, `OdsWriter.Page.cs`): paper, orientation, margins, scale or fit, print areas,
   titles, breaks, order, centring, gridlines, headings, and headers and footers with their fonts, fields, pictures and own
   first and even pages. XLS has those of first and even pages in a HeaderFooter record; pictures in them are counted.
+- Windows and outlines (`SheetView.cs`), from XLSX, XLSB, XLS and ODS to XLSX, XLS and ODS: frozen rows and columns, the zoom,
+  gridlines, headings and zeros shown or not, sheets from right to left, the cells in the corners, the active cell and
+  selection, tab colours, the open sheet, and the groups of rows and columns with their levels, summaries and folded state.
+  OpenDocument keeps the active cell without the rest of a selection and not whether summaries come first, which isn't named;
+  its settings hide headings and zeros for a whole file and place split panes in pixels nothing documents, so split panes, and
+  headings that only some sheets hide, are counted. Two groups of a level side by side are two in OpenDocument and one in
+  Excel: counted, as is a sheet that hides every row it doesn't list. Page break previews open as normal views.
 - Conditional formats (`XlsxWriter.Rules.cs`, `OdsWriter.Rules.cs`, `BiffConditionalFormatWriter.cs`): XLSX with the
   Excel 2010 parts, ODS as LibreOffice's `calcext` elements (other programs don't show them), XLS as CF, CFEX and CF12.
   Rules about standard deviations aren't in ODS and XLS; data bars and icon sets Excel 2007 didn't have take its form in
@@ -1187,8 +1201,8 @@ the text the spreadsheet shows, the value behind it and its Excel number format.
   one fixed range. Formulas have the places instead of the names.
 - `SpreadsheetConverter.NotKept` names what was lost or counted in the notice `notice.sheets_left_out`. Only named:
   pivot tables (their cells stay), macros, and protection: which cells were unlocked isn't kept, so protecting the sheet
-  again would lock them. Neither kept nor named: links to other workbooks and data connections (the values stay), zoom,
-  tab colours, hidden gridlines on screen, frozen columns, outline groups, custom views and scenarios.
+  again would lock them. Neither kept nor named: links to other workbooks and data connections (the values stay),
+  custom views and scenarios.
 - Checked with tests that write, read back and compare (drawings by the printed page), with the Open XML validator and against
   the specifications. Not opened in Excel or LibreOffice.
 

@@ -80,6 +80,15 @@ internal static class XlsLayout
         /// <summary>Rows frozen at the top (WINDOW2 frozen panes, PANE's split row); 0 for none.</summary>
         public int FrozenRows { get; set; }
 
+        /// <summary>The window, the tab's colour and the outline, for another spreadsheet.</summary>
+        public SheetView View { get; set; } = SheetView.Default;
+        public string? TabColor { get; set; }
+        public SheetOutline RowOutline { get; } = new();
+        public SheetOutline ColumnOutline { get; } = new();
+
+        /// <summary>The sheet the workbook opens with (WINDOW1 itabCur).</summary>
+        public bool Active { get; set; }
+
         /// <summary>The sheet shows (BOUNDSHEET hsState visible).</summary>
         public bool Visible { get; set; } = true;
 
@@ -180,6 +189,7 @@ internal static class XlsLayout
         var links = new List<bool>(); // SUPBOOK: whether it is this workbook
         var references = new List<(int Link, int First, int Last)>(); // EXTERNSHEET: BOUNDSHEET positions
         var biff8 = file.Version == 8;
+        int? active = null;
         var position = 0;
         foreach (var record in file.Records(0))
         {
@@ -218,6 +228,9 @@ internal static class XlsLayout
                     break;
                 case 0x041E when biff8 && data.Length >= 5: // FORMAT
                     formats[BinaryPrimitives.ReadUInt16LittleEndian(data)] = LongString(data, 2);
+                    break;
+                case 0x003D when whole && active is null && data.Length >= 12: // WINDOW1
+                    active = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(10));
                     break;
                 case 0x0022 when data.Length >= 2: // DATE1904
                     date1904 = BinaryPrimitives.ReadUInt16LittleEndian(data) == 1;
@@ -314,7 +327,7 @@ internal static class XlsLayout
             && sheetIndexes.TryGetValue(first, out var at) && worksheetNames[at] is { Length: > 0 } sheetName ? sheetName : null;
         string? NameOf(uint number) => number >= 1 && number <= defined.Count && defined[(int)number - 1].Name is { Length: > 0 } other ? other : null;
         if (whole && cells is not null)
-            cells.FormulaWords = (tokens, origin) => new FormulaTokens(true, origin, SheetOf, NameOf, cells: true).Text(tokens);
+            cells.FormulaWords = (tokens, extra, origin) => new FormulaTokens(true, origin, SheetOf, NameOf, cells: true).Text(tokens, extra);
         if (Font(0) is { } normal)
         {
             book.DefaultFontName = normal.Name.Length > 0 ? normal.Name : null;
@@ -365,12 +378,13 @@ internal static class XlsLayout
             var content = reads && cells is not null ? new Worksheet(worksheetNames[i].Length > 0 ? worksheetNames[i] : "Sheet") : null;
             if (content is not null)
                 cells!.Begin(content, book.Styles);
-            var sheet = reads ? ReadSheet(file, offsets[i], charts, content is null ? null : cells) : new Sheet();
+            var sheet = reads ? ReadSheet(file, offsets[i], charts, content is null ? null : cells, Color) : new Sheet();
             if (!reads && cells is not null && offsets[i] >= 0 && offsets[i] < file.Stream.Length)
                 sheet.Hidden = (worksheetNames[i], offsets[i]);
             if (whole && content is not null)
                 sheet.Formulas = cells!.TakeFormulas();
             sheet.Visible = visible[i];
+            sheet.Active = active is { } tab && sheetIndexes.TryGetValue(tab, out var opens) && opens == i;
             sheet.VeryHidden = veryHidden.Contains(i);
             sheet.Content = content;
             if (biff8 && reads)
@@ -452,8 +466,10 @@ internal static class XlsLayout
         _ => SpreadsheetConverter.ShapesPart,
     };
 
-    private static Sheet ReadSheet(XlsFile file, int offset, ChartRecords? charts, XlsCells? cells)
+    /// <param name="color">The palette's colours, for the sheet's tab.</param>
+    private static Sheet ReadSheet(XlsFile file, int offset, ChartRecords? charts, XlsCells? cells, Func<int, string?>? color = null)
     {
+        var whole = cells is { Rich: true };
         var biff8 = file.Version == 8;
         var sheet = new Sheet();
         Anchor? anchor = null;
@@ -466,8 +482,9 @@ internal static class XlsLayout
         string? headerText = null, footerText = null;
         SheetHeaderFooter? moreHeaders = null;
         var comments = SheetCommentsPrint.None;
-        var frozen = false;
-        var splitRow = 0;
+        var (frozen, pageBreaks) = (false, false);
+        var (splitRow, splitColumn) = (0, 0);
+        var selections = new Dictionary<int, SheetView>();
         int? noteObject = null; // the note whose text comes next
         var noteTexts = new Dictionary<int, (string Text, List<(int, int)> Runs)>();
         var noteBoxes = new Dictionary<int, Anchor>();
@@ -536,6 +553,9 @@ internal static class XlsLayout
                         var hidden = (data[8] & 0x01) != 0 || width == 0;
                         for (var c = first; c <= last; c++)
                             sheet.Columns[c] = (width, hidden);
+                        var levels = whole ? BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(8)) : 0;
+                        for (var c = first; c <= last && levels > 0xFF; c++)
+                            sheet.ColumnOutline.Set(c, levels >> 8 & 0x07, (levels & 0x1000) != 0 && c == (sheet.ColumnOutline.SummaryBefore ? last : first));
                         break;
                     }
                 case 0x0024 when data.Length >= 4: // COLWIDTH, BIFF2
@@ -553,6 +573,8 @@ internal static class XlsLayout
                         var height = (BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(6)) & 0x7FFF) / 20.0;
                         var flags = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(12));
                         sheet.Rows[BinaryPrimitives.ReadUInt16LittleEndian(data)] = (height, (flags & 0x40) != 0, (flags & 0x20) != 0);
+                        if (whole)
+                            sheet.RowOutline.Set(BinaryPrimitives.ReadUInt16LittleEndian(data), flags & 0x07, (flags & 0x10) != 0);
                         break;
                     }
                 case 0x00A1 when data.Length >= 12: // SETUP; BIFF4 ends after the flags
@@ -623,6 +645,7 @@ internal static class XlsLayout
                     }
                 case 0x0081 when data.Length >= 2: // WSBOOL
                     fitToPage = (BinaryPrimitives.ReadUInt16LittleEndian(data) & 0x0100) != 0;
+                    (sheet.RowOutline.SummaryBefore, sheet.ColumnOutline.SummaryBefore) = ((data[0] & 0x40) == 0, (data[0] & 0x80) == 0);
                     break;
                 case 0x01B6 when noteObject is { } textOf && data.Length >= 14: // TXO: a note's text
                     noteObject = null;
@@ -676,6 +699,8 @@ internal static class XlsLayout
                         sheet.Links[^1] = latest with { Tooltip = tooltip };
                     break;
                 case 0x0225 when data.Length >= 4: // DEFAULTROWHEIGHT
+                    if (whole && (data[0] & 0x02) != 0)
+                        sheet.NotRead[SheetView.Part] = 1; // every row the file doesn't list is hidden
                     sheet.DefaultRowHeight = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(2)) / 20.0 is var points and > 0 and <= 409.5 ? points : null;
                     break;
                 case 0x0055 when data.Length >= 2: // DEFCOLWIDTH
@@ -687,9 +712,31 @@ internal static class XlsLayout
                 case 0x023E when data.Length >= 2: // WINDOW2
                     sheet.RightToLeft = (BinaryPrimitives.ReadUInt16LittleEndian(data) & 0x0040) != 0;
                     frozen = (BinaryPrimitives.ReadUInt16LittleEndian(data) & 0x0008) != 0;
+                    if (whole)
+                        (sheet.View, pageBreaks) = (Window(data), (BinaryPrimitives.ReadUInt16LittleEndian(data) & 0x0800) != 0);
                     break;
                 case 0x0041 when data.Length >= 4: // PANE: the split row of frozen panes
                     splitRow = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(2));
+                    splitColumn = BinaryPrimitives.ReadUInt16LittleEndian(data);
+                    if (whole && data.Length >= 9)
+                    {
+                        sheet.View = sheet.View with
+                        {
+                            PaneTopLeft = (BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(4)), BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(6))),
+                            ActivePane = SheetView.PaneOf(data[8]),
+                        };
+                    }
+                    break;
+                case 0x00A0 when whole && data.Length >= 4: // SCL: the zoom as a fraction, of the view that is open
+                    if ((BinaryPrimitives.ReadInt16LittleEndian(data), BinaryPrimitives.ReadInt16LittleEndian(data.AsSpan(2))) is ( > 0, > 0) and var (part, of) && !pageBreaks)
+                        sheet.View = sheet.View with { Zoom = SheetView.ZoomOf(100.0 * part / of) };
+                    break;
+                case 0x001D when whole && data.Length >= 9: // SELECTION, one for each pane
+                    selections.TryAdd(data[0], Selected(data));
+                    break;
+                case 0x0862 when whole && data.Length >= 20: // SHEETEXT: the tab's colour, its own or the palette's
+                    sheet.TabColor = data.Length >= 32 && BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(24)) == 2 ? $"#{data[28]:X2}{data[29]:X2}{data[30]:X2}"
+                        : (data[16] & 0x7F) is >= 8 and < 64 and var icon ? color?.Invoke(icon) : null;
                     break;
             }
         }
@@ -697,6 +744,12 @@ internal static class XlsLayout
         if (chartObject is { Prints: true })
             sheet.FirstObject ??= "charts";
         sheet.FrozenRows = frozen ? splitRow : 0;
+        if (whole)
+        {
+            sheet.View = sheet.View with { FrozenColumns = frozen ? splitColumn : 0, Split = frozen ? default : (splitColumn / 20.0, splitRow / 20.0) };
+            if (selections.TryGetValue((int)(sheet.View.ActivePane ?? SheetPane.TopLeft), out var selection))
+                sheet.View = sheet.View with { ActiveCell = selection.ActiveCell, Selection = selection.Selection };
+        }
 
         // Excel 97–2003's defaults: 0.75 in left and right, 1 in top and bottom, 0.5 in header and footer.
         var setup = SheetPageSetup.ForRegion();
@@ -749,6 +802,35 @@ internal static class XlsLayout
             sheet.Notes.Add(new SheetComment(row, column, note.Text) { Author = author, Shown = shown, Box = box, Runs = note.Runs.Count > 0 ? cells!.Pieces(note.Text, note.Runs) : null });
         }
         return sheet;
+    }
+
+    /// <summary>What a WINDOW2 record shows, the cell in its corner and the zoom (BIFF8; SCL has the one that counts).</summary>
+    private static SheetView Window(byte[] data)
+    {
+        int Word(int at) => at + 2 <= data.Length ? BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(at)) : 0;
+        var flags = Word(0);
+        return new SheetView
+        {
+            GridLines = (flags & 0x02) != 0,
+            Headings = (flags & 0x04) != 0,
+            Zeros = (flags & 0x10) != 0,
+            TopLeft = (Word(2), Word(4)),
+            Zoom = SheetView.ZoomOf(Word(12)),
+        };
+    }
+
+    /// <summary>The active cell and the ranges of a SELECTION record.</summary>
+    private static SheetView Selected(byte[] data)
+    {
+        int Word(int at) => BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(at));
+        var ranges = new List<CellRange>();
+        for (var i = 0; i < Word(7) && Word(7) <= SheetView.MaxSelection && 9 + (i + 1) * 6 <= data.Length; i++)
+        {
+            var at = 9 + i * 6;
+            if (new CellRange(Word(at), data[at + 4], Word(at + 2), data[at + 5]) is var range && range.Bottom >= range.Top && range.Right >= range.Left)
+                ranges.Add(range);
+        }
+        return new SheetView { ActiveCell = (Word(1), Word(3)), Selection = ranges };
     }
 
     /// <summary>

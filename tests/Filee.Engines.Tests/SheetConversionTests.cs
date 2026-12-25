@@ -644,17 +644,6 @@ public partial class SheetConversionTests(EngineFixture fx) : IClassFixture<Engi
         Assert.Empty(Read(path).Sheets[0].Formulas);
     }
 
-    [Fact]
-    public void Xls_keeps_the_values_of_formulas_and_counts_them()
-    {
-        var source = ReadWhole(FormulaBook());
-        var book = ReadWhole(Save(source, "xls"));
-
-        Assert.Equal(2 + 8 + 1, source.LeftOut["formulas"]);
-        Assert.Empty(book.Sheets[0].Formulas);
-        Assert.Equal("a & 2", book.Sheets[0].Get(1, 2)!.Text);
-    }
-
     [Theory]
     [InlineData("<calcPr iterate=\"1\"/>", false)]
     [InlineData("<calcPr fullPrecision=\"0\"/>", false)]
@@ -775,7 +764,7 @@ public partial class SheetConversionTests(EngineFixture fx) : IClassFixture<Engi
     [Theory]
     [InlineData("xlsx", 3)]
     [InlineData("ods", 3)]
-    [InlineData("xls", 11)]
+    [InlineData("xls", 3)]
     [InlineData("csv", 0)]
     public async Task A_converted_workbook_names_the_formulas_it_lost(string to, int formulas)
     {

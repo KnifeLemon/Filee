@@ -62,7 +62,7 @@ internal static partial class XlsxWriter
             using var fonts = new SheetFonts();
             digit = fonts.Pixels(book.DefaultFontName, book.DefaultFontSize).DigitWidth;
         }
-        var active = Worksheet.Active(sheets);
+        var active = book.Active(sheets);
         var links = SheetLinks.Names(sheets, names);
         var external = sheets.Select(_ => new List<string>()).ToList(); // each sheet's addresses: relationships of its part
         var pictures = new CellPictureFiles();
@@ -247,12 +247,11 @@ internal static partial class XlsxWriter
     private static string SheetXml(Worksheet sheet, StyleTable styles, int digit, bool selected, SheetFormulas? formulas, string filter, string rest)
     {
         var sb = new StringBuilder("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
-        sb.Append(CultureInfo.InvariantCulture, $"""<worksheet xmlns="{Main}" xmlns:r="{RelationshipsNs}">{(sheet.PageSetup.FitToPage ? "<sheetPr><pageSetUpPr fitToPage=\"1\"/></sheetPr>" : "")}<sheetViews><sheetView{(sheet.RightToLeft ? " rightToLeft=\"1\"" : "")}{(selected ? " tabSelected=\"1\"" : "")} workbookViewId="0">""");
-        if (sheet.FrozenRows > 0)
-            sb.Append(CultureInfo.InvariantCulture, $"""<pane ySplit="{sheet.FrozenRows}" topLeftCell="A{sheet.FrozenRows + 1}" activePane="bottomLeft" state="frozen"/>""");
-        sb.Append("</sheetView></sheetViews>");
+        sb.Append(CultureInfo.InvariantCulture, $"""<worksheet xmlns="{Main}" xmlns:r="{RelationshipsNs}">{Properties(sheet)}<sheetViews>""");
+        View(sb, sheet, selected);
+        sb.Append("</sheetViews>");
         var standard = sheet.DefaultRowHeight is { } stored and > 0 and <= 409 ? stored : 15;
-        sb.Append(CultureInfo.InvariantCulture, $"<sheetFormatPr defaultRowHeight=\"{standard:0.##}\" {(standard == 15 ? "" : "customHeight=\"1\" ")}");
+        sb.Append(CultureInfo.InvariantCulture, $"<sheetFormatPr defaultRowHeight=\"{standard:0.##}\" {(standard == 15 ? "" : "customHeight=\"1\" ")}{(sheet.RowOutline.Deepest is > 0 and var rowLevels ? $"outlineLevelRow=\"{rowLevels}\" " : "")}{(sheet.ColumnOutline.Deepest is > 0 and var columnLevels ? $"outlineLevelCol=\"{columnLevels}\" " : "")}");
         if (sheet.WidthsInPoints || Math.Abs(sheet.DefaultColumnWidth - Worksheet.StandardColumnWidth) > 0.005)
             sb.Append(CultureInfo.InvariantCulture, $"""defaultColWidth="{SheetPagination.WidthDigits(sheet, sheet.DefaultColumnWidth, digit):0.####}" """);
         sb.Append("/>");
@@ -263,6 +262,8 @@ internal static partial class XlsxWriter
         rows.UnionWith(sheet.RowHeights.Keys);
         rows.UnionWith(sheet.AutoRowHeights.Where(r => r.Value != standard).Select(r => r.Key));
         rows.UnionWith(sheet.HiddenRows);
+        rows.UnionWith(sheet.RowOutline.Levels.Keys);
+        rows.UnionWith(sheet.RowOutline.Collapsed.Where(r => r is >= 0 and <= SheetPagination.MaxRow));
         foreach (var row in rows)
         {
             sb.Append(CultureInfo.InvariantCulture, $"<row r=\"{row + 1}\"");
@@ -272,7 +273,7 @@ internal static partial class XlsxWriter
                 sb.Append(CultureInfo.InvariantCulture, $" ht=\"{fitted:0.##}\""); // fits its text: Excel goes on fitting it
             if (sheet.HiddenRows.Contains(row))
                 sb.Append(" hidden=\"1\"");
-            sb.Append('>');
+            sb.Append(Outline(sheet.RowOutline, row)).Append('>');
             foreach (var (column, cell) in sheet.Rows.GetValueOrDefault(row) ?? [])
                 Cell(sb, ColumnName(column) + (row + 1).ToString(CultureInfo.InvariantCulture), cell, styles, formulas?.Of(row, column, cell));
             sb.Append("</row>");
@@ -293,7 +294,8 @@ internal static partial class XlsxWriter
     /// <summary>&lt;cols&gt;: runs of neighbouring columns with the same width and visibility share one element.</summary>
     private static void Columns(StringBuilder sb, Worksheet sheet, int digit)
     {
-        var columns = sheet.ColumnWidths.Keys.Union(sheet.HiddenColumns).Order().ToList();
+        var outline = sheet.ColumnOutline;
+        var columns = sheet.ColumnWidths.Keys.Union(sheet.HiddenColumns).Union(outline.Levels.Keys).Union(outline.Collapsed.Where(c => c is >= 0 and <= SheetPagination.MaxColumn)).Order().ToList();
         if (columns.Count == 0)
             return;
         sb.Append("<cols>");
@@ -302,12 +304,61 @@ internal static partial class XlsxWriter
             var first = columns[i];
             var width = sheet.ColumnWidth(first);
             var hidden = sheet.HiddenColumns.Contains(first);
+            var group = Outline(outline, first);
             var last = first;
-            while (++i < columns.Count && columns[i] == last + 1 && sheet.ColumnWidth(columns[i]) == width && sheet.HiddenColumns.Contains(columns[i]) == hidden)
+            while (++i < columns.Count && columns[i] == last + 1 && sheet.ColumnWidth(columns[i]) == width && sheet.HiddenColumns.Contains(columns[i]) == hidden
+                && !outline.Collapsed.Contains(first) && Outline(outline, columns[i]) == group)
                 last = columns[i];
-            sb.Append(CultureInfo.InvariantCulture, $"<col min=\"{first + 1}\" max=\"{last + 1}\" width=\"{SheetPagination.WidthDigits(sheet, width, digit):0.####}\" customWidth=\"1\"{(hidden ? " hidden=\"1\"" : "")}/>");
+            sb.Append(CultureInfo.InvariantCulture, $"<col min=\"{first + 1}\" max=\"{last + 1}\" width=\"{SheetPagination.WidthDigits(sheet, width, digit):0.####}\" customWidth=\"1\"{(hidden ? " hidden=\"1\"" : "")}{group}/>");
         }
         sb.Append("</cols>");
+    }
+
+    /// <summary>The outline level of a row or column, and the mark of a summary whose group is folded away.</summary>
+    private static string Outline(SheetOutline outline, int at) => (outline.Levels.TryGetValue(at, out var level) ? $" outlineLevel=\"{level}\"" : "") + Flag("collapsed", outline.Collapsed.Contains(at));
+
+    /// <summary>&lt;sheetPr&gt;: the tab's colour, where the outline's summaries stand and whether the pages are fitted; "" for none of them.</summary>
+    private static string Properties(Worksheet sheet)
+    {
+        var before = (sheet.RowOutline.SummaryBefore ? " summaryBelow=\"0\"" : "") + (sheet.ColumnOutline.SummaryBefore ? " summaryRight=\"0\"" : "");
+        var properties = (XlsWriter.HexColor(sheet.TabColor) is { } color ? $"<tabColor rgb=\"FF{color}\"/>" : "") + (before.Length > 0 ? $"<outlinePr{before}/>" : "")
+            + (sheet.PageSetup.FitToPage ? "<pageSetUpPr fitToPage=\"1\"/>" : "");
+        return properties.Length == 0 ? "" : $"<sheetPr>{properties}</sheetPr>";
+    }
+
+    /// <summary>The window: what it shows, its zoom, panes and selection.</summary>
+    private static void View(StringBuilder sb, Worksheet sheet, bool selected)
+    {
+        var view = SheetView.Within(sheet, SheetPagination.MaxRow + 1, SheetPagination.MaxColumn + 1, out var frozenRows);
+        static string Name((int Row, int Column) cell) => SheetComments.CellName(cell.Row, cell.Column);
+        static string Off(string name, bool on) => on ? "" : $" {name}=\"0\"";
+        sb.Append("<sheetView").Append(Off("showGridLines", view.GridLines)).Append(Off("showRowColHeaders", view.Headings)).Append(Off("showZeros", view.Zeros))
+            .Append(Flag("rightToLeft", sheet.RightToLeft)).Append(Flag("tabSelected", selected));
+        if (view.TopLeft != default)
+            sb.Append(CultureInfo.InvariantCulture, $" topLeftCell=\"{Name(view.TopLeft)}\"");
+        if (view.Zoom != 100)
+            sb.Append(CultureInfo.InvariantCulture, $" zoomScale=\"{view.Zoom}\" zoomScaleNormal=\"{view.Zoom}\"");
+        sb.Append(" workbookViewId=\"0\">");
+        var frozen = frozenRows + view.FrozenColumns > 0;
+        var (x, y) = frozen ? (view.FrozenColumns, frozenRows) : (view.Split.Width * 20, view.Split.Height * 20);
+        var pane = view.ActivePane switch { SheetPane.BottomRight => "bottomRight", SheetPane.TopRight => "topRight", SheetPane.BottomLeft => "bottomLeft", _ => "topLeft" };
+        if (x > 0 || y > 0)
+        {
+            sb.Append("<pane");
+            if (x > 0)
+                sb.Append(CultureInfo.InvariantCulture, $" xSplit=\"{x:0}\"");
+            if (y > 0)
+                sb.Append(CultureInfo.InvariantCulture, $" ySplit=\"{y:0}\"");
+            sb.Append(CultureInfo.InvariantCulture, $" topLeftCell=\"{Name(view.PaneTopLeft ?? default)}\" activePane=\"{pane}\"{(frozen ? " state=\"frozen\"" : "")}/>");
+        }
+        if (view.ActiveCell != default || view.Selection.Count != 1 || view.Selection[0] != default)
+        {
+            sb.Append(CultureInfo.InvariantCulture, $"<selection{(pane == "topLeft" ? "" : $" pane=\"{pane}\"")} activeCell=\"{Name(view.ActiveCell)}\"");
+            if (view.Selection.ToList().FindIndex(r => r.Contains(view.ActiveCell.Row, view.ActiveCell.Column)) is > 0 and var at)
+                sb.Append(CultureInfo.InvariantCulture, $" activeCellId=\"{at}\"");
+            sb.Append(CultureInfo.InvariantCulture, $" sqref=\"{string.Join(' ', view.Selection.Select(SheetLinks.Cells))}\"/>");
+        }
+        sb.Append("</sheetView>");
     }
 
     private static void Cell(StringBuilder sb, string reference, SheetCell cell, StyleTable styles, (string Text, CellRange? Array)? formula)
