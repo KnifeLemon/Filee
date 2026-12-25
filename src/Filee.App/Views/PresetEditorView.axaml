@@ -1096,6 +1096,14 @@
       </StackPanel>
     </Border>
 
+    <!-- What a STEP file written by Filee holds (#793) -->
+    <Border x:Name="StepNoteCard" Classes="card" IsVisible="{Binding ShowStepNote}" Padding="14">
+      <StackPanel Spacing="10">
+        <TextBlock Classes="h2" Text="STEP" />
+        <TextBlock Classes="caption" Text="{DynamicResource presets.step_note}" TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
+
     <!-- Solid STEP models need a mesh before they can be converted or drawn. -->
     <Border x:Name="StepCard" Classes="card" IsVisible="{Binding ShowStep}" Padding="14">
       <StackPanel Spacing="10">

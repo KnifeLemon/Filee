@@ -1,4 +1,4 @@
-// STEP is a read-only model format and opens the 3D models donut in a new library.
+// STEP is read (through Mayo) and written (#793): it opens the 3D models donut, and its preset is in the palette only.
 
 using System.Text.Json;
 using Filee.Core.Formats;
@@ -13,15 +13,24 @@ public class StepFormatTests
     [Theory]
     [InlineData("block.step")]
     [InlineData("BLOCK.STP")]
-    public void Step_is_read_only_and_opens_the_3d_donut(string path)
+    public void Step_is_writable_and_opens_the_3d_donut(string path)
     {
         var format = Assert.IsType<FileFormat>(FormatRegistry.Detect(path));
         Assert.Equal("step", format.Id);
         Assert.Equal(FormatCategory.Model3D, format.Category);
-        Assert.False(format.Writable);
+        Assert.True(format.Writable);
         Assert.Equal(FormatGrade.Specialist, FormatFields.GradeOf(format));
         Assert.Equal(["model3d", "cad"], FormatFields.Of(format).Select(f => f.Id));
         Assert.Equal("models", ProfileSelector.Select(BuiltInData.CreateProfiles(), [path])?.Id);
+    }
+
+    [Fact]
+    public void The_step_preset_follows_gltf_in_the_palette_and_sits_on_no_donut()
+    {
+        var ids = BuiltInData.CreatePresets().Select(p => p.Id).ToList();
+        Assert.Equal(ids.IndexOf("to-gltf") + 1, ids.IndexOf("to-step"));
+        Assert.DoesNotContain(BuiltInData.CreateProfiles(),
+            p => p.PresetIds.Contains("to-step") || p.BackPresetIds?.Contains("to-step") == true);
     }
 
     [Fact]

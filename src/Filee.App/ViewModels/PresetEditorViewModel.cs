@@ -666,7 +666,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         nameof(ShowAudioChannels), nameof(ShowWav), nameof(VideoCodecs), nameof(VideoCodecChoice), nameof(ShowVideoCodec), nameof(ShowHapHint), nameof(ShowHardwareEncoding), nameof(ShowTurnUpright), nameof(ShowReadPictureSubtitles), nameof(ShowCaption),
         nameof(AudioCodecs), nameof(AudioCodecChoice), nameof(ShowAudioCodec), nameof(ShowRingtone),
         nameof(ShowIso), nameof(IsoLabelError), nameof(ShowArchive), nameof(ShowArchiveOptions), nameof(ShowExtractNote),
-        nameof(ShowSaveEveryFrame), nameof(ShowAnimationSpeed), nameof(ShowTrace), nameof(ShowCad), nameof(ShowCadColors), nameof(ShowGcode), nameof(ShowStep), nameof(ShowExtractMotionPhoto), nameof(ShowSlideshow), nameof(ShowFrameSequence),
+        nameof(ShowSaveEveryFrame), nameof(ShowAnimationSpeed), nameof(ShowTrace), nameof(ShowCad), nameof(ShowCadColors), nameof(ShowGcode), nameof(ShowStep), nameof(ShowStepNote), nameof(ShowExtractMotionPhoto), nameof(ShowSlideshow), nameof(ShowFrameSequence),
         nameof(ShowLivePhotoChoice), nameof(LivePhotoKinds), nameof(LivePhotoChoice), nameof(IsLivePhoto), nameof(LivePhotoHint),
         nameof(ShowImageSize), nameof(SizeRangeError), nameof(CustomSizeError), nameof(CustomMaxHeightError), nameof(IsValid))]
     private Choice<string> _target;
@@ -1666,7 +1666,10 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     /// <summary>Targets for which a STEP model can be meshed, while the 3D or CAD field is on.</summary>
     public bool ShowStep => _stepShown && CanMeshStep;
 
-    private bool CanMeshStep => !IsTool && !IsRasterBands
+    /// <summary>A STEP file Filee writes holds flat triangles, not CAD surfaces (#793).</summary>
+    public bool ShowStepNote => !IsTool && TargetId == "step";
+
+    private bool CanMeshStep => !IsTool && !IsRasterBands && !ShowStepNote
         && (TargetId == "pdf" || TargetCategory is FormatCategory.Model3D or FormatCategory.Image);
     public bool ShowTraceColors => TraceMode.Value == TracingMode.Color;
     public bool ShowPercent => Resize.Value == ResizeMode.Percent;

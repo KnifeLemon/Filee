@@ -17,7 +17,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Filee.Engines.Models3D;
 
-/// <summary>Converts 3D models between GLB, glTF, STL, OBJ, 3MF and PLY, reads FBX and 3DS, and renders them to pictures.</summary>
+/// <summary>Converts 3D models between GLB, glTF, STL, OBJ, 3MF and PLY, reads FBX and 3DS, writes STEP, and renders them to pictures.</summary>
 public sealed class ModelConverter(ILogger? logger = null) : IConverter, IImageTransformer
 {
     /// <summary>The 3D formats, each readable and writable.</summary>
@@ -45,12 +45,14 @@ public sealed class ModelConverter(ILogger? logger = null) : IConverter, IImageT
         .. from source in InputFormats from target in Formats where source != target select new ConversionEdge(source, target),
         // SMD, the source studiomdl compiles: from an MDL with its skeleton, from the others as a static prop.
         .. from source in InputFormats where source != "smd" select new ConversionEdge(source, "smd"),
+        // STEP for CAD programs (#793): flat triangle faces. Reading it is Mayo's part.
+        .. from source in InputFormats select new ConversionEdge(source, "step"),
         // A Source model decompiled into the folder studiomdl builds it from: a QC with its SMDs, physics and animations.
         new ConversionEdge("mdl", FormatRegistry.Folder),
         .. from source in InputFormats from target in ImageEncoder.Writable select ImageEncoder.Edge(source, target),
     ];
 
-    public EngineStatus GetStatus() => EngineStatus.Available("GLB, glTF, STL, OBJ, 3MF, PLY, SMD ↔ each other; FBX, 3DS, MDL → each of them; MDL → QC and SMDs",
+    public EngineStatus GetStatus() => EngineStatus.Available("GLB, glTF, STL, OBJ, 3MF, PLY, SMD ↔ each other; FBX, 3DS, MDL → each of them; all → STEP; MDL → QC and SMDs",
         $"{EngineVersions.BuiltIn} · {EngineVersions.Library("SharpGLTF", typeof(SharpGLTF.Schema2.ModelRoot))}");
 
     public Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken) =>
@@ -113,7 +115,7 @@ public sealed class ModelConverter(ILogger? logger = null) : IConverter, IImageT
         if (output.Allocate(format) is not { } path)
             return;
         outputs.Add(path);
-        if (!Formats.Contains(format) && format != "smd")
+        if (!Formats.Contains(format) && format is not ("smd" or "step"))
         {
             WriteImage(model, format, imageOptions, path, cancellationToken);
             return;
@@ -132,6 +134,9 @@ public sealed class ModelConverter(ILogger? logger = null) : IConverter, IImageT
                 break;
             case "smd":
                 SmdFormat.Write(model, stream, cancellationToken);
+                break;
+            case "step":
+                StepFormat.Write(model, stream, Path.GetFileNameWithoutExtension(path), cancellationToken);
                 break;
             case "glb":
             case "gltf":
