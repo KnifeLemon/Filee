@@ -1,10 +1,13 @@
 // A TIFF's smaller copies (a map's overviews, a scanner's preview) and masks aren't pages: every reader of a TIFF leaves
 // them out, and the readers of one picture open the page, not a preview stored before it.
 
+using System.Buffers.Binary;
+using System.Diagnostics;
 using Filee.Core.Conversion;
 using Filee.Core.Presets;
 using Filee.Engines.Magick;
 using Filee.Engines.Ocr;
+using Filee.Engines.Wic;
 using ImageMagick;
 using PdfSharp.Pdf.IO;
 
@@ -56,6 +59,39 @@ public sealed class TiffPagesTests(EngineFixture fx) : IClassFixture<EngineFixtu
 
         Assert.Equal([0, 1], TiffPages.Of(path, 2));
         Assert.Null(TiffPages.First(path).FrameIndex);
+    }
+
+    [Fact]
+    public void Overlapping_directories_are_given_up_soon()
+    {
+        // Directories of 65,535 entries, six bytes from one to the next, in one chain.
+        const int Directories = 20_000;
+        const int Size = 65_535 * 12;
+        var bytes = new byte[8 + Directories * 6 + Size + 6];
+        "II*\0"u8.CopyTo(bytes);
+        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(4), 8);
+        for (var i = 0; i < Directories; i++)
+            BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(8 + i * 6), ushort.MaxValue);
+        for (var i = 0; i < Directories - 1; i++)
+            BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(8 + i * 6 + 2 + Size), 8 + (i + 1) * 6);
+        var path = Path.Combine(fx.NewFolder(), "overlapping.tif");
+        File.WriteAllBytes(path, bytes);
+
+        var watch = Stopwatch.StartNew();
+        Assert.False(TiffPages.HasCopies(path));
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(3), watch.Elapsed.ToString());
+    }
+
+    [Theory]
+    [MemberData(nameof(Files))]
+    public void The_windows_reader_leaves_them_out_too(string pictures, string pages)
+    {
+        // (Windows doesn't open a TIFF that holds only copies.)
+        if (!OperatingSystem.IsWindows() || !pictures.Contains(":0", StringComparison.Ordinal) && !pictures.Contains(":2", StringComparison.Ordinal))
+            return;
+        var all = pictures.Split(' ').Select(p => p.Split('x', ':')).Select(p => (int.Parse(p[0]), int.Parse(p[1]), uint.Parse(p[2]))).ToList();
+        using var images = WicImageReader.ReadTiff(Tiff(all), TestContext.Current.CancellationToken);
+        Assert.Equal(pages, Sizes(images));
     }
 
     [Fact]

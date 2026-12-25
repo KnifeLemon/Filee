@@ -18,6 +18,12 @@ internal static class TiffPages
     private const uint CopyOrMask = 0b101;
 
     /// <summary>
+    /// Directory entries read in one file at most, some twenty for each picture. Directories may overlap, so a damaged or
+    /// hostile file can claim far more than it has room for.
+    /// </summary>
+    private const long MaxEntries = 4_000_000;
+
+    /// <summary>
     /// The places of the pages among the <paramref name="pictures"/> a decoder found in <paramref name="path"/>: all of
     /// them when the file isn't a TIFF, marks none or every one, or holds another number of pictures.
     /// </summary>
@@ -88,6 +94,7 @@ internal static class TiffPages
 
         var pages = new List<bool>();
         var seen = new HashSet<ulong>();
+        var total = 0L;
         while (Next(number) is > 0 and var directory)
         {
             if (directory > (ulong)file.Length || !seen.Add(directory))
@@ -101,7 +108,7 @@ internal static class TiffPages
                 file.ReadExactly(number[..2]);
                 count = UInt16(number, bigEndian);
             }
-            if (count > ushort.MaxValue) // as libtiff
+            if (count > ushort.MaxValue || (total += (long)count + 1) > MaxEntries) // the first as libtiff
                 return null;
             var entries = new byte[(int)count * (big ? 20 : 12)];
             file.ReadExactly(entries);
