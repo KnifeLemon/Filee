@@ -85,7 +85,7 @@ internal static class SharedPresetRules
     public static readonly IReadOnlyList<string?> Tools =
     [
         null, Preset.CropTool, Preset.ClipTool, Preset.ImageEditTool, Preset.HideTool, Preset.AnnotateTool,
-        Preset.BackgroundTool, Preset.MetadataTool, Preset.UpscaleTool, Preset.CleanTool,
+        Preset.BackgroundTool, Preset.MetadataTool, Preset.UpscaleTool, Preset.CleanTool, Preset.ShiftDatesTool,
     ];
 
     /// <summary>
@@ -171,6 +171,15 @@ internal static class SharedPresetRules
             ("annotationWidth", Enum<AnnotationWidth>()),
             ("backdrop", Backdrop with { Nullable = true }),
             ("backdropLook", Backdrop with { Nullable = true }),
+            ("watermark", Obj(
+                ("logo", new LeftOutRule("a logo is a copy kept in one's own Filee folder; the installer chooses their own")),
+                ("logoName", new LeftOutRule("belongs to a logo of one's own")),
+                ("position", Enum<WatermarkPosition>()),
+                ("size", new IntRule(WatermarkOptions.MinSize, WatermarkOptions.MaxSize)),
+                ("margin", new IntRule(0, WatermarkOptions.MaxMargin)),
+                ("opacity", new IntRule(WatermarkOptions.MinOpacity, WatermarkOptions.MaxOpacity)),
+                ("colour", Enum<WatermarkColour>())) with
+            { Nullable = true }),
             ("resizePercent", new IntRule(1, 1000)),
             ("longEdge", new IntRule(1, CustomImageSize.MaxSide)),
             ("width", new IntRule(1, CustomImageSize.MaxSide)),
@@ -268,6 +277,8 @@ internal static class SharedPresetRules
             ("removeMetadata", Flag),
             ("compressWithGhostscript", Flag),
             ("flatten", Flag),
+            ("rasterize", Flag),
+            ("cleanUp", Flag),
             ("watermark", new StringRule(100)),
             ("pageNumbers", Flag),
             ("password", new LeftOutRule("a password is never shared")),
@@ -297,6 +308,7 @@ internal static class SharedPresetRules
             ("videoBitrateKbps", new IntRule(0, 200_000)),
             ("constantBitrate", Flag),
             ("turnUpright", Flag),
+            ("readPictureSubtitles", Flag),
             ("saveEveryFrame", Flag),
             ("extractMotionPhoto", Flag),
             ("caption", Flag),
@@ -361,6 +373,8 @@ internal static class SharedPresetRules
         ("cad", Obj(
             ("version", Enum<CadVersion>()),
             ("colors", Enum<CadColors>()))),
+        ("model", Obj(
+            ("meshQuality", Enum<MeshQuality>()))),
         ("gcode", Obj(
             ("view", Enum<GcodeView>()))),
         ("translate", Obj(

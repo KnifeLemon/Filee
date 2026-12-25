@@ -210,6 +210,129 @@ public class CropServiceTests
         }
     }
 
+    [AvaloniaTheory]
+    [InlineData("png", MagickFormat.Png, "png")]
+    [InlineData("webp", MagickFormat.WebP, "webp")]
+    [InlineData("jxl", MagickFormat.Jxl, "jxl")]
+    [InlineData("bmp", MagickFormat.Bmp, "bmp")]
+    [InlineData("dds", MagickFormat.Dds, "dds")]
+    [InlineData("avif", MagickFormat.Avif, "avif")]
+    [InlineData("tif", MagickFormat.Tiff, "tif")]
+    [InlineData("jp2", MagickFormat.Jp2, "jp2")]
+    [InlineData("ico", MagickFormat.Icon, "ico")]
+    [InlineData("cur", MagickFormat.Cur, "cur")]
+    [InlineData("icb", MagickFormat.Tga, "icb")]
+    [InlineData("mng", MagickFormat.Mng, "mng")]
+    [InlineData("qoi", MagickFormat.Qoi, "qoi")]
+    [InlineData("pam", MagickFormat.Pam, "pam")]
+    [InlineData("rgba", MagickFormat.Sgi, "rgba")]
+    [InlineData("miff", MagickFormat.Miff, "miff")]
+    [InlineData("exr", MagickFormat.Exr, "exr")]
+    [InlineData("gif", MagickFormat.Gif, "png")]
+    [InlineData("jpeg", MagickFormat.Jpeg, "png")]
+    [InlineData("jpe", MagickFormat.Jpeg, "png")]
+    [InlineData("pcx", MagickFormat.Pcx, "png")]
+    public async Task Circle_crops_keep_smooth_alpha_in_the_saved_format(string extension, MagickFormat format, string outputExtension)
+    {
+        TestServices.EnsureInitialized("en");
+        var folder = Directory.CreateTempSubdirectory("filee-circle-crop-");
+        try
+        {
+            var source = Path.Combine(folder.FullName, $"photo.{extension}");
+            using (var input = new MagickImage(MagickColors.Red, 111, 106))
+                input.Write(source, format);
+            var preset = BuiltInData.CreatePresets().Single(p => p.Id == "tool-crop");
+            var result = await CropService.CropFileAsync(source, 9, 13, 73, 73, preset,
+                AppHost.Get<UserDataStore>(), AppHost.Get<ILocalizer>(), circle: true);
+
+            Assert.True(result.Status == CropStatus.Success, result.ErrorDetail);
+            Assert.EndsWith($"photo_cropped.{outputExtension}", result.OutputPath);
+            using var cropped = Filee.Engines.Magick.ImageEncoder.ExplicitCoder.Contains(outputExtension) || outputExtension == "rgba"
+                ? new MagickImage(result.OutputPath!, new MagickReadSettings { Format = format })
+                : new MagickImage(result.OutputPath!);
+            Assert.Equal(73u, cropped.Width);
+            Assert.Equal(73u, cropped.Height);
+            using var pixels = cropped.GetPixels();
+            var alpha = pixels.ToByteArray(PixelMapping.RGBA)!.Where((_, i) => i % 4 == 3).ToArray();
+            Assert.Equal(0, alpha[0]);
+            Assert.Equal(255, alpha[36 * 73 + 36]);
+            Assert.Contains(alpha, a => a is > 0 and < 255);
+        }
+        finally
+        {
+            folder.Delete(true);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task Circle_crops_sample_the_EXIF_oriented_picture()
+    {
+        TestServices.EnsureInitialized("en");
+        var folder = Directory.CreateTempSubdirectory("filee-circle-orientation-");
+        try
+        {
+            var source = Path.Combine(folder.FullName, "rotated.jpeg");
+            using (var image = new MagickImage(MagickColors.Red, 100, 80))
+            using (var left = new MagickImage(MagickColors.Lime, 50, 80))
+            {
+                image.Composite(left, 0, 0, CompositeOperator.Over);
+                var exif = new ExifProfile();
+                exif.SetValue(ExifTag.Orientation, (ushort)6);
+                image.SetProfile(exif);
+                image.Orientation = Orientation.RightTop;
+                image.Write(source);
+            }
+
+            var preset = BuiltInData.CreatePresets().Single(p => p.Id == "tool-crop");
+            var result = await CropService.CropFileAsync(source, 42, 8, 34, 34, preset,
+                AppHost.Get<UserDataStore>(), AppHost.Get<ILocalizer>(), circle: true);
+
+            Assert.True(result.Status == CropStatus.Success, result.ErrorDetail);
+            using var cropped = new MagickImage(result.OutputPath!);
+            Assert.Equal(34u, cropped.Width);
+            Assert.Equal(34u, cropped.Height);
+            AssertColour(cropped, 17, 17, MagickColors.Lime);
+            Assert.Equal(new MagickGeometry(34, 34), cropped.Page);
+        }
+        finally
+        {
+            folder.Delete(true);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task Circle_crops_multiply_the_mask_by_existing_transparency()
+    {
+        TestServices.EnsureInitialized("en");
+        var folder = Directory.CreateTempSubdirectory("filee-circle-alpha-");
+        try
+        {
+            var source = Path.Combine(folder.FullName, "transparent.png");
+            using (var image = new MagickImage(MagickColors.Transparent, 60, 40))
+            using (var left = new MagickImage(new MagickColor("#FF000080"), 40, 40))
+            {
+                image.Composite(left, 0, 0, CompositeOperator.Over);
+                image.Write(source);
+            }
+
+            var preset = BuiltInData.CreatePresets().Single(p => p.Id == "tool-crop");
+            var result = await CropService.CropFileAsync(source, 20, 0, 40, 40, preset,
+                AppHost.Get<UserDataStore>(), AppHost.Get<ILocalizer>(), circle: true);
+
+            Assert.True(result.Status == CropStatus.Success, result.ErrorDetail);
+            using var cropped = new MagickImage(result.OutputPath!);
+            using var pixels = cropped.GetPixels();
+            Assert.Equal(128, pixels.GetPixel(15, 20).ToColor()!.A);
+            Assert.Equal(0, pixels.GetPixel(25, 20).ToColor()!.A);
+            Assert.Equal(0, pixels.GetPixel(0, 0).ToColor()!.A);
+            Assert.Contains(pixels.ToByteArray(PixelMapping.RGBA)!.Chunk(4), p => p[3] is > 0 and < 128);
+        }
+        finally
+        {
+            folder.Delete(true);
+        }
+    }
+
     private static string CreateTestImage(string folder, string name, int width = 100, int height = 80)
     {
         var path = Path.Combine(folder, name);

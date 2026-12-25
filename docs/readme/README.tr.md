@@ -178,7 +178,7 @@ Geri almak için Windows Güvenliği → Uygulama ve tarayıcı denetimi → Aç
 | **Altyazılar**: SRT, ASS/SSA, WebVTT, SAMI (SMI), LRC, TTML, MicroDVD, SCC | UTF-8 olarak birbirleri arasında (Korece CP949 dosyaları doğru okunur) |
 | **Arşivler**: ZIP, ANSYS Workbench (WBPZ), 7Z, RAR, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, GZ, ISO, CAB, DMG, ALZ, EGG, … | dışa aktarma, ZIP, 7Z, TAR, TAR.GZ;<br>herhangi bir dosya → tek bir ZIP |
 | **CAD**: DWG, DXF | PDF, SVG, PNG, DWG ↔ DXF |
-| **Yazı Tipleri**: TTF, OTF, WOFF, WOFF2, EOT;<br>FON (Windows bitmap yazı tipleri) okunabilir | birbirleri arasında;<br>FON → her boyut için bir yazı tipi |
+| **Yazı Tipleri**: TTF, OTF, WOFF, WOFF2, EOT;<br>TTC, FON (Windows bitmap yazı tipleri) okunabilir | birbirleri arasında;<br>FON → her boyut için bir yazı tipi |
 | **Veri**: JSON, JSON Lines, YAML, TOML, XML<br>vCard, iCalendar | birbirleri arasında, CSV ve XLSX (tablolar);<br>vCard, iCalendar ↔ CSV |
 | **3B Modeller**: GLB, glTF, STL, OBJ (+ MTL), 3MF, PLY;<br>FBX okunabilir | birbirleri arasında, PNG önizleme |
 | **Coğrafi Vektörler**: Shapefile, GeoJSON, KML, KMZ, GPX<br>Koordinatlı CSV; Garmin FIT okunabilir | birbirleri arasında ve CSV / XLSX / JSON;<br>projeksiyonlu veriler (UTM, Web Mercator, Lambert, Albers) WGS 84 boylam / enlem olarak çıkar |

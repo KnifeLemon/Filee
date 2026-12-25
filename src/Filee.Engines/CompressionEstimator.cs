@@ -222,7 +222,7 @@ public sealed class CompressionEstimator : IDisposable
             entry.ImageCache[quality] = encoded;
         }
         var limit = preset.Image.MaxSizeMb > 0 ? SizeLimit.Bytes(preset.Image.MaxSizeMb) : 0;
-        return AskedCompression.Result(entry.Bytes, encoded, limit, preset.Output.OnlyIfSmaller);
+        return AskedCompression.Result(entry.Bytes, encoded, limit, preset.KeepsSmallerOriginal);
     }
 
     private static long? VideoBytes(Entry entry, Preset preset)
@@ -231,7 +231,7 @@ public sealed class CompressionEstimator : IDisposable
         var target = preset.TargetFormat;
         if (entry.Media is not { Video: { } video, Duration: { TotalSeconds: > 0 } length } info
             || !MediaEncoding.VideoTargets.TryGetValue(target, out var spec)
-            || MediaCodecs.IsHap(target, media.VideoCodec))
+            || MediaCodecs.IsHap(target, media.VideoCodec) || target is "y4m" or "nut")
             return null;
         long encoded;
         if (MediaEncoding.CanCopyVideo(target, video, media))
@@ -239,11 +239,11 @@ public sealed class CompressionEstimator : IDisposable
         else
         {
             var codec = MediaCodecs.Effective(target, media.VideoCodec) is VideoCodec.Hevc or VideoCodec.Av1 ? "hevc" : "h264";
-            var audio = media.RemoveAudio ? 0 : info.AudioTracks.Sum(track =>
+            var audio = media.RemoveAudio || spec.AudioCodec is null ? 0 : info.AudioTracks.Sum(track =>
                 MediaEncoding.AudioKbps(MediaEncoding.AudioEncoder(target, spec.AudioCodec, media), media, track.Channels) ?? 0);
             encoded = AskedCompression.MediaBytes(length.TotalSeconds, HardwareVideo.BitrateKbps(codec, media.Quality, video, media.MaxHeight) + audio);
         }
-        return AskedCompression.Result(entry.Bytes, encoded, SizeLimit.ForVideo(media, entry.Bytes), preset.Output.OnlyIfSmaller);
+        return AskedCompression.Result(entry.Bytes, encoded, SizeLimit.ForVideo(media, entry.Bytes), preset.KeepsSmallerOriginal);
     }
 
     private static long? AudioBytes(Entry entry, Preset preset)
@@ -251,9 +251,9 @@ public sealed class CompressionEstimator : IDisposable
         var media = preset.Media;
         if (entry.Media is not { Audio: { } audio, Duration: { TotalSeconds: > 0 } length }
             || !MediaEncoding.AudioTargets.TryGetValue(preset.TargetFormat, out var spec)
-            || MediaEncoding.AudioKbps(MediaEncoding.AudioEncoder(preset.TargetFormat, spec.AudioCodec, media), media, audio.Channels) is not { } kbps)
+            || MediaEncoding.AudioKbps(MediaEncoding.AudioEncoder(preset.TargetFormat, spec.AudioCodec!, media), media, audio.Channels) is not { } kbps)
             return null;
-        return AskedCompression.Result(entry.Bytes, AskedCompression.MediaBytes(length.TotalSeconds, kbps), 0, preset.Output.OnlyIfSmaller);
+        return AskedCompression.Result(entry.Bytes, AskedCompression.MediaBytes(length.TotalSeconds, kbps), 0, preset.KeepsSmallerOriginal);
     }
 
     private static long? PdfBytes(Entry entry, PdfCompression level, CancellationToken cancellationToken)

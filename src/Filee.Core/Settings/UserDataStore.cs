@@ -19,6 +19,7 @@ public sealed class UserDataStore
 {
     private readonly ILogger _log;
     private readonly object _saveLock = new();
+    private int _batchHistoryGeneration;
 
     public UserDataStore(string directory, ILogger<UserDataStore>? log = null)
     {
@@ -62,10 +63,81 @@ public sealed class UserDataStore
     /// <summary>Raised after a history entry was added or changed, or the history cleared.</summary>
     public event EventHandler? HistoryChanged;
 
+    /// <summary>
+    /// The folder in the data folder that keeps the copies of watermark logos (<see cref="WatermarkLogos"/>).
+    /// </summary>
+    public const string WatermarkFolderName = "watermarks";
+
+    /// <summary>Where this data folder keeps the copies of watermark logos.</summary>
+    public string WatermarkFolder => Path.Combine(Directory, WatermarkFolderName);
+
+    /// <summary>
+    /// Makes this data folder's copies the watermark logos every conversion of this process reads
+    /// (<see cref="WatermarkLogos.Folder"/>): the app and the command line, each at its start.
+    /// </summary>
+    public void UseWatermarkLogos() => WatermarkLogos.Folder = WatermarkFolder;
+
+    /// <summary>
+    /// Removes the copies of watermark logos no preset and no history entry uses (a logo replaced, a preset deleted)
+    /// and that nothing used in the last 30 days (<see cref="WatermarkLogos.RemoveUnused"/>). Run once at start, before
+    /// any conversion: a conversion started before a logo was replaced still reads the old one. Nothing is removed when
+    /// the presets or the history couldn't be read: read as the defaults they name no copy, and restored they would
+    /// name ones gone.
+    /// </summary>
+    public void RemoveUnusedWatermarkLogos()
+    {
+        if (_unreadable.Contains(PresetsPath) || _unreadable.Contains(HistoryPath))
+            return;
+        WatermarkLogos.RemoveUnused(WatermarkFolder, Presets.Concat(History.Select(entry => entry.Preset).OfType<Preset>())
+            .Select(preset => preset.Image.Watermark?.Logo));
+    }
+
+    /// <summary>
+    /// The files <see cref="Load"/> found but couldn't read (kept as <c>.broken</c>; the defaults used instead).
+    /// </summary>
+    private readonly HashSet<string> _unreadable = [];
+
     private string SettingsPath => Path.Combine(Directory, "settings.json");
     private string PresetsPath => Path.Combine(Directory, "presets.json");
     private string ProfilesPath => Path.Combine(Directory, "profiles.json");
     private string HistoryPath => Path.Combine(Directory, "history.json");
+
+    /// <summary>Starts a recovery journal beside history.json, only while recent conversions are enabled.</summary>
+    public BatchProgressJournal? StartBatchProgress(Preset preset, IReadOnlyList<BatchProgressSource> sources)
+        => StartBatchProgress(preset, sources, default, null);
+
+    internal BatchProgressJournal? StartBatchProgress(Preset preset, IReadOnlyList<BatchProgressSource> sources,
+        DateTime createdAt, string? presetDisplayName)
+    {
+        lock (_saveLock)
+            return BatchProgressJournal.Start(Directory, preset, sources, BatchHistoryAllowed(), createdAt, presetDisplayName);
+    }
+
+    internal BatchProgressJournal? ReopenBatchProgress(Guid id, out SavedBatchProgress? saved)
+    {
+        lock (_saveLock)
+            return BatchProgressJournal.Reopen(BatchProgressPath(id), BatchHistoryAllowed(), out saved);
+    }
+
+    internal string BatchProgressPath(Guid id) => Path.Combine(Directory, $"batch-progress-{id:N}.journal");
+
+    internal IEnumerable<Guid> BatchProgressIds()
+    {
+        if (!System.IO.Directory.Exists(Directory))
+            yield break;
+        foreach (var path in System.IO.Directory.EnumerateFiles(Directory, "batch-progress-*.journal"))
+        {
+            var name = Path.GetFileNameWithoutExtension(path);
+            if (Guid.TryParseExact(name["batch-progress-".Length..], "N", out var id))
+                yield return id;
+        }
+    }
+
+    private Func<bool> BatchHistoryAllowed()
+    {
+        var generation = _batchHistoryGeneration;
+        return () => Settings.KeepHistory && Volatile.Read(ref _batchHistoryGeneration) == generation;
+    }
 
     /// <summary>Loads everything from disk, falling back to defaults for missing or corrupt files.</summary>
     public void Load()
@@ -103,6 +175,11 @@ public sealed class UserDataStore
     {
         if (PortableMode.IsEnabled)
             PortableMode.DisableIntegration(Settings);
+        if (!Settings.KeepHistory)
+        {
+            lock (_saveLock)
+                ClearBatchProgress();
+        }
         Write(SettingsPath, Settings, FileeJsonContext.Default.AppSettings);
         SettingsChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -178,6 +255,16 @@ public sealed class UserDataStore
         LibraryChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    /// <summary>
+    /// A copy of <see cref="History"/> to walk on another thread: a conversion that finishes adds to the list itself
+    /// while the window lists it.
+    /// </summary>
+    public List<HistoryEntry> HistorySnapshot()
+    {
+        lock (_saveLock)
+            return [.. History];
+    }
+
     /// <summary>Records a finished conversion, unless the user turned the history off (<see cref="AppSettings.KeepHistory"/>).</summary>
     public void AddHistory(HistoryEntry entry)
     {
@@ -209,9 +296,32 @@ public sealed class UserDataStore
     public void ClearHistory()
     {
         lock (_saveLock)
+        {
             History.Clear();
+            ClearBatchProgress();
+        }
         Write(HistoryPath, History, FileeJsonContext.Default.ListHistoryEntry);
         HistoryChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void ClearBatchProgress()
+    {
+        Interlocked.Increment(ref _batchHistoryGeneration);
+        try
+        {
+            foreach (var id in BatchProgressIds())
+            {
+                try { File.Delete(BatchProgressPath(id)); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    _log.LogWarning(ex, "Could not remove batch progress from history");
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _log.LogWarning(ex, "Could not list batch progress to clear history");
+        }
     }
 
     /// <summary>
@@ -377,6 +487,8 @@ public sealed class UserDataStore
         {
             // A path to a picture in someone else's bundle is not one of ours to open (a network share, say).
             preset.Image.ForgetBackdropPictures();
+            // A watermark logo is a copy in the Filee folder of the computer that made the bundle.
+            preset.ForgetWatermarkLogo();
             // Sending originals to the Recycle Bin / Trash is on only where this user ticked it on this PC (#1387).
             preset.Output.TrashOriginalAfterConvert = false;
             Presets.RemoveAll(p => p.Id == preset.Id);
@@ -448,6 +560,7 @@ public sealed class UserDataStore
         {
             // Keep the broken file for inspection and continue with defaults.
             _log.LogWarning(ex, "Could not read {Path}; using defaults", path);
+            _unreadable.Add(path);
             try
             {
                 File.Copy(path, path + ".broken", overwrite: true);
@@ -967,18 +1080,7 @@ internal static class SettingsMigrations
         //      "Extract audio" replaces the plain M4A slice on the video donut's back.
         if (from < 37)
             changed |= AddMediaTools(presets, profiles);
-        // v38: Tajima embroidery designs (.dst) learn the vector donut; custom claims stay put.
-        if (from < 38)
-        {
-            changed |= LearnExtensions(profiles, out var claimed38, ["dst"]);
-            // The vector donut no longer lists it by default (v142 moved embroidery to its own donut), so an older
-            // library still gets it as this step always did.
-            if (!claimed38.Contains("dst") && profiles.FirstOrDefault(p => p.Id == "vector") is { } vector38)
-            {
-                vector38.Extensions.Add("dst");
-                changed = true;
-            }
-        }
+        // v38 taught the vector donut Tajima embroidery designs (.dst); v143 gives them a donut of their own.
         // v39: PowerShell scripts (.ps1) learn the text donut; custom claims stay put.
         if (from < 39)
             changed |= LearnExtensions(profiles, out _, ["ps1"]);
@@ -1471,8 +1573,10 @@ internal static class SettingsMigrations
                 changed |= AddLikeNewLibrary(presets, "to-gb");
             changed |= LearnExtensions(profiles, out _, ["dna"]);
         }
-        // v143: embroidery designs get their own donut with the DST / JEF / PES group; its extensions move from the
-        //      vector donut, but a custom donut that took one keeps it.
+        // v143: embroidery designs get their own donut with DST, JEF and PES. It takes the extensions no other donut
+        //      claims, those of the vector donut included; a library from before 2.6.0 never learnt .jef and .pes, so
+        //      what the vector donut lists doesn't say which. A custom donut that took one keeps it, and so does a
+        //      vector donut with a slice of the user's own, which the new donut wouldn't have.
         if (from < 143)
         {
             foreach (var preset in BuiltInData.EmbroideryPresets().Where(p => presets.All(existing => existing.Id != p.Id)))
@@ -1481,18 +1585,12 @@ internal static class SettingsMigrations
             {
                 var vector = profiles.FirstOrDefault(p => p.Id == "vector");
                 var embroidery = BuiltInData.CreateProfiles().Single(p => p.Id == "embroidery");
-                if (vector is not null)
-                {
-                    embroidery.Extensions = embroidery.Extensions
-                        .Where(e => vector.Extensions.Contains(e, StringComparer.OrdinalIgnoreCase)).ToList();
-                    vector.Extensions.RemoveAll(e => embroidery.Extensions.Contains(e, StringComparer.OrdinalIgnoreCase));
-                }
-                else
-                {
-                    var claimed = profiles.Where(p => !p.IsFallback)
-                        .SelectMany(p => p.Extensions).ToHashSet(StringComparer.OrdinalIgnoreCase);
-                    embroidery.Extensions = embroidery.Extensions.Where(e => !claimed.Contains(e)).ToList();
-                }
+                if (vector is not null && HasOwnSlices(vector, embroidery))
+                    vector = null;
+                var claimed = profiles.Where(p => !p.IsFallback && p != vector)
+                    .SelectMany(p => p.Extensions).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                embroidery.Extensions = embroidery.Extensions.Where(e => !claimed.Contains(e)).ToList();
+                vector?.Extensions.RemoveAll(e => embroidery.Extensions.Contains(e, StringComparer.OrdinalIgnoreCase));
                 if (embroidery.Extensions.Count > 0)
                 {
                     var ids = presets.Select(p => p.Id).ToHashSet();
@@ -1506,9 +1604,51 @@ internal static class SettingsMigrations
                 }
             }
         }
-        // v144: the embroidery donut's DST / JEF / PES slices become the "Embroidery Formats" folder, and EXP, VP3,
-        //       HUS plus the folder join the palette; a donut the user rearranged keeps its own slices.
+        // v144: Aseprite sprites (.aseprite, #2351) learn the images donut; custom claims stay put.
         if (from < 144)
+            changed |= LearnExtensions(profiles, out _, ["aseprite"]);
+        // v145: font collections (.ttc, .otc, #2385) learn the fonts donut; custom claims stay put.
+        if (from < 145)
+            changed |= LearnExtensions(profiles, out _, ["ttc", "otc"]);
+        // v146: DWFx drawings (.dwfx, #999) learn the office donut like XPS did in v133; custom claims stay put.
+        if (from < 146)
+            changed |= LearnExtensions(profiles, out _, ["dwfx"]);
+        // v147: "Rasterize PDF" (#2417), after "Flatten PDF" as in a new library, on no donut.
+        if (from < 147 && presets.All(p => p.Id != BuiltInData.RasterizePdfId))
+            changed |= AddLikeNewLibrary(presets, BuiltInData.RasterizePdfId);
+        // v148: "Clean up PDF" (#2091), after "Rasterize PDF" as in a new library, on no donut.
+        if (from < 148 && presets.All(p => p.Id != BuiltInData.CleanUpPdfId))
+            changed |= AddLikeNewLibrary(presets, BuiltInData.CleanUpPdfId);
+        // v149: "Shift dates" (#2094), after "Upscale" as in a new library, in the palette only.
+        if (from < 149 && presets.All(p => p.Id != BuiltInData.ShiftDatesId))
+            changed |= AddLikeNewLibrary(presets, BuiltInData.ShiftDatesId);
+        // v150: DPX film frames (.dpx, #2057) learn the images donut; custom claims stay put.
+        if (from < 150)
+            changed |= LearnExtensions(profiles, out _, ["dpx"]);
+        // v151: Y4M, IVF and NUT video production formats (#2057) learn the video donut; custom claims stay put.
+        if (from < 151)
+            changed |= LearnExtensions(profiles, out _, ["y4m", "ivf", "nut"]);
+        // v152: OpenRaster art (.ora, #2057) learns the images donut; custom claims stay put.
+        if (from < 152)
+            changed |= LearnExtensions(profiles, out _, ["ora"]);
+        // v153: VBScript files (#2510) and patches (#2500) learn the text donut; custom claims stay put.
+        if (from < 153)
+            changed |= LearnExtensions(profiles, out _, ["vbs", "patch", "diff"]);
+        // v154: STEP models (#793) learn the 3D models donut; custom claims stay put.
+        if (from < 154)
+            changed |= LearnExtensions(profiles, out _, ["step", "stp"]);
+        // v155: Excalidraw drawings (.excalidraw, #2480) learn the vector donut; custom claims stay put.
+        if (from < 155)
+            changed |= LearnExtensions(profiles, out _, ["excalidraw"]);
+        // v156: Audacity projects (.aup4, .aup3, #1767) learn the audio donut; custom claims stay put.
+        if (from < 156)
+            changed |= LearnExtensions(profiles, out _, ["aup4", "aup3"]);
+        // v157: RIS references (.ris, #2386) learn the data donut; custom claims stay put.
+        if (from < 157)
+            changed |= LearnExtensions(profiles, out _, ["ris"]);
+        // v158: the embroidery donut's DST / JEF / PES slices become the "Embroidery Formats" folder with nine popular
+        //       machine formats; a donut the user rearranged keeps its own slices.
+        if (from < 158)
         {
             foreach (var preset in BuiltInData.EmbroideryPresets().Where(p => presets.All(existing => existing.Id != p.Id)))
                 changed |= AddLikeNewLibrary(presets, preset.Id);
@@ -1523,21 +1663,16 @@ internal static class SettingsMigrations
                 changed = true;
             }
         }
-        // v145: three more popular machine formats join the embroidery folder of existing libraries.
-        if (from < 145)
-        {
-            foreach (var id in new[] { "to-pec", "to-xxx", "to-sew" }.Where(id => presets.All(p => p.Id != id)))
-                changed |= AddLikeNewLibrary(presets, id);
-            var shippedV144 = new[] { "to-dst", "to-jef", "to-pes", "to-exp", "to-vp3", "to-hus" };
-            var fresh = BuiltInData.CreatePresets().Single(p => p.Id == BuiltInData.EmbroideryGroupId).SubPresetIds;
-            if (presets.FirstOrDefault(p => p.Id == BuiltInData.EmbroideryGroupId) is { } group
-                && group.SubPresetIds.SequenceEqual(shippedV144))
-            {
-                group.SubPresetIds = [.. fresh];
-                changed = true;
-            }
-        }
         return changed;
+    }
+
+    /// <summary>Whether <paramref name="vector"/> has a slice that neither the vector donut Filee ships nor <paramref name="embroidery"/> has.</summary>
+    private static bool HasOwnSlices(ToolbarProfile vector, ToolbarProfile embroidery)
+    {
+        static IEnumerable<string> Slices(ToolbarProfile p) => p.PresetIds.Concat(p.BackPresetIds ?? []);
+        var shipped = BuiltInData.CreateProfiles().Concat(BuiltInData.ProfilesSchema58()).Where(p => p.Id == "vector").Append(embroidery)
+            .SelectMany(Slices).ToHashSet(StringComparer.Ordinal);
+        return Slices(vector).Any(id => id.Length > 0 && !shipped.Contains(id));
     }
 
     /// <summary>

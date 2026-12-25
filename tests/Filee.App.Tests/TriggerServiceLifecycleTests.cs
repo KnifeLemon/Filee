@@ -281,6 +281,60 @@ public sealed class TriggerServiceLifecycleTests
         Assert.False(service.InScope(drag, 10, 10));
     }
 
+    private const EventMask CtrlAlt = EventMask.LeftCtrl | EventMask.LeftAlt;
+
+    private static TriggerGesture CtrlAltSpace(TriggerScope scope) =>
+        new() { Kind = TriggerKind.KeyChord, Modifiers = ModifierKeys.Ctrl | ModifierKeys.Alt, Key = "Space", Scope = scope };
+
+    [AvaloniaTheory]
+    [InlineData(TriggerScope.FileManager)]
+    [InlineData(TriggerScope.Anywhere)]
+    public void The_default_shortcut_is_held_back_from_a_file_manager_only(TriggerScope scope)
+    {
+        // #2509: Explorer deselects the focused file on Ctrl + Space, also with Alt held.
+        var platform = new NullPlatformServicesForHooks();
+        using var service = Create(new DelayedProvider(), () => { }, platform: platform);
+        var settings = new AppSettings { Triggers = [CtrlAltSpace(scope)] };
+        service.Apply(settings);
+
+        Assert.True(service.HoldsBack(KeyCode.VcSpace, CtrlAlt));
+        Assert.False(service.HoldsBack(KeyCode.VcSpace, EventMask.LeftCtrl)); // Explorer's own Ctrl + Space
+        Assert.False(service.HoldsBack(KeyCode.VcSpace, EventMask.None));
+        Assert.False(service.HoldsBack(KeyCode.VcA, CtrlAlt));
+
+        (platform.FileManager, platform.Process) = (false, "notepad");
+        Assert.False(service.HoldsBack(KeyCode.VcSpace, CtrlAlt));
+
+        (platform.FileManager, platform.Process) = (true, "explorer");
+        settings.Paused = true;
+        service.Apply(settings);
+        Assert.False(service.HoldsBack(KeyCode.VcSpace, CtrlAlt));
+    }
+
+    [Fact]
+    public void A_key_held_back_stays_so_until_its_release_and_still_reaches_filee()
+    {
+        var provider = new DelayedProvider();
+        provider.AllowExit.Set();
+        var asked = 0;
+        using var hook = new QueuedGlobalHook(provider) { HoldBack = (code, mask) => { asked++; return code == KeyCode.VcSpace && mask == CtrlAlt; } };
+        var pressed = 0;
+        hook.KeyPressed += (_, _) => Interlocked.Increment(ref pressed);
+        var run = new Thread(() => hook.Run()) { IsBackground = true };
+        run.Start();
+        Assert.True(SpinWait.SpinUntil(() => provider.Runs == 1, 2000));
+
+        Assert.True(provider.PostKey(EventType.KeyPressed, KeyCode.VcSpace, CtrlAlt));
+        Assert.True(provider.PostKey(EventType.KeyPressed, KeyCode.VcSpace, EventMask.LeftAlt)); // a repeat, Ctrl let go: Alt + Space opens a menu
+        Assert.False(provider.PostKey(EventType.KeyPressed, KeyCode.VcA, CtrlAlt));
+        Assert.False(provider.PostKey(EventType.KeyReleased, KeyCode.VcA, CtrlAlt));
+        Assert.True(provider.PostKey(EventType.KeyReleased, KeyCode.VcSpace));
+        Assert.False(provider.PostKey(EventType.KeyPressed, KeyCode.VcSpace));
+        Assert.False(provider.PostKey(EventType.KeyReleased, KeyCode.VcSpace));
+        Assert.Equal(3, asked); // not for the repeat
+        Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref pressed) == 4, 2000));
+    }
+
     internal static T Settle<T>(Func<T> read)
     {
         for (var i = 0; i < 20; i++)
@@ -370,12 +424,14 @@ public sealed class TriggerServiceLifecycleTests
             }
         }
 
-        public void PostKey(EventType type, KeyCode code, EventMask mask = EventMask.None)
+        /// <summary>Returns whether the hook asked to keep the key from the other apps.</summary>
+        public bool PostKey(EventType type, KeyCode code, EventMask mask = EventMask.None)
         {
             lock (_gate)
             {
                 var e = new UioHookEvent { Type = type, Mask = mask, Keyboard = new KeyboardEventData { KeyCode = code } };
                 _callback?.Invoke(ref e, _data);
+                return e.Mask.HasFlag(EventMask.SuppressEvent);
             }
         }
 

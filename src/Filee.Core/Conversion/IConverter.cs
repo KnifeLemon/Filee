@@ -129,6 +129,10 @@ public interface IOutputAllocator
 /// Records a note on a step that worked, as a localization key (e.g. <c>notice.pdf_not_smaller</c>): shown with the
 /// file's result. Null when nobody listens.
 /// </param>
+/// <param name="CountedNotice">
+/// Like <paramref name="Notice"/>, with what it counted: localization keys that take the count as <c>{0}</c>
+/// ("tables: {0}"), shown after it. Null when nobody listens.
+/// </param>
 /// <param name="MissingFonts">
 /// Reports document font families that aren't installed (and have no known metric-compatible installed substitute).
 /// Rendering continues: graphical clients can offer trusted sources without blocking CLI or watched jobs.
@@ -157,7 +161,8 @@ public sealed record ConversionStep(
     Action<IReadOnlyList<string>>? MissingFonts = null,
     string? OriginalSourcePath = null,
     bool Caption = false,
-    bool Translate = false)
+    bool Translate = false,
+    Action<string, IReadOnlyList<NoticeCount>>? CountedNotice = null)
 {
     /// <summary>The converter that will consume this step's output, if the route continues.</summary>
     public string? NextConverterId { get; init; }

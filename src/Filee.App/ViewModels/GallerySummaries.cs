@@ -22,6 +22,7 @@ internal static class GallerySummaries
         [Preset.AnnotateTool] = "preset.annotate",
         [Preset.BackgroundTool] = "preset.background",
         [Preset.UpscaleTool] = "preset.upscale",
+        [Preset.ShiftDatesTool] = "preset.shift_dates",
     };
 
     private static readonly HashSet<string> LossyPictures = ["jpg", "webp", "avif", "heic", "jxl"];
@@ -70,6 +71,8 @@ internal static class GallerySummaries
                 yield return loc["presets.grayscale"];
             if (image.RemoveBackground)
                 yield return loc["presets.remove_background"];
+            if (image.Watermark is { } watermark)
+                yield return $"{loc["watermark.title"]}: {loc[$"watermark.position.{watermark.Position}"]}";
             if (image.MaxSizeMb > 0)
                 yield return loc.Format("gallery.option.max_size", image.MaxSizeMb.ToString("0.##", CultureInfo.CurrentCulture));
             if (!image.KeepMetadata)

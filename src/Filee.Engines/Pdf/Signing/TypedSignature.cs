@@ -2,6 +2,7 @@
 // handwriting font, so the name is written in one installed on the computer.
 
 using System.Globalization;
+using Filee.Engines.Fonts;
 using SkiaSharp;
 
 namespace Filee.Engines.Pdf.Signing;
@@ -94,7 +95,7 @@ public static class TypedSignature
 
     private static SKTypeface? Fallback(int codepoint, List<SKTypeface> fallbacks)
     {
-        var face = SKFontManager.Default.MatchCharacter(codepoint);
+        var face = GlyphFallback.Match(codepoint, SKFontStyle.Normal);
         if (face is not null)
             fallbacks.Add(face);
         return face;

@@ -1,29 +1,29 @@
 {
-  "version": "2.7.0",
+  "version": "2.8.0",
   "slides": [
     {
-      "id": "sign",
-      "media": "sign.webp", "poster": 58,
-      "title": "whats_new.latest.sign.title",
-      "text": "whats_new.latest.sign.text"
+      "id": "shift",
+      "media": "shift.webp", "poster": 10,
+      "title": "whats_new.latest.shift.title",
+      "text": "whats_new.latest.shift.text"
     },
     {
-      "id": "raw",
-      "media": "raw.webp", "poster": 54,
-      "title": "whats_new.latest.raw.title",
-      "text": "whats_new.latest.raw.text"
+      "id": "circle",
+      "media": "circle.webp", "poster": 73,
+      "title": "whats_new.latest.circle.title",
+      "text": "whats_new.latest.circle.text"
     },
     {
-      "id": "clean",
-      "media": "clean.webp", "poster": 1,
-      "title": "whats_new.latest.clean.title",
-      "text": "whats_new.latest.clean.text"
+      "id": "pdf",
+      "media": "pdf.webp", "poster": 36,
+      "title": "whats_new.latest.pdf.title",
+      "text": "whats_new.latest.pdf.text"
     },
     {
-      "id": "slides",
-      "media": "slides.webp",
-      "title": "whats_new.latest.slides.title",
-      "text": "whats_new.latest.slides.text"
+      "id": "embroidery",
+      "media": "embroidery.webp",
+      "title": "whats_new.latest.embroidery.title",
+      "text": "whats_new.latest.embroidery.text"
     },
     {
       "id": "formats",

@@ -206,21 +206,25 @@ public sealed class GestureDetector
     /// <summary>A key went down. <paramref name="key"/> is the key name without the "Vc" prefix, e.g. "Space".</summary>
     public void KeyDown(string key, ModifierKeys modifiers)
     {
-        TriggerGesture? fire;
-        int x, y;
+        var (fire, x, y) = ChordFor(key, modifiers);
+        if (fire is not null)
+            KeyChordTriggered?.Invoke(fire, x, y);
+    }
+
+    /// <summary>The shortcut that <paramref name="key"/> fires with <paramref name="modifiers"/> held, and the last cursor position.</summary>
+    public (TriggerGesture? Gesture, int X, int Y) ChordFor(string key, ModifierKeys modifiers)
+    {
         lock (_lock)
         {
             if (Paused)
-                return;
-            (x, y) = (_lastX, _lastY);
+                return (null, 0, 0);
+            var (x, y) = (_lastX, _lastY);
             // Two shortcuts on one key (one per scope, say): the first whose scope fits fires.
-            fire = _gestures.FirstOrDefault(g =>
+            return (_gestures.FirstOrDefault(g =>
                 g.Kind == TriggerKind.KeyChord &&
                 string.Equals(g.Key, key, StringComparison.OrdinalIgnoreCase) &&
                 g.Modifiers == modifiers &&
-                ScopeFilter(g, x, y));
+                ScopeFilter(g, x, y)), x, y);
         }
-        if (fire is not null)
-            KeyChordTriggered?.Invoke(fire, x, y);
     }
 }

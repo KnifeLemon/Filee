@@ -12,6 +12,7 @@ using Filee.Engines.Vector;
 using ImageMagick;
 using PdfSharp.Drawing;
 using PdfSharp.Pdf;
+using PdfSharp.Pdf.Advanced;
 using PdfSharp.Pdf.IO;
 
 namespace Filee.Engines.Pdf;
@@ -20,6 +21,14 @@ namespace Filee.Engines.Pdf;
 public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, IImageTransformer
 {
     private const double PointsPerInch = 72.0;
+    private const double MaxPdfSidePoints = 14400;
+    private const int MaxRasterSide = 65_535;
+
+    /// <summary>JPEG quality of a rasterized page that holds photos or a scan.</summary>
+    private const int RasterJpegQuality = 90;
+
+    /// <summary>Encoded page pictures "Rasterize PDF" holds at most: PDFsharp keeps them all in memory until it saves.</summary>
+    private const long MaxRasterBytes = 1L << 30;
     private const double MillimetresPerInch = 25.4;
 
     public string Id => "pdfsharp";
@@ -38,8 +47,110 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
     public EngineStatus GetStatus() => EngineStatus.Available(version: EngineVersions.Library("PDFsharp", typeof(PdfDocument)));
 
     public Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken) =>
-        step.From == "pdf" && step.Preset.Pdf.Flatten ? FlattenThenConvertAsync(step, progress, cancellationToken)
+        step.From == "pdf" && step.Preset.Pdf.Rasterize ? RasterizeThenConvertAsync(step, progress, cancellationToken)
+        : step.From == "pdf" && step.Preset.Pdf.Flatten ? FlattenThenConvertAsync(step, progress, cancellationToken)
         : GrayOrConvert(step, progress, cancellationToken);
+
+    /// <summary>The size a page shows: its crop box (the media box when it has none), turned by /Rotate.</summary>
+    private static (double Width, double Height) VisibleSize(PdfPage page)
+    {
+        var box = page.Elements.ContainsKey("/CropBox") ? page.CropBox : page.MediaBox;
+        return page.Rotate is 90 or 270 ? (box.Height, box.Width) : (box.Width, box.Height);
+    }
+
+    /// <summary>
+    /// "Rasterize PDF" (#2417): PDFium draws each page, with the annotations and form fields as the page shows them,
+    /// into one picture; the pictures become the pages of a new PDF at the page's own size. The text layer, the
+    /// annotations and the form fields aren't carried over, so the output is image-only. Not protection: OCR reads the
+    /// pictures again. The preset's other options (page range, splitting, sheets, grayscale, compression) then run on
+    /// that PDF as on any other; "Flatten" has nothing left to do.
+    /// </summary>
+    // PDFtoImage annotates its calls for mobile platforms only; PDFium renders on the desktop platforms Filee runs on,
+    // as PdfiumConverter does.
+#pragma warning disable CA1416
+    private static async Task<IReadOnlyList<string>> RasterizeThenConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken ct)
+    {
+        // A PDF locked with a password keeps its clear message: PDFium would only give an error number.
+        using (Open(step.InputPath, PdfDocumentOpenMode.Import, ct))
+        {
+        }
+        var pdf = PdfPreflight.Checked(await File.ReadAllBytesAsync(step.InputPath, ct), ct);
+        var dpi = Math.Clamp(step.Preset.Pdf.RenderDpi, 36, 1200);
+        using var source = Open(step.InputPath, PdfDocumentOpenMode.Import, ct);
+        // Only the pages asked for are drawn. Split files are numbered by page, so there the range is left to the splitting.
+        var preset = step.Preset.Clone();
+        preset.Pdf.Rasterize = preset.Pdf.Flatten = false;
+        var pages = PageRange.Parse(preset.Pdf.SplitPages ? "" : preset.Pdf.PageRange, source.PageCount);
+        if (!preset.Pdf.SplitPages)
+            preset.Pdf.PageRange = "";
+        // Every page's size is checked before a single picture is rendered. Pages are drawn one at a time, so their
+        // number isn't limited here; what their pictures take together is, below.
+        foreach (var index in pages)
+        {
+            var (width, height) = VisibleSize(source.Pages[index]);
+            if (!double.IsFinite(width) || !double.IsFinite(height) || width <= 0 || height <= 0
+                || width > MaxPdfSidePoints || height > MaxPdfSidePoints)
+                throw new InvalidDataException($"A page of this PDF is too large to rasterize ({width:0.##} x {height:0.##} points).");
+            var pixelsWide = width * dpi / PointsPerInch;
+            var pixelsHigh = height * dpi / PointsPerInch;
+            if (pixelsWide > MaxRasterSide || pixelsHigh > MaxRasterSide)
+                throw new InvalidDataException($"A page of this PDF is too large to rasterize at {dpi} DPI ({pixelsWide:0} x {pixelsHigh:0} pixels).");
+            if ((long)Math.Ceiling(pixelsWide) * (long)Math.Ceiling(pixelsHigh) > PaintNet.MaxPixels)
+                throw new InvalidDataException($"A page of this PDF has too many pixels to rasterize at {dpi} DPI ({pixelsWide:0} x {pixelsHigh:0}).");
+        }
+
+        var options = new PDFtoImage.RenderOptions(Dpi: dpi, WithAnnotations: true, WithFormFill: true, BackgroundColor: SkiaSharp.SKColors.White);
+        using var document = new PdfDocument();
+        var number = 0;
+        var held = 0L;
+        ct.ThrowIfCancellationRequested();
+        foreach (var bitmap in PDFtoImage.Conversion.ToImages(pdf, pages, null, options))
+        {
+            // The page's picture is disposed even when the cancellation below throws: it is owned before it is used.
+            using (bitmap)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (number >= pages.Count)
+                    throw new InvalidDataException("The PDF renderer returned more pages than were asked for.");
+                var target = document.AddPage();
+                var (width, height) = VisibleSize(source.Pages[pages[number]]);
+                target.Width = XUnit.FromPoint(width);
+                target.Height = XUnit.FromPoint(height);
+                using var stream = EncodeRasterPage(bitmap);
+                held += stream.Length;
+                if (held > MaxRasterBytes)
+                    throw new InvalidDataException($"The pages of this PDF are too large to rasterize together at {dpi} DPI. Choose a lower DPI or a page range.");
+                using var ximage = XImage.FromStream(stream);
+                using var gfx = XGraphics.FromPdfPage(target);
+                gfx.DrawImage(ximage, new XRect(0, 0, width, height));
+            }
+            number++;
+            progress?.Report(0.9 * number / pages.Count);
+        }
+        // A short run of pages is a failure, not a smaller document: nothing is saved unless every page was drawn.
+        if (number != pages.Count)
+            throw new InvalidDataException($"The PDF renderer returned {number} of the {pages.Count} pages to rasterize.");
+        ct.ThrowIfCancellationRequested();
+        var raster = Path.Combine(step.WorkDirectory, "raster-" + Guid.NewGuid().ToString("N")[..8] + ".pdf");
+        SaveDated(document, raster);
+        return await GrayOrConvert(step with { InputPath = raster, Preset = preset }, progress is null ? null : new Part(progress, 0.9, 0.1), ct);
+    }
+#pragma warning restore CA1416
+
+    /// <summary>
+    /// A rasterized page as a picture for the PDF: lossless, or a high-quality JPEG when that is less than half the size,
+    /// as it is for photos and scans (text and drawings are smaller lossless, and stay sharp).
+    /// </summary>
+    private static MemoryStream EncodeRasterPage(SkiaSharp.SKBitmap bitmap)
+    {
+        using var image = SkiaSharp.SKImage.FromBitmap(bitmap);
+        using var png = image.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100);
+        using var jpeg = image.Encode(SkiaSharp.SKEncodedImageFormat.Jpeg, RasterJpegQuality);
+        var stream = new MemoryStream();
+        (jpeg.Size < png.Size / 2 ? jpeg : png).SaveTo(stream);
+        stream.Position = 0;
+        return stream;
+    }
 
     private static Task<IReadOnlyList<string>> GrayOrConvert(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken) =>
         step.From == "pdf" && step.Preset.Image.Grayscale ? GrayThenConvertAsync(step, progress, cancellationToken)
@@ -133,7 +244,9 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
     private static Task<IReadOnlyList<string>> Convert(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken) =>
         step.From != "pdf" ? Task.Run(() => ImageToPdf(step, progress, cancellationToken), cancellationToken)
         : step.Preset.Pdf.MakesSheets ? Task.Run(() => Sheets(step, progress, cancellationToken), cancellationToken)
-        : step.Preset.Pdf is { Compression: PdfCompression.None, RemoveMetadata: true, SplitPages: false, PageRange: "" }
+        // "Clean up PDF" too (#2091): the whole document, so its form fields and bookmarks are still there to be cleaned
+        // in the finishing, not left behind as when pages are copied.
+        : step.Preset.Pdf is { Compression: PdfCompression.None, SplitPages: false, PageRange: "" } and ({ RemoveMetadata: true } or { CleanUp: true })
             ? Task.Run(() => WithoutMetadata(step, progress, cancellationToken), cancellationToken)
         : step.Preset.Pdf.Compression == PdfCompression.None ? Task.Run(() => SplitOrExtract(step, progress, cancellationToken), cancellationToken)
         : Task.Run(() => CompressAsync(step, progress, cancellationToken), cancellationToken);
@@ -221,6 +334,8 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
         var frames = ImageEncoder.SelectFrames(images, AvifSequence.SourceFormat(step.From, step.InputPath), "pdf");
 
         using var document = new PdfDocument();
+        // The watermark's logo (#2093), read once for all pages.
+        using var logo = options.Watermark is { } watermark ? Watermarker.Logo.Open(watermark) : null;
         for (var i = 0; i < frames.Count; i++)
         {
             ct.ThrowIfCancellationRequested();
@@ -235,7 +350,7 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
                 ? FrameTags.FromText(frame.GetAttribute(FrameTags.Key)) : null;
 
             // "pdf" as target: resize / grayscale / metadata apply, no format-specific encoding settings.
-            ImageEncoder.ApplyOptions(frame, options, "pdf");
+            ImageEncoder.ApplyOptions(frame, options, "pdf", logo);
 
             var imageWidthPt = frame.Width / dpi * PointsPerInch;
             var imageHeightPt = frame.Height / dpi * PointsPerInch;
@@ -333,7 +448,10 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
     /// </summary>
     private static IReadOnlyList<string> WithoutMetadata(ConversionStep step, IProgress<double>? progress, CancellationToken ct)
     {
-        using var document = OpenForChanges(step.InputPath, ct);
+        using var document = OpenForChanges(step.InputPath, ct, out var unlocked);
+        // A PDF locked against changes can only be copied page by page, without its lock (#2091): said, not silent.
+        if (unlocked && step.Preset.Pdf.CleanUp)
+            step.Notice?.Invoke("notice.pdf_clean_unlocked");
         ct.ThrowIfCancellationRequested();
         StripMetadata(document);
         progress?.Report(0.5);
@@ -565,14 +683,21 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
     /// Opens a PDF to change it. One locked only against changes (it opens without a password) has its pages copied
     /// into a new PDF instead, as when pages are split or extracted: bookmarks and form fields stay behind then.
     /// </summary>
-    internal static PdfDocument OpenForChanges(string path, CancellationToken cancellationToken = default)
+    internal static PdfDocument OpenForChanges(string path, CancellationToken cancellationToken = default) =>
+        OpenForChanges(path, cancellationToken, out _);
+
+    /// <inheritdoc cref="OpenForChanges(string, CancellationToken)"/>
+    /// <param name="unlocked">The PDF was locked against changes, so its pages were copied into a new one without the lock.</param>
+    internal static PdfDocument OpenForChanges(string path, CancellationToken cancellationToken, out bool unlocked)
     {
+        unlocked = false;
         try
         {
             return OpenTolerant(path, PdfDocumentOpenMode.Modify, cancellationToken, out _);
         }
         catch (PdfReaderException ex) when (ex.Message.Contains("owner password", StringComparison.OrdinalIgnoreCase))
         {
+            unlocked = true;
             using var source = Open(path, PdfDocumentOpenMode.Import, cancellationToken);
             var copy = new PdfDocument();
             foreach (var page in source.Pages)
@@ -604,7 +729,7 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
         PdfPreflight.Check(path, cancellationToken);
         try
         {
-            return PdfReader.Open(path, mode);
+            return DropDanglingReferences(PdfReader.Open(path, mode), mode);
         }
         catch (Exception ex) when (ex is not OperationCanceledException
             && !ex.Message.Contains("password", StringComparison.OrdinalIgnoreCase))
@@ -615,7 +740,7 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
             PdfPreflight.Check(repaired, cancellationToken);
             try
             {
-                var document = PdfReader.Open(new MemoryStream(repaired), mode);
+                var document = DropDanglingReferences(PdfReader.Open(new MemoryStream(repaired), mode), mode);
                 mended = repaired;
                 return document;
             }
@@ -625,6 +750,31 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
                 throw;
             }
         }
+    }
+
+    /// <summary>
+    /// Takes annotation and form-field references to objects the file does not have (or to its own xref stream, as e-invoice
+    /// generators write them, #2406) out of a PDF opened to import from: PDFsharp throws KeyNotFoundException on them.
+    /// </summary>
+    private static PdfDocument DropDanglingReferences(PdfDocument document, PdfDocumentOpenMode mode)
+    {
+        if (mode != PdfDocumentOpenMode.Import)
+            return document;
+        static bool Dangling(PdfItem item) => item is PdfReference reference
+            && (reference.Value is null || (reference.Value as PdfDictionary)?.Elements.GetName("/Type") == "/XRef");
+        static PdfItem? Resolve(PdfItem? item) => item is PdfReference reference ? reference.Value : item;
+        static void Prune(PdfItem? holder)
+        {
+            if (Resolve(holder) is PdfArray array)
+                for (var i = array.Elements.Count - 1; i >= 0; i--)
+                    if (Dangling(array.Elements[i]))
+                        array.Elements.RemoveAt(i);
+        }
+        foreach (var page in document.Pages)
+            Prune(page.Elements["/Annots"]);
+        if (Resolve(document.Internals.Catalog.Elements["/AcroForm"]) is PdfDictionary acroForm)
+            Prune(acroForm.Elements["/Fields"]);
+        return document;
     }
 
     /// <summary>Opens a PDF; a password-protected one fails with the message the other PDF conversions give.</summary>

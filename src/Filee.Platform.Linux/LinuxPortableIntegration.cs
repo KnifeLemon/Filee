@@ -1,4 +1,4 @@
-// Removes only Linux launchers and Thunar actions generated for this portable executable.
+// Removes only Linux launchers, Thunar actions and Favnyr openers generated for this portable executable.
 
 using System.Xml;
 using System.Xml.Linq;
@@ -12,12 +12,14 @@ public sealed class LinuxPortableIntegration(string configHome, string dataHome)
     public static LinuxPortableIntegration Current => new(Home("XDG_CONFIG_HOME", ".config"), Home("XDG_DATA_HOME", ".local/share"));
 
     /// <summary>Whether any supported entry targets this exact executable.</summary>
-    public bool HasOwnedEntries(string executable) => OwnedFiles(executable).Any() || OwnedActions(executable).Any();
+    public bool HasOwnedEntries(string executable) => OwnedFiles(executable).Any() || OwnedActions(executable).Any()
+        || WithoutOwnedOpeners(executable) is not null;
 
-    /// <summary>Rechecks ownership before removing each launcher, preserving unrelated Thunar actions and shortcuts.</summary>
+    /// <summary>Rechecks ownership before removing each launcher, preserving unrelated Thunar actions, shortcuts and Favnyr openers.</summary>
     public void RemoveOwnedEntries(string executable)
     {
         foreach (var path in OwnedFiles(executable)) File.Delete(path);
+        if (WithoutOwnedOpeners(executable) is { } openers) LinuxDesktopIntegration.Write(FavnyrPath, openers);
         var actions = OwnedActions(executable).ToList();
         if (actions.Count == 0) return;
         var document = actions[0].Document!;
@@ -30,6 +32,12 @@ public sealed class LinuxPortableIntegration(string configHome, string dataHome)
     }
 
     private string ThunarPath => Path.Combine(configHome, "Thunar", "uca.xml");
+
+    private string FavnyrPath => LinuxDesktopIntegration.FavnyrOpenersPath(dataHome);
+
+    // openers.toml without this copy's entry; null when it has none, or the file is missing, linked or unreadable.
+    private string? WithoutOwnedOpeners(string executable) =>
+        RegularFile(FavnyrPath) ? FavnyrOpeners.RemoveOwned(File.ReadAllText(FavnyrPath), executable) : null;
 
     private IEnumerable<string> OwnedFiles(string executable)
     {

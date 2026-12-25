@@ -9,6 +9,7 @@ using System.IO.Compression;
 using System.Runtime.CompilerServices;
 using System.Text;
 using Filee.Core.Conversion;
+using Filee.Core.Presets;
 using Filee.Engines.Archives;
 using Filee.Engines.Ebooks;
 using Filee.Engines.Hwp.Hwpx;
@@ -294,7 +295,7 @@ public class ConversionBudgetTests(EngineFixture fx) : IClassFixture<EngineFixtu
         // Metafiles go through GDI+ and ImageMagick has their coders on Windows only, as Filee offers them.
         var formats = ImageEncoder.Readable.Concat(ImageEncoder.Writable)
             .Concat(OperatingSystem.IsWindows() ? ImageEncoder.Metafiles : [])
-            .Where(f => f is not ("fits" or "ani" or "hgt" or "ilbm")) // read by Filee itself
+            .Where(f => f is not ("fits" or "ani" or "hgt" or "ilbm" or "aseprite")) // read by Filee itself
             .Distinct();
         foreach (var format in formats)
         {
@@ -337,6 +338,22 @@ public class ConversionBudgetTests(EngineFixture fx) : IClassFixture<EngineFixtu
         Assert.NotNull(png);
         using var image = new MagickImage(png);
         Assert.Equal(MagickFormat.Png, image.Format);
+    }
+
+    // ───────────────────────── Audacity projects ─────────────────────────
+
+    [Fact]
+    public async Task An_audacity_clip_hours_down_the_time_line_is_refused_before_anything_is_written()
+    {
+        var project = new AudacityBuilder(44100);
+        project.Clip(project.Track(), 100 * 3600.0, new[] { 0.5f });
+        var path = Path.Combine(fx.NewFolder(), "a.aup3");
+        File.WriteAllBytes(path, project.Build());
+
+        var job = await fx.ConvertAsync([path], new Preset { TargetFormat = "wav" });
+
+        Assert.Equal(TooLarge, job.Files.Single().ErrorKey);
+        Assert.Equal([path], Directory.GetFiles(Path.GetDirectoryName(path)!));
     }
 }
 

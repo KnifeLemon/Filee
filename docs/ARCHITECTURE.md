@@ -25,7 +25,7 @@
             │   · E-mail · Signed files · Data · E-books · CAD · Fonts · Subtitles · 3D models   │
             │ Bundled: rhwp (HWP→PDF, HWP↔HWPX) · 7-Zip (archives) · Unhwp · Markdig             │
             │ Optional: FFmpeg · LibreOffice + H2Orestart · calibre · Ghostscript · Pandoc       │
-            │   · WeasyPrint                                                                     │
+            │   · WeasyPrint · Mayo (STEP to GLB)                                                │
             └────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -443,6 +443,49 @@ names the slice in full (`DonutItem.FullName`). The preset and group editors sha
 `IconPickerFlyout`, Short name, Show); the Toolbar page's Edit Donut Size panel sets each donut's Slice labels and
 Label scale.
 
+## Shift dates tool
+
+"Shift dates" (`tool-shift-dates`, palette only, after Upscale; settings schema 149 adds it to an older library)
+moves the dates of many photos at once (#2094): by an amount, by setting the first photo's time, or into another time
+zone. Filee works out every new date itself (`Core/Presets/DateShift`); ExifTool only reads the dates and writes the
+values given for each file, never shifting them itself (`-time:all+=` counts a sub-second as a number, moves a
+date-only GPS date by a whole day, and doesn't carry a separate date and time over midnight).
+
+- Reading: `ExifTool.ReadFieldsAsync` reads only the date and zone fields (`DateShift.Fields`) of 100 files to a run
+  (`FilesPerRead`: ExifTool's start, about 0.2 s, paid once per hundred; a command line stays far below macOS's 1 MB),
+  off the UI thread, and stops when the window closes. A run of several that fails (its time limit, its output) is
+  read again a file to a run, so only the file at fault is listed as unreadable, with ExifTool's words for why. Only
+  pictures of a kind ExifTool writes are read; the others are listed with why they are left as they are.
+- The dates, by the moment they tell (as the Metadata Working Group pairs them): taken (EXIF DateTimeOriginal,
+  XMP-exif:DateTimeOriginal, IPTC DateCreated with TimeCreated, XMP-photoshop:DateCreated), digitised (EXIF
+  CreateDate, XMP-exif:DateTimeDigitized, XMP-xmp:CreateDate, IPTC DigitalCreationDate with DigitalCreationTime) and
+  modified (IFD0 ModifyDate, XMP-xmp:ModifyDate, XMP-tiff:DateTime). IPTC's date and time move as one date. A date's
+  zone is its own (XMP, IPTC) or its EXIF offset field; one that says none is in its moment's first stated zone, else
+  the date taken's, so a photo's copies of one moment stay together. An IPTC time written without a zone of its own
+  gets that zone, else the computer's at that time (as ExifTool would fill it in). Dates run from year 1 to 9999; a
+  new date outside is left with why. A sub-second stays as it is (an EXIF date never gets one: ExifTool drops it). GPS dates (UTC from the receiver), maker notes and video dates are never touched. A
+  date without a time follows the date taken when it is that day. A value that is no date is left alone. "Change the
+  time zone only" keeps each date's moment and tells it in the new zone, from its own zone or the one chosen for dates
+  that say none, and always writes the zone.
+- Writing is the Metadata tool's conversion (`MetadataTool.ConversionOf`), one job of the photos that change, so the
+  queue, the toast, cancelling and the output rules apply. Each photo's values ride the job's preset in memory
+  (`MetadataEdits.PerFile`, keyed by full path, never saved or shared: they hold paths); `ExifToolConverter` merges a
+  file's own values with the job's (`MetadataEdits.ForFile`) and fails a file the job has none for. Each file's size
+  and last write, taken just before its dates were read (`FileEdits.ReadAs`), must still be so, and its date fields,
+  read again in the copy about to be written, must still be those read (`FileEdits.ReadFields`; this catches a file
+  whose size and dates on disk were put back, as another Shift dates job with *Keep dates* does). Otherwise the file
+  fails ("error.file_changed", with no *Try again*) and nothing is written: another job or app changed it, and values
+  worked out from its old dates would undo that. One more ExifTool read per photo.
+  The values read back must be the ones written (`ExactValues`; dates compared as dates), or the copy fails.
+- The file's dates on disk (created, modified) become the new date taken, read in its zone or else the computer's.
+  Offered only with *Replace the original*: a copy gets its dates on disk as any converted file does (*Keep dates*
+  or when it is made). The queue sets them last, on the file in the original's place, over *Keep dates* (`JobQueue`,
+  `MetadataEdits.FileDateOf`). A date before 1601 is not set: Windows keeps none before it.
+- No MP4 or MOV: this change is photos only, as agreed on #2094. Filee's metadata writer keeps the QuickTime header's
+  dates read only (`ExifTool.ReadOnlyGroups`), and they are UTC with no zone, so videos need rules of their own, in a
+  later change.
+- In the gallery the tool can be shared; a preset.json with it needs Filee 2.8.0 (`SharedPresetVersions.Tools`).
+
 ## Crop overlay and PDF page editor
 
 The image Crop tool (`tool-crop`) and PDF Crop (`tool-pdf-crop`) open `Views/CropOverlayWindow` instead of running a job:
@@ -496,7 +539,9 @@ handwriting font installed on the computer (Filee ships none; letters the font l
 font), or framed in a photo with `SignaturePhotoCropper`, where `PhotoSignature` keeps only the ink. Drawn and typed
 signatures are filled vector paths; a photo is one PNG with an alpha channel. `SignaturePageView` shows the page as
 it is displayed (rotation and crop box applied) and lets each signature be moved, resized with its shape kept, nudged
-with the arrow keys and removed with Delete. Positions are fractions of the displayed page, so `PdfSignatureStamper`
+with the arrow keys and removed with Delete. Zooming (#2339, up to 400 %) makes the view larger inside a scroll
+viewer, keeping the point under the pointer in place; once the zoom has settled for a moment the page is rendered again
+for its size on screen, at most 4096 px along its longest side. Positions are fractions of the displayed page, so `PdfSignatureStamper`
 maps them through `/Rotate` and a crop box that need not start at 0, 0. It wraps the page's own content in `q … Q`
 and appends the signatures after it, so the page's text stays text. The output follows the preset's folder and name
 (`{name}_signed`), but replacing, trashing or moving the original is always off, a name that comes out as the
@@ -543,6 +588,11 @@ hidden and Save starts the M4R conversion of that part (`AskedRingtone.Apply`).
   between parts. A copy's `-ss` is checked where FFmpeg's own copy lands, since each demuxer seeks its own way (an MP4
   by decode time, a WMV by a key frame a second), and its end is put where no frame shown before its last is missing.
   The file header of `KeyFrames.cs` lists the FFmpeg behaviours, and the versions, that this allows for.
+- An encoded clip reads the video's sound as an input of its own, with the same seek and `-vn` (#2096): FFmpeg learns a
+  stream has ended only at the end of the file, so from one reading it decoded and held every picture to there where the
+  sound ended before a part did. Only with the file's own times (`-copyts`): without them, two inputs put an MPEG-TS's
+  sound up to 1.5 s off its picture, so a file whose start time can't be read is still read once. An MKV or MPEG-TS is
+  read to its end for the sound, without decoding; an MP4's index spares that.
 - Mark this frame (F, under the picture, #1205) writes the frame in the large picture as a full-size PNG
   (`MediaEncoding.StillAt`, found as the picture is, with HDR tone-mapped where FFmpeg has zscale) into a work folder
   of its own (`App/Services/MarkedFrames`) and opens it in Annotate (`WindowService.AnnotateFrame`), or adds it there
@@ -783,7 +833,9 @@ blocks until closed). The cards' pictures come from `HistoryThumbnails`: Skia de
 down while decoding where the format allows, from a copy read in one go so the file isn't held open, and a small cache
 keeps them while the files are unchanged. For video files, FFmpeg extracts and scales a representative frame off the UI thread without locking the file.
 
-On macOS, files reach Filee from file managers other than Finder too (issue #160). The "Convert with Filee" service
+On macOS, files reach Filee from file managers other than Finder too (issue #160), and a drag gesture limited to file
+managers starts over Finder, QSpace and QSpace Pro (`MacOSPlatformServices.IsFileManager`, issue #2463).
+The "Convert with Filee" service
 (`MacOSServicesProvider`) and the donut's drags (`DraggedFiles`) read file URLs first, then the older
 `NSFilenamesPboardType` array of paths (`PasteboardPaths`); the service also takes plain-text lines that are absolute
 paths. The donut registers those types with AppKit next to Avalonia's own, so such a drag reaches it, and a drag or
@@ -793,16 +845,20 @@ registers too (see "Files dragged from a web browser"). A click-mode donut opene
 focus within a second of opening (`ActivationGrace`): Filee becoming the active app can take focus away from it.
 
 A keyboard shortcut with `TriggerGesture.Clipboard` reads the clipboard instead of the selection
-(`IPlatformServices.ReadClipboard`, `MacOSClipboard`): copied files (file URLs, then `NSFilenamesPboardType`; copied
-files that are gone give nothing, not Finder's icon), else a picture (`PasteboardPaths.PictureTypes`, PNG first, TIFF
-last). With neither on the clipboard the shortcut does nothing — it never falls back to the file manager's selection,
-which for an Everywhere shortcut could sit in a Finder window in the background. A picture becomes a one-item `WebDrop`
-with `SaveOnlyConverted`, so it is saved into the browser-drop folder when it converts and only the result stays. The
-donut's jobs are started with `toClipboard`, and `ConversionService` puts their outputs back on the clipboard when they
-finish (`CopyToClipboard`: a file URL per item, a single picture also as itself; the log also carries how many files
-failed). No shortcut has `Clipboard` on by default and no settings migration adds one: the global hook can't hold the
-keys back, so a preset combination would also reach the app in front (Shift + Cmd + V is Paste and Match Style in most
-text fields). Whoever wants it turns the switch on in Settings → Shortcuts for a shortcut with keys of their own choosing.
+(`IPlatformServices.ReadClipboard`: `WindowsClipboard` and `MacOSClipboard`; Linux has none). On macOS: copied files
+(file URLs, then `NSFilenamesPboardType`), else a picture (`PasteboardPaths.PictureTypes`, PNG first, TIFF last). On
+Windows: copied files and folders (`CF_HDROP`), else the "PNG" format, else `CF_DIB` as a .bmp (`CF_DIBV5` when its
+alpha mask has something in it; a picture over 256 MB is left alone). Copied files that are gone give nothing, not the
+picture beside them. With neither on the clipboard the shortcut does nothing — it never falls back to the file manager's
+selection, which for an Everywhere shortcut could sit in a file manager window in the background. A picture becomes a
+one-item `WebDrop` with `SaveOnlyConverted`, so it is saved into the browser-drop folder when it converts and only the
+result stays. The donut's jobs are started with `toClipboard`, and `ConversionService` puts their outputs back on the
+clipboard when they finish (`CopyToClipboard`: the files, and a single picture of up to 64 MB also as itself — on
+Windows "PNG" for a .png and `CF_DIB` for a .bmp only, since the platform project has no image decoder; the log also
+carries how many files failed). No shortcut has `Clipboard` on by default and no settings migration adds one: the global
+hook can't hold the keys back, so a preset combination would also reach the app in front (Shift + Cmd + V is Paste and
+Match Style in most text fields). Whoever wants it turns the switch on in Settings → Shortcuts for a shortcut with keys
+of their own choosing.
 
 The donut, the toast and the notices are transparent windows. On Windows Filee keeps Avalonia's rendering defaults
 (ANGLE on Direct3D 11 composed through WinUI composition, then DirectComposition, then the window's redirection

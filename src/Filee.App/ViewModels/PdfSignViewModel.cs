@@ -43,7 +43,17 @@ public sealed partial class PdfSignViewModel : ObservableObject, IDisposable
     /// <summary>The smallest a signature can be made, as a part of the page's width or height.</summary>
     internal const double MinSize = 0.02;
 
-    private const int PreviewSize = 1600;
+    /// <summary>How large a page is rendered while it fits the window, in pixels along its longest side.</summary>
+    internal const int PreviewSize = 1600;
+
+    /// <summary>The most a zoomed-in page is rendered at: about 350 dpi for an A4 page, under 50 MB.</summary>
+    internal const int MaxPreviewSize = 4096;
+
+    /// <summary>The page fills the room it has at 1 and can be shown four times as large.</summary>
+    internal const double MinZoom = 1, MaxZoom = 4;
+
+    /// <summary>One press of a zoom button or key.</summary>
+    internal const double ZoomStep = 1.25;
 
     private readonly Preset _preset;
     private readonly ILocalizer _loc;
@@ -51,6 +61,7 @@ public sealed partial class PdfSignViewModel : ObservableObject, IDisposable
     private readonly ILogger? _log;
     private PdfPreviewSource? _source;
     private int _previewRequest;
+    private int _previewSize = PreviewSize;
     private bool _closed;
 
     public PdfSignViewModel(string file, Preset preset, ILocalizer loc, UserDataStore store, ILogger? log = null)
@@ -103,6 +114,16 @@ public sealed partial class PdfSignViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     private bool _isPageLoading;
+
+    /// <summary>How large the page is shown: 1 fits the room it has, 2 twice that.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ZoomText))]
+    [NotifyCanExecuteChangedFor(nameof(ZoomInCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ZoomOutCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ZoomFitCommand))]
+    private double _zoom = MinZoom;
+
+    public string ZoomText => _loc.Format("pdf_sign.zoom_level", (int)Math.Round(Zoom * 100));
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(RemoveSelectedCommand))]
@@ -171,6 +192,44 @@ public sealed partial class PdfSignViewModel : ObservableObject, IDisposable
         _ = ShowPageAsync();
     }
 
+    /// <summary>Keeps a zoom asked for within <see cref="MinZoom"/> and <see cref="MaxZoom"/>.</summary>
+    internal static double ClampZoom(double zoom) =>
+        double.IsFinite(zoom) ? Math.Clamp(zoom, MinZoom, MaxZoom) : MinZoom;
+
+    /// <summary>Shows the page at <paramref name="zoom"/>, kept within the limits.</summary>
+    public void ZoomTo(double zoom) => Zoom = ClampZoom(zoom);
+
+    private bool CanZoomIn() => Zoom < MaxZoom;
+
+    private bool CanZoomOut() => Zoom > MinZoom;
+
+    [RelayCommand(CanExecute = nameof(CanZoomIn))]
+    private void ZoomIn() => ZoomTo(Zoom * ZoomStep);
+
+    [RelayCommand(CanExecute = nameof(CanZoomOut))]
+    private void ZoomOut() => ZoomTo(Zoom / ZoomStep);
+
+    [RelayCommand(CanExecute = nameof(CanZoomOut))]
+    private void ZoomFit() => ZoomTo(MinZoom);
+
+    /// <summary>
+    /// Renders the page again for <paramref name="pixels"/> on screen along its longest side (call it once the zoom has
+    /// settled), between <see cref="PreviewSize"/> and <see cref="MaxPreviewSize"/>. It only does so when the page
+    /// would come out clearly sharper, or when zooming back out lets go of a much larger picture.
+    /// </summary>
+    public Task RenderForAsync(int pixels)
+    {
+        var size = Math.Clamp(pixels, PreviewSize, MaxPreviewSize);
+        var worth = size > _previewSize ? size >= _previewSize * 1.15 : size <= _previewSize / 2;
+        if (!worth)
+            return Task.CompletedTask;
+        _previewSize = size;
+        return ShowPageAsync(quietly: true);
+    }
+
+    /// <summary>The size the page is rendered at, along its longest side.</summary>
+    internal int RenderedSize => _previewSize;
+
     partial void OnInkChanged(InkColor value)
     {
         // The ink chosen goes for the signature being placed as well as the next one.
@@ -178,16 +237,20 @@ public sealed partial class PdfSignViewModel : ObservableObject, IDisposable
             selected.Art = selected.Art.WithInk(value);
     }
 
-    private async Task ShowPageAsync()
+    // Quietly: the page is already shown and only becomes sharper, so "Loading" isn't put over it.
+    private async Task ShowPageAsync(bool quietly = false)
     {
         if (_source is null || _closed)
             return;
         var request = Interlocked.Increment(ref _previewRequest);
         var index = PageIndex;
-        IsPageLoading = true;
+        var size = _previewSize;
+        if (!quietly)
+            IsPageLoading = true;
         try
         {
-            var preview = await Task.Run(() => _source.Preview(index, PreviewSize));
+            // 150 dpi is enough to fit the window; zoomed in, the size alone sets how sharp it gets.
+            var preview = await Task.Run(() => _source.Preview(index, size, maxDpi: size > PreviewSize ? 600 : 150));
             if (request != _previewRequest || _closed)
                 return;
             using var stream = new MemoryStream(preview.Png);

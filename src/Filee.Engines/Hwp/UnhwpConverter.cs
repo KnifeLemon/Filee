@@ -5,6 +5,10 @@
 // it in the HTML page as a data: URI, so the page stays one file. Pictures it can't provide are left out instead of
 // becoming broken links; "Leave out pictures" (DocumentOptions.LeaveOutPictures) leaves out all of them. Unhwp skips the
 // line breaks inside HWPX paragraphs; UnhwpLineBreaks keeps them.
+//
+// Plain text has a line for each paragraph, so empty paragraphs are the blank lines between them (#2384). Unhwp keeps
+// them in an HWPX but skips them in an HWP: an HWP is read through rhwp's HWPX copy of it, when that copy holds the same
+// text with only its lines and spaces different, else as it is.
 
 using System.Text.RegularExpressions;
 using Filee.Core.Conversion;
@@ -76,8 +80,14 @@ public sealed class UnhwpConverter : IConverter
         .Append(AppContext.BaseDirectory);
 
     public Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken) =>
-        Task.Run<IReadOnlyList<string>>(() =>
+        Task.Run<IReadOnlyList<string>>(async () =>
         {
+            if (step.To == "txt")
+            {
+                var text = step.From == "hwpx" ? HwpxText(step.InputPath, step.WorkDirectory) : await HwpTextAsync(step, cancellationToken);
+                return Write(step, text, progress) is { } written ? [written] : [];
+            }
+
             // Unhwp stops at a picture caption nested in its paragraph and skips line breaks inside HWPX paragraphs:
             // it reads a copy with the caption moved out and the breaks as a character of the text.
             var captions = step.From == "hwpx" ? UnhwpCaptions.MoveOut(step.InputPath, step.WorkDirectory) : null;
@@ -92,16 +102,61 @@ public sealed class UnhwpConverter : IConverter
             var mark = marked?.Mark;
             var content = step.To switch
             {
-                "txt" => mark is { } m ? UnhwpLineBreaks.Text(document.ToText(), m) : document.ToText(),
                 "md" => WriteMarkdown(document, step, path, mark),
                 "html" => ToHtml(Pictures(LineBreaks(document.ToMarkdown(new MarkdownOptions()), mark, html: true), document, step.WorkDirectory, DataUri),
                     document.Title ?? Path.GetFileNameWithoutExtension(step.InputPath)),
                 _ => throw new NotSupportedException(step.To),
             };
-            File.WriteAllText(path, content, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: step.To == "txt"));
+            File.WriteAllText(path, content, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
             progress?.Report(1);
             return [path];
         }, cancellationToken);
+
+    /// <summary>The plain text of an HWPX: its line breaks kept, and no blank lines from the edges of table cells.</summary>
+    private static string HwpxText(string hwpx, string workDirectory)
+    {
+        var captions = UnhwpCaptions.MoveOut(hwpx, workDirectory, trimCells: true);
+        var marked = UnhwpLineBreaks.Mark(captions ?? hwpx, workDirectory);
+        using var document = Parse(marked?.Path ?? captions ?? hwpx);
+        return marked is { } m ? UnhwpLineBreaks.Text(document.ToText(), m.Mark) : document.ToText();
+    }
+
+    /// <summary>
+    /// The plain text of an HWP: that of rhwp's HWPX copy, which keeps the empty paragraphs, when it has the same
+    /// characters but for spaces and line ends; else Unhwp's text of the HWP itself.
+    /// </summary>
+    private static async Task<string> HwpTextAsync(ConversionStep step, CancellationToken cancellationToken)
+    {
+        string own;
+        using (var document = Parse(step.InputPath))
+            own = document.ToText();
+        if (await RhwpConverter.TryExportHwpxAsync(step.InputPath, step.WorkDirectory, cancellationToken) is not { } hwpx)
+            return own;
+        try
+        {
+            var copy = HwpxText(hwpx, step.WorkDirectory);
+            return SameText(own, copy) ? copy : own;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // Unhwp can't read rhwp's copy: the text of the HWP itself is there.
+            return own;
+        }
+    }
+
+    /// <summary>Whether two texts have the same characters, spaces and line ends left out.</summary>
+    internal static bool SameText(string a, string b) =>
+        a.Where(c => !char.IsWhiteSpace(c)).SequenceEqual(b.Where(c => !char.IsWhiteSpace(c)));
+
+    private static string? Write(ConversionStep step, string text, IProgress<double>? progress)
+    {
+        var path = step.Output.Allocate(step.To);
+        if (path is null)
+            return null;
+        File.WriteAllText(path, text, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+        progress?.Report(1);
+        return path;
+    }
 
     /// <summary>
     /// Opens the document. unhwp.dll needs VCRUNTIME140.dll, which the Windows packages put next to it (see

@@ -1,5 +1,6 @@
 // Embroidery designs (DST, JEF, PES) drawn as SVG on white: glossy gradient thread stitches for small and medium
-// designs, plain lines above GradientStitchLimit so large designs stay fast and light, and golden sequin discs.
+// designs, plain lines above GradientStitchLimit (and for CAD) so large designs stay fast and light, and golden
+// sequin discs.
 
 using System.Globalization;
 using System.Text;
@@ -26,21 +27,26 @@ internal static class EmbroiderySvg
     // Above this stitch count, fall back to plain polylines so large designs stay fast and small in PDF/SVG.
     internal const int GradientStitchLimit = 5000;
 
+    /// <summary>What a shaded sequin counts as towards <see cref="GradientStitchLimit"/>: it takes about as much room in a PDF as this many stitches.</summary>
+    internal const int SequinWeight = 8;
+
     /// <summary>The colour of thread <paramref name="thread"/> when the design names none.</summary>
     public static string Fallback(int thread) => Palette[thread % Palette.Length];
 
     /// <summary>
     /// <paramref name="threads"/> (runs of (x, y) in 0.1 mm, Y up) as SVG on white with 3 mm around the design,
     /// thread <c>t</c> in <paramref name="colorOf"/>(t) shaded with the gradient renderer up to
-    /// <see cref="GradientStitchLimit"/> stitches and as plain lines beyond it; <paramref name="sequins"/> are drawn
-    /// as golden discs under the threads. <paramref name="format"/> names the format in the error for a design without
+    /// <see cref="GradientStitchLimit"/> stitches (sequins counted in) and as plain lines beyond it, or always with
+    /// <paramref name="plain"/>; <paramref name="sequins"/> are drawn as golden discs under the threads, flat ones
+    /// where the threads are plain. <paramref name="format"/> names the format in the error for a design without
     /// stitches.
     /// </summary>
     public static string Write(
         List<List<List<(int X, int Y)>>> threads,
         Func<int, string> colorOf,
         string format,
-        IReadOnlyList<(int X, int Y)>? sequins = null)
+        IReadOnlyList<(int X, int Y)>? sequins = null,
+        bool plain = false)
     {
         var points = threads.SelectMany(t => t).SelectMany(r => r).ToList();
         if (sequins is { Count: > 0 })
@@ -53,21 +59,18 @@ internal static class EmbroiderySvg
         string Mm(int tenths) => (tenths / 10.0).ToString("0.#", CultureInfo.InvariantCulture);
 
         var stitchCount = threads.Sum(t => t.Sum(r => Math.Max(0, r.Count - 1)));
-        var useGradient = stitchCount <= GradientStitchLimit;
         var hasSequins = sequins is { Count: > 0 };
+        var useGradient = !plain && stitchCount + (long)SequinWeight * (sequins?.Count ?? 0) <= GradientStitchLimit;
 
         var svg = new StringBuilder();
         svg.Append($"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{Mm(width)}mm\" height=\"{Mm(height)}mm\" viewBox=\"0 0 {width} {height}\">");
-        if (useGradient || hasSequins)
+        if (useGradient)
         {
             svg.Append("<defs>");
-            if (useGradient)
+            for (var t = 0; t < threads.Count; t++)
             {
-                for (var t = 0; t < threads.Count; t++)
-                {
-                    if (threads[t].Count > 0)
-                        AppendThreadGradient(svg, t, colorOf(t));
-                }
+                if (threads[t].Count > 0)
+                    AppendThreadGradient(svg, t, colorOf(t));
             }
             if (hasSequins)
                 AppendSequinDefs(svg);
@@ -77,8 +80,17 @@ internal static class EmbroiderySvg
         if (hasSequins)
         {
             // Sequins go under the thread groups so tack-down stitches stay visible on top.
+            if (!useGradient)
+                svg.Append($"<g fill=\"{SequinGold}\" stroke=\"{Shift(SequinGold, 0.6)}\" stroke-width=\"1\">");
             foreach (var sequin in sequins!)
-                AppendSequin(svg, sequin.X - minX, maxY - sequin.Y);
+            {
+                if (useGradient)
+                    AppendSequin(svg, sequin.X - minX, maxY - sequin.Y);
+                else
+                    svg.Append($"<circle cx=\"{sequin.X - minX}\" cy=\"{maxY - sequin.Y}\" r=\"{SequinDiameter / 2}\"/>");
+            }
+            if (!useGradient)
+                svg.Append("</g>");
         }
         for (var t = 0; t < threads.Count; t++)
         {

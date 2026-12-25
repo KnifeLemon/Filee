@@ -561,7 +561,7 @@ public static class BackdropComposer
     /// <summary>
     /// The kind of picture the file's first bytes say it is, of <see cref="PictureFormats"/>; else Unknown.
     /// </summary>
-    private static MagickFormat Sniff(string path)
+    internal static MagickFormat Sniff(string path)
     {
         var head = new byte[16];
         try

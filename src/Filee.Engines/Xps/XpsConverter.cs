@@ -1,5 +1,5 @@
 // XPS and OpenXPS documents (Windows' print-to-file formats, #613) → PDF with the built-in XpsRenderer. Pictures of the
-// pages come from the PDF through the PDF engine.
+// pages come from the PDF through the PDF engine. A DWFx (#999) is an XPS package too: its 2D sheets are XPS pages.
 
 using Filee.Core.Conversion;
 using Filee.Core.Formats;
@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Filee.Engines.Xps;
 
-/// <summary>XPS / OXPS → PDF.</summary>
+/// <summary>XPS / OXPS / DWFx → PDF.</summary>
 public sealed class XpsConverter(ILogger? logger = null) : IConverter
 {
     private readonly ILogger _logger = logger ?? NullLogger.Instance;
@@ -22,6 +22,7 @@ public sealed class XpsConverter(ILogger? logger = null) : IConverter
     [
         new("xps", "pdf"),
         new("oxps", "pdf"),
+        new("dwfx", "pdf"),
     ];
 
     public EngineStatus GetStatus() => EngineStatus.Available(version: EngineVersions.BuiltIn);

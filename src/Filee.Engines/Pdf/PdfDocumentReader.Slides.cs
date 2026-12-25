@@ -74,18 +74,8 @@ internal sealed partial class PdfDocumentReader
         IReadOnlyDictionary<int, PdfSlidePainting.Page> paintings, Func<byte[]> textless, CancellationToken cancellationToken = default)
     {
         var reader = new PdfDocumentReader(path, mediaFolder, textOnly: false) { _renderSource = textless };
-        PdfDocument pdf;
         PdfPreflight.Check(path, cancellationToken, forPdfPig: true);
-        try
-        {
-            pdf = PdfDocument.Open(path, new ParsingOptions { UseLenientParsing = true, SkipMissingFonts = true });
-        }
-        catch (PdfDocumentEncryptedException)
-        {
-            throw PasswordProtected();
-        }
-
-        using (pdf)
+        using (var pdf = Open(path))
         {
             reader._pdf = pdf;
             var slides = new List<SlidePage?>(pages.Count);
@@ -155,7 +145,7 @@ internal sealed partial class PdfDocumentReader
         {
             var angle = group.Key;
             var letters = group.Select(l => l.TextOrientation == TextOrientation.Horizontal ? l : Turned(l, -l.BoundingBox.Rotation, center)).ToList();
-            var words = TextWords(letters, angle == 0 ? links : []);
+            var words = TextWords(letters, angle == 0 ? links : [], []);
             if (words.Count == 0)
                 continue;
             var items = ReadingOrder(Paragraphs(Lines(words)));

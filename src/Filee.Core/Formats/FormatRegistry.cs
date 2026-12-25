@@ -56,6 +56,7 @@ public static class FormatRegistry
         new("pcd", "Photo CD", FormatCategory.Image, ["pcd"], Writable: false),
         new("exr", "OpenEXR", FormatCategory.Image, ["exr"], Writable: false),
         new("hdr", "Radiance HDR", FormatCategory.Image, ["hdr"], Writable: false),
+        new("dpx", "DPX", FormatCategory.Image, ["dpx"]),
         // Astronomy pictures from telescope cameras and stacking software, read by Filee itself (issue #460). ".fit" is
         // left to Garmin's FIT activity files (issue #451).
         new("fits", "FITS", FormatCategory.Image, ["fits", "fts"], Writable: false),
@@ -72,6 +73,9 @@ public static class FormatRegistry
         // Krita's own file (#903): a ZIP whose merged picture (mergedimage.png) is read, as Krita shows it. ".kra~" is the
         // backup Krita keeps of the previous save, the same file under another name (#1077).
         new("kra", "Krita (KRA)", FormatCategory.Image, ["kra", "kra~"], Writable: false),
+        // OpenRaster's layered art (.ora, #2057), written by Krita, MyPaint and GIMP: a ZIP whose merged picture
+        // (mergedimage.png) is read, as the editor shows it.
+        new("ora", "OpenRaster", FormatCategory.Image, ["ora"], Writable: false),
         // Paint.NET's own file, read and written by Filee: layers merged for other pictures, kept between PDN and PSD.
         new("pdn", "Paint.NET (PDN)", FormatCategory.Image, ["pdn"]),
         // Valve's texture for the Source engine (Garry's Mod, Counter-Strike: Source, Team Fortress 2), read and written by
@@ -81,6 +85,8 @@ public static class FormatRegistry
         new("blp", "Blizzard Texture (BLP)", FormatCategory.Image, ["blp"], Writable: false),
         // Deluxe Paint pictures (Amiga IFF-ILBM and MS-DOS PBM, #2264), read by Filee itself.
         new("ilbm", "IFF ILBM (Deluxe Paint)", FormatCategory.Image, ["lbm", "ilbm", "iff"], Writable: false),
+        // Aseprite and LibreSprite sprites (#2351), read only by Filee itself: layers, blend modes, frame times.
+        new("aseprite", "Aseprite", FormatCategory.Image, ["aseprite"], Writable: false),
         // iPhone Live Photo as one ZIP (iCloud downloads): the photo, or its video with FFmpeg.
         new("livp", "Live Photo (LIVP)", FormatCategory.Image, ["livp"], Writable: false),
         // A Windows program or library (#1188), read as its icon: the picture Explorer shows for the file.
@@ -105,9 +111,9 @@ public static class FormatRegistry
         // Tajima embroidery designs: read as stitches drawn as lines (issue #397), written from other designs.
         new("dst", "DST", FormatCategory.Vector, ["dst"]),
         // Janome embroidery designs, read and written in their thread colours (issue #1716).
-        new("jef", "JEF (Janome embroidery)", FormatCategory.Vector, ["jef"]),
+        new("jef", "JEF", FormatCategory.Vector, ["jef"]),
         // Brother embroidery designs, read and written in their PEC thread colours (issue #2116).
-        new("pes", "PES (Brother embroidery)", FormatCategory.Vector, ["pes"]),
+        new("pes", "PES", FormatCategory.Vector, ["pes"]),
         // Machine embroidery formats shared by the built-in stitch codecs.
         new("10o", "Toyota 10o", FormatCategory.Vector, ["10o"]),
         new("101", "Mitsubishi HD", FormatCategory.Vector, ["101"]),
@@ -164,6 +170,8 @@ public static class FormatRegistry
         // Obsidian's visual boards (JSON Canvas 1.0): cards, groups and the lines between them, read by Filee itself and
         // drawn as SVG (then PDF and pictures), or their text as Markdown. A .canvas that isn't one is refused.
         new("canvas", "Obsidian Canvas", FormatCategory.Vector, ["canvas"], Writable: false),
+        // Excalidraw drawings (.excalidraw, #2480): read by Filee itself and drawn as SVG (then PDF, PNG and other images).
+        new("excalidraw", "Excalidraw", FormatCategory.Vector, ["excalidraw"], Writable: false),
         // MDL MOL V2000 chemical structures (#954): 2D connection tables read by Filee itself and drawn as PNG / SVG.
         new("mol", "MOL", FormatCategory.Vector, ["mol"], Writable: false),
         // XMind mind maps (.xmind, #1004), both XMind Zen/2020+ (content.json) and XMind 8 (content.xml): read and
@@ -197,6 +205,8 @@ public static class FormatRegistry
         // Windows' print-to-file page formats (ECMA-388); read by the built-in XPS reader (#613).
         new("xps", "XPS", FormatCategory.Document, ["xps"], Writable: false),
         new("oxps", "OpenXPS", FormatCategory.Document, ["oxps"], Writable: false),
+        // Autodesk's drawing sheets, an XPS package whose 2D sheets are XPS pages (#999); old binary DWF isn't read.
+        new("dwfx", "DWFx", FormatCategory.Document, ["dwfx"], Writable: false),
         new("wpd", "WPD", FormatCategory.Document, ["wpd"], Writable: false),
         new("lwp", "LWP", FormatCategory.Document, ["lwp"], Writable: false),
         new("abw", "ABW", FormatCategory.Document, ["abw", "zabw"], Writable: false),
@@ -259,11 +269,11 @@ public static class FormatRegistry
         // Text logs (CrossOver's .cxlog too), source code (Arduino and Processing sketches, JavaServer Pages templates,
         // React components in JavaScript and TypeScript), database schemas (DBML), proxy scripts, style sheets and
         // settings files are read as plain text, never executed, compiled or translated (issues #273, #284, #254, #388, #368, #607, #536, #630, #661,
-        // #660, #864, #828, #980, #997, #854, #1176, #1383, #1789, #2233).
+        // #660, #864, #828, #980, #997, #854, #1176, #1383, #1789, #2233, #2500, #2510).
         new("txt", "TXT", FormatCategory.Text,
             ["txt", "log", "cxlog", "py", "pac", "bat", "cmd", "command", "lua", "css", "ps1", "sql", "ahk", "ini", "rsc",
              "c", "h", "cpp", "cc", "cxx", "hpp", "hh", "hxx", "cs", "dart", "hql", "dbml", "java", "ino", "pde", "jsp",
-             "jsx", "tsx"]),
+             "jsx", "tsx", "vbs", "patch", "diff"]),
         new("md", "Markdown", FormatCategory.Text, ["md", "markdown"]),
         new("html", "HTML", FormatCategory.Text, ["html", "htm", "xhtml"]),
         // A web page saved with its pictures in one MIME file (Chrome, Edge, Word); read as the page it holds.
@@ -306,6 +316,8 @@ public static class FormatRegistry
         new("mdb", "Access database (Jet 4)", FormatCategory.Data, ["mdb"], Writable: false),
         // Sogou Pinyin input-method cell dictionaries, read into a word list (issue #2211).
         new("scel", "Sogou dictionary", FormatCategory.Data, ["scel"], Writable: false),
+        // Reference lists of Zotero, EndNote and journal sites, read into a table (issue #2386).
+        new("ris", "RIS references", FormatCategory.Data, ["ris"], Writable: false),
         // Sequence alignments for phylogenetics and bioinformatics (issue #1798).
         new("nex", "NEXUS", FormatCategory.Data, ["nex", "nxs", "nexus"]),
         new("fasta", "FASTA", FormatCategory.Data, ["fasta", "fa", "fas", "fna", "faa"]),
@@ -371,6 +383,9 @@ public static class FormatRegistry
         new("mod", "MOD", FormatCategory.Video, ["mod", "tod"], Writable: false),
         new("dv", "DV", FormatCategory.Video, ["dv", "dif"]),
         new("mxf", "MXF", FormatCategory.Video, ["mxf"]),
+        new("y4m", "YUV4MPEG2", FormatCategory.Video, ["y4m"]),
+        new("ivf", "IVF", FormatCategory.Video, ["ivf"]),
+        new("nut", "NUT", FormatCategory.Video, ["nut"]),
         new("rm", "RM", FormatCategory.Video, ["rm", "rmvb"], Writable: false),
         new("swf", "SWF", FormatCategory.Video, ["swf"], Writable: false),
         new("wtv", "WTV", FormatCategory.Video, ["wtv", "dvr-ms", "dvr"], Writable: false),
@@ -443,6 +458,9 @@ public static class FormatRegistry
         new("mid", "MIDI", FormatCategory.Audio, ["mid", "midi"], Writable: false, Sound: false),
         // MusicXML 4.0 partwise sheet music (#382), written from MIDI by Filee itself.
         new("musicxml", "MusicXML", FormatCategory.Audio, ["musicxml"], Sound: false),
+        // Audacity 3 and 4 projects (#1767): SQLite databases that Filee reads itself and mixes down to WAV. Not a sound
+        // stream, so FFmpeg and the other audio tools never open one.
+        new("aup4", "Audacity project", FormatCategory.Audio, ["aup4", "aup3"], Writable: false, Sound: false),
 
         // Archives
         // ANSYS Workbench project archives (#294) and AI agent skill packages (#2014) use the ZIP container.
@@ -529,6 +547,8 @@ public static class FormatRegistry
         new("woff2", "WOFF2", FormatCategory.Font, ["woff2"]),
         new("eot", "EOT", FormatCategory.Font, ["eot"]),
         new("fon", "FON", FormatCategory.Font, ["fon"], Writable: false),
+        // Font collections: several fonts in one file, TrueType (.ttc) or CFF (.otc) outlines. Each font becomes a file.
+        new("ttc", "TTC", FormatCategory.Font, ["ttc", "otc"], Writable: false),
 
         // Subtitles (text)
         new("srt", "SRT", FormatCategory.Subtitle, ["srt"]),
@@ -553,6 +573,7 @@ public static class FormatRegistry
         new("ply", "PLY", FormatCategory.Model3D, ["ply"]),
         new("fbx", "FBX", FormatCategory.Model3D, ["fbx"], Writable: false),
         new("3ds", "3DS", FormatCategory.Model3D, ["3ds"], Writable: false),
+        new("step", "STEP", FormatCategory.Model3D, ["step", "stp"], Writable: false),
         // Source engine models (Garry's Mod and other Source games), read with the .vvd and .vtx beside them and their
         // textures from the "materials" folder above them.
         new("mdl", "Source model (MDL)", FormatCategory.Model3D, ["mdl"], Writable: false),

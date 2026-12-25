@@ -1,5 +1,6 @@
 // The page of the Sign PDF window (#2290) with the signatures placed on it. A signature is picked with a click,
-// dragged to move it and resized from its bottom right handle, keeping its shape; the arrow keys nudge it.
+// dragged to move it and resized from its bottom right handle, keeping its shape; the arrow keys nudge it. Zoomed in
+// (#2339), the window makes this control larger inside a scroll viewer, and dragging an empty part of the page pans it.
 
 using System.Collections.Specialized;
 using System.ComponentModel;
@@ -45,6 +46,8 @@ public sealed class SignaturePageView : Control
     private bool _resizing;
     private Point _start;
     private RectD _boundsBefore;
+    private bool _panning;
+    private Point _panFrom;
 
     static SignaturePageView()
     {
@@ -59,6 +62,9 @@ public sealed class SignaturePageView : Control
 
     /// <summary>Raised when Delete is pressed on the selected signature.</summary>
     public event Action<SignaturePlacement>? PlacementRemoved;
+
+    /// <summary>Raised while an empty part of the page is dragged, with how far the view should scroll.</summary>
+    public event Action<Vector>? PanRequested;
 
     public Bitmap? Page
     {
@@ -86,16 +92,16 @@ public sealed class SignaturePageView : Control
     }
 
     /// <summary>Where the page is drawn in this control.</summary>
-    internal Rect PageArea
+    internal Rect PageArea => FitPage(Bounds.Size, PageAspect);
+
+    /// <summary>Where a page of <paramref name="aspect"/> is drawn in a control of <paramref name="size"/>.</summary>
+    internal static Rect FitPage(Size size, double aspect)
     {
-        get
-        {
-            var room = new Rect(Bounds.Size).Deflate(PageMargin);
-            if (room.Width <= 0 || room.Height <= 0 || PageAspect <= 0)
-                return default;
-            var width = Math.Min(room.Width, room.Height * PageAspect);
-            return room.CenterRect(new Rect(0, 0, width, width / PageAspect));
-        }
+        var room = new Rect(size).Deflate(PageMargin);
+        if (room.Width <= 0 || room.Height <= 0 || aspect <= 0)
+            return default;
+        var width = Math.Min(room.Width, room.Height * aspect);
+        return room.CenterRect(new Rect(0, 0, width, width / aspect));
     }
 
     /// <summary>Where a signature is drawn in this control.</summary>
@@ -212,10 +218,15 @@ public sealed class SignaturePageView : Control
         var point = e.GetPosition(this);
         var (hit, resizing) = HitTest(point);
         Selected = hit;
-        if (hit is null)
-            return;
         e.Handled = true;
         e.Pointer.Capture(this);
+        if (hit is null)
+        {
+            // Measured against the window: the page itself moves under the pointer as it scrolls.
+            _panning = true;
+            _panFrom = e.GetPosition(TopLevel.GetTopLevel(this));
+            return;
+        }
         _dragged = hit;
         _resizing = resizing;
         _start = point;
@@ -225,6 +236,13 @@ public sealed class SignaturePageView : Control
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
+        if (_panning)
+        {
+            var now = e.GetPosition(TopLevel.GetTopLevel(this));
+            PanRequested?.Invoke(_panFrom - now);
+            _panFrom = now;
+            return;
+        }
         var point = e.GetPosition(this);
         if (_dragged is null)
         {
@@ -260,6 +278,7 @@ public sealed class SignaturePageView : Control
     {
         base.OnPointerReleased(e);
         _dragged = null;
+        _panning = false;
         e.Pointer.Capture(null);
     }
 
@@ -267,6 +286,7 @@ public sealed class SignaturePageView : Control
     {
         base.OnPointerCaptureLost(e);
         _dragged = null;
+        _panning = false;
     }
 
     protected override void OnKeyDown(KeyEventArgs e)

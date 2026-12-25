@@ -255,8 +255,9 @@ public sealed class GhostscriptConverter : IConverter, IImageTransformer, IPdfAr
     /// Renders PDF pages to 8-bit CMYK TIFFs (tiff32nc), one per page in page order, for
     /// <see cref="Pdf.PdfiumConverter"/>, which renders RGB only. DeviceCMYK colours keep the numbers the document
     /// gives them: Ghostscript's default CMYK profile is both their source and the output, so nothing is converted.
-    /// With <paramref name="profile"/> (the document's CMYK output intent) that profile takes both places instead, and
-    /// RGB or ICC-based content is converted into it. Pages are cut to the crop box, as PDFium does.
+    /// With <paramref name="profile"/> (the document's CMYK output intent or the one CMYK ICC profile its ICCBased
+    /// colours embed) that profile takes both places instead, and RGB or other ICC-based content is converted into
+    /// it. Pages are cut to the crop box, as PDFium does.
     /// </summary>
     /// <param name="pages">Zero-based pages, or null for every page.</param>
     internal static async Task<IReadOnlyList<string>> RenderCmykAsync(string gs, string input, IReadOnlyList<int>? pages, int dpi,
@@ -357,13 +358,15 @@ public sealed class GhostscriptConverter : IConverter, IImageTransformer, IPdfAr
 
         var (format, extension) = ImageEncoder.OutputFormat("png", step.Preset.Image);
         var written = new List<string>();
+        // The watermark's logo (#2093), read once for all pages.
+        using var logo = step.Preset.Image.Watermark is { } watermark ? Watermarker.Logo.Open(watermark) : null;
         for (var i = 0; i < files.Count; i++)
         {
             var path = step.Output.Allocate(extension, files.Count > 1 ? $"_p{i + 1}" : null);
             if (path is null)
                 continue;
             using var image = new MagickImage(files[i]);
-            ImageEncoder.ApplyOptions(image, step.Preset.Image, "png");
+            ImageEncoder.ApplyOptions(image, step.Preset.Image, "png", logo);
             image.Write(path, format);
             written.Add(path);
         }

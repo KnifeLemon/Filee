@@ -27,6 +27,16 @@ public class DocxCellAndBulletTests(EngineFixture fx) : IClassFixture<EngineFixt
         $"<w:tc><w:tcPr>{properties}</w:tcPr>{P(R(text))}</w:tc>";
 
     [Fact]
+    public async Task Text_with_a_phonetic_guide_stays_without_the_guide()
+    {
+        static string Ruby(string inside, string guide) =>
+            $"<w:r><w:ruby><w:rubyPr><w:hps w:val=\"10\"/></w:rubyPr><w:rt>{R(guide)}</w:rt><w:rubyBase>{inside}</w:rubyBase></w:ruby></w:r>";
+        var docx = new DocxBuilder().Paragraph("<w:p>" + R("本の") + Ruby(R("漢") + "<w:ins w:id=\"1\">" + R("字") + "</w:ins>", "かんじ") + R("を読む") + "</w:p>");
+
+        Assert.Contains("本の漢字を読む", string.Concat(Xml(await ConvertAsync(docx)).Descendants(Hp + "t").Select(t => t.Value)));
+    }
+
+    [Fact]
     public async Task Cell_margins_override_only_the_specified_sides_and_preserve_zero()
     {
         var docx = new DocxBuilder().Paragraph("""

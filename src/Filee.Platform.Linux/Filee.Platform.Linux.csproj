@@ -4,6 +4,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Filee.Core\Filee.Core.csproj" />
+    <PackageReference Include="Tomlyn" />
     <InternalsVisibleTo Include="Filee.Platform.Tests" />
   </ItemGroup>
 </Project>

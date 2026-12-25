@@ -5,6 +5,7 @@ using Filee.Core.Formats;
 using Filee.Core.Localization;
 using Filee.Core.Presets;
 using Filee.Engines.Media;
+using Filee.Engines.Metadata;
 
 namespace Filee.App.Services;
 
@@ -185,6 +186,12 @@ public sealed class PresetAvailability
         if (preset.IsUpscaleTool)
             return formats.Any(f => UpscaleTool.CanUpscale(f.Id))
                 ? new(PresetUse.Usable, null)
+                : new(PresetUse.Unusable, _loc["error.images_only"]);
+        // Any photo of a kind ExifTool writes among the files: the others are listed in the window with why they are
+        // left as they are.
+        if (preset.IsShiftDatesTool)
+            return formats.Any(f => f.Category == FormatCategory.Image && ExifTool.Writes(f.Id)) ? new(PresetUse.Usable, null)
+                : formats.Any(f => f.Category == FormatCategory.Image) ? new(PresetUse.Unusable, _loc["error.unsupported_source"])
                 : new(PresetUse.Unusable, _loc["error.images_only"]);
 
         if (preset.IsTool)
@@ -409,7 +416,8 @@ public sealed class PresetAvailability
         if (copiesUnturned)
             return new(PresetUse.Unusable, _loc["error.cannot_turn"]);
         return packageEnabling(Possible) is { } package
-            ? new(PresetUse.NeedsPackage, _loc.Format("engine.reason.needs_package", package.Name))
+            ? new(PresetUse.NeedsPackage, (package.Package.Id == "mayo" ? package.InstallGuidance : null)
+                ?? _loc.Format("engine.reason.needs_package", package.Name))
             // A JSON on "JSON": nothing is missing, there is only nothing to do (#2257). A preset that does more than convert
             // (Clean scan, Half size) has something to do, and no engine for it.
             : formats.All(f => f.Id == preset.TargetFormat && !preset.RecognizesTextOf(f.Id) && !preset.TranslatesDocument(f.Id))

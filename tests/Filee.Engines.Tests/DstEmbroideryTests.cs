@@ -141,6 +141,21 @@ public class DstEmbroideryTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public void Many_sequins_count_towards_the_limit_and_become_flat_discs()
+    {
+        static byte[] Design(int sequins) =>
+            Dst([(10, 0, 's'), (0, 0, 'q'), .. Enumerable.Repeat((40, 0, 'j'), sequins), (0, 0, 'q'), (10, 0, 's')]);
+
+        var few = DstEmbroidery.ToSvg(Design(100));
+        var many = DstEmbroidery.ToSvg(Design(EmbroiderySvg.GradientStitchLimit / EmbroiderySvg.SequinWeight));
+
+        Assert.Contains("url(#sq)", few);
+        Assert.DoesNotContain("Gradient", many);
+        Assert.Equal(EmbroiderySvg.GradientStitchLimit / EmbroiderySvg.SequinWeight, many.Split("<circle ").Length - 1);
+        Assert.Contains("<polyline ", many);
+    }
+
+    [Fact]
     public async Task Sequin_drops_render_as_golden_discs_under_the_threads()
     {
         var design = Dst(

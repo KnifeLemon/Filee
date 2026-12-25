@@ -23,12 +23,12 @@ bundle manually and keep `filee.portable` and `data` beside it.
 
 Close the previous Filee copy before starting the portable app. If portable data has no settings, library,
 history or downloaded engines and the normal profile contains `settings.json`, the app offers a one-time import.
-It copies settings, presets, profiles, history and downloaded engines, with percentage progress. Originals stay
-untouched. Settings, presets, profiles and history each have their own checkbox; downloaded engines are one
-additional group, including shared dependencies. Available choices are selected by default. The engines choice
-shows their size when it can be measured. Custom profiles may need their matching presets; import both to keep
-custom actions. History can be excluded independently. Unselected engines can be installed later; without imported
-settings, normal setup opens.
+It copies settings, presets, profiles, history and downloaded engines, with percentage progress; the folder of watermark
+logos comes with presets or history. Originals stay untouched. Settings, presets, profiles and history each have their
+own checkbox; downloaded engines are one additional group, including shared dependencies. Available choices are selected
+by default. The engines choice shows their size when it can be measured. Custom profiles may need their matching
+presets; import both to keep custom actions. History can be excluded independently. Unselected engines can be installed
+later; without imported settings, normal setup opens.
 Choose **Import existing data** to copy the selected categories, or **Start fresh** to use defaults and
 remember that choice. This appears before Home and engine setup. A failed copy can be retried;
 existing portable data is never overwritten. Start the desktop app before using the CLI if you want to import.
@@ -41,11 +41,12 @@ import, so declining import does not hide obsolete integration. Declining cleanu
 A failed cleanup can be retried in the dialog. Closing the dialog also remembers a declined cleanup.
 `--uninstall-cleanup` removes only this copy's entries, regardless of the remembered choice.
 
-On Linux, cleanup checks autostart, Thunar actions and shortcuts, and the Thunar, Nautilus, Nemo, KDE and Flea file-manager
-entries. On macOS, it checks the LaunchAgent and legacy Automator Quick Action. The shared Finder service preference
-is left alone because it does not identify a specific executable. Cleanup recognizes the command formats Filee
-generated; malformed or unrecognized entries and linked files are preserved. Removing a macOS LaunchAgent prevents
-future login starts; it does not terminate an already running copy.
+On Linux, cleanup checks autostart, Thunar actions and shortcuts, the Thunar, Nautilus, Nemo, KDE and Flea file-manager
+entries, and Favnyr's "Open with" command (other commands in its `openers.toml` are kept). On macOS, it checks the
+LaunchAgent and legacy Automator Quick Action. The shared Finder service preference is left alone because it does not
+identify a specific executable. Cleanup recognizes the command formats Filee generated; malformed or unrecognized
+entries and linked files are preserved. Removing a macOS LaunchAgent prevents future login starts; it does not
+terminate an already running copy.
 
 ### macOS quarantine
 

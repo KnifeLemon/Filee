@@ -181,7 +181,7 @@ Setup-এর ফাইলের নামের ক্ষেত্রেও এ�
 | **সাবটাইটেল**: SRT, ASS/SSA, WebVTT, SAMI (SMI), LRC, TTML, MicroDVD, SCC | UTF-8 হিসেবে একে অপরে রূপান্তর (কোরিয়ান CP949 ফাইল সঠিকভাবে পড়ে) |
 | **আর্কাইভ**: ZIP, ANSYS Workbench (WBPZ), 7Z, RAR, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, GZ, ISO, CAB, DMG, ALZ, EGG, … | আনপ্যাক, ZIP, 7Z, TAR, TAR.GZ;<br>যেকোনো ফাইল → একটি একক ZIP |
 | **CAD**: DWG, DXF | PDF, SVG, PNG, DWG ↔ DXF |
-| **ফন্ট**: TTF, OTF, WOFF, WOFF2, EOT;<br>FON (Windows বিটম্যাপ ফন্ট) পাঠযোগ্য | একে অপরে রূপান্তর;<br>FON → আকার প্রতি একটি ফন্ট |
+| **ফন্ট**: TTF, OTF, WOFF, WOFF2, EOT;<br>TTC, FON (Windows বিটম্যাপ ফন্ট) পাঠযোগ্য | একে অপরে রূপান্তর;<br>FON → আকার প্রতি একটি ফন্ট |
 | **উপাত্ত**: JSON, JSON Lines, YAML, TOML, XML<br>vCard, iCalendar | একে অপরে রূপান্তর, CSV এবং XLSX (সারণি);<br>vCard, iCalendar ↔ CSV |
 | **3D মডেল**: GLB, glTF, STL, OBJ (+ MTL), 3MF, PLY;<br>FBX পাঠযোগ্য | একে অপরে রূপান্তর, PNG প্রিভিউ |
 | **ভৌগোলিক ভেক্টর**: Shapefile, GeoJSON, KML, KMZ, GPX<br>স্থানাঙ্কসহ CSV; Garmin FIT পাঠযোগ্য | একে অপরে রূপান্তর এবং CSV / XLSX / JSON;<br>প্রজেক্টেড উপাত্ত (UTM, Web Mercator, Lambert, Albers) WGS 84 দ্রাঘিমাংশ / অক্ষাংশ হিসেবে তৈরি হয় |

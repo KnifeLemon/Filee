@@ -5,18 +5,18 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 
 | Engine | How it gets there | Handles |
 |---|---|---|
-| ImageMagick (Magick.NET) | built in (library) | JPG, PNG, WEBP, TIFF, BMP, GIF, ICO, AVIF, JPEG XL, JPEG 2000, PSD/PSB, TGA, PPM, MNG, QOI, DDS, PCX, CUR, XPM, XBM, WBMP, PAM, PFM, SGI, Sun Raster, MIFF ↔ each other, and **APNG** (Filee's own reader and writer); HEIC (written with FFmpeg), camera RAW (LibRaw), DICOM (uncompressed ones by Filee's own reader), **FITS** (Filee's own reader; TIFF at the file's own depth by Filee's own writer), **SRTM elevation tiles (`.hgt`)** (Filee's own reader; signed 16-bit GeoTIFF by Filee's own writer), **CALS raster (`.cal`, `.cals`)** (Filee's own Type 1 reader wrapping CCITT Group 4 into TIFF), Photo CD, OpenEXR, Radiance HDR, EMF/WMF (Windows), the photo of an iPhone LIVP, the merged picture of a Krita KRA, a **Paint.NET PDN** (Filee's own reader and writer: layers merged as Paint.NET shows them, or kept between PDN and PSD/PSB), a **GIMP XCF** (Filee's own reader and writer: layers merged as GIMP shows them, or kept between XCF, PDN and PSD/PSB), a **Valve Texture VTF** (Filee's own reader and writer, for the Source engine and Garry's Mod), a **Blizzard Texture BLP** (Filee's own reader, for Warcraft III and World of Warcraft), **IFF ILBM / PBM** (`.lbm`, `.ilbm`, `.iff`; Filee's own reader, for Deluxe Paint on Amiga and MS-DOS), the icon of a Windows program or library (EXE, DLL) and a Windows **animated cursor** (ANI, Filee's own reader) read |
+| ImageMagick (Magick.NET) | built in (library) | JPG, PNG, WEBP, TIFF, BMP, GIF, ICO, AVIF, JPEG XL, JPEG 2000, PSD/PSB, TGA, PPM, MNG, QOI, DDS, PCX, CUR, XPM, XBM, WBMP, PAM, PFM, SGI, Sun Raster, MIFF, DPX ↔ each other, and **APNG** (Filee's own reader and writer); HEIC (written with FFmpeg), camera RAW (LibRaw), DICOM (uncompressed ones by Filee's own reader), **FITS** (Filee's own reader; TIFF at the file's own depth by Filee's own writer), **SRTM elevation tiles (`.hgt`)** (Filee's own reader; signed 16-bit GeoTIFF by Filee's own writer), **CALS raster (`.cal`, `.cals`)** (Filee's own Type 1 reader wrapping CCITT Group 4 into TIFF), Photo CD, OpenEXR, Radiance HDR, EMF/WMF (Windows), the photo of an iPhone LIVP, the merged picture of a Krita KRA or an OpenRaster ORA, a **Paint.NET PDN** (Filee's own reader and writer: layers merged as Paint.NET shows them, or kept between PDN and PSD/PSB), a **GIMP XCF** (Filee's own reader and writer: layers merged as GIMP shows them, or kept between XCF, PDN and PSD/PSB), a **Valve Texture VTF** (Filee's own reader and writer, for the Source engine and Garry's Mod), a **Blizzard Texture BLP** (Filee's own reader, for Warcraft III and World of Warcraft), **IFF ILBM / PBM** (`.lbm`, `.ilbm`, `.iff`; Filee's own reader, for Deluxe Paint on Amiga and MS-DOS), **Aseprite sprites (`.aseprite`)** (Filee's own reader: RGBA, grayscale or indexed pixels; layers and groups with their blend modes and opacity; cels clipped to the canvas; frame durations kept for GIF and other animated formats), the icon of a Windows program or library (EXE, DLL) and a Windows **animated cursor** (ANI, Filee's own reader) read |
 | Windows Imaging Component | part of Windows (Windows only) | **JPEG XR** (JXR, WDP, HDP; HDR screenshots of Windows) → the images ImageMagick writes, and PDF, ICNS, HEIC and SVG through PNG; HDR tone-mapped to SDR |
-| Vector graphics | built in (Svg.Skia, SkiaSharp, ACadSharp) | **SVG/SVGZ → PDF (vector) and images**, SVG ↔ SVGZ, **SVG → DXF** (→ DWG with the CAD engine), **raster images → SVG (tracing)**, PDF-compatible AI/AIT → PDF, **HP-GL / HP-GL/2 plot files (PLT) → SVG**, PDF and images (pen moves, packed PE polylines, arcs and filled polygons; text labels are not drawn), **Tajima DST, Janome JEF and Brother PES embroidery → SVG** (stitches as lines; DST has no thread colours, so a palette colour per thread, JEF and PES in their threads' Janome and Brother chart colours; → PNG, JPG, PDF from there), **Obsidian boards (JSON Canvas `.canvas`) → SVG** (→ PDF, PNG, … from there) **and Markdown** (→ DOCX, HTML, TXT, … from there), **XMind mind maps (`.xmind`) → SVG** (laid out by Filee itself, sheets stacked; → PNG, JPG, DXF, … from there) **and multi-page PDF** (one sheet per page), **draw.io diagrams (`.drawio`, `.dio`) → SVG** (the first page with something on it; → PNG, JPG, DXF, … from there) **and multi-page PDF**, **MOL chemical structures (V2000 `.mol`) → PNG, SVG** (→ PDF, JPG, … from there), **Gerber PCB layers → SVG** (RS-274X / X2, see [below](#gerber-pcb-layers); → PDF, PNG, DXF from there) |
+| Vector graphics | built in (Svg.Skia, SkiaSharp, ACadSharp) | **SVG/SVGZ → PDF (vector) and images**, SVG ↔ SVGZ, **SVG → DXF** (→ DWG with the CAD engine), **raster images → SVG (tracing)**, PDF-compatible AI/AIT → PDF, **HP-GL / HP-GL/2 plot files (PLT) → SVG**, PDF and images (pen moves, packed PE polylines, arcs and filled polygons; text labels are not drawn), **52 machine embroidery formats (including Tajima DST, Janome JEF, Brother PES, Melco EXP, Pfaff VP3, Husqvarna Viking HUS, Brother PEC, Singer XXX and Janome SEW) → SVG** (stitches shaded like thread and DST sequins as discs, or plain lines above 5,000 stitches, a sequin counting as 8, and for DXF / DWG; DST has no thread colours, so a palette colour per thread, JEF and PES in their threads' Janome and Brother chart colours; → PNG, JPG, PDF from there) **and into each other** (Filee's own readers and writers: each thread in the nearest chart colour, a JEF centred in its hoop; DST loses the colours, and its sequins aren't written to JEF or PES; nine popular targets sit in the Embroidery Formats folder, and a target equal to every selected file's own format is left out of the donut), **Obsidian boards (JSON Canvas `.canvas`) → SVG** (→ PDF, PNG, … from there) **and Markdown** (→ DOCX, HTML, TXT, … from there), **Excalidraw drawings (`.excalidraw`) → SVG** (→ PDF, PNG, … from there), **XMind mind maps (`.xmind`) → SVG** (laid out by Filee itself, sheets stacked; → PNG, JPG, DXF, … from there) **and multi-page PDF** (one sheet per page), **draw.io diagrams (`.drawio`, `.dio`) → SVG** (the first page with something on it; → PNG, JPG, DXF, … from there) **and multi-page PDF**, **MOL chemical structures (V2000 `.mol`) → PNG, SVG** (→ PDF, JPG, … from there), **Gerber PCB layers → SVG** (RS-274X / X2, see [below](#gerber-pcb-layers); → PDF, PNG, DXF from there) |
 | ICNS | built in | images → ICNS (16–1024 px), ICNS → images |
 | XPS reader | built in (SkiaSharp) | **XPS and OpenXPS → PDF** (vector, text kept as text; → images through PDFium), see [below](#xps-reader) |
 | PDFsharp | built in (library) | images → PDF (CMYK pictures stay CMYK; CALS raster embeds its CCITT Group 4 stream directly), merge, split, page ranges, page organising, lossless rotate and crop-box edits, pages per sheet (N-up), spreadsheet print-studio assembly, **compression** (smaller PDFs, see below), PDFs without their metadata |
 | PDFium | built in (library) | PDF → images (multi-page TIFF/GIF supported); CMYK pages → CMYK JPG/TIFF through Ghostscript when it is installed |
 | Unhwp | built in (library) | HWP/HWPX → TXT, Markdown, HTML (pictures in a `<name>_files` folder next to the Markdown, embedded in the HTML) |
-| Text & Markdown (Markdig) | built in (library) | **Markdown → HTML, TXT**; **TXT, LOG, CXLOG, PY, PAC, BAT, CMD, COMMAND, LUA, CSS, PS1, SQL, AHK, INI, RSC, C, H, CPP, CC, CXX, HPP, HH, HXX, CS, DART, HQL, DBML, JAVA, INO, PDE, JSP, JSX, TSX → UTF-8 TXT**, preserving source text without running scripts (and → PDF / DOCX through the HWPX writer, rhwp or LibreOffice) |
+| Text & Markdown (Markdig) | built in (library) | **Markdown → HTML, TXT**; **TXT, LOG, CXLOG, PY, PAC, BAT, CMD, COMMAND, LUA, CSS, PS1, SQL, AHK, INI, RSC, C, H, CPP, CC, CXX, HPP, HH, HXX, CS, DART, HQL, DBML, JAVA, INO, PDE, JSP, JSX, TSX, VBS, PATCH, DIFF → UTF-8 TXT**, preserving source text without running scripts (and → PDF / DOCX through the HWPX writer, rhwp or LibreOffice) |
 | Spreadsheets (ExcelDataReader for XLS and XLSB) | built in (library) | **XLSX, XLS, XLSB, ODS, CSV, TSV, OMV (jamovi, read only) → XLSX, ODS, CSV, TSV** (one CSV / TSV per sheet) |
 | Office Open XML | built in | **DOCM / DOTX / DOTM ↔ DOCX, XLSM / XLTX ↔ XLSX, PPTM / POTX / POTM / PPSX / PPSM ↔ PPTX** (macros removed for macro-free types) |
-| Fonts | built in | **TTF, OTF, WOFF, WOFF2, EOT ↔ each other**; **FON (NE monochrome FNT v2/v3, supported single-byte charsets) → TTF, OTF, WOFF, WOFF2, EOT only**; CFF (PostScript) outlines become TrueType for TTF and EOT |
+| Fonts | built in | **TTF, OTF, WOFF, WOFF2, EOT ↔ each other**; **FON (NE monochrome FNT v2/v3, supported single-byte charsets) and TTC / OTC collections → TTF, OTF, WOFF, WOFF2, EOT only**; CFF (PostScript) outlines become TrueType for TTF and EOT |
 | **HWPX writer** | built in | **DOCX (+ DOCM/DOTX/DOTM), XLSX (+ XLSM/XLTX), XLS, XLSB, ODS, CSV, TSV, PPTX (+ PPTM/POTX/POTM/PPSX/PPSM), PDF, OFD, HTML, MHTML, EPUB, MOBI/AZW3, FB2, HWPX, TXT, Markdown → HWPX** (and with rhwp → PDF and images); ODT, RTF, reStructuredText, LaTeX → HWPX with Pandoc |
 | **DOCX writer** | built in | **HWPX (and HWP through rhwp), PDF, OFD, HTML, MHTML, EPUB, MOBI/AZW3, FB2, Markdown, TXT, XLSX, XLS, XLSB, ODS, CSV, PPTX (+ variants) → DOCX** |
 | PDF text | built in (PdfPig) | **PDF → TXT, Markdown** (reading order, also two columns; Markdown keeps headings, emphasis, links and the pictures; no OCR) |
@@ -26,7 +26,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | E-mail | built in (MimeKit, MsgReader) | **EML, Outlook MSG → HTML** (headers + body, inline pictures), **TXT**, **ZIP** (the attachments); **MSG → EML**; **Outlook PST → ZIP / folder** (one EML per message, in its PST folders); **MHTML → HTML** (the saved page in one file, pictures inlined; on to PDF, DOCX, HWPX, TXT, Markdown, EPUB from there) |
 | Signed files | built in (System.Security.Cryptography.Pkcs) | **P7M → the signed file inside** (CMS / PKCS #7, CAdES: Italian e-invoices `*.xml.p7m`, signed PDFs `*.pdf.p7m`), then on from its format (P7M → PDF → JPG); the signature isn't checked |
 | HLS playlists | built in | **M3U8 → TS or MP4** (local, unencrypted HLS playlists whose MPEG-TS or fragmented MP4 segments sit in the same folder), joined by byte-concatenation without FFmpeg, then converted on through FFmpeg's video/audio routes |
-| Data | built in (System.Text.Json, YamlDotNet, Tomlyn, System.Xml) | **JSON, JSON Lines, YAML, TOML, XML, CSV ↔ each other** (CSV for tables); **vCard, iCalendar ↔ CSV**; **property lists (.plist, XML and binary) → each of them and TXT**; **Access Jet 4 databases (.mdb) → JSON**; **Sogou Pinyin dictionaries (.scel) → TXT, Rime YAML**; **NEXUS, FASTA, PHYLIP sequence alignments ↔ each other**; **SnapGene DNA (.dna) → FASTA, GenBank (.gb)**; FreeMASTER oscilloscope TXT → CSV; spreadsheets, contacts and events reach JSON / YAML / TOML / XML through CSV |
+| Data | built in (System.Text.Json, YamlDotNet, Tomlyn, System.Xml) | **JSON, JSON Lines, YAML, TOML, XML, CSV ↔ each other** (CSV for tables); **vCard, iCalendar ↔ CSV**; **RIS references (.ris) → CSV**; **property lists (.plist, XML and binary) → each of them and TXT**; **Access Jet 4 databases (.mdb) → JSON**; **Sogou Pinyin dictionaries (.scel) → TXT, Rime YAML**; **NEXUS, FASTA, PHYLIP sequence alignments ↔ each other**; **SnapGene DNA (.dna) → FASTA, GenBank (.gb)**; FreeMASTER oscilloscope TXT → CSV; spreadsheets, contacts and events reach JSON / YAML / TOML / XML through CSV |
 | Final Cut Pro XML | built in | **Final Cut Pro X timelines (`.fcpxml`, 1.6–1.11) → Final Cut Pro 7 XML (`.xml`, `<xmeml version="4">`)** for Adobe Premiere Pro and DaVinci Resolve: sequence frame rate and timecode, spine clips, gaps, connected clips on higher video / extra audio tracks, synchronized clips (`sync-clip`) with their video and separate sound trimmed to the sync clip's window, disabled clips, stereo audio tracks linked to picture; clips with only their picture or only their sound on (`srcEnable`), the picked clip of an audition; transitions become cuts, speed changes stay normal speed, and the first project sequence is converted. Titles, generators and multicam (`mc-clip`) are left out, with a notice; clips connected to a title or a multicam clip are kept |
 | **E-books** | built in | **EPUB, MOBI/AZW/AZW3/PRC, FB2, HTMLZ, TXTZ → EPUB, HWPX (→ PDF), TXT, HTML, Markdown, FB2, HTMLZ, TXTZ**; HTML, Markdown, TXT, DOCX → EPUB/FB2/HTMLZ/TXTZ; HTML → TXT; comics CBZ/CBR/CB7/CBT/CBC → PDF, EPUB, CBZ; PDF → CBZ; ZIP → CBZ, RAR → CBR (copied as they are); AZW4 → PDF; **EPUB ↔ KEPUB** (Kobo) |
 | CAD (ACadSharp + built-in renderer) | built in (library) | **DWG ↔ DXF**; DWG/DXF → **PDF** (vector), **SVG**, PNG, JPG, WEBP, TIFF, BMP, GIF, ICO, AVIF |
@@ -34,6 +34,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | **Subtitles** | built in | **SRT, ASS/SSA, WebVTT, SAMI (SMI), LRC, KuGou KRC, TTML, MicroDVD, SCC → SRT, ASS, WebVTT, SAMI, LRC, TTML, MicroDVD, TXT**, always UTF-8 (Korean CP949 / EUC-KR files read correctly); **Blu-ray picture subtitles (`.sup`)** read by Filee's own PGS reader, and **the subtitles of a DVD image or folder (`.iso`, `.ifo`)** by its DVD subpicture reader, text recognized with Tesseract or Apple Vision (see *Text recognition (OCR)*) |
 | Color palettes | built in | **PAL (RIFF, JASC-PAL or a raw 768-byte palette), GIMP GPL, Adobe ACT → GPL, ACT**, a list of HEX codes (**TXT, JSON**) or a **swatch (SVG**; → PNG, JPG, PDF from there), see [below](#color-palettes-pal-gpl-act) |
 | **MIDI** | built in | **Standard MIDI files (`.mid`, `.midi`, format 0 and 1, or RIFF RMID) → MusicXML 4.0 partwise (`.musicxml`)**, see [below](#midi--musicxml) |
+| **Audacity projects** | built in | **Audacity 3 and 4 projects (`.aup3`, `.aup4`) → 32-bit float WAV**, then FFmpeg to the other audio formats, see [below](#audacity-projects) |
 | 3D models (SharpGLTF for glTF) | built in (library) | **GLB, glTF, STL, OBJ (+ MTL), 3MF, PLY ↔ each other**; FBX, 3DS → each of them; → PNG, JPG, … (an isometric preview) |
 | Pictures to 3D relief | built in | **PNG, JPG, WEBP, … (every picture ImageMagick reads) → GLB, glTF, STL, OBJ, 3MF, PLY**: a relief, brighter areas higher |
 | **Geospatial vector data** | built in | **GeoJSON, KML, KMZ, GPX, RTZ, Shapefile ↔ each other and CSV** (longitude / latitude or WKT); Garmin FIT (activities), OpenStreetMap XML (`.osm`) and OGC GeoPackage vector tables (`.gpkg`), all read only, → each of them and CSV; projected Shapefiles and GeoPackages (UTM, Web Mercator, Lambert, Albers) are converted to WGS 84; through CSV to XLSX, JSON, … (see below) |
@@ -47,9 +48,10 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | Apple Vision | part of macOS (Mac only) | **text recognition (OCR) on a Mac**, the same step as Tesseract without a download (scans, pictures, Blu-ray `.sup` and DVD subtitles); Tesseract reads the languages Vision doesn't (see "Apple Vision on macOS") |
 | FFmpeg | **optional download** (~100 MB, 272 MB on disk) | **all video and audio**: video ↔ video (H.264, HEVC, AV1), video → animated GIF / APNG / WebP, a still frame or every frame, audio and subtitle extraction, audio ↔ audio (also APE, WavPack, TTA, DSD, DTS, ALAC, …), GIF, APNG and photos → MP4/WEBM/MOV, Live / Motion Photos → their video, a clip of a video → an iPhone Live Photo or Android Motion Photo (experimental), images → HEIC, clips or audio files joined into one, pictures → a slideshow MP4, numbered image sequences → video (MP4/MOV/MKV/WebM), a video split into parts every so often or into equal parts (copied, not encoded), copies without metadata (see "Media tools") |
 | Calibre | **optional download** (~297 MB on Windows, 660 MB on disk) | rare e-book formats: LIT, LRF, CHM, PDB, PML, RB, SNB, TCR, OEB → EPUB; EPUB → MOBI, AZW3, LIT, LRF, PDB, PML, RB, SNB, TCR; e-books → PDF (ranked above the HWPX writer, see below) |
+| Mayo | **optional download** (Windows x64 and Windows 11 on ARM: ~46 MB download, ~115 MB on disk. Linux x64 and ARM64: ~47–50 MB download, ~140 MB on disk.) | **STEP (.step, .stp) → GLB**. The built-in 3D engine converts that GLB to other meshes and pictures, with a picture route to PDF. |
 | WeasyPrint | **optional download** (Windows only for now; ~32 MB, 65 MB on disk) | **HTML, Markdown, EML, MSG, MHTML → PDF** laid out as a browser prints them (headings, tables, bold, Arabic and Indic shaping), instead of the built-in route; nothing changes without it (see below) |
 | Whisper | **optional download** on Windows (~157 MB with model, ~160 MB on disk); on Linux and macOS your own `whisper-cli` and model | **Speech-to-text transcription**: video and audio → SRT subtitles or plain TXT in ~100 languages using OpenAI Whisper (whisper.cpp); runs locally and offline; needs FFmpeg |
-| ExifTool | **optional download** (~11 MB on Windows, ~8 MB elsewhere; 30 MB on disk) | **the Metadata tool**: reads every metadata field of pictures, PDFs, video and sound, and writes changes into a copy in the file's own format without re-encoding it (JPG, PNG, TIFF, WEBP, HEIC, AVIF, JPEG XL, GIF, PSD, camera RAW, PDF, MP4, MOV, M4A, 3GP, …; not MP3, FLAC, WAV, MKV, AVI or BMP, which it shows read-only). Without it the Metadata tool shows nothing and offers it. Also copies **a camera RAW file's EXIF** into the pictures converted from it, and reads whether its camera's JPEG is Adobe RGB, see *Camera RAW* below |
+| ExifTool | **optional download** (~11 MB on Windows, ~8 MB elsewhere; 30 MB on disk) | **the Metadata tool**: reads every metadata field of pictures, PDFs, video and sound, and writes changes into a copy in the file's own format without re-encoding it (JPG, PNG, TIFF, WEBP, HEIC, AVIF, JPEG XL, GIF, PSD, camera RAW, PDF, MP4, MOV, M4A, 3GP, …; not MP3, FLAC, WAV, MKV, AVI or BMP, which it shows read-only). Without it the Metadata tool shows nothing and offers it. **Shift dates** reads and writes the dates of photos through it too (100 files to a read, a run that fails read again a file at a time; EXIF, XMP and IPTC dates and their zones, years 1 to 9999; never GPS dates, maker notes or videos; the dates on disk only with *Replace the original*; see ARCHITECTURE.md, *Shift dates tool*); without it that window offers it the same way. Also copies **a camera RAW file's EXIF** into the pictures converted from it, and reads whether its camera's JPEG is Adobe RGB, see *Camera RAW* below |
 
 DOCX, XLSX, XLS, XLSB, ODS and PPTX → PDF need neither Microsoft Office nor LibreOffice: they are read in-process, written as HWPX
 and rendered by rhwp. Anything the built-in readers understand (including PDF) is written as DOCX by the DOCX writer.
@@ -88,7 +90,7 @@ the same on every PC. An external engine is looked for in this order:
 1. a copy the user picked in Settings → *Engines*;
 2. Filee's own copy (bundled or downloaded);
 3. a copy already on the computer: on `PATH`, in Homebrew's and the usual Unix folders, or where the LibreOffice,
-   calibre, Ghostscript and Tesseract installers put it (not for WeasyPrint — see *WeasyPrint* — rhwp or 7-Zip). On
+   calibre, Ghostscript and Tesseract installers put it (not for WeasyPrint — see *WeasyPrint* — Mayo, rhwp or 7-Zip). On
    Windows, FFmpeg, Tesseract and Whisper are also looked for last in the native environments (`ucrt64`, `clang64`,
    `mingw64`, with `clangarm64` first on ARM64) of an MSYS2 installed with its installer, found from its Windows
    uninstall record. An MSYS2 unpacked from the self-extracting archive leaves no uninstall record, so put its
@@ -145,6 +147,9 @@ they can be installed or removed later in Settings → *Engines*. A conversion t
   no registry entries, no admin rights. LibreOffice's help, gallery and most dictionaries are removed afterwards
   (~500 MB). msiexec gets the real paths of the package, the target and its log: the Windows Installer service won't
   follow a junction a user made (error 1620 or 1622, #527), as when `AppData\Local` was moved to another drive.
+- Mayo comes as a ZIP on Windows and an AppImage on Linux. The AppImage is never run: Filee's own
+  7-Zip unpacks it (`appimage` kind), and its `usr` folder is installed, with `bin/mayo-conv`, the bundled libraries
+  and their notices. So FUSE isn't needed.
 - Ghostscript comes from conda-forge (Artifex publishes only an NSIS installer): a `.conda` package is a zip with a
   zstd tarball, of which only `Library/bin` is unpacked (SharpCompress; `fetch-engines.ps1` uses Windows' `tar.exe`).
   Its fonts and resources are compiled into `gsdll64.dll`. The Microsoft C++ runtime it was built against
@@ -171,6 +176,7 @@ the runtime next to every program that needs it and does not ship it (`Infrastru
 | Ghostscript (download) | `vcruntime` component copied next to `gswin64c.exe` (`EngineInstaller`, `fetch-engines.ps1`) |
 | LibreOffice (download) | its own copy, which the administrative install leaves in `System64`, copied into `program/` (`EngineInstaller`, `fetch-engines.ps1`; `LibreOfficeConverter` also repairs a copy installed by an earlier Filee) |
 | calibre, Java (downloads) | ship their own next to their programs (`app/bin`, `bin`) |
+| Mayo (download) | ships its own Microsoft Visual C++ runtime DLLs next to mayo-conv.exe |
 | WeasyPrint (download) | ships its own (the MinGW / UCRT runtime and `VCRUNTIME140.dll` of its Python) in `_internal` |
 | 7-Zip, FFmpeg (GyanD), Tesseract (UB Mannheim, MinGW), Pandoc, PDFium, SkiaSharp / HarfBuzz, Magick.Native, the Explorer menu DLL, .NET | import neither (static runtime or MinGW / GHC builds) |
 
@@ -342,7 +348,7 @@ so a separate ARM64 one would break their updates.
   real cursor, type 2, clicking at the top left corner, or, from a CUR or ANI, where the source's hotspot is once the
   picture is resized, turned or mirrored), XPM,
   XBM and WBMP (1-bit), PAM, PFM, SGI (`.sgi`, `.rgb`, `.rgba`, `.bw`, always read as SGI; ImageMagick would take
-  `.rgb` for headerless pixels), Sun Raster (`.ras`, `.sun`) and MIFF. XBM, WBMP, PFM, PCX and Sun Raster are written
+  `.rgb` for headerless pixels), Sun Raster (`.ras`, `.sun`), MIFF and DPX. XBM, WBMP, PFM, PCX and Sun Raster are written
   without transparency (flattened onto the preset's background): PFM has none, and the alpha planes ImageMagick can
   put into PCX and Sun Raster are read by hardly any other program. Not offered: PICT, because ImageMagick can't read
   back direct-colour PICTs wider than about 130 pixels that it wrote itself.
@@ -436,6 +442,41 @@ so a separate ARM64 one would break their updates.
 - **Rotate and flip** happen after the EXIF orientation is applied, in the one step of a route that turns images
   (`IImageTransformer`). There is no lossless JPEG rotation: a turned JPEG is re-encoded, at its own estimated quality
   when that is lower than the preset's, so a phone photo saved at 75 doesn't come back bigger at 95.
+- **Logo watermark** (preset card *Watermark*, `ImageOptions.Watermark`, #2093; `Magick/Watermarker.cs`) puts a logo on
+  every picture a preset writes, in the same step of the route as rotate and flip, after the picture is upright, resized
+  and made black and white, before a background or frame is added. The card is offered where the editor shows the image
+  options (a picture target, not a tool, GeoTIFF bands split or Live Photo), and a shared preset of another kind comes
+  in without it. A file whose route has no step that changes pictures fails rather than being written without the logo
+  ("works on images only"). PDFs keep their own text watermark.
+  - **The logo** is a PNG, WebP or SVG file of at most 32 MB and 3000 × 3000 pixels (an SVG is drawn at 3000 pixels
+    on its longer side when it is chosen, and kept as that picture; an animated WebP is refused). When it is chosen,
+    Filee copies it into the `watermarks` folder of its data folder, named by its content (the first 16 bytes of its
+    SHA-256), and the preset names only that copy: moving or deleting the original doesn't break the preset, and the
+    preset says nothing about where one's files are. When the app starts it removes copies that no preset and no
+    history entry names and that no conversion has used for 30 days, and removes none while the presets or history
+    can't be read. A preset shared, exported or installed from the gallery keeps its watermark settings but not the
+    logo; its pictures fail ("the watermark logo is missing") until a logo is chosen. A logo that can't be read also
+    fails the picture rather than writing it without the watermark. A portable Filee's first start copies the logos
+    with the presets or history; the command line reads the logos of the data folder it uses.
+  - **Place and size** are parts of each picture's shorter side, so a logo looks the same on tall, wide and panorama
+    pictures: its longer side is 2–60 % of the shorter side (25 % by default), placed at one of nine places with a
+    margin of 0–20 % (4 %), and always kept inside the picture. Opacity is 5–100 % (85 %).
+  - **Colour.** *Automatic* (the default) turns a white, grey or black logo into whichever of white and black stands
+    out against the part of the picture under it: black when that part's mean relative luminance is above
+    √(1.05 × 0.05) − 0.05 ≈ 0.18, where the two have the same WCAG contrast. Transparent parts count as the preset's
+    background colour, or as Add background's colour (the middle of its gradient) when the picture is set on one; a
+    picture behind isn't read for this. A logo in colour (more than 1 in 20 of its visible pixels with channels more
+    than 24 apart) keeps its colours, also on a black-and-white preset; so does one with both light and dark parts
+    (more than 1 in 20 of its visible pixels each in the top and bottom thirds of brightness), such as a mark on white
+    saved without transparency, which one colour would make a solid block. *White* and *Black* make any logo that
+    colour. An animation gets one colour, judged on its first frame, so the logo doesn't flicker; the pages of a
+    document each get their own.
+  - **Colours of the picture.** The logo's sRGB colours are brought into a picture's own colour profile (Adobe RGB, a
+    CMYK print profile such as FOGRA39) before it is laid on, so a brand colour stays that colour; a CMYK picture
+    without a profile gets ImageMagick's plain conversion.
+  - **One watermark per picture written:** each page of a PDF or multi-page TIFF turned into pictures, each frame of an
+    animation, one on a picture merged from several. "Only if smaller" never keeps the original in place of a
+    watermarked result, since the original has no watermark; the compression window's estimate says so too.
 - **Layered files.** PSD/PSB convert from Photoshop's composite (ImageMagick merges the layers when a file was saved
   without "maximize compatibility"). GIMP's XCF and Paint.NET's PDN are read by Filee itself (below).
 - **LIVP** (an iPhone Live Photo as iCloud downloads it: a ZIP of the photo, HEIC or JPEG, and its MOV) is read as its
@@ -455,6 +496,10 @@ so a separate ARM64 one would break their updates.
   without one gives a clear error. Krita's backup of the previous save, `name.kra~`, is the same file and is read the
   same way; its output is named `name.png`. Watch folders skip it (and any name ending in `~`), as it is written next
   to the drawing on every save.
+- **ORA** (OpenRaster layered art, written by Krita, MyPaint and GIMP: a ZIP of the layers and the stack's XML) is read
+  as the merged picture its editor stores at its top for other programs (`mergedimage.png`, `OpenRaster.ReadMerged`, at
+  most 256 MB, in memory), the same way as a Krita file, so it looks as it does in its editor. A file without one gives
+  a clear error. Exporting it as PNG from Krita, MyPaint or GIMP is the fallback.
 - **PDN** (Paint.NET's own file) is read by Filee itself (`PaintNet`): an XML header, the document in .NET binary
   serialization, read as plain data with System.Formats.Nrbf (no type it names is ever created), then each layer's BGRA
   pixels in gzip-compressed chunks. For PNG, JPG and every other target the visible layers are merged with Paint.NET's
@@ -528,6 +573,13 @@ so a separate ARM64 one would break their updates.
   without aspect-ratio scaling. Non-picture IFF forms (`8SVX`, `ANIM`, …), missing `BMHD`/`BODY` chunks, unsupported
   plane counts, truncated streams and images over the 256-million-pixel budget are refused before allocating pixel
   buffers.
+- **Aseprite sprites** (#2351: `.aseprite`, also from LibreSprite) are read by Filee itself (`Aseprite`, read only):
+  32-bit RGBA, 16-bit grayscale and 8-bit indexed pixels, raw, zlib-compressed and linked cels, all 19 blend modes, and
+  a palette that changes between frames. Cels are stacked by layer and z-index. The layers of a group are drawn straight
+  onto the sprite, unless its header says groups are composited on their own; then the group's opacity and blend mode
+  apply too. Hidden and reference layers are left out. Tilemap layers, sprites over the 256-million-pixel budget (all
+  frames together, and all cels together) and small files that would draw large cels over and over are refused. The
+  `.ase` extension isn't taken: Adobe's colour swatches use it too.
 - **EXE / DLL** (a Windows program or library, #1188) is read as its icon, the one Explorer shows: the first icon group
   of its resources, put back together as an `.ico` in memory (`ProgramIcon`, Filee's own reader for 32 and 64-bit PE
   files; only the headers and the icon are read, at most 64 MB, and the file is never loaded or run). To ICO it is
@@ -610,6 +662,21 @@ so a separate ARM64 one would break their updates.
   px a side, 100,000 characters a card, an SVG of at most 96 MB): a `.canvas` without a `nodes` or `edges` array is
   refused as not a canvas, one without cards as empty, a damaged one with a clear error. Cards of an unknown type and
   lines to a missing card are left out, as Obsidian does.
+- **Excalidraw drawings** (`.excalidraw`, #2480, read only; `Vector/Excalidraw/`) are read by Filee itself and drawn as
+  SVG (then PDF, PNG and the other pictures through the vector engine). The JSON scene's elements are drawn in their
+  saved z-order: rectangles, ellipses (whole or wedges), diamonds, sticky notes, lines, arrows, freehand strokes,
+  text and embedded pictures. Position, rotation, stroke and fill colours, opacity, dashes, arrow heads (other
+  arrow-head kinds fall back to a plain arrow), text alignment (left to right) and picture crops, flips and
+  transparency are kept; clean vector strokes and flat fills replace
+  rough.js's hand-drawn jitter and hachure texture, and the Excalidraw fonts fall back to Filee's installed sans-serif
+  and CJK fonts. Sticky notes keep their box and text, without the fold, shadow or date footer. Frames are containers:
+  their outlines and names aren't drawn, their children are clipped to the frame and take its opacity, and arrows and
+  arrow labels aren't clipped. Element types Filee doesn't know yet and missing or damaged embedded pictures are left
+  out with a notice (a supported element left in the output is never silently dropped). Files are checked before
+  drawing (32 MB, 10,000 elements, 1,000,000 path points, coordinates within ±1,000,000, 200,000 px extent, 100,000
+  characters of text, an SVG of at most 96 MB); embedded PNG, JPEG, WebP and GIF data URLs are checked before
+  decoding (16,384 px a side and 100 megapixels all pictures together, 64 MB stored together), other URLs are never
+  read or fetched, and the output is written through a sibling temp file.
 - **MOL chemical structures** (`.mol`, MDL CTfile V2000, #954, read only; `Vector/Chemistry/`) are read by Filee itself
   and rendered directly to **PNG** and **SVG** with SkiaSharp (PDF and other picture formats follow from there). The
   file's 2D coordinates (Z ignored) are scaled so the median bond length is 60 px on a white background with black
@@ -652,11 +719,14 @@ so a separate ARM64 one would break their updates.
   multi-page TIFF, long images, size limits). `Pdf/PdfCmykContent.cs` decides per document with PdfPig, from the
   first 20 selected pages: DeviceCMYK colours (`k` / `K`, also inside forms), four-channel ICC colour spaces,
   Separation / DeviceN (spot colours), CMYK pictures and gradients. DeviceCMYK values come out as the document gives
-  them (Ghostscript's default CMYK profile is both their source and the output). When the PDF has an output intent
-  with a CMYK profile (PDF/X), Ghostscript renders into that profile and the picture carries it; otherwise the picture
-  is untagged CMYK, which keeps the numbers and leaves the profile to the print shop (Ghostscript's own default
-  profile is removed). RGB documents, a grayscale preset, other targets (PNG, WebP, …), a PDF PdfPig can't read and
-  PCs without Ghostscript keep PDFium's RGB rendering. When a CMYK file comes out in RGB only because Ghostscript is
+  them (Ghostscript's default CMYK profile is both their source and the output). When the colour spaces embed one CMYK
+  ICC profile (Illustrator print files often do, such as Japan Color 2001 Coated) and there is no output intent,
+  Ghostscript uses that profile at both ends too, so its ink values stay as written; several different embedded
+  profiles are not guessed. When the PDF has an output intent with a CMYK profile (PDF/X), Ghostscript renders into
+  that profile and the picture carries it; otherwise the picture is untagged CMYK, which keeps the numbers and leaves
+  the profile to the print shop (Ghostscript's own default profile is removed). RGB documents, a grayscale preset,
+  other targets (PNG, WebP, …), a PDF PdfPig can't read and PCs without Ghostscript keep PDFium's RGB rendering.
+  When a CMYK file comes out in RGB only because Ghostscript is
   missing or failed on it, the result says so (`notice.cmyk_needs_ghostscript`, `notice.cmyk_render_failed`): print
   work shouldn't change colour unseen.
 - EPS and PS → PNG go straight through Ghostscript's `pngalpha` device, so the background stays transparent;
@@ -899,6 +969,10 @@ extension, and the file must then have an NE header with FNT resources.
   spacing but receive no text mapping; charset hints cannot recover the meaning of custom glyphs. PE resources, vector or
   externally stored bitmaps, color FNT, standalone `.fnt` files and double-byte or unrecognized charsets are not
   supported. FON cannot be an output format.
+- **TTC / OTC → TTF, OTF, WOFF, WOFF2, EOT** (input only): one file for each font of the collection, named after the
+  font (`msyh-Microsoft YaHei UI.ttf`), or `Name.ttf` when it holds one. A collection with another extension is
+  recognised by its content. Tables the fonts share are written into each file, so together they are larger than the
+  collection. Every font is read before the first file is written, so a damaged collection leaves nothing behind.
 - Not supported: CFF2 (variable) outlines to TTF or EOT (to WOFF, WOFF2 and OTF they convert), writing font
   collections, and WOFF/WOFF2 extended metadata (dropped).
 
@@ -1101,6 +1175,11 @@ their pages straight into a PDF with SkiaSharp (`SKDocument.CreatePdf`), with no
 other images come from that PDF through PDFium. Both are read only (`Writable: false`) and open with the office
 donut.
 
+Autodesk's DWFx (`.dwfx`, #999) is an XPS package as well: its 2D sheets are XPS FixedPages that the package's
+`fixedrepresentation` relationship lists, beside the DWF parts (`DWFDocumentSequence.dwfseq`), which are ignored. So the
+same reader draws each sheet as a PDF page. Only those XPS pages are drawn, not 3D models; old binary DWF (`.dwf`)
+isn't read.
+
 - **Package** (`Xps/XpsPackage.cs`, read like `Ofd/OfdPackage.cs`): `_rels/.rels` → the FixedDocumentSequence → its
   documents → their pages. Part names are percent-decoded and compared case-insensitively, a part split into
   interleaved pieces is read as one, and references are resolved against the referring part (or the root for "/…");
@@ -1231,6 +1310,51 @@ which comes with Filee.
 - It runs before the other options of the preset (grayscale, page range, compression). Presets that merge files into one PDF
   don't offer it: PDFs are merged as they are.
 
+## Cleaning up a PDF
+
+"Clean up PDF" (#2091, `PdfOptions.CleanUp`) takes out what a PDF holds that isn't drawn on its pages.
+`Pdf/PdfCleanUp.cs` does it with PDFsharp, as the first part of the PDF finishing (`PdfFinishing`), so it runs on every
+PDF the preset writes, whichever engine made it, and once on a merged PDF. PDF → PDF with nothing else to do opens the
+whole document (as *Remove metadata* does), so the form and bookmarks are still there to be cleaned.
+
+- **What goes**: the document information and every XMP packet (`StripMetadata`), attachments (the `EmbeddedFiles` name
+  tree, associated files `/AF`, file attachment notes, portfolios), JavaScript and every action (document, page, field
+  and annotation actions, `/AA`), links and comments (every annotation that isn't a form field's widget), form values
+  (`/V`, `/RV`, `/DV`, `/I`, XFA), page thumbnails, article threads and the apps' private data (`/PieceInfo`). PDFsharp
+  writes the file again whole with only the objects still referred to, so earlier saved versions (incremental updates)
+  go too, and its own name is blanked (`PdfScrub`).
+- **What stays**: the pages, form fields (empty: check boxes and radio buttons off, text and list fields without the
+  drawing of their value and `/NeedAppearances` set) and bookmarks and an opening view that jump to a place in the
+  document (`/GoTo`); a bookmark's link out of the document goes.
+- **The check** (`PdfCleanUp.Leftover`): the saved copy is read again, every object in it, before it replaces the
+  output. One `startxref` only, no document information but the time of the save, no XMP packet but the one PDFsharp
+  writes on every save, none of the catalog and page entries above, no annotation but widgets, no action but jumps, no attachment, signature or field value. Anything found refuses
+  the file (`error.pdf_clean_leftover`, with what was found), and the job writes nothing.
+- **Signed PDFs**: cleaning breaks a signature, so the donut asks first (`AskedSignatures`,
+  `clean_up_pdf.signed_warning`); yes sets `PdfOptions.RemoveSignatures` for that conversion only (never saved), no
+  leaves the signed files out. Watch folders and the command line can't ask: a signed PDF is refused there
+  (`error.pdf_clean_signed`).
+- **Locked PDFs**: one locked against changes (an owner password; it opens without one) can only be copied page by page,
+  without the lock: it is cleaned and the file says so (`notice.pdf_clean_unlocked`). One that needs a password to open
+  fails as other PDF conversions do.
+- Not covered: hidden layers (optional content), text drawn off the page or in white, the EXIF data inside a photo on a
+  page, and what the pages themselves show; that is the Black box's (#2091).
+
+## Rasterizing a PDF
+
+"Rasterize PDF" (#2417, `PdfOptions.Rasterize`) turns every page into one picture and writes the pictures into a new PDF,
+so its text can't be selected or copied. `PdfSharpConverter.RasterizeThenConvertAsync` does it with PDFium and PDFsharp.
+
+- **The page** keeps the size it shows: its crop box, turned by `/Rotate`. Annotations and form fields are drawn in.
+- **The picture** is drawn at the preset's DPI (150) and kept lossless, or as a JPEG at quality 90 when that is less than
+  half the size, as it is for photos and scans.
+- **What goes**: the text layer, form fields, links, comments, attachments and signatures; none of them is copied.
+- The preset's other options (page range, splitting, sheets, grayscale, compression) run on the new PDF. A text
+  watermark or page numbers are written afterwards, as text.
+- **Limits**: 14,400 points and 65,535 pixels a side, 256 megapixels a page, and 1 GB of encoded pictures, which PDFsharp
+  holds in memory until it saves. The number of pages isn't limited.
+- It isn't copy protection: text recognition (OCR) reads the pictures again.
+
 ## PDF compression
 
 "Compress PDF" (and any PDF → PDF preset with *Compress* set, also with a page range or split into files) makes a
@@ -1255,6 +1379,13 @@ PDFsharp and Magick.NET; nothing has to be installed.
   (palette) pictures, spot colours, JPEG 2000, JBIG2, CCITT and pictures with a colour-key mask stay as they are.
 - **Transparency**: a soft mask is scaled with its picture and kept lossless, so transparent parts stay transparent.
 - **Duplicates**: a picture stored more than once with the same data (a logo embedded again on every page) is kept once.
+- **Numbers in drawings**: `Pdf/PdfContentRounding.cs` rounds the coordinates of paths (`m`, `l`, `c`, `v`, `y`,
+  `re`) in the content of the pages and of the forms they draw to 2 decimals of a point (3 at High quality), with one
+  more decimal for each tenfold enlargement by `cm` or a form's `/Matrix`. Every other number (`cm` itself, text
+  matrices, font sizes, colours) and inline images are copied byte for byte; forms reached only from annotations or
+  patterns stay as they are. A form is replaced only when it gets shorter. Design programs write 4 to 6 decimals,
+  which is most of a vector drawing's size: a 26-page brochure went from 12.4 MB to 8.9 MB with no pixel changed at
+  200 dpi.
 - **Everything else**: every stream is deflated at the highest level when that's smaller; page thumbnails and other
   applications' private data (`PieceInfo`, such as Illustrator's editing data) are removed, as are unused objects.
   When the preset doesn't keep metadata, the XMP metadata of pages and pictures goes too. The document's own XMP is
@@ -1634,6 +1765,15 @@ Start (or End when no Start); offsets in other years, including past years, may 
 VTIMEZONE definition is not preserved, and only these columns are supported rather than arbitrary calendar data.
 VALARM, X-properties, VJOURNAL, VFREEBUSY, binary attachments and other unsupported properties are lost.
 
+**RIS references** (`Data/RisReferences.cs`, own parser, read only, #2386): the lists Zotero, EndNote, Mendeley and
+journal sites export → CSV, one row per reference, with these 19 columns: `Type`, `Title`, `Authors`, `Editors`,
+`Year`, `Date`, `Publication`, `Volume`, `Issue`, `Pages`, `Publisher`, `Place`, `DOI`, `ISSN / ISBN`, `URL`,
+`Language`, `Keywords`, `Abstract`, `Notes`. Where programs use different tags for the same thing (`TI` / `T1`,
+`PY` / `Y1`, `JF` / `T2` / `JO`), the first one with a value counts; repeated authors, keywords, notes and links are
+joined with `; `. `Type` keeps the RIS code (`JOUR`, `BOOK`, …), dates are written as ISO 8601, and page ranges with an
+en dash, since spreadsheets read `3-12` as a date. Values that go on over several lines are joined, and a missing `ER`
+line is tolerated. Other tags (accession numbers, attachments, custom fields) are left out.
+
 ## Color palettes (PAL, GPL, ACT)
 
 The palette engine (`Palettes/PaletteConverter.cs`, id `palette`, #1615) reads a palette into one list of colours and
@@ -1650,6 +1790,24 @@ writes it again. It needs no external program.
 
 A `.pal` in any other layout (some programs wrote their own, with headers of their own) is refused as unsupported
 instead of being guessed at. Files over 1 MB are not palettes and are refused too.
+
+## Audacity projects
+
+The Audacity engine (`Media/Audacity/`, id `audacity`, #1767) reads Audacity 3 and 4 projects (`.aup3`, `.aup4`):
+SQLite databases, read with Filee's own reader (`Geo/GeoPackage/SqliteFile.cs`), with the layout in Audacity's binary
+XML and the audio in `sampleblocks` (16-bit, 24-bit and 32-bit float). It places the clips, applies clip and track
+gain, volume envelopes, pan, mute and solo, and mixes the tracks down at the project's rate to a 32-bit float WAV,
+which FFmpeg turns into MP3, M4A, FLAC and the rest.
+
+- **Not Audacity's own export:** realtime effects and time tracks aren't applied, and time-stretched or pitch-shifted
+  clips are left out. The file's result says so, with how many.
+- The mix is mono when every audible track is mono and centred, else stereo. Sums over full scale stay in the float
+  WAV; nothing is normalised, so an integer format such as FLAC clips them.
+- Unsaved work (the `autosave` table) and committed changes in a `-wal` file beside the project are read; neither file
+  is changed.
+- **Limits:** 256 tracks, 10,000 clips, 200,000 blocks and envelope points, a 32 MB document, and a mix of at most
+  12 hours and the 4 GB a WAV holds (about 3 hours 20 minutes of stereo at 44.1 kHz).
+- The old `.aup` format (XML beside a `_data` folder) isn't read.
 
 ## MIDI → MusicXML
 
@@ -1857,7 +2015,25 @@ to draw). G-code is a read-only CAD format (fields: 3D models and CAD).
 fills one in-memory model (`Model3D`: parts with positions, normals, UVs, vertex colours and triangles; materials
 with a base colour and a base colour texture) and every writer takes it, so each pair is one step. glTF and GLB are
 read and written with [SharpGLTF](https://github.com/vpenades/SharpGLTF) (MIT); STL, OBJ/MTL, PLY, 3MF and the FBX and
-3DS readers are Filee's own code. No native library (Assimp, the FBX SDK) and no download.
+3DS readers are Filee's own code.
+
+**STEP (.step, .stp)** is read by Mayo's command-line program, `mayo-conv`. Filee offers a Mayo download in
+**Settings → Engines** on Windows x64, Windows 11 on ARM (using the x64 build), and Linux x64 and ARM64.
+To use an existing installation, choose **Use my copy…** there and select `mayo-conv` (`mayo-conv.exe` on Windows,
+version 0.10 or later). Mayo meshes the solid and writes a GLB in metres, with the model standing upright and
+assembly placements kept. That GLB can be saved directly or converted to STL, glTF, OBJ, 3MF, PLY, SMD, a picture,
+or PDF.
+
+On Linux, Mayo needs libGL, libX11, fontconfig and FreeType from the system. Desktop installations normally have
+them. On a bare server, install any that are missing (Ubuntu/Debian packages `libgl1`, `libx11-6`,
+`libfontconfig1` and `libfreetype6`).
+
+A preset's **Mesh quality** can be Coarse, Normal (default) or Fine. Fine follows curves more closely and produces
+more triangles. Before launching Mayo, Filee checks that the file starts with `ISO-10303-21;` followed by
+`HEADER` within the first 2,048 bytes. It accepts ASCII whitespace around these markers and refuses a file with
+a comment before `HEADER`. Filee also refuses STEP files with external document references. Export these as a
+single STEP file. STEP files without surfaces or solids to convert are refused too. A conversion can run for up
+to 15 minutes with 4 GB of memory and a 512 MB GLB limit.
 
 - **Units**: STL, OBJ, PLY and 3DS have none; they are read and written as **millimetres**, as slicers and CAD programs
   treat them (3DS's `0x0100` master scale has no unit tag and is skipped). 3MF has a `unit` attribute (micron to metre)
@@ -2753,6 +2929,9 @@ an extension of TS, so it goes to every target a `.ts` goes to, with no renaming
   | OGV | Theora + Vorbis |
   | DV | DV25 with the same NTSC/PAL frames as VOB, 48 kHz stereo PCM |
   | MXF | OP1a with long-GOP MPEG-2 + 48 kHz PCM |
+  | Y4M | YUV4MPEG2 raw 8-bit 4:2:0 frames (`rawvideo`, `yuv420p`), video only |
+  | IVF | VP9 (constant quality, speed 4, row multithreading), video only |
+  | NUT | FFV1 lossless video + 16-bit PCM audio |
   | GIF | two passes: palettegen over the whole clip, then paletteuse; 15/12/10 fps and at most 640/480/320 px wide (High/Balanced/Small); *Playback speed* adds `setpts=PTS/<speed>` before the frame rate |
   | APNG | one pass with the `apng` encoder (24-bit RGB, mixed prediction) and muxer, looping; the same frame rates, widths and playback speed as GIF |
   | MP4, M4V, MKV with *Video codec* HEVC · MOV with HEVC | x265 (preset medium, `hvc1` tag in MP4/M4V/MOV) + AAC |
@@ -2871,17 +3050,28 @@ an extension of TS, so it goes to every target a `.ts` goes to, with no renaming
 - Video to video keeps the subtitle tracks as switchable tracks, with their language tags (#789,
   `MediaEncoding.SubtitleTracks`). MKV keeps every SRT, ASS, WebVTT, PGS, DVD and DVB track as it is (other text
   tracks become SRT) and its attachments (the fonts ASS subtitles are drawn with). MP4, M4V and MOV get the text tracks
-  as timed text (`mov_text`), WebM as WebVTT. Picture subtitles (PGS, DVD, DVB) can't go into those three: they are
-  left out with a notice that MKV keeps them. TTML and CEA-608 tracks are left out, and other targets (AVI, FLV, TS,
+  as timed text (`mov_text`), WebM as WebVTT. Picture subtitles (PGS, DVD, DVB) can't go into those three. With
+  Tesseract (or Apple Vision on a Mac), the Blu-ray and DVD ones are read as text after the video is encoded
+  (`VideoSubtitleOcr.AddAsTextAsync`, on the last 40 % of the progress): the tracks in the preset's OCR language, else
+  the first, or every track ticked in "Choose the DVD title", which for these targets ticks those in the OCR language
+  to start with and says it takes longer (`dvd.subtitles_as_text`). FFmpeg copies them out in one read, each is read
+  into an SRT in its own language, and a remux (`-c copy`) adds them after the text tracks with their languages; the
+  result says so (`notice.picture_subtitles_read_as_text`). A track in a language the video already keeps as a text
+  track is not read again, and nothing is when the text tracks give the OCR language. With a size limit the video
+  with them must still fit, or it is kept without them. **Read Blu-ray and DVD subtitles as text** in the video options
+  (`MediaOptions.ReadPictureSubtitles`, on by default and for older presets) turns it off. Without an OCR engine, with
+  the option off, or when reading them fails (logged), they are left out with a notice that MKV keeps them, as are DVB
+  subtitles. TTML and CEA-608 tracks are left out, and other targets (AVI, FLV, TS,
   …) and clips keep no subtitles. When FFmpeg fails with the subtitle tracks, the video is converted once more without
   them (and without the fonts), the first error is logged and the result gets a notice; a cancellation, a stall or an
   output FFmpeg can't write (a full disk, no permission) is not retried.
 - The first video stream (cover pictures excluded) is converted. Video to video keeps every audio track (languages,
   commentary), each copied where the target takes its codec or encoded on its own, with its language tag; FLV and DV
-  hold one and keep the first. Video to audio takes the first. Tracks FFmpeg can't decode (no decoder, like the spatial
+  hold one and keep the first, while Y4M and IVF carry video only (audio is dropped). Video to audio takes the first. Tracks FFmpeg can't decode (no decoder, like the spatial
   APAC track of iPhone recordings, or a codec ffprobe can't name) are skipped, unless the file has no other sound; the
   clip window's waveform, *Remove silence* and clip music take the same track. Files without sound still convert to video. Title, artist
-  and other tags and chapters are kept, album art too for MP3, M4A, M4B and FLAC. Portrait phone videos are turned
+  and other tags and chapters are kept, album art too for MP3, M4A, M4B and FLAC. Raw AAC gets a text
+  tag of at most 2,000 bytes (`AacTags`), as Windows can't open a file with a longer one. Portrait phone videos are turned
   upright. Odd sizes are evened out, frame rates that MPEG-2/MXF/MPEG-4 part 2 cannot store are converted, and channels
   WMA or AMR cannot hold are mixed down.
 - Progress comes from `-progress` (position ÷ duration from ffprobe); the GIF palette pass reports per-frame stats of

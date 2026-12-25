@@ -124,6 +124,15 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     /// <summary>"From the preset gallery (…)" for a preset installed from there (#1530); null for every other.</summary>
     public string? GalleryNote { get; }
 
+    /// <summary>The Watermark card (#2093): a logo on every picture the preset writes.</summary>
+    public WatermarkCardViewModel LogoWatermark { get; }
+
+    /// <summary>
+    /// With a watermark, a preset that replaces the originals or puts them in the Trash leaves only the watermarked
+    /// pictures where they were: the card says so.
+    /// </summary>
+    public bool ShowWatermarkOriginalsHint => LogoWatermark.IsOn && ShowReplaceOriginal && (ReplaceOriginal || TrashOriginal);
+
     public PresetEditorViewModel(Preset preset, ILocalizer loc, IReadOnlySet<string>? turnedOff = null, bool folderInput = false)
         : this(preset, loc, turnedOff, null, folderInput)
     {
@@ -138,6 +147,12 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         _loc = loc;
         FolderInput = folderInput || preset.TargetFormat == "iso";
         Labels = new SliceLabelFields(preset, loc);
+        LogoWatermark = new WatermarkCardViewModel(_edit.Image.Watermark, loc);
+        LogoWatermark.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(WatermarkCardViewModel.IsOn))
+                OnPropertyChanged(nameof(ShowWatermarkOriginalsHint));
+        };
         GalleryNote = preset.Gallery is { } gallery ? loc.Format("presets.from_gallery", gallery) : null;
 
         // ~150 formats in registry order, which groups them by category; the category is shown next to each name
@@ -230,6 +245,9 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         CadVersions = Enum.GetValues<CadVersion>().Select(v => new Choice<CadVersion>(v,
             v == Core.Presets.CadVersion.SameAsSource ? loc["presets.cad_version.same"] : "AutoCAD " + v.ToString()["AutoCad".Length..])).ToList();
         CadColorChoices = Enum.GetValues<CadColors>().Select(v => new Choice<CadColors>(v, loc[$"presets.cad_colors.{v}"])).ToList();
+        ModelMeshQualities = new[] { MeshQuality.Coarse, MeshQuality.Normal, MeshQuality.Fine }
+            .Select(v => new Choice<MeshQuality>(v, loc[$"presets.model_mesh_quality.{v}"])).ToList();
+        _stepShown = turnedOff is null || FormatFields.IsShown("step", turnedOff);
         GcodeViews = Enum.GetValues<GcodeView>().Select(v => new Choice<GcodeView>(v, loc[$"presets.gcode_view.{v}"])).ToList();
         // G-code belongs to the 3D and CAD fields only: with both off, its card is left out like its files' slots.
         _gcodeShown = turnedOff is null || FormatFields.IsShown("gcode", turnedOff);
@@ -330,6 +348,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         _videoBitrateMbps = _edit.Media.VideoBitrateKbps / 1000m;
         _constantBitrate = _edit.Media.ConstantBitrate;
         _turnUpright = _edit.Media.TurnUpright;
+        _readPictureSubtitles = _edit.Media.ReadPictureSubtitles;
         _caption = _edit.Media.Caption;
         _translateCaptions = _edit.Media.TranslateCaptions;
         _keepOriginalCaptions = _edit.Media.KeepOriginalCaptions;
@@ -358,7 +377,8 @@ public sealed partial class PresetEditorViewModel : ObservableObject
             new Choice<string>("th", "ไทย"),
             new Choice<string>("id", "Bahasa Indonesia"),
             new Choice<string>("vi", "Tiếng Việt"),
-            new Choice<string>("bn", "বাংলা")
+            new Choice<string>("bn", "বাংলা"),
+            new Choice<string>("et", "Eesti")
         ];
         _targetLanguage = TranslationLanguageChoices.FirstOrDefault(l => string.Equals(l.Value, _edit.Translate.TargetLanguage, StringComparison.OrdinalIgnoreCase))
             ?? TranslationLanguageChoices[0];
@@ -393,6 +413,8 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         _traceMode = TraceModes.First(m => m.Value == _edit.Trace.Mode);
         _cadVersion = CadVersions.First(v => v.Value == _edit.Cad.Version);
         _cadColors = CadColorChoices.FirstOrDefault(c => c.Value == _edit.Cad.Colors) ?? CadColorChoices[0];
+        _modelMeshQuality = ModelMeshQualities.FirstOrDefault(v => v.Value == _edit.Model.MeshQuality)
+            ?? ModelMeshQualities.Single(v => v.Value == MeshQuality.Normal);
         _gcodeView = GcodeViews.FirstOrDefault(v => v.Value == _edit.Gcode.View) ?? GcodeViews[0];
         _animationSpeed = AnimationSpeeds.First(s => s.Value == _edit.Image.PlaybackSpeed);
         _traceColors = Math.Clamp(_edit.Trace.Colors, TracingOptions.MinColors, TracingOptions.MaxColors);
@@ -613,6 +635,10 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     public IReadOnlyList<Choice<GcodeView>> GcodeViews { get; }
 
     private readonly bool _gcodeShown;
+    private readonly bool _stepShown;
+
+    /// <summary>How finely the STEP importer meshes a solid.</summary>
+    public IReadOnlyList<Choice<MeshQuality>> ModelMeshQualities { get; }
     private readonly bool _geoShown;
 
     /// <summary>Playback speeds of animations, 0.25× to 4× (ImageOptions.AnimationSpeed).</summary>
@@ -637,10 +663,10 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         nameof(ShowOcrLanguage), nameof(ShowSubtitleOcrLanguage), nameof(ShowSubtitleOcrHeading), nameof(ShowSubtitleOcrHint), nameof(ShowPageSize), nameof(ShowPdfTablesNote), nameof(ShowEditableSlides), nameof(ShowMergedCells),
         nameof(ShowMedia), nameof(ShowMediaQuality), nameof(ShowMediaQualityRow), nameof(ShowMaxHeight), nameof(ShowVideoMaxSize), nameof(ShowAudioBitrate), nameof(ShowRemoveAudio),
         nameof(ShowVideoSplit), nameof(ShowVideoParts), nameof(ShowVideoBitrate), nameof(VideoBitrateBlockedBySplit), nameof(CanConstantBitrate),
-        nameof(ShowAudioChannels), nameof(ShowWav), nameof(VideoCodecs), nameof(VideoCodecChoice), nameof(ShowVideoCodec), nameof(ShowHapHint), nameof(ShowHardwareEncoding), nameof(ShowTurnUpright), nameof(ShowCaption),
+        nameof(ShowAudioChannels), nameof(ShowWav), nameof(VideoCodecs), nameof(VideoCodecChoice), nameof(ShowVideoCodec), nameof(ShowHapHint), nameof(ShowHardwareEncoding), nameof(ShowTurnUpright), nameof(ShowReadPictureSubtitles), nameof(ShowCaption),
         nameof(AudioCodecs), nameof(AudioCodecChoice), nameof(ShowAudioCodec), nameof(ShowRingtone),
         nameof(ShowIso), nameof(IsoLabelError), nameof(ShowArchive), nameof(ShowArchiveOptions), nameof(ShowExtractNote),
-        nameof(ShowSaveEveryFrame), nameof(ShowAnimationSpeed), nameof(ShowTrace), nameof(ShowCad), nameof(ShowCadColors), nameof(ShowGcode), nameof(ShowExtractMotionPhoto), nameof(ShowSlideshow), nameof(ShowFrameSequence),
+        nameof(ShowSaveEveryFrame), nameof(ShowAnimationSpeed), nameof(ShowTrace), nameof(ShowCad), nameof(ShowCadColors), nameof(ShowGcode), nameof(ShowStep), nameof(ShowExtractMotionPhoto), nameof(ShowSlideshow), nameof(ShowFrameSequence),
         nameof(ShowLivePhotoChoice), nameof(LivePhotoKinds), nameof(LivePhotoChoice), nameof(IsLivePhoto), nameof(LivePhotoHint),
         nameof(ShowImageSize), nameof(SizeRangeError), nameof(CustomSizeError), nameof(CustomMaxHeightError), nameof(IsValid))]
     private Choice<string> _target;
@@ -1175,9 +1201,9 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     /// <summary>Geospatial targets: the result is saved as one ZIP (OutputRule.ZipResult).</summary>
     [ObservableProperty] private bool _zipResult;
     /// <summary>The result takes the original's place, which goes to the Recycle Bin / Trash (OutputRule.ReplaceOriginal).</summary>
-    [ObservableProperty] private bool _replaceOriginal;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowWatermarkOriginalsHint))] private bool _replaceOriginal;
     /// <summary>The original goes to the Recycle Bin / Trash after a conversion to another format (OutputRule.TrashOriginalAfterConvert, #1387).</summary>
-    [ObservableProperty] private bool _trashOriginal;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowWatermarkOriginalsHint))] private bool _trashOriginal;
     /// <summary>Copy to folder: the files are moved instead of copied (OutputRule.MoveInsteadOfCopy, #856).</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CopyHint), nameof(CopyAction))]
     private bool _moveInsteadOfCopy;
@@ -1261,6 +1287,8 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     [ObservableProperty] private bool _constantBitrate;
     /// <summary>Encode videos saved with a rotation note so they stand upright everywhere (MediaOptions.TurnUpright).</summary>
     [ObservableProperty] private bool _turnUpright;
+    /// <summary>MP4, MOV, WebM: read Blu-ray and DVD subtitles as text with OCR (MediaOptions.ReadPictureSubtitles, #2320).</summary>
+    [ObservableProperty] private bool _readPictureSubtitles;
     /// <summary>Burn subtitles from speech recognized by Whisper AI (MediaOptions.Caption).</summary>
     [ObservableProperty] private bool _caption;
     /// <summary>Then translate the captions into <see cref="TargetLanguage"/> (MediaOptions.TranslateCaptions, #1743).</summary>
@@ -1310,6 +1338,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     [ObservableProperty] private Choice<CadVersion> _cadVersion;
     [ObservableProperty] private Choice<CadColors> _cadColors;
     [ObservableProperty] private Choice<GcodeView> _gcodeView;
+    [ObservableProperty] private Choice<MeshQuality> _modelMeshQuality;
     [ObservableProperty] private int _traceDetail;
     [ObservableProperty] private bool _limitPathCommands;
     [ObservableProperty] private Choice<double> _animationSpeed;
@@ -1397,6 +1426,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     partial void OnTraceModeChanged(Choice<TracingMode>? oldValue, Choice<TracingMode> newValue) => Choices.Restore(oldValue, newValue, v => TraceMode = v);
     partial void OnCadVersionChanged(Choice<CadVersion>? oldValue, Choice<CadVersion> newValue) => Choices.Restore(oldValue, newValue, v => CadVersion = v);
     partial void OnCadColorsChanged(Choice<CadColors>? oldValue, Choice<CadColors> newValue) => Choices.Restore(oldValue, newValue, v => CadColors = v);
+    partial void OnModelMeshQualityChanged(Choice<MeshQuality>? oldValue, Choice<MeshQuality> newValue) => Choices.Restore(oldValue, newValue, v => ModelMeshQuality = v);
     partial void OnGcodeViewChanged(Choice<GcodeView>? oldValue, Choice<GcodeView> newValue) => Choices.Restore(oldValue, newValue, v => GcodeView = v);
     partial void OnCompressionLevelChanged(Choice<PdfCompression>? oldValue, Choice<PdfCompression> newValue) =>
         Choices.Restore(oldValue, newValue, v => CompressionLevel = v);
@@ -1413,7 +1443,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     private bool TargetIsAudio => FormatRegistry.IsSound(TargetId);
     /// <summary>A MOV target with one of the three HAP codecs chosen: no quality, size limit, bitrate or audio bitrate applies.</summary>
     private bool IsHapVideo => TargetIsVideo && MediaCodecs.IsHap(TargetId, _videoCodecValue);
-    private bool TargetIsLossyMedia => (TargetIsVideo && !IsHapVideo)
+    private bool TargetIsLossyMedia => (TargetIsVideo && !IsHapVideo && TargetId is not ("y4m" or "nut"))
         || (TargetIsAudio && !LosslessAudioTargets.Contains(TargetId) && MediaCodecs.Effective(TargetId, _audioCodecValue) != AudioCodec.Alac);
 
     /// <summary>GeoTIFF band split / stack presets are preset-driven while targeting TIFF; retargeting drops the band mode on save.</summary>
@@ -1540,7 +1570,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     public bool ShowDocument => TargetId == "pdf";
     /// <summary>Markdown can't hold pictures: they go into a folder next to it, or are left out.</summary>
     public bool ShowLeaveOutPictures => TargetId == "md";
-    public bool ShowMedia => ShowCropFrame || ShowMediaQuality || ShowMaxHeight || ShowRemoveAudio || ShowTurnUpright || ShowAudioChannels || ShowVideoCodec || ShowAudioCodec || ShowCaption
+    public bool ShowMedia => ShowCropFrame || ShowMediaQuality || ShowMaxHeight || ShowRemoveAudio || ShowTurnUpright || ShowReadPictureSubtitles || ShowAudioChannels || ShowVideoCodec || ShowAudioCodec || ShowCaption
         || ShowRingtone;
     /// <summary>An iPhone ringtone (M4R) is a part of the sound of at most 40 s: where it starts and how long it is.</summary>
     public bool ShowRingtone => !IsTool && TargetId == "m4r";
@@ -1556,6 +1586,9 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     public bool ShowHardwareEncoding => TargetIsVideo && MediaCodecs.TakesHardwareEncoding(TargetId, _videoCodecValue);
     /// <summary>Turn phone videos upright: any video target (MediaOptions.TurnUpright, #1586).</summary>
     public bool ShowTurnUpright => TargetIsVideo;
+
+    /// <summary>Read picture subtitles as text: the video targets that hold text subtitles but not pictures (MP4, MOV, WebM).</summary>
+    public bool ShowReadPictureSubtitles => TargetCategory == FormatCategory.Video && Filee.Engines.Media.MediaEncoding.TextSubtitleEncoder(TargetId) is not null;
     /// <summary>
     /// Generate Whisper AI subtitles for speech, or its text alone for TXT. Not while the administrator policy turns AI
     /// off: the preset would count as an AI one and go from every list, where it couldn't be unticked again (#1592).
@@ -1576,9 +1609,9 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     public bool ShowSheets => ShowPdfBuild && _original.Pdf.MakesSheets;
     /// <summary>A size limit for a converted video; a clip is cut, not fitted.</summary>
     public bool ShowVideoMaxSize => TargetCategory == FormatCategory.Video && !_original.IsClipTool
-        // Not where nothing fits it: a join, slideshow or frame sequence, or VOB, DV and HAP, which have no bitrate control.
-        && !_original.Media.JoinIntoOne && !_isSlideshow && !_isFrameSequence && TargetId is not ("vob" or "dv") && !IsHapVideo;
-    public bool ShowAudioBitrate => TargetIsLossyMedia;
+        // Not where nothing fits it: a join, slideshow or frame sequence, or VOB, DV, HAP, Y4M and NUT, which have no bitrate control.
+        && !_original.Media.JoinIntoOne && !_isSlideshow && !_isFrameSequence && TargetId is not ("vob" or "dv" or "y4m" or "nut") && !IsHapVideo;
+    public bool ShowAudioBitrate => TargetIsLossyMedia && TargetId is not ("y4m" or "ivf");
     /// <summary>A set video bitrate (#1616): where a size limit can be set too (not VOB or DV, whose rates are fixed).</summary>
     public bool ShowVideoBitrate => ShowVideoMaxSize;
     public bool HasVideoBitrate => VideoBitrateMbps > 0;
@@ -1587,7 +1620,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     /// <summary>CBR is written for H.264 and HEVC (x264 / x265; the targets that take hardware encoding, but AV1).</summary>
     public bool CanConstantBitrate => HasVideoBitrate && MediaCodecs.TakesHardwareEncoding(TargetId, _videoCodecValue)
         && MediaCodecs.Effective(TargetId, _videoCodecValue) != VideoCodec.Av1;
-    public bool ShowRemoveAudio => TargetIsVideo;
+    public bool ShowRemoveAudio => TargetIsVideo && TargetId is not ("y4m" or "ivf");
 
     /// <summary>
     /// Split into parts (#1259): a video converted to a video. Not for a tool (a clip is cut, not split), a join, a
@@ -1629,6 +1662,12 @@ public sealed partial class PresetEditorViewModel : ObservableObject
 
     /// <summary>The G-code view, for the targets a toolpath is drawn into, while the 3D or CAD field is on.</summary>
     public bool ShowGcode => _gcodeShown && ShowCadColors;
+
+    /// <summary>Targets for which a STEP model can be meshed, while the 3D or CAD field is on.</summary>
+    public bool ShowStep => _stepShown && CanMeshStep;
+
+    private bool CanMeshStep => !IsTool && !IsRasterBands
+        && (TargetId == "pdf" || TargetCategory is FormatCategory.Model3D or FormatCategory.Image);
     public bool ShowTraceColors => TraceMode.Value == TracingMode.Color;
     public bool ShowPercent => Resize.Value == ResizeMode.Percent;
     public bool ShowLongEdge => Resize.Value == ResizeMode.LongEdge;
@@ -1723,6 +1762,8 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         image.KeepMetadata = KeepMetadata;
         image.KeepColorProfile = KeepColorProfile;
         image.Grayscale = Grayscale;
+        // Only for pictures: on another target the files would fail ("works on images only") with the card hidden.
+        image.Watermark = ShowImage ? LogoWatermark.ToOptions() : null;
         image.CleanScan = CleanScan.Value;
         image.RemoveBackground = RemoveBackground;
         image.BackgroundTolerance = Math.Clamp(BackgroundTolerance, 0, 100);
@@ -1857,6 +1898,8 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         media.VideoBitrateKbps = ShowVideoBitrate && !VideoBitrateBlockedBySplit ? (int)Math.Clamp(Math.Round(VideoBitrateMbps * 1000), 0, 200_000) : 0;
         media.ConstantBitrate = media.VideoBitrateKbps > 0 && CanConstantBitrate && ConstantBitrate;
         media.TurnUpright = ShowTurnUpright && TurnUpright;
+        // As it was where the option isn't shown (MKV, a sound target), like RemoveAudio.
+        media.ReadPictureSubtitles = ReadPictureSubtitles;
         media.Caption = ShowCaption && Caption;
         // The language is the Translate one (TargetLanguage, saved below), so there's one list of languages.
         media.TranslateCaptions = media.Caption && TranslateCaptions;
@@ -1899,6 +1942,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         _original.Cad.Colors = ShowCadColors ? CadColors.Value : default;
         // A view kept while the card is hidden by the field switches: turning them on again shows it unchanged.
         _original.Gcode.View = ShowCadColors ? GcodeView.Value : default;
+        _original.Model.MeshQuality = CanMeshStep ? ModelMeshQuality.Value : default;
         _original.Translate.TargetLanguage = TargetLanguage.Value;
         _original.Translate.Enabled = ShowTranslate;
         if (ShowUpscale)

@@ -112,6 +112,12 @@ internal sealed class LinuxDesktopIntegration(string configHome, string dataHome
         };
         var thunar = LoadThunarActions(thunarPath);
         UpdateThunarAction(thunar, enabled, executablePath, label);
+        // Read before anything is written, like uca.xml: a file Favnyr can't read stops the update instead of being replaced.
+        var favnyrPath = FavnyrOpenersPath(dataHome);
+        var favnyr = File.Exists(favnyrPath) ? File.ReadAllText(favnyrPath) : "";
+        var favnyrUpdated = FavnyrOpeners.Update(favnyr, enabled, executablePath, label);
+        if (favnyrUpdated != favnyr)
+            Write(favnyrPath, favnyrUpdated);
         if (!enabled)
         {
             if (File.Exists(thunarPath))
@@ -131,6 +137,9 @@ internal sealed class LinuxDesktopIntegration(string configHome, string dataHome
         Write(menuPaths[3], $"[Desktop Entry]\nType=Service\nMimeType=application/octet-stream;\nActions=convert;\nX-KDE-Protocols=file\n\n[Desktop Action convert]\nName={name}\nIcon=document-save-as\nExec={command}\n", executable: true);
         Write(menuPaths[4], launcherScript, executable: true);
     }
+
+    /// <summary>Favnyr's "Open with" commands, shared with the user's own: see <see cref="FavnyrOpeners"/>.</summary>
+    internal static string FavnyrOpenersPath(string dataHome) => Path.Combine(dataHome, "favnyr", "openers.toml");
 
     internal static void UpdateThunarAction(XDocument document, bool enabled, string executablePath, string label)
     {

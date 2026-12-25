@@ -48,6 +48,28 @@ public class JobQueueTests
     }
 
     [Fact]
+    public async Task A_file_from_the_internet_keeps_both_its_mark_and_its_dates()
+    {
+        // Writing the mark's stream sets the file's modified time on NTFS (measured), so the dates go on after it.
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "The Mark of the Web is a Windows (NTFS) stream.");
+        using var dir = new TempDir();
+        var source = dir.File("a.jpg");
+        var mark = MarkOfTheWeb.Internet(new Uri("https://example.com/a.jpg"));
+        Assert.SkipUnless(MarkOfTheWeb.TryWrite(source, mark), "The temp drive holds no NTFS streams.");
+        var date = new DateTime(2001, 2, 3, 4, 5, 6, DateTimeKind.Utc);
+        File.SetCreationTimeUtc(source, date);
+        File.SetLastWriteTimeUtc(source, date);
+        await using var queue = new JobQueue(new ConverterCatalog([new FakeConverter("magick", new ConversionEdge("jpg", "png"))]));
+
+        var job = await Run(queue, [source], new Preset { TargetFormat = "png", Output = { KeepDates = true } });
+
+        var output = Assert.Single(job.Outputs);
+        Assert.Equal(mark, MarkOfTheWeb.Read(output));
+        Assert.Equal(date, File.GetLastWriteTimeUtc(output));
+        Assert.Equal(date, File.GetCreationTimeUtc(output));
+    }
+
+    [Fact]
     public async Task An_archive_packed_from_a_file_from_the_internet_has_its_mark_of_the_web()
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "The Mark of the Web is a Windows (NTFS) stream.");
@@ -158,6 +180,27 @@ public class JobQueueTests
     }
 
     /// <summary>Converts like <see cref="FakeConverter"/> once the gate opens.</summary>
+    /// <summary>
+    /// A handler that throws when a job ends (history.json held by another program) keeps neither the other handlers
+    /// from hearing of it nor the next jobs from running.
+    /// </summary>
+    [Fact]
+    public async Task A_finish_handler_that_throws_does_not_stop_the_queue()
+    {
+        using var dir = new TempDir();
+        await using var queue = new JobQueue(new ConverterCatalog([new FakeConverter("magick", new ConversionEdge("jpg", "png"))]));
+        using var heard = new SemaphoreSlim(0);
+        queue.JobFinished += (_, _) => throw new UnauthorizedAccessException("history.json is held");
+        queue.JobFinished += (_, _) => heard.Release();
+
+        foreach (var name in new[] { "a.jpg", "b.jpg" })
+        {
+            var job = queue.Enqueue([dir.File(name)], new Preset { TargetFormat = "png" }, "Test");
+            Assert.True(await heard.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken), name);
+            Assert.Equal(JobState.Completed, job.State);
+        }
+    }
+
     private sealed class GatedConverter(Task gate, params ConversionEdge[] edges) : IConverter
     {
         private readonly FakeConverter _inner = new("gated", edges);

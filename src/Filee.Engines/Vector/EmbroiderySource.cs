@@ -57,11 +57,11 @@ internal static class EmbroideryPath
         return path;
     }
 
-    /// <summary>The box the path covers, in 0.1 mm with Y up.</summary>
-    public static (int MinX, int MinY, int MaxX, int MaxY) Bounds(List<(int X, int Y, EmbroideryMove Move)> path)
+    /// <summary>The box the design covers, in 0.1 mm with Y up: every point of its runs, where they start too.</summary>
+    public static (int MinX, int MinY, int MaxX, int MaxY) Bounds(EmbroiderySource source)
     {
         int minX = int.MaxValue, minY = int.MaxValue, maxX = int.MinValue, maxY = int.MinValue;
-        foreach (var (x, y, _) in path)
+        foreach (var (x, y) in source.Threads.SelectMany(t => t).SelectMany(r => r))
         {
             minX = Math.Min(minX, x);
             minY = Math.Min(minY, y);
@@ -70,6 +70,12 @@ internal static class EmbroideryPath
         }
         return minX == int.MaxValue ? (0, 0, 0, 0) : (minX, minY, maxX, maxY);
     }
+
+    /// <summary>The design moved by (<paramref name="dx"/>, <paramref name="dy"/>), in 0.1 mm.</summary>
+    public static EmbroiderySource Moved(EmbroiderySource source, int dx, int dy) => source with
+    {
+        Threads = [.. source.Threads.Select(t => t.Select(r => r.Select(p => (p.X + dx, p.Y + dy)).ToList()).ToList())],
+    };
 
     /// <summary>The colours of the threads the path uses, in the order of its colour changes.</summary>
     public static List<string> UsedColors(EmbroiderySource source, List<(int X, int Y, EmbroideryMove Move)> path)

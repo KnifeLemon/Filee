@@ -88,6 +88,9 @@
             <!-- SRT, TXT …: each track ticked becomes its own file, its pictures read with OCR. -->
             <TextBlock x:Name="OcrHint" Classes="caption" TextWrapping="Wrap" Text="{DynamicResource dvd.subtitles_ocr}"
                        IsVisible="{Binding ShowsOcrHint}" />
+            <!-- MP4, WebM, MOV with an OCR engine: the tracks ticked are read as text, slower; MKV keeps the pictures. -->
+            <TextBlock x:Name="AsTextHint" Classes="caption" TextWrapping="Wrap" Text="{DynamicResource dvd.subtitles_as_text}"
+                       IsVisible="{Binding ShowsAsTextHint}" />
           </StackPanel>
         </Border>
       </Grid>

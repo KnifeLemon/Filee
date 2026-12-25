@@ -22,6 +22,7 @@
                      installer with 7-Zip (never run); the language data is downloaded by the app when needed
       exiftool/      ExifTool (Perl's licence, separate program), the Windows build: exiftool(-k).exe renamed
                      exiftool.exe (the "-k" makes it wait for a key), with its exiftool_files/ beside it
+      mayo/          Mayo (BSD-2-Clause, separate program), its Windows x64 release with mayo-conv.exe.
       weasyprint/    WeasyPrint (BSD-3-Clause, separate program), its Windows "onedir" build: weasyprint.exe with
                      its _internal/ folder (Python, Pango, HarfBuzz, ...) and LICENSE, HTML -> PDF
 
@@ -392,6 +393,10 @@ if ('exiftool' -in $selected) {
     Expand-Flat (Get-Engine 'exiftool') $target
     Move-Item -LiteralPath (Join-Path $target 'exiftool(-k).exe') -Destination (Join-Path $target 'exiftool.exe') -Force
     if (-not (Test-Path (Join-Path $target 'exiftool.exe'))) { throw 'exiftool.exe not found in the archive.' }
+}
+
+if ('mayo' -in $selected) {
+    Expand-Flat (Get-Engine 'mayo') (Join-Path $Destination 'mayo')
 }
 
 if ('weasyprint' -in $selected) {

@@ -136,10 +136,14 @@ public sealed partial class UpdateService : ObservableObject
 
     /// <summary>
     /// Whether this installed or marked portable copy supports in-place updates.
+    /// Installed macOS bundles update in place; portable macOS updates are handled separately.
     /// </summary>
     public static bool CanSelfUpdate =>
-        (OperatingSystem.IsWindows() && (IsInstalled || PortableMode.IsEnabled))
-        || (OperatingSystem.IsLinux() && (IsInstalled || PortableMode.IsEnabled));
+        CanSelfUpdateFor(OperatingSystem.IsWindows(), OperatingSystem.IsLinux(), OperatingSystem.IsMacOS(), IsInstalled, PortableMode.IsEnabled);
+
+    internal static bool CanSelfUpdateFor(bool isWindows, bool isLinux, bool isMacOS, bool isInstalled, bool isPortable) =>
+        ((isWindows || isLinux) && (isInstalled || isPortable))
+        || (isMacOS && isInstalled);
 
     internal static bool IsInstalledIn(string folder) =>
         File.Exists(Path.Combine(folder, "uninstall.exe")) || File.Exists(Path.Combine(folder, "unins000.exe"));
@@ -447,6 +451,9 @@ public sealed partial class UpdateService : ObservableObject
     /// <summary>Checks shortly after start and then every few hours while <paramref name="enabled"/> says so.</summary>
     public void StartPeriodicChecks(Func<bool> enabled, TimeSpan firstDelay)
     {
+        // Running from source: About still offers a manual check, but startup never nags about public releases.
+        if (!IsReleaseBuild)
+            return;
         if (_timer is not null)
             return;
         _timer = new DispatcherTimer { Interval = firstDelay };

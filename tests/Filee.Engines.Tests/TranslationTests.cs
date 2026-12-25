@@ -51,6 +51,10 @@ public class TranslationTests
     [InlineData("Persian", "fa")]
     [InlineData("Farsi", "fa")]
     [InlineData("فارسی", "fa")]
+    [InlineData("et", "et")]
+    [InlineData("et-EE", "et")]
+    [InlineData("Estonian", "et")]
+    [InlineData("Eesti", "et")]
     public void Normalizes_the_added_target_languages(string input, string expected)
     {
         Assert.Equal(expected, TranslationService.NormalizeLanguage(input));
@@ -61,6 +65,7 @@ public class TranslationTests
     [InlineData("vi", "Vietnamese")]
     [InlineData("bn", "Bengali")]
     [InlineData("fa", "Persian")]
+    [InlineData("et", "Estonian")]
     public async Task The_prompt_names_the_target_language_in_English(string code, string name)
     {
         var handler = new PromptCapturingHandler();

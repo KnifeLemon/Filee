@@ -53,7 +53,13 @@ public class XpsTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var path = Path.Combine(folder, name);
         using var zip = ZipFile.Open(path, ZipArchiveMode.Create);
         Add(zip, "[Content_Types].xml", """<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/></Types>""");
-        Add(zip, "_rels/.rels", $"""<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="R0" Type="{relationship}" Target="/FixedDocumentSequence.fdseq"/></Relationships>""");
+        // A DWFx (#999) lists its DWF parts beside the XPS pages, as Design Review writes them.
+        var dwf = name.EndsWith(".dwfx", StringComparison.OrdinalIgnoreCase)
+            ? """<Relationship Id="R1" Type="http://schemas.autodesk.com/dwfx/2007/relationships/documentsequence" Target="/DWFDocumentSequence.dwfseq"/>"""
+            : "";
+        Add(zip, "_rels/.rels", $"""<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="R0" Type="{relationship}" Target="/FixedDocumentSequence.fdseq"/>{dwf}</Relationships>""");
+        if (dwf.Length > 0)
+            Add(zip, "DWFDocumentSequence.dwfseq", """<DWFDocumentSequence xmlns="http://schemas.autodesk.com/dwfx/2007/DWFDocumentSequence"/>""");
         Add(zip, "FixedDocumentSequence.fdseq", $"""<FixedDocumentSequence xmlns="{ns}"><DocumentReference Source="/Documents/1/FixedDocument.fdoc"/></FixedDocumentSequence>""");
         var contents = string.Concat(pages.Select((_, i) => $"""<PageContent Source="Pages/{i + 1}.fpage"/>"""));
         Add(zip, "Documents/1/FixedDocument.fdoc", $"""<FixedDocument xmlns="{ns}">{contents}</FixedDocument>""");
@@ -112,6 +118,7 @@ public class XpsTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [Theory]
     [InlineData("sample.xps", false)]
     [InlineData("sample.oxps", true)]
+    [InlineData("sample.dwfx", false)]
     public async Task An_xps_becomes_a_pdf_page_of_its_size_with_text_shapes_and_pictures(string name, bool oxps)
     {
         var file = Package(fx.NewFolder(), name, oxps, SamplePage(oxps ? OxpsNamespace : XpsNamespace));

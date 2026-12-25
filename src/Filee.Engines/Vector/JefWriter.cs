@@ -1,5 +1,6 @@
 // Janome JEF writer: the 116-byte header, thread table and two-byte stitch records the reader decodes.
 
+using System.Globalization;
 using System.Text;
 
 namespace Filee.Engines.Vector;
@@ -15,24 +16,26 @@ internal static class JefWriter
     /// <summary>The design as a JEF file, its thread colours mapped to Janome's chart.</summary>
     public static byte[] Write(EmbroiderySource source)
     {
-        var path = EmbroideryPath.Build(source);
-        var colors = EmbroideryPath.UsedColors(source, path);
-        var (minX, minY, maxX, maxY) = EmbroideryPath.Bounds(path);
-
-        using var stitches = new MemoryStream();
-        var pointCount = WriteStitches(stitches, path);
-
+        // The machine starts at the middle of the hoop, and the header states the design as half its size to each side
+        // of it, so the design's middle has to be at (0, 0).
+        var (minX, minY, maxX, maxY) = EmbroideryPath.Bounds(source);
         var width = maxX - minX;
         var height = maxY - minY;
-        var halfWidth = (int)Math.Round(width / 2.0);
-        var halfHeight = (int)Math.Round(height / 2.0);
+        var halfWidth = (width + 1) / 2;
+        var halfHeight = (height + 1) / 2;
+        source = EmbroideryPath.Moved(source, -halfWidth - minX, -halfHeight - minY);
+
+        var path = EmbroideryPath.Build(source);
+        var colors = EmbroideryPath.UsedColors(source, path);
+        using var stitches = new MemoryStream();
+        var pointCount = WriteStitches(stitches, path);
         var stitchOffset = ThreadTable + colors.Count * 8;
 
         using var output = new MemoryStream();
         using var writer = new BinaryWriter(output, Encoding.ASCII, leaveOpen: true);
         writer.Write(stitchOffset);
         writer.Write(0x14);
-        writer.Write(Encoding.ASCII.GetBytes(DateTime.Now.ToString("yyyyMMddHHmmss")));
+        writer.Write(Encoding.ASCII.GetBytes(DateTime.Now.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture)));
         writer.Write((byte)0);
         writer.Write((byte)0);
         writer.Write(colors.Count);
@@ -87,7 +90,10 @@ internal static class JefWriter
         }
     }
 
-    /// <summary>Writes the stitch records, returning how many points the header counts.</summary>
+    /// <summary>
+    /// Writes the stitch records, returning how many points the header counts: one for a stitch and for the end, two for
+    /// a jump and a colour change, which take a command and a move.
+    /// </summary>
     private static int WriteStitches(MemoryStream output, List<(int X, int Y, EmbroideryMove Move)> path)
     {
         var count = 0;
@@ -120,7 +126,7 @@ internal static class JefWriter
 
     /// <summary>
     /// One move split into records no larger than <see cref="MaxDelta"/>: intermediate records are jumps, and the
-    /// last one carries <paramref name="prefix"/> (nothing for a plain stitch).
+    /// last one carries <paramref name="prefix"/> (nothing for a plain stitch). Returns the points they count as.
     /// </summary>
     private static int WriteSplit(MemoryStream output, int dx, int dy, byte[] prefix)
     {
@@ -139,6 +145,6 @@ internal static class JefWriter
             output.WriteByte((byte)((currentY - previousY) & 0xFF));
             (previousX, previousY) = (currentX, currentY);
         }
-        return steps;
+        return (steps - 1) * 2 + (prefix.Length > 0 ? 2 : 1);
     }
 }

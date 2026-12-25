@@ -147,8 +147,13 @@ public sealed class RadialController(
     /// <param name="keepOrder">
     /// The files are merged in the order given (the Home page's queue, which the user sorted), not sorted by name first.
     /// </param>
+    /// <param name="cursorKnown">
+    /// <paramref name="x"/>, <paramref name="y"/> is where the cursor is. False when Filee has not seen the pointer (files
+    /// from a file manager under XWayland), where the point is only a fallback (<see cref="MovesAgainAfterShow"/>).
+    /// </param>
     public void ShowForFiles(int x, int y, IReadOnlyList<string> files, bool forAnotherProcess = false, WebDrop? web = null,
-        bool toClipboard = false, bool keepOrder = false, Action<ConversionJob>? onJob = null, bool backFace = false)
+        bool toClipboard = false, bool keepOrder = false, Action<ConversionJob>? onJob = null, bool backFace = false,
+        bool cursorKnown = true)
     {
         if (web is null)
             files = platform.ResolveShortcuts(files);
@@ -175,7 +180,7 @@ public sealed class RadialController(
         window.DonutControl.AllowContextEdit = true;
         // Set the initial pose before showing the reused window, avoiding a fully-open flash.
         window.DonutControl.PlayOpenAnimation();
-        PlaceAndShow(window, x, y, activate: true);
+        PlaceAndShow(window, x, y, activate: true, cursorKnown);
         WatchFlipKey();
         Opened?.Invoke(this, EventArgs.Empty);
     }
@@ -528,6 +533,16 @@ public sealed class RadialController(
             var near = _window?.Position;
             Close(animate: false);
             _ = DevelopRawThenConvertAsync(sources, preset, _toClipboard, _onJob, near);
+            return;
+        }
+
+        // "Clean up PDF" (#2091): cleaning breaks a digital signature, so signed PDFs are asked about first; the toast
+        // shows the job, the donut has closed for the question.
+        if (AskedSignatures.Asks(preset) && sources.Any(AskedPages.IsPdf))
+        {
+            KeepKeyboard(); // for the question
+            Close(animate: false);
+            _ = AskSignaturesThenConvertAsync(sources, preset, web, _toClipboard, _onJob);
             return;
         }
 
@@ -929,6 +944,55 @@ public sealed class RadialController(
         }
     }
 
+    /// <summary>
+    /// "Clean up PDF" (#2091): the signed PDFs among the files are asked about once, for all of them. Yes cleans them
+    /// too, signatures removed, for this conversion only; no leaves them out and cleans the rest. Files from a browser
+    /// are saved first, as for a tool: the question reads the files themselves. "Ask every time" asks where to save
+    /// after it.
+    /// </summary>
+    private async Task AskSignaturesThenConvertAsync(IReadOnlyList<string> files, Preset preset, WebDrop? web, bool toClipboard,
+        Action<ConversionJob>? onJob)
+    {
+        try
+        {
+            if (web is not null)
+            {
+                var drop = web;
+                web = null; // saving it disposes it
+                files = await conversions.SaveBrowserFilesAsync(drop, (placeholder, ex) =>
+                    log.LogWarning(ex, "Saving {File} from a browser for {Preset} failed", Path.GetFileName(placeholder), preset.Id));
+            }
+            var signed = await windows.SignedPdfsAsync(files);
+            if (signed.Count > 0)
+            {
+                if (await windows.AskRemoveSignaturesAsync(signed))
+                    preset = AskedSignatures.Agreed(preset);
+                else
+                {
+                    log.LogInformation("Removing the signatures of {Count} PDF(s) was declined; they aren't cleaned", signed.Count);
+                    files = [.. files.Where(file => !signed.Contains(file))];
+                }
+            }
+            if (files.Count == 0)
+                return;
+            if (preset.Output.AskEveryTime)
+            {
+                await AskThenConvertAsync(files, preset, toClipboard, null, onJob);
+                return;
+            }
+            if (conversions.Start(files, preset, toClipboard: toClipboard) is { } job)
+                onJob?.Invoke(job.Job);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            log.LogError(ex, "Could not ask about signed PDFs");
+        }
+        finally
+        {
+            web?.Dispose();
+        }
+    }
+
     private async Task AskThenConvertAsync(IReadOnlyList<string> sources, Preset preset, bool toClipboard, WebDrop? web = null,
         Action<ConversionJob>? onJob = null)
     {
@@ -1198,7 +1262,15 @@ public sealed class RadialController(
             Math.Clamp(position.Y, a.Y, Math.Max(a.Y, a.Bottom - sidePx)));
     }
 
-    private void PlaceAndShow(RadialWindow window, int x, int y, bool activate)
+    /// <summary>
+    /// Whether the donut is moved to its position again once it is shown, which keeps it on the cursor when showing
+    /// changed the DPI scale. Not on Linux when the cursor's position is unknown: the point is only a fallback there,
+    /// and the placement is left to the compositor (a Hyprland window rule, the KWin script). On Hyprland the move after
+    /// showing took the first donut from the cursor to the top-left corner (#1905).
+    /// </summary>
+    internal static bool MovesAgainAfterShow(bool linux, bool cursorKnown) => cursorKnown || !linux;
+
+    private void PlaceAndShow(RadialWindow window, int x, int y, bool activate, bool cursorKnown = true)
     {
         var cursor = new PixelPoint(x, y);
         var screen = window.Screens.ScreenFromPoint(cursor) ?? window.Screens.Primary;
@@ -1213,7 +1285,8 @@ public sealed class RadialController(
         window.Position = position;
         if (!window.IsVisible)
             window.Show();
-        window.Position = position; // again, in case showing changed the DPI scale
+        if (MovesAgainAfterShow(OperatingSystem.IsLinux(), cursorKnown))
+            window.Position = position; // again, in case showing changed the DPI scale
         // Showing a window that is already marked topmost does not move it in the z-order, and Windows can push it
         // below normal windows while it keeps the mark (after the Photos app opened, for one). Then Explorer stays on
         // top of the donut and the drop never reaches it, so put it back on top every time.

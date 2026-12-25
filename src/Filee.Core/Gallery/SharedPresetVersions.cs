@@ -1,13 +1,14 @@
 // The Filee that first reads each part of a shared preset.json (#1530): a field the allow-list (SharedPresetRules)
-// gained, a format or an extension FormatRegistry gained, a newer settings schema. An older Filee fails a preset.json
-// that has any of them (field.unknown, preset.target_unknown, profile.extension_unknown, field.range on settingsSchema),
-// so the gallery must not list it as installable there: the check's minVersion is the newest version a part needs.
-// A field counts as soon as it is written, whatever its value, since an export writes every field (false and "" too).
-// A field, format or extension added to the app goes in here with the version it ships in; at a release, that version's
-// settings schema joins Schemas and Next moves on.
+// gained, a format or an extension FormatRegistry gained, a tool it may share, a newer settings schema. An older Filee
+// fails a preset.json that has any of them (field.unknown, preset.target_unknown, preset.tool_not_allowed,
+// profile.extension_unknown, field.range on settingsSchema), so the gallery must not list it as installable there: the
+// check's minVersion is the newest version a part needs. A field counts as soon as it is written, whatever its value,
+// since an export writes every field (false and "" too). A field, format, extension or tool added to the app goes in
+// here with the version it ships in; at a release, that version's settings schema joins Schemas and Next moves on.
 
 using System.Text.Json;
 using Filee.Core.Formats;
+using Filee.Core.Presets;
 using Filee.Core.Settings;
 
 namespace Filee.Core.Gallery;
@@ -19,10 +20,10 @@ internal static class SharedPresetVersions
     public const string First = "2.5.0";
 
     /// <summary>The Filee being made now, the one a settings schema newer than every released one comes with.</summary>
-    public const string Next = "2.8.0";
+    public const string Next = "2.9.0";
 
     /// <summary>The newest settings schema each released Filee reads (settingsSchema's range there), oldest first.</summary>
-    public static readonly IReadOnlyList<(string Version, int Schema)> Schemas = [(First, 94), ("2.6.0", 119), ("2.7.0", 141)];
+    public static readonly IReadOnlyList<(string Version, int Schema)> Schemas = [(First, 94), ("2.6.0", 119), ("2.7.0", 141), ("2.8.0", 149)];
 
     /// <summary>
     /// Fields added to the allow-list after <see cref="First"/>, by their path in preset.json (as
@@ -62,6 +63,8 @@ internal static class SharedPresetVersions
         ["presets[].pdf.jpegAboveWidth"] = "2.6.0",
         ["presets[].pdf.insertBlankPageBetweenFiles"] = "2.7.0",
         ["presets[].pdf.flatten"] = "2.7.0",
+        ["presets[].pdf.rasterize"] = "2.8.0",
+        ["presets[].pdf.cleanUp"] = "2.8.0",
         ["presets[].media.frameSequence"] = "2.6.0",
         ["presets[].media.sequenceFrameRate"] = "2.6.0",
         ["presets[].media.cropPosition"] = "2.7.0",
@@ -84,6 +87,18 @@ internal static class SharedPresetVersions
         ["presets[].image.adjustEachRaw"] = "2.7.0",
         ["presets[].trace.limitPathCommands"] = "2.7.0",
         ["presets[].pdf.editableSlides"] = "2.7.0",
+        ["presets[].media.readPictureSubtitles"] = "2.8.0",
+        ["presets[].model"] = Next,
+        ["presets[].model.meshQuality"] = Next,
+        // The logo watermark (#2093).
+        ["presets[].image.watermark"] = Next,
+        ["presets[].image.watermark.logo"] = Next,
+        ["presets[].image.watermark.logoName"] = Next,
+        ["presets[].image.watermark.position"] = Next,
+        ["presets[].image.watermark.size"] = Next,
+        ["presets[].image.watermark.margin"] = Next,
+        ["presets[].image.watermark.opacity"] = Next,
+        ["presets[].image.watermark.colour"] = Next,
     };
 
     /// <summary>Formats added after <see cref="First"/>, by id: a preset's target, or a donut's extension of theirs.</summary>
@@ -112,6 +127,7 @@ internal static class SharedPresetVersions
         ["smd"] = "2.6.0",
         ["wbk"] = "2.6.0",
         ["3ds"] = "2.6.0",
+        ["step"] = Next,
         ["ppsm"] = "2.6.0",
         ["omv"] = "2.6.0",
         ["msi"] = "2.6.0",
@@ -136,6 +152,28 @@ internal static class SharedPresetVersions
         ["ilbm"] = "2.8.0",
         ["dna"] = "2.8.0",
         ["gb"] = "2.8.0",
+        ["aseprite"] = "2.8.0",
+        ["dwfx"] = "2.8.0",
+        ["ttc"] = "2.8.0",
+        ["dpx"] = Next,
+        ["y4m"] = Next,
+        ["ivf"] = Next,
+        ["nut"] = Next,
+        ["ora"] = Next,
+        ["excalidraw"] = Next,
+        ["aup4"] = Next,
+        ["ris"] = Next,
+    };
+
+    /// <summary>
+    /// Formats written since a later Filee than the one that first read them (<see cref="First"/> or
+    /// <see cref="Formats"/>): a preset's target only, which an older Filee fails (preset.target_unknown).
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, string> Targets = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["dst"] = "2.8.0",
+        ["jef"] = "2.8.0",
+        ["pes"] = "2.8.0",
     };
 
     /// <summary>The first Filee that reads <c>odd</c>, <c>even</c> and <c>reverse</c> in a page range (#2298).</summary>
@@ -154,6 +192,16 @@ internal static class SharedPresetVersions
         ["jsx"] = "2.7.0",
         ["trp"] = "2.7.0",
         ["tsx"] = "2.8.0",
+        ["vbs"] = Next,
+        ["patch"] = Next,
+        ["diff"] = Next,
+    };
+
+    /// <summary>Tools added to <see cref="SharedPresetRules.Tools"/> after <see cref="First"/>, by name.</summary>
+    public static readonly IReadOnlyDictionary<string, string> Tools = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        [Preset.CleanTool] = "2.7.0",
+        [Preset.ShiftDatesTool] = "2.8.0",
     };
 
     /// <summary>The first Filee that knows every field written in <paramref name="root"/>, a preset.json that passed the allow-list.</summary>
@@ -184,7 +232,7 @@ internal static class SharedPresetVersions
 
     /// <summary>
     /// The first Filee that installs <paramref name="bundle"/>: <paramref name="fields"/> (<see cref="OfFields"/>), its
-    /// settings schema, its presets' targets and its donut's extensions.
+    /// settings schema, its presets' targets and tools and its donut's extensions.
     /// </summary>
     public static string Of(PresetBundle bundle, Version fields)
     {
@@ -194,12 +242,15 @@ internal static class SharedPresetVersions
         foreach (var preset in bundle.Presets)
         {
             needed = Newest(needed, Formats.GetValueOrDefault(preset.TargetFormat));
+            needed = Newest(needed, Targets.GetValueOrDefault(preset.TargetFormat));
             // An older Filee reads "odd", "even" or "reverse" as every page (#2298)
             if (Conversion.PageRange.UsesWords(preset.Pdf.PageRange))
                 needed = Newest(needed, PageRangeWords);
             // An older Filee rejects the HAP video codec values (#2331)
             if (Presets.MediaCodecs.IsHap(preset.Media.VideoCodec))
                 needed = Newest(needed, HapVideoCodec);
+            if (preset.Tool is { } tool)
+                needed = Newest(needed, Tools.GetValueOrDefault(tool));
         }
         foreach (var extension in bundle.Profiles.SelectMany(p => p.Extensions))
         {

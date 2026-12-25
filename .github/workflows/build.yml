@@ -57,11 +57,11 @@ jobs:
           path: build/.cache/zig-x86_64-windows-0.16.0
           key: zig-0.16.0-x86_64-windows
 
-      # rhwp, Pandoc, 7-Zip, ExifTool and WeasyPrint are small; with them the HWP/HWPX, archive, metadata and WeasyPrint
-      # engine tests run too, WeasyPrint's against the pinned Windows build (LibreOffice is skipped to save time).
-      - name: Fetch rhwp, Pandoc, 7-Zip, ExifTool and WeasyPrint for engine tests
+      # rhwp, Pandoc, 7-Zip, ExifTool, WeasyPrint and Mayo are small; with them the HWP/HWPX, archive, metadata, WeasyPrint
+      # and STEP engine tests run too, the last two against the pinned Windows builds (LibreOffice is skipped to save time).
+      - name: Fetch rhwp, Pandoc, 7-Zip, ExifTool, WeasyPrint and Mayo for engine tests
         shell: pwsh
-        run: ./build/fetch-engines.ps1 -Only rhwp,pandoc,7zip,exiftool,weasyprint
+        run: ./build/fetch-engines.ps1 -Only rhwp,pandoc,7zip,exiftool,weasyprint,mayo
 
       # "Re-run failed jobs" restarts the job from the top. A re-run keeps the run id (a new commit gets a new one), so a
       # marker saved under it after the tests passed is found on a re-run only, and the tests are skipped then.
@@ -127,8 +127,8 @@ jobs:
           if-no-files-found: ignore
 
   # Windows on ARM64 (#236), built and tested natively: the Explorer menu DLL, Setup, 7-Zip, rhwp and Unhwp's library
-  # are ARM64 builds, the downloaded engines (Pandoc here) x64 ones under emulation. rhwp and Unhwp come from pinned
-  # builds of .github/workflows/windows-arm64-native.yml (build/fetch-engines.ps1). Until both are pinned, their tests
+  # are ARM64 builds, the downloaded engines (Pandoc and Mayo here) x64 ones under emulation. rhwp and Unhwp come from
+  # pinned builds of .github/workflows/windows-arm64-native.yml (build/fetch-engines.ps1). Until both are pinned, their tests
   # skip and no package is built; once they are, the job also builds the win-arm64 Setup and portable zip to try out.
   build-arm64:
     name: build (win-arm64)
@@ -163,7 +163,7 @@ jobs:
       # programs through the build.
       - name: Fetch engines for engine tests
         run: |
-          $only = @('pandoc', '7zip')
+          $only = @('pandoc', '7zip', 'mayo')
           if ('${{ steps.pins.outputs.ready }}' -eq 'true') { $only += @('rhwp', 'unhwp') }
           ./build/fetch-engines.ps1 -Runtime win-arm64 -Only $only
 

@@ -28,7 +28,8 @@ public static class PortableImport
         !SamePath(source, destination) && File.Exists(Path.Combine(source, "settings.json"))
         && !File.Exists(Path.Combine(destination, DecisionFile))
         && Files.All(name => !File.Exists(Path.Combine(destination, name)))
-        && !Directory.Exists(Path.Combine(destination, "engines"));
+        && !Directory.Exists(Path.Combine(destination, "engines"))
+        && !Directory.Exists(Path.Combine(destination, UserDataStore.WatermarkFolderName));
 
     public static void Decline(string destination) => File.WriteAllText(Path.Combine(destination, DecisionFile), "declined");
 
@@ -77,6 +78,10 @@ public static class PortableImport
                 copies.Add((file, Path.Combine(stage, name)));
             }
             if (selection.Engines && Directory.Exists(engines)) CollectDirectory(engines, Path.Combine(stage, "engines"), copies);
+            // Watermark logos (#2093): the copies presets and history name, so they come with either.
+            var logos = Path.Combine(source, UserDataStore.WatermarkFolderName);
+            if ((selection.Presets || selection.History) && Directory.Exists(logos))
+                CollectDirectory(logos, Path.Combine(stage, UserDataStore.WatermarkFolderName), copies);
             var total = Math.Max(1, copies.Sum(copy => new FileInfo(copy.Source).Length));
             long completed = 0;
             var buffer = new byte[1024 * 1024];
@@ -94,7 +99,7 @@ public static class PortableImport
                 if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(copy.Target, File.GetUnixFileMode(copy.Source));
             }
             // Settings last: a failed import must not look like a completed profile on the next launch.
-            foreach (var name in new[] { "engines" }.Concat(Files))
+            foreach (var name in new[] { "engines", UserDataStore.WatermarkFolderName }.Concat(Files))
             {
                 var from = Path.Combine(stage, name);
                 var to = Path.Combine(destination, name);

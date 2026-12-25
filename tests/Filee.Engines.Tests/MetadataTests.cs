@@ -1185,7 +1185,8 @@ public class MetadataTests(EngineFixture fx) : IClassFixture<EngineFixture>
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ExifTool.ReadAsync(spy, path, cancel.Token));
 
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), clock.Elapsed.ToString());
+        // Well under the child's 30 s, with room for a busy CI machine (11.5 s was seen there).
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(20), clock.Elapsed.ToString());
     }
 
     [Fact]

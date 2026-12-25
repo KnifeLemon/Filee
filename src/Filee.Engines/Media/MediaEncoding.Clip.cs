@@ -10,7 +10,9 @@ namespace Filee.Engines.Media;
 
 /// <summary>The inputs and the filter graph of a clip: its picture comes out of <c>[v]</c>, its sound of <c>[a]</c>.</summary>
 /// <param name="Inputs">
-/// The input options: the video from the first part's start to the last one's end, and the music's file when there is one.
+/// The input options: the video from the first part's start to the last one's end, the music's file when there is one,
+/// and the video again for its own sound alone when the graph has pictures and that sound, read with the file's own
+/// times.
 /// </param>
 /// <param name="Filter">The <c>-filter_complex</c> graph (<see cref="MediaEncoding.GraphArguments"/>).</param>
 /// <param name="HasAudio">True when the graph has <c>[a]</c> (the video's sound, the music, or both).</param>
@@ -41,11 +43,12 @@ internal static partial class MediaEncoding
     /// <summary>
     /// The graph that plays <paramref name="edit"/> of <paramref name="input"/>: its picture <paramref name="width"/> ×
     /// <paramref name="height"/> at <paramref name="fps"/> frames per second, its sound 48 kHz stereo: the video's own
-    /// (when <paramref name="audio"/>; muted parts silent) with the clip's music mixed under it. The video is read once,
-    /// from the first part on: <c>-ss</c> before <c>-i</c> (see <paramref name="seek"/>), the parts cut out of it with
+    /// (when <paramref name="audio"/>; muted parts silent) with the clip's music mixed under it. The video is read from
+    /// the first part on: <c>-ss</c> before <c>-i</c> (see <paramref name="seek"/>), the parts cut out of it with
     /// <c>trim</c>, so a clip late in a long video starts at once. The music is the next input(s): one file (or a
     /// prepared FLAC of several songs when repeating) read from where it starts playing or repeated with
-    /// <c>-stream_loop -1</c>, or several files joined one after another.
+    /// <c>-stream_loop -1</c>, or several files joined one after another. With pictures, the video's sound is read on
+    /// its own from the same point, as the last input, when the file is read with its own times.
     /// </summary>
     /// <param name="edit">The clip, already <see cref="ClipEdit.Clamped"/> to the video.</param>
     /// <param name="seek">
@@ -102,6 +105,20 @@ internal static partial class MediaEncoding
                 inputs.AddRange(["-i", path]);
         }
 
+        // With pictures, the video's sound is read on its own (#2096): FFmpeg learns a stream has ended only at the end
+        // of the file it reads, so where the sound ended before a part did, it decoded and held every picture to the
+        // end of the file while it waited for the sound, seconds and gigabytes for a long video. Read without its
+        // pictures, none is decoded to find where the sound ends (an MKV or MPEG-TS is still read to its end for it,
+        // without decoding). Only with the file's own times (its start time read, -copyts): without them FFmpeg counts
+        // an MPEG-TS's times from the first stream each input reads, and the sound came up to 1.5 s off the picture.
+        // It comes after the music, which stays input 1.
+        var soundInput = 0;
+        if (video && audio && at.Origin is not null)
+        {
+            soundInput = inputs.Count(a => a == "-i");
+            inputs.AddRange([.. at.EncodeInput, "-vn", "-i", input]);
+        }
+
         var graph = new StringBuilder();
         var n = sourceParts.Count;
         if (video)
@@ -113,7 +130,7 @@ internal static partial class MediaEncoding
         }
         if (audio)
         {
-            graph.Append($"[0:a:{audioTrack}]").Append(n > 1 ? $"asplit={n}" : "anull");
+            graph.Append($"[{soundInput}:a:{audioTrack}]").Append(n > 1 ? $"asplit={n}" : "anull");
             for (var k = 0; k < n; k++)
                 graph.Append($"[as{k}]");
             graph.Append(';');
@@ -240,9 +257,10 @@ internal static partial class MediaEncoding
         var encoder = VideoEncoder(target, spec.VideoCodec!, options.VideoCodec, encoders);
         var tenBit = video.IsHighBitDepth && encoder is "libx265" or "libsvtav1" or "libaom-av1";
         var pixelFormat = hap ? "rgba" : tenBit ? "yuv420p10le" : "yuv420p";
-        // "Remove audio" leaves the clip silent, music and all.
-        var graph = ClipGraphOf(input, edit, !options.RemoveAudio && info.Audio is not null, width, height, fps, pixelFormat,
-            music: !options.RemoveAudio, audioTrack: info.Audio?.Ordinal ?? 0, musicTrack: musicTrack, seek: seek, frameRate: video.FrameRate,
+        // "Remove audio" or a video-only container leaves the clip silent, music and all.
+        var keepAudio = !options.RemoveAudio && spec.AudioCodec is not null;
+        var graph = ClipGraphOf(input, edit, keepAudio && info.Audio is not null, width, height, fps, pixelFormat,
+            music: keepAudio, audioTrack: info.Audio?.Ordinal ?? 0, musicTrack: musicTrack, seek: seek, frameRate: video.FrameRate,
             musicSources: musicSources);
         var audio = graph.HasAudio;
         var pal = IsPal(video.FrameRate);
@@ -255,7 +273,7 @@ internal static partial class MediaEncoding
         if (audio)
         {
             args.AddRange(["-map", "[a]"]);
-            args.AddRange(AudioCodecArguments(target, hap ? "pcm_s16le" : spec.AudioCodec, options, new AudioStreamInfo(2, 48000), inVideo: true));
+            args.AddRange(AudioCodecArguments(target, hap ? "pcm_s16le" : spec.AudioCodec!, options, new AudioStreamInfo(2, 48000), inVideo: true));
         }
         else
             args.Add("-an");
@@ -299,7 +317,7 @@ internal static partial class MediaEncoding
         args.AddRange(CoverArguments(info, target, externalCoverInput));
         if (cover is { AttachmentFile: { } picture, AttachmentMime: { } mime })
             args.AddRange(["-attach", picture, "-metadata:s:t", "mimetype=" + mime, "-metadata:s:t", "filename=" + Path.GetFileName(picture)]);
-        var codec = AudioEncoder(target, spec.AudioCodec, options);
+        var codec = AudioEncoder(target, spec.AudioCodec!, options);
         args.AddRange(AudioCodecArguments(target, codec, options, audio, inVideo: false));
         args.AddRange(ChannelAndRateArguments(target, codec, options, audio.SampleRate));
         args.AddRange(MetadataArguments(metadataInput ?? 0));

@@ -9,6 +9,9 @@ internal sealed class Workbook
     public List<Worksheet> Sheets { get; } = [];
 }
 
+/// <summary>A picture on a sheet: the extracted file, the 0-based cell its top-left corner is in, its size in EMU.</summary>
+internal sealed record SheetPicture(string Path, int Row, int Column, long Width, long Height);
+
 internal sealed class Worksheet(string name)
 {
     /// <summary>Excel's default column width, in characters of the default font.</summary>
@@ -42,6 +45,9 @@ internal sealed class Worksheet(string name)
 
     /// <summary>0-based rows that start a new printed page (page breaks set in Excel: Page Layout → Breaks).</summary>
     public SortedSet<int> RowBreaks { get; } = [];
+
+    /// <summary>Pictures on the sheet, in drawing order (read only when the reader is given a folder for them).</summary>
+    public List<SheetPicture> Pictures { get; } = [];
 
     public void Set(int row, int column, SheetCell cell)
     {
