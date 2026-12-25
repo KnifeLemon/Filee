@@ -3,6 +3,7 @@
 
 using System.Text;
 using Filee.Core.Conversion;
+using Filee.Core.Presets;
 using Filee.Engines.Infrastructure;
 using Filee.Engines.Media;
 using ImageMagick;
@@ -174,6 +175,38 @@ public sealed class CoverEditorTests(EngineFixture fx) : IClassFixture<EngineFix
 
     // ───────── FLAC and M4A with more than one picture ─────────
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_album_job_changes_the_good_songs_and_leaves_a_damaged_one_alone(bool replaceOriginal)
+    {
+        var folder = fx.NewFolder();
+        var good = Path.Combine(folder, "good.mp3");
+        var damaged = Path.Combine(folder, "damaged.flac");
+        await File.WriteAllBytesAsync(good, MpegFrame, Ct);
+        await File.WriteAllBytesAsync(damaged, "fLaC"u8.ToArray(), Ct);
+        var tool = BuiltInData.CreatePresets().Single(p => p.Id == BuiltInData.CoverArtId);
+        var edit = new CoverEdit { Bytes = Red.Bytes, MimeType = Red.MimeType, Width = Red.Width, Height = Red.Height };
+        var trash = fx.NewFolder();
+        // Every engine there is, so FFmpeg could take the job if the cover were lost on the way.
+        await using var queue = new JobQueue(fx.Catalog, moveToTrash: path =>
+        {
+            File.Move(path, Path.Combine(trash, Path.GetFileName(path)));
+            return null;
+        });
+        var job = new ConversionJob([good, damaged], CoverArtTool.ConversionOf(tool, edit, replaceOriginal), "Cover art");
+
+        await queue.RunAsync(job);
+
+        Assert.Equal(JobState.CompletedWithErrors, job.State);
+        var output = Assert.Single(job.Outputs);
+        Assert.Equal(replaceOriginal ? good : Path.Combine(folder, "good_cover.mp3"), output);
+        Assert.Equal(Red.Bytes, (await CoverEditor.ReadAsync(output, Ct))!.Bytes);
+        Assert.Equal("error.cover_audio_unreadable", job.Files.Single(f => f.SourcePath == damaged).ErrorKey);
+        Assert.Equal("fLaC"u8.ToArray(), await File.ReadAllBytesAsync(damaged, Ct));
+        Assert.Equal(replaceOriginal ? 2 : 3, Directory.GetFiles(folder).Length);
+    }
+
     [Fact]
     public async Task Flac_keeps_the_other_blocks_and_pictures()
     {
@@ -245,7 +278,294 @@ public sealed class CoverEditorTests(EngineFixture fx) : IClassFixture<EngineFix
             await image.WriteAsync(path, MagickFormat.Png, Ct);
         var cover = await CoverEditor.PrepareAsync(path, Ct);
         Assert.Equal(("image/jpeg", 1500, 500), (cover.MimeType, cover.Width, cover.Height));
+        Assert.Equal((3000, 1000, true), (cover.SourceWidth, cover.SourceHeight, cover.Shrunk));
         AssertColour(cover, MagickColors.White);
+    }
+
+    [Fact]
+    public async Task Prepared_cover_reports_oriented_source_size_and_shrunk_flag()
+    {
+        var folder = fx.NewFolder();
+        var small = EngineFixture.MakeImage(folder, "small.png", MagickFormat.Png, 800, 600);
+        var preparedSmall = await CoverEditor.PrepareAsync(small, Ct);
+        Assert.Equal((800, 600, false), (preparedSmall.SourceWidth, preparedSmall.SourceHeight, preparedSmall.Shrunk));
+
+        var rotated = Path.Combine(folder, "rot.jpg");
+        using (var image = new MagickImage(MagickColors.Teal, 3000, 1500))
+        {
+            var exif = new ExifProfile();
+            exif.SetValue(ExifTag.Orientation, (ushort)Orientation.RightTop);
+            image.SetProfile(exif);
+            image.Orientation = Orientation.RightTop;
+            await image.WriteAsync(rotated, MagickFormat.Jpeg, Ct);
+        }
+        var preparedRotated = await CoverEditor.PrepareAsync(rotated, Ct);
+        Assert.Equal((1500, 3000, true), (preparedRotated.SourceWidth, preparedRotated.SourceHeight, preparedRotated.Shrunk));
+        Assert.Equal((750, 1500), (preparedRotated.Width, preparedRotated.Height));
+    }
+
+    // ───────── Reading ─────────
+
+    private static readonly byte[] MpegFrame = [0xFF, 0xFB, 0x90, 0x00, 0, 0, 0, 0];
+
+    private static byte[] Id3Header(byte version, byte flags, int size) =>
+        [.. "ID3"u8, version, 0, flags, (byte)(size >> 21 & 0x7F), (byte)(size >> 14 & 0x7F), (byte)(size >> 7 & 0x7F), (byte)(size & 0x7F)];
+
+    private static byte[] MakePngBytes(MagickColor color, uint width, uint height)
+    {
+        using var img = new MagickImage(color, width, height);
+        return img.ToByteArray(MagickFormat.Png);
+    }
+
+    private static byte[] MakeJpgBytes(MagickColor color, uint width, uint height)
+    {
+        using var img = new MagickImage(color, width, height);
+        return img.ToByteArray(MagickFormat.Jpeg);
+    }
+
+    private static byte[] MakeMinimalM4a(byte[]? covrPayload = null, bool quickTimeMeta = false)
+    {
+        byte[]? meta = null;
+        if (covrPayload is not null)
+        {
+            var ilst = MovieBoxes.Box("ilst", MovieBoxes.Box("covr", covrPayload));
+            var hdlr = MovieBoxes.FullBox("hdlr", 0, 0, new byte[4], "mdirappl"u8.ToArray(), new byte[9]);
+            meta = quickTimeMeta ? MovieBoxes.Box("meta", hdlr, ilst) : MovieBoxes.FullBox("meta", 0, 0, hdlr, ilst);
+        }
+        var moov = meta is null ? MovieBoxes.Box("moov") : MovieBoxes.Box("moov", MovieBoxes.Box("udta", meta));
+        return [.. MovieBoxes.Box("ftyp", "M4A "u8.ToArray(), new byte[4]), .. moov, .. MovieBoxes.Box("mdat", [1, 2, 3, 4])];
+    }
+
+    private static byte[] MakeFlacPictureBlock(int type, string mime, byte[] imageBytes)
+    {
+        var mimeBytes = Encoding.ASCII.GetBytes(mime);
+        return
+        [
+            .. MovieBoxes.U32((uint)type),
+            .. MovieBoxes.U32((uint)mimeBytes.Length), .. mimeBytes,
+            .. MovieBoxes.U32(0), // description
+            .. MovieBoxes.U32(0), .. MovieBoxes.U32(0), .. MovieBoxes.U32(24), .. MovieBoxes.U32(0),
+            .. MovieBoxes.U32((uint)imageBytes.Length), .. imageBytes,
+        ];
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public async Task Read_mp3_reads_every_id3_version_and_prefers_front_cover(int version)
+    {
+        var folder = fx.NewFolder();
+        var jpg = MakeJpgBytes(MagickColors.Blue, 64, 48);
+        var png = MakePngBytes(MagickColors.Green, 32, 24);
+        var v = (byte)version;
+
+        byte[] back, front;
+        if (v == 2)
+        {
+            byte[] backBody = [0, .. "PNG"u8, 4, 0, .. png];
+            byte[] frontBody = [0, .. "JPG"u8, 3, 0, .. jpg];
+            back = [.. "PIC"u8, (byte)(backBody.Length >> 16), (byte)(backBody.Length >> 8), (byte)backBody.Length, .. backBody];
+            front = [.. "PIC"u8, (byte)(frontBody.Length >> 16), (byte)(frontBody.Length >> 8), (byte)frontBody.Length, .. frontBody];
+        }
+        else
+        {
+            back = Frame(v, "APIC", [0, .. "image/png\0"u8, 4, 0, .. png]);
+            // UTF-16 description to verify 2-byte null-terminator scanning.
+            front = Frame(v, "APIC", [1, .. "image/jpeg\0"u8, 3, 0xFF, 0xFE, (byte)'A', 0, 0, 0, .. jpg]);
+        }
+
+        // Front cover preferred even when a back cover precedes it.
+        var bothPath = Path.Combine(folder, $"both-v{v}.mp3");
+        byte[] bothTag = [.. back, .. front];
+        await File.WriteAllBytesAsync(bothPath, [.. Id3Header(v, 0, bothTag.Length), .. bothTag, .. MpegFrame], Ct);
+        var readFront = await CoverEditor.ReadAsync(bothPath, Ct);
+        Assert.NotNull(readFront);
+        Assert.Equal(("JPG", 64, 48), (readFront.Format, readFront.Width, readFront.Height));
+        Assert.Equal(jpg, readFront.Bytes);
+
+        // Without a front cover, falls back to the first picture.
+        var backOnlyPath = Path.Combine(folder, $"back-v{v}.mp3");
+        await File.WriteAllBytesAsync(backOnlyPath, [.. Id3Header(v, 0, back.Length), .. back, .. MpegFrame], Ct);
+        var readBack = await CoverEditor.ReadAsync(backOnlyPath, Ct);
+        Assert.NotNull(readBack);
+        Assert.Equal(("PNG", 32, 24), (readBack.Format, readBack.Width, readBack.Height));
+        Assert.Equal(png, readBack.Bytes);
+    }
+
+    [Fact]
+    public async Task Read_mp3_handles_unsynchronisation_extended_header_and_plain_24_sizes()
+    {
+        var folder = fx.NewFolder();
+        var jpg = MakeJpgBytes(MagickColors.Orange, 40, 30);
+
+        // ID3v2.3 whole-tag unsynchronisation + extended header.
+        var apic23 = Frame(3, "APIC", [0, .. "image/jpeg\0"u8, 3, 0, .. jpg]);
+        byte[] ext23 = [0, 0, 0, 6, 0, 0, 0, 0, 0, 0];
+        var raw23 = (byte[])[.. ext23, .. apic23];
+        var unsync23 = new List<byte>(raw23.Length + 16);
+        for (var i = 0; i < raw23.Length; i++)
+        {
+            unsync23.Add(raw23[i]);
+            if (raw23[i] == 0xFF && (i + 1 == raw23.Length || raw23[i + 1] is 0 or >= 0xE0))
+                unsync23.Add(0);
+        }
+        var path23 = Path.Combine(folder, "unsync23.mp3");
+        await File.WriteAllBytesAsync(path23, [.. Id3Header(3, 0xC0, unsync23.Count), .. unsync23, .. MpegFrame], Ct);
+        var read23 = await CoverEditor.ReadAsync(path23, Ct);
+        Assert.NotNull(read23);
+        Assert.Equal(("JPG", 40, 30), (read23.Format, read23.Width, read23.Height));
+        Assert.Equal(jpg, read23.Bytes);
+
+        // ID3v2.4 per-frame unsynchronisation + data length indicator (written by EditId3 itself).
+        byte flags = 0x80;
+        var edited24 = CoverEditor.EditId3([], 4, ref flags, new PreparedCover(jpg, "image/jpeg", 40, 30));
+        var path24 = Path.Combine(folder, "unsync24.mp3");
+        await File.WriteAllBytesAsync(path24, [.. Id3Header(4, flags, edited24.Length), .. edited24, .. MpegFrame], Ct);
+        var read24 = await CoverEditor.ReadAsync(path24, Ct);
+        Assert.NotNull(read24);
+        Assert.Equal(("JPG", 40, 30), (read24.Format, read24.Width, read24.Height));
+        Assert.Equal(jpg, read24.Bytes);
+
+        // ID3v2.4 with 2.3 plain frame sizes (> 127 bytes so byte has high bit set).
+        byte[] body = [0, .. "image/jpeg\0"u8, 3, 0, .. jpg];
+        byte[] plain24 = [.. "APIC"u8, .. MovieBoxes.U32((uint)body.Length), 0, 0, .. body];
+        var pathPlain = Path.Combine(folder, "plain24.mp3");
+        await File.WriteAllBytesAsync(pathPlain, [.. Id3Header(4, 0, plain24.Length), .. plain24, .. MpegFrame], Ct);
+        var readPlain = await CoverEditor.ReadAsync(pathPlain, Ct);
+        Assert.NotNull(readPlain);
+        Assert.Equal(jpg, readPlain.Bytes);
+    }
+
+    [Fact]
+    public async Task Read_flac_prefers_front_cover_and_accepts_broken_mime()
+    {
+        var folder = fx.NewFolder();
+        var jpg = MakeJpgBytes(MagickColors.Red, 48, 36);
+        var png = MakePngBytes(MagickColors.Yellow, 24, 24);
+        var backData = MakeFlacPictureBlock(4, "", png);
+        var frontData = MakeFlacPictureBlock(3, new string('x', 80), jpg); // >= 64-byte MIME
+        byte[] info = [0, 0, 0, 2, 1, 2];
+        byte[] back = [6, (byte)(backData.Length >> 16), (byte)(backData.Length >> 8), (byte)backData.Length, .. backData];
+        byte[] front = [0x86, (byte)(frontData.Length >> 16), (byte)(frontData.Length >> 8), (byte)frontData.Length, .. frontData];
+        var path = Path.Combine(folder, "broken-mime.flac");
+        await File.WriteAllBytesAsync(path, [.. "fLaC"u8, .. info, .. back, .. front, 0xFF, 0xF8, 1, 2], Ct);
+
+        var cover = await CoverEditor.ReadAsync(path, Ct);
+        Assert.NotNull(cover);
+        Assert.Equal(("JPG", 48, 36), (cover.Format, cover.Width, cover.Height));
+        Assert.Equal(jpg, cover.Bytes);
+    }
+
+    [Fact]
+    public async Task Read_m4a_returns_first_data_box_in_covr_and_handles_quicktime_meta()
+    {
+        var folder = fx.NewFolder();
+        var first = MakePngBytes(MagickColors.Purple, 50, 40);
+        var second = MakeJpgBytes(MagickColors.Cyan, 20, 20);
+        byte[] dataBoxes =
+        [
+            .. MovieBoxes.Box("data", MovieBoxes.U32(14), new byte[4], first),
+            .. MovieBoxes.Box("data", MovieBoxes.U32(13), new byte[4], second),
+        ];
+        foreach (var qt in new[] { false, true })
+        {
+            var path = Path.Combine(folder, $"song-{qt}.m4a");
+            await File.WriteAllBytesAsync(path, MakeMinimalM4a(dataBoxes, quickTimeMeta: qt), Ct);
+            var cover = await CoverEditor.ReadAsync(path, Ct);
+            Assert.NotNull(cover);
+            Assert.Equal(("PNG", 50, 40), (cover.Format, cover.Width, cover.Height));
+            Assert.Equal(first, cover.Bytes);
+        }
+    }
+
+    [Fact]
+    public async Task Read_returns_null_when_no_picture_exists()
+    {
+        var folder = fx.NewFolder();
+        var rawMp3 = Path.Combine(folder, "raw.mp3");
+        await File.WriteAllBytesAsync(rawMp3, MpegFrame, Ct);
+        Assert.Null(await CoverEditor.ReadAsync(rawMp3, Ct));
+
+        var taggedMp3 = Path.Combine(folder, "tagged.mp3");
+        var title = Frame(3, "TIT2", [0, .. "Song"u8]);
+        await File.WriteAllBytesAsync(taggedMp3, [.. Id3Header(3, 0, title.Length), .. title, .. MpegFrame], Ct);
+        Assert.Null(await CoverEditor.ReadAsync(taggedMp3, Ct));
+
+        var flac = Path.Combine(folder, "plain.flac");
+        await File.WriteAllBytesAsync(flac, [.. "fLaC"u8, 0x80, 0, 0, 2, 1, 2], Ct);
+        Assert.Null(await CoverEditor.ReadAsync(flac, Ct));
+
+        var m4a = Path.Combine(folder, "plain.m4a");
+        await File.WriteAllBytesAsync(m4a, MakeMinimalM4a(), Ct);
+        Assert.Null(await CoverEditor.ReadAsync(m4a, Ct));
+    }
+
+    [Fact]
+    public async Task Read_counts_compressed_or_non_jpeg_png_pictures_as_present()
+    {
+        var folder = fx.NewFolder();
+        // Compressed ID3v2.3 APIC frame (flag 0x80).
+        byte[] compressedFrame = [.. "APIC"u8, 0, 0, 0, 6, 0, 0x80, 1, 2, 3, 4, 5, 6];
+        var mp3 = Path.Combine(folder, "compressed.mp3");
+        await File.WriteAllBytesAsync(mp3, [.. Id3Header(3, 0, compressedFrame.Length), .. compressedFrame, .. MpegFrame], Ct);
+        var mp3Cover = await CoverEditor.ReadAsync(mp3, Ct);
+        Assert.NotNull(mp3Cover);
+        Assert.Equal((Array.Empty<byte>(), "", 0, 0), (mp3Cover.Bytes, mp3Cover.Format, mp3Cover.Width, mp3Cover.Height));
+
+        // Non-JPEG/PNG picture in M4A covr (e.g. WebP bytes).
+        var m4a = Path.Combine(folder, "webp.m4a");
+        await File.WriteAllBytesAsync(m4a, MakeMinimalM4a(MovieBoxes.Box("data", MovieBoxes.U32(0), new byte[4], "RIFF1234WEBP"u8.ToArray())), Ct);
+        var m4aCover = await CoverEditor.ReadAsync(m4a, Ct);
+        Assert.NotNull(m4aCover);
+        Assert.Equal((Array.Empty<byte>(), "", 0, 0), (m4aCover.Bytes, m4aCover.Format, m4aCover.Width, m4aCover.Height));
+    }
+
+    [Theory]
+    [InlineData("mp3")]
+    [InlineData("m4a")]
+    [InlineData("flac")]
+    public async Task Read_refuses_damaged_files_and_unsupported_types(string extension)
+    {
+        var folder = fx.NewFolder();
+        var broken = Path.Combine(folder, "broken." + extension);
+        await File.WriteAllTextAsync(broken, "not audio", Ct);
+        await Assert.ThrowsAsync<InvalidDataException>(() => CoverEditor.ReadAsync(broken, Ct));
+
+        var truncatedFlac = Path.Combine(folder, "cut.flac");
+        await File.WriteAllBytesAsync(truncatedFlac, [.. "fLaC"u8, 0x80, 0, 1, 0, 1, 2], Ct);
+        await Assert.ThrowsAsync<InvalidDataException>(() => CoverEditor.ReadAsync(truncatedFlac, Ct));
+
+        await Assert.ThrowsAsync<ConversionRefusedException>(() => CoverEditor.ReadAsync(Path.Combine(folder, "song.ogg"), Ct));
+    }
+
+    private sealed class FixedAllocator(string path) : IOutputAllocator
+    {
+        public string? Allocate(string extension, string? suffix = null) => path;
+    }
+
+    [Fact]
+    public async Task Converter_reports_unreadable_without_file_name_and_passes_refused_through()
+    {
+        var folder = fx.NewFolder();
+        var broken = Path.Combine(folder, "song.mp3");
+        await File.WriteAllTextAsync(broken, "not audio", Ct);
+        var converter = new CoverEditorConverter();
+        var preset = Filee.Core.Presets.CoverArtTool.ConversionOf(
+            Filee.Core.Presets.BuiltInData.CoverArtPresets()[0], new Filee.Core.Presets.CoverEdit(), replaceOriginal: false);
+        var step = new ConversionStep(broken, "mp3", "mp3", preset,
+            new FixedAllocator(Path.Combine(folder, "out.mp3")), folder);
+
+        var ex = await Assert.ThrowsAsync<ConversionRefusedException>(() => converter.ConvertAsync(step, null, Ct));
+        Assert.Equal("error.cover_audio_unreadable", ex.ErrorKey);
+        Assert.DoesNotContain("song.mp3", ex.Detail ?? "");
+
+        var ogg = Path.Combine(folder, "song.ogg");
+        await File.WriteAllTextAsync(ogg, "not audio", Ct);
+        var oggStep = new ConversionStep(ogg, "ogg", "ogg", preset,
+            new FixedAllocator(Path.Combine(folder, "out.ogg")), folder);
+        var refused = await Assert.ThrowsAsync<ConversionRefusedException>(() => converter.ConvertAsync(oggStep, null, Ct));
+        Assert.Equal("error.unsupported_source", refused.ErrorKey);
     }
 
     [Fact]

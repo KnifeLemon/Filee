@@ -208,6 +208,7 @@ internal static partial class SliceIcons
         ["tool-metadata"] = "tag-outline",
         ["tool-upscale"] = "arrow-expand-all",
         ["tool-shift-dates"] = "clock-outline",
+        ["tool-cover-art"] = "album",
         ["pdf-nup"] = "book-open-variant",
         ["crop-video"] = "crop-landscape",
     };

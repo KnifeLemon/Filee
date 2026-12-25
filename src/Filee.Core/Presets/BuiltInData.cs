@@ -114,6 +114,7 @@ public static class BuiltInData
         .. MetadataPresets(),
         .. UpscalePresets(),
         .. ShiftDatesPresets(),
+        .. CoverArtPresets(),
         new()
         {
             Id = "tool-sheet-studio", NameKey = "preset.sheet_studio", TargetFormat = "pdf",
@@ -487,6 +488,23 @@ public static class BuiltInData
         {
             Id = ShiftDatesId, NameKey = "preset.shift_dates", TargetFormat = SameAsSource,
             Kind = PresetKind.Tool, Tool = Preset.ShiftDatesTool, Output = { FileNamePattern = "{name}_shifted" },
+        },
+    ];
+
+    /// <summary>Id of the built-in "Cover art" tool (settings schema 159): on the back of the audio donut.</summary>
+    public const string CoverArtId = "tool-cover-art";
+
+    /// <summary>
+    /// "Cover art" (settings schema 159, #2260): replaces or removes the cover picture of MP3, M4A and FLAC files
+    /// without touching the rest of the file. After Shift dates in the library, and on the back of the audio donut
+    /// after "Merge audio".
+    /// </summary>
+    public static List<Preset> CoverArtPresets() =>
+    [
+        new()
+        {
+            Id = CoverArtId, NameKey = "preset.cover_art", TargetFormat = SameAsSource,
+            Kind = PresetKind.Tool, Tool = Preset.CoverArtTool, Output = { FileNamePattern = "{name}_cover" },
         },
     ];
 
@@ -1026,7 +1044,7 @@ public static class BuiltInData
                 "video" => (["to-mp4", "mp4-720", "to-mov", "to-gif", "to-mp3", "caption-video"],
                     ["tool-clip", "crop-video", "compress-video", "merge-videos", "remove-metadata", "mp4-av1", "extract-frames-png", "zip-all"]),
                 "audio" => (["to-mp3", "mp3-128", "to-m4a", "to-wav", "caption-video"],
-                    ["compress-audio", "merge-audio", "remove-metadata", "to-alac", "zip-all"]),
+                    ["compress-audio", "merge-audio", CoverArtId, "remove-metadata", "to-alac", "zip-all"]),
                 "subtitles" => (["to-srt", "to-vtt"], ["zip-all"]),
                 "vector" => (["to-png", "to-pdf", "to-svg", "to-jpg", "to-webp"], ["to-tiff", "to-ico", "to-icns", "to-dxf", "zip-all"]),
                 "archives" => (["extract", "zip-all", "to-zip", "to-7z"], []),

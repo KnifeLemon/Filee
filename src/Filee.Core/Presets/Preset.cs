@@ -426,11 +426,17 @@ public sealed class Preset
     public const string ShiftDatesTool = "shift-dates";
 
     /// <summary>
+    /// <see cref="Tool"/> of "Cover art" (settings schema 159, #2260): replaces or removes the cover picture of MP3,
+    /// M4A and FLAC files without touching the rest of the file (<see cref="CoverEdit"/>).
+    /// </summary>
+    public const string CoverArtTool = "cover-art";
+
+    /// <summary>
     /// <see cref="PresetKind.Tool"/>: which window it opens, <see cref="CropTool"/> (or null, as saved before there
     /// were other tools), <see cref="ClipTool"/>, <see cref="ImageEditTool"/>, <see cref="HideTool"/>,
-    /// <see cref="AnnotateTool"/>, <see cref="BackgroundTool"/>, <see cref="MetadataTool"/>, <see cref="UpscaleTool"/>
-    /// or <see cref="ShiftDatesTool"/>. A tool this version doesn't know (from a newer Filee) opens nothing. Ignored
-    /// for other kinds.
+    /// <see cref="AnnotateTool"/>, <see cref="BackgroundTool"/>, <see cref="MetadataTool"/>, <see cref="UpscaleTool"/>,
+    /// <see cref="CleanTool"/>, <see cref="ShiftDatesTool"/> or <see cref="CoverArtTool"/>. A tool this version doesn't
+    /// know (from a newer Filee) opens nothing. Ignored for other kinds.
     /// </summary>
     public string? Tool { get; set; }
 
@@ -480,6 +486,18 @@ public sealed class Preset
     /// <summary>True for "Shift dates".</summary>
     [JsonIgnore]
     public bool IsShiftDatesTool => IsTool && Tool == ShiftDatesTool;
+
+    /// <summary>True for "Cover art".</summary>
+    [JsonIgnore]
+    public bool IsCoverArtTool => IsTool && Tool == CoverArtTool;
+
+    /// <summary>Transient cover edit carried by one conversion job.</summary>
+    [JsonIgnore]
+    public CoverEdit? CoverEdit { get; set; }
+
+    /// <summary>True when this conversion changes an audio cover.</summary>
+    [JsonIgnore]
+    public bool EditsCover => CoverEdit is not null;
 
     /// <summary>
     /// True if converting a <paramref name="sourceFormat"/> file cuts a clip of it (<see cref="MediaOptions.Clip"/>,
@@ -584,6 +602,7 @@ public sealed class Preset
         Upscale = Upscale.Clone(),
         Clean = Clean?.Clone(),
         Metadata = Metadata?.Clone(),
+        CoverEdit = CoverEdit,
         Output = Output.Clone(),
         Icon = Icon,
         ShortName = ShortName,

@@ -14,7 +14,24 @@ namespace Filee.Engines.Media;
 /// <param name="MimeType"><c>image/jpeg</c> or <c>image/png</c>.</param>
 /// <param name="Width">Width in pixels.</param>
 /// <param name="Height">Height in pixels.</param>
-public sealed record PreparedCover(byte[] Bytes, string MimeType, int Width, int Height);
+public sealed record PreparedCover(byte[] Bytes, string MimeType, int Width, int Height)
+{
+    /// <summary>Source picture width in pixels, after orientation and before shrinking.</summary>
+    public int SourceWidth { get; init; } = Width;
+
+    /// <summary>Source picture height in pixels, after orientation and before shrinking.</summary>
+    public int SourceHeight { get; init; } = Height;
+
+    /// <summary>Whether the picture was larger than <see cref="CoverEditor.MaxSide"/> and shrunk to fit.</summary>
+    public bool Shrunk => Math.Max(SourceWidth, SourceHeight) > CoverEditor.MaxSide;
+}
+
+/// <summary>A cover picture read from an audio file's tag.</summary>
+/// <param name="Bytes">The JPEG or PNG image bytes, or empty when the picture could not be read as JPEG or PNG.</param>
+/// <param name="Format"><c>JPG</c>, <c>PNG</c>, or empty.</param>
+/// <param name="Width">Width in pixels, or 0 when unreadable.</param>
+/// <param name="Height">Height in pixels, or 0 when unreadable.</param>
+public sealed record EmbeddedCover(byte[] Bytes, string Format, int Width, int Height);
 
 /// <summary>Writes copies of MP3, M4A and FLAC files with another cover, or without one.</summary>
 public static class CoverEditor
@@ -60,16 +77,69 @@ public static class CoverEditor
     {
         using var image = new MagickImage(source, new MagickReadSettings { FrameIndex = 0, FrameCount = 1 });
         if (CoverArt.MimeOf(source) is { } mime && Math.Max(image.Width, image.Height) <= MaxSide && source.Length <= MaxBytes)
-            return new PreparedCover(source, mime, (int)image.Width, (int)image.Height);
+        {
+            var (sw, sh) = image.Orientation is Orientation.LeftTop or Orientation.RightTop
+                or Orientation.RightBottom or Orientation.LeftBottom
+                ? ((int)image.Height, (int)image.Width)
+                : ((int)image.Width, (int)image.Height);
+            return new PreparedCover(source, mime, (int)image.Width, (int)image.Height) { SourceWidth = sw, SourceHeight = sh };
+        }
         image.AutoOrient();
         image.ResetPage();
+        var (sourceWidth, sourceHeight) = ((int)image.Width, (int)image.Height);
         image.BackgroundColor = MagickColors.White;
         image.Alpha(AlphaAction.Remove);
         if (image.ColorSpace == ColorSpace.CMYK)
             image.ColorSpace = ColorSpace.sRGB;
         image.Resize(new MagickGeometry(MaxSide, MaxSide) { Greater = true });
         image.Quality = 90;
-        return new PreparedCover(image.ToByteArray(MagickFormat.Jpeg), "image/jpeg", (int)image.Width, (int)image.Height);
+        return new PreparedCover(image.ToByteArray(MagickFormat.Jpeg), "image/jpeg", (int)image.Width, (int)image.Height)
+        {
+            SourceWidth = sourceWidth,
+            SourceHeight = sourceHeight,
+        };
+    }
+
+    /// <summary>
+    /// Reads the cover picture of an MP3, M4A or FLAC file without reading its sound: the front cover first, else the
+    /// first picture. Returns null when the file holds no picture at all.
+    /// </summary>
+    /// <inheritdoc cref="SetAsync" path="/exception"/>
+    public static async Task<EmbeddedCover?> ReadAsync(string path, CancellationToken cancellationToken = default)
+    {
+        var input = Path.GetFullPath(path);
+        Func<Stream, CancellationToken, Task<EmbeddedCover?>> read = Path.GetExtension(input).ToLowerInvariant() switch
+        {
+            ".mp3" => ReadMp3Async,
+            ".m4a" => ReadM4aAsync,
+            ".flac" => ReadFlacAsync,
+            _ => throw new ConversionRefusedException("error.unsupported_source", Path.GetFileName(input)),
+        };
+        try
+        {
+            await using var source = new FileStream(input, FileMode.Open, FileAccess.Read, FileShare.Read);
+            return await read(source, cancellationToken);
+        }
+        catch (EndOfStreamException ex)
+        {
+            throw new InvalidDataException("The audio file is cut short.", ex);
+        }
+    }
+
+    private static EmbeddedCover DescribeEmbedded(byte[] bytes)
+    {
+        if (CoverArt.MimeOf(bytes) is not { } mime)
+            return new([], "", 0, 0);
+        var format = mime == "image/png" ? "PNG" : "JPG";
+        try
+        {
+            var info = new MagickImageInfo(bytes);
+            return new(bytes, format, (int)info.Width, (int)info.Height);
+        }
+        catch (MagickException)
+        {
+            return new(bytes, format, 0, 0);
+        }
     }
 
     /// <summary>
@@ -145,7 +215,8 @@ public static class CoverEditor
 
     // ───────── MP3: ID3v2 ─────────
 
-    private static async Task EditMp3Async(Stream source, Stream target, PreparedCover? cover, CancellationToken cancellationToken)
+    private static async Task<(bool HasTag, byte MinorVersion, byte Version, byte Flags, byte[] Tag, long Sound)> ReadMp3TagAsync(
+        Stream source, CancellationToken cancellationToken)
     {
         var header = new byte[10];
         var hasTag = await source.ReadAtLeastAsync(header, 10, throwOnEndOfStream: false, cancellationToken) == 10
@@ -158,17 +229,40 @@ public static class CoverEditor
             (version, flags) = (header[3], header[5]);
             if (version is < 2 or > 4 || header.AsSpan(6).ContainsAnyInRange((byte)0x80, (byte)0xFF))
                 throw new InvalidDataException("Unknown ID3 tag.");
-            tag = new byte[SyncSafe(header.AsSpan(6))];
+            var tagSize = SyncSafe(header.AsSpan(6));
+            if (tagSize > source.Length - 10)
+                throw new InvalidDataException("The audio file is cut short.");
+            tag = new byte[tagSize];
             await source.ReadExactlyAsync(tag, cancellationToken);
             sound = 10 + tag.Length + (version == 4 && (flags & 0x10) != 0 ? 10 : 0); // a footer repeats the header
         }
         await RequireMpegAsync(source, sound, cancellationToken);
+        return (hasTag, hasTag ? header[4] : (byte)0, version, flags, tag, sound);
+    }
+
+    private static async Task<EmbeddedCover?> ReadMp3Async(Stream source, CancellationToken cancellationToken)
+    {
+        var (hasTag, _, version, flags, tag, _) = await ReadMp3TagAsync(source, cancellationToken);
+        if (!hasTag)
+            return null;
+        var (frames, _) = ParseId3(tag, version, ref flags);
+        var chosen = frames.FirstOrDefault(f => f.Picture == FrontCover);
+        if (chosen.Frame is null)
+            chosen = frames.FirstOrDefault(f => f.Picture is not null);
+        if (chosen.Frame is null)
+            return null;
+        return DescribeEmbedded(ExtractId3Picture(chosen.Frame, version, tagUnsync: version == 4 && (flags & 0x80) != 0));
+    }
+
+    private static async Task EditMp3Async(Stream source, Stream target, PreparedCover? cover, CancellationToken cancellationToken)
+    {
+        var (_, minor, version, flags, tag, sound) = await ReadMp3TagAsync(source, cancellationToken);
         var edited = EditId3(tag, version, ref flags, cover);
         if (edited.Length > 0)
         {
             if (edited.Length >= 1 << 28)
                 throw new InvalidDataException("The ID3 tag is too large.");
-            await target.WriteAsync((byte[])[.. "ID3"u8, version, hasTag ? header[4] : (byte)0, flags, .. SyncSafe(edited.Length)], cancellationToken);
+            await target.WriteAsync((byte[])[.. "ID3"u8, version, minor, flags, .. SyncSafe(edited.Length)], cancellationToken);
             await target.WriteAsync(edited, cancellationToken);
         }
         source.Position = sound;
@@ -191,8 +285,8 @@ public static class CoverEditor
         throw new InvalidDataException("This isn't an MP3 file.");
     }
 
-    /// <summary>The frames of an ID3v2 tag (without its header) with the cover changed, and the header flags they need.</summary>
-    internal static byte[] EditId3(byte[] tag, byte version, ref byte flags, PreparedCover? cover)
+    /// <summary>Parses an ID3v2 tag's body into its frames, updating <paramref name="flags"/> as the writer needs.</summary>
+    private static (List<(byte[] Frame, int? Picture)> Frames, bool PlainSizes) ParseId3(byte[] tag, byte version, ref byte flags)
     {
         // Before 2.4, unsynchronisation (a zero after every FF) runs over the whole tag; from 2.4 on, over each frame.
         if (version < 4 && (flags & 0x80) != 0)
@@ -219,8 +313,67 @@ public static class CoverEditor
             frames = ReadFrames(tag.AsSpan(start), version, plainSizes = true);
         if (frames is null)
             throw new InvalidDataException("The ID3 tag is damaged.");
+        return (frames, plainSizes);
+    }
+
+    /// <summary>The frames of an ID3v2 tag (without its header) with the cover changed, and the header flags they need.</summary>
+    internal static byte[] EditId3(byte[] tag, byte version, ref byte flags, PreparedCover? cover)
+    {
+        var (frames, plainSizes) = ParseId3(tag, version, ref flags);
         var added = cover is null ? null : PictureFrame(cover, version, plainSizes, unsynchronised: version == 4 && (flags & 0x80) != 0);
         return [.. WithCover(frames, added).SelectMany(f => f)];
+    }
+
+    /// <summary>Extracts the raw image bytes from an APIC or PIC frame, or empty when compressed, encrypted or malformed.</summary>
+    private static byte[] ExtractId3Picture(ReadOnlySpan<byte> frame, byte version, bool tagUnsync)
+    {
+        if (version == 2)
+        {
+            // Header (6), encoding (1), 3-letter format (3), picture type (1), description, image bytes.
+            if (frame.Length <= 11)
+                return [];
+            var afterDesc = SkipId3String(frame[11..], frame[6]);
+            return afterDesc < 0 ? [] : frame[(11 + afterDesc)..].ToArray();
+        }
+        if (frame.Length < 10)
+            return [];
+        var flags = frame[9];
+        if ((flags & (version == 3 ? 0xC0 : 0x0C)) != 0)
+            return [];
+        var skip = version == 3 ? ((flags & 0x20) != 0 ? 1 : 0) : ((flags & 0x40) != 0 ? 1 : 0) + ((flags & 0x01) != 0 ? 4 : 0);
+        var body = frame[10..];
+        if (body.Length <= skip)
+            return [];
+        var payload = body[skip..];
+        if (version == 4 && ((flags & 0x02) != 0 || tagUnsync))
+            payload = Synchronise(payload);
+        if (payload.Length < 2)
+            return [];
+        var mimeEnd = payload[1..].IndexOf((byte)0);
+        if (mimeEnd < 0)
+            return [];
+        var descStart = 1 + mimeEnd + 1 + 1; // encoding, MIME, null, picture type
+        if (descStart >= payload.Length)
+            return [];
+        var after = SkipId3String(payload[descStart..], payload[0]);
+        return after < 0 ? [] : payload[(descStart + after)..].ToArray();
+    }
+
+    /// <summary>Bytes consumed by a null-terminated ID3 string (including its terminator), or -1 if missing/unknown encoding.</summary>
+    private static int SkipId3String(ReadOnlySpan<byte> data, byte encoding)
+    {
+        if (encoding is 0 or 3)
+        {
+            var end = data.IndexOf((byte)0);
+            return end < 0 ? -1 : end + 1;
+        }
+        if (encoding is 1 or 2)
+        {
+            for (var i = 0; i + 1 < data.Length; i += 2)
+                if (data[i] == 0 && data[i + 1] == 0)
+                    return i + 2;
+        }
+        return -1;
     }
 
     /// <summary>The frames with their headers, or null when the tag can't be read with these sizes.</summary>
@@ -322,7 +475,7 @@ public static class CoverEditor
 
     private sealed record FlacBlock(int Type, byte[] Data);
 
-    private static async Task EditFlacAsync(Stream source, Stream target, PreparedCover? cover, CancellationToken cancellationToken)
+    private static async Task<List<(FlacBlock Block, int? Picture)>> ReadFlacBlocksAsync(Stream source, CancellationToken cancellationToken)
     {
         const int pictureBlock = 6;
         var header = new byte[4];
@@ -333,13 +486,51 @@ public static class CoverEditor
         do
         {
             await source.ReadExactlyAsync(header, cancellationToken);
-            var data = new byte[header[1] << 16 | header[2] << 8 | header[3]];
+            var length = header[1] << 16 | header[2] << 8 | header[3];
+            if (length > source.Length - source.Position)
+                throw new InvalidDataException("The audio file is cut short.");
+            var data = new byte[length];
             await source.ReadExactlyAsync(data, cancellationToken);
             var type = header[0] & 0x7F;
             blocks.Add((new(type, data), type != pictureBlock ? null : data.Length < 4 ? -1 : BinaryPrimitives.ReadInt32BigEndian(data)));
         }
         while ((header[0] & 0x80) == 0);
+        return blocks;
+    }
 
+    private static async Task<EmbeddedCover?> ReadFlacAsync(Stream source, CancellationToken cancellationToken)
+    {
+        var blocks = await ReadFlacBlocksAsync(source, cancellationToken);
+        var chosen = blocks.FirstOrDefault(b => b.Picture == FrontCover);
+        if (chosen.Block is null)
+            chosen = blocks.FirstOrDefault(b => b.Picture is not null);
+        if (chosen.Block is null)
+            return null;
+        return DescribeEmbedded(ExtractFlacPicture(chosen.Block.Data));
+    }
+
+    private static byte[] ExtractFlacPicture(ReadOnlySpan<byte> data)
+    {
+        // Picture type (4), MIME length + MIME, description length + description, dimensions/depth/colours (16), data length + bytes.
+        if (data.Length < 8)
+            return [];
+        long at = 8 + (long)BinaryPrimitives.ReadUInt32BigEndian(data[4..]);
+        if (at + 4 > data.Length)
+            return [];
+        at += 4 + (long)BinaryPrimitives.ReadUInt32BigEndian(data[(int)at..]);
+        if (at + 20 > data.Length)
+            return [];
+        var dataLength = (long)BinaryPrimitives.ReadUInt32BigEndian(data[(int)(at + 16)..]);
+        at += 20;
+        if (dataLength == 0 || at + dataLength > data.Length)
+            return [];
+        return data.Slice((int)at, (int)dataLength).ToArray();
+    }
+
+    private static async Task EditFlacAsync(Stream source, Stream target, PreparedCover? cover, CancellationToken cancellationToken)
+    {
+        const int pictureBlock = 6;
+        var blocks = await ReadFlacBlocksAsync(source, cancellationToken);
         var added = cover is null ? null
             : new FlacBlock(pictureBlock, Convert.FromBase64String(CoverArt.PictureBlock(cover.Bytes, cover.MimeType, cover.Width, cover.Height)));
         var edited = WithCover(blocks, added);
@@ -356,7 +547,7 @@ public static class CoverEditor
 
     // ───────── M4A: moov/udta/meta/ilst/covr ─────────
 
-    private static async Task EditM4aAsync(Stream source, Stream target, PreparedCover? cover, CancellationToken cancellationToken)
+    private static (MovieBox Moov, byte[] Payload) ReadM4aMovie(Stream source)
     {
         while (source.Position < source.Length)
         {
@@ -367,7 +558,26 @@ public static class CoverEditor
             source.Position = box.End;
         }
         // Covers count towards its size.
-        var (moov, payload) = MovieBoxes.ReadMovieHeader(source, 256 * 1024 * 1024);
+        return MovieBoxes.ReadMovieHeader(source, 256 * 1024 * 1024);
+    }
+
+    private static Task<EmbeddedCover?> ReadM4aAsync(Stream source, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var (_, payload) = ReadM4aMovie(source);
+        var udta = FindChild(payload, 0, "udta");
+        var meta = udta is null ? null : FindChild(udta, 0, "meta");
+        var ilst = meta is null ? null : FindChild(meta, MetaChildOffset(meta), "ilst");
+        var covr = ilst is null ? null : FindChild(ilst, 0, "covr");
+        var data = covr is null ? null : FindChild(covr, 0, "data");
+        if (data is null)
+            return Task.FromResult<EmbeddedCover?>(null);
+        return Task.FromResult<EmbeddedCover?>(data.Length <= 8 ? new([], "", 0, 0) : DescribeEmbedded(data[8..]));
+    }
+
+    private static async Task EditM4aAsync(Stream source, Stream target, PreparedCover? cover, CancellationToken cancellationToken)
+    {
+        var (moov, payload) = ReadM4aMovie(source);
         var edited = EditMovie(payload, cover);
         ShiftChunks(edited, moov.End, 8L + edited.Length - moov.Length);
 
@@ -376,6 +586,24 @@ public static class CoverEditor
         await target.WriteAsync(MovieBoxes.Box("moov", edited), cancellationToken);
         source.Position = moov.End;
         await source.CopyToAsync(target, cancellationToken);
+    }
+
+    private static int MetaChildOffset(ReadOnlySpan<byte> meta) =>
+        // A QuickTime file's "meta" has no version and flags in front of its boxes.
+        meta.Length >= 8 && meta.Slice(4, 4).SequenceEqual("hdlr"u8) ? 0 : 4;
+
+    private static byte[]? FindChild(byte[] parent, int skip, string type)
+    {
+        using var stream = new MemoryStream(parent);
+        stream.Position = Math.Min(skip, parent.Length);
+        while (stream.Length - stream.Position >= 8)
+        {
+            var box = MovieBoxes.ReadHeader(stream);
+            if (box.Type == type)
+                return parent[(int)(box.Start + box.HeaderLength)..(int)box.End];
+            stream.Position = box.End;
+        }
+        return null;
     }
 
     private static byte[] EditMovie(byte[] moov, PreparedCover? cover) =>
@@ -390,9 +618,7 @@ public static class CoverEditor
         if (meta is null && cover is null)
             return null;
         meta ??= [0, 0, 0, 0, .. MovieBoxes.FullBox("hdlr", 0, 0, new byte[4], "mdirappl"u8.ToArray(), new byte[9])];
-        // A QuickTime file's "meta" has no version and flags in front of its boxes.
-        var skip = meta.Length >= 8 && meta.AsSpan(4, 4).SequenceEqual("hdlr"u8) ? 0 : 4;
-        return ReplaceChild(meta, skip, "ilst", ilst => ilst is null && cover is null ? null
+        return ReplaceChild(meta, MetaChildOffset(meta), "ilst", ilst => ilst is null && cover is null ? null
             : ReplaceChild(ilst ?? [], 0, "covr", covr => cover is null ? null : ReplaceFirstPicture(covr ?? [], cover)));
     }
 
