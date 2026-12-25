@@ -2100,7 +2100,9 @@ to 15 minutes with 4 GB of memory and a 512 MB GLB limit.
 - **Units**: STL, OBJ, PLY and 3DS have none; they are read and written as **millimetres**, as slicers and CAD programs
   treat them (3DS's `0x0100` master scale has no unit tag and is skipped). 3MF has a `unit` attribute (micron to metre)
   and is written in millimetres. glTF is metres. So a 20 mm STL cube is 0.02 m in GLB and 20 mm again in STL. FBX has
-  `UnitScaleFactor` (centimetres per unit, 1 when missing). There is no preset option for another unit.
+  `UnitScaleFactor` (centimetres per unit, 1 when missing). The preset option **Unitless files are in** (millimetres by
+  default; centimetres, metres or inches; #2303) scales STL, OBJ, PLY and 3DS as they are read, so an inch STL is
+  25.4 times larger in 3MF or GLB. Files that say their unit are not touched.
 - **Axes** follow Blender's defaults: STL, 3MF, PLY and 3DS are Z up, OBJ and glTF Y up, so a part standing on a printer's
   bed stands upright in a glTF viewer and comes back on its base. FBX says which axis is up (`UpAxis`, `CoordAxis`
   and their signs in GlobalSettings; the front axis follows, as FBX is right-handed), so 3ds Max's Z-up files stand

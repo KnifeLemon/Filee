@@ -247,6 +247,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         CadColorChoices = Enum.GetValues<CadColors>().Select(v => new Choice<CadColors>(v, loc[$"presets.cad_colors.{v}"])).ToList();
         ModelMeshQualities = new[] { MeshQuality.Coarse, MeshQuality.Normal, MeshQuality.Fine }
             .Select(v => new Choice<MeshQuality>(v, loc[$"presets.model_mesh_quality.{v}"])).ToList();
+        FileUnits = Enum.GetValues<ModelUnit>().Select(v => new Choice<ModelUnit>(v, loc[$"presets.file_unit.{v}"])).ToList();
         _stepShown = turnedOff is null || FormatFields.IsShown("step", turnedOff);
         GcodeViews = Enum.GetValues<GcodeView>().Select(v => new Choice<GcodeView>(v, loc[$"presets.gcode_view.{v}"])).ToList();
         // G-code belongs to the 3D and CAD fields only: with both off, its card is left out like its files' slots.
@@ -413,6 +414,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         _traceMode = TraceModes.First(m => m.Value == _edit.Trace.Mode);
         _cadVersion = CadVersions.First(v => v.Value == _edit.Cad.Version);
         _cadColors = CadColorChoices.FirstOrDefault(c => c.Value == _edit.Cad.Colors) ?? CadColorChoices[0];
+        _fileUnit = FileUnits.FirstOrDefault(u => u.Value == _edit.Model.FileUnit) ?? FileUnits[0];
         _modelMeshQuality = ModelMeshQualities.FirstOrDefault(v => v.Value == _edit.Model.MeshQuality)
             ?? ModelMeshQualities.Single(v => v.Value == MeshQuality.Normal);
         _gcodeView = GcodeViews.FirstOrDefault(v => v.Value == _edit.Gcode.View) ?? GcodeViews[0];
@@ -639,6 +641,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
 
     /// <summary>How finely the STEP importer meshes a solid.</summary>
     public IReadOnlyList<Choice<MeshQuality>> ModelMeshQualities { get; }
+    public IReadOnlyList<Choice<ModelUnit>> FileUnits { get; }
     private readonly bool _geoShown;
 
     /// <summary>Playback speeds of animations, 0.25× to 4× (ImageOptions.AnimationSpeed).</summary>
@@ -666,7 +669,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         nameof(ShowAudioChannels), nameof(ShowWav), nameof(VideoCodecs), nameof(VideoCodecChoice), nameof(ShowVideoCodec), nameof(ShowHapHint), nameof(ShowHardwareEncoding), nameof(ShowTurnUpright), nameof(ShowReadPictureSubtitles), nameof(ShowCaption),
         nameof(AudioCodecs), nameof(AudioCodecChoice), nameof(ShowAudioCodec), nameof(ShowRingtone),
         nameof(ShowIso), nameof(IsoLabelError), nameof(ShowArchive), nameof(ShowArchiveOptions), nameof(ShowExtractNote),
-        nameof(ShowSaveEveryFrame), nameof(ShowAnimationSpeed), nameof(ShowTrace), nameof(ShowCad), nameof(ShowCadColors), nameof(ShowGcode), nameof(ShowStep), nameof(ShowExtractMotionPhoto), nameof(ShowSlideshow), nameof(ShowFrameSequence),
+        nameof(ShowSaveEveryFrame), nameof(ShowAnimationSpeed), nameof(ShowTrace), nameof(ShowCad), nameof(ShowCadColors), nameof(ShowGcode), nameof(ShowFileUnit), nameof(ShowStep), nameof(ShowExtractMotionPhoto), nameof(ShowSlideshow), nameof(ShowFrameSequence),
         nameof(ShowLivePhotoChoice), nameof(LivePhotoKinds), nameof(LivePhotoChoice), nameof(IsLivePhoto), nameof(LivePhotoHint),
         nameof(ShowImageSize), nameof(SizeRangeError), nameof(CustomSizeError), nameof(CustomMaxHeightError), nameof(IsValid))]
     private Choice<string> _target;
@@ -1339,6 +1342,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     [ObservableProperty] private Choice<CadColors> _cadColors;
     [ObservableProperty] private Choice<GcodeView> _gcodeView;
     [ObservableProperty] private Choice<MeshQuality> _modelMeshQuality;
+    [ObservableProperty] private Choice<ModelUnit> _fileUnit;
     [ObservableProperty] private int _traceDetail;
     [ObservableProperty] private bool _limitPathCommands;
     [ObservableProperty] private Choice<double> _animationSpeed;
@@ -1426,6 +1430,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     partial void OnTraceModeChanged(Choice<TracingMode>? oldValue, Choice<TracingMode> newValue) => Choices.Restore(oldValue, newValue, v => TraceMode = v);
     partial void OnCadVersionChanged(Choice<CadVersion>? oldValue, Choice<CadVersion> newValue) => Choices.Restore(oldValue, newValue, v => CadVersion = v);
     partial void OnCadColorsChanged(Choice<CadColors>? oldValue, Choice<CadColors> newValue) => Choices.Restore(oldValue, newValue, v => CadColors = v);
+    partial void OnFileUnitChanged(Choice<ModelUnit>? oldValue, Choice<ModelUnit> newValue) => Choices.Restore(oldValue, newValue, v => FileUnit = v);
     partial void OnModelMeshQualityChanged(Choice<MeshQuality>? oldValue, Choice<MeshQuality> newValue) => Choices.Restore(oldValue, newValue, v => ModelMeshQuality = v);
     partial void OnGcodeViewChanged(Choice<GcodeView>? oldValue, Choice<GcodeView> newValue) => Choices.Restore(oldValue, newValue, v => GcodeView = v);
     partial void OnCompressionLevelChanged(Choice<PdfCompression>? oldValue, Choice<PdfCompression> newValue) =>
@@ -1662,6 +1667,9 @@ public sealed partial class PresetEditorViewModel : ObservableObject
 
     /// <summary>The G-code view, for the targets a toolpath is drawn into, while the 3D or CAD field is on.</summary>
     public bool ShowGcode => _gcodeShown && ShowCadColors;
+
+    /// <summary>The unit of 3D files that don't say theirs, for 3D targets: a picture looks the same in any unit.</summary>
+    public bool ShowFileUnit => !IsTool && TargetCategory == FormatCategory.Model3D;
 
     /// <summary>Targets for which a STEP model can be meshed, while the 3D or CAD field is on.</summary>
     public bool ShowStep => _stepShown && CanMeshStep;
@@ -1942,6 +1950,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         _original.Cad.Colors = ShowCadColors ? CadColors.Value : default;
         // A view kept while the card is hidden by the field switches: turning them on again shows it unchanged.
         _original.Gcode.View = ShowCadColors ? GcodeView.Value : default;
+        _original.Model.FileUnit = ShowFileUnit ? FileUnit.Value : default;
         _original.Model.MeshQuality = CanMeshStep ? ModelMeshQuality.Value : default;
         _original.Translate.TargetLanguage = TargetLanguage.Value;
         _original.Translate.Enabled = ShowTranslate;

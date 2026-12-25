@@ -25,6 +25,17 @@ public class StepFormatTests
     }
 
     [Fact]
+    public void The_file_unit_is_saved_by_name_and_read_leniently()
+    {
+        var preset = new Preset { TargetFormat = "3mf", Model = { FileUnit = ModelUnit.Inch } };
+        var json = JsonSerializer.Serialize(preset, FileeJsonContext.Default.Preset);
+        Assert.Contains("\"fileUnit\": \"Inch\"", json);
+        Assert.Equal(ModelUnit.Inch, JsonSerializer.Deserialize(json, FileeJsonContext.Default.Preset)!.Model.FileUnit);
+        foreach (var value in new[] { "{}", """{"model":{"fileUnit":"Furlong"}}""" })
+            Assert.Equal(ModelUnit.Millimetre, JsonSerializer.Deserialize(value, FileeJsonContext.Default.Preset)!.Model.FileUnit);
+    }
+
+    [Fact]
     public void Mesh_quality_is_named_cloned_and_read_leniently()
     {
         var preset = new Preset { TargetFormat = "glb", Model = { MeshQuality = MeshQuality.Fine } };

@@ -79,6 +79,41 @@ public class StepPresetEditorTests
     }
 
     [AvaloniaFact]
+    public void A_3d_preset_keeps_the_unit_of_unitless_files_and_a_picture_preset_drops_it()
+    {
+        TestServices.EnsureInitialized("en");
+        var loc = AppHost.Get<ILocalizer>();
+        var preset = new Preset { TargetFormat = "3mf", Model = { FileUnit = ModelUnit.Inch } };
+        var vm = new PresetEditorViewModel(preset, loc);
+        Assert.Equal(ModelUnit.Inch, vm.FileUnit.Value);
+
+        var window = new PresetEditorWindow { DataContext = vm, Height = 900 };
+        window.Show();
+        try
+        {
+            RenderTests.Pump();
+            var card = window.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "FileUnitCard");
+            Assert.True(card.IsEffectivelyVisible);
+            card.BringIntoView();
+            RenderTests.Pump();
+            RenderTests.Save(window, "preset-file-unit.png");
+        }
+        finally
+        {
+            window.Close();
+        }
+
+        vm.FileUnit = vm.FileUnits.Single(u => u.Value == ModelUnit.Metre);
+        Assert.True(vm.Apply());
+        Assert.Equal(ModelUnit.Metre, preset.Model.FileUnit);
+
+        vm.Target = vm.Targets.Single(t => t.Value == "png");
+        Assert.False(vm.ShowFileUnit);
+        Assert.True(vm.Apply());
+        Assert.Equal(ModelUnit.Millimetre, preset.Model.FileUnit);
+    }
+
+    [AvaloniaFact]
     public void Preset_availability_points_to_own_copy_when_mayo_has_no_download()
     {
         TestServices.EnsureInitialized("en");

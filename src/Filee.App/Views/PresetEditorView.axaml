@@ -1110,6 +1110,19 @@
       </StackPanel>
     </Border>
 
+    <!-- STL, OBJ, PLY and 3DS files don't say their unit (#2303) -->
+    <Border x:Name="FileUnitCard" Classes="card" IsVisible="{Binding ShowFileUnit}" Padding="14">
+      <StackPanel Spacing="10">
+        <Grid ColumnDefinitions="*,12,*">
+          <StackPanel>
+            <TextBlock Classes="label" Text="{DynamicResource presets.file_unit}" />
+            <ComboBox ItemsSource="{Binding FileUnits}" SelectedItem="{Binding FileUnit}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.file_unit}" />
+          </StackPanel>
+        </Grid>
+        <TextBlock Classes="caption" Text="{DynamicResource presets.file_unit_hint}" TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
+
     <TextBlock Text="{Binding CopyHint}" IsVisible="{Binding IsCopyToFolder}" TextWrapping="Wrap" />
 
     <!-- Output -->

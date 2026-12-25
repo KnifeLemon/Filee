@@ -130,6 +130,9 @@ zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他�
   PDF. Install Mayo under Settings → Engines on Windows x64, Windows 11 on ARM, or Linux x64 and ARM64.
   To use an existing copy, choose **Use my copy…** there. A preset's new **Mesh quality** sets how closely curves
   are followed. A STEP file that refers to other files is refused.
+- **3D files in inches, centimetres or metres** (by @cre8ive-marketing, #2303). STL, OBJ, PLY and 3DS files don't say
+  their unit, and Filee reads them as millimetres. A 3D preset now has **Unitless files are in**: with inches, an STL
+  made in inches comes out the right size in 3MF, GLB and the other formats.
 
 ### Fixes
 
