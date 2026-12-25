@@ -1374,9 +1374,12 @@ PDFsharp and Magick.NET; nothing has to be installed.
   level's quality, pictures with up to 256 colours (charts, screenshots, logos) losslessly (Flate with PNG
   prediction). A JPEG that keeps its size is encoded again only when that saves at least 10 %. A picture is replaced
   only when the result is smaller.
-- **Which pictures**: 8 bits per component, gray, RGB (also ICC-based and calibrated) and CMYK, stored as JPEG, Flate
-  (with or without PNG prediction), RunLength or uncompressed. CMYK JPEGs, 1-bit pictures and masks, indexed
-  (palette) pictures, spot colours, JPEG 2000, JBIG2, CCITT and pictures with a colour-key mask stay as they are.
+- **Which pictures**: 8 bits per component, gray, RGB (also ICC-based and calibrated) and CMYK, stored as JPEG (also
+  deflated once more), JPEG 2000, Flate (with or without PNG prediction), RunLength or uncompressed, and 8-bit indexed
+  (palette) pictures of those. A CMYK photo becomes a CMYK JPEG with an inverted `/Decode` (Adobe's way), unless it
+  has its own `/Decode`. An indexed picture is only changed when it is scaled down; then it is stored in its palette's
+  colour space like any other picture. CMYK JPEGs, 1-bit pictures and masks, spot colours, JBIG2, CCITT and pictures
+  with a colour-key mask stay as they are.
 - **Transparency**: a soft mask is scaled with its picture and kept lossless, so transparent parts stay transparent.
 - **Duplicates**: a picture stored more than once with the same data (a logo embedded again on every page) is kept once.
 - **Numbers in drawings**: `Pdf/PdfContentRounding.cs` rounds the coordinates of paths (`m`, `l`, `c`, `v`, `y`,
