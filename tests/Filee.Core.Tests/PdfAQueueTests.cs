@@ -23,7 +23,7 @@ public class PdfAQueueTests
         public Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken) =>
             _writer.ConvertAsync(step, progress, cancellationToken);
 
-        public Task FinishAsync(string path, PdfOptions options, CancellationToken cancellationToken)
+        public Task FinishAsync(string path, PdfOptions options, string fileName, CancellationToken cancellationToken)
         {
             lock (log)
                 log.Add("finish " + Path.GetFileName(path));

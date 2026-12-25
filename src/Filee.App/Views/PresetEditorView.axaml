@@ -1001,6 +1001,32 @@
         </StackPanel>
         <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource presets.ask_pages_hint}" IsVisible="{Binding ShowAskPagesHint}" />
         <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource presets.pdf_password_hint}" IsVisible="{Binding ShowPdfBuild}" />
+        <!-- PDF: a text at the left, centre and right of the top and the bottom of every page (#2298) -->
+        <StackPanel x:Name="PdfMarginTexts" Spacing="2" Margin="0,0,0,6" IsVisible="{Binding ShowPdfBuild}">
+          <Grid ColumnDefinitions="*,8,*,8,*" RowDefinitions="Auto,Auto,Auto,Auto">
+            <TextBlock Grid.ColumnSpan="5" Classes="label" Text="{DynamicResource presets.pdf_header}" />
+            <TextBox Grid.Row="1" Grid.Column="0" Text="{Binding HeaderLeft}" MaxLength="100"
+                     PlaceholderText="{DynamicResource watermark.position.Left}" AutomationProperties.HelpText="{DynamicResource watermark.position.Left}"
+                     AutomationProperties.Name="{DynamicResource presets.pdf_header}" />
+            <TextBox Grid.Row="1" Grid.Column="2" Text="{Binding HeaderCenter}" MaxLength="100"
+                     PlaceholderText="{DynamicResource watermark.position.Centre}" AutomationProperties.HelpText="{DynamicResource watermark.position.Centre}"
+                     AutomationProperties.Name="{DynamicResource presets.pdf_header}" />
+            <TextBox Grid.Row="1" Grid.Column="4" Text="{Binding HeaderRight}" MaxLength="100"
+                     PlaceholderText="{DynamicResource watermark.position.Right}" AutomationProperties.HelpText="{DynamicResource watermark.position.Right}"
+                     AutomationProperties.Name="{DynamicResource presets.pdf_header}" />
+            <TextBlock Grid.Row="2" Grid.ColumnSpan="5" Classes="label" Margin="0,8,0,0" Text="{DynamicResource presets.pdf_footer}" />
+            <TextBox Grid.Row="3" Grid.Column="0" Text="{Binding FooterLeft}" MaxLength="100"
+                     PlaceholderText="{DynamicResource watermark.position.Left}" AutomationProperties.HelpText="{DynamicResource watermark.position.Left}"
+                     AutomationProperties.Name="{DynamicResource presets.pdf_footer}" />
+            <TextBox Grid.Row="3" Grid.Column="2" Text="{Binding FooterCenter}" MaxLength="100"
+                     PlaceholderText="{DynamicResource watermark.position.Centre}" AutomationProperties.HelpText="{DynamicResource watermark.position.Centre}"
+                     AutomationProperties.Name="{DynamicResource presets.pdf_footer}" />
+            <TextBox Grid.Row="3" Grid.Column="4" Text="{Binding FooterRight}" MaxLength="100"
+                     PlaceholderText="{DynamicResource watermark.position.Right}" AutomationProperties.HelpText="{DynamicResource watermark.position.Right}"
+                     AutomationProperties.Name="{DynamicResource presets.pdf_footer}" />
+          </Grid>
+          <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource presets.pdf_margin_text_hint}" />
+        </StackPanel>
         <!-- PDF → PDF: annotations and form fields drawn into the pages (#2140) -->
         <StackPanel Spacing="2" IsVisible="{Binding ShowPdfFlatten}">
           <CheckBox x:Name="FlattenPdf" Content="{DynamicResource presets.pdf_flatten}" IsChecked="{Binding FlattenPdf}" />

@@ -1533,6 +1533,8 @@ public class RenderTests
         Assert.True(vm.ShowPdfBuild);
         vm.Watermark = "  DRAFT ";
         vm.PageNumbers = true;
+        vm.HeaderLeft = " {file} ";
+        vm.FooterRight = "{date}";
         vm.PdfPassword = "1234";
 
         var window = new PresetEditorWindow { DataContext = vm, Height = 1400 };
@@ -1543,6 +1545,7 @@ public class RenderTests
 
         Assert.True(vm.Apply());
         Assert.Equal(("DRAFT", true, "1234"), (preset.Pdf.Watermark, preset.Pdf.PageNumbers, preset.Pdf.Password));
+        Assert.Equal(("{file}", "{date}"), (preset.Pdf.HeaderLeft, preset.Pdf.FooterRight));
         Assert.True(preset.Pdf.FinishesPdf);
 
         // Not for other targets: nothing is kept behind them.

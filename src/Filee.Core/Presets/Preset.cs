@@ -1794,6 +1794,25 @@ public sealed class PdfOptions
     /// <summary>"1 / 5" at the bottom of every page of a PDF.</summary>
     public bool PageNumbers { get; set; }
 
+    /// <summary>The most characters of each header and footer text.</summary>
+    public const int MaxMarginText = 100;
+
+    /// <summary>
+    /// Small text at the top and bottom of every page of a PDF (#2298); empty for none. <c>{page}</c>, <c>{pages}</c>,
+    /// <c>{date}</c> and <c>{file}</c> are filled in.
+    /// </summary>
+    public string HeaderLeft { get; set; } = "";
+    public string HeaderCenter { get; set; } = "";
+    public string HeaderRight { get; set; } = "";
+    public string FooterLeft { get; set; } = "";
+    public string FooterCenter { get; set; } = "";
+    public string FooterRight { get; set; } = "";
+
+    /// <summary>A header or footer text is set.</summary>
+    [JsonIgnore]
+    public bool HasMarginText =>
+        !string.IsNullOrWhiteSpace(HeaderLeft + HeaderCenter + HeaderRight + FooterLeft + FooterCenter + FooterRight);
+
     /// <summary>
     /// A password the PDF opens with (AES-256); empty for none. Saved with the preset in the settings file, like the
     /// rest of it.
@@ -1807,11 +1826,11 @@ public sealed class PdfOptions
     public bool PasswordLeftOut { get; set; }
 
     /// <summary>
-    /// A PDF this preset writes is cleaned up, or gets a watermark, page numbers or a password
+    /// A PDF this preset writes is cleaned up, or gets a watermark, page numbers, a header, a footer or a password
     /// (<see cref="Conversion.IPdfFinisher"/>).
     /// </summary>
     [JsonIgnore]
-    public bool FinishesPdf => CleanUp || !string.IsNullOrWhiteSpace(Watermark) || PageNumbers || Password.Length > 0 || PasswordLeftOut;
+    public bool FinishesPdf => CleanUp || !string.IsNullOrWhiteSpace(Watermark) || PageNumbers || HasMarginText || Password.Length > 0 || PasswordLeftOut;
 
     /// <summary>Formats text read from scans can go into (<see cref="Ocr"/>): those Filee writes from a PDF's text itself.</summary>
     public static readonly IReadOnlyList<string> OcrTargets = ["pdf", "docx", "txt", "md", "hwpx"];

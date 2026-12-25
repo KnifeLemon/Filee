@@ -1166,7 +1166,7 @@ public class JobQueueTests
             return Task.CompletedTask;
         }
 
-        public Task FinishAsync(string path, PdfOptions options, CancellationToken cancellationToken)
+        public Task FinishAsync(string path, PdfOptions options, string fileName, CancellationToken cancellationToken)
         {
             Events.Add("finish");
             File.AppendAllText(path, "|finished");

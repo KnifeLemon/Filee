@@ -318,7 +318,7 @@ public sealed partial class JobQueue : IAsyncDisposable
     }
 
     /// <summary>Applies the preset's PDF finishing (<see cref="PdfOptions.FinishesPdf"/>) to the PDFs among <paramref name="outputs"/>.</summary>
-    private async Task FinishPdfsAsync(Preset preset, IReadOnlyList<string> outputs, CancellationToken ct)
+    private async Task FinishPdfsAsync(Preset preset, IReadOnlyList<string> outputs, string named, CancellationToken ct)
     {
         // A retry from history whose preset (and so its password) is gone: no PDF without the password it was meant to have.
         if (preset.Pdf.PasswordLeftOut && preset.Pdf.Password.Length == 0)
@@ -326,7 +326,7 @@ public sealed partial class JobQueue : IAsyncDisposable
         if (!preset.Pdf.FinishesPdf || _catalog.All.OfType<IPdfFinisher>().FirstOrDefault() is not { } finisher)
             return;
         foreach (var pdf in outputs.Where(o => FormatRegistry.Detect(o)?.Id == "pdf"))
-            await finisher.FinishAsync(pdf, preset.Pdf, ct);
+            await finisher.FinishAsync(pdf, preset.Pdf, Path.GetFileNameWithoutExtension(named), ct);
     }
 
     /// <summary>
@@ -412,7 +412,7 @@ public sealed partial class JobQueue : IAsyncDisposable
             PdfMergePaper? paper = pdf.NormalizeMergePaper ? new(pdf.MergePaper, pdf.MergeOrientation) : null;
             await _pdfMerger!.MergeAsync(inputs, output, pdf.SourceBookmarks, paper, job.CancellationToken);
             // Once for the merged PDF, so its pages are numbered through. PDFsharp wrote it, so it is no PDF/A yet.
-            await FinishPdfsAsync(job.Preset, [output], job.CancellationToken);
+            await FinishPdfsAsync(job.Preset, [output], output, job.CancellationToken);
             await ArchivePdfsAsync(job.Preset, [output], first, workDir, changed: true, job.CancellationToken);
         }
         catch (ConversionRefusedException ex)
@@ -1534,10 +1534,10 @@ public sealed partial class JobQueue : IAsyncDisposable
                 && CopyIfNotSmaller(file.SourcePath, inputs[0]);
             if (copiedSource)
                 file.NoticeKey = "notice.pdf_not_smaller";
-            // Watermark, page numbers, password, then PDF/A: on every PDF this file became, from whichever engine.
+            // Watermark, page numbers, header, footer, password, then PDF/A: on every PDF this file became, from whichever engine.
             if (finalOutput && runWith.TargetFormat == "pdf")
             {
-                await FinishPdfsAsync(runWith, inputs, ct);
+                await FinishPdfsAsync(runWith, inputs, file.SourcePath, ct);
                 await ArchivePdfsAsync(runWith, inputs, file, workDir, changed: runWith.Pdf.FinishesPdf, ct);
             }
             // The size limit (#553): a result the engine couldn't fit (HEIC, a render, an animation) isn't handed over.

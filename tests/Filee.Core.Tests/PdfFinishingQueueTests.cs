@@ -14,6 +14,7 @@ public class PdfFinishingQueueTests
         private readonly FakeConverter _writer = new("pdfsharp", edges);
 
         public List<string> Finished { get; } = [];
+        public List<string> Names { get; } = [];
         public string Id => "pdfsharp";
         public string DisplayName => "PDFsharp";
         public IReadOnlyList<ConversionEdge> Edges => edges;
@@ -23,10 +24,13 @@ public class PdfFinishingQueueTests
         public Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken) =>
             _writer.ConvertAsync(step, progress, cancellationToken);
 
-        public Task FinishAsync(string path, PdfOptions options, CancellationToken cancellationToken)
+        public Task FinishAsync(string path, PdfOptions options, string fileName, CancellationToken cancellationToken)
         {
             lock (Finished)
+            {
                 Finished.Add(Path.GetFileName(path));
+                Names.Add(fileName);
+            }
             return Task.CompletedTask;
         }
     }
@@ -40,11 +44,12 @@ public class PdfFinishingQueueTests
         await using var queue = new JobQueue(new ConverterCatalog([finisher, office]));
 
         var job = new ConversionJob([dir.File("scan.jpg"), dir.File("report.docx")],
-            new Preset { TargetFormat = "pdf", Pdf = { PageNumbers = true } }, "Test");
+            new Preset { TargetFormat = "pdf", Pdf = { HeaderLeft = "{file}" } }, "Test");
         await queue.RunAsync(job);
 
         Assert.Equal(JobState.Completed, job.State);
         Assert.Equal(["report.pdf", "scan.pdf"], finisher.Finished.Order());
+        Assert.Equal(["report", "scan"], finisher.Names.Order()); // the source names, for {file}
     }
 
     [Fact]
@@ -73,5 +78,6 @@ public class PdfFinishingQueueTests
 
         Assert.Equal(JobState.Completed, job.State);
         Assert.Equal([Path.GetFileName(job.Outputs.Single())], finisher.Finished);
+        Assert.Equal([Path.GetFileNameWithoutExtension(job.Outputs.Single())], finisher.Names);
     }
 }

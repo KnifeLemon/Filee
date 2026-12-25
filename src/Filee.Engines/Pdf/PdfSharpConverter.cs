@@ -252,8 +252,8 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
         : Task.Run(() => CompressAsync(step, progress, cancellationToken), cancellationToken);
 
     /// <summary>Watermark, page numbers and password (PdfFinishing).</summary>
-    public Task FinishAsync(string path, PdfOptions options, CancellationToken cancellationToken) =>
-        Task.Run(() => PdfFinishing.Finish(path, options, cancellationToken), cancellationToken);
+    public Task FinishAsync(string path, PdfOptions options, string fileName, CancellationToken cancellationToken) =>
+        Task.Run(() => PdfFinishing.Finish(path, options, fileName, cancellationToken), cancellationToken);
 
     /// <summary>Imports PDFs and their supported structure, optionally fitting every page to one paper.</summary>
     public Task MergeAsync(IReadOnlyList<PdfMergeInput> inputs, string outputPath, bool sourceBookmarks,
