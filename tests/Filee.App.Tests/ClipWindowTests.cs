@@ -1729,8 +1729,8 @@ public class ClipWindowTests
             Assert.True(vm.HasMarkedFrames);
             frames.HoldProbe = new TaskCompletionSource();
             var loading = vm.LoadFileAsync(1);
+            WaitFor(() => vm.IsLoading); // once the last video's reads are cancelled, on another thread
             Pump();
-            Assert.True(vm.IsLoading);
             Assert.False(vm.HasMarkedFrames);
             Assert.False(vm.IsTrayOpen);
             Assert.Empty(vm.MarkedFrames);
