@@ -227,6 +227,73 @@ internal static partial class NativeMethods
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool DestroyWindow(nint hwnd);
 
+    // Saving the whole clipboard and sending Ctrl + C (SelectionCopySystem).
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial uint EnumClipboardFormats(uint format);
+
+    [LibraryImport("user32.dll", EntryPoint = "GetClipboardFormatNameW", StringMarshalling = StringMarshalling.Utf16)]
+    public static partial int GetClipboardFormatName(uint format, [Out] char[] name, int maxCount);
+
+    [LibraryImport("user32.dll")]
+    public static partial uint GetClipboardSequenceNumber();
+
+    [LibraryImport("user32.dll")]
+    public static partial nint GetClipboardOwner();
+
+    [LibraryImport("gdi32.dll", EntryPoint = "CopyEnhMetaFileW", StringMarshalling = StringMarshalling.Utf16)]
+    public static partial nint CopyEnhMetaFile(nint metaFile, string? file);
+
+    [LibraryImport("gdi32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool DeleteEnhMetaFile(nint metaFile);
+
+    [LibraryImport("user32.dll")]
+    public static partial short GetAsyncKeyState(int virtualKey);
+
+    [LibraryImport("user32.dll", EntryPoint = "MapVirtualKeyW")]
+    public static partial uint MapVirtualKey(uint code, uint mapType);
+
+    public const uint INPUT_KEYBOARD = 1, KEYEVENTF_KEYUP = 0x0002;
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct INPUT
+    {
+        public uint Type;
+        public InputData Data;
+    }
+
+    /// <summary>The union in INPUT: MOUSEINPUT is its largest member and gives it its size.</summary>
+    [StructLayout(LayoutKind.Explicit)]
+    public struct InputData
+    {
+        [FieldOffset(0)] public KEYBDINPUT Keyboard;
+        [FieldOffset(0)] public MOUSEINPUT Mouse;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct KEYBDINPUT
+    {
+        public ushort VirtualKey;
+        public ushort ScanCode;
+        public uint Flags;
+        public uint Time;
+        public nuint ExtraInfo;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct MOUSEINPUT
+    {
+        public int X;
+        public int Y;
+        public uint Data;
+        public uint Flags;
+        public uint Time;
+        public nuint ExtraInfo;
+    }
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static unsafe partial uint SendInput(uint count, INPUT* inputs, int size);
+
     /// <summary>Returns the Win32 class name of a window ("CabinetWClass" for Explorer, ...).</summary>
     public static string ClassNameOf(nint hwnd)
     {

@@ -23,11 +23,13 @@ public sealed partial class TriggerGestureViewModel : ObservableObject
     private bool _loading = true;
 
     /// <param name="clipboardAvailable">The platform can read the clipboard (<see cref="IPlatformServices.SupportsClipboard"/>).</param>
-    public TriggerGestureViewModel(TriggerGesture gesture, ILocalizer loc, Action save, bool clipboardAvailable = false)
+    public TriggerGestureViewModel(TriggerGesture gesture, ILocalizer loc, Action save, bool clipboardAvailable = false,
+        bool copySelectionAvailable = false)
     {
         _gesture = gesture;
         _save = save;
         ClipboardAvailable = clipboardAvailable;
+        CopySelectionAvailable = copySelectionAvailable;
         Kinds = Enum.GetValues<TriggerKind>().Select(k => new Choice<TriggerKind>(k, loc[$"triggers.kind.{k}"])).ToList();
         Buttons = Enum.GetValues<TriggerMouseButton>().Where(b => b != TriggerMouseButton.None)
             .Select(b => new Choice<TriggerMouseButton>(b, loc[$"triggers.button.{b}"])).ToList();
@@ -54,6 +56,7 @@ public sealed partial class TriggerGestureViewModel : ObservableObject
         HoldMilliseconds = gesture.HoldMilliseconds;
         Scope = Scopes.First(s => s.Value == gesture.Scope);
         Clipboard = gesture.Clipboard;
+        CopySelection = gesture.CopySelection;
         OpensClean = gesture.OpensClean;
         Face = Faces.First(f => f.Value == gesture.Face);
         AllowLateModifier = gesture.AllowLateModifier;
@@ -72,6 +75,7 @@ public sealed partial class TriggerGestureViewModel : ObservableObject
     public string CtrlLabel => OperatingSystem.IsMacOS() ? "⌃ Control" : "Ctrl";
     public string AltLabel => OperatingSystem.IsMacOS() ? "⌥ Option" : "Alt";
     public bool ClipboardAvailable { get; }
+    public bool CopySelectionAvailable { get; }
 
     /// <summary>What the clipboard switch does, naming the system's own way to take a screenshot.</summary>
     public string ClipboardNote { get; }
@@ -80,7 +84,7 @@ public sealed partial class TriggerGestureViewModel : ObservableObject
 
     [ObservableProperty] private bool _enabled;
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(UsesMouse), nameof(UsesKey), nameof(UsesThreshold), nameof(UsesHold), nameof(UsesClipboard), nameof(UsesLateModifier), nameof(IsConnectShortcut))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(UsesMouse), nameof(UsesKey), nameof(UsesThreshold), nameof(UsesHold), nameof(UsesClipboard), nameof(UsesCopySelection), nameof(UsesLateModifier), nameof(IsConnectShortcut))]
     private Choice<TriggerKind> _kind = null!;
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(UsesLateModifier))] private bool _ctrl;
@@ -92,7 +96,8 @@ public sealed partial class TriggerGestureViewModel : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ThresholdText))] private int _dragThreshold;
     [ObservableProperty] private int _holdMilliseconds;
     [ObservableProperty] private Choice<TriggerScope> _scope = null!;
-    [ObservableProperty] private bool _clipboard;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(UsesCopySelection))] private bool _clipboard;
+    [ObservableProperty] private bool _copySelection;
     [ObservableProperty] private bool _opensClean;
     [ObservableProperty] private Choice<DonutFace> _face = null!;
     [ObservableProperty] private bool _allowLateModifier;
@@ -104,6 +109,11 @@ public sealed partial class TriggerGestureViewModel : ObservableObject
     public bool UsesHold => Kind.Value == TriggerKind.Hold;
     /// <summary>A keyboard shortcut where the clipboard can be read: it may convert what is on the clipboard.</summary>
     public bool UsesClipboard => UsesKey && ClipboardAvailable;
+    /// <summary>
+    /// A keyboard shortcut where keys can be sent: it may copy the selection of a file manager. Not one that converts
+    /// the clipboard, which never looks at the selection.
+    /// </summary>
+    public bool UsesCopySelection => UsesKey && CopySelectionAvailable && !Clipboard;
     /// <summary>A drag with modifier keys: they may also be pressed once the drag is under way, unless turned off (#1863).</summary>
     public bool UsesLateModifier => Kind?.Value == TriggerKind.Drag && (Ctrl || Alt || Shift || Meta);
     public bool IsConnectShortcut => Kind?.Value == TriggerKind.Click;
@@ -122,7 +132,7 @@ public sealed partial class TriggerGestureViewModel : ObservableObject
         base.OnPropertyChanged(e);
         if (_loading || e.PropertyName is nameof(IsRecording) or nameof(KeyText) or nameof(ThresholdText) or nameof(Summary)
             or nameof(UsesMouse) or nameof(UsesKey) or nameof(UsesThreshold) or nameof(UsesHold) or nameof(UsesClipboard)
-            or nameof(UsesLateModifier))
+            or nameof(UsesLateModifier) or nameof(UsesCopySelection))
             return;
 
         _gesture.Enabled = Enabled;
@@ -135,6 +145,7 @@ public sealed partial class TriggerGestureViewModel : ObservableObject
         _gesture.HoldMilliseconds = Math.Clamp(HoldMilliseconds, 150, 3000);
         _gesture.Scope = Scope.Value;
         _gesture.Clipboard = Clipboard;
+        _gesture.CopySelection = CopySelection;
         _gesture.OpensClean = UsesKey && OpensClean;
         _gesture.Face = Face.Value;
         _gesture.AllowLateModifier = AllowLateModifier;
@@ -283,7 +294,8 @@ public sealed partial class TriggersPageViewModel : ObservableObject, IDisposabl
         if (triggers is not null)
             triggers.StatusChanged += OnTriggerStatusChanged;
         foreach (var gesture in store.Settings.Triggers)
-            Gestures.Add(new TriggerGestureViewModel(gesture, loc, Save, platform?.SupportsClipboard == true));
+            Gestures.Add(new TriggerGestureViewModel(gesture, loc, Save, platform?.SupportsClipboard == true,
+                platform?.SupportsCopySelection == true));
         ExcludedApps = new ExcludedAppsViewModel(store.Settings.ExcludedProcesses, platform, Save);
         Flip = new FlipOptionsViewModel(store, loc, Save);
     }
@@ -367,7 +379,8 @@ public sealed partial class TriggersPageViewModel : ObservableObject, IDisposabl
     {
         var gesture = new TriggerGesture { Modifiers = ModifierKeys.Alt, Button = TriggerMouseButton.Left };
         _store.Settings.Triggers.Add(gesture);
-        Gestures.Add(new TriggerGestureViewModel(gesture, _loc, Save, _platform?.SupportsClipboard == true));
+        Gestures.Add(new TriggerGestureViewModel(gesture, _loc, Save, _platform?.SupportsClipboard == true,
+            _platform?.SupportsCopySelection == true));
         Save();
     }
 

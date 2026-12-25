@@ -1,0 +1,15 @@
+<!-- The update progress dialog as a card over the main window (not a window of its own), shown by
+     MainWindow.ShowUpdateCard. Close, Esc and a click on the dimmed area all close it; the update goes on. When the update
+     is over, it closes itself. -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="using:Filee.App.Views"
+             x:Class="Filee.App.Views.UpdateProgressCard"
+             Focusable="True"
+             IsVisible="False">
+  <!-- The dimmed backdrop keeps clicks from reaching the page behind; a click on it closes the card, like Esc. -->
+  <Grid Background="#99000000" PointerPressed="OnBackdropPressed">
+    <views:UpdateProgressPanel x:Name="ProgressPanel" MaxWidth="440" HorizontalAlignment="Center" VerticalAlignment="Center"
+                               KeyboardNavigation.TabNavigation="Cycle" />
+  </Grid>
+</UserControl>

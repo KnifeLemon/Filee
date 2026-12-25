@@ -103,6 +103,8 @@ internal static class PdfCompressor
         var newWidth = downsample ? Math.Clamp((int)Math.Round(width * scale), Math.Min(MinimumSide, width), width) : width;
         var newHeight = downsample ? Math.Clamp((int)Math.Round(height * scale), Math.Min(MinimumSide, height), height) : height;
         downsample = newWidth < width || newHeight < height;
+        if (picture.Palette is not null && !downsample)
+            return; // a palette is about as small as lossless gets; a scaled-down one is stored like any other picture
         if (downsample)
             pixels.Resize(new MagickGeometry((uint)newWidth, (uint)newHeight) { IgnoreAspectRatio = true });
 
@@ -110,11 +112,15 @@ internal static class PdfCompressor
         // A JPEG that only gets a lower quality is worth it only for a clear saving: it loses detail once more.
         var limit = !downsample && picture.WasJpeg ? (int)(original * (1 - MinimumJpegSaving)) : original;
         var graphic = !picture.WasJpeg && pixels.TotalColors <= (picture.Components == 1 ? GraphicGrays : GraphicColors);
-        var encoded = picture.Components == 4 || graphic
+        // A CMYK photo becomes a CMYK JPEG only without its own /Decode: the JPEG holds inverted ink (Adobe's way).
+        var cmykJpeg = picture.Components == 4 && !graphic && !image.Elements.ContainsKey("/Decode");
+        var encoded = graphic || (picture.Components == 4 && !cmykJpeg)
             ? EncodeFlate(pixels, picture.Components)
             : EncodeJpeg(pixels, picture.Components, quality);
         if (encoded is null || encoded.Value.Data.Length >= limit)
             return;
+        if (cmykJpeg)
+            image.Elements["/Decode"] = new PdfArray(document, [.. Enumerable.Range(0, 8).Select(i => new PdfInteger(1 - i % 2))]);
 
         image.Stream.Value = encoded.Value.Data;
         image.Elements.SetName("/Filter", encoded.Value.Filter);
@@ -125,6 +131,8 @@ internal static class PdfCompressor
         image.Elements.SetInteger("/Width", newWidth);
         image.Elements.SetInteger("/Height", newHeight);
         image.Elements.SetInteger("/BitsPerComponent", 8);
+        if (picture.Palette is { } palette)
+            image.Elements["/ColorSpace"] = palette.Base;
 
         // The soft mask (transparency) may have its own size: scaled by as much as the picture, and kept lossless.
         if (downsample && Resolve(image.Elements["/SMask"]) is PdfDictionary mask && done.Add(mask))
@@ -220,38 +228,57 @@ internal static class PdfCompressor
         return dictionary;
     }
 
-    private sealed record DecodedPicture(MagickImage Image, int Components, bool WasJpeg);
+    private sealed record DecodedPicture(MagickImage Image, int Components, bool WasJpeg, (byte[] Table, PdfItem Base)? Palette = null);
 
     /// <summary>
     /// The pixels of a picture Filee can encode again without changing how it looks: 8 bits per component, gray, RGB or
-    /// CMYK (CMYK not from JPEG: Adobe's inverted CMYK JPEGs are easy to get wrong), stored as JPEG, Flate or
-    /// uncompressed. Null for everything else (JBIG2, CCITT, JPEG 2000, 1-bit, indexed, spot colours, colour-key
-    /// masks), which stays as it is.
+    /// CMYK (CMYK not from JPEG: Adobe's inverted CMYK JPEGs are easy to get wrong), stored as JPEG, JPEG 2000, Flate or
+    /// uncompressed; 8-bit indexes into a palette of those come out in its base colour space. Null for everything else
+    /// (JBIG2, CCITT, 1-bit, spot colours, colour-key masks), which stays as it is.
     /// </summary>
     private static DecodedPicture? Decode(PdfDictionary image)
     {
         var elements = image.Elements;
-        if (elements.GetName("/Subtype") != "/Image" || elements.GetBoolean("/ImageMask") || elements.GetInteger("/BitsPerComponent") != 8
+        // A JPEG 2000 may leave its bits per component to its own header.
+        var depth = elements.GetInteger("/BitsPerComponent");
+        if (elements.GetName("/Subtype") != "/Image" || elements.GetBoolean("/ImageMask") || (depth != 8 && !(depth == 0 && Filters(image) is ["/JPXDecode"]))
             || Resolve(elements["/Mask"]) is PdfArray || elements.ContainsKey("/F"))
             return null;
         var width = elements.GetInteger("/Width");
         var height = elements.GetInteger("/Height");
-        var components = Components(Resolve(elements["/ColorSpace"]));
-        if (width <= 0 || height <= 0 || components == 0 || (long)width * height > 100_000_000)
+        var colorSpace = Resolve(elements["/ColorSpace"]);
+        var palette = Palette(colorSpace);
+        var components = palette is { } p ? Components(Resolve(p.Base)) : Components(colorSpace);
+        var samples = palette is null ? components : 1; // per pixel in the stream
+        if (width <= 0 || height <= 0 || components == 0 || (long)width * height > 100_000_000
+            || (palette is not null && elements.ContainsKey("/Decode")))
             return null;
 
         var filters = Filters(image);
         var data = image.Stream.Value;
         try
         {
-            if (filters is ["/DCTDecode"])
+            // A JPEG deflated once more, as some PDF writers store it.
+            if (filters is ["/FlateDecode", "/DCTDecode"] && !elements.ContainsKey("/DecodeParms"))
             {
-                // ColorTransform overrides how the JPEG's colours are read: rare, so left alone.
-                if (components == 4 || Parms(image) is { } dct && dct.Elements.ContainsKey("/ColorTransform"))
+                data = Inflate(data);
+                filters = ["/DCTDecode"];
+            }
+            var jpx = filters is ["/JPXDecode"];
+            if ((filters is ["/DCTDecode"] || jpx) && palette is null)
+            {
+                // ColorTransform overrides how the JPEG's colours are read, /SMaskInData puts the transparency in the
+                // JPEG 2000: rare, so left alone.
+                if (components == 4 || Parms(image) is { } dct && dct.Elements.ContainsKey("/ColorTransform")
+                    || jpx && (elements.ContainsKey("/Decode") || elements.GetInteger("/SMaskInData") != 0))
                     return null;
-                var jpeg = new MagickImage(data, MagickFormat.Jpeg);
+                // The header first: a small damaged or hostile file can claim a size that takes gigabytes to decode.
+                var info = new MagickImageInfo(data);
+                if (info.Width != width || info.Height != height)
+                    return null;
+                var jpeg = new MagickImage(data, !jpx ? MagickFormat.Jpeg : data is [0xFF, 0x4F, ..] ? MagickFormat.J2k : MagickFormat.Jp2);
                 var gray = jpeg.ColorSpace == ColorSpace.Gray || jpeg.ChannelCount == 1;
-                if (jpeg.Width != width || jpeg.Height != height || gray != (components == 1) || jpeg.ColorSpace == ColorSpace.CMYK)
+                if (jpeg.Width != width || jpeg.Height != height || gray != (components == 1) || jpeg.ColorSpace == ColorSpace.CMYK || jpeg.HasAlpha)
                 {
                     jpeg.Dispose();
                     return null;
@@ -274,14 +301,16 @@ internal static class PdfCompressor
                 var colors = parms.ContainsKey("/Colors") ? parms.GetInteger("/Colors") : 1;
                 var columns = parms.ContainsKey("/Columns") ? parms.GetInteger("/Columns") : 1;
                 var bits = parms.ContainsKey("/BitsPerComponent") ? parms.GetInteger("/BitsPerComponent") : 8;
-                if (parms.GetInteger("/Predictor") < 10 || colors != components || columns != width || bits != 8
-                    || UndoPngPredictor(raw, width * components, height, components) is not { } unpredicted)
+                if (parms.GetInteger("/Predictor") < 10 || colors != samples || columns != width || bits != 8
+                    || UndoPngPredictor(raw, width * samples, height, samples) is not { } unpredicted)
                     return null;
                 raw = unpredicted;
             }
-            var size = width * height * components;
-            if (raw.Length < size)
+            if (raw.Length < width * height * samples)
                 return null;
+            if (palette is { } table)
+                raw = Unpalette(raw, width * height, table.Table, components);
+            var size = width * height * components;
             var settings = new MagickReadSettings
             {
                 Width = (uint)width,
@@ -289,7 +318,7 @@ internal static class PdfCompressor
                 Depth = 8,
                 Format = components switch { 1 => MagickFormat.Gray, 3 => MagickFormat.Rgb, _ => MagickFormat.Cmyk },
             };
-            return new DecodedPicture(new MagickImage(raw.AsSpan(0, size), settings), components, WasJpeg: false);
+            return new DecodedPicture(new MagickImage(raw.AsSpan(0, size), settings), components, WasJpeg: false, palette);
         }
         catch (Exception ex) when (ex is MagickException or InvalidDataException)
         {
@@ -301,10 +330,10 @@ internal static class PdfCompressor
     {
         pixels.Strip();
         pixels.Quality = (uint)quality;
-        pixels.ColorType = components == 1 ? ColorType.Grayscale : ColorType.TrueColor;
+        // Also as a setting of the write: without it a colour picture that only looks gray (a scan) gets one component.
+        pixels.ColorType = pixels.Settings.ColorType = components switch { 1 => ColorType.Grayscale, 3 => ColorType.TrueColor, _ => ColorType.ColorSeparation };
         var data = pixels.ToByteArray(MagickFormat.Jpeg);
-        // Exactly what the image dictionary says, or the picture would come out wrong: ImageMagick could write a
-        // gray-looking colour picture with one component.
+        // Exactly what the image dictionary says, or the picture would come out wrong.
         return JpegFrame(data) is var (w, h, n) && w == pixels.Width && h == pixels.Height && n == components
             ? (data, "/DCTDecode", null)
             : null;
@@ -376,6 +405,34 @@ internal static class PdfCompressor
         PdfArray { Elements.Count: 1 } array => Resolve(array.Elements[0]) as PdfDictionary,
         _ => null,
     };
+
+    /// <summary>The colour table and base space of an /Indexed colour space, when its base is one Filee re-encodes; else null.</summary>
+    private static (byte[] Table, PdfItem Base)? Palette(PdfItem? colorSpace)
+    {
+        if (colorSpace is not PdfArray { Elements.Count: 4 } array || (Resolve(array.Elements[0]) as PdfName)?.Value is not ("/Indexed" or "/I"))
+            return null;
+        var components = Components(Resolve(array.Elements[1]));
+        var entries = Resolve(array.Elements[2]) is PdfInteger hival ? hival.Value + 1 : 0;
+        var table = Resolve(array.Elements[3]) switch
+        {
+            PdfString text => System.Text.Encoding.Latin1.GetBytes(text.Value),
+            PdfDictionary { Stream: not null } stream => stream.Stream.UnfilteredValue,
+            _ => null,
+        };
+        return components > 0 && entries is > 0 and <= 256 && table is not null && table.Length >= entries * components
+            ? (table[..(entries * components)], array.Elements[1])
+            : null;
+    }
+
+    /// <summary>The colours of <paramref name="pixels"/> palette indexes; an index past the table takes its last colour.</summary>
+    private static byte[] Unpalette(byte[] indexes, int pixels, byte[] table, int components)
+    {
+        var last = table.Length / components - 1;
+        var colors = new byte[pixels * components];
+        for (var i = 0; i < pixels; i++)
+            Array.Copy(table, Math.Min(indexes[i], last) * components, colors, i * components, components);
+        return colors;
+    }
 
     /// <summary>Components of a colour space Filee re-encodes (gray, RGB, CMYK and their calibrated / ICC forms), else 0.</summary>
     private static int Components(PdfItem? colorSpace) => colorSpace switch

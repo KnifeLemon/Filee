@@ -1646,6 +1646,14 @@ internal static class SettingsMigrations
         // v157: RIS references (.ris, #2386) learn the data donut; custom claims stay put.
         if (from < 157)
             changed |= LearnExtensions(profiles, out _, ["ris"]);
+        // v158: compressed MusicXML (.mxl, #2236) learns the audio donut, and MIDI becomes a target in the palette;
+        //       custom claims stay put.
+        if (from < 158)
+        {
+            if (presets.All(p => p.Id != "to-mid"))
+                changed |= AddLikeNewLibrary(presets, "to-mid");
+            changed |= LearnExtensions(profiles, out _, ["mxl"]);
+        }
         return changed;
     }
 

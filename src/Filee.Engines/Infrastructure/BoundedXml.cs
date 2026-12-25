@@ -1,10 +1,10 @@
 // XML parts of ZIP packages (DOCX, PPTX, XLSX, HWPX, ODF, EPUB) and XML files of e-books, read with limits. A part a
 // few kilobytes packed can unpack to gigabytes, so its size is checked while it is decompressed (a lying header does
-// not help a zip bomb). Its nesting is checked by the reader the tree is built from, which stops at MaxElementDepth:
-// XDocument takes time that grows faster than the square of the depth (60,000 levels, 800 KB of XML, kept it busy for
-// 14 seconds), and the tree's own operations (XElement.Value, copying) recurse once per level. Both are checked in one
-// pass, straight from the decompressing stream. DTDs are refused (DtdProcessing.Ignore where files are known to carry
-// one) and nothing outside the package is ever fetched.
+// not help a zip bomb). Its nesting and optional element count are checked by the reader the tree is built from,
+// which stops at MaxElementDepth: XDocument takes time that grows faster than the square of the depth (60,000 levels,
+// 800 KB of XML, kept it busy for 14 seconds), and the tree's own operations (XElement.Value, copying) recurse once per
+// level. Both are checked in one pass, straight from the decompressing stream. DTDs are refused (DtdProcessing.Ignore
+// where files are known to carry one) and nothing outside the package is ever fetched.
 
 using System.IO.Compression;
 using System.Xml;
@@ -34,6 +34,8 @@ internal sealed class BoundedXml
 
     private readonly long _maxPart;
     private readonly long _maxPackage;
+    private readonly long _maxElements;
+    private readonly string _elementsErrorKey;
     private long _read;
 
     public BoundedXml() : this(MaxPartBytes, MaxPackageBytes)
@@ -41,15 +43,18 @@ internal sealed class BoundedXml
     }
 
     /// <summary>Smaller limits (for tests).</summary>
-    internal BoundedXml(long maxPart, long maxPackage)
+    internal BoundedXml(long maxPart, long maxPackage, long maxElements = 0, string elementsErrorKey = "error.document_too_large")
     {
         _maxPart = maxPart;
         _maxPackage = maxPackage;
+        _maxElements = maxElements;
+        _elementsErrorKey = elementsErrorKey;
     }
 
     /// <summary>A part of a package, counted against this package's total.</summary>
     /// <param name="options">As for <see cref="XDocument.Load(Stream, LoadOptions)"/>: whitespace is dropped unless preserved.</param>
-    public XDocument Load(ZipArchiveEntry entry, LoadOptions options = LoadOptions.None)
+    /// <param name="dtd">Ignore for formats whose parts often start with a DOCTYPE; its entities are not expanded.</param>
+    public XDocument Load(ZipArchiveEntry entry, LoadOptions options = LoadOptions.None, DtdProcessing dtd = DtdProcessing.Prohibit)
     {
         var name = entry.FullName;
         var length = entry.Length; // not available any more once an entry of an archive opened for update is opened
@@ -64,7 +69,7 @@ internal sealed class BoundedXml
         });
         try
         {
-            return Parse(stream, name, options, DtdProcessing.Prohibit);
+            return Parse(stream, name, options, dtd, _maxElements, _elementsErrorKey);
         }
         finally
         {
@@ -77,13 +82,14 @@ internal sealed class BoundedXml
 
     /// <summary>An XML file (an e-book's FB2 or package document).</summary>
     /// <param name="dtd">Ignore for formats whose files often start with a DOCTYPE; its entities are not expanded.</param>
-    public static XDocument File(string path, LoadOptions options, DtdProcessing dtd)
+    public static XDocument File(string path, LoadOptions options, DtdProcessing dtd, long maxElements = 0,
+        string elementsErrorKey = "error.document_too_large")
     {
         var name = Path.GetFileName(path);
         if (new FileInfo(path).Length > MaxPartBytes)
             throw TooLarge(name, "over " + Size(MaxPartBytes));
         using var stream = System.IO.File.OpenRead(path);
-        return Parse(stream, name, options, dtd);
+        return Parse(stream, name, options, dtd, maxElements, elementsErrorKey);
     }
 
     /// <summary>XML already in memory (a flat OpenDocument file).</summary>
@@ -95,7 +101,8 @@ internal sealed class BoundedXml
         return Parse(stream, name, options, DtdProcessing.Prohibit);
     }
 
-    private static XDocument Parse(Stream stream, string name, LoadOptions options, DtdProcessing dtd)
+    private static XDocument Parse(Stream stream, string name, LoadOptions options, DtdProcessing dtd,
+        long maxElements = 0, string elementsErrorKey = "error.document_too_large")
     {
         var settings = new XmlReaderSettings
         {
@@ -103,7 +110,7 @@ internal sealed class BoundedXml
             XmlResolver = null,
             IgnoreWhitespace = !options.HasFlag(LoadOptions.PreserveWhitespace),
         };
-        using var reader = new DepthLimitedReader(DeclaredEncoding.CreateXmlReader(stream, settings), name);
+        using var reader = new DepthLimitedReader(DeclaredEncoding.CreateXmlReader(stream, settings), name, maxElements, elementsErrorKey);
         return XDocument.Load(reader, options);
     }
 
@@ -147,15 +154,22 @@ internal sealed class BoundedXml
         }
     }
 
-    /// <summary>Hands on the nodes of another reader and stops at an element nested <see cref="MaxElementDepth"/> levels deep.</summary>
-    private sealed class DepthLimitedReader(XmlReader inner, string name) : XmlReader
+    /// <summary>Hands on the nodes of another reader; stops at the depth and optional element-count budgets.</summary>
+    private sealed class DepthLimitedReader(XmlReader inner, string name, long maxElements, string elementsErrorKey) : XmlReader
     {
+        private long _elements;
+
         public override bool Read()
         {
             if (!inner.Read())
                 return false;
-            if (inner.NodeType == XmlNodeType.Element && inner.Depth >= MaxElementDepth)
-                throw TooLarge(name, $"elements nested over {MaxElementDepth} levels");
+            if (inner.NodeType == XmlNodeType.Element)
+            {
+                if (inner.Depth >= MaxElementDepth)
+                    throw TooLarge(name, $"elements nested over {MaxElementDepth} levels");
+                if (maxElements > 0 && ++_elements > maxElements)
+                    throw new ConversionRefusedException(elementsErrorKey, $"{name}: over {maxElements} XML elements");
+            }
             return true;
         }
 

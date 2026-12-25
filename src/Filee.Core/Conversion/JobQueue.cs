@@ -1254,9 +1254,11 @@ public sealed partial class JobQueue : IAsyncDisposable
         // FFmpeg after opening when media options ask to compress, scale, crop, strip metadata, or otherwise re-encode.
         var reprocess = finalOutput && opener is not null && from.Id == target
             && from.Category == FormatCategory.Video && runWith.Media.ReprocessesVideo(target);
+        // An electronic invoice becomes a page on its way to a document; other XML stays data (#2555).
+        var invoice = opener is null && _catalog.All.OfType<IInvoiceCheck>().Any(c => c.IsInvoice(file.SourcePath, source.Id));
         var route = opener is null || metadata
             ? planner.Plan(source.Id, target, frames, motionPhoto: motionPhoto, livePhoto: livePhoto, ocr: ocr, caption: caption, translate: translate || captionTranslate,
-                metadata: metadata, upscale: upscale, ocrThrough: ocrThrough)
+                metadata: metadata, upscale: upscale, ocrThrough: ocrThrough, invoice: invoice)
             : planner.PlanThrough(source.Id, from.Id, target, frames, motionPhoto: motionPhoto, livePhoto: livePhoto, ocr: ocr, caption: caption, translate: translate || captionTranslate,
                 upscale: upscale, reprocess: reprocess);
         // No translator in the planner (Ollama not running): the captions are still written, untranslated, with a note.
@@ -1295,7 +1297,7 @@ public sealed partial class JobQueue : IAsyncDisposable
         {
             _log.LogInformation("{File} has {Script} text, which {Engine} can't draw: planning a route without it",
                 file.SourcePath, script, route.Steps.First(s => s.Unshaped).Converter.DisplayName);
-            route = planner.Plan(source.Id, target, frames, shaping: true, ocr: ocr);
+            route = planner.Plan(source.Id, target, frames, shaping: true, ocr: ocr, invoice: invoice);
             if (route is null)
                 return Fail(file, "error.needs_shaping", script);
         }
@@ -1307,7 +1309,7 @@ public sealed partial class JobQueue : IAsyncDisposable
         {
             _log.LogInformation("{File} has {Script} text, which {Engine} can't measure: planning a route without it",
                 file.SourcePath, unmeasured, route.Steps.First(s => s.Unshaped).Converter.DisplayName);
-            route = planner.Plan(source.Id, target, frames, shaping: true) ?? route;
+            route = planner.Plan(source.Id, target, frames, shaping: true, invoice: invoice) ?? route;
         }
 
         // Rotate / flip: only an engine that turns images does it. Without one the file would come out unturned

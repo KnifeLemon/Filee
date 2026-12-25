@@ -68,6 +68,19 @@ public class RoutePlannerTests
     }
 
     [Fact]
+    public void Invoice_edges_are_taken_only_for_an_electronic_invoice()
+    {
+        // An invoice in XML becomes a page (#2555); any other XML reaches Word as the table it always was.
+        var data = new FakeConverter("data", new ConversionEdge("xml", "csv"));
+        var writer = new FakeConverter("docx-writer", new ConversionEdge("csv", "docx"), new ConversionEdge("xml", "docx", 0, Invoice: true));
+        var planner = new RoutePlanner([data, writer]);
+
+        Assert.Equal(["xml→csv", "csv→docx"], planner.Plan("xml", "docx")!.Steps.Select(s => $"{s.From}→{s.To}"));
+        Assert.Equal(["xml→docx"], planner.Plan("xml", "docx", invoice: true)!.Steps.Select(s => $"{s.From}→{s.To}"));
+        Assert.Equal(["xml→csv"], planner.Plan("xml", "csv", invoice: true)!.Steps.Select(s => $"{s.From}→{s.To}"));
+    }
+
+    [Fact]
     public void Direct_only_edges_are_never_a_step_of_a_longer_route()
     {
         // PDF → PPTX puts pictures of the pages on slides: only for a PDF the user asked to turn into PPTX.

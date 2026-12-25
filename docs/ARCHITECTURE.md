@@ -48,7 +48,8 @@
    only starts from raster images (`ImageSourcesOnly`), and PDF → PPTX picture slides are only ever a route of their
    own (`DirectOnly`), never a step of a longer one. An envelope (a signed `.p7m`) is planned from the file inside
    it: its engine (`IEnvelopeOpener`) names that file's format, and the route opens it first, then goes on from there
-   (`RoutePlanner.PlanThrough`: P7M → PDF → PNG).
+   (`RoutePlanner.PlanThrough`: P7M → PDF → PNG). An XML file that is an electronic invoice (`IInvoiceCheck`) may take
+   edges other XML can't (`Invoice`), which lay it out as a page.
 5. **Run** – `JobQueue` runs steps with per-engine concurrency limits. Intermediate files live in a work folder only
    the user can open (`WorkFolders.Root`: `%TEMP%\Filee` on Windows; `~/.cache/filee` on Linux and
    `~/Library/Caches/Filee` on macOS, mode 700, because `/tmp` is shared by every user); final outputs are named by `OutputPathResolver` (pattern, folder, conflict policy; the source is never overwritten).
@@ -859,6 +860,21 @@ carries how many files failed). No shortcut has `Clipboard` on by default and no
 hook can't hold the keys back, so a preset combination would also reach the app in front (Shift + Cmd + V is Paste and
 Match Style in most text fields). Whoever wants it turns the switch on in Settings → Shortcuts for a shortcut with keys
 of their own choosing.
+
+A keyboard shortcut with `TriggerGesture.CopySelection` (Windows, off by default, ignored with `Clipboard`) gets the
+selection of a file manager that can't be asked for it. Only when the window in front belongs to a known file manager
+process other than Explorer (`WindowsPlatformServices.IsCopyTarget`) is Ctrl + C sent; Explorer and the desktop are
+read as before, and no other window is ever sent keys (in a terminal Ctrl + C stops the running program).
+`SelectionCopier` waits up to about a second for the modifiers and the shortcut's key to be let go, saves every
+clipboard format (global memory up to 256 MB, enhanced metafiles; what Windows synthesizes and OLE's bookkeeping are
+left out), sends the keys, waits for the clipboard sequence number to change, reads `CF_HDROP` and puts the clipboard
+back, unless something else was copied meanwhile. A copy that hasn't come after about a second ends the call with
+`NothingCopied`; the snapshot is kept and the number watched for about 2 s more (no longer: a copy the user makes there
+by hand would be undone too), and the clipboard is put back only if its owner is then the file manager
+(`SelectionCopy.Late`, logged). The next copy ends that watch before it saves the clipboard. If any format can't be
+copied, nothing is sent. The restored content
+is marked so clipboard history doesn't list it again. The files open the donut or Clean as a selection does, and the
+global hook ignores the injected Ctrl + C (`TriggerService.ExpectSentCopy`).
 
 The donut, the toast and the notices are transparent windows. On Windows Filee keeps Avalonia's rendering defaults
 (ANGLE on Direct3D 11 composed through WinUI composition, then DirectComposition, then the window's redirection

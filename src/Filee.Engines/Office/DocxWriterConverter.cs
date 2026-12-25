@@ -26,7 +26,7 @@ public sealed class DocxWriterConverter(ILogger? logger = null) : IConverter
 
     public IReadOnlyList<ConversionEdge> Edges { get; } =
         DocumentReaders.BuiltInFormats.Where(f => !WordFormats.Contains(f))
-            .Select(f => new ConversionEdge(f, "docx", f == "pdf" ? Cost + DocumentReaders.PdfPenalty : Cost)).ToList();
+            .Select(f => DocumentReaders.Edge(f, "docx", Cost)).ToList();
 
     public EngineStatus GetStatus() =>
         EngineStatus.Available(string.Join(", ", Edges.Select(e => e.From.ToUpperInvariant())) + " → DOCX", EngineVersions.BuiltIn);

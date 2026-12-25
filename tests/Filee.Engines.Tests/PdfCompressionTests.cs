@@ -3,6 +3,8 @@
 // files refused like the other PDF conversions, and Ghostscript's rewrite when it is installed. The PDFs are built in
 // the tests: photos (noise, so they don't compress to nothing) drawn small at a high resolution, and Helvetica text.
 
+using System.Buffers.Binary;
+using System.IO.Compression;
 using Filee.Core.Conversion;
 using Filee.Core.Presets;
 using Filee.Engines.Pdf;
@@ -101,6 +103,193 @@ public class PdfCompressionTests(EngineFixture fx) : IClassFixture<EngineFixture
         Assert.All(Pictures(output), p => Assert.InRange(p.Width, expectedWidth - 2, expectedWidth + 2));
         Assert.All(Pictures(output), p => Assert.Equal(p.Width * 2 / 3, p.Height, 2.0));
         Assert.Null(job.Files.Single().NoticeKey);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // the JPEG deflated once more
+    public async Task A_color_jpeg_that_looks_gray_is_made_smaller(bool deflated)
+    {
+        var dir = fx.NewFolder();
+        // A scan: gray to the eye, saved as a colour JPEG.
+        using var scan = new MagickImage(Photo(dir, "color.png", 1600, 1200, MagickFormat.Png)) { Quality = 95 };
+        scan.Grayscale();
+        scan.Settings.ColorType = ColorType.TrueColor;
+        var jpeg = scan.ToByteArray(MagickFormat.Jpeg);
+        var source = Path.Combine(dir, "scan.pdf");
+        using (var pdf = new PdfDocument())
+        {
+            var page = pdf.AddPage();
+            using (var graphics = XGraphics.FromPdfPage(page))
+            using (var picture = XImage.FromStream(new MemoryStream(jpeg)))
+                graphics.DrawImage(picture, 72, 72, 288, 216); // 400 dpi
+            var image = page.Elements.GetDictionary("/Resources")!.Elements.GetDictionary("/XObject")!.Elements.Values
+                .Select(PdfCompressor.Resolve).OfType<PdfDictionary>().Single();
+            Assert.Equal("/DeviceRGB", image.Elements.GetName("/ColorSpace"));
+            using var packed = new MemoryStream();
+            if (deflated)
+            {
+                using (var zlib = new ZLibStream(packed, CompressionLevel.Optimal, leaveOpen: true))
+                    zlib.Write(jpeg);
+                image.Stream.Value = packed.ToArray();
+            }
+            else
+                image.Stream.Value = jpeg;
+            image.Elements["/Filter"] = deflated ? new PdfArray(pdf, new PdfName("/FlateDecode"), new PdfName("/DCTDecode")) : new PdfName("/DCTDecode");
+            pdf.Save(source);
+        }
+
+        var job = await fx.ConvertAsync([source], Compress());
+
+        AssertDone(job);
+        var output = job.Outputs.Single();
+        Assert.True(new FileInfo(output).Length < new FileInfo(source).Length / 4, $"{new FileInfo(output).Length} of {new FileInfo(source).Length}");
+        Assert.InRange(Assert.Single(Pictures(output)).Width, 598, 602);
+        using var smaller = PdfReader.Open(output, PdfDocumentOpenMode.Import);
+        using var result = new MagickImage(Assert.Single(ImagesOf(smaller)).Stream.Value, MagickFormat.Jpeg);
+        scan.Resize(result.Width, result.Height);
+        Assert.True(scan.Compare(result, ErrorMetric.RootMeanSquared) < 0.1, "the picture changed");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)] // drawn at the level's resolution: the palette is the smallest lossless form, so it stays
+    public async Task A_palette_picture_is_scaled_down_like_any_other(bool drawnLarge)
+    {
+        var dir = fx.NewFolder();
+        var source = Path.Combine(dir, "palette.pdf");
+        using (var pdf = new PdfDocument())
+        {
+            var page = pdf.AddPage();
+            using (var graphics = XGraphics.FromPdfPage(page))
+            using (var picture = XImage.FromFile(Photo(dir, "photo.png", 1600, 1200, MagickFormat.Png)))
+                graphics.DrawImage(picture, 20, 20, drawnLarge ? 288 : 560, drawnLarge ? 216 : 420); // 400 or 206 dpi
+            var image = page.Elements.GetDictionary("/Resources")!.Elements.GetDictionary("/XObject")!.Elements.Values
+                .Select(PdfCompressor.Resolve).OfType<PdfDictionary>().Single();
+            // 256 colours and a noisy gradient of indexes into them: a photo stored with a palette.
+            var table = new PdfDictionary(pdf);
+            table.CreateStream([.. Enumerable.Range(0, 768).Select(i => (byte)(i % 3 == 0 ? i / 3 : i % 3 == 1 ? 255 - i / 3 : i / 6))]);
+            pdf.Internals.AddObject(table);
+            var random = new Random(7);
+            var indexes = new byte[1600 * 1200];
+            for (var i = 0; i < indexes.Length; i++)
+                indexes[i] = (byte)Math.Clamp((i % 1600 + i / 1600) / 11 + random.Next(-12, 13), 0, 255);
+            image.Stream.Value = indexes;
+            image.Elements.Remove("/Filter");
+            image.Elements.Remove("/DecodeParms");
+            image.Elements.Remove("/SMask");
+            image.Elements["/ColorSpace"] = new PdfArray(pdf, new PdfName("/Indexed"), new PdfName("/DeviceRGB"), new PdfInteger(255), table.Reference!);
+            pdf.Save(source);
+        }
+
+        var job = await fx.ConvertAsync([source], Compress());
+
+        AssertDone(job);
+        var output = job.Outputs.Single();
+        using var result = PdfReader.Open(output, PdfDocumentOpenMode.Import);
+        var kept = Assert.Single(ImagesOf(result));
+        if (drawnLarge)
+        {
+            Assert.True(new FileInfo(output).Length < new FileInfo(source).Length / 4, $"{new FileInfo(output).Length} of {new FileInfo(source).Length}");
+            Assert.InRange(kept.Elements.GetInteger("/Width"), 598, 602);
+            Assert.Equal("/DeviceRGB", kept.Elements.GetName("/ColorSpace"));
+        }
+        else
+        {
+            Assert.Equal(1600, kept.Elements.GetInteger("/Width"));
+            Assert.IsType<PdfArray>(PdfCompressor.Resolve(kept.Elements["/ColorSpace"]));
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // the file claims 60000 x 60000 pixels: seen in its header, so it isn't decoded and stays
+    public async Task A_jpeg_2000_photo_is_scaled_down_too(bool claimsMore)
+    {
+        var dir = fx.NewFolder();
+        var source = Path.Combine(dir, "jpx.pdf");
+        using var photo = new MagickImage(Photo(dir, "photo.png", 1600, 1200, MagickFormat.Png)) { Quality = 90 };
+        using (var pdf = new PdfDocument())
+        {
+            var page = pdf.AddPage();
+            using (var graphics = XGraphics.FromPdfPage(page))
+            using (var picture = XImage.FromFile(Path.Combine(dir, "photo.png")))
+                graphics.DrawImage(picture, 72, 72, 288, 216); // 400 dpi
+            var image = page.Elements.GetDictionary("/Resources")!.Elements.GetDictionary("/XObject")!.Elements.Values
+                .Select(PdfCompressor.Resolve).OfType<PdfDictionary>().Single();
+            var data = photo.ToByteArray(MagickFormat.Jp2);
+            if (claimsMore)
+            {
+                var size = data.AsSpan().IndexOf((ReadOnlySpan<byte>)[0xFF, 0x4F, 0xFF, 0x51]) + 8; // SIZ: the picture's and the tile's size
+                foreach (var at in new[] { size, size + 4, size + 16, size + 20, data.AsSpan().IndexOf("ihdr"u8) + 4, data.AsSpan().IndexOf("ihdr"u8) + 8 })
+                    BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(at), 60_000);
+            }
+            image.Stream.Value = data;
+            image.Elements.SetName("/Filter", "/JPXDecode");
+            image.Elements.Remove("/DecodeParms");
+            image.Elements.Remove("/SMask");
+            pdf.Save(source);
+        }
+
+        var job = await fx.ConvertAsync([source], Compress());
+
+        AssertDone(job);
+        using var result = PdfReader.Open(job.Outputs.Single(), PdfDocumentOpenMode.Import);
+        var kept = Assert.Single(ImagesOf(result));
+        if (claimsMore)
+        {
+            Assert.Equal("/JPXDecode", kept.Elements.GetName("/Filter"));
+            return;
+        }
+        Assert.InRange(kept.Elements.GetInteger("/Width"), 598, 602);
+        Assert.Equal("/DCTDecode", kept.Elements.GetName("/Filter"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // its own /Decode: kept lossless, a CMYK JPEG would need that /Decode turned round
+    public async Task A_cmyk_photo_becomes_a_cmyk_jpeg(bool ownDecode)
+    {
+        var dir = fx.NewFolder();
+        var source = Path.Combine(dir, "cmyk.pdf");
+        using var photo = new MagickImage(Photo(dir, "photo.png", 1600, 1200, MagickFormat.Png));
+        photo.ColorSpace = ColorSpace.CMYK;
+        var cmyk = photo.ToByteArray(MagickFormat.Cmyk);
+        using (var pdf = new PdfDocument())
+        {
+            var page = pdf.AddPage();
+            using (var graphics = XGraphics.FromPdfPage(page))
+            using (var picture = XImage.FromFile(Path.Combine(dir, "photo.png")))
+                graphics.DrawImage(picture, 72, 72, 288, 216); // 400 dpi
+            var image = page.Elements.GetDictionary("/Resources")!.Elements.GetDictionary("/XObject")!.Elements.Values
+                .Select(PdfCompressor.Resolve).OfType<PdfDictionary>().Single();
+            image.Stream.Value = cmyk;
+            image.Elements.Remove("/Filter");
+            image.Elements.Remove("/DecodeParms");
+            image.Elements.Remove("/SMask");
+            image.Elements.SetName("/ColorSpace", "/DeviceCMYK");
+            if (ownDecode)
+                image.Elements["/Decode"] = new PdfArray(pdf, [.. Enumerable.Range(0, 8).Select(i => new PdfInteger(i % 2))]);
+            pdf.Save(source);
+        }
+
+        var job = await fx.ConvertAsync([source], Compress());
+
+        AssertDone(job);
+        using var result = PdfReader.Open(job.Outputs.Single(), PdfDocumentOpenMode.Import);
+        var kept = Assert.Single(ImagesOf(result));
+        Assert.InRange(kept.Elements.GetInteger("/Width"), 598, 602);
+        Assert.Equal(ownDecode ? "/FlateDecode" : "/DCTDecode", kept.Elements.GetName("/Filter"));
+        // The JPEG holds inverted ink, as Adobe's do: /Decode turns it back.
+        Assert.Equal(ownDecode ? "[ 0 1 0 1 0 1 0 1 ]" : "[ 1 0 1 0 1 0 1 0 ]", kept.Elements["/Decode"]!.ToString());
+        if (!ownDecode)
+        {
+            // Inverted back, the JPEG's ink is the picture's.
+            using var jpeg = new MagickImage(kept.Stream.Value, MagickFormat.Jpeg);
+            photo.Resize(jpeg.Width, jpeg.Height);
+            Assert.Equal(ColorSpace.CMYK, jpeg.ColorSpace);
+            Assert.True(photo.Compare(jpeg, ErrorMetric.RootMeanSquared) < 0.1, "the ink changed");
+        }
     }
 
     [Fact]
