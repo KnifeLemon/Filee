@@ -2,8 +2,9 @@
 // FileeRendererConverter): such a deck takes the route it would take without the renderer (LibreOffice). Only the
 // shown slides and the layouts and masters they use are looked at, as the reader reads them.
 //
-// Named: charts ChartReader doesn't draw (3D, radar, stock, ..., and chartex) without a stored picture, SmartArt without its stored drawing, OLE objects and other embedded content
-// without a picture, ink, effect DAGs that say more than a list of effects could (PptxSlideReader.SimpleDag; every
+// Named: charts ChartReader doesn't draw (3D plots mixed with flat ones, maps) without a stored picture, SmartArt without
+// its stored drawing, OLE objects and other embedded content without a picture, ink without a picture that InkReader
+// can't read whole, effect DAGs that say more than a list of effects could (PptxSlideReader.SimpleDag; every
 // effect of a list is drawn, on shapes, pictures, groups, tables, backgrounds and text), solids drawn as wire frames,
 // text warps not in TextWarps, preset shapes not in PresetShapes, and TIFF and JPEG XR pictures that can't be read.
 //
@@ -12,7 +13,7 @@
 // What the ODP writer loses of effects and 3D it says itself (OdpWriter.LosesEffects).
 //
 // A PowerPoint 97–2003 deck is looked through as the PPTX package it translates to, after what the translation leaves
-// out (Office/Ppt: freeforms, WordArt, ...); a PowerPoint 95 file is named as such.
+// out (Office/Ppt: damaged freeforms, PICT pictures, objects without a picture); a PowerPoint 95 file is named as such.
 //
 // Each slide, layout and master is looked through once, in one pass over its elements, however often the presentation
 // lists it or slides use it; the scan stops when the conversion is cancelled.
@@ -162,7 +163,7 @@ internal static class SlideCapabilities
                     foreach (var data in choice.Descendants().Where(d => d.Name.LocalName == "graphicData").Take(1))
                         yield return data;
                 }
-                below = below.Where(e => e.Name.LocalName != "Choice");
+                below = PptxSlideReader.InkChoice(element) is { } ink ? [ink] : below.Where(e => e.Name.LocalName != "Choice");
             }
             open.Push(below.GetEnumerator());
         }
@@ -186,7 +187,7 @@ internal static class SlideCapabilities
             var finding = element.Name.LocalName switch
             {
                 "graphicData" => Graphic(package, part, element),
-                "contentPart" => new Finding("ink", "ink"),
+                "contentPart" => Ink(package, part, element, editable, cancellationToken),
                 "effectLst" when element.HasElements && !Effective(element.Parent) => new Finding(null, "effects"),
                 "effectDag" when element.HasElements && !Effective(element.Parent) => new Finding(null, "effects"),
                 "effectDag" when PptxSlideReader.SimpleDag(element) is null => new Finding("shadows and effects", "effects"),
@@ -258,6 +259,11 @@ internal static class SlideCapabilities
             return new Finding(null, "objects_pictured");
         return new Finding(uri.EndsWith("/ole", StringComparison.Ordinal) ? "OLE objects" : "embedded objects", "objects");
     }
+
+    /// <summary>Ink without a picture is drawn from its strokes; written as shapes a highlighter's only let through what is under them.</summary>
+    private static Finding Ink(SlidePackage package, string part, XElement content, bool editable, CancellationToken cancellationToken) =>
+        package.Ink(part, content, cancellationToken) is not { IsWhole: true } ink ? new Finding("ink", "ink")
+        : editable && ink.Strokes.Any(s => s.Brush.IsMarker) ? new Finding(null, "effects") : default;
 
     private static Finding Picture(SlidePackage package, string part, XElement blip)
     {

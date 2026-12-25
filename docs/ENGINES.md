@@ -1449,7 +1449,7 @@ lays it out and writes the PDF in one step, in-process. It is always there and h
   or ODT package (an HWP as the HWPX package it becomes, a DOC as the DOCX package it becomes) for what it doesn't draw yet — OLE objects (other than Word's embedded equations), charts
   other than the DrawingML ones the [chart drawer](#charts) draws (Word charts, HWPX `hp:chart` parts) and the ODF ones
   `OdfChartReader` reads (ODT chart objects), form controls it doesn't draw (ActiveX, ODF controls), videos, SmartArt without Word's drawing of it — and a deck for what the slide
-  renderer doesn't draw (charts the chart drawer doesn't draw without a stored picture, ink, presets and text warps it lacks, ...) — and `JobQueue` plans again
+  renderer doesn't draw (charts the chart drawer doesn't draw without a stored picture, SmartArt without its drawing, presets and text warps it lacks, ...) — and `JobQueue` plans again
   without it (logged). With LibreOffice installed, a Word document, ODT or deck then goes to it: its `HandedOver` edges
   exist only for that second plan, at cost 0 (DOC and PPT at 24, so a DOC → DOCX still goes to LibreOffice
   directly and not over a PDF). A checked edge is only ever a route's first step, where the
@@ -2082,6 +2082,16 @@ a slide.
   doesn't say how text uses them: the letters run along the line in their own size, smaller only when they don't fit.
   Bent text isn't wrapped or set in columns. All 40 were compared by eye with the pictures in the standard, none with
   PowerPoint.
+- **Ink** (`InkReader.cs`, `InkOutlines.cs`; InkML 1.0, W3C 2011). PowerPoint keeps a picture of ink beside its strokes, and that
+  picture is drawn. Where there is none the strokes are: traces with explicit values, first and second differences and
+  wildcards, trace formats with the units and resolution of X, Y and pressure, contexts, groups and brushes with their
+  inheritance; the brush's width, height, colour, transparency, round or flat tip, `fitToCurve`, `ignorePressure`, and
+  `maskPen` (a highlighter), which is multiplied with what is under it. Two things no published document says, so they are
+  assumptions: the box of the ink is that of its points, and pressure makes a stroke half to one and a half times its
+  brush's width. Not read: canvas transforms, trace views, the pen's tilt and the other raster operations. Written to PPTX
+  and ODP the strokes are shapes, a highlighter's half see-through, which the note names among the effects.
+  ODF has no ink of its own; programs put pictures or lines there. Checked with InkML's own example and decks written in
+  the tests, not with files of a pen computer.
 - **TIFF and JPEG XR** (`SlidePictures.cs`): a TIFF's first page through ImageMagick, JPEG XR (PowerPoint's HD Photo parts)
   through Filee's own decoder (`JpegXr/`), both as sRGB, as PNG inside a PDF or SVG. The size is read from the header first; a
   deck's have at most 2^30 pixels together, those after that are left out. Written to PPTX and ODP a TIFF stays a TIFF, a JPEG XR
@@ -2090,13 +2100,14 @@ a slide.
   200 million pixels), then the image options (`ImageEncoder.ApplyOptions`), one file per slide (`_p2`, ...).
 - **The check** (`SlideCapabilities.cs`) looks at the shown slides and the layouts and masters they use, leaving out
   what a fallback replaces, and names: charts the chart drawer doesn't draw without a stored picture, SmartArt without its drawing, OLE objects and
-  other embedded content without a picture, ink, an `effectDag` that says more than a list of effects, solids drawn as
+  other embedded content without a picture, ink without a picture whose strokes can't all be read, an `effectDag` that says more than a list of effects, solids drawn as
   wire frames (`legacyWireframe`), names of text warps and preset shapes the standard doesn't have, and TIFF and JPEG XR
   pictures that can't be read.
 - **Hostile input:** parts through `DocumentPackage` (part and package sizes, inflate ratio, XML depth and elements),
   `DocumentBudget` for paragraphs, objects and group nesting, pictures whose header claims more than
   `MaxPicturePixels` left out, slide sizes clamped to PowerPoint's range; text of more than 1,000 letters isn't bent, and
-  after 2 million points of letter outlines a deck's text is drawn plain; a file that is no deck, or a damaged part, is
+  after 2 million points of letter outlines a deck's text is drawn plain; an ink part has at most 500,000 points and
+  50,000 strokes and a deck shows 2 million points of ink; a file that is no deck, or a damaged part, is
   `InvalidDataException`. `DocumentFuzzTests` fuzzes the reader, the check and the renderer together.
 - **Font styles:** the slide work found that `FontStyle.Regular` (`new()` of a record struct with a defaulted
   primary constructor) had weight 0, so a family name with a style word ("Calibri Light", Office's heading font) never
@@ -2486,8 +2497,8 @@ PPT → PPTX the translated package as it is (cost 8, `Checked`). A `.ppt` that 
   older presentation"), so they take LibreOffice when it is installed; without it the reader refuses them with
   `error.old_ppt_needs_libreoffice` ("PowerPoint 95 and older presentations are converted by LibreOffice. Install it in
   Settings → Engines, or save the file again in a newer PowerPoint").
-- **The check:** what the translation leaves out that would show (freeform shapes, WordArt, OLE objects without a
-  preview picture) is named, and such a deck keeps its usual route; else `SlideCapabilities` looks through the
+- **The check:** what the translation leaves out that would show (freeform shapes it can't read, PICT pictures, OLE
+  objects without a preview picture) is named, and such a deck keeps its usual route; else `SlideCapabilities` looks through the
   translated package as through any PPTX.
 - **Hostile input:** records are read only where they fit in what holds them, persist ids only when the directory
   lists them; `DocumentBudget` for objects and group nesting; pictures within `MaxPartBytes`, the package within
@@ -2496,8 +2507,7 @@ PPT → PPTX the translated package as it is (cost 8, `Checked`). A `.ppt` that 
 - Tests: `PptReaderTests` with decks built in code (`PptBuilder`): the package against the Open XML SDK validator,
   the slide model, pixels, the routes (PPT → PDF, PPTX, DOCX), the refusals and hostile files.
 
-Not yet: freeform shapes (custom geometry from the vertices), WordArt, gradient and pattern fills, adjust values,
-shadows, tables as tables (they are drawn as the shape groups PowerPoint 97–2003 saves), slide headers and footers,
+Not yet: adjust values, tables as tables (they are drawn as the shape groups PowerPoint 97–2003 saves), slide headers and footers,
 automatic numbering, hyperlinks, animations, sound and media, notes formatting, the document's title and author.
 Checked against decks built from the specification, not against files PowerPoint saved.
 
@@ -2744,7 +2754,7 @@ same model, which the tests check shape by shape and as pictures.
   97–2003 deck's transitions and animated shapes are named as well, in PPT → PPTX too. LibreOffice is only recommended for
   what the check would leave to it. Not named: comments, custom shows.
 - **Routes.** Its edges cost 8, as the PPTX writer's, below LibreOffice's fallback (25), and are `DirectOnly`. Deck
-  edges are checked with the renderer's capability check (charts without a picture, ink, …), so such
+  edges are checked with the renderer's capability check (charts without a picture, SmartArt without its drawing, …), so such
   a deck keeps LibreOffice's route where it is installed; animations and videos alone don't send it there. Every source also goes to OTP and FODP: the writer
   writes the ODP and turns it into the template or the flat file (`Odf/OdfVariants.cs`), since a `DirectOnly`
   edge can't lead on. OpenDocument presentations (ODP, OTP, FODP) are not sources: they become each other through

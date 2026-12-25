@@ -133,6 +133,9 @@ internal sealed class SlideShape : SlideElement
     /// <summary>A picture fill keeps its place in the box when the shape turns (DrawingML rotWithShape) — always, for pictures.</summary>
     public bool IsPicture { get; set; }
 
+    /// <summary>A highlighter's stroke: its one colour is multiplied with what is under it (decks that are drawn only).</summary>
+    public bool IsMarker { get; set; }
+
     /// <summary>
     /// A chart: the renderer draws it; what takes pictures (the ODP writer, the deck's text) takes the picture of it the
     /// shape's fill makes when asked.

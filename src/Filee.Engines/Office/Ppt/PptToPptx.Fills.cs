@@ -10,12 +10,10 @@
 //     fillToBottom (the middle for shadeShape), focus counted from the outside in;
 //   - shadeTitle (8) as a linear gradient; background (9) as no fill, the slide's background showing through.
 // - Shadows (fShadow): an outer shadow with the offset (shadowOffsetX / Y), colour and opacity, sharp as PowerPoint
-//   97–2003 draws them. The slide renderer doesn't draw shadows, so the capability check names them.
+//   97–2003 draws them.
 // - WordArt (geometry text: MSOSPT 24–31 and 136–175, or fGtext): the text (gtextUNICODE) in its font (gtextFont),
 //   bold and italic, centred in the shape and sized to fill it, with the shape's fill and outline as the text's. The
-//   shape's warp (arch, wave, ...) is written as the DrawingML warp of the same name; the renderer doesn't warp text, so
-//   the check names it ("WordArt text warp") and such a deck goes to LibreOffice when it's installed. Plain WordArt
-//   (no warp) is drawn.
+//   shape's warp (arch, wave, ...) is written as the DrawingML warp of the same name, which the slide renderer draws.
 
 using System.Globalization;
 using System.Text;

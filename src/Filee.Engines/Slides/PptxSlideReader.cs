@@ -21,9 +21,10 @@
 // - Read to be written as another deck (editable, for the ODP writer), what a picture doesn't need too: hidden slides,
 //   speaker notes, slide names, and shapes' names, descriptions and links (web addresses and other slides). Masters'
 //   shapes stay among each slide's, as for drawing.
-// - Effects (outer shadow, glow, soft edges, reflection) and 3D (camera turn, extrusion): PptxSlideReader.Effects.cs.
-// Inner and preset shadows, blur, bevels and WordArt warps are left out; the capability check (SlideCapabilities)
-// names them, and its pass run to the end is the deck's note when the renderer draws the deck anyway (SlideDeck.LeftOut).
+// - Effects and 3D: PptxSlideReader.Effects.cs; WordArt: PptxSlideReader.Text.cs; ink without a picture:
+//   PptxSlideReader.Ink.cs.
+// What is left out the capability check (SlideCapabilities) names, and its pass run to the end is the deck's note when
+// the renderer draws the deck anyway (SlideDeck.LeftOut).
 //
 // Hostile input: parts through DocumentPackage (sizes, inflate ratio, XML depth and elements), DocumentBudget for
 // paragraphs, objects and group nesting, and limits for the whole deck on path commands (each path counts as one more,
@@ -240,7 +241,7 @@ internal sealed partial class PptxSlideReader
     /// <summary>An element's name, description and link (its p:cNvPr), for a deck to edit.</summary>
     private void Describe(SlideElement element, string part, XElement item)
     {
-        if (item.Elements().FirstOrDefault(e => e.Name.LocalName.StartsWith("nv", StringComparison.Ordinal))?.Element(P + "cNvPr") is not { } properties)
+        if (item.Elements().FirstOrDefault(e => e.Name.LocalName.StartsWith("nv", StringComparison.Ordinal))?.Elements().FirstOrDefault(e => e.Name.LocalName == "cNvPr") is not { } properties)
             return;
         element.Name = Cut((string?)properties.Attribute("name"));
         element.Description = Cut((string?)properties.Attribute("descr"));
@@ -357,6 +358,7 @@ internal sealed partial class PptxSlideReader
                 "pic" => Picture(context, part, item, null),
                 "grpSp" => Group(context, part, item, templates, groupFill),
                 "graphicFrame" => Frame(context, part, item),
+                "contentPart" => Ink(part, item),
                 _ => null,
             };
             if (read is not null)
@@ -396,9 +398,9 @@ internal sealed partial class PptxSlideReader
                 continue;
             }
             // An Office 2016 chart (chartex) is drawn from its part when ChartReader reads it, else from the fallback
-            // picture; Office Math (a14:m) from its choice, where the equations are.
+            // picture; Office Math (a14:m) from its choice, where the equations are; ink without a picture from its choice.
             var chosen = ChartReader.ChartExChoice(element) is { } chartEx && ChartExDrawn(part, chartEx.RelationshipId) ? chartEx.Choice
-                : MathChoice(element)
+                : MathChoice(element) ?? InkChoice(element)
                   ?? element.Elements().FirstOrDefault(e => e.Name.LocalName == "Fallback") ?? element.Elements().FirstOrDefault(e => e.Name.LocalName == "Choice");
             if (chosen is not null)
                 open.Push(chosen.Elements().GetEnumerator());

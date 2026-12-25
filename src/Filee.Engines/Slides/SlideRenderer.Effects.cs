@@ -197,6 +197,19 @@ internal sealed partial class SlideRenderer
                     canvas.DrawPath(path.Path, paint);
                     continue;
                 }
+                if (shape.IsMarker)
+                {
+                    // An SVG's canvas knows no blending: there the marker is half see-through.
+                    var ink = SlidePaint.Representative(fill);
+                    using var marker = new SKPaint
+                    {
+                        Color = Layers ? ink : ink.WithAlpha((byte)(ink.Alpha / 2)),
+                        IsAntialias = true,
+                        BlendMode = Layers ? SKBlendMode.Multiply : SKBlendMode.SrcOver,
+                    };
+                    canvas.DrawPath(path.Path, marker);
+                    continue;
+                }
                 SlidePaint.Fill(canvas, path.Path, fill, box, _images);
                 Veil(canvas, path);
             }
