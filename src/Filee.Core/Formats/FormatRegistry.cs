@@ -502,6 +502,7 @@ public static class FormatRegistry
 
         // Subtitles (text)
         new("srt", "SRT", FormatCategory.Subtitle, ["srt"]),
+        new("sbv", "YouTube captions (SBV)", FormatCategory.Subtitle, ["sbv"], Writable: false),
         new("ass", "ASS", FormatCategory.Subtitle, ["ass"]),
         new("ssa", "SSA", FormatCategory.Subtitle, ["ssa"], Writable: false),
         new("vtt", "WebVTT", FormatCategory.Subtitle, ["vtt"]),
