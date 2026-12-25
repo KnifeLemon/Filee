@@ -1273,6 +1273,43 @@ public class CropOverlayTests
         });
     }
 
+    [AvaloniaFact]
+    public async Task Auto_puts_the_corners_on_the_page_and_says_when_there_is_none()
+    {
+        await WithOverlayAsync("en", false, ["page.png", "harbour.jpg"], async (window, vm, _) =>
+        {
+            var auto = window.FindControl<Button>("AutoCornersButton")!;
+            Assert.False(auto.IsEffectivelyVisible);
+            vm.SetAspect("custom");
+            ClickPerspective(window);
+            (window.Width, window.Height) = (window.MinWidth, window.MinHeight);
+            Settle(window);
+            Assert.True(auto.IsEffectivelyVisible);
+            Assert.False(window.CustomWidthBox.IsEffectivelyVisible);
+            var pill = (Border)((StackPanel)auto.Parent!).Parent!;
+            Assert.True(new Rect(window.Bounds.Size).Contains(new Rect(pill.TranslatePoint(default, window)!.Value, pill.Bounds.Size)));
+
+            await vm.FindPageAsync();
+            Pump();
+            CropQuad page = new(new Point(0.25, 0.1), new Point(0.7, 0.15), new Point(0.8, 0.9), new Point(0.2, 0.85));
+            for (var i = 0; i < 4; i++)
+            {
+                Assert.InRange(window.CropCanvas.NormalizedCorners[i].X, page[i].X - 0.02, page[i].X + 0.02);
+                Assert.InRange(window.CropCanvas.NormalizedCorners[i].Y, page[i].Y - 0.02, page[i].Y + 0.02);
+            }
+            Assert.Equal(window.CropCanvas.NormalizedCorners, vm.CurrentCorners);
+            Assert.False(vm.HasStatusNotice);
+            Settle(window);
+            Save(window, "crop-auto-corners-en.png");
+
+            await vm.SkipAsync();
+            await vm.FindPageAsync();
+            Assert.Equal(CropQuad.Full, window.CropCanvas.NormalizedCorners);
+            Assert.Equal(AppHost.Get<ILocalizer>()["crop.auto_none"], vm.StatusNotice);
+            Assert.False(vm.IsBusy);
+        });
+    }
+
     private static void AssertForbiddenKind(string kind, CropQuad q)
     {
         static double Cross(Point a, Point b, Point c) => (b.X - a.X) * (c.Y - a.Y) - (b.Y - a.Y) * (c.X - a.X);
@@ -1366,6 +1403,8 @@ public class CropOverlayTests
             {
                 if (name == "tilted.png")
                     return Tilted(folder, name);
+                if (name == "page.png")
+                    return PageOnATable(folder, name);
                 if (!name.EndsWith(".pdf", StringComparison.Ordinal))
                     return Picture(folder, name);
                 var path = Path.Combine(folder, name);
@@ -1399,6 +1438,16 @@ public class CropOverlayTests
                 theme.Apply(new ThemeSettings(), language);
             try { Directory.Delete(folder, true); } catch (IOException) { }
         }
+    }
+
+    private static string PageOnATable(string folder, string name)
+    {
+        var path = Path.Combine(folder, name);
+        using var image = new MagickImage(new MagickColor("#4A3A2C"), 1000, 1200);
+        new Drawables().FillColor(new MagickColor("#F2EEE4"))
+            .Polygon(new PointD(250, 120), new PointD(700, 180), new PointD(800, 1080), new PointD(200, 1020)).Draw(image);
+        image.Write(path, MagickFormat.Png);
+        return path;
     }
 
     private static string Tilted(string folder, string name)
