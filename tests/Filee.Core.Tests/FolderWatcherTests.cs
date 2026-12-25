@@ -356,6 +356,67 @@ public class FolderWatcherTests
         Assert.Equal(firstContent, File.ReadAllText(source));
     }
 
+    /// <summary>
+    /// A file that only works with another one goes to the originals folder with it, both under the same number when
+    /// the name is taken there: an .idx without its .sub, or a .shp without its .dbf, can't be converted again.
+    /// </summary>
+    [Theory]
+    [InlineData("film", "idx", "SUB")]
+    [InlineData("roads", "shp", "dbf")]
+    [InlineData("roads", "shp", "shp.xml")]
+    public async Task Companion_files_move_to_the_originals_folder_with_their_main_file(string name, string main, string companion)
+    {
+        using var dir = new TempDir();
+        var rule = new WatchRule { Folder = dir.Path, Originals = AfterConversion.MoveToOriginals };
+        var (watcher, time, jobs, queue) = Create(rule, new FakeConverter("magick", new ConversionEdge(main, "png")));
+        await using var _ = queue;
+        await using var __ = watcher;
+        Directory.CreateDirectory(rule.OriginalsFolder);
+        File.WriteAllText(Path.Combine(rule.OriginalsFolder, $"{name}.{companion}"), "of an earlier file");
+
+        string[] files = [dir.File($"{name}.{main}"), dir.File($"{name}.{companion}")];
+        var other = dir.File($"{name}2.{companion}");
+        foreach (var file in files)
+            watcher.Notice(file);
+        time.Advance(3);
+        await watcher.ProcessPendingAsync();
+
+        Assert.Equal(FileState.Done, Assert.Single(Assert.Single(jobs).Files).State);
+        Assert.All(files, file => Assert.False(File.Exists(file)));
+        Assert.Equivalent(new[] { $"{name} (2).{main}", $"{name} (2).{companion}", $"{name}.{companion}" },
+            Directory.GetFiles(rule.OriginalsFolder).Select(Path.GetFileName), strict: true);
+        Assert.True(File.Exists(other));
+    }
+
+    /// <summary>
+    /// The small .idx is there long before the last byte of its .sub. Converted at once, it would give only the captions
+    /// that have arrived, and the .sub would be moved away while it is being written.
+    /// </summary>
+    [Fact]
+    public async Task A_file_waits_for_a_companion_that_is_still_arriving()
+    {
+        using var dir = new TempDir();
+        var rule = new WatchRule { Folder = dir.Path, Originals = AfterConversion.MoveToOriginals };
+        var (watcher, time, jobs, queue) = Create(rule, new FakeConverter("magick", new ConversionEdge("idx", "png")));
+        await using var _ = queue;
+        await using var __ = watcher;
+        var index = dir.File("film.idx");
+        var pictures = dir.File("film.sub");
+        watcher.Notice(index);
+        watcher.Notice(pictures);
+
+        time.Advance(3);
+        File.AppendAllText(pictures, "more pictures");
+        Assert.Equal(0, await watcher.ProcessPendingAsync());
+        Assert.True(File.Exists(index));
+
+        time.Advance(3);
+        Assert.Equal(2, await watcher.ProcessPendingAsync());
+        Assert.Equal(index, Assert.Single(Assert.Single(jobs).Files).SourcePath);
+        Assert.True(File.Exists(Path.Combine(rule.OriginalsFolder, "film.idx")));
+        Assert.True(File.Exists(Path.Combine(rule.OriginalsFolder, "film.sub")));
+    }
+
     [Fact]
     public async Task A_file_that_failed_is_tried_once_more()
     {

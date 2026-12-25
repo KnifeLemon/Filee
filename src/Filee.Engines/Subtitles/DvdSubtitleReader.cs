@@ -1,10 +1,10 @@
 // DVD subtitles (subpictures, "VobSub") reader: the subtitle track of a DVD title as FFmpeg copies it into an MPEG
 // program stream (DvdSubtitles), or one of a VobSub .sub (VobSubReader), decoded into timed RGBA captions like Blu-ray
-// PGS ones (PgsReader), so SubtitleOcr reads both the same way. A subpicture unit (SPU) is spread over one or more PES packets of private stream 1
-// (sub-stream 0x20–0x3F): its size, the offset of its control sequences, then the picture in two interlaced fields of
-// 2-bit run-length codes. The control sequences say when it shows and hides, its place on the frame, and which 4 of
-// the title's 16 palette colours and which transparencies its 4 pixel values take. The palette is the title's
-// (FFmpeg's "palette:" extradata, in RGB). Layout: https://dvd.sourceforge.net/dvdinfo/spu.html.
+// PGS ones (PgsReader), so SubtitleOcr reads both the same way. A subpicture unit (SPU) is spread over one or more PES
+// packets of private stream 1 (sub-stream 0x20–0x3F): its size, the offset of its control sequences, then the picture
+// in two interlaced fields of 2-bit run-length codes. The control sequences say when it shows and hides, its place on
+// the frame, and which 4 of the title's 16 palette colours and which transparencies its 4 pixel values take. The
+// palette is the title's (FFmpeg's "palette:" extradata, in RGB). Layout: https://dvd.sourceforge.net/dvdinfo/spu.html.
 
 using System.Buffers.Binary;
 

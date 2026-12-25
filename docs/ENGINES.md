@@ -3321,9 +3321,10 @@ languages in the text" says to add only what the text has.
   points into a picture or past the end is passed over, and a picture without an entry was deleted. Languages are chosen
   and named as for a DVD title (`Film.en.srt`). The `.sub` must lie next to the `.idx` with the same name
   (`error.idx_no_sub`) and is part of it like a Shapefile's `.dbf` (`CompanionFiles`): dropped together they are one
-  file, "Overwrite" never writes a MicroDVD `.sub` over the pictures, and "Move the original to the Recycle Bin" leaves
-  the pair alone. Another program's `.idx` (Git's, a database's) is refused (`error.idx_no_captions`); an `.idx` over
-  16 MB and a `.sub` over 512 MB aren't read. Custom colours (`custom colors: ON`) are ignored.
+  file, "Overwrite" never writes a MicroDVD `.sub` over the pictures, "Move the original to the Recycle Bin" leaves
+  the pair alone, and a watch folder moves both to its originals folder. Another program's `.idx` (Git's, a database's)
+  is refused (`error.idx_no_captions`); an `.idx` over 16 MB and a `.sub` over 512 MB aren't read. Custom colours
+  (`custom colors: ON`) are ignored.
 - **A video's picture subtitles (MKV, TS, M2TS, VOB … → SRT / ASS / WebVTT / TXT)**: FFmpeg's video → SRT step takes
   out a text track as before. A video with no text track but a Blu-ray (PGS) or DVD subtitle track (a Blu-ray or DVD
   rip) has that track read with OCR instead (`Ocr/VideoSubtitleOcr.cs`): the track in the preset's OCR language, else

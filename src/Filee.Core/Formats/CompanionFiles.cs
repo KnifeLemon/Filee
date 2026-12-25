@@ -1,7 +1,7 @@
 // Files that only work next to another file: a Shapefile is a .shp with its .shx, .dbf, .prj, .cpg and index and
 // metadata files of the same name, and VobSub subtitles are an .idx with their pictures in a .sub. They travel with the
-// .shp or .idx (packed into an archive with it) and, when they are dropped together with it, they are part of it rather
-// than files of their own (no donut for unknown files, no failures).
+// .shp or .idx (into an archive, or into a watch folder's originals folder) and, when they are dropped together with it,
+// they are part of it rather than files of their own (no donut for unknown files, no failures).
 
 namespace Filee.Core.Formats;
 

@@ -182,8 +182,9 @@ public sealed class FolderWatcher : IAsyncDisposable
                     continue;
                 }
                 _pending[path] = current;
-                if (now - current.StableSince < _settleTime || !CanOpenExclusively(path) || IsBeingCopiedByFinder(path)
-                    || now - current.StableSince < NoDataLimit && !HasDataAtStart(path))
+                // A main file waits for the files that belong to it: an .idx is complete long before its .sub.
+                if (!IsComplete(path, current, now) || CompanionFiles.Of(path).Any(own =>
+                        _pending.TryGetValue(own, out var part) && !IsComplete(own, part.Refresh(own, now), now)))
                     continue;
                 _pending.TryRemove(path, out _);
                 // A file that was converted before (same size and time) is not converted again.
@@ -394,7 +395,8 @@ public sealed class FolderWatcher : IAsyncDisposable
 
     /// <summary>
     /// Moves a converted source into the rule's originals folder (keeping its subfolder), numbering it when the name is
-    /// taken. A file outside the watched folder stays where it is.
+    /// taken. Its companion files go with it under the same number: without them it can't be converted again.
+    /// A file outside the watched folder stays where it is.
     /// </summary>
     public static void MoveToOriginals(WatchRule rule, string source, ILogger log)
     {
@@ -402,19 +404,28 @@ public sealed class FolderWatcher : IAsyncDisposable
             return;
         try
         {
-            var target = Path.Combine(rule.OriginalsFolder, Path.GetRelativePath(rule.Folder, source));
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            var name = Path.GetFileNameWithoutExtension(target);
-            var extension = Path.GetExtension(target);
-            for (var n = 2; File.Exists(target); n++)
-                target = Path.Combine(Path.GetDirectoryName(target)!, $"{name} ({n}){extension}");
-            File.Move(source, target);
+            var folder = Path.GetDirectoryName(Path.Combine(rule.OriginalsFolder, Path.GetRelativePath(rule.Folder, source)))!;
+            Directory.CreateDirectory(folder);
+            var nameLength = Path.GetFileNameWithoutExtension(source).Length;
+            // The source last: when another program holds a companion, the source stays with it.
+            string[] files = [.. CompanionFiles.Of(source), source];
+            var number = "";
+            string Target(string file) => Path.Combine(folder, Path.GetFileName(file).Insert(nameLength, number));
+            for (var n = 2; files.Any(file => File.Exists(Target(file))); n++)
+                number = $" ({n})";
+            foreach (var file in files)
+                File.Move(file, Target(file));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             log.LogWarning(ex, "Could not move {File} to the originals folder", source);
         }
     }
+
+    /// <summary>True for a file that has settled and that no program is still writing, as far as can be told.</summary>
+    private bool IsComplete(string path, Candidate file, DateTimeOffset now) =>
+        now - file.StableSince >= _settleTime && CanOpenExclusively(path) && !IsBeingCopiedByFinder(path)
+        && (now - file.StableSince >= NoDataLimit || HasDataAtStart(path));
 
     /// <summary>A writer still holding the file (download, copy) makes an exclusive open fail.</summary>
     private static bool IsBeingCopiedByFinder(string path)
