@@ -270,32 +270,37 @@ internal sealed partial class SlideRenderer
     /// The runs of <paramref name="text"/> (page coordinates), or those with the effects <paramref name="only"/>, as the
     /// subject of effects; about their own bounds, in the frame they are turned in, without a frame given.
     /// </summary>
-    private static Subject Letters(PageContent text, SKMatrix? frame, SKRect? box, SlideEffects? only = null)
+    private Subject Letters(PageContent text, SKMatrix? frame, SKRect? box, SlideEffects? only = null)
     {
-        var items = text.Items.Where(i => i is GlyphItem or DrawingItem && (only is null || EffectsOf(i) == only)).ToList();
+        var items = text.Items.Where(i => i is GlyphItem or DrawingItem && (only is null || EffectsOf(i) == only) && i is not GlyphItem { Run.Color.Alpha: <= 1 }).ToList();
         var runs = items.OfType<GlyphItem>().Select(g => g.Run).Where(r => r.Glyphs.Length > 0).ToList();
-        var turn = frame ?? runs.Select(r => r.Transform).FirstOrDefault() ?? SKMatrix.Identity;
+        var outlined = items.OfType<DrawingItem>().Where(d => d.Letters is not null).ToList();
+        var turn = frame ?? (runs.Count > 0 ? runs[0].Transform : outlined.Count > 0 ? outlined[0].Place : null) ?? SKMatrix.Identity;
         var back = turn.TryInvert(out var inverse) ? inverse : SKMatrix.Identity;
         var bounds = SKRect.Empty;
         var own = SKRect.Empty;
         foreach (var run in runs)
         {
             // From the ascenders to the baseline: descenders hang below the edge a reflection starts at, so take them in.
-            var (left, right) = (run.Positions.Min(p => p.X), run.Positions.Max(p => p.X) + run.Size * Math.Max(run.ScaleX, 0.5f));
-            var (top, bottom) = (run.Positions.Min(p => p.Y) - run.Size * 0.8f, run.Positions.Max(p => p.Y) + run.Size * 0.22f);
-            var line = new SKRect(left, top, right, bottom);
+            var line = LineOf(run);
             var place = run.Transform ?? SKMatrix.Identity;
             own = Union(own, back.PreConcat(place).MapRect(line));
             bounds = Union(bounds, place.MapRect(SKRect.Inflate(line, run.Size, run.Size)));
         }
-        void Vector(SKCanvas canvas, SKColor? color)
+        foreach (var drawing in outlined)
         {
-            foreach (var run in runs)
-                SlideOutput.DrawOutlines(canvas, run, color);
+            var letters = drawing.Letters!;
+            var room = letters.Line is { } line ? Math.Max(line.Width, SlideLine.Hairline) * 5 + 1 : 1;
+            own = Union(own, back.PreConcat(drawing.Place).MapRect(letters.Box));
+            bounds = Union(bounds, drawing.Place.MapRect(SKRect.Inflate(letters.Path.Bounds, room, room)));
         }
-        var plain = items.All(i => i is GlyphItem);
-        return new Subject((canvas, pixels) => Items(canvas, items, pixels),
-            plain ? (canvas, color) => Vector(canvas, color) : null, plain && runs.All(r => r.Color.Alpha == 255), Finite(bounds), turn, box ?? own);
+        void Vector(SKCanvas canvas, SKColor color)
+        {
+            foreach (var item in items)
+                Ink(canvas, item, color);
+        }
+        var plain = items.All(HasOutline);
+        return new Subject((canvas, pixels) => Items(canvas, items, pixels), plain ? Vector : null, plain && items.All(IsOpaque), Finite(bounds), turn, box ?? own);
     }
 
     /// <summary>A shape's body and its text as one subject, in the body's frame.</summary>

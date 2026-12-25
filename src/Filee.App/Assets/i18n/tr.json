@@ -411,6 +411,7 @@
   "notice.renderer_left_out.ink": "{0} mürekkep çizimi çıkarıldı",
   "notice.renderer_left_out.ink_one": "1 mürekkep çizimi çıkarıldı",
   "notice.renderer_left_out.wordart": "WordArt düz metin olarak çizildi",
+  "notice.renderer_left_out.wordart_pictured": "WordArt resim olarak kaydedildi",
   "notice.renderer_left_out.effects": "gölgeler, 3B ve diğer efektler çıkarıldı",
   "notice.renderer_left_out.animations": "animasyonlar ve slayt geçişleri çıkarıldı",
   "notice.renderer_left_out.more": "ve dahası",

@@ -411,6 +411,7 @@
   "notice.renderer_left_out.ink": "{0} मसी चित्र छोडिए",
   "notice.renderer_left_out.ink_one": "1 मसी चित्र छोडियो",
   "notice.renderer_left_out.wordart": "WordArt सादा पाठका रूपमा कोरियो",
+  "notice.renderer_left_out.wordart_pictured": "WordArt चित्रका रूपमा राखियो",
   "notice.renderer_left_out.effects": "छाया, 3D र अन्य प्रभाव छोडिए",
   "notice.renderer_left_out.animations": "एनिमेसन र स्लाइड ट्रान्जिसन छोडिए",
   "notice.renderer_left_out.more": "र अन्य",

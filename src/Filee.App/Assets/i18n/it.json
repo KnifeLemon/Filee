@@ -410,6 +410,7 @@
 "notice.renderer_left_out.ink": "{0} disegni a penna omessi",
 "notice.renderer_left_out.ink_one": "1 disegno a penna omesso",
 "notice.renderer_left_out.wordart": "WordArt disegnato come testo semplice",
+  "notice.renderer_left_out.wordart_pictured": "WordArt mantenuto come immagini",
 "notice.renderer_left_out.effects": "ombre, 3D e altri effetti omessi",
 "notice.renderer_left_out.animations": "animazioni e transizioni delle diapositive omesse",
 "notice.renderer_left_out.more": "e altro",

@@ -457,11 +457,40 @@ internal sealed class SlideTextFrame
     /// <summary>Extra degrees the text turns about the frame's centre (DrawingML bodyPr rot).</summary>
     public float Rotation { get; set; }
 
+    /// <summary>
+    /// The shape the text is bent into (DrawingML a:prstTxWarp, its name one of <see cref="TextWarps"/>) with its adjust
+    /// values; null for text that isn't bent.
+    /// </summary>
+    public SlidePreset? Warp { get; set; }
+
+    /// <summary>The edges the text is bent into where a file gives them itself (Fontwork); null for none.</summary>
+    public SlideTextEdges? Edges { get; set; }
+
+    /// <summary>Whether the text is bent into a shape (<see cref="Warp"/> or <see cref="Edges"/>).</summary>
+    public bool IsBent => Warp is not null || Edges is not null;
+
     /// <summary>The letters as solids of their own (DrawingML a:sp3d of a:bodyPr); null for flat ones.</summary>
     public SlideThreeD? ThreeD { get; set; }
 
     public bool IsEmpty => Paragraphs.All(p => p.Inlines.Count == 0);
 }
+
+/// <summary>The lines bent text goes along or between, in the coordinates of its box.</summary>
+/// <param name="Follows">A line of text runs along each; else each two are the top and the bottom of a band the text fills.</param>
+internal sealed record SlideTextEdges(IReadOnlyList<SKPath> Paths, bool Follows);
+
+/// <summary>
+/// How the letters of a run are drawn where one opaque colour doesn't say it: in a gradient, pattern, picture or
+/// see-through colour, or outlined. A gradient or picture spans all the text of a frame that has the same paint.
+/// </summary>
+/// <param name="Fill">What fills them; null for the run's own colour, or nothing (<paramref name="Hollow"/>).</param>
+/// <param name="Line">Their outline, along their edges; null for none.</param>
+/// <param name="Hollow">Nothing fills them.</param>
+internal sealed record SlideTextPaint(SlideFill? Fill, SlideLine? Line, bool Hollow = false);
+
+/// <summary>Letters as outlines, filled and stroked by the slide renderer.</summary>
+/// <param name="Box">What a gradient, pattern or picture of theirs spans.</param>
+internal sealed record SlideLetters(SKPath Path, SlideFill? Fill, SlideLine? Line, SKRect Box);
 
 /// <summary>A fill: solid, gradient, picture or pattern.</summary>
 internal abstract record SlideFill;

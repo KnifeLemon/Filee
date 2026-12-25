@@ -425,6 +425,7 @@
   "notice.renderer_left_out.ink": "{0}টি কালির আঁকা বাদ দেওয়া হয়েছে",
   "notice.renderer_left_out.ink_one": "1টি কালির আঁকা বাদ দেওয়া হয়েছে",
   "notice.renderer_left_out.wordart": "WordArt সাধারণ লেখা হিসেবে আঁকা হয়েছে",
+  "notice.renderer_left_out.wordart_pictured": "WordArt ছবি হিসেবে রাখা হয়েছে",
   "notice.renderer_left_out.effects": "ছায়া, 3D ও অন্যান্য ইফেক্ট বাদ দেওয়া হয়েছে",
   "notice.renderer_left_out.animations": "অ্যানিমেশন ও স্লাইড ট্রানজিশন বাদ দেওয়া হয়েছে",
   "notice.renderer_left_out.more": "আরও কিছু",

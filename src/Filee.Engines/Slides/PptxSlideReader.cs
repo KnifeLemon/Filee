@@ -699,6 +699,12 @@ internal sealed partial class PptxSlideReader
         if (properties.FirstOrDefault(p => p.Element(A + "prstGeom") is not null || p.Element(A + "custGeom") is not null)?.Element(A + "prstGeom") is not { } preset
             || (string?)preset.Attribute("prst") is not { } name || !PresetShapes.Known(name))
             return null;
+        return Preset(name, preset);
+    }
+
+    /// <summary>A preset (a shape or a text warp) with the adjust values its element gives.</summary>
+    private static SlidePreset Preset(string name, XElement preset)
+    {
         var adjust = new Dictionary<string, double>(StringComparer.Ordinal);
         foreach (var (guide, formula) in Adjust(preset.Element(A + "avLst")) ?? [])
         {

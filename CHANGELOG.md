@@ -199,6 +199,9 @@ zh: Windows 上也可以用快捷键转换已复制的文件或图片（在“�
   can still be selected. The standard doesn't say how a bevel or a light looks, so PowerPoint's may differ a little.
 - **Text casts shadows and is reflected.** The text of a shape without a fill takes the shape's shadow or glow, and a
   reflection shows the text too.
+- **WordArt of slides no longer needs LibreOffice.** Filee bends text into all 40 of PowerPoint's shapes, with its colours,
+  outlines and effects, and draws outlined, gradient and see-through letters. In PDFs the text can still be searched. PPTX
+  files keep it as WordArt; an ODP gets Fontwork, or a picture where Fontwork can't hold it, which the note says.
 - **Effects and 3D go along between PowerPoint and OpenDocument presentations.** What an ODP file can't hold becomes a
   picture beside the shape, and the result names the few things that are lost.
 - **3D scenes of ODP and ODG files are smooth**, with highlights, and stay 3D scenes when Filee writes ODP.

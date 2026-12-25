@@ -425,6 +425,7 @@
   "notice.renderer_left_out.ink": "{0} طرح جوهری حذف شد",
   "notice.renderer_left_out.ink_one": "یک طرح جوهری حذف شد",
   "notice.renderer_left_out.wordart": "WordArt به‌صورت متن ساده رسم شد",
+  "notice.renderer_left_out.wordart_pictured": "WordArt به‌صورت تصویر نگه داشته شد",
   "notice.renderer_left_out.effects": "سایه‌ها، جلوه‌های سه‌بعدی و جلوه‌های دیگر حذف شد",
   "notice.renderer_left_out.animations": "پویانمایی‌ها و گذارهای اسلاید حذف شد",
   "notice.renderer_left_out.more": "و موارد دیگر",

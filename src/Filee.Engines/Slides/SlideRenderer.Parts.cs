@@ -76,6 +76,15 @@ internal sealed partial class SlideRenderer
         };
     });
 
+    /// <summary>A shape's text as it is drawn, with the effects of its runs.</summary>
+    public SlidePart? Words(SlideShape shape, SKMatrix parent, SKSize page) => Part(page, () =>
+    {
+        var drawn = new PageContent(page.Width, page.Height);
+        if (Pieces(shape, parent, page).Text is { } text)
+            AddText(drawn, text, null);
+        return canvas => drawn.Draw(canvas);
+    });
+
     /// <summary>The shadows, glow and reflection of a group as a whole, without the group.</summary>
     public SlidePart? Behind(SlideGroup group, SKMatrix parent, SKSize page) => Part(page, () =>
     {

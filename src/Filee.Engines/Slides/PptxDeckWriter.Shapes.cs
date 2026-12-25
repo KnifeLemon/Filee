@@ -187,7 +187,7 @@ internal sealed partial class PptxDeckWriter
             sb.Append(shape.Fill is null ? slot is null ? "<a:noFill/>" : "" : Fill(shape.Fill));
         sb.Append(shape.Paths.Count > 0 ? Line(shape.Line, inherited: slot is not null || plain) : "").Append(Effects(shape.Effects)).Append(ThreeD(shape.ThreeD)).Append("</p:spPr>");
         if (text is not null)
-            sb.Append(TextBody("p:txBody", text, slot, geometry.Frame ?? text, math));
+            sb.Append(TextBody("p:txBody", text, slot, Bent(geometry.Frame ?? text, shape.Bounds), math));
         else if (picture is not null)
             sb.Append("<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"><a:noFill/></a:rPr><a:t> </a:t></a:r></a:p></p:txBody>");
         else if (slot is not null)
@@ -226,10 +226,12 @@ internal sealed partial class PptxDeckWriter
         return (Custom(shape.Paths, w, h, text?.Area, _scale), null);
     }
 
-    private static string Preset(SlidePreset preset)
+    private static string Preset(SlidePreset preset) => $"<a:prstGeom prst=\"{preset.Name}\">{AdjustValues(preset)}</a:prstGeom>";
+
+    private static string AdjustValues(SlidePreset preset)
     {
         var adjust = string.Concat((preset.Adjust ?? new Dictionary<string, double>()).Select(a => $"<a:gd name=\"{OdfXml.Escape(a.Key)}\" fmla=\"val {N((long)Math.Round(a.Value))}\"/>"));
-        return $"<a:prstGeom prst=\"{preset.Name}\">" + (adjust.Length == 0 ? "<a:avLst/>" : $"<a:avLst>{adjust}</a:avLst>") + "</a:prstGeom>";
+        return adjust.Length == 0 ? "<a:avLst/>" : $"<a:avLst>{adjust}</a:avLst>";
     }
 
     /// <summary>
@@ -267,7 +269,38 @@ internal sealed partial class PptxDeckWriter
         Columns = frame.Columns,
         ColumnGap = frame.ColumnGap,
         Rotation = frame.Rotation,
+        Warp = frame.Warp,
+        ThreeD = frame.ThreeD,
     };
+
+    /// <summary>The settings of a frame bent between edges of its own, as those of the warp that has them; as they are when none does.</summary>
+    private static SlideTextFrame Bent(SlideTextFrame settings, SKRect box)
+    {
+        if (settings.Edges is not { } edges || Warp(edges, box) is not var (warp, room))
+            return settings;
+        var frame = With(settings, Math.Max(0, room.Left), Math.Max(0, room.Top), Math.Max(0, box.Width - room.Right), Math.Max(0, box.Height - room.Bottom));
+        frame.Warp = warp;
+        return frame;
+    }
+
+    /// <summary>The warp of DrawingML that bends text into these edges in a shape's box.</summary>
+    private static (SlidePreset Warp, SKRect Room)? Warp(SlideTextEdges edges, SKRect box) =>
+        TextWarps.Match(edges) is var (warp, room) && room.Left > -1 && room.Top > -1 && room.Right < box.Width + 1 && room.Bottom < box.Height + 1 ? (warp, room) : null;
+
+    /// <summary>What the deck's note names: what its reader left out, and Fontwork no text warp is like, whose text is written unbent.</summary>
+    public static IReadOnlyList<Core.Conversion.LeftOutPart> LeftOut(SlideDeck deck)
+    {
+        var open = new Stack<SlideElement>(deck.Slides.SelectMany(s => s.Elements));
+        while (open.Count > 0)
+        {
+            var element = open.Pop();
+            foreach (var child in (element as SlideGroup)?.Children ?? [])
+                open.Push(child);
+            if (element is SlideShape { Text: { IsEmpty: false, Edges: { } edges } } shape && Warp(edges, shape.Bounds) is null)
+                return SlideLeftOut.With(deck.LeftOut, "wordart");
+        }
+        return deck.LeftOut;
+    }
 
     /// <summary>Outlines as custom geometry in a path space of the box's size, the text area as shares of it.</summary>
     /// <param name="scale">Points of the file to a point of the model.</param>

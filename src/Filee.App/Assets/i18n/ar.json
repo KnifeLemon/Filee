@@ -411,6 +411,7 @@
   "notice.renderer_left_out.ink": "رسوم حبر محذوفة: {0}",
   "notice.renderer_left_out.ink_one": "حُذف رسم حبر واحد",
   "notice.renderer_left_out.wordart": "رُسم WordArt نصًا عاديًا",
+  "notice.renderer_left_out.wordart_pictured": "حُفظ WordArt كصور",
   "notice.renderer_left_out.effects": "حُذفت الظلال والتأثيرات ثلاثية الأبعاد وغيرها",
   "notice.renderer_left_out.animations": "حُذفت الحركات وانتقالات الشرائح",
   "notice.renderer_left_out.more": "وغير ذلك",

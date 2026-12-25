@@ -486,10 +486,28 @@ internal sealed partial class OdfDrawReader
             throw DocumentLimits.TooLarge($"The document's text is longer than {DocumentLimits.Count(_budget.Limits.MaxPartBytes)} characters.");
     }
 
-    /// <summary>The character format of resolved text properties, with the text's shadow.</summary>
-    private static HCharFormat CharFormat(OdtReader.TextProps text)
+    /// <summary>What the letters of the Fontwork shape being read are drawn in: its fill and line, not their own colour; null in other shapes.</summary>
+    private SlideTextPaint? _fontwork;
+
+    /// <summary>The character format of resolved text properties, with the text's shadow and outline.</summary>
+    private HCharFormat CharFormat(OdtReader.TextProps text)
     {
         var format = OdtReader.CharFormat(text);
+        if (_fontwork is { } paint)
+        {
+            format = paint.Fill switch
+            {
+                null => format,
+                { } fill => format with { Color = $"#{SlidePaint.Representative(fill).ToString()[3..]}" },
+            };
+            return paint is { Fill: SolidFill { Color.Alpha: 255 }, Line: null } ? format : format with { Layout = (format.Layout ?? new HCharLayout()) with { Paint = paint } };
+        }
+        if (text.Outline == true)
+        {
+            // ODF doesn't say how wide the outline is: a fortieth of the letters' size.
+            var line = new SlideLine(new SolidFill(SKColor.TryParse(format.Color, out var ink) ? ink : SKColors.Black), Math.Max(0.25f, (format.Size ?? 1200) / 4000f));
+            format = format with { Layout = (format.Layout ?? new HCharLayout()) with { Paint = new SlideTextPaint(null, line, Hollow: true) } };
+        }
         return TextShadow(text.Shadow) is { } shadow ? format with { Layout = (format.Layout ?? new HCharLayout()) with { Effects = shadow } } : format;
     }
 

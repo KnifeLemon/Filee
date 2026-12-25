@@ -417,6 +417,7 @@
   "notice.renderer_left_out.ink": "bỏ qua {0} nét vẽ mực",
   "notice.renderer_left_out.ink_one": "bỏ qua 1 nét vẽ mực",
   "notice.renderer_left_out.wordart": "WordArt được vẽ thành chữ thường",
+  "notice.renderer_left_out.wordart_pictured": "WordArt được giữ dưới dạng ảnh",
   "notice.renderer_left_out.effects": "bỏ qua bóng đổ, 3D và các hiệu ứng khác",
   "notice.renderer_left_out.animations": "bỏ qua hiệu ứng động và chuyển tiếp trang chiếu",
   "notice.renderer_left_out.more": "và các mục khác",

@@ -73,6 +73,7 @@ internal sealed class OdfEnhancedGeometry
         TextRotation = Numbers((string?)geometry.Attribute(Draw + "text-rotate-angle"), 1) is [var angle] ? angle : 0;
         Extruded = (string?)geometry.Attribute(Draw + "extrusion") == "true";
         Fontwork = (string?)geometry.Attribute(Draw + "text-path") == "true";
+        FollowsPath = (string?)geometry.Attribute(Draw + "text-path-mode") == "normal";
 
         var equations = geometry.Elements(Draw + "equation").Take(MaxEquations).ToList();
         var names = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -125,6 +126,9 @@ internal sealed class OdfEnhancedGeometry
 
     /// <summary>The text follows the path (Fontwork, draw:text-path).</summary>
     public bool Fontwork { get; }
+
+    /// <summary>Its text is said to run along the path at its own size (draw:text-path-mode="normal").</summary>
+    public bool FollowsPath { get; }
 
     /// <summary>What one evaluation costs against the deck's path budget: the tokens and equations, plus one.</summary>
     public int Cost { get; }

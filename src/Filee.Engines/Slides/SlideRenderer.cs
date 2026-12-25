@@ -9,6 +9,7 @@
 //   unwrapped when the frame doesn't wrap, turned for vertical frames (East Asian vertical text with its CJK characters
 //   upright, stacked text with all of them: VerticalText). Text turns with its shape but isn't mirrored
 //   (PowerPoint turns it upside down for a vertically flipped shape).
+// - Letters with a fill or outline of their own, and WordArt bent into a shape: SlideRenderer.Letters.cs.
 // - Tables: rows as high as their content needs at least, cells' fills, text and borders, merged cells over their span.
 // - Charts: drawn by ChartDrawer in the shape's box, turned with it.
 // - Effects of shapes and text (shadows, glow, reflection, soft edges, blur, overlays): SlideRenderer.Effects.cs. 3D (a
@@ -318,46 +319,58 @@ internal sealed partial class SlideRenderer : IDisposable
     private PageContent Text(SKSize page, SlideTextFrame frame, SKSize size, SKMatrix matrix)
     {
         var area = frame.Area ?? new SKRect(0, 0, size.Width, size.Height);
-        var content = new SKRect(area.Left + frame.InsetLeft, area.Top + frame.InsetTop, area.Right - frame.InsetRight, area.Bottom - frame.InsetBottom);
-        if (content.Width < 0)
-            content = new SKRect(content.MidX, content.Top, content.MidX, content.Bottom);
-        if (content.Height < 0)
-            content = new SKRect(content.Left, content.MidY, content.Right, content.MidY);
+        var content = TextWarps.Room(frame, size);
         if (frame.Rotation != 0)
             matrix = matrix.PreConcat(SKMatrix.CreateRotationDegrees(frame.Rotation, area.MidX, area.MidY));
 
-        // A vertical frame is laid out across its height and turned into place.
-        var (width, height) = frame.Direction == TextDirection.Horizontal ? (content.Width, content.Height) : (content.Height, content.Width);
+        // A vertical frame is laid out across its height and turned into place. (Letters along a line take its direction.)
+        var edges = TextWarps.EdgesOf(frame, size);
+        var direction = edges is { Follows: true } ? TextDirection.Horizontal : frame.Direction;
+        var (width, height) = direction == TextDirection.Horizontal ? (content.Width, content.Height) : (content.Height, content.Width);
         var layer = new PageContent(Math.Max(1, width), Math.Max(1, height));
-        Lay(layer, frame, width, height);
+        var rows = edges is not null ? new List<TextRow>() : null;
+        Lay(layer, frame, width, height, rows);
         // East Asian vertical text stands its CJK characters (stacked text all of them) upright again.
-        if (frame.Direction == TextDirection.Down)
+        if (direction == TextDirection.Down)
             layer = VerticalText.Stand(layer, frame.Upright);
-        var place = frame.Direction switch
+        var place = direction switch
         {
             TextDirection.Down => SKMatrix.CreateTranslation(content.Right, content.Top).PreConcat(SKMatrix.CreateRotationDegrees(90)),
             TextDirection.Up => SKMatrix.CreateTranslation(content.Left, content.Bottom).PreConcat(SKMatrix.CreateRotationDegrees(-90)),
             _ => SKMatrix.CreateTranslation(content.Left, content.Top),
         };
         var placed = new PageContent(page.Width, page.Height);
-        placed.Add(layer, matrix.PreConcat(place));
+        if (edges is null && !layer.Items.Any(i => PaintOf(i) is not null))
+        {
+            placed.Add(layer, matrix.PreConcat(place));
+            return placed;
+        }
+        // Letters as outlines, in the coordinates of the frame's box.
+        var boxed = new PageContent(layer.Width, layer.Height);
+        boxed.Add(layer, place);
+        if (edges is not null && Warped(boxed, edges, direction == TextDirection.Horizontal
+                ? [.. rows!.Select(r => r with { Left = r.Left + content.Left, Baseline = r.Baseline + content.Top })] : null) is { } bent)
+            boxed = bent;
+        placed.Add(Painted(boxed), matrix);
         return placed;
     }
 
     /// <summary>A laid-out line with where it goes in its frame.</summary>
-    private readonly record struct PlacedLine(LineBox Line, float X, float Top);
+    private readonly record struct PlacedLine(LineBox Line, float X, float Top, float Share);
 
     /// <summary>Lays out the frame's paragraphs in a <paramref name="width"/> × <paramref name="height"/> area and draws them.</summary>
-    internal void Lay(PageContent layer, SlideTextFrame frame, float width, float height)
+    /// <param name="rows">Takes the lines of a text that will be bent: its paragraphs aren't wrapped or set in columns.</param>
+    private void Lay(PageContent layer, SlideTextFrame frame, float width, float height, List<TextRow>? rows = null)
     {
-        var columns = Math.Max(1, frame.Columns);
+        var wraps = frame.Wrap && rows is null;
+        var columns = rows is null ? Math.Max(1, frame.Columns) : 1;
         var gap = columns > 1 ? Math.Max(0, frame.ColumnGap) : 0;
         var columnWidth = Math.Max(1, (width - gap * (columns - 1)) / columns);
 
         // Unwrapped text: each paragraph one line, placed by its alignment in the frame however wide it gets.
         var layoutWidth = columnWidth;
         var shift = 0f;
-        if (!frame.Wrap)
+        if (!wraps)
         {
             var natural = 0f;
             foreach (var paragraph in frame.Paragraphs)
@@ -384,6 +397,12 @@ internal sealed partial class SlideRenderer : IDisposable
         {
             _cancellationToken.ThrowIfCancellationRequested();
             var box = _layouter.Layout(paragraph, layoutWidth);
+            var share = (paragraph.Format.Align, paragraph.Format.RightToLeft == true) switch
+            {
+                (Hwp.Hwpx.HAlign.Center, _) => 0.5f,
+                (Hwp.Hwpx.HAlign.Right, false) or (not Hwp.Hwpx.HAlign.Right, true) => 1,
+                _ => 0,
+            };
             if (!first)
                 y += box.SpaceBefore;
             first = false;
@@ -397,7 +416,7 @@ internal sealed partial class SlideRenderer : IDisposable
                 }
                 // Line spacing is taken above the text, as PowerPoint does: more than single moves the text down
                 // within its line, less than single lets it reach up into the line before.
-                lines.Add(new PlacedLine(line, column * (columnWidth + gap) + shift, y + line.Height - line.TextHeight));
+                lines.Add(new PlacedLine(line, column * (columnWidth + gap) + shift, y + line.Height - line.TextHeight, share));
                 y += line.Height;
             }
             y += box.SpaceAfter;
@@ -420,8 +439,11 @@ internal sealed partial class SlideRenderer : IDisposable
             var to = lines.Max(l => l.X + l.Line.Left + l.Line.Width);
             left = (width - (to - from)) / 2 - from;
         }
-        foreach (var (line, x, lineTop) in lines)
+        foreach (var (line, x, lineTop, share) in lines)
+        {
             line.Draw(layer, x + left, top + lineTop);
+            rows?.Add(new TextRow(layer.Items.Count, share, x + left + line.Left, line.Width, top + lineTop + line.Baseline));
+        }
     }
 
     // ───────────────────────── Tables ─────────────────────────

@@ -128,8 +128,8 @@ public sealed class PptxWriterConverter : IConverter, ICapabilityCheck
         if (step.Output.Allocate(step.To) is not { } output)
             return [];
         await Task.Run(() => PptxDeckWriter.Write(deck, output, step.To, cancellationToken: cancellationToken), cancellationToken);
-        if (deck.LeftOut.Count > 0)
-            step.LeftOut?.Invoke(new LeftOutNotice(_findLibreOffice() ? "notice.renderer_left_out" : "notice.renderer_left_out_libreoffice", deck.LeftOut));
+        if (PptxDeckWriter.LeftOut(deck) is { Count: > 0 } leftOut)
+            step.LeftOut?.Invoke(new LeftOutNotice(_findLibreOffice() ? "notice.renderer_left_out" : "notice.renderer_left_out_libreoffice", leftOut));
         progress?.Report(1);
         return [output];
     }

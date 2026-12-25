@@ -417,6 +417,7 @@
   "notice.renderer_left_out.ink": "{0} ink drawings left out",
   "notice.renderer_left_out.ink_one": "1 ink drawing left out",
   "notice.renderer_left_out.wordart": "WordArt drawn as plain text",
+  "notice.renderer_left_out.wordart_pictured": "WordArt kept as pictures",
   "notice.renderer_left_out.effects": "shadows, 3D and other effects left out",
   "notice.renderer_left_out.animations": "animations and slide transitions left out",
   "notice.renderer_left_out.more": "and more",

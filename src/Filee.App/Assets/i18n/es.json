@@ -411,6 +411,7 @@
   "notice.renderer_left_out.ink": "{0} dibujos de tinta omitidos",
   "notice.renderer_left_out.ink_one": "1 dibujo de tinta omitido",
   "notice.renderer_left_out.wordart": "WordArt dibujado como texto normal",
+  "notice.renderer_left_out.wordart_pictured": "WordArt guardado como imágenes",
   "notice.renderer_left_out.effects": "sombras, 3D y otros efectos omitidos",
   "notice.renderer_left_out.animations": "animaciones y transiciones de diapositivas omitidas",
   "notice.renderer_left_out.more": "y más",

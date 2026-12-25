@@ -69,7 +69,8 @@ internal static class SlideOutput
                 cancellationToken.ThrowIfCancellationRequested();
                 switch (item)
                 {
-                    case GlyphItem glyphs:
+                    // (Glyphs that are only there to be searched have nothing to say as outlines.)
+                    case GlyphItem { Run.Color.Alpha: > 1 } glyphs:
                         DrawOutlines(canvas, glyphs.Run);
                         break;
                     case DrawingItem drawing:

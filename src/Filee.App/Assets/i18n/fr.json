@@ -417,6 +417,7 @@
   "notice.renderer_left_out.ink": "{0} dessins à l'encre omis",
   "notice.renderer_left_out.ink_one": "1 dessin à l'encre omis",
   "notice.renderer_left_out.wordart": "WordArt dessiné en texte simple",
+  "notice.renderer_left_out.wordart_pictured": "WordArt conservé sous forme d'images",
   "notice.renderer_left_out.effects": "ombres, 3D et autres effets omis",
   "notice.renderer_left_out.animations": "animations et transitions entre diapositives omises",
   "notice.renderer_left_out.more": "et plus",

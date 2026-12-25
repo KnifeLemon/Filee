@@ -4,8 +4,8 @@
 //
 // Named: charts ChartReader doesn't draw (3D, radar, stock, ..., and chartex) without a stored picture, SmartArt without its stored drawing, OLE objects and other embedded content
 // without a picture, ink, effect DAGs that say more than a list of effects could (PptxSlideReader.SimpleDag; every
-// effect of a list is drawn, on shapes, pictures, groups and text), solids drawn as wire frames, WordArt warps, outlined
-// text, preset shapes not in PresetShapes, and pictures Skia can't decode (TIFF, JPEG XR). Only counted for the note, as
+// effect of a list is drawn, on shapes, pictures, groups and text), solids drawn as wire frames, text warps not in TextWarps,
+// preset shapes not in PresetShapes, and TIFF and JPEG XR pictures that can't be read. Only counted for the note, as
 // no other converter here does better: effects of tables, of the background and of equations, and bevelled table cells.
 //
 // For a deck written as another one (editable) hidden slides are looked at too, and its note also counts what a picture
@@ -198,9 +198,7 @@ internal static class SlideCapabilities
                     new Finding("shadows and effects", "effects"),
                 "sp3d" when (string?)element.Attribute("prstMaterial") == "legacyWireframe" => new Finding("3D effects", "effects"),
                 "cell3D" => new Finding(null, "effects"),
-                "prstTxWarp" when (string?)element.Attribute("prst") is { } warp && warp != "textNoShape" => new Finding("WordArt text warp", "wordart"),
-                "ln" when element.Parent?.Name.LocalName is "rPr" or "defRPr" or "endParaRPr" && element.Elements().Any(e => e.Name.LocalName != "noFill") =>
-                    new Finding("outlined text", "effects"),
+                "prstTxWarp" when (string?)element.Attribute("prst") is { } warp && !TextWarps.Known(warp) => new Finding($"the text warp {warp}", "wordart"),
                 "prstGeom" when (string?)element.Attribute("prst") is { } preset && !PresetShapes.Known(preset) =>
                     new Finding($"the preset shape {preset}", "shapes"),
                 "blip" => Picture(package, part, element),
@@ -269,12 +267,13 @@ internal static class SlideCapabilities
     private static Finding Picture(SlidePackage package, string part, XElement blip)
     {
         var target = package.Target(part, (string?)blip.Attribute(R + "embed"));
-        var extension = target is null ? "" : DocumentPackage.SafeExtension(target);
-        return extension switch
+        // Both are read by their header here; one that is damaged or larger than allowed is LibreOffice's to try.
+        var kind = target is null ? null : DocumentPackage.SafeExtension(target) switch
         {
-            ".tif" or ".tiff" => new Finding("TIFF pictures", "pictures"),
-            ".wdp" or ".jxr" or ".hdp" => new Finding("JPEG XR pictures", "pictures"),
-            _ => default,
+            ".tif" or ".tiff" => "TIFF pictures",
+            ".wdp" or ".jxr" or ".hdp" => "JPEG XR pictures",
+            _ => null,
         };
+        return kind is not null && package.Bytes(target) is { } bytes && !SlideImages.CanDraw(bytes, package.Limits) ? new Finding(kind, "pictures") : default;
     }
 }

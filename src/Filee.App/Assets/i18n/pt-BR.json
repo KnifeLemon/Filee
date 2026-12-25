@@ -417,6 +417,7 @@
   "notice.renderer_left_out.ink": "{0} desenhos à tinta deixados de fora",
   "notice.renderer_left_out.ink_one": "1 desenho à tinta deixado de fora",
   "notice.renderer_left_out.wordart": "WordArt desenhado como texto simples",
+  "notice.renderer_left_out.wordart_pictured": "WordArt mantido como imagens",
   "notice.renderer_left_out.effects": "sombras, 3D e outros efeitos deixados de fora",
   "notice.renderer_left_out.animations": "animações e transições de slides deixadas de fora",
   "notice.renderer_left_out.more": "e mais",

@@ -411,6 +411,7 @@
   "notice.renderer_left_out.ink": "{0} इंक ड्रॉइंग छोड़ दी गईं",
   "notice.renderer_left_out.ink_one": "1 इंक ड्रॉइंग छोड़ दी गई",
   "notice.renderer_left_out.wordart": "WordArt सादे टेक्स्ट के रूप में बनाया गया",
+  "notice.renderer_left_out.wordart_pictured": "WordArt तस्वीरों के रूप में रखा गया",
   "notice.renderer_left_out.effects": "छाया, 3D और अन्य इफ़ेक्ट छोड़ दिए गए",
   "notice.renderer_left_out.animations": "ऐनिमेशन और स्लाइड ट्रांज़िशन छोड़ दिए गए",
   "notice.renderer_left_out.more": "और भी",

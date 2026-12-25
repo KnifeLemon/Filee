@@ -57,6 +57,7 @@ internal readonly record struct TextSpan(int Start, int Length, HCharFormat Form
 /// </param>
 /// <param name="Across">Set across in vertical text (HCharLayout.Across, VerticalText).</param>
 /// <param name="Effects">A slide's text effects (HCharLayout.Effects).</param>
+/// <param name="Paint">The fill and outline of a slide's letters (HCharLayout.Paint).</param>
 internal sealed record TextStyle(
     string? Family,
     FontStyle Style,
@@ -76,7 +77,8 @@ internal sealed record TextStyle(
     string? Symbol = null,
     bool Named = false,
     bool Across = false,
-    Slides.SlideEffects? Effects = null);
+    Slides.SlideEffects? Effects = null,
+    Slides.SlideTextPaint? Paint = null);
 
 /// <summary>A paragraph's text with the character format of each piece.</summary>
 internal sealed class ParagraphText
@@ -431,7 +433,8 @@ internal sealed class ParagraphText
             format.Layout?.Symbol?.Font,
             format.Layout?.Named(family) == true,
             format.Layout?.Across == true,
-            format.Layout?.Effects);
+            format.Layout?.Effects,
+            format.Layout?.Paint);
     }
 
     /// <summary>A "#RRGGBB" colour, or null for none or an unreadable one.</summary>

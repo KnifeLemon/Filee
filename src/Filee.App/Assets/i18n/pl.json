@@ -417,6 +417,7 @@
   "notice.renderer_left_out.ink": "pominięte rysunki odręczne: {0}",
   "notice.renderer_left_out.ink_one": "pominięty 1 rysunek odręczny",
   "notice.renderer_left_out.wordart": "WordArt narysowany jako zwykły tekst",
+  "notice.renderer_left_out.wordart_pictured": "WordArt zapisany jako obrazy",
   "notice.renderer_left_out.effects": "pominięte cienie, efekty 3D i inne efekty",
   "notice.renderer_left_out.animations": "pominięte animacje i przejścia slajdów",
   "notice.renderer_left_out.more": "i inne",

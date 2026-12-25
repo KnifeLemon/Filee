@@ -130,7 +130,14 @@ internal sealed partial class PptxDeckWriter
 
     /// <summary>A run's properties as they are written; fonts by name or the theme's reference, effects as XML ("" for none).</summary>
     private sealed record CharLook(int Size, bool Bold, bool Italic, bool Underline, bool Strike, int Baseline, int Spacing, string Color, string? Highlight, string Latin, string EastAsian,
-        string Effects);
+        string Effects)
+    {
+        /// <summary>What fills the letters where the colour doesn't say it (a:gradFill, a:noFill, ...); empty for the colour.</summary>
+        public string Fill { get; init; } = "";
+
+        /// <summary>Their outline (a:ln); empty for none.</summary>
+        public string Outline { get; init; } = "";
+    }
 
     /// <summary>A text level's look, with its bullet's XML ("" for none).</summary>
     private sealed record Look(ParaLook Para, CharLook Char, string Bullet);
@@ -156,7 +163,7 @@ internal sealed partial class PptxDeckWriter
             paragraph.Inlines.AddRange(sample.Inlines);
             paragraph.Inlines.Add(new HText("x", sample.MarkFormat));
             var label = OdpWriter.FindLabel(paragraph) is { } found ? OdpWriter.Numbered(found, null) : null;
-            look = new Look(ParaOf(sample.Format, sample.MarkFormat.Size ?? DefaultSize), CharOf(sample.MarkFormat), label is null ? "" : Bullet(label, sample.MarkFormat, null));
+            look = new Look(ParaOf(sample.Format, sample.MarkFormat.Size ?? DefaultSize), CharOf(sample.MarkFormat, shared: true), label is null ? "" : Bullet(label, sample.MarkFormat, null));
         }
         return _looks[(_master, kind, level)] = look;
     }
@@ -203,8 +210,11 @@ internal sealed partial class PptxDeckWriter
         return Math.Abs(share - 1) < 0.002 ? "" : $"<a:lnSpc><a:spcPct val=\"{Share(share, 0.01, 100)}\"/></a:lnSpc>";
     }
 
-    private CharLook CharOf(HCharFormat f)
+    /// <param name="shared">The look goes into several parts, so it has no picture of one of them.</param>
+    private CharLook CharOf(HCharFormat f, bool shared = false)
     {
+        SlideFill? Plain(SlideFill? fill) => shared && fill is PictureFill ? new SolidFill(SlidePaint.Representative(fill)) : fill;
+        var paint = f.Layout?.Paint;
         var size = f.Size ?? DefaultSize;
         var position = f.Layout?.Position is { } p && p != 0 ? Math.Clamp((int)Math.Round(p * 100_000.0 / Math.Max(size, 1)), -400_000, 400_000) : 0;
         var spacing = f.Layout?.LetterSpacing ?? (int)Math.Round((f.Spacing ?? 0) * size / 100.0);
@@ -216,7 +226,11 @@ internal sealed partial class PptxDeckWriter
             eastAsian is null || eastAsian == _fonts.EastAsian ? EastAsianFont : eastAsian,
             // (A look goes into several parts: no picture of one of them.)
             Effects(f.Layout?.Effects is { Overlay.Fill: PictureFill picture } effects ? effects with { Overlay = effects.Overlay with { Fill = new SolidFill(SlidePaint.Representative(picture)) } }
-                : f.Layout?.Effects));
+                : f.Layout?.Effects))
+        {
+            Fill = paint is { Hollow: true } ? "<a:noFill/>" : paint?.Fill is { } fill ? Fill(Plain(fill)) : "",
+            Outline = paint?.Line is { } line ? Line(line) : "",
+        };
     }
 
     // ───────────────────────── Properties ─────────────────────────
@@ -236,7 +250,8 @@ internal sealed partial class PptxDeckWriter
           .Append($"<a:defRPr sz=\"{N(c.Size)}\" b=\"{(c.Bold ? 1 : 0)}\" i=\"{(c.Italic ? 1 : 0)}\" u=\"{(c.Underline ? "sng" : "none")}\" strike=\"{(c.Strike ? "sngStrike" : "noStrike")}\" kern=\"1200\"");
         if (c.Spacing != 0)
             sb.Append($" spc=\"{N(c.Spacing)}\"");
-        sb.Append($" baseline=\"{N(c.Baseline)}\"><a:solidFill>{(c.Color == "000000" ? "<a:schemeClr val=\"tx1\"/>" : $"<a:srgbClr val=\"{c.Color}\"/>")}</a:solidFill>").Append(c.Effects);
+        sb.Append($" baseline=\"{N(c.Baseline)}\">").Append(c.Outline)
+          .Append(c.Fill.Length > 0 ? c.Fill : $"<a:solidFill>{(c.Color == "000000" ? "<a:schemeClr val=\"tx1\"/>" : $"<a:srgbClr val=\"{c.Color}\"/>")}</a:solidFill>").Append(c.Effects);
         if (c.Highlight is { } highlight)
             sb.Append($"<a:highlight><a:srgbClr val=\"{highlight}\"/></a:highlight>");
         return sb.Append(Fonts(c.Latin, c.EastAsian)).Append($"</a:defRPr></a:lvl{N(level)}pPr>").ToString();
@@ -270,8 +285,10 @@ internal sealed partial class PptxDeckWriter
         if (run.Baseline != inherited.Baseline)
             sb.Append($" baseline=\"{N(run.Baseline)}\"");
         sb.Append('>');
-        if (run.Color != inherited.Color && !themeColor)
-            sb.Append($"<a:solidFill><a:srgbClr val=\"{run.Color}\"/></a:solidFill>");
+        if (run.Outline != inherited.Outline)
+            sb.Append(run.Outline.Length > 0 ? run.Outline : "<a:ln><a:noFill/></a:ln>");
+        if ((run.Color != inherited.Color || run.Fill != inherited.Fill) && !themeColor)
+            sb.Append(run.Fill.Length > 0 ? run.Fill : $"<a:solidFill><a:srgbClr val=\"{run.Color}\"/></a:solidFill>");
         if (run.Effects != inherited.Effects)
             sb.Append(run.Effects.Length > 0 ? run.Effects : "<a:effectLst/>");
         if (run.Highlight is { } highlight && highlight != inherited.Highlight)
@@ -326,9 +343,14 @@ internal sealed partial class PptxDeckWriter
             sb.Append($" anchor=\"{Anchor(frame.Anchor)}\"");
         if (frame.AnchorCenter != from.AnchorCenter)
             sb.Append(frame.AnchorCenter ? " anchorCtr=\"1\"" : " anchorCtr=\"0\"");
-        var children = fit + (frame.ThreeD == from.ThreeD ? "" : frame.ThreeD is null ? NoThreeD : ThreeD(frame.ThreeD));
+        // (In the schema's order.)
+        var children = (Same(frame.Warp, from.Warp) ? "" : WarpXml(frame.Warp ?? new SlidePreset(TextWarps.None))) + fit + (frame.ThreeD == from.ThreeD ? "" : frame.ThreeD is null ? NoThreeD : ThreeD(frame.ThreeD));
         return sb.Append(children.Length == 0 ? "/>" : $">{children}</a:bodyPr>").ToString();
     }
+
+    private static bool Same(SlidePreset? a, SlidePreset? b) => a is null ? b is null : b is not null && WarpXml(a) == WarpXml(b);
+
+    private static string WarpXml(SlidePreset warp) => $"<a:prstTxWarp prst=\"{warp.Name}\">{AdjustValues(warp)}</a:prstTxWarp>";
 
     private static bool HasMath(SlideTextFrame frame) => frame.Paragraphs.Any(p => p.Inlines.Any(i => i is HEquation));
 
@@ -497,7 +519,7 @@ internal sealed partial class PptxDeckWriter
                 case HEquation equation when math:
                     {
                         var look = CharOf(equation.Format);
-                        var fill = look.Color == "000000" ? "" : $"<a:solidFill><a:srgbClr val=\"{look.Color}\"/></a:solidFill>";
+                        var fill = look.Outline + (look.Fill.Length > 0 ? look.Fill : look.Color == "000000" ? "" : $"<a:solidFill><a:srgbClr val=\"{look.Color}\"/></a:solidFill>") + look.Effects;
                         writer.Xml("<a14:m>" + OmmlWriter.WriteDrawing(equation.Math, equation.Display, $" sz=\"{N(look.Size)}\"", fill, align is HAlign.Left or HAlign.Right ? align : null) + "</a14:m>");
                         break;
                     }

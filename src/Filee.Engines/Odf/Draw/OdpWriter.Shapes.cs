@@ -152,6 +152,11 @@ internal sealed partial class OdpWriter
         var text = shape.Text is { IsEmpty: false } frame ? frame : null;
         if (shape.Fill is null && shape.Line is null && text is null)
             return;
+        if (fade is null && text is { IsBent: true })
+        {
+            Bent(sb, shape, text, matrix);
+            return;
+        }
         var effects = fade is null ? EffectAttributes(shape.Effects) : "";
         var three = fade is null && shape.ThreeD is { IsFlat: false } turned ? turned : null;
         // An extrusion turns about x and y only, after the shape's own turn on its plane.

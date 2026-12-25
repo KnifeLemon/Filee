@@ -16,11 +16,11 @@ internal sealed class SlideLeftOut
     private static readonly string[] Order =
     [
         "charts", "smartart", "objects", "form_controls", "videos", "pictures", "shapes_left_out", "ink",
-        "objects_pictured", "charts_pictured", "shapes", "wordart", "effects", Animations,
+        "objects_pictured", "charts_pictured", "shapes", "wordart", "wordart_pictured", "effects", Animations,
     ];
 
     /// <summary>Kinds named without a count: they are a look, not things one could count on the slide.</summary>
-    private static readonly HashSet<string> Uncounted = ["wordart", "effects", Animations];
+    private static readonly HashSet<string> Uncounted = ["wordart", "wordart_pictured", "effects", Animations];
 
     private readonly Dictionary<string, int> _counts = new(StringComparer.Ordinal);
 

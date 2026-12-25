@@ -1449,7 +1449,7 @@ lays it out and writes the PDF in one step, in-process. It is always there and h
   or ODT package (an HWP as the HWPX package it becomes, a DOC as the DOCX package it becomes) for what it doesn't draw yet — OLE objects (other than Word's embedded equations), charts
   other than the DrawingML ones the [chart drawer](#charts) draws (Word charts, HWPX `hp:chart` parts) and the ODF ones
   `OdfChartReader` reads (ODT chart objects), form controls it doesn't draw (ActiveX, ODF controls), videos, SmartArt without Word's drawing of it — and a deck for what the slide
-  renderer doesn't draw (charts the chart drawer doesn't draw without a stored picture, shadows and other effects, 3D, WordArt warps, presets it lacks, ...) — and `JobQueue` plans again
+  renderer doesn't draw (charts the chart drawer doesn't draw without a stored picture, ink, presets and text warps it lacks, ...) — and `JobQueue` plans again
   without it (logged). With LibreOffice installed, a Word document, ODT or deck then goes to it: its `HandedOver` edges
   exist only for that second plan, at cost 0 (DOC and PPT at 24, so a DOC → DOCX still goes to LibreOffice
   directly and not over a PDF). A checked edge is only ever a route's first step, where the
@@ -2068,17 +2068,30 @@ a slide.
   and shade and the profiles' curves are Filee's own, set so that a flat face square to the viewer keeps its colour. They
   were not compared with PowerPoint or LibreOffice. Clear and translucent powder are drawn as an opacity. Not drawn: the
   back edge's bevel, a camera's zoom, `flatTx`, a shape's height above the ground (`z`).
+- **Letters as outlines** (`SlideRenderer.Letters.cs`): a run's outline (`a:ln`, with its dashes, caps and colour; nothing
+  inside it with `a:noFill`), and its gradient, pattern, picture or see-through colour. A gradient or picture spans all
+  the text of its frame that has it. PowerPoint's own span isn't documented and wasn't compared. Letters outlined over an
+  opaque colour stay text with the outline over them; the others are outlines with the text over them, invisible, so it
+  can be searched and copied. Double lines are drawn as one.
+- **WordArt** (`TextWarps.cs`, `a:prstTxWarp`): the 40 text shapes of ECMA-376's `presetTextWarpDefinitions` with their adjust
+  values, evaluated as preset shapes are. The text's outlines go between the shape's two edges (20.1.9.19), several
+  lines sharing the height, or dealt out where the shape has more than one band; fills, lines, underlines, effects and
+  letters as solids go along. `textArchUp`, `textArchDown`, `textCircle` and `textButton` have single lines, and the standard
+  doesn't say how text uses them: the letters run along the line in their own size, smaller only when they don't fit.
+  Bent text isn't wrapped or set in columns. All 40 were compared by eye with the pictures in the standard, none with
+  PowerPoint.
 - **Pictures of slides:** the PDF options' page range and resolution (`RenderDpi`, lowered so one picture stays within
   200 million pixels), then the image options (`ImageEncoder.ApplyOptions`), one file per slide (`_p2`, ...).
 - **The check** (`SlideCapabilities.cs`) looks at the shown slides and the layouts and masters they use, leaving out
   what a fallback replaces, and names: charts the chart drawer doesn't draw without a stored picture, SmartArt without its drawing, OLE objects and
   other embedded content without a picture, ink, an `effectDag` that says more than a list of effects, solids drawn as
-  wire frames (`legacyWireframe`), WordArt warps, outlined text, preset names outside ST_ShapeType, and TIFF and JPEG XR
+  wire frames (`legacyWireframe`), names of text warps and preset shapes the standard doesn't have, and TIFF and JPEG XR
   pictures. Effects of tables, of the background and of equations, and bevelled table cells, are only counted for the
   note: they are not drawn, but don't send a deck to LibreOffice.
 - **Hostile input:** parts through `DocumentPackage` (part and package sizes, inflate ratio, XML depth and elements),
   `DocumentBudget` for paragraphs, objects and group nesting, pictures whose header claims more than
-  `MaxPicturePixels` left out, slide sizes clamped to PowerPoint's range; a file that is no deck, or a damaged part, is
+  `MaxPicturePixels` left out, slide sizes clamped to PowerPoint's range; text of more than 1,000 letters isn't bent, and
+  after 2 million points of letter outlines a deck's text is drawn plain; a file that is no deck, or a damaged part, is
   `InvalidDataException`. `DocumentFuzzTests` fuzzes the reader, the check and the renderer together.
 - **Font styles:** the slide work found that `FontStyle.Regular` (`new()` of a record struct with a defaulted
   primary constructor) had weight 0, so a family name with a style word ("Calibri Light", Office's heading font) never
@@ -2095,8 +2108,9 @@ Every slide's text reads back, nothing is outside a slide, every font is embedde
 Effects and 3D are tested in `SlideEffectsTests` as pixels, model values, routes and hostile values; their look was
 judged by eye on decks written in code, as neither PowerPoint nor LibreOffice was at hand.
 
-Not yet: WordArt warps and text outlines; effects of tables, backgrounds and equations;
-gradient-filled text (the first stop's colour); tiled pictures at their own resolution (taken as 96 dpi); a gradient
+`SlideWordArtTests` does the same for WordArt and outlined and filled letters.
+
+Not yet: effects of tables, backgrounds and equations; tiled pictures at their own resolution (taken as 96 dpi); a gradient
 that doesn't turn with its shape; 3D and other charts the chart drawer doesn't draw; notes pages and handouts.
 
 ## Charts
@@ -2519,6 +2533,10 @@ decks and documents reach ODP through the [ODP writer](#odp-writer).
 - **Effects and 3D** (`OdfDrawReader.Effects.cs`): shadows with LibreOffice's blur, a run's `fo:text-shadow`, glow, soft
   edges, and extrusions of custom shapes with their turn, projection, depth and colour. A viewpoint straight in front is
   the field of view; other viewpoints and the extrusion's own lights are not read.
+- **Fontwork** (`draw:text-path`) is WordArt whose edges are the lines of the shape's own path: pairs of them have the
+  text between them, an odd number, or `draw:text-path-mode="normal"`, has it run along each; the letters take the shape's
+  fill and line. `style:text-outline` is hollow letters. ODF gives that outline no width: a fortieth of the letters' size
+  is Filee's choice. Scaling (`draw:text-path-scale`) and equal letter heights are not read.
 - **3D scenes** (`OdfDrawReader.Scene3D.cs`): cubes, spheres, extruded and turned outlines as faces lit by the scene's
   lights and drawn back to front. Smooth surfaces (`gouraud`, `phong` or no shade mode) are lit at their corners and filled
   with the gradient that fits, in pieces where a highlight (`dr3d:specular-color`, `dr3d:shininess`) needs them; `flat`
@@ -2529,7 +2547,7 @@ decks and documents reach ODP through the [ODP writer](#odp-writer).
   the pages with their own shapes only; which placeholder a shape is, empty ones too; names, descriptions, links of
   shapes, the shapes a connector joins; slide numbers as fields. Animations, transitions and videos are counted.
 - **The check** (`FirstUnsupported`, a pass of the reader that draws nothing) names the first chart it doesn't draw,
-  OLE or other embedded object, Fontwork, form control, shape type without a preset, or SVG / TIFF
+  OLE or other embedded object, Fontwork without a path, form control, shape type without a preset, or SVG / TIFF
   picture on a shown page, so such a file keeps LibreOffice's route.
 - **Hostile input:** pages up to `MaxPages`; `DocumentBudget` for paragraphs, objects and nesting (groups, links,
   lists and tables, 32 levels); a limit for the whole deck on path commands, points and equation evaluations (2
@@ -2540,7 +2558,7 @@ decks and documents reach ODP through the [ODP writer](#odp-writer).
 - Tests: `OdfDrawTests` (decks and drawings built in code by `OdpBuilder`, checked as model values and as pixels at
   72 dpi) and `OdfDrawRouteTests`.
 
-Not yet: charts `OdfChartReader` doesn't draw, OLE objects, Fontwork, form controls (named by the check) and animations.
+Not yet: charts `OdfChartReader` doesn't draw, OLE objects, form controls (named by the check) and animations.
 
 ## PPTX writer
 
@@ -2635,13 +2653,14 @@ shape by shape and as pictures. The package is the other PPTX writers' (`Present
 - **Text:** bullets and numbers as `buChar` and `buAutoNum` against the first run's size and colour (`startAt` where the
   count doesn't go on), indents, spacing, line heights, tabs, right to left, vertical text and columns; links to web and
   mail addresses, and to other slides by name; anything else a link names is dropped and its text stays. Formula
-  objects are Office Math with a picture for readers without it.
+  objects are Office Math with a picture for readers without it. Letters keep their outline and fill, and WordArt its
+  shape; Fontwork becomes the text shape with the same edges, and flat text (named) when there is none.
 - **Tables** in the plain table style, each cell with its own fill, borders, margins and spans.
 - **Charts** (`Charts/OoxmlChartWriter.cs`) are chart parts with their workbook: every kind the chart model has but Office
   2016's, combinations, 3D, trendlines, error bars, data labels, axes and legend. A pie runs clockwise, as Office's always
   do, whichever way LibreOffice drew it.
 - **Size.** Slides of a size PowerPoint doesn't take (1 to 56 inches a side) are scaled, text and lines with them.
-- **Left out:** animations and slide transitions, videos and sounds, form controls, Fontwork's curve, embedded objects
+- **Left out:** animations and slide transitions, videos and sounds, form controls, the curve of Fontwork no text shape has, embedded objects
   (their picture stays), the actions of shapes other than a link to a slide. The check names them
   (`OdfDrawReader.FirstUnsupported`, editable), so such a deck takes LibreOffice's route where it is installed. Without
   LibreOffice the check names nothing, because the next route leads through a Word document and would keep only text and
@@ -2691,8 +2710,10 @@ same model, which the tests check shape by shape and as pictures.
   edges as attributes, a run's plain shadow as `fo:text-shadow`, a turn and extrusion as `draw:extrusion-*`, a scene
   read from ODF as a `dr3d:scene` again (its faces when its group is turned, mirrored or has effects). What ODF has no
   words for is a picture in a group with the shape: behind it scaled, leaning and second shadows, reflections and
-  contours, over it inner shadows and bevels, and in its place a blurred or overlaid body. Text stays text. Lost, and named in the
-  result: inner shadows, blur, soft edges, overlays and depth of letters; glow and reflection of text in tables and on
+  contours, over it inner shadows and bevels, and in its place a blurred or overlaid body. WordArt that looks the same
+  throughout is Fontwork (`draw:text-path`), a filled shape's in a group on it; other WordArt is a picture with its words as
+  the description, which the result names. Flat text stays text, hollow letters with `style:text-outline`. Lost, and named in the
+  result: gradients, patterns, transparency and other outlines of flat letters; inner shadows, blur, soft edges, overlays and depth of letters; glow and reflection of text in tables and on
   turned solids; the inner effects of groups; bevels, contours and materials of turned or extruded shapes. Light rigs
   aren't written, so an extrusion is lit as the program that opens it does.
 - **Charts** as chart objects with their picture beside them ([Charts](#charts)); kinds ODF doesn't have stay their picture.
@@ -2716,7 +2737,7 @@ same model, which the tests check shape by shape and as pictures.
   97–2003 deck's transitions and animated shapes are named as well, in PPT → PPTX too. LibreOffice is only recommended for
   what the check would leave to it. Not named: comments, custom shows.
 - **Routes.** Its edges cost 8, as the PPTX writer's, below LibreOffice's fallback (25), and are `DirectOnly`. Deck
-  edges are checked with the renderer's capability check (charts without a picture, WordArt, …), so such
+  edges are checked with the renderer's capability check (charts without a picture, ink, …), so such
   a deck keeps LibreOffice's route where it is installed; animations and videos alone don't send it there. Every source also goes to OTP and FODP: the writer
   writes the ODP and turns it into the template or the flat file (`Odf/OdfVariants.cs`), since a `DirectOnly`
   edge can't lead on. OpenDocument presentations (ODP, OTP, FODP) are not sources: they become each other through

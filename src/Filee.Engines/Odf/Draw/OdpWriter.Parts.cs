@@ -6,6 +6,7 @@
 // - Over a shape: its inner shadow, and the light and shade of its bevelled edge.
 // - Instead of the shape's fill and line: the whole body where it is blurred or has a second fill blended over it.
 // - Behind a group: its shadows, glow and reflection as a whole.
+// - Instead of bent text Fontwork can't hold (IsFontwork): the text, described by its words.
 //
 // Shape and pictures are a group, the text above the pictures that lie on the shape. Text stays text everywhere: what
 // would change its letters themselves (an inner shadow, blur, soft edges, a second fill, letters as solids) is left out,
@@ -72,6 +73,28 @@ internal sealed partial class OdpWriter
     private static List<SlideEffects> RunEffects(SlideTextFrame? text) =>
         text is null ? [] : [.. text.Paragraphs.SelectMany(p => HDocumentWalker.InlinesOf(p.Inlines)).OfType<HText>().Select(t => t.Format.Layout?.Effects).OfType<SlideEffects>().Where(e => !e.IsNone).Distinct()];
 
+    /// <summary>The paints of the runs of a text.</summary>
+    private static IEnumerable<SlideTextPaint> RunPaints(SlideTextFrame? text) =>
+        text is null ? [] : text.Paragraphs.SelectMany(p => HDocumentWalker.InlinesOf(p.Inlines)).OfType<HText>().Select(t => t.Format.Layout?.Paint).OfType<SlideTextPaint>();
+
+    /// <summary>A paint style:text-outline says: hollow letters with a plain outline.</summary>
+    private static bool IsOutlined(SlideTextPaint paint) => paint is { Hollow: true, Line: { Fill: SolidFill, Dash: null } };
+
+    /// <summary>The shapes with bent text of a deck.</summary>
+    private static bool AnyPictured(SlideDeck deck)
+    {
+        var open = new Stack<SlideElement>(deck.Slides.SelectMany(s => s.Elements));
+        while (open.Count > 0)
+        {
+            var element = open.Pop();
+            foreach (var child in (element as SlideGroup)?.Children ?? [])
+                open.Push(child);
+            if (element is SlideShape { Text: { IsEmpty: false, IsBent: true } text } shape && !IsFontwork(shape, text))
+                return true;
+        }
+        return false;
+    }
+
     /// <summary>A reflection written as a mirrored copy of its shape (<see cref="Reflection"/>): pictures don't fade that way.</summary>
     private static bool IsCopied(SlideShape shape) =>
         shape is { Effects.Reflection: { IsPlain: true, Blur: <= UnseenBlur } reflection, ThreeD: null or { IsFlat: true, HasSurface: false }, Text: null or { IsEmpty: true } }
@@ -93,14 +116,19 @@ internal sealed partial class OdpWriter
                         open.Push(child);
                     break;
                 case SlideTable table:
-                    if (table.Rows.SelectMany(r => r.Cells).SelectMany(c => RunEffects(c.Text)).Any(e => Changes(e) || !BehindRun(e).IsNone))
+                    if (table.Rows.SelectMany(r => r.Cells).SelectMany(c => RunEffects(c.Text)).Any(e => Changes(e) || !BehindRun(e).IsNone)
+                        || table.Rows.SelectMany(r => r.Cells).Any(c => RunPaints(c.Text).Any(p => !IsOutlined(p))))
                         return true;
                     break;
                 case SlideShape shape:
                     var text = shape.Text is { IsEmpty: false } frame ? frame : null;
                     var turned = shape.ThreeD is { IsFlat: false };
-                    var runs = RunEffects(text);
-                    if (text is { ThreeD: not null } || runs.Any(Changes) || turned && runs.Any(e => !BehindRun(e).IsNone)
+                    // Bent text is Fontwork or a picture, which have it all.
+                    var bent = text is { IsBent: true };
+                    var runs = bent ? [] : RunEffects(text);
+                    if (!bent && RunPaints(text).Any(p => !IsOutlined(p)))
+                        return true;
+                    if (!bent && text is { ThreeD: not null } || runs.Any(Changes) || turned && runs.Any(e => !BehindRun(e).IsNone)
                         || text is not null && shape.Fill is null && shape.Line is null && Changes(shape.Effects)
                         || turned && shape.ThreeD is { } three && (three.HasSurface || three.BevelBottom is not null || three.Material is not (null or "warmMatte" or "matte" or "legacyMatte"))
                         || turned && Changes(shape.Effects))
@@ -112,7 +140,11 @@ internal sealed partial class OdpWriter
     }
 
     /// <summary>What the deck's note names: what its reader left out, and the effects its file here loses.</summary>
-    public static IReadOnlyList<LeftOutPart> LeftOut(SlideDeck deck) => LosesEffects(deck) ? SlideLeftOut.With(deck.LeftOut, "effects") : deck.LeftOut;
+    public static IReadOnlyList<LeftOutPart> LeftOut(SlideDeck deck)
+    {
+        var parts = AnyPictured(deck) ? SlideLeftOut.With(deck.LeftOut, "wordart_pictured") : deck.LeftOut;
+        return LosesEffects(deck) ? SlideLeftOut.With(parts, "effects") : parts;
+    }
 
     // ───────────────────────── Pictures ─────────────────────────
 
@@ -123,7 +155,7 @@ internal sealed partial class OdpWriter
         var effects = shape.Effects is { IsNone: false } own ? own : null;
         var turned = shape.ThreeD is { IsFlat: false };
         var solid = shape.ThreeD is { IsFlat: true, HasSurface: true };
-        var runs = !turned && RunEffects(text).Any(e => !BehindRun(e).IsNone);
+        var runs = !turned && text is not { IsBent: true } && RunEffects(text).Any(e => !BehindRun(e).IsNone);
         if (effects is null && !solid && !runs || shape.Chart is not null)
             return false;
 
@@ -131,7 +163,8 @@ internal sealed partial class OdpWriter
         var isOver = filled && !turned && (effects?.InnerShadow is not null || solid);
         var isWhole = filled && !turned && (effects is { Blur: not null } or { Overlay: not null } || isOver && effects is { SoftEdge: > 0 });
         // What ODF says of the shape itself; the rest goes behind it.
-        var said = effects is null ? null : new SlideEffects
+        var pictured = !filled && text is { IsBent: true } && !IsFontwork(shape, text);
+        var said = effects is null ? null : pictured ? new SlideEffects() : new SlideEffects
         {
             Shadow = Plain(effects.Shadow, matrix),
             Glow = filled ? effects.Glow : null,
@@ -190,6 +223,88 @@ internal sealed partial class OdpWriter
         }
         sb.Append("</draw:g>");
         return true;
+    }
+
+    // ───────────────────────── Bent text ─────────────────────────
+
+    /// <summary>
+    /// Whether bent text can be Fontwork (draw:text-path), whose letters are all in the shape's fill and line: plain text
+    /// across that looks the same throughout, with no effects but those a shape can have.
+    /// </summary>
+    private static bool IsFontwork(SlideShape shape, SlideTextFrame text)
+    {
+        if (text.ThreeD is not null || shape.ThreeD is { IsFlat: false } || text.Rotation != 0 || TextWarps.EdgesOf(text, new SKSize(shape.Bounds.Width, shape.Bounds.Height)) is not { } edges
+            || text.Direction != Slides.TextDirection.Horizontal && !edges.Follows || edges.Paths.Any(p => p.PointCount < 2 || !float.IsFinite(p.Bounds.Width + p.Bounds.Height)))
+            return false;
+        (string?, SlideTextPaint?, SlideEffects?)? look = null;
+        foreach (var inline in text.Paragraphs.SelectMany(p => HDocumentWalker.InlinesOf(p.Inlines)))
+        {
+            if (inline is HLineBreak or HTab or HLink || inline is HText { Text: var blank } && string.IsNullOrWhiteSpace(blank))
+                continue;
+            if (inline is not HText run)
+                return false;
+            var own = (run.Format.Color, run.Format.Layout?.Paint, run.Format.Layout?.Effects is { IsNone: false } e ? e : null);
+            if (look is { } first && !first.Equals(own))
+                return false;
+            look = own;
+        }
+        return look is not var (_, paint, effects) || paint is not { Hollow: true, Line: null }
+            && (effects is null || shape.Effects is null or { IsNone: true } or not null && (shape.Fill is not null || shape.Line is not null))
+            && effects is null or { Shadow: null or { IsPlain: true }, SecondShadow: null, InnerShadow: null, Blur: null, Overlay: null, Reflection: null };
+    }
+
+    /// <summary>A shape with bent text: its body, then the text as Fontwork or as a picture.</summary>
+    private void Bent(StringBuilder sb, SlideShape shape, SlideTextFrame text, SKMatrix matrix)
+    {
+        var filled = shape.Fill is not null || shape.Line is not null;
+        if (filled)
+        {
+            var body = shape.Copy();
+            body.Text = null;
+            sb.Append($"<draw:g{_layer}>");
+            Shape(sb, body, matrix);
+        }
+        if (IsFontwork(shape, text))
+        {
+            Fontwork(sb, shape, text, matrix, filled);
+        }
+        else if (Local(shape).TryInvert(out var back))
+        {
+            var parent = matrix.PreConcat(back);
+            var words = shape.Copy();
+            (words.Name, words.Link) = filled ? (null, null) : (shape.Name, shape.Link);
+            var said = string.Join('\n', text.Paragraphs.Select(p => string.Concat(HDocumentWalker.InlinesOf(p.Inlines).Select(i => i switch { HText t => t.Text, HTab => "\t", HLineBreak => "\n", _ => "" }))));
+            words.Description = filled || shape.Description is not { Length: > 0 } own ? said : $"{own}\n{said}";
+            Part(sb, Drawn(shape, parent, "words", () => Drawer.Words(shape, parent, Page)), words);
+        }
+        if (filled)
+            sb.Append("</draw:g>");
+    }
+
+    /// <summary>Bent text as a shape whose path has the edges and whose fill and line are the letters'.</summary>
+    private void Fontwork(StringBuilder sb, SlideShape shape, SlideTextFrame text, SKMatrix matrix, bool isApart)
+    {
+        var (w, h) = (shape.Bounds.Width, shape.Bounds.Height);
+        // Text isn't mirrored with its shape, but turned upside down with one flipped top to bottom.
+        if (shape.FlipHorizontal || shape.FlipVertical)
+            matrix = matrix.PreConcat(SKMatrix.CreateScale(shape.FlipHorizontal ? -1 : 1, shape.FlipVertical ? -1 : 1, w / 2, h / 2));
+        if (shape.FlipVertical)
+            matrix = matrix.PreConcat(SKMatrix.CreateRotationDegrees(180, w / 2, h / 2));
+        if (Decompose(matrix, w, h) is not { } place || TextWarps.EdgesOf(text, new SKSize(w, h)) is not { } edges)
+            return;
+        var run = text.Paragraphs.SelectMany(p => HDocumentWalker.InlinesOf(p.Inlines)).OfType<HText>().FirstOrDefault(t => !string.IsNullOrWhiteSpace(t.Text));
+        var paint = run?.Format.Layout?.Paint;
+        var fill = paint is { Hollow: true } ? null : paint?.Fill ?? new SolidFill(SKColor.TryParse(run?.Format.Color, out var color) ? color : SKColors.Black);
+        var effects = EffectAttributes(run?.Format.Layout?.Effects is { IsNone: false } own ? own : isApart ? null : shape.Effects);
+        var settings = new SlideTextFrame { InsetLeft = 0, InsetTop = 0, InsetRight = 0, InsetBottom = 0, Wrap = false };
+        var style = Graphic(Fill(fill, w, h) + Stroke(paint?.Line) + TextFrame(settings) + effects);
+        sb.Append($"<draw:custom-shape{(isApart ? "" : Name(shape))} draw:style-name=\"{style}\"{_layer} {Placement(place)}>");
+        if (!isApart)
+            sb.Append(Description(shape)).Append(Events(shape));
+        Paragraphs(sb, text.Paragraphs);
+        var path = PathData([.. edges.Paths.Select(p => new SlidePath(p))]);
+        sb.Append($"<draw:enhanced-geometry svg:viewBox=\"0 0 {Coordinate(Math.Max(w, 0.01))} {Coordinate(Math.Max(h, 0.01))}\" draw:type=\"non-primitive\" draw:text-path=\"true\"")
+          .Append($" draw:text-path-mode=\"{(edges.Follows ? "normal" : "shape")}\" draw:enhanced-path=\"{path}\"/></draw:custom-shape>");
     }
 
     /// <summary>The groups with effects around what is being written.</summary>

@@ -411,6 +411,7 @@
   "notice.renderer_left_out.ink": "ละภาพวาดหมึก {0} รายการ",
   "notice.renderer_left_out.ink_one": "ละภาพวาดหมึก 1 รายการ",
   "notice.renderer_left_out.wordart": "วาด WordArt เป็นข้อความธรรมดา",
+  "notice.renderer_left_out.wordart_pictured": "เก็บ WordArt เป็นรูปภาพ",
   "notice.renderer_left_out.effects": "ละเงา เอฟเฟกต์ 3 มิติ และเอฟเฟกต์อื่น",
   "notice.renderer_left_out.animations": "ละภาพเคลื่อนไหวและการเปลี่ยนสไลด์",
   "notice.renderer_left_out.more": "และอื่น ๆ",
