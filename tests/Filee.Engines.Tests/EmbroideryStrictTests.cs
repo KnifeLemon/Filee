@@ -413,6 +413,21 @@ public class EmbroideryStrictTests
     }
 
     [Fact]
+    public void Zxy_Reads_Color_Change_Records()
+    {
+        var points = new[]
+        {
+            (0, 0, EmbroideryCommand.Stitch),
+            (10, 10, EmbroideryCommand.ColorChange),
+            (20, 20, EmbroideryCommand.Stitch),
+            (20, 20, EmbroideryCommand.End),
+        };
+        var back = RoundTrip("zxy", PatternOf(points));
+        Assert.Equal(1, Count(back, EmbroideryCommand.ColorChange));
+        Assert.Equal(2, Count(back, EmbroideryCommand.Stitch));
+    }
+
+    [Fact]
     public void Converted_Reference_Design_Stays_Upright_In_Every_Format()
     {
         var source = EmbroideryCatalog.Read("dst", File.ReadAllBytes(Samples("Reference", "dst.dst")));

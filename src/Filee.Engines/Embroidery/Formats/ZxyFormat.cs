@@ -41,8 +41,12 @@ internal static class ZxyFormat
                 stitches.Push(x, y, EmbroideryCommand.Jump);
                 continue;
             }
-            if ((ctrl & 0x20) != 0 && data[pos - 2] == 0xff)
-                break;
+            if ((ctrl & 0x20) != 0)
+            {
+                if (data[pos - 2] == 0xff)
+                    break;
+                stitches.Push(x, y, EmbroideryCommand.ColorChange);
+            }
         }
         stitches.Push(x, y, EmbroideryCommand.End);
         return new EmbroideryPattern(stitches.ToArray(), stitches.Count);
