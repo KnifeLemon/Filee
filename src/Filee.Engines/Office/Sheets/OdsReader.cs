@@ -105,10 +105,20 @@ internal sealed class OdsReader
     /// <summary>The document's language for dates without a data style ("en-US"), once asked for.</summary>
     private string? _language;
 
+    /// <summary>The spreadsheet goes to another one: what only spreadsheets keep is read too.</summary>
+    private bool _whole;
+
+    /// <summary>The sheets' names, for links to a sheet.</summary>
+    private HashSet<string> _sheetNames = [];
+
     private OdsReader() => _conditional = new OdsConditionalFormats(name => Find("table-cell", name), Differential);
 
     /// <summary>Reads every visible sheet of <paramref name="path"/>.</summary>
-    public static Workbook Read(string path)
+    public static Workbook Read(string path) => Read(path, whole: false);
+
+    /// <summary>Reads <paramref name="path"/> as far as its output needs it.</summary>
+    /// <param name="whole">For another spreadsheet: also what only spreadsheets keep (hidden sheets, hyperlinks, formulas).</param>
+    internal static Workbook Read(string path, bool whole)
     {
         using var zip = DocumentPackage.Open(path, DocumentLimits.Default,
             () => new InvalidDataException("The file is not an OpenDocument spreadsheet (no ZIP). It may be damaged."));
@@ -118,10 +128,16 @@ internal sealed class OdsReader
         var spreadsheet = content.Root?.Element(Office + "body")?.Element(Office + "spreadsheet")
                           ?? throw new InvalidDataException("The file is not an OpenDocument spreadsheet (no office:spreadsheet).");
 
-        var reader = new OdsReader { _zip = zip };
+        var book = new Workbook();
+        var reader = new OdsReader { _zip = zip, _whole = whole, _book = book };
         reader.ReadStyles(Load(zip, "styles.xml"), content);
         reader.ReadSettings(Load(zip, "settings.xml"));
-        var book = new Workbook();
+        if (whole)
+        {
+            Calculation(spreadsheet.Element(Table + "calculation-settings"), book);
+            book.LeaveOut(SpreadsheetConverter.ValidationPart, spreadsheet.Elements(Table + "content-validations").Elements(Table + "content-validation").Count());
+            reader._sheetNames = [.. spreadsheet.Elements(Table + "table").Select(table => (string?)table.Attribute(Table + "name") ?? "Sheet")];
+        }
         if (reader._defaultCellStyle?.Element(Style + "text-properties") is { } font)
         {
             if (((string?)font.Attribute(Style + "font-name") ?? (string?)font.Attribute(Fo + "font-family")) is { Length: > 0 } name)
@@ -139,18 +155,23 @@ internal sealed class OdsReader
         var hidden = new List<XElement>();
         foreach (var table in spreadsheet.Elements(Table + "table"))
         {
+            var hides = false;
             var tableStyle = reader.Find("table", (string?)table.Attribute(Table + "style-name"));
             if ((string?)tableStyle?.Element(Style + "table-properties")?.Attribute(Table + "display") == "false")
             {
-                hidden.Add(table);
-                continue;
+                if (!whole)
+                {
+                    hidden.Add(table);
+                    continue;
+                }
+                hides = true;
             }
             var sheet = reader.ReadTable(table);
+            sheet.Visibility = hides ? SheetVisibility.Hidden : SheetVisibility.Visible;
             sheet.PageSetup = reader.PageSetup((string?)tableStyle?.Attribute(Style + "master-page-name") ?? "Default");
             sheet.PrintArea.AddRange(PrintRanges((string?)table.Attribute(Table + "print-ranges")));
             book.Sheets.Add(sheet);
         }
-        reader._book = book;
         // Each chart goes where it was among the sheet's drawings (the charts placed before it moved that place on).
         var placed = new Dictionary<Worksheet, int>();
         foreach (var (frame, row, column, sheet, position) in reader._chartFrames)
@@ -541,6 +562,19 @@ internal sealed class OdsReader
             (Style + "text-emphasize", ["none"]), (Fo + "letter-spacing", ["normal", "0", "0cm", "0in", "0mm", "0pt"]), (Style + "text-scale", ["100%"]),
         ];
 
+        /// <summary>What is set of the font, for a piece of rich text.</summary>
+        public CellRun ToRun() => new("")
+        {
+            Bold = _bold,
+            Italic = _italic,
+            Underline = _underline,
+            Strike = _strike,
+            FontSize = _size,
+            FontName = _font,
+            Color = _color,
+            Script = _script,
+        };
+
         /// <summary>What is set, for a conditional format.</summary>
         public DifferentialStyle ToDifferentialStyle() => new()
         {
@@ -701,7 +735,14 @@ internal sealed class OdsReader
 
     private sealed record Span(int Start, int Count, double? Size, bool Hidden, string? DefaultStyle);
 
-    private sealed record CellRun(int Column, int Count, SheetCell? Cell, int ColumnSpan, int RowSpan);
+    private sealed record RowCells(int Column, int Count, SheetCell? Cell, int ColumnSpan, int RowSpan)
+    {
+        /// <summary>The cells' hyperlink (text:a or a HYPERLINK formula) with its title, or null.</summary>
+        public (string Target, string? Title)? Link { get; init; }
+
+        /// <summary>The cells' formula as the file has it, or null.</summary>
+        public XAttribute? Formula { get; init; }
+    }
 
     private Worksheet ReadTable(XElement table)
     {
@@ -764,7 +805,7 @@ internal sealed class OdsReader
             var cells = Cells(row, columns, r, count);
             Drawings(row, r, sheet, drawings);
             Notes(row, r, sheet, drawings);
-            var hasText = cells.Any(run => run.Cell is { Text.Length: > 0 } || run.ColumnSpan > 1 || run.RowSpan > 1);
+            var hasText = cells.Any(run => run.Cell is { Text.Length: > 0 } || run.ColumnSpan > 1 || run.RowSpan > 1 || run.Formula is not null);
             var copies = hasText ? count : cells.Any(run => run.Cell is not null) && count <= MaxStyledRepeat ? count : 0;
             // Repeats multiply: a row of text repeated a million times across every column is billions of cells.
             _cells += (long)copies * cells.Sum(run => (long)run.Count);
@@ -776,6 +817,14 @@ internal sealed class OdsReader
             _merges += (long)copies * cells.Where(run => run.ColumnSpan > 1 || run.RowSpan > 1).Sum(run => (long)run.Count);
             if (_merges > MaxMerges)
                 throw DocumentLimits.Exceeded($"The spreadsheet has more than {DocumentLimits.Count(MaxMerges)} merged cells.");
+            foreach (var run in copies > 0 && _whole ? cells : [])
+            {
+                if (run.Link is var (target, title))
+                    Link(sheet, new CellRange(r, run.Column, r + copies - 1, run.Column + run.Count - 1), target, title);
+                // A repeated formula would point to the same cells every time: it is kept where it stands once.
+                if (run.Formula is not null && copies * (long)run.Count > 1)
+                    _book!.LeaveOut(SheetFormulas.Part, copies * run.Count);
+            }
             for (var copy = 0; copy < copies; copy++)
             {
                 foreach (var run in cells)
@@ -790,6 +839,8 @@ internal sealed class OdsReader
                                 Math.Min(run.Column + i + run.ColumnSpan - 1, MaxColumns - 1)));
                         }
                     }
+                    if (run.Formula is { } formula && copies == 1 && run.Count == 1)
+                        SheetFormulas.Add(_book!, sheet, r, run.Column, Formula(formula, r, run.Column), run.Cell?.Style ?? CellStyle.Default);
                 }
             }
             r += count;
@@ -895,7 +946,7 @@ internal sealed class OdsReader
                 {
                     var sb = new StringBuilder();
                     _counted = 0;
-                    Inline(p, sb);
+                    Inline(p, sb, new CellRun(""));
                     Characters(sb.Length - _counted);
                     return sb.ToString();
                 }));
@@ -999,9 +1050,9 @@ internal sealed class OdsReader
     private static bool IsCollapsed(XElement element) => (string?)element.Attribute(Table + "visibility") is "collapse" or "filter";
 
     /// <summary>The cells of one row element as runs of repeated cells; covered cells (inside a merge) stay empty.</summary>
-    private List<CellRun> Cells(XElement row, List<Span> columns, int rowIndex, int rows)
+    private List<RowCells> Cells(XElement row, List<Span> columns, int rowIndex, int rows)
     {
-        var runs = new List<CellRun>();
+        var runs = new List<RowCells>();
         var rowDefault = (string?)row.Attribute(Table + "default-cell-style-name");
         var c = 0;
         foreach (var element in row.Elements())
@@ -1024,13 +1075,78 @@ internal sealed class OdsReader
                 // Spans past the sheet's edge end there.
                 var columnSpan = Math.Min(Repeat(element, "number-columns-spanned"), MaxColumns);
                 var rowSpan = Math.Min(Repeat(element, "number-rows-spanned"), MaxRows);
-                if (cell is not null || columnSpan > 1 || rowSpan > 1)
-                    runs.Add(new CellRun(c, count, cell, columnSpan, rowSpan));
+                var link = _whole ? LinkOf(element) : null;
+                var formula = _whole ? element.Attribute(Table + "formula") : null;
+                if (link is not null && formula is not null && !element.Descendants(Text + "a").Any())
+                    formula = null; // the formula is the link
+                if (cell is not null || columnSpan > 1 || rowSpan > 1 || formula is not null)
+                    runs.Add(new RowCells(c, count, cell, columnSpan, rowSpan) { Link = cell is null ? null : link, Formula = formula });
             }
             c += count;
         }
         return runs;
     }
+
+    /// <summary>Where the cell links to: its first text:a, or the address written in its HYPERLINK formula.</summary>
+    private static (string Target, string? Title)? LinkOf(XElement cell)
+    {
+        // Most cells hold one plain paragraph: nothing to look through.
+        XElement? link = null;
+        for (var node = cell.FirstNode; node is not null && link is null; node = node.NextNode)
+        {
+            if (node is XElement { HasElements: true } paragraph && paragraph.Name == Text + "p")
+                link = paragraph.Descendants(Text + "a").FirstOrDefault();
+        }
+        if ((string?)link?.Attribute(XLink + "href") is { Length: > 0 } target)
+            return (target, (string?)link.Attribute(Office + "title"));
+        return (string?)cell.Attribute(Table + "formula") is { } formula && formula.Contains("HYPERLINK", StringComparison.OrdinalIgnoreCase)
+            && SheetLinks.OfFormula(OdsFormula.ToA1(formula)?.TrimStart('=')) is { Length: > 0 } written ? (written, null) : null;
+    }
+
+    /// <summary>A cell's formula in Excel's notation, or null for one that can't be said in it or is in another language than OpenFormula.</summary>
+    private static SheetFormula? Formula(XAttribute formula, int row, int column)
+    {
+        if (!formula.Value.StartsWith("of:=", StringComparison.Ordinal) && !formula.Value.StartsWith("oooc:=", StringComparison.Ordinal) || OdsFormula.ToA1(formula.Value) is not { Length: > 1 } text)
+            return null;
+        // An array formula says how many cells it fills.
+        var array = formula.Parent!.Attribute(Table + "number-matrix-rows-spanned") is not null || formula.Parent.Attribute(Table + "number-matrix-columns-spanned") is not null
+            ? new CellRange(row, column, row + Math.Min(Repeat(formula.Parent, "number-matrix-rows-spanned"), MaxRows) - 1, column + Math.Min(Repeat(formula.Parent, "number-matrix-columns-spanned"), MaxColumns) - 1)
+            : (CellRange?)null;
+        return new SheetFormula(text[1..], row, column) { Array = array };
+    }
+
+    /// <summary>What the workbook's calculation settings mean for its formulas; the ones left out are OpenDocument's, not Excel's.</summary>
+    private static void Calculation(XElement? settings, Workbook book)
+    {
+        string? Setting(string name) => (string?)settings?.Attribute(Table + name);
+        book.OpenFormula = true;
+        book.KeepsFormulas = Setting("precision-as-shown") != "true" && (string?)settings?.Element(Table + "iteration")?.Attribute(Table + "status") != "enable"
+            && ((string?)settings?.Element(Table + "null-date")?.Attribute(Table + "date-value") ?? "1899-12-30") == "1899-12-30";
+        book.ExcelTextRules = Setting("case-sensitive") == "false" && Setting("search-criteria-must-apply-to-whole-cell") != "false"
+            && Setting("use-wildcards") == "true" && Setting("use-regular-expressions") == "false";
+    }
+
+    /// <summary>Puts a link on cells of the sheet; its target as OpenDocument has it ("#Sheet1.A1", "../other.ods") becomes Excel's.</summary>
+    private void Link(Worksheet sheet, CellRange range, string target, string? title)
+    {
+        target = target.Trim();
+        if (target.StartsWith('#'))
+        {
+            // "Sheet1.A1", "'My sheet'.A1:.B2", a sheet or a name of cells.
+            var place = Unescaped(target[1..]).TrimStart('$');
+            if (place.LastIndexOf(':') is > 0 and var colon && CellRange.Parse(place[(colon + 1)..]) is not null)
+                place = place[..(colon + 1)] + "." + place[(colon + 1)..]; // "Sheet1.A1:B2", as links have it
+            var excel = _sheetNames.Contains(place) ? SheetLinks.Quote(place) + "!A1" : OdsFormula.Reference(place) ?? place;
+            SheetLinks.Add(_book!, sheet, range, null, excel, title);
+            return;
+        }
+        // Relative paths start inside the package; the files next to it are one up, and nothing else is a link's target.
+        if (SheetLinks.IsRelative(target))
+            target = target.StartsWith("../", StringComparison.Ordinal) ? target[3..] : "?:";
+        SheetLinks.Add(_book!, sheet, range, target, null, title);
+    }
+
+    private static string Unescaped(string text) => text.Contains('%', StringComparison.Ordinal) ? Uri.UnescapeDataString(text) : text;
 
     /// <summary>The column span holding column <paramref name="column"/> (the spans ascend side by side), or null.</summary>
     private static Span? ColumnAt(List<Span> columns, int column)
@@ -1082,7 +1198,9 @@ internal sealed class OdsReader
                 break;
         }
 
+        _runs = _whole && value is null ? [] : null;
         var text = Paragraphs(element);
+        var runs = Runs(text);
         if (type == "boolean")
             return new SheetCell(text ?? (value == 1 ? "TRUE" : "FALSE"), style) { Value = value, IsBoolean = true };
         if (value is not { } v)
@@ -1091,6 +1209,7 @@ internal sealed class OdsReader
             {
                 // Calc writes a formula's error as text and says so on the side.
                 IsError = (string?)element.Attribute(OdsConditionalFormats.CalcExt + "value-type") == "error" && text?.StartsWith('#') == true,
+                Runs = runs,
             };
         }
 
@@ -1145,6 +1264,43 @@ internal sealed class OdsReader
     }
 
     /// <summary>The text of a cell: its paragraphs joined by line breaks; null when it has none.</summary>
+    /// <summary>Where the text being read changes its look (text:span with a style), or null when that isn't asked for.</summary>
+    private List<(int Start, CellRun Font)>? _runs;
+
+    private readonly Dictionary<string, CellRun?> _textStyles = new(StringComparer.Ordinal);
+
+    /// <summary>The look of a text style and its parents, or null when it has none.</summary>
+    private CellRun? TextStyle(string name)
+    {
+        if (_textStyles.TryGetValue(name, out var known))
+            return known;
+        var chain = new List<XElement>();
+        for (var style = Find("text", name); style is not null && chain.Count < 20; style = Find("text", (string?)style.Attribute(Style + "parent-style-name")))
+            chain.Insert(0, style);
+        var props = new StyleProperties();
+        foreach (var style in chain)
+            props.Apply(style);
+        return _textStyles[name] = chain.Count == 0 ? null : props.ToRun();
+    }
+
+    /// <summary>The pieces of the text just read, or null when it has one look.</summary>
+    private List<CellRun>? Runs(string? text)
+    {
+        var changes = _runs;
+        _runs = null;
+        if (changes is not { Count: > 0 } || text is null)
+            return null;
+        var runs = new List<CellRun>();
+        var (at, look) = (0, new CellRun(""));
+        foreach (var (start, font) in changes.Append((text.Length, look)))
+        {
+            if (start > at)
+                runs.Add(look with { Text = text[at..start] });
+            (at, look) = (start, font);
+        }
+        return runs.Count == 0 || runs.TrueForAll(run => run == new CellRun(run.Text)) ? null : runs;
+    }
+
     private string? Paragraphs(XElement cell)
     {
         var paragraphs = cell.Elements().Where(e => e.Name == Text + "p" || e.Name == Text + "h").ToList();
@@ -1155,14 +1311,20 @@ internal sealed class OdsReader
         for (var i = 0; i < paragraphs.Count; i++)
         {
             if (i > 0)
+            {
+                // The end of a line looks like what is before it.
                 sb.Append('\n');
-            Inline(paragraphs[i], sb);
+                if (_runs is { Count: > 0 } && _runs[^1].Start == sb.Length - 1)
+                    _runs[^1] = _runs[^1] with { Start = sb.Length };
+            }
+            Inline(paragraphs[i], sb, new CellRun(""));
         }
         Characters(sb.Length - _counted);
         return sb.ToString();
     }
 
-    private void Inline(XElement element, StringBuilder sb)
+    /// <param name="font">The look of the text around, for <see cref="_runs"/>.</param>
+    private void Inline(XElement element, StringBuilder sb, CellRun font)
     {
         foreach (var node in element.Nodes())
         {
@@ -1189,8 +1351,25 @@ internal sealed class OdsReader
                     sb.Append('\t');
                 else if (child.Name == Text + "line-break")
                     sb.Append('\n');
+                else if (_runs is not null && child.Name == Text + "span" && (string?)child.Attribute(Text + "style-name") is { } name && TextStyle(name) is { } own)
+                {
+                    own = new CellRun("")
+                    {
+                        Bold = own.Bold ?? font.Bold,
+                        Italic = own.Italic ?? font.Italic,
+                        Underline = own.Underline ?? font.Underline,
+                        Strike = own.Strike ?? font.Strike,
+                        FontSize = own.FontSize ?? font.FontSize,
+                        FontName = own.FontName ?? font.FontName,
+                        Color = own.Color ?? font.Color,
+                        Script = own.Script ?? font.Script,
+                    };
+                    _runs.Add((sb.Length, own));
+                    Inline(child, sb, own);
+                    _runs.Add((sb.Length, font));
+                }
                 else if (child.Name != Office + "annotation" && child.Name != Text + "note")
-                    Inline(child, sb);
+                    Inline(child, sb, font);
             }
         }
     }

@@ -149,14 +149,18 @@ zh: 图片预设可以在每张图片上加上你的标志，并按所在位置�
   Hindi or Thai text in them no longer needs LibreOffice, and they convert to pictures without it.
 - **Form controls of HWP files show in the PDF.** Check boxes, radio buttons, buttons, combo boxes and edit boxes are
   drawn with their state, text and colours, as those of HWPX files already were, and stay controls between HWP and HWPX.
+  The list boxes and scroll bars of HWPX files are drawn too.
 - **덧말, 글자 겹치기 and 글맵시 are drawn** (HWP and HWPX): the small text above or below, characters over each other or in
-  their circle or square, and text art in its size, font and colour. Text art along a wave or another shape is drawn
-  straight, and the result says so.
+  their circle or square, and text art along its wave, slant, arch or other shape with its colours, outline and shadow.
+  The result says so when a shape isn't known and the text is drawn straight. HWP and HWPX keep the shape between them.
 - **HWP needs no extra program any more.** Filee opens, writes and draws HWP and HWPX itself. The program that did part of
   it (rhwp) no longer comes with Filee, which makes the download smaller, and the switch **Use the Filee renderer** in
   Settings → Engines is gone: Filee's own renderer is always used.
 - **Ruby text in Word files is no longer lost.** The base text was missing from every conversion; it is kept now, and the
   PDF has the small text over it too.
+- **Ruby stays ruby between formats.** 덧말, furigana and Word's phonetic guide keep their small text between HWP, HWPX,
+  Word, ODT, HTML and EPUB, and show in the PDF of all of them. TXT and Markdown have the base text alone. 글자 겹치기 and
+  Word's enclosed characters (a number or letter in a circle or square) go both ways between HWP, HWPX and Word.
 
 ### Spreadsheets
 
@@ -171,6 +175,13 @@ zh: 图片预设可以在每张图片上加上你的标志，并按所在位置�
   rotation print too, and a shadow or outline Filee can't draw is named in the file's notice.
 - **More conditional formats and sparklines print**. Rules may look values up with VLOOKUP, HLOOKUP, INDEX and MATCH,
   rules in XLS files may use the workbook's names, and sparklines with a date axis have their points where the days are.
+- **Spreadsheets keep more on their way to XLSX, XLS and ODS**: links and their tooltips, hidden sheets, notes with their
+  author, and the fonts of words inside a cell. Hidden rows and columns keep their size for when they are shown again.
+- **Formulas stay formulas in XLSX and ODS**, with the values they had, when Filee is sure they give the same result
+  there. Others, such as those that reach other workbooks or the web, stay values, and so do all formulas in XLS.
+- **A converted spreadsheet says what it lost**: charts, pictures, conditional formats, formulas kept as values, print
+  settings and the like are named in the file's notice.
+- **Columns of ODS files keep their width in XLSX and XLS**, and the other way round.
 - **Pictures placed in cells of XLSB files show**, as they do for XLSX (#2408), and a picture cropped in WPS is cut the
   same way.
 

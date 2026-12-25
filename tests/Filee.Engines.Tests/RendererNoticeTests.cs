@@ -71,8 +71,8 @@ public sealed class RendererNoticeTests(EngineFixture fx) : IClassFixture<Engine
     private static string Group(string members) => $"<hp:container id=\"80\" zOrder=\"1\" textWrap=\"TOP_AND_BOTTOM\">{Size}{members}</hp:container>";
 
     [Theory]
-    [InlineData("listBox", Controls, "form_controls 1")]
-    [InlineData("scrollBar", Controls, "form_controls 1")]
+    [InlineData("listBox", null, "")]
+    [InlineData("scrollBar", null, "")]
     [InlineData("video", "videos", "videos 1")]
     [InlineData("chart", Objects, "charts 1")]
     [InlineData("ole", Objects, "objects 1")]
@@ -80,11 +80,11 @@ public sealed class RendererNoticeTests(EngineFixture fx) : IClassFixture<Engine
     [InlineData("textart text=\"물결\"", null, "wordart 0")]
     public async Task What_the_check_names_in_an_hwpx_is_in_the_note(string element, string? named, string note)
     {
-        var shape = element.StartsWith("textart", StringComparison.Ordinal) ? "<hp:textartPr textShape=\"WAVE1\"/>" : "";
+        var shape = element.StartsWith("textart", StringComparison.Ordinal) ? "<hp:textartPr textShape=\"THIN_CURVE_UP1\"/>" : "";
         var xml = $"<hp:{element} id=\"70\" zOrder=\"2\">{shape}{Size}</hp:{element.Split(' ')[0]}>";
 
         Assert.Equal((named, note), await LookAsync(Hwpx(xml)));
-        // In a group too; list boxes and scroll bars don't stand in one, but are named and counted all the same.
+        // In a group too.
         Assert.Equal((named, note), await LookAsync(Hwpx(Group(xml))));
     }
 
@@ -117,9 +117,14 @@ public sealed class RendererNoticeTests(EngineFixture fx) : IClassFixture<Engine
         const string Check = "ButtonSet:set:33:Caption:wstring:2:동의 Value:int:1  ";
         Assert.Equal((null, ""), await LookAsync(Hwp("form",
             HwpBuilder.Record(91, 2, HwpBuilder.Bytes(HwpBuilder.Id("+cbt"), HwpBuilder.Id("+cbt"), Check.Length, Check)))));
-        // A 글맵시 along a shape is drawn straight: said in the note, but no reason to take another engine.
-        Assert.Equal((null, "wordart 0"), await LookAsync(Hwp("gso ", Component("$tat", 2),
-            HwpBuilder.Record(90, 3, HwpBuilder.Bytes(0, 0, 7200, 0, 7200, 7200, 0, 7200, "글맵시", "맑은 고딕", "보통", 1, 20)))));
+        // A 글맵시 along a shape Filee doesn't know is drawn straight: said in the note, but no reason to take another
+        // engine. One along a wave (16) is drawn.
+        string TextArt(params object[] tail) => Hwp("gso ", Component("$tat", 2),
+            HwpBuilder.Record(90, 3, HwpBuilder.Bytes([0, 0, 7200, 0, 7200, 7200, 0, 7200, "글맵시", "맑은 고딕", "보통", 1, .. tail])));
+        Assert.Equal((null, "wordart 0"), await LookAsync(TextArt(20)));
+        Assert.Equal((null, "wordart 0"), await LookAsync(TextArt(-1, 120, 100, 0, 0, 0, 0, 0, int.MaxValue, 1, 2)));
+        Assert.Equal((null, ""), await LookAsync(TextArt(16)));
+        Assert.Equal((null, ""), await LookAsync(TextArt(16, int.MinValue, int.MaxValue, -1, 7, int.MaxValue, int.MinValue, -1, int.MaxValue, int.MinValue, int.MaxValue)));
         Assert.Equal(("videos", "videos 1"), await LookAsync(Hwp("gso ", Component("$vid", 2), HwpBuilder.Record(98, 3, new byte[8]))));
         Assert.Equal((Objects, "objects 1"), await LookAsync(Hwp("gso ", Component("$xyz", 2))));
         Assert.Equal((Objects, "charts 1"), await LookAsync(Hwp("gso ", Component("$xyz", 2), HwpBuilder.Record(95, 3, new byte[8]))));

@@ -1110,10 +1110,10 @@ the text the spreadsheet shows, the value behind it and its Excel number format.
 
 | Format | Read | Written |
 |---|---|---|
-| XLSX | own reader: values, number formats, rich text, fonts, fills, borders, alignment, merges, widths, heights, hidden rows / columns / sheets, frozen rows, print titles; for printing the page setup, print areas, page breaks, headers and footers, conditional formats and pictures | every sheet, numbers and dates as numbers with their formats, booleans, styles, merges, widths, heights, hidden rows / columns, frozen rows |
-| XLSB (Excel binary workbook) | own reader from [MS-XLSB] (`XlsbReader.cs`): the BIFF12 records of the workbook, shared strings, styles and sheets give what the XLSX reader gives (values, formulas' cached values, number formats, rich text, fonts, fills, borders, alignment, merges, widths, heights, hidden rows / columns / sheets, frozen rows, print areas and titles, page setup, breaks, headers and footers, pictures, conditional formats, chart sheets, tables with their table style, notes on cells for printing); data validation is not read (nor by the XLSX reader) | no |
-| XLS (Excel 97–2003, also Excel 2 to 95) | own reader from [MS-XLS], [MS-CFB] and [MS-OFFCRYPTO] and the published description of the older versions (`XlsFile.cs`, `XlsCells.cs`, `XlsLayout.cs`, one walk through the BIFF records): values, cached formula results, number formats, merges, alignment, widths, heights, hidden rows / columns / sheets, frozen rows and the page setup; fonts, fills and borders from BIFF8; files encrypted with Excel's default password open (`XlsDecryption.cs`, `PackageDecryption.cs`) | own writer from [MS-XLS] and [MS-CFB] (`XlsWriter.cs`, also XLT): every sheet, numbers and dates as numbers with their formats, booleans, errors, text in the shared string table, fonts, fills, borders, alignment, merges, widths, heights, hidden rows / columns, frozen rows, page setup, print areas and titles, page breaks; BIFF8 holds 65,536 rows, 256 columns and 32,767 characters a cell, what doesn't fit is left out with a note |
-| ODS | own reader (`content.xml`, `styles.xml`, `settings.xml`): repeated rows / columns (the empty repeats up to the end of the sheet are skipped), spans, every value type, the text Calc shows (`text:p`), data styles as Excel codes, cell styles, widths, heights, hidden rows / columns / sheets, frozen and header rows | every sheet, typed cells (float, percentage, currency, date, time, boolean) with data styles and the shown text, styles, merges, widths, heights, hidden rows / columns, frozen rows |
+| XLSX | own reader: values, formulas, hyperlinks, notes, number formats, rich text, fonts, fills, borders, alignment, merges, widths, heights, hidden rows / columns / sheets, frozen rows, print titles; for printing the page setup, print areas, page breaks, headers and footers, conditional formats and pictures | every sheet (hidden ones hidden), numbers and dates as numbers with their formats, formulas, booleans, rich text, hyperlinks, notes, styles, merges, widths, heights, hidden rows / columns, frozen rows |
+| XLSB (Excel binary workbook) | own reader from [MS-XLSB] (`XlsbReader.cs`): the BIFF12 records of the workbook, shared strings, styles and sheets give what the XLSX reader gives (values, formulas, hyperlinks, number formats, rich text, fonts, fills, borders, alignment, merges, widths, heights, hidden rows / columns / sheets, frozen rows, print areas and titles, page setup, breaks, headers and footers, pictures, conditional formats, chart sheets, tables with their table style, notes on cells); data validation is not read (nor by the XLSX reader) | no |
+| XLS (Excel 97–2003, also Excel 2 to 95) | own reader from [MS-XLS], [MS-CFB] and [MS-OFFCRYPTO] and the published description of the older versions (`XlsFile.cs`, `XlsCells.cs`, `XlsLayout.cs`, one walk through the BIFF records): values, formulas and their results, rich text, hyperlinks, notes, number formats, merges, alignment, widths, heights, hidden rows / columns / sheets, frozen rows and the page setup; fonts, fills and borders from BIFF8; files encrypted with Excel's default password open (`XlsDecryption.cs`, `PackageDecryption.cs`) | own writer from [MS-XLS] and [MS-CFB] (`XlsWriter.cs`, also XLT): every sheet (hidden ones hidden), numbers and dates as numbers with their formats, booleans, errors, text in the shared string table with its formatting runs, hyperlinks, notes, fonts, fills, borders, alignment, merges, widths, heights, hidden rows / columns, frozen rows, page setup, print areas and titles, page breaks; BIFF8 holds 65,536 rows, 256 columns and 32,767 characters a cell, what doesn't fit is left out with a note |
+| ODS | own reader (`content.xml`, `styles.xml`, `settings.xml`): repeated rows / columns (the empty repeats up to the end of the sheet are skipped), spans, every value type, the text Calc shows (`text:p`) with its spans, formulas, hyperlinks, annotations, data styles as Excel codes, cell styles, widths, heights, hidden rows / columns / sheets, frozen and header rows | every sheet (hidden ones hidden), typed cells (float, percentage, currency, date, time, boolean) with data styles and the shown text, formulas, rich text, hyperlinks, annotations, styles, merges, widths, heights, hidden rows / columns, frozen rows |
 | CSV / TSV | delimiter (CSV: comma, semicolon or tab; TSV: tab) and encoding (UTF-8 / UTF-16 with BOM, CP949 when it looks Korean or on Korean Windows, else the PC's code page) | UTF-8 with BOM, CRLF, one file per sheet |
 | OMV (jamovi, `.omv`, #1818) | own reader (`OmvReader.cs`): single sheet with column names on row 1 and data rows below (`meta` / `META-INF/MANIFEST.MF`, `metadata.json`, `xdata.json`, column-major `data.bin`, `strings.bin`); integer and decimal columns stay real numbers, nominal/ordinal text uses `xdata.json` labels, ID text reads UTF-8 strings from `strings.bin`, missing values stay blank; Filter columns, analyses and results are ignored (every row is kept) | no |
 
@@ -1121,8 +1121,10 @@ the text the spreadsheet shows, the value behind it and its Excel number format.
   digits, decimals, grouping, thousands scaling, percent, scientific, currency symbols, literal text, colours,
   positive / negative / zero sections, dates, times and durations. Codes with conditions (`[>100]`), fractions or
   text between digits are written as plain numbers (General).
-- Column widths use Excel's unit (a digit of Calibri 11 = 7 px); in ODS a character is 5.25 pt. LibreOffice
-  measures with its own fonts, so a width can differ by up to a fifth after LibreOffice opens the file.
+- Column widths: Excel counts them in digits of the workbook's default font (a digit of Calibri 11 = 7 px),
+  OpenDocument in lengths. The writers convert one into the other with that font's digits
+  (`SheetPagination.WidthPoints` / `WidthDigits`) and write the workbook's default font, so a column stays as wide.
+  LibreOffice measures with its own fonts, so a width can differ by up to a fifth after LibreOffice opens an XLSX.
 - XLS fonts, fills and borders come from the FONT, XF and PALETTE records of BIFF8 files (Excel 97–2003); older
   files keep the default look. XLS text before Excel 97 is read in the font's character set, else the workbook's code page.
   An XLS encrypted with the password Excel tries by itself ("VelvetSweatshop", used for workbooks with a protected
@@ -1130,9 +1132,26 @@ the text the spreadsheet shows, the value behind it and its Excel number format.
   walked a limited number of times, however many sheets point at them. XLSX, XLSB and ODS packages are read within `DocumentLimits` (sizes, inflate ratio, XML depth and
   elements; XLSB records count as elements, a record the reader takes apart holds at most 1 MB); ODS repeats expand
   to at most 20,000,000 cells.
-- Not converted to other spreadsheets: formulas (their cached results are kept), charts, pictures, comments,
-  conditional formatting, data validation, print areas and page breaks (XLS keeps the last two; the print engine reads the page setup,
-  print areas, breaks, conditional formats and pictures for PDF).
+- Only for another spreadsheet (`whole` in the readers) hidden sheets, hyperlinks, formulas and the rich text and
+  notes of XLS are read; PDF, pictures, CSV, HTML and documents are made from what a workbook shows.
+- Hyperlinks (`SheetLinks.cs`, `XlsLinks.cs`): http, https, mailto, relative and file paths and places in the workbook,
+  with their tooltip, on a cell or a range; also `HYPERLINK("...")` with a written-out address. Other schemes and places on
+  sheets that aren't there are dropped and counted. OpenDocument has links on texts only: a number gets a HYPERLINK
+  formula, and a cell with a formula of its own loses the link.
+- Notes (`SheetNotes.cs`, `XlsNotes.cs`): text with its fonts, author, shown or not, and the box's place in XLSX and XLS.
+  A threaded comment becomes one note with its messages under each other.
+- Formulas (`SheetFormulas.cs`): the readers keep a formula as text in A1 notation, and the XLSX and ODS writers take it
+  apart and write every part again in their own grammar, next to the value the file had. A formula with anything not known
+  for certain stays its value: functions outside the table in `SheetFormulas` (so WEBSERVICE, CALL, REGISTER, RTD, DDE and
+  INDIRECT), other workbooks, several sheets at once, structured references, unions and intersections, broken references,
+  names that aren't one fixed place. Between Excel and OpenDocument also functions the two work out differently (TEXT,
+  CEILING, FLOOR, ...). Workbooks with dates from 1904, precision as displayed or iteration keep values. OpenDocument sets
+  per workbook how text is compared: `OdsWriter` writes Excel's rules, and `OdsReader` keeps formulas that compare or look
+  up text only from files that have them. XLS is written with values. A text that starts with "=" stays a text.
+- Not converted to other spreadsheets: charts, pictures on the sheet, shapes, conditional formatting, sparklines, data
+  validation; print settings only to XLS, which gets no headers of first or even pages. `SpreadsheetConverter.NotKept`
+  names them, and the links, notes and formulas that were counted, in the notice `notice.sheets_left_out`. Filters,
+  tables, defined names, protection and pivot tables aren't kept either and aren't named.
 
 The XLSX donut also offers **PDF + Edit** (`tool-sheet-studio`). This interactive tool preserves the original
 workbook, makes one disposable copy per selected sheet region, applies that region's print settings, and prints it
@@ -1390,7 +1409,7 @@ lays it out and writes the PDF in one step, in-process. It is always there and h
 - **The check before converting** (`ConversionEdge.Checked`, `ICapabilityCheck`): the engine looks through an HWPX, Word
   or ODT package (an HWP as the HWPX package it becomes, a DOC as the DOCX package it becomes) for what it doesn't draw yet — OLE objects (other than Word's embedded equations), charts
   other than the DrawingML ones the [chart drawer](#charts) draws (Word charts, HWPX `hp:chart` parts) and the ODF ones
-  `OdfChartReader` reads (ODT chart objects), form controls it doesn't draw (ActiveX, ODF controls, 한글 list boxes and scroll bars), videos, SmartArt without Word's drawing of it — and a deck for what the slide
+  `OdfChartReader` reads (ODT chart objects), form controls it doesn't draw (ActiveX, ODF controls), videos, SmartArt without Word's drawing of it — and a deck for what the slide
   renderer doesn't draw (charts the chart drawer doesn't draw without a stored picture, shadows and other effects, 3D, WordArt warps, presets it lacks, ...) — and `JobQueue` plans again
   without it (logged). With LibreOffice installed, a Word document, ODT or deck then goes to it: its `HandedOver` edges
   exist only for that second plan, at cost 0 (DOC and PPT at 24, so a DOC → DOCX still goes to LibreOffice
@@ -1410,8 +1429,8 @@ lays it out and writes the PDF in one step, in-process. It is always there and h
   compares the two. Not looked at, since they aren't on the pages: Word's building blocks (`word/glossary`) and comments,
   the definitions of ODF forms (only `draw:control` shows), objects in tracked deletions. A formula in an ODT's text is
   an equation, so it isn't named; one that floats is. An HWP's videos, unknown objects and form controls of a kind that
-  isn't known aren't in the HWPX package it becomes: `HwpToHwpx.Write` returns them. A 글맵시 along a shape is in the note
-  ("WordArt drawn as plain text") but not named: no other engine draws it. Form controls of OpenOffice.org 1.x files are dropped by
+  isn't known aren't in the HWPX package it becomes: `HwpToHwpx.Write` returns them. A 글맵시 along a shape Filee
+  doesn't know is in the note ("WordArt drawn as plain text") but not named: no other engine draws it. Form controls of OpenOffice.org 1.x files are dropped by
   `StarOfficeXml` and neither named nor counted.
   Tests: `LibreOfficeHandOverTests` (each kind, fine and refused, with LibreOffice, without it and with it failing).
 - Arabic, Hebrew, Indic and Thai documents are shaped by it and need no other engine.
@@ -1645,9 +1664,38 @@ in `src/Filee.Engines/Typesetting`.
     taller. 글자 겹치기 (`hp:compose`): the characters over each other, or in a circle, square, triangle, rhombus … as wide
     as the text is high (reversed: filled, with white characters), narrowed to fit. The proportions of the frames and the
     reading of `charSz` (tenths of the text's size up or down) are ours, not compared with a page printed by 한글.
-  - 글맵시 is a text box whose text fills it (`HTextArt.Fit`, as WordArt), in its own font and its fill's colour. The shape
-    it follows (`textShape`) isn't drawn and is noted. What an HWP record holds after the font style isn't in Hancom's
-    document: only the number of the shape is read, to know that there is one.
+  - Both go to the other formats as what each has (`HRuby`, `HCompose`), and are read back from them:
+
+    | | Ruby | Overlapping characters |
+    |---|---|---|
+    | HWPX, HWP | `hp:dutmal`: size as a ratio, not a colour or font of its own | `hp:compose` |
+    | DOCX | `w:ruby`; none below its text, so such a small text goes above | the enclosed character Unicode has (⑫, ㉮, ❸), else the EQ field Word's "Enclose Characters" writes (`eq \o\ac(○,12)`), with the nearest of ○ □ △ ◇ and their filled ones |
+    | ODT | `text:ruby`, the small text's look a named style | the enclosed character, else the text |
+    | HTML, EPUB, Kindle | `<ruby>` with `<rp>`, for readers without ruby | the enclosed character, else the text |
+    | TXT, Markdown and the rest | the base text alone | the text |
+
+    An EQ field has no result text, as Word writes it; its arguments are parted by a comma, which Word reads by the
+    system's list separator (a semicolon in some countries). `DocxReader.Characters.cs` reads both, and the phonetic guide
+    of `.doc` files, an EQ field too. A base longer than 40 characters in HTML and ODT, which break it over lines, stays
+    text (in HTML with the small text in parentheses, as is a ruby with pictures, links or another ruby in it).
+  - 글맵시 is a text box whose text fills it (`HTextArt`, as WordArt), in its own font. 한글 stretches what the glyphs draw
+    over the box, not their lines. Its fill (one colour or a gradient over the whole text), its outline and its shadow
+    (`DROP` a copy, `CONTINUOUS` one joined to the text; the offsets are percent of the text's width and height) are drawn
+    as outlines of the glyphs; the glyphs stay on the page all but transparent, for the PDF's text.
+    - **Shapes** (`TextArtShapes.cs`, `TextWarp.cs`): `textShape` bends those outlines: slants, narrowing to one end or the
+      middle, trapezoids, notches, chevrons, bow tie, hexagon, waves, bulging and pinched ones, sectors and arches, as far
+      as the shape's point (`hp:outline`) says.
+    - **What it rests on.** Hancom's document of HWPML numbers the shapes but neither names nor shows them, and the list of
+      names here wasn't checked against a published one. 한글 comes with a file of 25 styles with pictures of them
+      (`textart_preset.hwp`); they use 21 of the numbers, and the picture fits the name at that number in all. `WAVE2`, `WAVE3`, `REDUCE_*`, `INVERTED_DOWNWARD_CASCADE`,
+      `ISOSCELES_TRAPEZOID`, `TOP_WIDE_CYLINDER`, `DEFLATE`, `INFLATE_TOP`, `INFLATE_BOTTOM` and `ARCH_*` are drawn by
+      their names and those they mirror, unchecked, as is the element name `hp:outline`.
+    - Not drawn along their shape, but straight and noted: the parallelograms (which way each leans isn't known), the
+      tilted cylinders, `THIN_CURVE_*`, the fingernails and ginkgo leaves, the circles, and names or numbers after
+      `RECTANGLE` (42), which is the plain box.
+    - **HWP** has the rest of the record after the font style (font type, shape number, line and character spacing,
+      alignment, shadow, points) in the order HWPML has them. Both directions carry it; a shape without a number known here
+      (`ARCH_UP`, …) becomes `RECTANGLE` in an HWP.
   - Direction: a simplified bidirectional algorithm (strong letters and numbers set the levels, neutrals take the
     direction around them, rule L2 reorders). The runs stay in logical order in the page, so the PDF's text reads as
     it was written. Explicit embeddings, isolates and brackets come with the bidi milestone.
@@ -2107,7 +2155,7 @@ specification, so ODT → DOCX / HWPX / PDF / Markdown / HTML and anything → O
 - text: fonts (through `style:font-face`), sizes (also in percent of the parent's), bold, italic, underline, strike,
   colour, background, super/subscript, letter spacing; white space as ODF collapses it (`text:s`, `text:tab`,
   `text:line-break`); spans, links (`text:a`, with their character style), bookmarks, page number and page count
-  fields; other fields, `text:meta` and ruby keep the text they show. Comments, tracked deletions and hidden text are
+  fields; ruby (`text:ruby`); other fields and `text:meta` keep the text they show. Comments, tracked deletions and hidden text are
   left out;
 - headings (`text:h`, outline levels 1–9), lists: number formats (1, a, A, i, I and LibreOffice's 가, ㄱ, ①, 一),
   prefixes, suffixes and the levels a number shows (`text:display-levels`), bullets, start values, nesting, items
@@ -4822,10 +4870,13 @@ case of an `hp:switch` with the OLE object in `hp:default`) are drawn by the [ch
 carries the chart; a chart part it doesn't draw (or that is missing or damaged) falls back to that OLE object.
 
 Not kept (the model has no place for them; skipped and counted by the `Read(path, media, skipped)` overload):
-OLE objects, charts the chart drawer doesn't draw, video, form controls, text art (its text is kept), the small text of
-덧말 and the frame of 글자 겹치기 (the text is kept),
+OLE objects, charts the chart drawer doesn't draw, video, form controls, text art (its text is kept),
 master pages, memos, character ratio, relative size and offset, paragraph borders, picture cropping and rotation.
 Password-protected (encrypted) HWPX and DRM-wrapped files stop with a clear error.
+
+Read for layout (the PDF), form controls are boxes with what they hold (`HwpxReader.Forms.cs`), in a group too: a list
+box the rows its height shows, from `topIdx` on, the chosen one on grey; a scroll bar its two buttons and a thumb after
+`min`, `max`, `page` and `value`. How 한글 prints these two wasn't compared.
 
 **Limits.** Untrusted documents must not hang, exhaust the memory or crash Filee. The HWPX, DOCX, ODT, OFD and
 HWP 5.0 readers and the layout engine share `Documents/DocumentLimits.cs`; a document that passes one stops with
@@ -4883,7 +4934,9 @@ through the document model like any other format; HWP → PDF takes the Filee re
 - `HwpToHwpx.Forms.cs`: form controls (push button, check box, radio button, combo box, edit box). The record under the
   control (tag 91) isn't in Hancom's document: the kind (`+pbt`, `+cbt`, `+rbt`, `+cob`, `+edt`) twice, the length of a text
   and the text, items like `TabOrder:int:1 ` in sets that say their length (`FormProperties.cs`). The layout was read off
-  files another program wrote, not 한글's own. A combo box's list isn't in the record.
+  files another program wrote and agrees with the form templates 한글 comes with (nearly 900 controls of these five
+  kinds). None of them has a list box or a scroll bar, and none of their combo boxes a list, so how HWP stores those is
+  not known here: a control of another kind is counted as left out.
 - `HwpToHwpx.Objects.cs`: tables (cells with spans, sizes, margins and borders, captions), drawing objects (lines,
   rectangles, ellipses, arcs, polygons, curves, text boxes, groups, 글맵시) with outline, fill and transformation
   matrices, pictures from `BinData` (crop against their original size), equations (script, size, colour, baseline)
@@ -4944,7 +4997,7 @@ direction, in `HwpToHwpx`, and an HWPX that 한글 saved goes to HWP without los
 - `HwpxToHwp.Objects.cs`: tables, drawing objects (lines, rectangles, ellipses, arcs, polygons, curves, connectors,
   text boxes, groups, 글맵시, OLE objects), pictures and equations.
 - `HwpxToHwp.Forms.cs`: form controls, the inverse of the above; list boxes, scroll bars and a combo box's list are not
-  written.
+  written (see there).
 
 Values 한글 writes and the HWPX doesn't hold come from the HWP 한글 saves for the same HWPX: the last paragraph of a list
 is marked in its character count, a paragraph of nothing but its end has no text record, a tab control is filled with

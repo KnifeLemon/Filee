@@ -5,6 +5,7 @@
 // paragraph list under it; a group's members are SHAPE_COMPONENTs under the group's one.
 
 using System.Xml.Linq;
+using Filee.Engines.Hwp.Hwpx;
 
 namespace Filee.Engines.Hwp.Binary;
 
@@ -227,6 +228,28 @@ internal sealed partial class HwpxToHwp
         records.Add(new Rec(KindTag(name), level + 1, Geometry(element, name)));
     }
 
+    /// <summary>
+    /// What follows a 글맵시's font in its record (HwpToHwpx reads it). A shape whose number isn't known is written
+    /// as the plain one.
+    /// </summary>
+    private static void TextArtShapeData(RecordData data, XElement art, XElement? look)
+    {
+        var name = Attr(look, "textShape") is { Length: > 0 } given ? given : TextArtShape.Plain;
+        var shape = TextArtShape.Of(name) is { Number: not null } known ? known : TextArtShape.Of(TextArtShape.Plain)!;
+        var shadow = Child(look, "shadow");
+        data.U32(Attr(look, "fontType") is "HFT" or "HTF" ? 2u : 1u).U32((uint)shape.Number!)
+            .I32(Math.Clamp(Int(look, "lineSpacing", 120), 50, 500)).I32(Math.Clamp(Int(look, "charSpacing", 100), 50, 500))
+            .U32((uint)Math.Max(0, Array.IndexOf(HwpToHwpx.TextArtAligns, Attr(look, "align"))))
+            .U32(Attr(shadow, "type") switch { null or "NONE" => 0u, "CONTINUOUS" or "CONT" => 2u, _ => 1u })
+            .I32(Math.Clamp(Int(shadow, "offsetX"), -100, 100)).I32(Math.Clamp(Int(shadow, "offsetY"), -100, 100)).U32(Color(shadow, "color", 0x7F7F7F));
+        IReadOnlyList<HPoint> points = HwpxReader.TextArtPoints(art);
+        if (points.Count == 0 || shape.Name != name)
+            points = shape.Points ?? [];
+        data.I32(points.Count);
+        foreach (var point in points)
+            data.I32(point.X).I32(point.Y);
+    }
+
     private static int KindTag(string name) => name switch
     {
         "line" or "connectLine" => HwpTag.ShapeLine,
@@ -371,6 +394,7 @@ internal sealed partial class HwpxToHwp
                     data.Text((Attr(element, "text") ?? "").Replace('␍', '\r').Replace('␊', '\n'));
                     var shape = Child(element, "textartPr");
                     data.Text(Attr(shape, "fontName")).Text(Attr(shape, "fontStyle") ?? "");
+                    TextArtShapeData(data, element, shape);
                     break;
                 }
         }

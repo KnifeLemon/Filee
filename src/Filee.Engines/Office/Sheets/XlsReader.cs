@@ -23,22 +23,28 @@ internal static class XlsReader
     /// <summary>Reads every visible sheet of <paramref name="path"/>.</summary>
     public static Workbook Read(string path, CancellationToken cancellationToken = default) => Read(path, MaxCells, MaxTextCharacters, cancellationToken);
 
+    /// <summary>Reads <paramref name="path"/> as far as its output needs it.</summary>
+    /// <param name="whole">For another spreadsheet: also what only spreadsheets keep (hidden sheets, hyperlinks, formulas).</param>
+    internal static Workbook Read(string path, bool whole, CancellationToken cancellationToken = default) =>
+        Read(path, MaxCells, MaxTextCharacters, cancellationToken, whole);
+
     /// <summary>Reads every visible sheet of <paramref name="path"/> with explicit cell and text budgets.</summary>
-    internal static Workbook Read(string path, long maxCells, long maxTextCharacters, CancellationToken cancellationToken = default)
+    /// <param name="whole">For another spreadsheet: also what only spreadsheets keep (hidden sheets, hyperlinks, formulas).</param>
+    internal static Workbook Read(string path, long maxCells, long maxTextCharacters, CancellationToken cancellationToken = default, bool whole = false)
     {
         // Web apps often save XLSX with an .xls name.
         if (StartsWith(path, "PK"u8))
-            return XlsxReader.Read(path);
+            return XlsxReader.Read(path, DocumentLimits.Default, whole);
         if (StartsWith(path, "<"u8) || StartsWith(path, [0xEF, 0xBB, 0xBF, (byte)'<']))
             throw new InvalidDataException("The file is not an Excel 97–2003 workbook but a web page or XML file saved with an .xls name. Open it in Excel and save it as XLSX.");
         if (CompoundFile.HasSignature(path)
             && PackageDecryption.Decrypt(path, () => new InvalidDataException(XlsFile.Protected), cancellationToken) is { } package)
         {
-            return ReadPackage(package);
+            return ReadPackage(package, whole);
         }
 
         var file = XlsFile.Open(path, cancellationToken);
-        var layout = XlsLayout.Read(file, new XlsCells(file, maxCells, maxTextCharacters));
+        var layout = XlsLayout.Read(file, new XlsCells(file, maxCells, maxTextCharacters) { Rich = whole }, whole);
         var book = new Workbook();
         if (layout.DefaultFontName is { } fontName)
             book.DefaultFontName = fontName;
@@ -49,7 +55,24 @@ internal static class XlsReader
         {
             shown.Add(book.Sheets.Count);
             if (sheet.Content is { } content)
-                book.Sheets.Add(Arrange(content, sheet));
+            {
+                book.Sheets.Add(Arrange(content, sheet, whole));
+                content.Visibility = sheet.Visible ? SheetVisibility.Visible : sheet.VeryHidden ? SheetVisibility.VeryHidden : SheetVisibility.Hidden;
+                if (whole)
+                {
+                    book.FormulaSheet = (0x10000, 0x100);
+                    book.KeepsFormulas = layout.KeepsFormulas && !layout.Sheets.Exists(s => s.Iterates);
+                    foreach (var (row, column, formula, style) in sheet.Formulas)
+                        SheetFormulas.Add(book, content, row, column, formula, style);
+                    sheet.Formulas.Clear();
+                    content.Comments.AddRange(sheet.Notes);
+                    book.LeaveOut(SheetNotes.Part, sheet.LostNotes);
+                    foreach (var (kind, count) in sheet.NotRead)
+                        book.LeaveOut(kind, count);
+                }
+                foreach (var (range, address, location, tooltip) in whole ? sheet.Links : [])
+                    SheetLinks.Add(book, content, range, address, location, tooltip);
+            }
         }
         if (layout.Sheets.Count == 0)
             book.Sheets.Add(new Worksheet("Sheet")); // chart sheets only, or nothing at all
@@ -76,14 +99,14 @@ internal static class XlsReader
     }
 
     /// <summary>A decrypted package, which the XLSX and XLSB readers open as a file.</summary>
-    private static Workbook ReadPackage(byte[] package)
+    private static Workbook ReadPackage(byte[] package, bool whole)
     {
         var folder = Directory.CreateTempSubdirectory("filee-xls-").FullName;
         try
         {
             var path = Path.Combine(folder, "workbook.xlsb");
             File.WriteAllBytes(path, package);
-            return XlsbReader.Read(path); // reads an XLSX package too
+            return XlsbReader.Read(path, DocumentLimits.Default, whole); // reads an XLSX package too
         }
         finally
         {
@@ -96,7 +119,8 @@ internal static class XlsReader
     }
 
     /// <summary>Gives a sheet its widths, heights, page setup and charts.</summary>
-    private static Worksheet Arrange(Worksheet sheet, XlsLayout.Sheet layout)
+    /// <param name="whole">Hidden columns and rows keep the size they have when they are shown again.</param>
+    private static Worksheet Arrange(Worksheet sheet, XlsLayout.Sheet layout, bool whole)
     {
         sheet.PageSetup = layout.PageSetup;
         sheet.Drawings.AddRange(layout.Charts);
@@ -119,14 +143,16 @@ internal static class XlsReader
         {
             if (hidden)
                 sheet.HiddenColumns.Add(c);
-            else
+            if (!hidden || whole && width > 0)
                 sheet.ColumnWidths[c] = width;
         }
         foreach (var (r, (points, custom, hidden)) in layout.Rows)
         {
             if (hidden)
                 sheet.HiddenRows.Add(r);
-            else if (custom)
+            if (hidden && !(whole && custom && points > 0))
+                continue;
+            if (custom)
                 sheet.RowHeights[r] = points;
             else if (points > 0)
                 sheet.AutoRowHeights[r] = points;

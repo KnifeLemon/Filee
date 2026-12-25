@@ -412,6 +412,15 @@ internal sealed partial class OdtWriter
                     sb.Append(Formula(equation, _paragraph is { } paragraph && paragraph.Inlines.Contains(equation) && HEquation.IsDisplay(equation, paragraph)));
                     state.Space = false;
                     break;
+                case HRuby { Format.Layout.Inserted: { } insertedRuby } ruby when context != Context.Header:
+                    Inserted(sb, insertedRuby, () => Ruby(sb, ruby, state));
+                    break;
+                case HRuby ruby:
+                    Ruby(sb, ruby, state);
+                    break;
+                case HCompose { Enclosed: { } enclosed } compose:
+                    Span(sb, compose.Format, state, () => Text(sb, enclosed, state)); // ⑫; ODF has no characters in a frame
+                    break;
                 // Tracked changes are kept in content.xml's text: not in headers and footers (styles.xml).
                 case HText { Format.Layout.Inserted: { } inserted } text when context != Context.Header:
                     Inserted(sb, inserted, () => Span(sb, text.Format, state, () => Text(sb, text.Text, state)));
@@ -489,6 +498,30 @@ internal sealed partial class OdtWriter
         content();
         sb.Append("</text:span>");
     }
+
+    /// <summary>
+    /// A text:ruby. The small text's look is a named text style: LibreOffice takes a ruby's style by its name, which it
+    /// doesn't for the automatic styles.
+    /// </summary>
+    private void Ruby(StringBuilder sb, HRuby ruby, TextState state) => Span(sb, ruby.Format, state, () =>
+    {
+        var align = ruby.Align switch
+        {
+            HRubyAlign.Left => "left",
+            HRubyAlign.Right => "right",
+            HRubyAlign.Spread => "distribute-letter",
+            HRubyAlign.SpreadAround => "distribute-space",
+            _ => "center",
+        };
+        var style = _styles.Add("ruby", "Ru", "", $"<style:ruby-properties style:ruby-align=\"{align}\" style:ruby-position=\"{(ruby.Below ? "below" : "above")}\"/>");
+        var size = ruby.Format.Size ?? (_paragraph is { HeadingLevel: > 0 and var level } ? HeadingSizes[Math.Min(level, HeadingSizes.Length) - 1] * 100 : 1000);
+        var small = _rubyStyles.Add("text", "Ruby", "", TextProperties(ruby.SmallFormat with { Size = ruby.SmallSize(size), Layout = null }));
+        sb.Append($"<text:ruby text:style-name=\"{style}\"><text:ruby-base>");
+        Text(sb, ruby.Text, state);
+        sb.Append($"</text:ruby-base><text:ruby-text text:style-name=\"{small}\">")
+          .Append(Escape(ruby.Small)).Append("</text:ruby-text></text:ruby>");
+        state.Space = false;
+    });
 
     /// <summary>Text with tabs and line feeds as their elements and spaces ODF would collapse as text:s.</summary>
     private static void Text(StringBuilder sb, string text, TextState state)

@@ -448,8 +448,15 @@ internal sealed class XhtmlWriter
                                              && _options.ImageSource(path) is { } source:
                     EquationPicture(equation, source, image, sb);
                     break;
+                case HRuby ruby:
+                    Run(ruby.Format, heading, sb, () => Ruby(ruby, sb));
+                    break;
+                case HCompose { Enclosed: { } enclosed } compose:
+                    Run(compose.Format, heading, sb, () => sb.Append(enclosed)); // ⑫
+                    break;
                 case HText text:
-                    Run(text.Text, text.Format, heading, sb);
+                    if (text.Text.Length > 0)
+                        Run(text.Format, heading, sb, () => sb.Append(Escape(text.Text)));
                     break;
                 case HLineBreak:
                     sb.Append("<br/>");
@@ -481,10 +488,35 @@ internal sealed class XhtmlWriter
         return sb.ToString();
     }
 
-    private void Run(string text, HCharFormat format, bool heading, StringBuilder sb)
+    /// <summary>
+    /// A ruby in its base's formatting. What reads the page without knowing ruby shows the small text in parentheses
+    /// (rp) after the base.
+    /// </summary>
+    private void Ruby(HRuby ruby, StringBuilder sb)
     {
-        if (text.Length == 0)
-            return;
+        var align = ruby.Align switch
+        {
+            HRubyAlign.Left => "ruby-align:start",
+            HRubyAlign.Center => "ruby-align:center",
+            HRubyAlign.Spread => "ruby-align:space-between",
+            _ => "", // space-around is what browsers do; to the right there is none
+        };
+        var style = string.Join(';', new[] { ruby.Below ? "ruby-position:under" : "", align }.Where(s => s.Length > 0));
+        sb.Append(style.Length > 0 ? $"<ruby style=\"{style}\">" : "<ruby>").Append(Escape(ruby.Text)).Append("<rp>(</rp><rt");
+        // Browsers draw the small text at half the size, in the base's look.
+        var looks = new List<string>();
+        var size = ruby.Format.Size ?? _bodySize;
+        if (ruby.SmallFormat.Size is { } small && Math.Abs(small - size / 2) > size / 20)
+            looks.Add($"font-size:{Math.Clamp((int)Math.Round(small * 100.0 / size), 5, 500).ToString(CultureInfo.InvariantCulture)}%");
+        if (ruby.SmallFormat.Color is { } color && color != (ruby.Format.Color ?? "#000000"))
+            looks.Add($"color:{color}");
+        if (looks.Count > 0)
+            sb.Append($" style=\"{string.Join(';', looks)}\"");
+        sb.Append('>').Append(Escape(ruby.Small)).Append("</rt><rp>)</rp></ruby>");
+    }
+
+    private void Run(HCharFormat format, bool heading, StringBuilder sb, Action content)
+    {
         var close = new Stack<string>();
         void Open(string tag, string attributes = "")
         {
@@ -519,7 +551,7 @@ internal sealed class XhtmlWriter
             Open("sup");
         else if (format.Subscript is true)
             Open("sub");
-        sb.Append(Escape(text));
+        content();
         while (close.Count > 0)
             sb.Append(close.Pop());
     }

@@ -234,7 +234,7 @@ internal sealed partial class HwpxReader
             }
             Settle();
             // Text joins the run before it, not an equation or a ruby (which are text too).
-            if (sink.Count > 0 && sink[^1] is HText last and not (HEquation or HTextObject) && Joins(last.Format, format))
+            if (sink.Count > 0 && sink[^1] is HText { Whole: false } last && Joins(last.Format, format))
             {
                 _joined.Clear().Append(last.Text).Append(text);
                 _joinedFormat = format;
@@ -662,7 +662,7 @@ internal sealed partial class HwpxReader
         var note = new HNote(endnote) { Number = Attr(control, "number") is not null ? Math.Max(1, Int(control, "number")) : null, TextFlow = TextFlow(subList) };
         note.Blocks.AddRange(ReadSubList(subList, turned: true));
         // The note starts with its number (an autoNum, skipped) and a space.
-        if (note.Blocks.FirstOrDefault() is HParagraph first && first.Inlines.FirstOrDefault() is HText { Text: [' ', ..] } lead)
+        if (note.Blocks.FirstOrDefault() is HParagraph first && first.Inlines.FirstOrDefault() is HText { Whole: false, Text: [' ', ..] } lead)
         {
             if (lead.Text.Length == 1)
                 first.Inlines.RemoveAt(0);

@@ -421,6 +421,9 @@ internal sealed partial class HwpToHwpx
         _ => null,
     };
 
+    /// <summary>A 글맵시's alignments in HWPML's order.</summary>
+    internal static readonly string[] TextArtAligns = ["LEFT", "RIGHT", "CENTER", "FULL", "TABLE"];
+
     private void MatrixElement(string name, double[] values) =>
         Empty(Hc, name, ("e1", values[0]), ("e2", values[1]), ("e3", values[2]), ("e4", values[3]), ("e5", values[4]), ("e6", values[5]));
 
@@ -514,17 +517,43 @@ internal sealed partial class HwpToHwpx
                     Start(Hp, "textartPr");
                     Attr("fontName", font);
                     Attr("fontStyle", style);
-                    if (r.Remaining >= 8)
+                    if (r.Remaining < 8)
                     {
-                        // The published format ends before this: the font's type, then the number of the shape the text
-                        // follows, 0 the plain rectangle. The others are counted, their names aren't known for sure.
-                        r.Skip(4);
-                        if (r.U32() == 0)
-                            Attr("textShape", "PARALLELOGRAM");
-                        else
-                            _leftOut.Add(HLeftOutKind.TextArtShape);
+                        End();
+                        break;
+                    }
+                    // The published format says no more than that this record exists. The rest follows HWPML's TEXTARTSHAPE,
+                    // checked with 한글's own styles of text art: the font's type, the shape's number, the spacing of lines
+                    // and characters, the alignment, the shadow's type, distance and colour, then the shape's points.
+                    var fontType = r.U32();
+                    var number = r.U32();
+                    var shape = number < TextArtShape.Numbered.Count ? TextArtShape.Numbered[(int)number] : null;
+                    if (shape is null)
+                        _leftOut.Add(HLeftOutKind.TextArtShape);
+                    Attr("fontType", fontType == 2 ? "HFT" : "TTF");
+                    if (shape is not null)
+                        Attr("textShape", shape.Name);
+                    if (r.Remaining >= 28)
+                    {
+                        Attr("lineSpacing", r.I32());
+                        Attr("charSpacing", r.I32());
+                        Attr("align", TextArtAligns[r.U32() is var align && align < TextArtAligns.Length ? (int)align : 0]);
+                        var (shadow, x, y, dark) = (r.U32(), r.I32(), r.I32(), r.U32());
+                        Empty(Hp, "shadow", ("type", shadow switch { 1 => "DROP", 2 => "CONTINUOUS", _ => "NONE" }), ("color", Color(dark)), ("offsetX", x), ("offsetY", y), ("alpha", 0));
                     }
                     End();
+                    var points = new List<HPoint>();
+                    for (var count = r.Remaining >= 4 ? Math.Clamp(r.I32(), 0, Math.Min(TextArtShape.MaxPoints, r.Remaining / 8)) : 0; count > 0; count--)
+                        points.Add(new HPoint(r.I32(), r.I32()));
+                    // Only points that were moved: a shape has its own.
+                    if (points.Count > 0 && !points.SequenceEqual(shape?.Points ?? []))
+                    {
+                        Start(Hp, "outline");
+                        Attr("cnt", points.Count);
+                        foreach (var point in points)
+                            Empty(Hc, "pt", ("x", point.X), ("y", point.Y));
+                        End();
+                    }
                     break;
                 }
             case "ellipse":

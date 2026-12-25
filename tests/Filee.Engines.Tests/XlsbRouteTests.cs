@@ -113,7 +113,8 @@ public class XlsbRouteTests(EngineFixture fx) : IClassFixture<EngineFixture>
         {
             using var wbStream = zip.GetEntry("xl/workbook.xml")!.Open();
             var wb = XElement.Load(wbStream);
-            Assert.Equal(["Sales", "Notes", "Empty"], wb.Descendants(S + "sheet").Select(s => (string)s.Attribute("name")!));
+            Assert.Equal([("Sales", null), ("Secret", "hidden"), ("Notes", null), ("Empty", null)],
+                wb.Descendants(S + "sheet").Select(s => ((string)s.Attribute("name")!, (string?)s.Attribute("state"))));
         }
 
         var result = XlsxReader.Read(xlsx);

@@ -49,6 +49,42 @@ internal sealed class Workbook
 
     /// <summary>Cells whose picture (<see cref="SheetCell.Picture"/>) the file doesn't hold or in a format that isn't drawn.</summary>
     public int CellPicturesLeftOut { get; set; }
+
+    /// <summary>
+    /// What a conversion to another spreadsheet leaves out, by kind ("links", "formulas", ...): counted by the readers
+    /// for what they can't put into the model and by the writers for what their format has no place for.
+    /// </summary>
+    public Dictionary<string, int> LeftOut { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The cells' formulas mean the same in another spreadsheet. Not in workbooks that count dates from 1904, calculate
+    /// with rounded numbers or work out circles, whose rules outputs don't have: they keep the values.
+    /// </summary>
+    public bool KeepsFormulas { get; set; } = true;
+
+    /// <summary>The rows and columns of a sheet where the formulas come from: a reference moved past its edge goes on at the other one there.</summary>
+    public (int Rows, int Columns) FormulaSheet { get; set; } = (SheetPagination.MaxRow + 1, SheetPagination.MaxColumn + 1);
+
+    /// <summary>The formulas come from OpenDocument.</summary>
+    public bool OpenFormula { get; set; }
+
+    /// <summary>Text is compared and searched as Excel does: capitals or not, whole cells, "*" and "?" for any characters.</summary>
+    public bool ExcelTextRules { get; set; } = true;
+
+    /// <summary>Counts <paramref name="count"/> things of a kind as left out.</summary>
+    public void LeaveOut(string kind, int count = 1)
+    {
+        if (count > 0)
+            LeftOut[kind] = (int)Math.Min(int.MaxValue, LeftOut.GetValueOrDefault(kind) + (long)count);
+    }
+}
+
+/// <summary>Whether a sheet's tab shows. A very hidden one can't be shown from Excel's menus, only by a macro.</summary>
+internal enum SheetVisibility
+{
+    Visible,
+    Hidden,
+    VeryHidden,
 }
 
 internal sealed class Worksheet(string name)
@@ -57,6 +93,12 @@ internal sealed class Worksheet(string name)
     public const double StandardColumnWidth = 8.43;
 
     public string Name { get; } = name;
+
+    /// <summary>Hidden sheets are in <see cref="Workbook.Sheets"/> only when the workbook is read for another spreadsheet.</summary>
+    public SheetVisibility Visibility { get; set; }
+
+    /// <summary>The sheet of an output that is open first: the first one that shows. Without any (a workbook must have one) the first sheet is shown.</summary>
+    public static int Active(IEnumerable<Worksheet> sheets) => Math.Max(0, sheets.ToList().FindIndex(sheet => sheet.Visibility == SheetVisibility.Visible));
 
     /// <summary>Cells by 0-based row, then 0-based column. Only cells with a value or visible formatting.</summary>
     public SortedDictionary<int, SortedDictionary<int, SheetCell>> Rows { get; } = [];
@@ -143,6 +185,12 @@ internal sealed class Worksheet(string name)
     /// <see cref="SheetPageSetup.Comments"/> asks for them.
     /// </summary>
     public List<SheetComment> Comments { get; } = [];
+
+    /// <summary>The hyperlinks on the sheet's cells; read only for another spreadsheet.</summary>
+    public List<SheetLink> Links { get; } = [];
+
+    /// <summary>The formulas behind the cells' values; read only for another spreadsheet.</summary>
+    public Dictionary<(int Row, int Column), SheetFormula> Formulas { get; } = [];
 
     /// <summary>The chart of a chart sheet (<see cref="Workbook.ChartSheets"/>), printed alone on one page; null for a worksheet.</summary>
     public Charts.Chart? Chart { get; set; }

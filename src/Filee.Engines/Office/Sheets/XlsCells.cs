@@ -52,6 +52,8 @@ internal sealed class XlsCells(XlsFile file, long maxCells, long maxTextCharacte
     private readonly List<(int Font, int Format, CellStyle Style)> _xfs = [];
     private readonly Dictionary<int, (string Code, bool IsDate)> _codes = []; // by format id
     private readonly List<string> _strings = [];
+    private readonly Dictionary<int, List<(int Start, int Font)>> _stringRuns = []; // the formatting runs of the rich ones
+    private readonly Dictionary<int, IReadOnlyList<CellRun>> _richStrings = [];     // the same with their fonts, once a cell has them
     private bool _date1904;
     private Encoding _encoding = CodePage(1252);
 
@@ -68,6 +70,59 @@ internal sealed class XlsCells(XlsFile file, long maxCells, long maxTextCharacte
     private readonly Dictionary<int, SheetCell> _blanks = []; // by XF: one object for all blank cells of a format
     private int? _bigXf;                                          // BIFF2: the XF index for the next cell
     private (int Row, int Column, int Xf)? _formula;              // the formula whose text is still to come
+
+    /// <summary>
+    /// The look of a font by its index, for text in several fonts; null to read text without them. Set before the cells.
+    /// </summary>
+    public Func<int, CellRun?>? RunFont { get; set; }
+
+    /// <summary>Reads the shared strings' formatting runs and the cells' formulas too.</summary>
+    public bool Rich { get; init; }
+
+    /// <summary>A formula's tokens as text, its relative references for a cell; null for one that can't be put into words.</summary>
+    public Func<byte[], (int Row, int Column), string?>? FormulaWords { get; set; }
+
+    /// <summary>The sheet's formulas (null for one that can't be put into words) with the looks of their cells.</summary>
+    private List<(int Row, int Column, SheetFormula? Formula, CellStyle Style)> _formulas = [];
+
+    /// <summary>The cell the last formula that points to a shared one points to; the shared formula's record follows the first of them.</summary>
+    private (int Row, int Column)? _shared;
+    private readonly Dictionary<(int Row, int Column), SheetFormula?> _sharedFormulas = [];
+    private readonly List<(int Row, int Column, (int, int) Shared, CellStyle Style)> _sharing = [];
+
+    /// <summary>The formulas of the sheet just read, those that share one included.</summary>
+    public List<(int Row, int Column, SheetFormula? Formula, CellStyle Style)> TakeFormulas()
+    {
+        var formulas = _formulas;
+        foreach (var (row, column, shared, style) in _sharing)
+            formulas.Add((row, column, _sharedFormulas.GetValueOrDefault(shared), style));
+        _formulas = [];
+        _sharing.Clear();
+        _sharedFormulas.Clear();
+        _shared = null;
+        return formulas;
+    }
+
+    /// <summary>The formula of a FORMULA record: 22 bytes into it, its length before it.</summary>
+    private void Tokens(Place place, ReadOnlySpan<byte> data)
+    {
+        if (place is { Row: >= MaxRows } or { Column: >= MaxColumns })
+            return;
+        SheetFormula? formula = null;
+        if (_version == 8 && data.Length >= 22 && U16(data, 20) is var length && length <= data.Length - 22)
+        {
+            var tokens = data.Slice(22, length);
+            if (length == 5 && tokens[0] == 0x01) // ptgExp
+            {
+                _shared = (U16(tokens, 1), U16(tokens, 3));
+                _sharing.Add((place.Row, place.Column, _shared.Value, StyleOf(place)));
+                return;
+            }
+            if (FormulaWords?.Invoke(tokens.ToArray(), (place.Row, place.Column)) is { } text)
+                formula = new SheetFormula(text, place.Row, place.Column);
+        }
+        _formulas.Add((place.Row, place.Column, formula, StyleOf(place)));
+    }
 
     // ───────────────────────── Globals ─────────────────────────
 
@@ -148,9 +203,12 @@ internal sealed class XlsCells(XlsFile file, long maxCells, long maxTextCharacte
             if (_strings.Count >= XlsReader.MaxCells)
                 throw TooLarge($"over {XlsReader.MaxCells:N0} shared strings");
             var before = text.Position;
-            var value = text.Unicode(longLength: true);
+            var runs = Rich ? new List<(int, int)>() : null;
+            var value = text.Unicode(longLength: true, runs: runs);
             if (value.Length == 0 && text.Position - before < 3)
                 break; // a length cut off by the end
+            if (runs?.Count > 0)
+                _stringRuns[_strings.Count] = runs;
             _strings.Add(value);
         }
     }
@@ -201,6 +259,10 @@ internal sealed class XlsCells(XlsFile file, long maxCells, long maxTextCharacte
                     FormulaText(place, _version == 8 && record.Id == 0x0207 ? new XlsText(record).Unicode(longLength: true)
                         : new XlsText(record).Bytes(record.Id == 0x0207, EncodingOf(xf)));
                 }
+                return true;
+            case 0x04BC when Rich && _shared is { } group && data.Length >= 10: // SHRFMLA: its range, then the formula
+                if (U16(data, 8) is var size && size <= data.Length - 10)
+                    _sharedFormulas[group] = FormulaWords?.Invoke(data.Slice(10, size).ToArray(), group) is { } words ? new SheetFormula(words, group.Row, group.Column) : null;
                 return true;
             case 0x00E5 when data.Length >= 2: // MERGEDCELLS: first and last row, first and last column of each range
                 for (int i = 0, count = Math.Min(U16(data, 0), (data.Length - 2) / 8); i < count; i++)
@@ -264,7 +326,7 @@ internal sealed class XlsCells(XlsFile file, long maxCells, long maxTextCharacte
             case 0x00FD when data.Length >= 4:
                 var index = BinaryPrimitives.ReadUInt32LittleEndian(data);
                 if (index < _strings.Count)
-                    Text(place, _strings[(int)index]);
+                    Set(place, new SheetCell(_strings[(int)index], StyleOf(place)) { Runs = Runs((int)index) });
                 else
                     Blank(place);
                 break;
@@ -276,6 +338,8 @@ internal sealed class XlsCells(XlsFile file, long maxCells, long maxTextCharacte
                 break;
             case 0x0006 or 0x0206 or 0x0406 when data.Length >= 8:
                 Formula(place, data);
+                if (Rich)
+                    Tokens(place, record.Data);
                 break;
         }
     }
@@ -326,6 +390,34 @@ internal sealed class XlsCells(XlsFile file, long maxCells, long maxTextCharacte
             Value = value,
             NumberFormat = NumberFormatter.IsGeneral(code) ? null : code,
         });
+    }
+
+    /// <summary>The pieces of a shared string in their fonts, or null for one in the cell's.</summary>
+    private IReadOnlyList<CellRun>? Runs(int index)
+    {
+        if (RunFont is null || !_stringRuns.TryGetValue(index, out var starts))
+            return null;
+        if (_richStrings.TryGetValue(index, out var known))
+            return known;
+        return _richStrings[index] = Pieces(_strings[index], starts);
+    }
+
+    /// <summary>A text in the pieces its formatting runs make, each in its font.</summary>
+    public List<CellRun> Pieces(string text, IReadOnlyList<(int Start, int Font)> starts)
+    {
+        var runs = new List<CellRun>();
+        var (at, look) = (0, new CellRun(""));
+        foreach (var (start, font) in starts)
+        {
+            if (start >= text.Length)
+                break;
+            if (start > at)
+                runs.Add(look with { Text = text[at..start] });
+            if (start >= at)
+                (at, look) = (start, RunFont?.Invoke(font) ?? new CellRun(""));
+        }
+        runs.Add(look with { Text = text[at..] });
+        return runs;
     }
 
     private void Text(Place place, string text) => Set(place, new SheetCell(text, StyleOf(place)));
@@ -504,12 +596,13 @@ internal struct XlsText(XlsRecord record)
 
     /// <summary>A BIFF8 string: its length, flags, characters, and the formatting runs and phonetic data, which are left out.</summary>
     /// <param name="at">Bytes of the record before the string.</param>
-    public string Unicode(bool longLength, int at = 0)
+    /// <param name="runs">Gets the formatting runs: first character and font.</param>
+    public string Unicode(bool longLength, int at = 0, List<(int Start, int Font)>? runs = null)
     {
         Skip(at);
         var count = longLength ? U16() : Byte();
         var flags = Byte();
-        var runs = (flags & 0x08) != 0 ? U16() : 0;
+        var runCount = (flags & 0x08) != 0 ? U16() : 0;
         var phonetic = (flags & 0x04) != 0 ? (uint)U16() | (uint)U16() << 16 : 0;
         var wide = (flags & 0x01) != 0;
 
@@ -537,8 +630,32 @@ internal struct XlsText(XlsRecord record)
             }
             text = pieces.ToString();
         }
-        Skip(runs * 4L + phonetic);
+        for (; runs is not null && runCount > 0 && !AtEnd; runCount--)
+            runs.Add((U16(), U16()));
+        Skip(runCount * 4L + phonetic);
         return text;
+    }
+
+    /// <summary>The text of a TXO record, which is in the CONTINUE records after it: its characters, then its formatting runs.</summary>
+    /// <param name="count">Characters the record says there are.</param>
+    /// <param name="runs">Gets the runs: first character and font.</param>
+    /// <param name="runCount">Runs the record says there are.</param>
+    public string TextObject(int count, List<(int Start, int Font)> runs, int runCount)
+    {
+        _at = _end;
+        var pieces = new StringBuilder();
+        while (pieces.Length < count && Next())
+        {
+            var wide = (_stream[_at++] & 0x01) != 0;
+            pieces.Append(Characters(Math.Min(count - pieces.Length, wide ? (_end - _at) / 2 : _end - _at), wide));
+        }
+        _at = _end;
+        for (; runCount > 0 && !AtEnd; runCount--)
+        {
+            runs.Add((U16(), U16()));
+            Skip(4);
+        }
+        return pieces.ToString();
     }
 
     private string Characters(int count, bool wide)

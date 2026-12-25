@@ -181,7 +181,7 @@ internal sealed class ParagraphText
             {
                 switch (inline)
                 {
-                    case HText run when run is not (HEquation or HTextObject):
+                    case HText { Whole: false } run:
                         // Paragraph and line feeds inside a run are line breaks; other controls are left out.
                         Add(Clean(run.Text), run.Format, link);
                         break;

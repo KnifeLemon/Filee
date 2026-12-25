@@ -405,7 +405,10 @@ internal sealed partial class HtmlReader
                 Inline(element, sink, c);
                 AddText("”", sink, c);
                 break;
-            case "rt": // ruby annotation after its base text: 漢字(かんじ)
+            case "ruby":
+                Ruby(element, style, sink, c);
+                break;
+            case "rt": // of a ruby that isn't read as one, after its base text: 漢字(かんじ)
                 AddText("(", sink, c);
                 Inline(element, sink, c);
                 AddText(")", sink, c);
@@ -716,7 +719,7 @@ internal sealed partial class HtmlReader
             {
                 case HBookmark:
                     continue;
-                case HText text when text is not HEquation:
+                case HText { Whole: false } text:
                     var trimmed = text.Text.TrimStart(' ');
                     if (trimmed.Length == 0)
                     {
@@ -730,7 +733,7 @@ internal sealed partial class HtmlReader
         }
         // Spaces before a line break are not shown either.
         for (var i = 0; i + 1 < inlines.Count; i++)
-            if (inlines[i] is HText text and not HEquation && inlines[i + 1] is HLineBreak && text.Text.EndsWith(' '))
+            if (inlines[i] is HText { Whole: false } text && inlines[i + 1] is HLineBreak && text.Text.EndsWith(' '))
                 inlines[i] = new HText(text.Text.TrimEnd(' '), text.Format);
         return onlyBreak;
     }
@@ -749,7 +752,7 @@ internal sealed partial class HtmlReader
                 case HLink link:
                     TrimEnd(link.Content);
                     return;
-                case HText text when text is not HEquation:
+                case HText { Whole: false } text:
                     var trimmed = text.Text.TrimEnd(' ');
                     if (trimmed.Length == 0)
                     {
@@ -772,11 +775,11 @@ internal sealed partial class HtmlReader
         _ => true,
     });
 
-    /// <summary>Joins neighbouring runs with the same format, so the output has one run per format change (equations stay apart).</summary>
+    /// <summary>Joins neighbouring runs with the same format, so the output has one run per format change (equations and ruby stay apart).</summary>
     internal static void MergeRuns(List<HInline> inlines)
     {
         for (var i = inlines.Count - 1; i > 0; i--)
-            if (inlines[i] is HText b and not HEquation && inlines[i - 1] is HText a and not HEquation && a.Format == b.Format)
+            if (inlines[i] is HText { Whole: false } b && inlines[i - 1] is HText { Whole: false } a && a.Format == b.Format)
             {
                 inlines[i - 1] = new HText(a.Text + b.Text, a.Format);
                 inlines.RemoveAt(i);
@@ -803,6 +806,7 @@ internal sealed partial class HtmlReader
             "pre" or "listing" or "xmp" or "plaintext" => format with { Shade = CodeShade },
             "mark" => format with { Shade = MarkShade },
             "small" => format with { Size = (int)(size * 0.83) },
+            "rt" => format with { Size = format.Size / 2 },
             "big" => format with { Size = (int)(size * 1.2) },
             "th" => format with { Bold = format.Bold ?? true },
             "dt" => format with { Bold = true },

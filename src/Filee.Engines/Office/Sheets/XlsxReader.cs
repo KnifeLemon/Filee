@@ -76,9 +76,14 @@ internal sealed class XlsxReader
     private readonly ChartBudget _charts = new();
     private readonly CellPictures _cellPictures;
 
-    private XlsxReader(OpcPackage package)
+    /// <summary>The workbook goes to another spreadsheet: what only spreadsheets keep is read too.</summary>
+    private readonly bool _whole;
+    private readonly Workbook _book = new();
+
+    private XlsxReader(OpcPackage package, bool whole)
     {
         _package = package;
+        _whole = whole;
         _cellPictures = new CellPictures(package, package.MainPartPath ?? "xl/workbook.xml");
     }
 
@@ -86,10 +91,11 @@ internal sealed class XlsxReader
     public static Workbook Read(string path) => Read(path, DocumentLimits.Default);
 
     /// <summary>Reads every visible sheet of <paramref name="path"/> within <paramref name="limits"/>.</summary>
-    internal static Workbook Read(string path, DocumentLimits limits)
+    /// <param name="whole">For another spreadsheet: also what only spreadsheets keep (hidden sheets, hyperlinks, formulas).</param>
+    internal static Workbook Read(string path, DocumentLimits limits, bool whole = false)
     {
         using var package = new OpcPackage(path, limits);
-        return new XlsxReader(package).ReadWorkbook();
+        return new XlsxReader(package, whole).ReadWorkbook();
     }
 
     private Workbook ReadWorkbook()
@@ -98,12 +104,14 @@ internal sealed class XlsxReader
         var workbook = _package.Part(workbookPath)?.Root ?? throw new InvalidDataException("The file is not an Excel workbook (no xl/workbook.xml).");
         _date1904 = (string?)workbook.Element(S + "workbookPr")?.Attribute("date1904") is "1" or "true";
         _formatter = new NumberFormatter(_date1904);
+        var calculation = workbook.Element(S + "calcPr");
+        _book.KeepsFormulas = !_date1904 && (string?)calculation?.Attribute("iterate") is not ("1" or "true") && (string?)calculation?.Attribute("fullPrecision") is not ("0" or "false");
 
         _theme = _package.TargetOfType(workbookPath, "/theme") is { } theme ? _package.Part(theme) : null;
         _colors = OoxmlColors.FromTheme(_theme);
         if (_package.TargetOfType(workbookPath, "/sharedStrings") is { } shared)
             ReadSharedStrings(_package.Part(shared));
-        var result = new Workbook();
+        var result = _book;
         if (_package.TargetOfType(workbookPath, "/styles") is { } styles)
             ReadStyles(_package.Part(styles), result);
 
@@ -141,7 +149,13 @@ internal sealed class XlsxReader
         foreach (var sheet in workbook.Element(S + "sheets")?.Elements(S + "sheet") ?? [])
         {
             index++;
-            if ((string?)sheet.Attribute("state") is "hidden" or "veryHidden")
+            var state = (string?)sheet.Attribute("state") switch
+            {
+                "hidden" => SheetVisibility.Hidden,
+                "veryHidden" => SheetVisibility.VeryHidden,
+                _ => SheetVisibility.Visible,
+            };
+            if (state != SheetVisibility.Visible && !_whole)
             {
                 hidden.Add(sheet);
                 continue;
@@ -158,6 +172,7 @@ internal sealed class XlsxReader
             if (xml.Name != S + "worksheet")
                 continue; // dialog sheets and macro sheets have no cells the printer prints
             var read = ReadSheet((string?)sheet.Attribute("name") ?? "Sheet", xml, target);
+            read.Visibility = state;
             if (titles.TryGetValue(index, out var title))
             {
                 read.TitleRows = PrintTitleRows(title);
@@ -642,6 +657,9 @@ internal sealed class XlsxReader
         }
 
         var nextRow = 0;
+        if (_whole)
+            _book.LeaveOut(SpreadsheetConverter.ValidationPart, xml.Element(S + "dataValidations")?.Elements(S + "dataValidation").Count() ?? 0);
+        Dictionary<string, SheetFormula>? shared = null;
         foreach (var row in xml.Element(S + "sheetData")?.Elements(S + "row") ?? [])
         {
             var r = int.TryParse((string?)row.Attribute("r"), out var number) ? number - 1 : nextRow;
@@ -672,6 +690,8 @@ internal sealed class XlsxReader
                     sheet.RowHeights[r] = stored;
                 if (value.HasContent)
                     sheet.Set(r, c, value);
+                if (_whole && value.Picture is null && cell.Element(S + "f") is { } f)
+                    SheetFormulas.Add(_book, sheet, r, c, Formula(f, r, c, shared ??= []), value.Style);
                 // Text of no characters: what a formula gives for "nothing".
                 if (value is { Text.Length: 0, Picture: null } && (string?)cell.Attribute("t") is "str" or "s" or "inlineStr")
                     sheet.EmptyTexts.Add((r, c));
@@ -697,6 +717,8 @@ internal sealed class XlsxReader
                 sheet.ColumnBreaks.Add(breakColumn);
         }
 
+        if (_whole)
+            Links(xml, partPath, sheet);
         sheet.PageSetup = PageSetup(xml, partPath);
         Tables(xml, partPath, sheet);
         Pivots(partPath, sheet);
@@ -705,6 +727,40 @@ internal sealed class XlsxReader
         if (_package.Target(partPath, (string?)xml.Element(S + "drawing")?.Attribute(R + "id")) is { } drawing)
             sheet.Drawings.AddRange(XlsxDrawing.Read(_package, drawing, _theme?.Root, read: true, _charts).Drawings);
         return sheet;
+    }
+
+    /// <summary>A cell's formula: its own, the one of a shared group (in the words of the group's first cell) or an array's; null for a data table.</summary>
+    /// <param name="shared">The sheet's shared formulas read so far by their index.</param>
+    private static SheetFormula? Formula(XElement f, int row, int column, Dictionary<string, SheetFormula> shared)
+    {
+        var own = f.Value.Length > 0 ? new SheetFormula(f.Value, row, column) : null;
+        switch ((string?)f.Attribute("t"))
+        {
+            case null or "normal":
+                return own;
+            case "shared" when (string?)f.Attribute("si") is { } index:
+                if (own is not null)
+                    shared[index] = own;
+                return own ?? shared.GetValueOrDefault(index);
+            case "array" when CellRange.Parse((string?)f.Attribute("ref")) is { } range:
+                return own is null ? null : own with { Array = range };
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>The sheet's hyperlinks: an address through a relationship, or a place in the workbook (or both: a place in the other document).</summary>
+    private void Links(XElement xml, string partPath, Worksheet sheet)
+    {
+        foreach (var link in xml.Element(S + "hyperlinks")?.Elements(S + "hyperlink") ?? [])
+        {
+            if (CellRange.Parse((string?)link.Attribute("ref")) is not { } range)
+                continue;
+            string? address = null;
+            if ((string?)link.Attribute(R + "id") is { } id)
+                address = _package.Relationships(partPath).TryGetValue(id, out var relationship) && relationship.External ? relationship.Target : "?:"; // nowhere
+            SheetLinks.Add(_book, sheet, range, address, (string?)link.Attribute("location"), (string?)link.Attribute("tooltip"));
+        }
     }
 
     /// <summary>The sheet's tables (tableParts → table parts) with the look of their styles put on their cells.</summary>
@@ -828,6 +884,7 @@ internal sealed class XlsxReader
         if (_package.TargetOfType(partPath, "/comments") is not { } part || _package.Part(part)?.Root is not { } comments)
             return;
         var vml = SheetComments.Vml(_package, _package.Target(partPath, (string?)xml.Element(S + "legacyDrawing")?.Attribute(R + "id")));
+        List<string> authors = _whole ? [.. (comments.Element(S + "authors")?.Elements(S + "author") ?? []).Take(SheetComments.MaxComments).Select(a => a.Value)] : [];
         foreach (var comment in comments.Element(S + "commentList")?.Elements(S + "comment") ?? [])
         {
             if (sheet.Comments.Count >= SheetComments.MaxComments)
@@ -835,7 +892,7 @@ internal sealed class XlsxReader
             if (!CellRange.TryParseCell((string?)comment.Attribute("ref") ?? "", out var row, out var column) || comment.Element(S + "text") is not { } text)
                 continue;
             var (plain, runs) = RichText(text);
-            SheetComments.Add(sheet, row, column, plain, runs, vml);
+            SheetComments.Add(sheet, row, column, plain, runs, vml, SheetComments.Author(authors, Index(comment, "authorId")));
         }
     }
 

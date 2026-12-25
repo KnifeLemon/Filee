@@ -190,7 +190,7 @@ internal sealed class MarkdownWriter
     /// <summary>The runs with their bold taken off (links' content too); equations and other inlines as they are.</summary>
     private static List<HInline> WithoutBold(List<HInline> inlines) => [.. inlines.Select(inline => inline switch
     {
-        HText text when text.GetType() == typeof(HText) => new HText(text.Text, text.Format with { Bold = null }),
+        HText text and not HEquation => new HText(text.Text, text.Format with { Bold = null }),
         HLink link => Relinked(link),
         _ => inline,
     })];

@@ -749,6 +749,9 @@ internal class HText(string text, HCharFormat format) : HInline
 {
     public string Text { get; } = text;
     public HCharFormat Format { get; } = format;
+
+    /// <summary>More than its characters (an equation, a ruby ...): not joined with the text beside it, cut or trimmed.</summary>
+    public virtual bool Whole => false;
 }
 
 /// <summary>
@@ -760,6 +763,8 @@ internal sealed class HEquation(MathNode math, HCharFormat format, string? sourc
     : HText(source ?? EquationScript.Linear(math), format)
 {
     public MathNode Math { get; } = math;
+
+    public override bool Whole => true;
 
     /// <summary>The TeX of an equation read from TeX math (without its $ or \( delimiters); null for others.</summary>
     public string? Tex { get; init; }

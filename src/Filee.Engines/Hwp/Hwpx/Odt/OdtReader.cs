@@ -630,7 +630,7 @@ internal sealed partial class OdtReader
                     state.Space = false;
                     break;
                 case "ruby":
-                    Inlines(element.Element(Text + "ruby-base") ?? new XElement("none"), text, output, state);
+                    Ruby(element, text, output, state);
                     break;
                 case "change" or "change-start" or "change-end":
                     ChangeMark(element, text, output, state);
@@ -701,7 +701,7 @@ internal sealed partial class OdtReader
         }
         foreach (var inline in inlines)
         {
-            if (inline is HText text and not HEquation)
+            if (inline is HText { Whole: false } text)
             {
                 if (text.Text.Length == 0)
                     continue;

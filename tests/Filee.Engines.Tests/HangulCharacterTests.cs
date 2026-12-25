@@ -43,7 +43,7 @@ public sealed class HangulCharacterTests(EngineFixture fx) : IClassFixture<Engin
     private const string Ruby = "<hp:dutmal posType=\"BOTTOM\" szRatio=\"0\" option=\"4\" styleIDRef=\"0\" align=\"LEFT\"><hp:mainText>본말</hp:mainText><hp:subText>덧말</hp:subText></hp:dutmal>";
     private const string Compose = "<hp:compose circleType=\"SHAPE_REVERSAL_CIRCLE\" charSz=\"-3\" composeType=\"SPREAD\" charPrCnt=\"2\" composeText=\"25\"><hp:charPr prIDRef=\"4294967295\"/><hp:charPr prIDRef=\"0\"/></hp:compose>";
 
-    private static string Art(string text, string shape) =>
+    internal static string Art(string text, string shape) =>
         $"<hp:textart xmlns:hc=\"http://www.hancom.co.kr/hwpml/2011/core\" id=\"77\" zOrder=\"9\" numberingType=\"PICTURE\" textWrap=\"TOP_AND_BOTTOM\" textFlow=\"BOTH_SIDES\" lock=\"0\" dropcapstyle=\"None\" href=\"\" groupLevel=\"0\" instid=\"77\" text=\"{text}\">" +
         "<hp:offset x=\"0\" y=\"0\"/><hp:orgSz width=\"14173\" height=\"5669\"/><hp:curSz width=\"0\" height=\"0\"/>" +
         "<hc:fillBrush><hc:winBrush faceColor=\"#3366CC\" hatchColor=\"#000000\" alpha=\"0\"/></hc:fillBrush>" +
@@ -90,7 +90,7 @@ public sealed class HangulCharacterTests(EngineFixture fx) : IClassFixture<Engin
     }
 
     [Fact]
-    public void The_writers_get_the_main_text_and_the_characters_as_text()
+    public void The_writers_get_them_too_and_text_only_ones_their_text()
     {
         var (hwpx, hwp) = (File("a.hwpx"), File("a.hwp"));
         Package(hwpx, Ruby + Compose);
@@ -98,8 +98,10 @@ public sealed class HangulCharacterTests(EngineFixture fx) : IClassFixture<Engin
 
         foreach (var document in new[] { HwpxReader.Read(hwpx, File("media")), HwpReader.Read(hwp, File("media")) })
         {
-            Assert.Empty(Inlines(document).OfType<HTextObject>());
+            Assert.Equal(2, Inlines(document).OfType<HTextObject>().Count());
             Assert.Equal("앞본말25뒤", Text(document));
+            Assert.Equal("앞본말25뒤", PlainTextWriter.Write(document).Trim());
+            Assert.Equal("앞본말25뒤", MarkdownWriter.Write(document, _ => null).Replace("*", "", StringComparison.Ordinal).Trim());
         }
     }
 
@@ -138,9 +140,9 @@ public sealed class HangulCharacterTests(EngineFixture fx) : IClassFixture<Engin
     }
 
     [Fact]
-    public void Text_art_fills_its_box_in_its_own_font_and_colour_and_a_shape_is_noted()
+    public void Text_art_fills_its_box_in_its_own_font_and_colour()
     {
-        foreach (var document in BothForLayout(Art("글맵시␍␊ART", "PARALLELOGRAM")))
+        foreach (var document in BothForLayout(Art("글맵시␍␊ART", "RECTANGLE")))
         {
             var box = Assert.Single(Inlines(document).OfType<HTextBox>());
             Assert.Equal((14173, 5669, (string?)null, true), (box.Width, box.Height, box.Fill, box.TextArt?.Fit));
@@ -152,7 +154,6 @@ public sealed class HangulCharacterTests(EngineFixture fx) : IClassFixture<Engin
 
         var path = File("wave.hwpx");
         Package(path, Art("물결", "WAVE1"));
-        Assert.Equal(1, HwpxReader.ReadForLayout(path, File("media")).LeftOut[HLeftOutKind.TextArtShape]);
         Assert.Equal("앞물결뒤", Text(HwpxReader.Read(path, File("media"))));
     }
 
