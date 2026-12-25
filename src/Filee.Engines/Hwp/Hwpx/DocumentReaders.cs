@@ -4,6 +4,8 @@
 
 using System.Globalization;
 using System.Text;
+using Filee.Core.Conversion;
+using Filee.Engines.Data;
 using Filee.Engines.Ebooks;
 using Filee.Engines.Email;
 using Filee.Engines.Hwp.Hwpx.Docx;
@@ -61,6 +63,7 @@ internal static class DocumentReaders
         ["fb2"] = Fb2Reader.Read,
         ["htmlz"] = ZippedText.ReadHtmlz,
         ["txtz"] = ZippedText.ReadTxtz,
+        ["xml"] = EInvoice.ReadDocument, // electronic invoices only (see Edge); other XML is data
     };
 
     /// <summary>
@@ -93,6 +96,13 @@ internal static class DocumentReaders
     /// structure wins (HWP → HWPX → DOCX rather than HWP → PDF → DOCX), while PDF files themselves still convert.
     /// </summary>
     public const int PdfPenalty = 6;
+
+    /// <summary>
+    /// A writer's edge from a readable format. The one from XML is for electronic invoices, and free: their page wins over
+    /// the table of their lines (XML → CSV) whatever the order of the engines is.
+    /// </summary>
+    public static ConversionEdge Edge(string from, string to, int cost) =>
+        new(from, to, from == "xml" ? 0 : from == "pdf" ? cost + PdfPenalty : cost, Invoice: from == "xml");
 
     /// <summary>Formats that need Pandoc (those without a built-in reader).</summary>
     public static IEnumerable<string> PandocFormats => ThroughPandoc.Keys.Where(f => !BuiltIn.ContainsKey(f));

@@ -10,6 +10,7 @@
 // Sogou Pinyin dictionaries (.scel) are read by SogouScel and written as a word list (TXT) or a Rime dictionary (YAML).
 // SnapGene DNA files (.dna) are read by SnapGeneDna and written as FASTA (sequence only) or GenBank (.gb, with features).
 // RIS reference lists (.ris) are read by RisReferences and written as a CSV table, one row per reference.
+// Electronic invoices (UBL and CII XML) are read by EInvoice and written as a CSV table, one row per line of the invoice.
 
 using System.Text;
 using Filee.Core.Conversion;
@@ -19,8 +20,8 @@ using Filee.Engines.Office.Sheets;
 
 namespace Filee.Engines.Data;
 
-/// <summary>JSON, JSON Lines, YAML, TOML, XML and CSV into each other; vCard and iCalendar ↔ CSV; RIS references → CSV; HAR and property lists → all of them; Access Jet 4 (.mdb) → JSON; Sogou dictionaries (.scel) → TXT and Rime; NEXUS, FASTA and PHYLIP alignments ↔ each other; SnapGene DNA (.dna) → FASTA and GenBank.</summary>
-public sealed class DataConverter : IConverter
+/// <summary>JSON, JSON Lines, YAML, TOML, XML and CSV into each other; vCard and iCalendar ↔ CSV; RIS references → CSV; electronic invoices (UBL, CII) → CSV; HAR and property lists → all of them; Access Jet 4 (.mdb) → JSON; Sogou dictionaries (.scel) → TXT and Rime; NEXUS, FASTA and PHYLIP alignments ↔ each other; SnapGene DNA (.dna) → FASTA and GenBank.</summary>
+public sealed class DataConverter : IConverter, IInvoiceCheck
 {
     private static readonly string[] Trees = ["json", "jsonl", "yaml", "toml", "xml"];
     private static readonly string[] Alignments = ["nex", "fasta", "phy"];
@@ -53,9 +54,11 @@ public sealed class DataConverter : IConverter
     ];
 
     public EngineStatus GetStatus() =>
-        EngineStatus.Available("JSON, JSON Lines, YAML, TOML, XML, CSV ↔ each other; vCard and iCalendar ↔ CSV; RIS references → CSV; property lists → each of them and TXT; Access Jet 4 (.mdb) → JSON; Sogou dictionaries (.scel) → TXT and Rime YAML; NEXUS, FASTA and PHYLIP alignments ↔ each other; SnapGene DNA (.dna) → FASTA and GenBank",
+        EngineStatus.Available("JSON, JSON Lines, YAML, TOML, XML, CSV ↔ each other; vCard and iCalendar ↔ CSV; RIS references → CSV; electronic invoices (UBL, CII) → CSV; property lists → each of them and TXT; Access Jet 4 (.mdb) → JSON; Sogou dictionaries (.scel) → TXT and Rime YAML; NEXUS, FASTA and PHYLIP alignments ↔ each other; SnapGene DNA (.dna) → FASTA and GenBank",
             $"{EngineVersions.BuiltIn} · {EngineVersions.Library("YamlDotNet", typeof(YamlDotNet.RepresentationModel.YamlStream))}"
             + $" · {EngineVersions.Library("Tomlyn", typeof(Tomlyn.TomlSerializer))}");
+
+    public bool IsInvoice(string path, string format) => format == "xml" && EInvoice.IsInvoice(path);
 
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
 
@@ -154,6 +157,16 @@ public sealed class DataConverter : IConverter
                 if (step.Output.Allocate("csv") is not { } csv)
                     return [];
                 CsvFormat.WriteRows(RisReferences.ToRows(references), csv);
+                progress?.Report(1);
+                return [csv];
+            }
+            if (step is { From: "xml", To: "csv" } && EInvoice.IsInvoice(step.InputPath))
+            {
+                var table = EInvoice.Load(step.InputPath).Table();
+                cancellationToken.ThrowIfCancellationRequested();
+                if (step.Output.Allocate("csv") is not { } csv)
+                    return [];
+                CsvFormat.WriteRows(table, csv);
                 progress?.Report(1);
                 return [csv];
             }

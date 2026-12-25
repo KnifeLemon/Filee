@@ -86,6 +86,10 @@ public sealed class RoutePlanner
     /// With <paramref name="ocr"/>, for a picture: made into this picture format first (by an engine that applies the
     /// image options), and the text recognized on that. "Clean scan" (#1512) cleans the page before Tesseract reads it.
     /// </param>
+    /// <param name="invoice">
+    /// The source is an electronic invoice (<see cref="IInvoiceCheck"/>): <see cref="ConversionEdge.Invoice"/> edges may be
+    /// taken. Without it they never are.
+    /// </param>
     /// <param name="caption">Transcribe speech to SRT subtitles using Whisper (<see cref="Presets.Preset.CaptionsVideo"/>).</param>
     /// <param name="metadata">
     /// Write metadata changes only (<see cref="Presets.Preset.EditsMetadata"/>): the route is one
@@ -94,7 +98,7 @@ public sealed class RoutePlanner
     /// </param>
     public Route? Plan(string from, string to, bool frames = false, bool shaping = false, bool motionPhoto = false, bool livePhoto = false,
         bool ocr = false, bool caption = false, bool translate = false, bool metadata = false, bool upscale = false,
-        string? ocrThrough = null)
+        string? ocrThrough = null, bool invoice = false)
     {
         from = from.ToLowerInvariant();
         to = to.ToLowerInvariant();
@@ -214,6 +218,7 @@ public sealed class RoutePlanner
                 if (edge.To == edge.From || edge.FrameSequence || edge.MotionPhoto || edge.LivePhoto || edge.Ocr || edge.Translate || edge.Caption || edge.Upscale
                     || (edge.ImageSourcesOnly && !imageSource) || (edge.NotForImageSources && imageSource)
                     || (edge.Unshaped && shaping)
+                    || (edge.Invoice && !invoice)
                     || (edge.Sources is { } sources && !sources.Contains(from))
                     || (edge.DirectOnly && (node != from || edge.To != to)))
                     continue;
