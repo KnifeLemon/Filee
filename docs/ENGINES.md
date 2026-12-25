@@ -1483,6 +1483,13 @@ preset whose range has a word needs Filee 2.7.0 in the gallery: an older Filee r
 - Only the page content comes along (as in any N-up): the values of filled form fields, link and comment
   annotations and bookmarks of the source are not on the sheets.
 
+## Fronts and backs from a one-sided scanner
+
+A switch of a merging preset (#2298, `PdfOptions.InterleaveBacks`; `PdfSharpConverter.Merge`): the first file has the
+fronts, the second the backs of the turned-over stack, so its last page belongs to the first sheet. The pages take
+turns. `JobQueue` refuses anything but two files, and the merger two files with different page counts, telling both
+counts. Source bookmarks, blank pages between files and the page labels of the two scans are left out.
+
 ## PDF watermark, page numbers and password
 
 A preset that writes PDF can finish every PDF it makes (`PdfOptions.Watermark`, `PageNumbers`, `Password`;

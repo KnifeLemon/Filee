@@ -459,6 +459,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         _merge = _edit.Pdf.MergeIntoSingle;
         _sourceBookmarks = _edit.Pdf.SourceBookmarks;
         _insertBlankPageBetweenFiles = _edit.Pdf.InsertBlankPageBetweenFiles;
+        _interleaveBacks = _edit.Pdf.InterleaveBacks;
         _normalizeMergePaper = _edit.Pdf.NormalizeMergePaper;
         _mergePaper = SheetPapers.First(c => c.Value == _edit.Pdf.MergePaper);
         _mergeOrientation = SheetOrientations.First(c => c.Value == _edit.Pdf.MergeOrientation);
@@ -1041,6 +1042,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     private bool _merge;
     [ObservableProperty] private bool _sourceBookmarks;
     [ObservableProperty] private bool _insertBlankPageBetweenFiles;
+    [ObservableProperty] private bool _interleaveBacks;
 
     /// <summary>Fit all merged pages to one paper without changing the image or N-up page settings.</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowMergePaperSettings))]
@@ -1797,6 +1799,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         pdf.MergeIntoSingle = Merge;
         pdf.SourceBookmarks = SourceBookmarks;
         pdf.InsertBlankPageBetweenFiles = InsertBlankPageBetweenFiles;
+        pdf.InterleaveBacks = InterleaveBacks;
         pdf.NormalizeMergePaper = NormalizeMergePaper;
         pdf.MergePaper = MergePaper.Value;
         pdf.MergeOrientation = MergeOrientation.Value;

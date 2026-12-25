@@ -250,6 +250,7 @@ internal static class SharedPresetRules
             ("jpegAboveWidth", new LeftOutRule("set by the app on one export of marked video frames")),
             ("sourceBookmarks", Flag),
             ("insertBlankPageBetweenFiles", Flag),
+            ("interleaveBacks", Flag),
             ("normalizeMergePaper", Flag),
             ("mergePaper", Enum<PdfSheetPaper>()),
             ("mergeOrientation", Enum<PdfSheetOrientation>()),
