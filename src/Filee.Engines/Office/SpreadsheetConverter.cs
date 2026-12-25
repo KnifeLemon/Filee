@@ -55,29 +55,45 @@ public sealed class SpreadsheetConverter : IConverter
     internal static LeftOutNotice? NotKept(Workbook book, string format, int cellPictures)
     {
         int Of(string kind) => book.LeftOut.GetValueOrDefault(kind);
-        var drawings = book.Sheets.SelectMany(s => s.Drawings).Concat(book.ChartSheets.SelectMany(s => s.Sheet.Drawings)).ToList();
+        // What the writers of the others can't write they count.
+        var drawings = (format == "xls" ? book.Sheets.SelectMany(s => s.Drawings) : []).Concat(book.ChartSheets.SelectMany(s => s.Sheet.Drawings)).ToList();
         var charts = drawings.Count(d => d is SheetChart);
         var pictures = drawings.Count(d => d is SheetPicture);
         var parts = new List<LeftOutPart>();
         Add("notice.renderer_left_out.charts", charts + book.ChartSheets.Count + Of(ChartsPart));
+        Add("notice.sheets_left_out.charts_pictured", Of(SheetCharts.PicturedPart));
+        Add("notice.sheets_left_out.charts_copied", Of(SheetCharts.CopiedPart));
+        Say("notice.sheets_left_out.chart_details", SheetCharts.DetailsPart);
         Add("notice.renderer_left_out.pictures", cellPictures + pictures + Of(PicturesPart));
         Add("notice.sheets_left_out.formulas", Of(SheetFormulas.Part));
         Add("notice.renderer_left_out.conditional_formats", Of(SheetRules.Part));
         Add("notice.renderer_left_out.shapes_left_out", drawings.Count - charts - pictures + Of(ShapesPart));
+        Say("notice.sheets_left_out.shape_details", SheetDrawingLosses.DetailsPart);
+        Say("notice.renderer_left_out.wordart", SheetDrawingLosses.WordArtPart);
+        Say("notice.renderer_left_out.effects", SheetDrawingLosses.EffectsPart);
+        Add("notice.renderer_left_out.smartart", Of(SheetDrawingLosses.SmartArtPart));
+        Add("notice.renderer_left_out.objects", Of(SheetDrawingLosses.ObjectsPart));
+        Add("notice.renderer_left_out.ink", Of(SheetDrawingLosses.InkPart));
         Add("notice.renderer_left_out.form_controls", Of(ControlsPart));
         Add("notice.renderer_left_out.sparklines", Of(SheetRules.SparklinesPart));
         Add("notice.sheets_left_out.links", Of(SheetLinks.Part));
         Add("notice.sheets_left_out.comments", Of(SheetNotes.Part));
-        if (Of(ValidationPart) > 0)
-            parts.Add(new LeftOutPart("notice.sheets_left_out.validation", 0));
-        if (Of(PrintPart) > 0)
-            parts.Add(new LeftOutPart("notice.sheets_left_out.print_settings", 0));
+        Say("notice.sheets_left_out.validation", ValidationPart);
+        Say("notice.sheets_left_out.fills", FillsPart);
+        Say("notice.sheets_left_out.print_settings", PrintPart);
         return parts.Count == 0 ? null : new("notice.sheets_left_out", parts);
 
         void Add(string key, int count)
         {
             if (count > 0)
                 parts.Add(new LeftOutPart(key, count));
+        }
+
+        // What no one would count.
+        void Say(string key, string kind)
+        {
+            if (Of(kind) > 0)
+                parts.Add(new LeftOutPart(key, 0));
         }
     }
 

@@ -323,6 +323,7 @@ internal static class XlsLayout
             CellFormat = xf => xf >= 0 && xf < xfs.Count && Format(BinaryPrimitives.ReadUInt16LittleEndian(xfs[xf].AsSpan(2))) is { } code
                 && !NumberFormatter.IsGeneral(code) ? code : null,
             Date1904 = date1904,
+            Formula = whole ? tokens => new FormulaTokens(true, default, SheetOf, NameOf).Text(tokens) : null,
         });
 
         if (file.IsSheet)

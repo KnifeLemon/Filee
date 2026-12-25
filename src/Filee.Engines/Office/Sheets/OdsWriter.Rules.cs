@@ -43,8 +43,10 @@ internal static partial class OdsWriter
     }
 
     /// <summary>Cells as an attribute has them: "Sheet1.A1:Sheet1.B2".</summary>
-    private static string Address(string prefix, CellRange cells) =>
-        prefix + SheetComments.CellName(cells.Top, cells.Left) + (cells.Top == cells.Bottom && cells.Left == cells.Right ? "" : ":" + prefix + SheetComments.CellName(cells.Bottom, cells.Right));
+    /// <param name="absolute">"Sheet1.$A$1:Sheet1.$B$2".</param>
+    private static string Address(string prefix, CellRange cells, bool absolute = false) => absolute
+        ? prefix + SheetLinks.Fixed(cells).Replace(":", ":" + prefix, StringComparison.Ordinal)
+        : prefix + SheetComments.CellName(cells.Top, cells.Left) + (cells.Top == cells.Bottom && cells.Left == cells.Right ? "" : ":" + prefix + SheetComments.CellName(cells.Bottom, cells.Right));
 
     /// <summary>An entry of a conditional format; null for a rule Calc doesn't have.</summary>
     /// <param name="rule">With its formulas in OpenFormula.</param>

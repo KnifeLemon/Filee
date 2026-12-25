@@ -417,6 +417,9 @@ internal sealed partial class OdpWriter
         private readonly List<OdfPart> _parts = [];
         private long _bytes;
 
+        /// <summary>What the pictures' files are called, before their number.</summary>
+        public string Name { get; set; } = "image";
+
         public IReadOnlyList<OdfPart> Parts => _parts;
 
         /// <summary>The path of a picture's bytes as they are, or as PNG when ODF readers may not show its format; null when it can't be read.</summary>
@@ -432,7 +435,9 @@ internal sealed partial class OdpWriter
             else
             {
                 // WEBP and other formats Skia reads: PNG.
-                using var bitmap = SKBitmap.Decode(data);
+                using var stored = SKData.CreateCopy(data);
+                using var codec = SKCodec.Create(stored);
+                using var bitmap = codec is null ? null : SKBitmap.Decode(codec);
                 if (bitmap is not null && (long)bitmap.Width * bitmap.Height <= limits.MaxPicturePixels)
                 {
                     using var encoded = bitmap.Encode(SKEncodedImageFormat.Png, 100);
@@ -455,7 +460,7 @@ internal sealed partial class OdpWriter
             _bytes += data.Length;
             if (_bytes > limits.MaxPackageBytes)
                 throw DocumentLimits.TooLarge($"The presentation's pictures are larger than {DocumentLimits.Megabytes(limits.MaxPackageBytes)} together.");
-            var path = $"Pictures/image{(_parts.Count + 1).ToString(CultureInfo.InvariantCulture)}.{extension}";
+            var path = $"Pictures/{Name}{(_parts.Count + 1).ToString(CultureInfo.InvariantCulture)}.{extension}";
             _parts.Add(new OdfPart(path, mediaType, Bytes: data));
             return _paths[hash] = path;
         }

@@ -448,6 +448,26 @@ internal abstract record SheetDrawing(int Row, int Column, double OffsetX, doubl
     /// the two apart. Null when the file doesn't say.
     /// </summary>
     public (double Width, double Height)? Size { get; init; }
+
+    // For the spreadsheet writers: read only when a workbook is read whole.
+
+    /// <summary>The object's name, or null.</summary>
+    public string? Name { get; init; }
+
+    /// <summary>The text that describes the object for people who can't see it, or null.</summary>
+    public string? Description { get; init; }
+
+    /// <summary>The object is there but not shown.</summary>
+    public bool Hidden { get; init; }
+
+    /// <summary>The object is shown on the sheet but not printed.</summary>
+    public bool NotPrinted { get; init; }
+
+    /// <summary>A drawing between two cells that moves with them, but keeps its size when theirs change (Excel's way with pictures).</summary>
+    public bool KeepsSize { get; init; }
+
+    /// <summary>The object's place from back to front where the file counts them (OpenDocument); those without stay in order.</summary>
+    public int Order { get; init; }
 }
 
 /// <summary>A picture on a sheet.</summary>
@@ -485,6 +505,11 @@ internal sealed record SheetShape(string Preset, int Row, int Column, double Off
 
     /// <summary>A dashed outline's dashes and gaps as multiples of its width, or null for a solid one.</summary>
     public float[]? Dash { get; init; }
+
+    /// <summary>The marks at a line's ends; read only for the spreadsheet writers (whole workbooks), the printer draws none.</summary>
+    public Engines.Slides.LineEnd Head { get; init; }
+
+    public Engines.Slides.LineEnd Tail { get; init; }
 
     /// <summary>
     /// An outline of the shape's own (a freeform shape) instead of the preset: the paths for a box of the given width

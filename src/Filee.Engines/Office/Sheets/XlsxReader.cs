@@ -662,7 +662,14 @@ internal sealed class XlsxReader
 
         var nextRow = 0;
         if (_whole)
+        {
             _book.LeaveOut(SpreadsheetConverter.ValidationPart, xml.Element(S + "dataValidations")?.Elements(S + "dataValidation").Count() ?? 0);
+            // Each is there twice, for programs that know its properties and for others.
+            int Objects(string list, string item) => xml.Elements().Where(e => e.Name == S + list || e.Name.LocalName == "AlternateContent").Descendants(S + item)
+                .Select(e => (string?)e.Attribute("shapeId")).Distinct().Count();
+            _book.LeaveOut(SpreadsheetConverter.ControlsPart, Objects("controls", "control"));
+            _book.LeaveOut(SheetDrawingLosses.ObjectsPart, Objects("oleObjects", "oleObject"));
+        }
         Dictionary<string, SheetFormula>? shared = null;
         foreach (var row in xml.Element(S + "sheetData")?.Elements(S + "row") ?? [])
         {
@@ -729,7 +736,7 @@ internal sealed class XlsxReader
         Comments(xml, partPath, sheet);
         new XlsxConditionalFormats(_colors, _dxfs, Differential).Read(xml, sheet);
         if (_package.Target(partPath, (string?)xml.Element(S + "drawing")?.Attribute(R + "id")) is { } drawing)
-            sheet.Drawings.AddRange(XlsxDrawing.Read(_package, drawing, _theme?.Root, read: true, _charts).Drawings);
+            sheet.Drawings.AddRange(XlsxDrawing.Read(_package, drawing, _theme?.Root, read: true, _charts, _whole ? _book : null).Drawings);
         return sheet;
     }
 

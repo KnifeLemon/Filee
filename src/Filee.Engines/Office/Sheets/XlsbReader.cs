@@ -65,6 +65,8 @@ internal sealed partial class XlsbReader
     private const int SupSame = 358;
     private const int ExternSheet = 362;
     private const int SupAddin = 667;
+    private const int OleObject = 639;
+    private const int ActiveX = 644;
     private const int Font = 43;
     private const int Fmt = 44;
     private const int Fill = 45;
@@ -1127,6 +1129,12 @@ internal sealed partial class XlsbReader
                     if (top <= bottom && left <= right && (bottom > top || right > left) && bottom <= SheetPagination.MaxRow && right <= SheetPagination.MaxColumn)
                         sheet.Merges.Add(new CellRange((int)top, (int)left, (int)bottom, (int)right));
                     break;
+                case ActiveX when _whole:
+                    _book.LeaveOut(SpreadsheetConverter.ControlsPart);
+                    break;
+                case OleObject when _whole:
+                    _book.LeaveOut(SheetDrawingLosses.ObjectsPart);
+                    break;
                 case DVal when _whole:
                     _book.LeaveOut(SpreadsheetConverter.ValidationPart);
                     break;
@@ -1227,7 +1235,7 @@ internal sealed partial class XlsbReader
             ReadComments(commentsPart, sheet, SheetComments.Vml(_package, _package.Target(partPath, notes)));
         SheetComments.Threaded(_package, partPath, sheet, () => _persons ??= SheetComments.Persons(_package, _package.MainPartPath ?? "xl/workbook.bin"));
         if (_package.Target(partPath, drawing) is { } drawingPart)
-            sheet.Drawings.AddRange(XlsxDrawing.Read(_package, drawingPart, _theme?.Root, read: true, _charts).Drawings);
+            sheet.Drawings.AddRange(XlsxDrawing.Read(_package, drawingPart, _theme?.Root, read: true, _charts, _whole ? _book : null).Drawings);
         return sheet;
     }
 

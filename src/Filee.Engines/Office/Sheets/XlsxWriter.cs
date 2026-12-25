@@ -8,6 +8,7 @@ using System.Globalization;
 using System.IO.Compression;
 using System.Security;
 using System.Text;
+using Filee.Engines.Charts;
 
 namespace Filee.Engines.Office.Sheets;
 
@@ -64,7 +65,8 @@ internal static partial class XlsxWriter
         var links = SheetLinks.Names(sheets, names);
         var external = sheets.Select(_ => new List<string>()).ToList(); // each sheet's addresses: relationships of its part
         var pictures = new CellPictureFiles();
-        var drawings = sheets.Select(s => Drawing(s, pictures)).ToList();
+        var charts = new ChartParts();
+        var drawings = sheets.Select(s => Drawing(book, s, pictures, charts, links, digit)).ToList();
         var cluster = 1; // of VML shape ids: each thousand belongs to one drawing
         var headers = sheets.Select(s => HeaderPictures(book, s, pictures, ref cluster)).ToList();
         var sheetXml = sheets.Select((s, i) =>
@@ -86,6 +88,7 @@ internal static partial class XlsxWriter
             string.Concat(sheets.Select((_, i) => $"""<Override PartName="/xl/worksheets/sheet{i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>""")) +
             string.Concat(extensions.Select(e => $"""<Default Extension="{e[1..]}" ContentType="{CellPictureFiles.MediaType(e)}"/>""")) +
             string.Concat(drawings.Select((d, i) => d is null ? "" : $"""<Override PartName="/xl/drawings/drawing{i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>""")) +
+            string.Concat(charts.Parts.Select((_, i) => $"""<Override PartName="/xl/charts/chart{i + 1}.xml" ContentType="{OoxmlChartWriter.ContentType}"/>""")) +
             (notes.Any(n => n.Count > 0) || headers.Exists(h => h is not null) ? """<Default Extension="vml" ContentType="application/vnd.openxmlformats-officedocument.vmlDrawing"/>""" : "") +
             string.Concat(notes.Select((n, i) => n.Count == 0 ? "" : $"""<Override PartName="/xl/comments{i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml"/>""")) +
             "</Types>");
@@ -131,8 +134,9 @@ internal static partial class XlsxWriter
             if (drawings[i] is not { } drawing)
                 continue;
             Add(zip, $"xl/drawings/drawing{i + 1}.xml", drawing.Xml);
-            Add(zip, $"xl/drawings/_rels/drawing{i + 1}.xml.rels", Media(drawing.Files));
+            Add(zip, $"xl/drawings/_rels/drawing{i + 1}.xml.rels", DrawingRelationships(drawing));
         }
+        charts.Write(zip);
         foreach (var (name, data) in pictures.Files)
         {
             using var stream = zip.CreateEntry("xl/media/" + name, CompressionLevel.NoCompression).Open();
@@ -147,29 +151,6 @@ internal static partial class XlsxWriter
     private static string Relationships(string relationships) =>
         """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">""" +
         relationships + "</Relationships>";
-
-    /// <summary>The drawing part with the pictures of the sheet's cells and the files it shows; null for a sheet without any.</summary>
-    private static (string Xml, List<string> Files)? Drawing(Worksheet sheet, CellPictureFiles pictures)
-    {
-        const double EmuPerPoint = 12700;
-        var files = new List<string>();
-        var sb = new StringBuilder();
-        var count = 0;
-        foreach (var (row, column, cell) in sheet.Pictures())
-        {
-            var file = pictures.Name(cell.Picture!);
-            if (!files.Contains(file))
-                files.Add(file);
-            var box = cell.Picture!.PlaceIn(sheet, row, column, cell.Style);
-            var (x, y, width, height) = ((long)(box.Left * EmuPerPoint), (long)(box.Top * EmuPerPoint), (long)(box.Width * EmuPerPoint), (long)(box.Height * EmuPerPoint));
-            count++;
-            sb.Append(CultureInfo.InvariantCulture, $"<xdr:oneCellAnchor><xdr:from><xdr:col>{column}</xdr:col><xdr:colOff>{x}</xdr:colOff><xdr:row>{row}</xdr:row><xdr:rowOff>{y}</xdr:rowOff></xdr:from>")
-                .Append(CultureInfo.InvariantCulture, $"<xdr:ext cx=\"{width}\" cy=\"{height}\"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id=\"{count + 1}\" name=\"Picture {count}\"/><xdr:cNvPicPr><a:picLocks noChangeAspect=\"1\"/></xdr:cNvPicPr></xdr:nvPicPr>")
-                .Append(CultureInfo.InvariantCulture, $"<xdr:blipFill><a:blip r:embed=\"rId{files.IndexOf(file) + 1}\"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>")
-                .Append(CultureInfo.InvariantCulture, $"<xdr:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"{width}\" cy=\"{height}\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>");
-        }
-        return count == 0 ? null : ($"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="{RelationshipsNs}">{sb}</xdr:wsDr>""", files);
-    }
 
     /// <summary>&lt;hyperlinks&gt;: addresses through relationships (added to <paramref name="external"/>), places in the workbook written out.</summary>
     /// <param name="names">The sheets' names in the file by the workbook's.</param>

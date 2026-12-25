@@ -183,6 +183,18 @@ internal sealed class OdsReader
             var before = placed.GetValueOrDefault(sheet);
             if (reader.PlaceChart(frame, row, column, sheet, Math.Min(position + before, sheet.Drawings.Count)))
                 placed[sheet] = before + 1;
+            else if (whole)
+                book.LeaveOut(frame.Element(Draw + "object") is { } other && reader.IsChart(other) ? SpreadsheetConverter.ChartsPart : SheetDrawingLosses.ObjectsPart);
+        }
+        // The cells' drawings come row by row; what lies over what is in their numbers.
+        foreach (var sheet in whole ? book.Sheets : [])
+        {
+            if (sheet.Drawings.Exists(d => d.Order != 0))
+            {
+                var ordered = sheet.Drawings.OrderBy(d => d.Order).ToList();
+                sheet.Drawings.Clear();
+                sheet.Drawings.AddRange(ordered);
+            }
         }
         // Hidden sheets are read only when a conditional format's formula points to them.
         if (hidden.Count > 0 && ConditionalFormatting.SheetsPointedTo(book) is { Count: > 0 } wanted)
@@ -240,6 +252,10 @@ internal sealed class OdsReader
                 _dataStyles[name] = element;
             else if (element.Name == Draw + "gradient" && (string?)element.Attribute(Draw + "name") is { } gradientName)
                 _gradients[gradientName] = element;
+            else if (_whole && element.Name == Draw + "fill-image" && (string?)element.Attribute(Draw + "name") is { } imageName)
+                _styles[(OdsDrawing.FillImage, imageName)] = element;
+            else if (_whole && element.Name == Text + "list-style" && name is not null)
+                _styles[(OdsDrawing.ListStyle, name)] = element;
         }
     }
 
@@ -787,7 +803,7 @@ internal sealed class OdsReader
         var name = (string?)table.Attribute(Table + "name") ?? "Sheet";
         var sheet = new Worksheet(name) { WidthsInPoints = true };
         var drawings = new OdsDrawing(_zip!, read: true, styleName => Find("graphic", styleName), _defaultGraphicStyle,
-            (family, styleName) => Find(family, styleName), gradientName => _gradients.GetValueOrDefault(gradientName));
+            (family, styleName) => Find(family, styleName), gradientName => _gradients.GetValueOrDefault(gradientName), _whole ? _book : null);
         // Frames and shapes anchored to the sheet (table:shapes) sit from its top-left corner.
         foreach (var element in table.Element(Table + "shapes")?.Elements() ?? [])
             Drawing(element, 0, 0, sheet, drawings);
@@ -1026,7 +1042,13 @@ internal sealed class OdsReader
             to = (end.Top, end.Left, Math.Clamp(Points((string?)frame.Attribute(Table + "end-x")) ?? 0, 0, 100_000),
                 Math.Clamp(Points((string?)frame.Attribute(Table + "end-y")) ?? 0, 0, 100_000));
         }
-        sheet.Drawings.Insert(position, new SheetChart(chart, row, column, x, y, width, height) { To = to });
+        sheet.Drawings.Insert(position, new SheetChart(chart, row, column, x, y, width, height)
+        {
+            To = to,
+            Name = _whole ? (string?)frame.Attribute(Draw + "name") : null,
+            Description = _whole ? frame.Element(Svg + "desc")?.Value ?? frame.Element(Svg + "title")?.Value : null,
+            Order = _whole ? OdsDrawing.Order(frame) ?? 0 : 0,
+        });
         return true;
     }
 
@@ -1059,6 +1081,23 @@ internal sealed class OdsReader
         catch (InvalidDataException)
         {
             return null; // an object that isn't well-formed XML: left out, as other objects are
+        }
+    }
+
+    /// <summary>Whether an embedded object that wasn't read is a chart.</summary>
+    private bool IsChart(XElement embedded)
+    {
+        if (embedded.Element(Office + "document") is { } inline)
+            return Charts.OdfChartReader.IsChart(inline);
+        var href = (string?)embedded.Attribute(XLink + "href") ?? "";
+        href = (href.StartsWith("./", StringComparison.Ordinal) ? href[2..] : href).TrimEnd('/');
+        try
+        {
+            return _zip is not null && Charts.OdfChartReader.IsChart(Load(_zip, href + "/content.xml")?.Root);
+        }
+        catch (InvalidDataException)
+        {
+            return false;
         }
     }
 

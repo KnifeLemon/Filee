@@ -342,8 +342,8 @@ internal sealed class OdfGraphicStyles
             _ => SKStrokeJoin.Round,
         };
         return new SlideLine(new SolidFill(color), width, dash, cap, join,
-            Marker(props[Draw + "marker-start"], props[Draw + "marker-start-width"], width),
-            Marker(props[Draw + "marker-end"], props[Draw + "marker-end-width"], width));
+            Known(props[Draw + "marker-start"], props[Draw + "marker-start-width"], width),
+            Known(props[Draw + "marker-end"], props[Draw + "marker-end-width"], width));
     }
 
     /// <summary>An ODF length in points; null for none or a percentage.</summary>
@@ -375,10 +375,16 @@ internal sealed class OdfGraphicStyles
     }
 
     /// <summary>A line end marker by the kind of its shape (from its name), as wide as draw:marker-*-width.</summary>
-    private LineEnd Marker(string? name, string? markerWidth, float lineWidth)
+    private LineEnd Known(string? name, string? markerWidth, float lineWidth)
     {
         if (name is null || !_drawStyles.ContainsKey(("marker", name)))
             return LineEnd.None;
+        return Marker(name, markerWidth, lineWidth);
+    }
+
+    /// <summary>A marker by its name, as wide as draw:marker-*-width.</summary>
+    internal static LineEnd Marker(string name, string? markerWidth, float lineWidth)
+    {
         var lower = name.ToLowerInvariant();
         var kind = lower.Contains("circle") || lower.Contains("oval") ? LineEndKind.Oval
             : lower.Contains("square") || lower.Contains("diamond") ? LineEndKind.Diamond

@@ -1,13 +1,16 @@
 // Workbook → ODS (OpenDocument spreadsheet) without LibreOffice: one table per sheet with typed cells (numbers,
 // percentages, currencies, dates and times keep their value and number format as a data style, the shown text is
 // the cached text:p), booleans, text with line breaks and repeated spaces, cell styles (font, colour, fill,
-// borders, alignment), pictures that are cells' values in frames of their cells, merged cells, column widths, row heights, hidden rows and columns, and frozen rows. Opens in
+// borders, alignment), pictures that are cells' values in frames of their cells, the drawings on the sheets (OdsWriter.Drawings.cs), merged cells, column widths, row heights, hidden rows and columns, and frozen rows. Opens in
 // LibreOffice, Excel and Google Sheets.
 
 using System.Globalization;
 using System.IO.Compression;
 using System.Security;
 using System.Text;
+using Filee.Engines.Charts;
+using Filee.Engines.Documents;
+using Filee.Engines.Odf.Draw;
 
 namespace Filee.Engines.Office.Sheets;
 
@@ -28,6 +31,9 @@ internal static partial class OdsWriter
         "xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" " +
         "xmlns:xlink=\"http://www.w3.org/1999/xlink\" " +
         "xmlns:dc=\"http://purl.org/dc/elements/1.1/\" " +
+        "xmlns:presentation=\"urn:oasis:names:tc:opendocument:xmlns:presentation:1.0\" " +
+        "xmlns:dr3d=\"urn:oasis:names:tc:opendocument:xmlns:dr3d:1.0\" " +
+        "xmlns:loext=\"urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0\" " +
         "xmlns:css3t=\"http://www.w3.org/TR/css3-text/\" " +
         "xmlns:calcext=\"urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0\"";
 
@@ -38,11 +44,11 @@ internal static partial class OdsWriter
     private const int SheetColumns = 1024;
 
     /// <summary>The workbook's default font, so a workbook from Excel keeps its proportions (LibreOffice's own default is 10 pt).</summary>
-    private static string StylesXml(Workbook book, AutomaticStyles styles, PageStyles pages) => Declaration +
+    private static string StylesXml(Workbook book, AutomaticStyles styles, PageStyles pages, string drawings) => Declaration +
         $"<office:document-styles {Namespaces} office:version=\"{Version}\"><office:styles>" +
         $"<style:default-style style:family=\"table-cell\"><style:text-properties{FontName(book.DefaultFontName)}{FontSize(book.DefaultFontSize)}/></style:default-style>" +
         "<style:style style:name=\"Default\" style:family=\"table-cell\"/>" +
-        $"{styles.Named()}</office:styles>{pages.Xml()}</office:document-styles>";
+        $"{styles.Named()}{drawings}</office:styles>{pages.Xml()}</office:document-styles>";
 
     private static string FontName(string name) =>
         Escape(name.Contains(' ') ? $"'{name.Trim()}'" : name) is { Length: > 0 } clean ? $" fo:font-family=\"{clean}\" style:font-family-asian=\"{clean}\" style:font-family-complex=\"{clean}\"" : "";
@@ -59,6 +65,8 @@ internal static partial class OdsWriter
         var pictures = new CellPictureFiles();
         var body = new StringBuilder();
         var digit = 0;
+        var charts = new Dictionary<Chart, IReadOnlyDictionary<ChartSeries, ChartCells>?>(ReferenceEqualityComparer.Instance);
+        using var objects = sheets.Any(s => s.Drawings.Count > 0) ? new OdpWriter.ForSheets(DocumentLimits.Default, chart => charts.GetValueOrDefault(chart)) : null;
         if (sheets.Any(s => !s.WidthsInPoints))
         {
             using var fonts = new SheetFonts();
@@ -69,12 +77,13 @@ internal static partial class OdsWriter
         for (var i = 0; i < sheets.Count; i++)
         {
             var formulas = new SheetFormulas(book, sheets[i], written, ods: true);
-            Table(body, sheets[i], names[i], styles.Table(i != active && sheets[i].Visibility != SheetVisibility.Visible, sheets[i].RightToLeft, pages.Master(sheets[i].PageSetup)), styles, pictures, digit, sheets[i].Formulas.Count > 0 ? formulas : null, Links(book, sheets[i], written), SheetNotes.Of(book, sheets[i]).ToDictionary(n => (n.Row, n.Column)));
+            var drawings = objects is null ? [] : Drawings(book, sheets[i], names[i], objects, charts, written, digit);
+            Table(body, sheets[i], names[i], styles.Table(i != active && sheets[i].Visibility != SheetVisibility.Visible, sheets[i].RightToLeft, pages.Master(sheets[i].PageSetup)), styles, pictures, digit, sheets[i].Formulas.Count > 0 ? formulas : null, Links(book, sheets[i], written), SheetNotes.Of(book, sheets[i]).ToDictionary(n => (n.Row, n.Column)), drawings);
             body.Append(ConditionalFormats(book, sheets[i], names[i], styles, formulas)).Append(Sparklines(book, sheets[i], names[i], written)).Append("</table:table>");
         }
 
         var content = Declaration +
-                      $"<office:document-content {Namespaces} office:version=\"{Version}\"><office:automatic-styles>{styles.Xml()}</office:automatic-styles>" +
+                      $"<office:document-content {Namespaces} office:version=\"{Version}\"><office:automatic-styles>{styles.Xml()}{objects?.Styles}</office:automatic-styles>" +
                       $"<office:body><office:spreadsheet>{(sheets.Any(s => s.Formulas.Count > 0) ? ExcelRules : "")}{body}</office:spreadsheet></office:body></office:document-content>";
         var frozen = sheets.Select((s, i) => (Name: names[i], s.FrozenRows)).Where(f => f.FrozenRows > 0).ToList();
 
@@ -82,7 +91,7 @@ internal static partial class OdsWriter
         // OpenDocument rule: "mimetype" first and stored uncompressed, so the type can be read at a fixed offset.
         Add(zip, "mimetype", MimeType, CompressionLevel.NoCompression);
         Add(zip, "content.xml", content);
-        Add(zip, "styles.xml", StylesXml(book, styles, pages));
+        Add(zip, "styles.xml", StylesXml(book, styles, pages, objects?.Named ?? ""));
         var settings = frozen.Count > 0 || active > 0;
         if (settings)
             Add(zip, "settings.xml", Settings(frozen, active > 0 ? names[active] : null));
@@ -91,6 +100,16 @@ internal static partial class OdsWriter
             using var stream = zip.CreateEntry("Pictures/" + name, CompressionLevel.NoCompression).Open();
             stream.Write(data);
         }
+        var parts = objects?.Parts.ToList() ?? [];
+        foreach (var part in parts)
+        {
+            if (part.Text is { } text)
+                Add(zip, part.Path, text);
+            if (part.Bytes is not { } bytes)
+                continue;
+            using var stream = zip.CreateEntry(part.Path, CompressionLevel.NoCompression).Open();
+            stream.Write(bytes);
+        }
         Add(zip, "META-INF/manifest.xml", Declaration +
             $"<manifest:manifest xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" manifest:version=\"{Version}\">" +
             $"<manifest:file-entry manifest:full-path=\"/\" manifest:version=\"{Version}\" manifest:media-type=\"{MimeType}\"/>" +
@@ -98,6 +117,7 @@ internal static partial class OdsWriter
             "<manifest:file-entry manifest:full-path=\"styles.xml\" manifest:media-type=\"text/xml\"/>" +
             (settings ? "<manifest:file-entry manifest:full-path=\"settings.xml\" manifest:media-type=\"text/xml\"/>" : "") +
             string.Concat(pictures.Files.Select(f => $"<manifest:file-entry manifest:full-path=\"Pictures/{f.Name}\" manifest:media-type=\"{CellPictureFiles.MediaType(f.Name)}\"/>")) +
+            string.Concat(parts.Select(p => $"<manifest:file-entry manifest:full-path=\"{Escape(p.Path)}\" manifest:media-type=\"{p.MediaType}\"/>")) +
             "</manifest:manifest>");
     }
 
@@ -137,19 +157,20 @@ internal static partial class OdsWriter
     /// <param name="style">The table style, from <see cref="AutomaticStyles.Table"/>.</param>
     /// <param name="digit">The width of the default font's digits in pixels: Excel counts column widths in them.</param>
     private static void Table(StringBuilder sb, Worksheet sheet, string name, string style, AutomaticStyles styles, CellPictureFiles pictures, int digit, SheetFormulas? formulas,
-        Dictionary<(int Row, int Column), Link> links, Dictionary<(int Row, int Column), SheetNote> notes)
+        Dictionary<(int Row, int Column), Link> links, Dictionary<(int Row, int Column), SheetNote> notes, Dictionary<(int Row, int Column), string> drawings)
     {
         var standard = SheetPagination.StandardWidth(sheet, digit);
         double Points(int column) => sheet.ColumnWidths.TryGetValue(column, out var own) ? SheetPagination.WidthPoints(sheet, own, digit) : standard;
         var range = sheet.UsedRange();
-        var right = Math.Max(range?.Right ?? 0, notes.Count == 0 ? 0 : notes.Keys.Max(n => n.Column));
-        var bottom = Math.Max(range?.Bottom ?? 0, notes.Count == 0 ? 0 : notes.Keys.Max(n => n.Row));
-        foreach (var (row, column) in sheet.Formulas.Keys)
+        // What cells have besides their values: a note and the pictures, shapes and charts that start in them.
+        var extras = notes.Keys.Concat(drawings.Keys).ToHashSet();
+        var extraRows = extras.Select(e => e.Row).ToHashSet();
+        var (right, bottom) = (range?.Right ?? 0, range?.Bottom ?? 0);
+        foreach (var (row, column) in extras.Concat(sheet.Formulas.Keys))
             (right, bottom) = (Math.Max(right, column), Math.Max(bottom, row));
         var (columns, rows) = (new Spans("column", sheet.ColumnBreaks, sheet.TitleColumns, SheetPagination.MaxColumn), new Spans("row", sheet.RowBreaks, sheet.TitleRows, SheetPagination.MaxRow));
         right = Math.Max(right, columns.LastTitle);
         bottom = Math.Max(bottom, rows.LastTitle);
-        var noteRows = notes.Keys.Select(n => n.Row).ToHashSet();
         sb.Append(CultureInfo.InvariantCulture, $"<table:table table:name=\"{Escape(name)}\" table:style-name=\"{style}\"{PrintRanges(sheet, name)}>");
 
         for (var c = 0; c <= right;)
@@ -182,7 +203,7 @@ internal static partial class OdsWriter
                         covered.Add((r, c));
         }
 
-        var full = covered.Select(c => c.Item1).Concat(noteRows).ToHashSet(); // rows with something besides their cells
+        var full = covered.Select(c => c.Item1).Concat(extraRows).ToHashSet(); // rows with something besides their cells
         for (var r = 0; r <= bottom;)
         {
             var height = sheet.RowHeights.TryGetValue(r, out var points) ? points : (double?)null;
@@ -208,7 +229,7 @@ internal static partial class OdsWriter
             {
                 var cell = sheet.Get(r, c);
                 var isCovered = covered.Contains((r, c));
-                var note = noteRows.Contains(r) && notes.TryGetValue((r, c), out var found) ? Note(found, styles) : "";
+                var note = !extraRows.Contains(r) || !extras.Contains((r, c)) ? "" : (notes.TryGetValue((r, c), out var found) ? Note(found, styles) : "") + drawings.GetValueOrDefault((r, c));
                 if (isCovered && note.Length > 0)
                 {
                     sb.Append("<table:covered-table-cell>").Append(note).Append("</table:covered-table-cell>");
@@ -218,7 +239,7 @@ internal static partial class OdsWriter
                 if (isCovered || cell is null && note.Length == 0 && !anchors.ContainsKey((r, c)))
                 {
                     var count = 1;
-                    while (c + count <= right && covered.Contains((r, c + count)) == isCovered && !(noteRows.Contains(r) && notes.ContainsKey((r, c + count))) && (isCovered || sheet.Get(r, c + count) is null && !anchors.ContainsKey((r, c + count))))
+                    while (c + count <= right && covered.Contains((r, c + count)) == isCovered && !(extraRows.Contains(r) && extras.Contains((r, c + count))) && (isCovered || sheet.Get(r, c + count) is null && !anchors.ContainsKey((r, c + count))))
                         count++;
                     sb.Append(isCovered ? "<table:covered-table-cell" : "<table:table-cell").Append(Repeated("columns", count)).Append("/>");
                     c += count;
@@ -253,7 +274,7 @@ internal static partial class OdsWriter
         return sb.Append("</office:annotation>").ToString();
     }
 
-    /// <param name="note">The note on the cell, or "".</param>
+    /// <param name="note">The note on the cell and the drawings that start in it, or "".</param>
     /// <param name="frame">The picture that is the cell's value, or "".</param>
     private static void Cell(StringBuilder sb, SheetCell? cell, CellRange? merge, AutomaticStyles styles, string note, string frame, Link? link,
         (string Text, CellRange? Array)? formula)
