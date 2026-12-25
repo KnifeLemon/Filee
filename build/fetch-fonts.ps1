@@ -71,9 +71,12 @@ foreach ($name in $fonts.Keys) {
     }
 
     Write-Host "get  $name"
-    # A source can fail for a moment (a 503 has stopped whole CI jobs): once more, then the mirror. The checksum decides.
+    # A source can fail for a moment (a 503 has stopped whole CI jobs): once more, then the same commit on jsDelivr, the
+    # mirror, and the first again after a wait. The checksum decides.
+    $jsDelivr = $url -replace '^https://raw\.githubusercontent\.com/([^/]+)/([^/]+)/([^/]+)/', 'https://cdn.jsdelivr.net/gh/$1/$2@$3/'
     $actual = $null
-    foreach ($source in $url, $url, "$mirror/$expected/$name") {
+    $wait = 2
+    foreach ($source in $url, $url, $jsDelivr, "$mirror/$expected/$name", $url) {
         try {
             Invoke-WebRequest -Uri $source -OutFile $target -UseBasicParsing
             $actual = (Get-FileHash $target -Algorithm SHA256).Hash
@@ -85,7 +88,8 @@ foreach ($name in $fonts.Keys) {
         catch {
             Write-Warning "$name from ${source}: $($_.Exception.Message)"
         }
-        Start-Sleep -Seconds 2
+        Start-Sleep -Seconds $wait
+        $wait *= 2
     }
     if ($actual -ne $expected) {
         Remove-Item $target -ErrorAction SilentlyContinue
