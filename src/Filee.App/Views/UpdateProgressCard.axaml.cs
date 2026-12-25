@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Threading;
@@ -40,6 +41,17 @@ public partial class UpdateProgressCard : UserControl
         ProgressPanel.Unbind();
         _returnFocusTo?.Focus();
         _returnFocusTo = null;
+    }
+
+    /// <summary>
+    /// The window closed with the card open (Filee went to the tray): the update service outlives it and must not hold it.
+    /// </summary>
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        _returnFocusTo = null;
+        IsVisible = false;
+        ProgressPanel.Unbind();
     }
 
     /// <summary>A click on the dimmed area around the card closes it, like Esc; one on the card keeps it open.</summary>

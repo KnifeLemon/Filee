@@ -2267,4 +2267,25 @@ public class UpdateServiceTests
         Assert.False(card.IsVisible);
         Assert.Equal("10%", card.ProgressPanel.PercentText.Text);
     }
+
+    [AvaloniaFact]
+    public void UpdateProgressCard_lets_go_of_the_update_when_its_window_closes()
+    {
+        TestServices.EnsureInitialized();
+        var updates = new UpdateService(NullLogger<UpdateService>.Instance, new FakeNetwork("no network"));
+        updates.LatestVersion = "2.1.0";
+        updates.Step = UpdateStep.Downloading;
+        updates.DownloadPercent = 30;
+        var card = new Views.UpdateProgressCard();
+        var window = new Avalonia.Controls.Window { Content = card };
+        window.Show();
+        card.Show(updates, AppHost.Get<Filee.Core.Localization.ILocalizer>());
+        Assert.Equal("30%", card.ProgressPanel.PercentText.Text);
+
+        window.Close();
+        updates.DownloadPercent = 60;
+
+        Assert.False(card.IsVisible);
+        Assert.Equal("30%", card.ProgressPanel.PercentText.Text);
+    }
 }
