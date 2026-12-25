@@ -2232,4 +2232,39 @@ public class UpdateServiceTests
         updates.Step = UpdateStep.Cancelled;
         Assert.False(window.ProgressBar.IsVisible);
     }
+
+    [AvaloniaFact]
+    public void UpdateProgressCard_follows_the_update_and_closes_itself_when_it_is_over()
+    {
+        TestServices.EnsureInitialized();
+        var updates = new UpdateService(NullLogger<UpdateService>.Instance, new FakeNetwork("no network"));
+        updates.LatestVersion = "2.1.0";
+        updates.Step = UpdateStep.Downloading;
+        updates.DownloadPercent = 30;
+
+        var loc = AppHost.Get<Filee.Core.Localization.ILocalizer>();
+        var card = new Views.UpdateProgressCard();
+        Assert.False(card.IsVisible);
+
+        card.Show(updates, loc);
+        Assert.True(card.IsVisible);
+        Assert.Equal(30, card.ProgressPanel.ProgressBar.Value);
+        Assert.Equal("30%", card.ProgressPanel.PercentText.Text);
+
+        updates.DownloadPercent = 70;
+        Assert.Equal("70%", card.ProgressPanel.PercentText.Text);
+
+        // The update is over: the card closes itself.
+        updates.Step = UpdateStep.Idle;
+        Assert.False(card.IsVisible);
+
+        // Closed by the user: the card no longer follows the update, which goes on.
+        updates.Step = UpdateStep.Downloading;
+        updates.DownloadPercent = 10;
+        card.Show(updates, loc);
+        card.Hide();
+        updates.DownloadPercent = 50;
+        Assert.False(card.IsVisible);
+        Assert.Equal("10%", card.ProgressPanel.PercentText.Text);
+    }
 }

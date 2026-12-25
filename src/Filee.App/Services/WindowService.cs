@@ -1537,11 +1537,24 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         await update;
     }
 
-    /// <summary>Shows the update download progress dialog with a progress bar.</summary>
+    /// <summary>
+    /// Shows the update download progress dialog with a progress bar: a card over the main window while it is up, a window
+    /// of its own when it is hidden (in the tray) or minimized.
+    /// </summary>
     public void ShowUpdateProgress(UpdateService updates)
     {
         if (!updates.IsBusy && updates.Step == UpdateStep.Idle)
             return;
+
+        if (_main is { IsVisible: true } main && main.WindowState != WindowState.Minimized)
+        {
+            _updateNotice?.Close();
+            _updateProgress?.Close();
+            main.ShowUpdateCard(updates, loc);
+            // Opened from the tray menu, the window can be behind other programs: bring it up so the card is seen.
+            main.Activate();
+            return;
+        }
 
         if (_updateProgress is not null)
         {
@@ -1550,18 +1563,13 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         }
 
         _updateNotice?.Close();
-        var dialog = new UpdateProgressWindow(updates, loc);
-        if (_main is { IsVisible: true } main && main.WindowState != WindowState.Minimized)
+        _main?.HideUpdateCard();
+        var dialog = new UpdateProgressWindow(updates, loc)
         {
-            dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
-            dialog.Show(main);
-        }
-        else
-        {
-            dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
-            dialog.ShowInTaskbar = true;
-            dialog.Show();
-        }
+            WindowStartupLocation = WindowStartupLocation.CenterScreen,
+            ShowInTaskbar = true,
+        };
+        dialog.Show();
 
         dialog.Closed += (_, _) =>
         {
@@ -1780,6 +1788,7 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     {
         _updateNotice?.Close();
         _updateProgress?.Close();
+        _main?.HideUpdateCard();
         var updates = services.GetRequiredService<UpdateService>();
         var message = updates.LastError is UpdateVerificationException ? "update.unverified_alert" : "update.failed_alert";
         await MessageAsync(_main is { IsVisible: true } main ? main : null, loc[message]);
