@@ -421,6 +421,17 @@ public class EmbroideryStrictTests
         }
     }
 
+    [Theory]
+    [InlineData("iqp")]
+    [InlineData("max")]
+    [InlineData("emb-spx")]
+    public void Path_Only_Formats_Keep_Leading_Travel_As_A_Jump(string id)
+    {
+        var back = RoundTrip(id, Root);
+        Assert.Equal(EmbroideryCommand.Jump, (EmbroideryCommand)back.Stitches[2]);
+        Assert.True(Count(back, EmbroideryCommand.Stitch) > 0);
+    }
+
     [Fact]
     public void Zxy_Reads_Color_Change_Records()
     {

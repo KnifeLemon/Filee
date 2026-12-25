@@ -1,6 +1,7 @@
 // Registry mapping embroidery format ids to their ported readers and writers.
 
 using Filee.Engines.Embroidery.Formats;
+using static Filee.Engines.Embroidery.EmbroideryHelpers;
 using static Filee.Engines.Embroidery.EmbroideryStitchTools;
 
 namespace Filee.Engines.Embroidery;
@@ -105,12 +106,51 @@ internal static class EmbroideryCatalog
             throw new InvalidDataException($"Can't read {id} as an embroidery design.");
         var pattern = codec.Read(data);
         var maxSplitDelta = SplitMaxDelta(codec.Extension);
-        if (maxSplitDelta == 0)
+        if (maxSplitDelta > 0)
+        {
+            var (stitches, count) = CoalesceSplitLongStitches(pattern.Stitches, pattern.StitchCount, maxSplitDelta);
+            if (!ReferenceEquals(stitches, pattern.Stitches) || count != pattern.StitchCount)
+                pattern = new EmbroideryPattern(stitches, count, pattern.Threads, pattern.Metadata);
+        }
+        return codec.Extension is "iqp" or "max" or "spx" ? StripLeadingTravel(pattern) : pattern;
+    }
+
+    // Path-only encodings have no jump record: the travel from the origin to the first stitched area is stored as
+    // ordinary stitches. Collapse that leading monotone run of long steps into a Jump so it is never drawn as thread.
+    private static EmbroideryPattern StripLeadingTravel(EmbroideryPattern pattern)
+    {
+        var source = pattern.Stitches;
+        var count = pattern.StitchCount;
+        double px = 0, py = 0, totalDx = 0, totalDy = 0;
+        var lastTravel = -1;
+        for (var i = 0; i < count; i++)
+        {
+            var b = i * StitchStride;
+            if ((EmbroideryCommand)source[b + 2] != EmbroideryCommand.Stitch)
+                break;
+            var dx = source[b] - px;
+            var dy = source[b + 1] - py;
+            if (Math.Sqrt(dx * dx + dy * dy) < 40
+                || (totalDx > 0 && dx < 0) || (totalDx < 0 && dx > 0)
+                || (totalDy > 0 && dy < 0) || (totalDy < 0 && dy > 0))
+                break;
+            px = source[b];
+            py = source[b + 1];
+            totalDx += dx;
+            totalDy += dy;
+            lastTravel = i;
+        }
+        if (lastTravel < 1)
             return pattern;
-        var (stitches, count) = CoalesceSplitLongStitches(pattern.Stitches, pattern.StitchCount, maxSplitDelta);
-        return ReferenceEquals(stitches, pattern.Stitches) && count == pattern.StitchCount
-            ? pattern
-            : new EmbroideryPattern(stitches, count, pattern.Threads, pattern.Metadata);
+
+        var kept = count - lastTravel;
+        var result = new float[kept * StitchStride];
+        var last = lastTravel * StitchStride;
+        result[0] = source[last];
+        result[1] = source[last + 1];
+        result[2] = (int)EmbroideryCommand.Jump;
+        Array.Copy(source, last + StitchStride, result, StitchStride, (count - lastTravel - 1) * StitchStride);
+        return new EmbroideryPattern(result, kept, pattern.Threads, pattern.Metadata);
     }
 
     public static byte[] Write(string id, EmbroideryPattern pattern)
