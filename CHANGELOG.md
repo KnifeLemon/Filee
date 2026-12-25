@@ -202,6 +202,7 @@ zh: Windows 上也可以用快捷键转换已复制的文件或图片（在“�
 - **WordArt of slides no longer needs LibreOffice.** Filee bends text into all 40 of PowerPoint's shapes, with its colours,
   outlines and effects, and draws outlined, gradient and see-through letters. In PDFs the text can still be searched. PPTX
   files keep it as WordArt; an ODP gets Fontwork, or a picture where Fontwork can't hold it, which the note says.
+- **TIFF and JPEG XR pictures in PowerPoint and OpenDocument presentations are drawn** without LibreOffice.
 - **Effects and 3D go along between PowerPoint and OpenDocument presentations.** What an ODP file can't hold becomes a
   picture beside the shape, and the result names the few things that are lost.
 - **3D scenes of ODP and ODG files are smooth**, with highlights, and stay 3D scenes when Filee writes ODP.

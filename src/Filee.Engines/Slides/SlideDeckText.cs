@@ -3,6 +3,7 @@
 // (top to bottom, then left to right; a group's elements where the group puts them), and table cells row by row.
 // Formatting is the paragraphs' own; places, shapes and backgrounds are left to the slide renderer's pictures.
 
+using Filee.Engines.Documents;
 using Filee.Engines.Hwp.Hwpx;
 using SkiaSharp;
 
@@ -21,6 +22,7 @@ internal static class SlideDeckText
         var height = Hwp(deck.Height);
         var page = new HPage(width, height, Margin, Margin, Margin, Margin, 0, 0, 0);
         var pictures = new Dictionary<byte[], string?>(ReferenceEqualityComparer.Instance);
+        var converter = new SlidePictures();
         foreach (var slide in deck.Slides)
         {
             var section = new HSection { Page = page };
@@ -31,7 +33,7 @@ internal static class SlideDeckText
                 switch (element)
                 {
                     case SlideShape { IsPicture: true, Fill: PictureFill picture }:
-                        if (Picture(picture.Image.Data, mediaFolder, pictures) is { } file)
+                        if (Picture(picture.Image.Data, mediaFolder, pictures, converter) is { } file)
                         {
                             var paragraph = new HParagraph();
                             paragraph.Inlines.Add(new HImage(file) { Width = Hwp(box.Width), Height = Hwp(box.Height) });
@@ -80,10 +82,13 @@ internal static class SlideDeckText
     }
 
     /// <summary>Writes a picture once into the media folder; null for a kind the writers don't take.</summary>
-    private static string? Picture(byte[] data, string mediaFolder, Dictionary<byte[], string?> written)
+    private static string? Picture(byte[] data, string mediaFolder, Dictionary<byte[], string?> written, SlidePictures converter)
     {
         if (written.TryGetValue(data, out var known))
             return known;
+        var source = data;
+        if (SlidePictures.IsConverted(data))
+            data = converter.Png(data, DocumentLimits.Default.MaxPicturePixels) ?? [];
         var extension = data switch
         {
             [0x89, (byte)'P', (byte)'N', (byte)'G', ..] => ".png",
@@ -101,7 +106,7 @@ internal static class SlideDeckText
             file = Path.Combine(mediaFolder, $"slide-media-{written.Count + 1}{extension}");
             File.WriteAllBytes(file, data);
         }
-        written[data] = file;
+        written[source] = file;
         return file;
     }
 }

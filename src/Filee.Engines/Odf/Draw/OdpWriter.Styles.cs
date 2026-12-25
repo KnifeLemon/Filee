@@ -415,6 +415,7 @@ internal sealed partial class OdpWriter
         private readonly Dictionary<string, string> _paths = new(StringComparer.Ordinal);
         private readonly Dictionary<byte[], string?> _stored = new(ReferenceEqualityComparer.Instance);
         private readonly List<OdfPart> _parts = [];
+        private readonly SlidePictures _pictures = new();
         private long _bytes;
 
         /// <summary>What the pictures' files are called, before their number.</summary>
@@ -431,6 +432,10 @@ internal sealed partial class OdpWriter
             if (Kind(data) is { } kind)
             {
                 path = Add(data, limits, kind.Extension, kind.MediaType);
+            }
+            else if (SlidePictures.IsConverted(data))
+            {
+                path = _pictures.Png(data, limits.MaxPicturePixels) is { } png ? Add(png, limits) : null;
             }
             else
             {

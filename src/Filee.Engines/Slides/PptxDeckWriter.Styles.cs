@@ -319,6 +319,7 @@ internal sealed partial class PptxDeckWriter
 
     private readonly Dictionary<byte[], string?> _stored = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<string, string> _media = new(StringComparer.Ordinal);
+    private readonly SlidePictures _pictures = new();
     private long _mediaBytes;
 
     /// <summary>The name of a picture in ppt/media, stored once; null for one that can't be read.</summary>
@@ -330,6 +331,12 @@ internal sealed partial class PptxDeckWriter
         if (OdpWriter.Media.Kind(data) is { } kind)
         {
             name = Store(data, kind.Extension, kind.MediaType);
+        }
+        else if (SlidePictures.IsConverted(data))
+        {
+            // JPEG XR, which few programs but PowerPoint show.
+            if (_pictures.Png(data, _limits.MaxPicturePixels) is { } png)
+                name = Store(png, "png", "image/png");
         }
         else if (data.Length > 0)
         {

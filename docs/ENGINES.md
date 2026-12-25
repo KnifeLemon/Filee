@@ -2080,13 +2080,17 @@ a slide.
   doesn't say how text uses them: the letters run along the line in their own size, smaller only when they don't fit.
   Bent text isn't wrapped or set in columns. All 40 were compared by eye with the pictures in the standard, none with
   PowerPoint.
+- **TIFF and JPEG XR** (`SlidePictures.cs`): a TIFF's first page through ImageMagick, JPEG XR (PowerPoint's HD Photo parts)
+  through Filee's own decoder (`JpegXr/`), both as sRGB, as PNG inside a PDF or SVG. The size is read from the header first; a
+  deck's have at most 2^30 pixels together, those after that are left out. Written to PPTX and ODP a TIFF stays a TIFF, a JPEG XR
+  becomes a PNG.
 - **Pictures of slides:** the PDF options' page range and resolution (`RenderDpi`, lowered so one picture stays within
   200 million pixels), then the image options (`ImageEncoder.ApplyOptions`), one file per slide (`_p2`, ...).
 - **The check** (`SlideCapabilities.cs`) looks at the shown slides and the layouts and masters they use, leaving out
   what a fallback replaces, and names: charts the chart drawer doesn't draw without a stored picture, SmartArt without its drawing, OLE objects and
   other embedded content without a picture, ink, an `effectDag` that says more than a list of effects, solids drawn as
   wire frames (`legacyWireframe`), names of text warps and preset shapes the standard doesn't have, and TIFF and JPEG XR
-  pictures. Effects of tables, of the background and of equations, and bevelled table cells, are only counted for the
+  pictures that can't be read. Effects of tables, of the background and of equations, and bevelled table cells, are only counted for the
   note: they are not drawn, but don't send a deck to LibreOffice.
 - **Hostile input:** parts through `DocumentPackage` (part and package sizes, inflate ratio, XML depth and elements),
   `DocumentBudget` for paragraphs, objects and group nesting, pictures whose header claims more than
@@ -2547,8 +2551,8 @@ decks and documents reach ODP through the [ODP writer](#odp-writer).
   the pages with their own shapes only; which placeholder a shape is, empty ones too; names, descriptions, links of
   shapes, the shapes a connector joins; slide numbers as fields. Animations, transitions and videos are counted.
 - **The check** (`FirstUnsupported`, a pass of the reader that draws nothing) names the first chart it doesn't draw,
-  OLE or other embedded object, Fontwork without a path, form control, shape type without a preset, or SVG / TIFF
-  picture on a shown page, so such a file keeps LibreOffice's route.
+  OLE or other embedded object, Fontwork without a path, form control, shape type without a preset, or SVG
+  picture (or a TIFF or JPEG XR that can't be read) on a shown page, so such a file keeps LibreOffice's route.
 - **Hostile input:** pages up to `MaxPages`; `DocumentBudget` for paragraphs, objects and nesting (groups, links,
   lists and tables, 32 levels); a limit for the whole deck on path commands, points and equation evaluations (2
   million; a master's shapes count again for every page on it); per shape at most 100,000 path tokens and 4,096

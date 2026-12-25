@@ -15,10 +15,11 @@ internal sealed class SlideImages : IDisposable
 {
     private readonly Dictionary<byte[], SKImage?> _images = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<byte[], MetafileDrawing?> _metafiles = new(ReferenceEqualityComparer.Instance);
+    private readonly SlidePictures _pictures = new();
 
     /// <summary>
-    /// True when a picture can be drawn: an EMF or WMF, or a bitmap Skia decodes whose size stays within
-    /// <see cref="DocumentLimits.MaxPicturePixels"/>.
+    /// True when a picture can be drawn: an EMF or WMF, or a bitmap Skia or <see cref="SlidePictures"/> decodes whose size
+    /// stays within <see cref="DocumentLimits.MaxPicturePixels"/>.
     /// </summary>
     public static bool CanDraw(byte[] data, DocumentLimits limits)
     {
@@ -26,6 +27,8 @@ internal sealed class SlideImages : IDisposable
             return false;
         if (MetafileReader.Detect(data.AsSpan(0, Math.Min(data.Length, 64))) is not null)
             return true;
+        if (SlidePictures.IsConverted(data))
+            return SlidePictures.Size(data, limits.MaxPicturePixels) is not null;
         using (var stream = new MemoryStream(data, writable: false))
         {
             if (PictureSize.Read(stream) is var (w, h))
@@ -40,7 +43,9 @@ internal sealed class SlideImages : IDisposable
         if (!_images.TryGetValue(image.Data, out var decoded))
         {
             // Encoded images stay encoded: Skia's PDF backend writes a JPEG as it is.
-            decoded = MetafileReader.Detect(image.Data.AsSpan(0, Math.Min(image.Data.Length, 64))) is null ? SKImage.FromEncodedData(image.Data) : null;
+            decoded = MetafileReader.Detect(image.Data.AsSpan(0, Math.Min(image.Data.Length, 64))) is not null ? null
+                : !SlidePictures.IsConverted(image.Data) ? SKImage.FromEncodedData(image.Data)
+                : _pictures.Png(image.Data, DocumentLimits.Default.MaxPicturePixels) is { } png ? SKImage.FromEncodedData(png) : null;
             _images[image.Data] = decoded;
         }
         return decoded;
