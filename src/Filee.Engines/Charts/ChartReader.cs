@@ -316,6 +316,7 @@ internal sealed partial class ChartReader
         return new ChartSeries
         {
             Name = SeriesName(ser.Element(C + "tx")),
+            Cells = Cells(ser, scatter, xValues is not null),
             Index = (int)Math.Clamp(Number(ser.Element(C + "idx")) ?? position, 0, MaxSeries * 64),
             Categories = categories,
             CategoryLevels = levels,
@@ -334,6 +335,17 @@ internal sealed partial class ChartReader
             BubbleSizes = kind == ChartKind.Bubble ? Numbers(ser.Element(C + "bubbleSize"), out _) : null,
             Bubble3D = kind == ChartKind.Bubble && Bool(ser.Element(C + "bubble3D"), false),
         };
+    }
+
+    /// <summary>The cells a series refers to (c:f), for the spreadsheet writers.</summary>
+    private static ChartCells? Cells(XElement ser, bool scatter, bool numbers)
+    {
+        // Several sheets' names of 31 characters each, quoted, still fit.
+        string? Formula(string name) => ser.Element(C + name)?.Elements().Select(e => (string?)e.Element(C + "f"))
+            .FirstOrDefault(f => f is { Length: > 0 and <= 1024 });
+        var along = Formula(scatter ? "xVal" : "cat");
+        var cells = new ChartCells(Formula("tx"), numbers ? null : along, Formula(scatter ? "yVal" : "val"), numbers ? along : null, Formula("bubbleSize"));
+        return cells.Any ? cells : null;
     }
 
     /// <summary>Trendlines of one series kept at most.</summary>

@@ -242,10 +242,22 @@ internal sealed record ChartBinning(double? Size, int? Count, bool ClosedRight =
 /// <summary>A marker of a line or scatter series: symbol (none, circle, square, ...), size in points, style.</summary>
 internal sealed record ChartMarker(string Symbol, float Size, ChartShapeStyle Style);
 
+/// <summary>
+/// The cells of a workbook a series comes from, as formulas ("'My sheet'!$B$2:$B$9"), each null when the file has the
+/// values only: the name, the category labels, the values, a scatter or bubble series' X values, the bubbles' sizes.
+/// </summary>
+internal sealed record ChartCells(string? Name, string? Categories, string? Values, string? X, string? Sizes)
+{
+    public bool Any => (Name ?? Categories ?? Values ?? X ?? Sizes) is not null;
+}
+
 /// <summary>One series: its name, categories and values (null = blank), and how it looks.</summary>
 internal sealed class ChartSeries
 {
     public string? Name { get; init; }
+
+    /// <summary>The cells the series comes from, for the spreadsheet writers; null when the file names none.</summary>
+    public ChartCells? Cells { get; init; }
 
     /// <summary>c:idx: the series' place in the automatic colours.</summary>
     public int Index { get; init; }

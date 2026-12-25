@@ -58,6 +58,9 @@ internal sealed class BiffChartBook
     public Func<int, string?> CellFormat { get; init; } = _ => null;
 
     public bool Date1904 { get; init; }
+
+    /// <summary>A formula's tokens in A1 notation, or null; only spreadsheet → spreadsheet conversions ask for the series' cells.</summary>
+    public Func<byte[], string?>? Formula { get; init; }
 }
 
 internal sealed class BiffChartReader
@@ -128,6 +131,9 @@ internal sealed class BiffChartReader
         public int ValueCount { get; set; }
         public int BubbleCount { get; set; }
         public int? ValueFormat { get; set; }
+
+        /// <summary>The cells the name, the values, the categories and the bubble sizes come from, by the kind of their BRAI record.</summary>
+        public string?[] Cells { get; } = new string?[4];
     }
 
     /// <summary>A chart group: its ChartFormat, the record of its type and the axis group it is drawn on.</summary>
@@ -333,6 +339,10 @@ internal sealed class BiffChartReader
                         brai = child.Data.ElementAtOrDefault(0);
                         if (brai == 1 && (U16(child.Data, 2) & 1) != 0)
                             s.ValueFormat = U16(child.Data, 4);
+                        // BRAI: the kind of data, 2 = cells of a sheet, flags, number format, the formula with its length.
+                        if (brai is >= 0 and <= 3 && child.Data.Length > 8 && child.Data[1] == 2 && _book.Formula is { } words
+                            && child.Data.AsSpan(8, Math.Min(U16(child.Data, 6), child.Data.Length - 8)).ToArray() is { Length: > 0 } tokens)
+                            s.Cells[brai] = words(tokens);
                         break;
                     case SeriesTextId when brai == 0:
                         s.Name = Cut(ShortString(child.Data, 2));
@@ -575,7 +585,9 @@ internal sealed class BiffChartReader
         {
             var auto = s.Order;
             var ser = new XElement(C + "ser", new XElement(C + "idx", Val(s.Index)), new XElement(C + "order", Val(s.Order)));
-            ser.Add(new XElement(C + "tx", new XElement(C + "v", s.Name ?? $"Series{s.Index + 1}")));
+            ser.Add(new XElement(C + "tx", s.Cells[0] is { } named && s.Name is not null
+                ? new XElement(C + "strRef", new XElement(C + "f", named), new XElement(C + "strCache", new XElement(C + "ptCount", Val(1)), Point(0, s.Name)))
+                : new XElement(C + "v", s.Name ?? $"Series{s.Index + 1}")));
             ser.Add(SeriesShape(s.Format, group, auto));
             if (round && s.Format?.Child(PieFormatId) is { } explode)
                 ser.Add(new XElement(C + "explosion", Val(Math.Clamp(I16(explode.Data, 0), 0, 400))));
@@ -606,24 +618,33 @@ internal sealed class BiffChartReader
             if (scatter)
             {
                 if (categories is { Name.LocalName: "numLit" })
-                    ser.Add(new XElement(C + "xVal", categories));
-                ser.Add(new XElement(C + "yVal", values));
+                    ser.Add(new XElement(C + "xVal", Referring(categories, s.Cells[2])));
+                ser.Add(new XElement(C + "yVal", Referring(values, s.Cells[1])));
             }
             else
             {
                 if (categories is not null)
-                    ser.Add(new XElement(C + "cat", categories));
-                ser.Add(new XElement(C + "val", values));
+                    ser.Add(new XElement(C + "cat", Referring(categories, s.Cells[2])));
+                ser.Add(new XElement(C + "val", Referring(values, s.Cells[1])));
             }
             if (group.Lines && kind != RadarId)
                 ser.Add(new XElement(C + "smooth", Val((U16(s.Format?.Child(SerFmtId)?.Data ?? [], 0) & 1) != 0 ? 1 : 0)));
             if (bubble)
             {
-                ser.Add(new XElement(C + "bubbleSize", Numbers(s, 3, s.BubbleCount, null)));
+                ser.Add(new XElement(C + "bubbleSize", Referring(Numbers(s, 3, s.BubbleCount, null), s.Cells[3])));
                 ser.Add(new XElement(C + "bubble3D", Val((U16(s.Format?.Child(SerFmtId)?.Data ?? [], 0) & 2) != 0 ? 1 : 0)));
             }
             element.Add(ser);
         }
+    }
+
+    /// <summary>Values (c:numLit, c:strLit) as the cache of the cells they come from, when those are known.</summary>
+    private static XElement Referring(XElement literal, string? cells)
+    {
+        if (cells is null)
+            return literal;
+        var kind = literal.Name.LocalName[..3];
+        return new XElement(C + (kind + "Ref"), new XElement(C + "f", cells), new XElement(C + (kind + "Cache"), literal.Elements()));
     }
 
     /// <summary>The cached numbers of one kind (1 values, 3 bubble sizes) of a series as c:numLit, with their format.</summary>

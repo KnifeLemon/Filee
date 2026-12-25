@@ -35,6 +35,7 @@
 using System.Globalization;
 using System.Xml.Linq;
 using Filee.Engines.Documents;
+using Filee.Engines.Office.Sheets;
 using SkiaSharp;
 using OdfNames = Filee.Engines.Hwp.Hwpx.Odt.Odf;
 
@@ -82,6 +83,9 @@ internal sealed class OdfChartReader
     private readonly List<List<Cell>> _table = [];
     private string? _tableName;
     private long _points;
+
+    /// <summary>The cells the categories come from, as a formula, or null.</summary>
+    private string? _categoryCells;
 
     /// <summary>The last bubble series' chart:domain ranges (Y, X), for the series that leave them out.</summary>
     private List<string?> _domains = [];
@@ -157,6 +161,7 @@ internal sealed class OdfChartReader
         // One list of category labels, shared by every series.
         IReadOnlyList<string?>? categories = Range((string?)xAxis?.Element(C + "categories")?.Attribute(Table + "cell-range-address"), 0, byColumn: true)
             ?.Select(c => (string?)Cut(c.Text)).ToList();
+        _categoryCells = Formula((string?)xAxis?.Element(C + "categories")?.Attribute(Table + "cell-range-address"));
         var horizontal = On(plotProps, "vertical");
         var seriesSource = Attr(plotProps, C + "series-source") ?? "columns";
 
@@ -457,9 +462,16 @@ internal sealed class OdfChartReader
             marker = new ChartMarker(tick ? "dash" : "none", 7, new ChartShapeStyle { Fill = color, Line = new ChartLine(color) });
             shape = shape with { Line = ChartLine.Hidden };
         }
+        var own = Formula((string?)element.Attribute(C + "values-cell-range-address"));
+        var named = new ChartCells(Formula((string?)element.Attribute(C + "label-cell-address")), kind is ChartKind.Scatter or ChartKind.Bubble ? null : _categoryCells,
+            bubbleY is not null ? Formula(_domains.ElementAtOrDefault(0)) : own,
+            kind == ChartKind.Bubble ? Formula(_domains.ElementAtOrDefault(1))
+                : kind == ChartKind.Scatter ? Formula((string?)element.Element(C + "domain")?.Attribute(Table + "cell-range-address")) : null,
+            kind == ChartKind.Bubble ? own : null);
         return new ChartSeries
         {
             Name = label is [var cell, ..] ? Cut(cell.Text) : null,
+            Cells = named.Any ? named : null,
             Index = position,
             Categories = kind is ChartKind.Scatter or ChartKind.Bubble ? null : categories,
             XValues = xValues,
@@ -529,10 +541,10 @@ internal sealed class OdfChartReader
     private List<ChartSeries>? SurfaceBlock(XElement element, ChartTextStyle text)
     {
         var address = (string?)element.Attribute(C + "values-cell-range-address");
-        if (string.IsNullOrWhiteSpace(address) || address.Contains(' ', StringComparison.Ordinal))
+        if (string.IsNullOrWhiteSpace(address) || Pieces(address, ' ').Count != 1)
             return null;
-        var ends = address.Split(':');
-        if (ends.Length != 2 || Reference(ends[0]) is not { } start || Reference(ends[1]) is not { } end)
+        var ends = Pieces(address.Trim(), ':');
+        if (ends.Count != 2 || Reference(ends[0]) is not { } start || Reference(ends[1]) is not { } end)
             return null;
         var (rows, columns) = (Math.Abs(end.Row - start.Row) + 1, Math.Abs(end.Column - start.Column) + 1);
         if (rows < 2 || columns < 2)
@@ -896,12 +908,12 @@ internal sealed class OdfChartReader
         if (string.IsNullOrWhiteSpace(address) || _table.Count == 0 && _sheets is null)
             return null;
         var cells = new List<Cell>();
-        foreach (var part in address.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        foreach (var part in Pieces(address, ' '))
         {
-            var ends = part.Split(':');
-            if (ends.Length > 2 || Reference(ends[0]) is not { } start)
+            var ends = Pieces(part, ':');
+            if (ends.Count is 0 or > 2 || Reference(ends[0]) is not { } start)
                 return null;
-            var end = ends.Length == 2 ? Reference(ends[1]) ?? start : start;
+            var end = ends.Count == 2 ? Reference(ends[1]) ?? start : start;
             var tableName = start.Table ?? end.Table;
             var sheet = tableName is not null && tableName != _tableName ? _sheets?.Invoke(tableName) : null;
             if (tableName is not null && tableName != _tableName && sheet is null)
@@ -947,11 +959,44 @@ internal sealed class OdfChartReader
         return cells.Count == 0 ? null : cells;
     }
 
+    /// <summary>The pieces of an address between separators outside the quotes of a sheet's name ("'My sheet'.B2").</summary>
+    private static List<string> Pieces(string address, char separator)
+    {
+        var pieces = new List<string>();
+        var (start, quoted) = (0, false);
+        for (var i = 0; i <= address.Length; i++)
+        {
+            if (i < address.Length && address[i] == '\'')
+                quoted = !quoted;
+            if (i < address.Length && (quoted || address[i] != separator))
+                continue;
+            if (i > start)
+                pieces.Add(address[start..i]);
+            start = i + 1;
+        }
+        return pieces;
+    }
+
+    /// <summary>
+    /// A range of one of the spreadsheet's sheets as a formula ("'My sheet'!$B$2:$B$9"), for the spreadsheet writers; null
+    /// for the chart's own table, for several ranges and without a spreadsheet around the chart.
+    /// </summary>
+    private string? Formula(string? address)
+    {
+        if (address is null or { Length: > 1024 } || _sheets is null || Pieces(address, ' ') is not [var only] || Pieces(only, ':') is not { Count: 1 or 2 } ends
+            || Reference(ends[0]) is not { Table: { } table } start || table == _tableName)
+            return null;
+        if ((ends.Count == 2 ? Reference(ends[1]) : start) is not { } end || end.Table is not null && end.Table != table)
+            return null;
+        return SheetLinks.Quote(table) + "!" + SheetLinks.Fixed(new CellRange(Math.Min(start.Row, end.Row), Math.Min(start.Column, end.Column), Math.Max(start.Row, end.Row), Math.Max(start.Column, end.Column)));
+    }
+
     /// <summary>A cell reference ("local-table.$B$2", "'My table'.B2", ".$B$5"): its table (null when not named) and 0-based row and column.</summary>
     private static (string? Table, int Row, int Column)? Reference(string text)
     {
         var dot = text.LastIndexOf('.');
-        var table = dot > 0 ? text[..dot].Trim('$').Trim('\'') : null;
+        var table = dot > 0 ? text[..dot].Trim('$') : null;
+        table = table is ['\'', .., '\''] ? table[1..^1].Replace("''", "'", StringComparison.Ordinal) : table?.Trim('\'');
         var cell = (dot >= 0 ? text[(dot + 1)..] : text).Replace("$", "", StringComparison.Ordinal);
         var letters = 0;
         while (letters < cell.Length && char.IsAsciiLetter(cell[letters]))

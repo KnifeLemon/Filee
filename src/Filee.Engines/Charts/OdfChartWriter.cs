@@ -40,7 +40,9 @@ internal static class OdfChartWriter
             or ChartKind.Scatter or ChartKind.Radar or ChartKind.Bubble) && chart.Plots.Any(p => p.Series.Count > 0);
 
     /// <summary>The content.xml of the chart object, <paramref name="width"/> × <paramref name="height"/> points; null when it can't be written.</summary>
-    public static string? Content(Chart chart, float width, float height)
+    /// <param name="source">Where the values are, for a chart on a sheet: ".." in the spreadsheet around it (<paramref name="cells"/>), "." in its own table.</param>
+    /// <param name="cells">The cells the series come from, all of them, as addresses ("'My sheet'.$B$2:.$B$9"); the chart's own table is a copy then.</param>
+    public static string? Content(Chart chart, float width, float height, string? source = null, IReadOnlyDictionary<ChartSeries, ChartCells>? cells = null)
     {
         if (!CanWrite(chart))
             return null;
@@ -96,7 +98,7 @@ internal static class OdfChartWriter
 
         var body = new StringBuilder();
         var area = Style($"<style:graphic-properties{Fill(chart.Area, SKColors.White)}{Stroke(chart.Area.Line, hidden: true)}/>" + Text(chart.Text));
-        body.Append($"<chart:chart svg:width=\"{Pt(width)}\" svg:height=\"{Pt(height)}\" chart:class=\"{Class(first)}\" chart:style-name=\"{area}\">");
+        body.Append($"<chart:chart{(source is null ? "" : $" xlink:href=\"{source}\" xlink:type=\"simple\"")} svg:width=\"{Pt(width)}\" svg:height=\"{Pt(height)}\" chart:class=\"{Class(first)}\" chart:style-name=\"{area}\">");
         if (chart.Title is { Lines.Count: > 0 } title)
         {
             var titleStyle = Style(Text(title.Style));
@@ -130,13 +132,15 @@ internal static class OdfChartWriter
             plotProperties.Append($" chart:gap-width=\"{first.GapWidth.ToString(CultureInfo.InvariantCulture)}\" chart:overlap=\"{first.Overlap.ToString(CultureInfo.InvariantCulture)}\"");
         plotProperties.Append(LabelProperties(first.Labels));
         var plotStyle = Style($"<style:chart-properties chart:series-source=\"columns\"{plotProperties}/>");
-        body.Append($"<chart:plot-area chart:style-name=\"{plotStyle}\" table:cell-range-address=\"{Table}.$A$1:.${Letters(columns.Count - 1)}${(rows + 1).ToString(CultureInfo.InvariantCulture)}\" chart:data-source-has-labels=\"both\">");
+        var whole = cells is not null ? "" : $" table:cell-range-address=\"{Table}.$A$1:.${Letters(columns.Count - 1)}${(rows + 1).ToString(CultureInfo.InvariantCulture)}\" chart:data-source-has-labels=\"both\"";
+        body.Append($"<chart:plot-area chart:style-name=\"{plotStyle}\"{whole}>");
+        var labels = cells is null ? Range(0) : series.Select(s => cells.GetValueOrDefault(s.Series)?.Categories).FirstOrDefault(c => c is not null) is { } named ? OdfXml.Escape(named) : null;
 
         if (!pie)
         {
             var categoryAxis = chart.Axis(first.AxisIds.ElementAtOrDefault(0));
             var valueAxis = chart.Axis(first.AxisIds.ElementAtOrDefault(1));
-            body.Append(Axis("x", "primary-x", categoryAxis, scatter ? null : Range(0), Style));
+            body.Append(Axis("x", "primary-x", categoryAxis, scatter ? null : labels, Style));
             body.Append(Axis("y", "primary-y", valueAxis, null, Style));
             if (chart.Plots.FirstOrDefault(p => Secondary(first, p)) is { } second)
                 body.Append(Axis("y", "secondary-y", chart.Axis(second.AxisIds[1]), null, Style));
@@ -144,13 +148,17 @@ internal static class OdfChartWriter
         else
         {
             // A pie's categories go along its x axis too.
-            body.Append($"<chart:axis chart:dimension=\"x\" chart:name=\"primary-x\"><chart:categories table:cell-range-address=\"{Range(0)}\"/></chart:axis>");
+            body.Append($"<chart:axis chart:dimension=\"x\" chart:name=\"primary-x\">{(labels is null ? "" : $"<chart:categories table:cell-range-address=\"{labels}\"/>")}</chart:axis>");
         }
 
         for (var i = 0; i < series.Count; i++)
         {
             var (plot, s) = series[i];
             var (values, x, y, label) = addresses[i];
+            var from = cells?.GetValueOrDefault(s);
+            // A bubble series' own values are its sizes.
+            var valueCells = from is null ? Range(values) : OdfXml.Escape((plot.Kind == ChartKind.Bubble ? from.Sizes : from.Values) ?? "");
+            var labelCell = from is null ? Table + Cell(label, 0) : from.Name is { } nameCell ? OdfXml.Escape(nameCell) : null;
             var color = s.Style.Fill is { } own && own != SKColors.Transparent ? own : chart.Palette.Color(s.Index);
             var properties = new StringBuilder();
             if (plot.Kind is ChartKind.Line or ChartKind.Scatter or ChartKind.Radar)
@@ -166,14 +174,14 @@ internal static class OdfChartWriter
                 : Stroke(s.Style.Line, hidden: false);
             var graphic = plot.Kind is ChartKind.Pie or ChartKind.Doughnut ? "" : $"<style:graphic-properties{Fill(s.Style, color)}{line}/>";
             var seriesStyle = Style($"<style:chart-properties{properties}/>{graphic}");
-            body.Append($"<chart:series chart:style-name=\"{seriesStyle}\" chart:values-cell-range-address=\"{Range(values)}\" chart:label-cell-address=\"{Table}{Cell(label, 0)}\" chart:class=\"{Class(plot)}\"");
+            body.Append($"<chart:series chart:style-name=\"{seriesStyle}\" chart:values-cell-range-address=\"{valueCells}\"{(labelCell is null ? "" : $" chart:label-cell-address=\"{labelCell}\"")} chart:class=\"{Class(plot)}\"");
             if (Secondary(first, plot))
                 body.Append(" chart:attached-axis=\"secondary-y\"");
             body.Append('>');
             if (y is { } yColumn)
-                body.Append($"<chart:domain table:cell-range-address=\"{Range(yColumn)}\"/>");
+                body.Append($"<chart:domain table:cell-range-address=\"{(from is null ? Range(yColumn) : OdfXml.Escape(from.Values ?? ""))}\"/>");
             if (x is { } xColumn)
-                body.Append($"<chart:domain table:cell-range-address=\"{Range(xColumn)}\"/>");
+                body.Append($"<chart:domain table:cell-range-address=\"{(from is null ? Range(xColumn) : OdfXml.Escape(from.X ?? ""))}\"/>");
             // Points: their own fills, a pie's slices each in its colour.
             var points = s.Values.Count;
             if (plot.VaryColors || s.Points.Count > 0 || s.Explosion.Count > 0)
