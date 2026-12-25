@@ -162,6 +162,19 @@ zh: 图片预设可以在每张图片上加上你的标志，并按所在位置�
   Word, ODT, HTML and EPUB, and show in the PDF of all of them. TXT and Markdown have the base text alone. 글자 겹치기 and
   Word's enclosed characters (a number or letter in a circle or square) go both ways between HWP, HWPX and Word.
 
+### Presentations
+
+- **Shadows, blur and 3D of slides no longer need LibreOffice.** Filee draws inner and preset shadows, blurred shapes,
+  effects on text, and shapes in 3D with their bevels, materials and lighting, in PDF, pictures, SVG, EMF and WMF. The text
+  can still be selected. The standard doesn't say how a bevel or a light looks, so PowerPoint's may differ a little.
+- **Text casts shadows and is reflected.** The text of a shape without a fill takes the shape's shadow or glow, and a
+  reflection shows the text too.
+- **Effects and 3D go along between PowerPoint and OpenDocument presentations.** What an ODP file can't hold becomes a
+  picture beside the shape, and the result names the few things that are lost.
+- **3D scenes of ODP and ODG files are smooth**, with highlights, and stay 3D scenes when Filee writes ODP.
+- **Charts keep more in ODP files**: trendlines, error bars, number formats, gradients, patterns, and the angle a 3D chart
+  is seen from. Pies run the right way round.
+
 ### Spreadsheets
 
 - **Pictures inside shapes print as Excel shows them**. A picture that fills an oval, a star or any other preset shape
