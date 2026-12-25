@@ -124,6 +124,12 @@ public interface IPlatformServices
     string DescribeForegroundWindow() => "";
 
     /// <summary>
+    /// For the log after a shortcut read the selection (#2432): how many items the file manager reported, how many
+    /// were kept as files, and where they were read. No paths. Empty where the platform doesn't tell.
+    /// </summary>
+    string DescribeLastSelection() => "";
+
+    /// <summary>
     /// The user's Downloads folder, where files dragged from a browser are saved unless Settings says otherwise.
     /// Windows asks the shell (the folder can be moved); elsewhere ~/Downloads.
     /// </summary>

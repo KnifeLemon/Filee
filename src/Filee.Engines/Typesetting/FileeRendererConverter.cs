@@ -83,7 +83,7 @@ public sealed partial class FileeRendererConverter : IConverter, ICapabilityChec
     /// </summary>
     private static readonly (string Format, string[] Sources)[] Intermediates =
     [
-        ("csv", ["har", "ics", "json", "jsonl", "plist", "toml", "vcf", "xml", "yaml",
+        ("csv", ["har", "ics", "json", "jsonl", "plist", "ris", "toml", "vcf", "xml", "yaml",
             "fit", "geojson", "gpkg", "gpx", "kml", "kmz", "osm", "rtz", "shp"]),
         ("html", ["eml", "msg"]),
         ("md", ["adoc", "man", "tex", "typ"]),

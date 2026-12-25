@@ -40,6 +40,7 @@ public sealed partial class TriggerGestureViewModel : ObservableObject
         RecordLabel = loc["triggers.record"];
         RecordingLabel = loc["triggers.recording"];
         SystemLabel = loc["triggers.threshold_system"];
+        ClipboardNote = loc[ClipboardNoteKey(OperatingSystem.IsWindows())];
 
         Enabled = gesture.Enabled;
         Kind = Kinds.First(k => k.Value == gesture.Kind);
@@ -71,6 +72,11 @@ public sealed partial class TriggerGestureViewModel : ObservableObject
     public string CtrlLabel => OperatingSystem.IsMacOS() ? "⌃ Control" : "Ctrl";
     public string AltLabel => OperatingSystem.IsMacOS() ? "⌥ Option" : "Alt";
     public bool ClipboardAvailable { get; }
+
+    /// <summary>What the clipboard switch does, naming the system's own way to take a screenshot.</summary>
+    public string ClipboardNote { get; }
+
+    internal static string ClipboardNoteKey(bool windows) => windows ? "triggers.clipboard_note_windows" : "triggers.clipboard_note";
 
     [ObservableProperty] private bool _enabled;
 
