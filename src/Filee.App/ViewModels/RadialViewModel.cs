@@ -223,6 +223,7 @@ public sealed partial class RadialViewModel(UserDataStore store, ILocalizer loc,
         HitBackground = "Transparent";
         ApplyAppearance();
         _checked = true;
+        _omitSameFormat = true;
 
         // A Shapefile selected with its .dbf, .shx, ... picks the donut of the .shp, not the one for unknown files, and
         // counts as one file. A DVD in the drive (the disc's root, #1606) is shown as its VIDEO_TS.IFO, whose video and
@@ -245,7 +246,8 @@ public sealed partial class RadialViewModel(UserDataStore store, ILocalizer loc,
         var off = TurnedOffBesides(store.Settings.TurnedOffFields, formats);
         LabelScale = ToolbarProfile.ClampLabelScale(profile?.LabelScale ?? 1);
         DefaultShow = profile?.LabelShow ?? LabelShow.Auto;
-        // Both faces follow the same rule: a slice that can't convert these files is greyed out and says why.
+        // Both faces follow the same rule: a slice that can't convert these files is greyed out, unless it merely
+        // converts them into their own format, which is left out.
         _front = BuildFace(profile?.PresetIds ?? [], formats, off);
         (_back, _backIds, _formats, _off) = (null, [.. profile?.BackPresetIds ?? []], formats, off);
         var load = ++_loads;
@@ -282,6 +284,7 @@ public sealed partial class RadialViewModel(UserDataStore store, ILocalizer loc,
         _example = null;
         IsClickMode = false;
         IsConnectMode = false;
+        _omitSameFormat = false;
         Files = [];
         DonutOpacity = 1;
         HitBackground = "Transparent";
@@ -441,15 +444,23 @@ public sealed partial class RadialViewModel(UserDataStore store, ILocalizer loc,
 
     // Slices are judged against the files (LoadPreview for a profile without extensions has none to judge against).
     private bool _checked = true;
+    private bool _omitSameFormat;
 
     private bool HasGroups(IEnumerable<string> presetIds) => presetIds.Any(id => store.FindPreset(id)?.IsGroup == true);
 
     private Face BuildFace(IEnumerable<string> presetIds, IReadOnlyList<FileFormat> formats, IReadOnlySet<string> off)
     {
+        // When every dropped file has the same format, a conversion into that very format is left out rather than
+        // shown as disabled "Already {format}". The Settings editor previews still show every configured slice.
+        string? alreadyReason = _omitSameFormat && _checked && formats.Count > 0 && formats.All(f => f.Id == formats[0].Id)
+            ? loc.Format("error.already_format", formats[0].DisplayName) : null;
+        bool Omitted(Preset p) => alreadyReason is not null && !p.IsGroup && !p.IsTool && !p.IsCopyToFolder
+            && availability.Check(p, formats) == alreadyReason;
+
         var presets = presetIds
             .Select(store.FindPreset)
             .OfType<Preset>()
-            .Where(p => FormatFields.IsShown(p, off))
+            .Where(p => FormatFields.IsShown(p, off) && !Omitted(p))
             .ToList();
 
         var subPresets = presets
@@ -463,7 +474,7 @@ public sealed partial class RadialViewModel(UserDataStore store, ILocalizer loc,
         for (var i = presets.Count - 1; i >= 0; i--)
         {
             var children = subPresets[i];
-            subPresets[i] = children.Where(p => FormatFields.IsShown(p, off)).ToList();
+            subPresets[i] = children.Where(p => FormatFields.IsShown(p, off) && !Omitted(p)).ToList();
             if (presets[i].IsGroup && children.Count > 0 && subPresets[i].Count == 0)
             {
                 presets.RemoveAt(i);
