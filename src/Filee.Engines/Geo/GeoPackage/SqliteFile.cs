@@ -1,6 +1,7 @@
 // Minimal, read-only SQLite 3 database reader built directly from the public SQLite file-format specification
 // (https://www.sqlite.org/fileformat2.html), with no native or third-party SQLite dependency.
-// Reads only what GeoPackage vector tables need: the 100-byte header, table B-tree interior (0x05) and leaf (0x0D)
+// Reads only what GeoPackage vector tables and Audacity projects (#1767) need: the 100-byte header, table B-tree
+// interior (0x05) and leaf (0x0D)
 // pages, cell payload overflow chains, record headers and serial types, and column names, DEFAULT literals, and
 // INTEGER PRIMARY KEY rowid aliases from sqlite_schema's CREATE TABLE statements. Pages are read on demand from a
 // FileStream so large files are never loaded whole into memory; a sidecar -wal file is ignored (only the main database
@@ -189,6 +190,92 @@ internal sealed class SqliteFile : IDisposable
         var visited = new HashSet<uint>();
         foreach (var row in ScanPage(table.RootPage, depth: 0, visited, table.Columns, maxTextBytes, cancellationToken))
             yield return row;
+    }
+
+    /// <summary>
+    /// Looks up one row by its rowid, descending the table's B-tree, so no other row's payload is read. Repeated lookups
+    /// don't use up the budgets of a scan: each is bounded by <see cref="SqliteLimits"/> on its own.
+    /// </summary>
+    public bool TryReadRow(SqliteTableSchema table, long rowId, CancellationToken cancellationToken, out SqliteRow row)
+    {
+        row = default;
+        if (table.WithoutRowId)
+            throw Damaged($"WITHOUT ROWID table {table.Name}");
+        var pageNumber = table.RootPage;
+        if (pageNumber == 0)
+            return false;
+
+        for (var depth = 0; ; depth++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (depth > _limits.MaxBTreeDepth)
+                throw Damaged($"B-tree depth > {_limits.MaxBTreeDepth}");
+            if (pageNumber < 1 || pageNumber > (uint)_pageCount)
+                throw Damaged($"page {pageNumber}");
+
+            var page = ReadPageBytes(pageNumber);
+            var headerOffset = pageNumber == 1 ? HeaderSize : 0;
+            var pageType = page[headerOffset];
+            if (pageType is not (TableInteriorPage or TableLeafPage))
+                throw Damaged($"page type 0x{pageType:X2}");
+            var interior = pageType == TableInteriorPage;
+            var cellCount = BinaryPrimitives.ReadUInt16BigEndian(page.AsSpan(headerOffset + 3, 2));
+            var pointerStart = headerOffset + (interior ? 12 : 8);
+            var pointerEnd = pointerStart + cellCount * 2;
+            if (cellCount > _limits.MaxCellsPerPage || pointerEnd > _usableSize)
+                throw Damaged($"cell count {cellCount}");
+
+            // The first cell whose key is rowId or more: an interior cell's left child holds the rows up to its key.
+            var (low, high) = (0, (int)cellCount);
+            while (low < high)
+            {
+                var middle = (low + high) / 2;
+                var at = CellOffset(middle);
+                long key;
+                if (interior)
+                {
+                    at += 4;
+                    key = ReadVarint(page.AsSpan(0, _usableSize), ref at);
+                }
+                else
+                {
+                    _ = ReadVarint(page.AsSpan(0, _usableSize), ref at);
+                    key = ReadVarint(page.AsSpan(0, _usableSize), ref at);
+                }
+                if (key < rowId)
+                    low = middle + 1;
+                else
+                    high = middle;
+            }
+
+            if (interior)
+            {
+                pageNumber = BinaryPrimitives.ReadUInt32BigEndian(page.AsSpan(low < cellCount ? CellOffset(low) : headerOffset + 8, 4));
+                continue;
+            }
+            if (low == cellCount)
+                return false;
+
+            var pos = CellOffset(low);
+            var payloadSize = ReadVarint(page.AsSpan(0, _usableSize), ref pos);
+            if (ReadVarint(page.AsSpan(0, _usableSize), ref pos) != rowId)
+                return false;
+            if (payloadSize < 0 || payloadSize > _stream.Length)
+                throw Damaged("payload size");
+            if (payloadSize > _limits.MaxPayloadBytes)
+                throw new ConversionRefusedException("error.gpkg_too_large", $"{_limits.MaxPayloadBytes / (1L << 20)} MB");
+            var payload = ReadLeafPayload(page, pageNumber, pos, (int)payloadSize, cancellationToken);
+            var (values, defaults) = (_valuesTotal, _defaultsTotal);
+            row = new SqliteRow(rowId, DecodeRecord(payload, rowId, table.Columns, _limits.MaxTextBytes));
+            (_valuesTotal, _defaultsTotal) = (values, defaults);
+            return true;
+
+            int CellOffset(int index)
+            {
+                var offset = BinaryPrimitives.ReadUInt16BigEndian(page.AsSpan(pointerStart + index * 2, 2));
+                return offset >= pointerEnd && offset + 4 <= _usableSize ? offset : throw Damaged("cell offset");
+            }
+        }
     }
 
     public void Dispose()

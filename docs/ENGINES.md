@@ -34,7 +34,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | Document tables | built in | **DOCX (+ DOCM/DOTX/DOTM), DOC (+ DOT/WPS), ODT (+ OTT, FODT), RTF, HWP, HWPX, HTML, MHTML, UYAP (UDF) → XLSX, ODS, CSV** (#1016, #1588): each table on its own sheet, numbers and dates as real values, merged cells, borders, fill, alignment and column widths kept |
 | E-mail | built in (MimeKit, MsgReader) | **EML, Outlook MSG → HTML** (headers + body, inline pictures), **TXT**, **ZIP** (the attachments); **MSG → EML**; **Outlook PST → ZIP / folder** (one EML per message, in its PST folders); **MHTML → HTML** (the saved page in one file, pictures inlined; on to PDF, DOCX, HWPX, TXT, Markdown, EPUB from there) |
 | Signed files | built in (System.Security.Cryptography.Pkcs) | **P7M → the signed file inside** (CMS / PKCS #7, CAdES: Italian e-invoices `*.xml.p7m`, signed PDFs `*.pdf.p7m`), then on from its format (P7M → PDF → JPG); the signature isn't checked |
-| Data | built in (System.Text.Json, YamlDotNet, Tomlyn, System.Xml) | **JSON, JSON Lines, YAML, TOML, XML, CSV ↔ each other** (CSV for tables); **vCard, iCalendar ↔ CSV**; **property lists (.plist, XML and binary) → each of them and TXT**; **Access Jet 4 databases (.mdb) → JSON**; **Sogou Pinyin dictionaries (.scel) → TXT, Rime YAML**; **NEXUS, FASTA, PHYLIP sequence alignments ↔ each other**; **SnapGene DNA (.dna) → FASTA, GenBank (.gb)**; FreeMASTER oscilloscope TXT → CSV; spreadsheets, contacts and events reach JSON / YAML / TOML / XML through CSV |
+| Data | built in (System.Text.Json, YamlDotNet, Tomlyn, System.Xml) | **JSON, JSON Lines, YAML, TOML, XML, CSV ↔ each other** (CSV for tables); **vCard, iCalendar ↔ CSV**; **RIS references (.ris) → CSV**; **property lists (.plist, XML and binary) → each of them and TXT**; **Access Jet 4 databases (.mdb) → JSON**; **Sogou Pinyin dictionaries (.scel) → TXT, Rime YAML**; **NEXUS, FASTA, PHYLIP sequence alignments ↔ each other**; **SnapGene DNA (.dna) → FASTA, GenBank (.gb)**; FreeMASTER oscilloscope TXT → CSV; spreadsheets, contacts and events reach JSON / YAML / TOML / XML through CSV |
 | Final Cut Pro XML | built in | **Final Cut Pro X timelines (`.fcpxml`, 1.6–1.11) → Final Cut Pro 7 XML (`.xml`, `<xmeml version="4">`)** for Adobe Premiere Pro and DaVinci Resolve: sequence frame rate and timecode, spine clips, gaps, connected clips on higher video / extra audio tracks, synchronized clips (`sync-clip`) with their video and separate sound trimmed to the sync clip's window, disabled clips, stereo audio tracks linked to picture; clips with only their picture or only their sound on (`srcEnable`), the picked clip of an audition; transitions become cuts, speed changes stay normal speed, and the first project sequence is converted. Titles, generators and multicam (`mc-clip`) are left out, with a notice; clips connected to a title or a multicam clip are kept |
 | **E-books** | built in | **EPUB, MOBI/AZW/AZW3/PRC, FB2, HTMLZ, TXTZ, CHM, PDB, PML, TCR, RB, SNB, OEB → EPUB, AZW3, MOBI, PDB, PML, TCR, RB, SNB, HWPX (→ PDF), TXT, HTML, Markdown, FB2, HTMLZ, TXTZ**; HTML, Markdown, TXT, DOCX → EPUB/AZW3/MOBI/PDB/PML/TCR/RB/SNB/FB2/HTMLZ/TXTZ; HTML → TXT; comics CBZ/CBR/CB7/CBT/CBC → PDF, EPUB, CBZ; PDF → CBZ; ZIP → CBZ, RAR → CBR (copied as they are); AZW4 → PDF; **EPUB ↔ KEPUB** (Kobo) |
 | **Drawings** | built in | **Visio VSDX, ODG, OTG, FODG → PDF, SVG, PNG** with the slide renderer (a page per drawing page; see [Drawings](#drawings-visio-odg)); **XPS, OpenXPS → PDF, SVG, PNG** with Filee's own XPS reader ([XPS reader](#xps-and-openxps-reader)); **OFD → PDF, SVG, PNG**, every page as the file places it ([OFD pages](#ofd-pages-pdf-and-pictures)); **Excel chart templates (CRTX) → PDF, SVG, PNG** with the [chart drawer](#charts); **interactive whiteboards (IWB) and SMART Notebook → PDF, SVG, PNG, ODP, PPTX (+ PPSX, POTX, PPTM, PPSM, POTM)** ([Interactive whiteboards](#interactive-whiteboards-iwb-smart-notebook)); **mind maps (FreeMind / Freeplane MM, XMind, MindManager MMAP) → PDF, SVG, PNG** drawn as maps, a page per sheet ([Mind maps](#mind-maps)); **SVG, EMF, WMF, VSDX, PDF, slide decks, whiteboards and mind maps → ODG, OTG, FODG** ([ODG output](#odg-output)); **SVG, VSDX, ODG, whiteboards and mind maps → EMF, WMF**, and **EMF ↔ WMF**, with Filee's own metafile writers ([EMF / WMF output](#emf--wmf-output)); a binary `.vsd` and a drawing with what the readers don't draw yet (charts, OLE objects, 3D) keep LibreOffice's route |
@@ -45,6 +45,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | **Subtitles** | built in | **SRT, ASS/SSA, WebVTT, SAMI (SMI), LRC, KuGou KRC, TTML, MicroDVD, SCC → SRT, ASS, WebVTT, SAMI, LRC, TTML, MicroDVD, TXT**, always UTF-8 (Korean CP949 / EUC-KR files read correctly); **Blu-ray picture subtitles (`.sup`)** read by Filee's own PGS reader, and **the subtitles of a DVD image or folder (`.iso`, `.ifo`)** by its DVD subpicture reader, text recognized with Tesseract or Apple Vision (see *Text recognition (OCR)*) |
 | Color palettes | built in | **PAL (RIFF, JASC-PAL or a raw 768-byte palette), GIMP GPL, Adobe ACT → GPL, ACT**, a list of HEX codes (**TXT, JSON**) or a **swatch (SVG**; → PNG, JPG, PDF from there), see [below](#color-palettes-pal-gpl-act) |
 | **MIDI** | built in | **Standard MIDI files (`.mid`, `.midi`, format 0 and 1, or RIFF RMID) → MusicXML 4.0 partwise (`.musicxml`)**, see [below](#midi--musicxml) |
+| **Audacity projects** | built in | **Audacity 3 and 4 projects (`.aup3`, `.aup4`) → 32-bit float WAV**, then FFmpeg to the other audio formats, see [below](#audacity-projects) |
 | 3D models (SharpGLTF for glTF) | built in (library) | **GLB, glTF, STL, OBJ (+ MTL), 3MF, PLY ↔ each other**; FBX, 3DS → each of them; → PNG, JPG, … (an isometric preview) |
 | Pictures to 3D relief | built in | **PNG, JPG, WEBP, … (every picture ImageMagick reads) → GLB, glTF, STL, OBJ, 3MF, PLY**: a relief, brighter areas higher |
 | **Geospatial vector data** | built in | **GeoJSON, KML, KMZ, GPX, RTZ, Shapefile ↔ each other and CSV** (longitude / latitude or WKT); Garmin FIT (activities), OpenStreetMap XML (`.osm`) and OGC GeoPackage vector tables (`.gpkg`), all read only, → each of them and CSV; projected Shapefiles and GeoPackages (UTM, Web Mercator, Lambert, Albers) are converted to WGS 84; through CSV to XLSX, JSON, … (see below) |
@@ -4038,6 +4039,15 @@ Start (or End when no Start); offsets in other years, including past years, may 
 VTIMEZONE definition is not preserved, and only these columns are supported rather than arbitrary calendar data.
 VALARM, X-properties, VJOURNAL, VFREEBUSY, binary attachments and other unsupported properties are lost.
 
+**RIS references** (`Data/RisReferences.cs`, own parser, read only, #2386): the lists Zotero, EndNote, Mendeley and
+journal sites export → CSV, one row per reference, with these 19 columns: `Type`, `Title`, `Authors`, `Editors`,
+`Year`, `Date`, `Publication`, `Volume`, `Issue`, `Pages`, `Publisher`, `Place`, `DOI`, `ISSN / ISBN`, `URL`,
+`Language`, `Keywords`, `Abstract`, `Notes`. Where programs use different tags for the same thing (`TI` / `T1`,
+`PY` / `Y1`, `JF` / `T2` / `JO`), the first one with a value counts; repeated authors, keywords, notes and links are
+joined with `; `. `Type` keeps the RIS code (`JOUR`, `BOOK`, …), dates are written as ISO 8601, and page ranges with an
+en dash, since spreadsheets read `3-12` as a date. Values that go on over several lines are joined, and a missing `ER`
+line is tolerated. Other tags (accession numbers, attachments, custom fields) are left out.
+
 ## Color palettes (PAL, GPL, ACT)
 
 The palette engine (`Palettes/PaletteConverter.cs`, id `palette`, #1615) reads a palette into one list of colours and
@@ -4054,6 +4064,24 @@ writes it again. It needs no external program.
 
 A `.pal` in any other layout (some programs wrote their own, with headers of their own) is refused as unsupported
 instead of being guessed at. Files over 1 MB are not palettes and are refused too.
+
+## Audacity projects
+
+The Audacity engine (`Media/Audacity/`, id `audacity`, #1767) reads Audacity 3 and 4 projects (`.aup3`, `.aup4`):
+SQLite databases, read with Filee's own reader (`Geo/GeoPackage/SqliteFile.cs`), with the layout in Audacity's binary
+XML and the audio in `sampleblocks` (16-bit, 24-bit and 32-bit float). It places the clips, applies clip and track
+gain, volume envelopes, pan, mute and solo, and mixes the tracks down at the project's rate to a 32-bit float WAV,
+which FFmpeg turns into MP3, M4A, FLAC and the rest.
+
+- **Not Audacity's own export:** realtime effects and time tracks aren't applied, and time-stretched or pitch-shifted
+  clips are left out. The file's result says so, with how many.
+- The mix is mono when every audible track is mono and centred, else stereo. Sums over full scale stay in the float
+  WAV; nothing is normalised, so an integer format such as FLAC clips them.
+- Unsaved work (the `autosave` table) and committed changes in a `-wal` file beside the project are read; neither file
+  is changed.
+- **Limits:** 256 tracks, 10,000 clips, 200,000 blocks and envelope points, a 32 MB document, and a mix of at most
+  12 hours and the 4 GB a WAV holds (about 3 hours 20 minutes of stereo at 44.1 kHz).
+- The old `.aup` format (XML beside a `_data` folder) isn't read.
 
 ## MIDI → MusicXML
 

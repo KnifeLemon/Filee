@@ -593,9 +593,9 @@ internal static class SettingsMigrations
     /// The steps of the built-in engines (Filee 3.0) start at 200, so 2.x has the numbers up to 199 for its own. Builds of
     /// their branch had them at 150 to 168 until 2026-12-25 and saved schemas up to 168: these numbers say what the ones
     /// 50 higher do (<see cref="Renumbered"/>), and main's steps from 150 on haven't run. No released Filee has saved
-    /// them. 150 to 155 are main's; when a release takes more numbers, this range starts after them.
+    /// them. 150 to 157 are main's; when a release takes more numbers, this range starts after them.
     /// </summary>
-    private static bool HasBranchNumbers(int schema) => schema is >= 156 and <= 168;
+    private static bool HasBranchNumbers(int schema) => schema is >= 158 and <= 168;
 
     /// <summary>
     /// Builds of the branch from before main's 147–149 (Filee 2.8.0) had steps of their own under those numbers and saved
@@ -1684,6 +1684,12 @@ internal static class SettingsMigrations
         // v155: Excalidraw drawings (.excalidraw, #2480) learn the vector donut; custom claims stay put.
         if (from < 155 || branchNumbers)
             changed |= LearnExtensions(profiles, out _, ["excalidraw"]);
+        // v156: Audacity projects (.aup4, .aup3, #1767) learn the audio donut; custom claims stay put.
+        if (from < 156 || branchNumbers)
+            changed |= LearnExtensions(profiles, out _, ["aup4", "aup3"]);
+        // v157: RIS references (.ris, #2386) learn the data donut; custom claims stay put.
+        if (from < 157 || branchNumbers)
+            changed |= LearnExtensions(profiles, out _, ["ris"]);
         // v203: UYAP documents (.udf, #1338) learn their documents donut; custom claims stay put.
         if (from < 203)
             changed |= LearnExtensions(profiles, out _, ["udf"]);
