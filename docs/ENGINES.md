@@ -33,7 +33,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | G-code | built in | **G-code (3D printers, CNC machines) → PDF** (vector), **SVG**, PNG, JPG, WEBP, TIFF, …: the toolpath from above or isometric, or the preview the slicer saved in the file |
 | **Subtitles** | built in | **SRT, ASS/SSA, WebVTT, SAMI (SMI), LRC, KuGou KRC, TTML, MicroDVD, SCC → SRT, ASS, WebVTT, SAMI, LRC, TTML, MicroDVD, TXT**, always UTF-8 (Korean CP949 / EUC-KR files read correctly); **Blu-ray picture subtitles (`.sup`)** read by Filee's own PGS reader, and **the subtitles of a DVD image or folder (`.iso`, `.ifo`)** by its DVD subpicture reader, text recognized with Tesseract or Apple Vision (see *Text recognition (OCR)*) |
 | Color palettes | built in | **PAL (RIFF, JASC-PAL or a raw 768-byte palette), GIMP GPL, Adobe ACT → GPL, ACT**, a list of HEX codes (**TXT, JSON**) or a **swatch (SVG**; → PNG, JPG, PDF from there), see [below](#color-palettes-pal-gpl-act) |
-| **MIDI** | built in | **Standard MIDI files (`.mid`, `.midi`, format 0 and 1, or RIFF RMID) → MusicXML 4.0 partwise (`.musicxml`)**, see [below](#midi--musicxml) |
+| **MIDI** | built in | **Standard MIDI files (`.mid`, `.midi`, format 0 and 1, or RIFF RMID) → MusicXML 4.0 partwise (`.musicxml`); MusicXML (`.musicxml`) and compressed MusicXML (`.mxl`) → Standard MIDI format 1 (`.mid`)**, see [below](#midi--musicxml--mxl) |
 | **Audacity projects** | built in | **Audacity 3 and 4 projects (`.aup3`, `.aup4`) → 32-bit float WAV**, then FFmpeg to the other audio formats, see [below](#audacity-projects) |
 | 3D models (SharpGLTF for glTF) | built in (library) | **GLB, glTF, STL, OBJ (+ MTL), 3MF, PLY ↔ each other**; FBX, 3DS → each of them; → PNG, JPG, … (an isometric preview) |
 | Pictures to 3D relief | built in | **PNG, JPG, WEBP, … (every picture ImageMagick reads) → GLB, glTF, STL, OBJ, 3MF, PLY**: a relief, brighter areas higher |
@@ -1812,11 +1812,12 @@ which FFmpeg turns into MP3, M4A, FLAC and the rest.
   12 hours and the 4 GB a WAV holds (about 3 hours 20 minutes of stereo at 44.1 kHz).
 - The old `.aup` format (XML beside a `_data` folder) isn't read.
 
-## MIDI → MusicXML
+## MIDI ↔ MusicXML / MXL
 
-The MIDI engine (`Music/MidiConverter.cs`, id `midi`, #382) reads Standard MIDI Files (`.mid`, `.midi`, SMF formats 0
-and 1, plus RIFF-wrapped `RMID` containers) and writes uncompressed **MusicXML 4.0 partwise** (`.musicxml`) without
-external tools or audio synthesis.
+The MIDI engine (`Music/MidiConverter.cs`, id `midi`, #382, #2236) reads Standard MIDI Files (`.mid`, `.midi`, SMF
+formats 0 and 1, plus RIFF-wrapped `RMID` containers) and writes uncompressed **MusicXML 4.0 partwise** (`.musicxml`);
+it also reads **MusicXML** (`.musicxml`) and compressed **MXL** (`.mxl`) and writes **Standard MIDI File format 1**
+(`.mid`) without external tools or audio synthesis.
 
 - **Reading**: parses `MThd`/`MTrk` chunks (unknown chunks skipped), 4-byte VLQs, running status, channel note events
   (with note-on velocity 0 as note-off), SysEx skipped by length, and meta events for tempo (`0x51`), time signature
@@ -1834,6 +1835,42 @@ external tools or audio synthesis.
   chords (`<chord/>`); overlapping notes move to a second voice per staff (further overlaps truncate the earlier note
   at the new onset). Notes crossing barlines or non-standard lengths are split and tied, gaps become rests
   (`<rest measure="yes"/>` for silent measures), and accidentals use sharps in sharp keys / C and flats in flat keys.
+
+- **MusicXML / MXL → MIDI**: `MusicXmlToMidi.cs` reads uncompressed MusicXML with `BoundedXml` and reads MXL only
+  through `META-INF/container.xml`, which must name one MusicXML rootfile (duplicate entries, unsafe or escaping ZIP
+  paths, missing files, ambiguous MusicXML rootfiles and damaged ZIPs are refused with `error.musicxml_invalid`).
+  The XML reader ignores DTDs without fetching external entities, never accesses local paths, and keeps Filee's
+  bounded XML limits (256 MB part, 1 GB package, 1000 levels; `error.document_too_large`), with the 2,000,000
+  element budget checked while the document is read. MusicXML limits: 256 parts, 20,000 measures per part / 400,000
+  in all, 200,000 notes, 64 pitched voice streams, 32 repeat passes and 400,000 measures visited during repeat
+  expansion (`error.musicxml_too_large`); no notes is `error.musicxml_empty`.
+  Supported semantics: `score-partwise`, parts and measures, divisions changes, positive integer durations and rests,
+  integer pitch alterations, `<chord/>`, `<backup>`, `<forward>`, independent voices, multiple parts sharing the score
+  origin (identical measure sequences use their order; differing layouts align by the shared `number` attributes,
+  including implicit pickup and non-numeric numbers), ties (`<tie type="start|stop">`) merged into one note, tempo from
+  `<sound tempo>` or metronome beat-unit/dots, tempo/time/key meta events (key signatures in major/minor modes; other
+  modes are omitted with the simplified notice) and `<transpose>` chromatic/octave-change. Written key signatures are
+  moved to concert pitch with the part's transpose before the shared MIDI key meta events are written; sounding pitches
+  use the same transpose. Positions are exact rational quarter notes converted once to 960 ticks per quarter (round half
+  up), so changing divisions and long scores do not accumulate errors from individual note durations; final quantization
+  is still per note. Forward/backward repeats, repeat counts and numbered endings expand into one playback order
+  shared by all parts (as many passes as the highest ending; a backward repeat without a forward one goes back to where
+  the last repeat ended), with the played-measure budget enforced during expansion. Nested or disagreeing repeat
+  layouts, layouts in which some measure would never be played, and `<sound dacapo>`, `dalsegno`, `tocoda`, `coda`, `segno`, `fine` jumps are not expanded: the score
+  plays linearly once with `notice.musicxml_simplified`. Unpitched notes are skipped (their time position is kept) with
+  the same notice; pitched parts still convert. Tempo/time/key events that land on one MIDI tick keep the last event and
+  set the simplified notice when they differ; they are not refused as too large. Notes whose quantized events would
+  overlap on the same channel and pitch are refused with `error.musicxml_unsupported`. MIDI events are ordered with
+  note-offs before note-ons at the same tick. Format 1 has one conductor track and one track per part. Up to 15 pitched
+  voice streams get their own channel (channels 0–8 and 10–15); with more streams, voices of one part share that part's
+  channel, and more than 15 separate pitched parts are refused with `error.musicxml_unsupported`.
+  `score-timewise`, non-controlling measures, composite time signatures with multiple beat groups, part layouts whose
+  differing measure numbers cannot be aligned by shared unique numbers, per-staff or octave-doubled transposition and
+  microtonal alterations are refused with `error.musicxml_unsupported` instead of silently reordered or approximated.
+  Grace/cue notes are skipped and dynamics, articulations, ornaments, fermatas and instrument changes
+  (`<midi-instrument>`) are not written into MIDI; one `notice.musicxml_simplified` notes that. Instrument
+  programs/banks and MusicXML channel 10 percussion mapping are not implemented. A failed or cancelled conversion
+  writes through a temporary file and leaves an existing output untouched.
 
 ## CAD drawings (DWG, DXF)
 

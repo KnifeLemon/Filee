@@ -1,5 +1,5 @@
-// Standard MIDI (.mid, .midi) and MusicXML (.musicxml, #382): specialist audio-pro formats, palette-only MusicXML
-// preset, schema 122 migration without taking custom claims, and non-waveform audio guards.
+// Standard MIDI (.mid, .midi), MusicXML (.musicxml) and compressed MusicXML (.mxl): specialist audio-pro formats,
+// palette-only MIDI/MusicXML presets, shared preset versions, and non-waveform audio guards.
 
 using Filee.Core.Formats;
 using Filee.Core.Gallery;
@@ -14,11 +14,11 @@ public class MidiFormatTests
     [Theory]
     [InlineData("sonata.mid")]
     [InlineData("SONATA.MIDI")]
-    public void Midi_files_are_read_only_specialist_audio_pro_formats(string name)
+    public void Midi_files_are_read_and_write_specialist_audio_pro_formats(string name)
     {
         var format = FormatRegistry.Detect(name);
         Assert.NotNull(format);
-        Assert.Equal(("mid", "MIDI", FormatCategory.Audio, false),
+        Assert.Equal(("mid", "MIDI", FormatCategory.Audio, true),
             (format.Id, format.DisplayName, format.Category, format.Writable));
         Assert.Equal(FormatGrade.Specialist, FormatFields.GradeOf(format));
         Assert.Equal(["audio-pro"], FormatFields.Of(format).Select(f => f.Id));
@@ -39,6 +39,20 @@ public class MidiFormatTests
         Assert.Equal("audio", ProfileSelector.Select(BuiltInData.CreateProfiles(), [name])?.Id);
     }
 
+    [Theory]
+    [InlineData("score.mxl")]
+    [InlineData("SCORE.MXL")]
+    public void Mxl_files_are_read_only_specialist_audio_pro_formats(string name)
+    {
+        var format = FormatRegistry.Detect(name);
+        Assert.NotNull(format);
+        Assert.Equal(("mxl", "MXL (compressed MusicXML)", FormatCategory.Audio, false, true),
+            (format.Id, format.DisplayName, format.Category, format.Writable, format.Readable));
+        Assert.Equal(FormatGrade.Specialist, FormatFields.GradeOf(format));
+        Assert.Equal(["audio-pro"], FormatFields.Of(format).Select(f => f.Id));
+        Assert.Equal("audio", ProfileSelector.Select(BuiltInData.CreateProfiles(), [name])?.Id);
+    }
+
     [Fact]
     public void Built_in_musicxml_preset_lives_in_the_palette_after_ringtone_on_no_donut()
     {
@@ -51,6 +65,20 @@ public class MidiFormatTests
         Assert.Equal("musicxml", preset.TargetFormat);
         Assert.DoesNotContain(BuiltInData.CreateProfiles(),
             p => p.PresetIds.Contains("to-musicxml") || p.BackPresetIds?.Contains("to-musicxml") == true);
+    }
+
+    [Fact]
+    public void Built_in_midi_preset_lives_in_the_palette_after_musicxml_on_no_donut()
+    {
+        var presets = BuiltInData.CreatePresets();
+        var ids = presets.Select(p => p.Id).ToList();
+
+        Assert.Equal(ids.IndexOf("to-musicxml") + 1, ids.IndexOf("to-mid"));
+        var preset = presets.Single(p => p.Id == "to-mid");
+        Assert.Equal("MIDI", preset.Name);
+        Assert.Equal("mid", preset.TargetFormat);
+        Assert.DoesNotContain(BuiltInData.CreateProfiles(),
+            p => p.PresetIds.Contains("to-mid") || p.BackPresetIds?.Contains("to-mid") == true);
     }
 
     [Fact]
@@ -109,12 +137,40 @@ public class MidiFormatTests
     }
 
     [Fact]
-    public void Shared_preset_versions_lists_mid_and_musicxml_under_next()
+    public void Existing_libraries_learn_mxl_and_the_midi_target_without_taking_custom_claims()
+    {
+        var presets = BuiltInData.CreatePresets();
+        var profiles = BuiltInData.CreateProfiles();
+        var audio = profiles.Single(p => p.Id == "audio");
+        audio.Extensions.Remove("mxl");
+        presets.RemoveAll(p => p.Id == "to-mid");
+
+        Assert.True(SettingsMigrations.ApplyToLibrary(157, presets, profiles));
+        Assert.Contains("mxl", audio.Extensions);
+        Assert.Single(presets, p => p.Id == "to-mid");
+        Assert.False(SettingsMigrations.ApplyToLibrary(157, presets, profiles));
+
+        audio.Extensions.Remove("mxl");
+        profiles.Insert(0, new ToolbarProfile { Id = "my-scores", Name = "Scores", Extensions = ["MXL"] });
+        Assert.False(SettingsMigrations.ApplyToLibrary(157, presets, profiles));
+        Assert.DoesNotContain("mxl", audio.Extensions, StringComparer.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Shared_preset_versions_lists_mid_musicxml_and_mxl()
     {
         Assert.True(SharedPresetVersions.Formats.TryGetValue("mid", out var midVersion));
         Assert.Equal("2.7.0", midVersion);
         Assert.True(SharedPresetVersions.Formats.TryGetValue("musicxml", out var xmlVersion));
         Assert.Equal("2.7.0", xmlVersion);
+        Assert.Equal("2.9.0", SharedPresetVersions.Formats["mxl"]);
+        Assert.Equal("2.9.0", SharedPresetVersions.Targets["mid"]);
+        var bundle = new PresetBundle
+        {
+            Presets = [new Preset { Id = "shared-to-mid", TargetFormat = "mid" }],
+            Profiles = [new ToolbarProfile { Id = "shared-scores", Extensions = ["mxl"] }],
+        };
+        Assert.Equal("2.9.0", SharedPresetVersions.Of(bundle, new Version("2.5.0")));
     }
 
     [Fact]
@@ -125,8 +181,10 @@ public class MidiFormatTests
         Assert.False(FormatRegistry.IsSound("png"));
         Assert.False(FormatRegistry.IsSound("mid"));
         Assert.False(FormatRegistry.IsSound("musicxml"));
+        Assert.False(FormatRegistry.IsSound("mxl"));
         Assert.False(FormatRegistry.Get("mid").IsSound);
         Assert.False(FormatRegistry.Get("musicxml").IsSound);
+        Assert.False(FormatRegistry.Get("mxl").IsSound);
 
         Assert.False(AskedRingtone.IsSound("song.mid"));
         Assert.False(AskedRingtone.IsSound("song.musicxml"));

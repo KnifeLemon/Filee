@@ -402,10 +402,12 @@ public static class FormatRegistry
         new("xm", "XM (FastTracker 2 module)", FormatCategory.Audio, ["xm"], Writable: false),
         new("it", "IT (Impulse Tracker module)", FormatCategory.Audio, ["it"], Writable: false),
         new("s3m", "S3M (Scream Tracker 3 module)", FormatCategory.Audio, ["s3m"], Writable: false),
-        // Standard MIDI files (#382): note events read by Filee itself and written as MusicXML notation (no audio synthesis).
-        new("mid", "MIDI", FormatCategory.Audio, ["mid", "midi"], Writable: false, Sound: false),
-        // MusicXML 4.0 partwise sheet music (#382), written from MIDI by Filee itself.
+        // Standard MIDI files (#382, #2236): note events read and written by Filee itself as notation, no audio synthesis.
+        new("mid", "MIDI", FormatCategory.Audio, ["mid", "midi"], Sound: false),
+        // MusicXML 4.0 partwise sheet music (#382, #2236), read to MIDI and written from MIDI by Filee itself.
         new("musicxml", "MusicXML", FormatCategory.Audio, ["musicxml"], Sound: false),
+        // Compressed MusicXML (.mxl, #2236), read only: the ZIP container's selected rootfile is read as MusicXML.
+        new("mxl", "MXL (compressed MusicXML)", FormatCategory.Audio, ["mxl"], Writable: false, Sound: false),
         // Audacity 3 and 4 projects (#1767): SQLite databases that Filee reads itself and mixes down to WAV. Not a sound
         // stream, so FFmpeg and the other audio tools never open one.
         new("aup4", "Audacity project", FormatCategory.Audio, ["aup4", "aup3"], Writable: false, Sound: false),
