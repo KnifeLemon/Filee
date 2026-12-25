@@ -34,6 +34,7 @@ ko: 사진 프리셋에 로고 워터마크를 넣을 수 있어요. 사진이 �
 ko: Audacity 프로젝트(.aup4, .aup3)를 MP3, M4A 등 오디오로 변환할 수 있어요 (실시간 효과는 적용되지 않아요)
 ko: 참고문헌 파일(.ris)을 CSV와 엑셀 표로 변환할 수 있어요
 ko: 윈도우에서도 복사한 파일이나 이미지를 단축키로 변환할 수 있어요 (설정의 단축키에서 켜세요)
+ko: 선택한 파일 단축키를 RustyFiles, Total Commander 같은 다른 파일 관리자에서도 쓸 수 있어요 (윈도우, 설정에서 켜세요)
 en: In File Explorer, Ctrl + Alt + Space no longer leaves out one of the selected files
 en: Conversions no longer wait forever after the history could not be saved
 en: A TIFF saved with layers in Photoshop becomes one picture, not one per layer
@@ -48,6 +49,7 @@ en: Picture presets can put your logo on every picture, white or black to stand 
 en: Audacity projects (.aup4, .aup3) convert to MP3, M4A and other audio; realtime effects aren't applied
 en: Reference files (.ris) convert to CSV and Excel tables
 en: On Windows too, a shortcut can convert the files or picture you copied (turn it on in Settings → Shortcuts)
+en: The shortcut for selected files works in other file managers such as RustyFiles and Total Commander (Windows, turn it on in Settings)
 zh: 在资源管理器中按 Ctrl + Alt + Space 打开圆环时，不再漏掉一个选中的文件
 zh: 历史记录无法保存后，后续转换不再一直等待
 zh: Photoshop 保存的分层 TIFF 会转换成一张图片，不再每个图层一张
@@ -62,6 +64,7 @@ zh: 图片预设可以在每张图片上加上你的标志，并按所在位置�
 zh: Audacity 项目（.aup4、.aup3）可转换为 MP3、M4A 等音频（不应用实时效果）
 zh: 参考文献文件（.ris）可转换为 CSV 和 Excel 表格
 zh: Windows 上也可以用快捷键转换已复制的文件或图片（在“设置 → 快捷操作”中开启）
+zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他文件管理器（Windows，需在设置中开启）
 -->
 
 ### New formats
@@ -100,6 +103,11 @@ zh: Windows 上也可以用快捷键转换已复制的文件或图片（在“�
   with **Convert what's on the clipboard** turned on, and the donut opens with them. A copied picture, such as a
   screenshot, works too. The results go back on the clipboard. No shortcut does this until you turn it on in
   Settings → Shortcuts.
+
+- **The shortcut for selected files works in other file managers** (by @YusufMntm, #2504). Turn on **Copy the
+  selection in other file managers** in Settings → Shortcuts. Where Filee knows the file manager (RustyFiles, Files,
+  Total Commander and others), the shortcut then sends Ctrl + C, opens the donut with the copied files and puts your
+  clipboard back. Windows only, off by default.
 
 - **Logo watermark for pictures** (by @lightscape-jm, #2093). Picture presets have a **Watermark** card: choose a
   PNG, WebP or SVG logo and its place (nine spots, with the arrow keys too), size and margin (as parts of each

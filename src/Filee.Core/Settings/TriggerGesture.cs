@@ -92,6 +92,14 @@ public sealed class TriggerGesture
     public bool Clipboard { get; set; }
 
     /// <summary>
+    /// <see cref="TriggerKind.KeyChord"/> only, on Windows (<c>SupportsCopySelection</c>), ignored when
+    /// <see cref="Clipboard"/> is on: in a known file manager other than Explorer, whose selection can't be read, the
+    /// shortcut sends Ctrl + C, takes the copied files and puts the clipboard back. No other window is ever sent keys
+    /// (Ctrl + C stops the program running in a terminal). Off unless the user turns it on.
+    /// </summary>
+    public bool CopySelection { get; set; }
+
+    /// <summary>
     /// <see cref="TriggerKind.KeyChord"/> only: the shortcut opens "Clean" on the files (or, with <see cref="Clipboard"/>,
     /// on the screenshot on the clipboard, whose cleaned copy goes back on it) instead of the donut. Off by default.
     /// </summary>

@@ -175,6 +175,26 @@
                     </DockPanel>
                   </DockPanel>
 
+                  <!-- Keyboard shortcut: in a file manager whose selection can't be read, copies it with Ctrl + C -->
+                  <DockPanel IsVisible="{Binding UsesCopySelection}" VerticalAlignment="Center">
+                    <ToggleSwitch DockPanel.Dock="Right" OnContent="{x:Null}" OffContent="{x:Null}" MinWidth="0" Margin="12,0,0,0"
+                                  VerticalAlignment="Center" IsChecked="{Binding CopySelection}"
+                                  AutomationProperties.Name="{DynamicResource triggers.copy_selection}"
+                                  AutomationProperties.HelpText="{DynamicResource triggers.copy_selection_note}" />
+                    <DockPanel HorizontalAlignment="Left" VerticalAlignment="Center">
+                      <Button DockPanel.Dock="Right" Classes="icon info" Margin="0,-3" ToolTip.Tip="{DynamicResource triggers.copy_selection_note}"
+                              AutomationProperties.Name="{DynamicResource triggers.copy_selection_note}">
+                        <PathIcon Width="14" Height="14" Data="{StaticResource Icon.Info}" />
+                        <Button.Flyout>
+                          <Flyout Placement="BottomEdgeAlignedLeft">
+                            <TextBlock Classes="caption" MaxWidth="320" TextWrapping="Wrap" Text="{DynamicResource triggers.copy_selection_note}" />
+                          </Flyout>
+                        </Button.Flyout>
+                      </Button>
+                      <TextBlock Text="{DynamicResource triggers.copy_selection}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                    </DockPanel>
+                  </DockPanel>
+
                   <!-- Keyboard shortcut: opens "Clean" (redact, remove metadata, shrink) instead of the donut -->
                   <DockPanel IsVisible="{Binding UsesKey}" VerticalAlignment="Center">
                     <ToggleSwitch DockPanel.Dock="Right" OnContent="{x:Null}" OffContent="{x:Null}" MinWidth="0" Margin="12,0,0,0"

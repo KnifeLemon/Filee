@@ -996,6 +996,8 @@
 "triggers.clipboard": "Converti il contenuto degli appunti",
 "triggers.clipboard_note": "Prima i file copiati, altrimenti un'immagine copiata (uno screenshot fatto tenendo premuto Control). Il risultato la sostituisce negli appunti, pronto da incollare; il risultato di un'immagine viene salvato dove finiscono i file dal browser. Se non c'è nessuno dei due, non succede nulla.",
 "triggers.clipboard_note_windows": "Prima i file copiati, altrimenti un'immagine copiata (uno screenshot fatto con Stamp o Win+Maiusc+S). Il risultato la sostituisce negli appunti, pronto da incollare; il risultato di un'immagine viene salvato dove finiscono i file dal browser. Se non c'è nessuno dei due, non succede nulla.",
+"triggers.copy_selection": "Copia la selezione negli altri gestori di file",
+"triggers.copy_selection_note": "Nei gestori di file che Filee conosce diversi da Esplora file (RustyFiles, Files, Total Commander e altri), la scorciatoia invia Ctrl + C per copiare i file selezionati, poi ripristina gli appunti. Nessun tasto viene mai inviato ad altre finestre.",
 "triggers.late_modifier": "Apri anche se i tasti vengono premuti durante il trascinamento",
 "triggers.late_modifier_note": "Disattivato: i tasti contano solo se sono già premuti prima di premere il pulsante del mouse. Quelli premuti durante il trascinamento restano al gestore file, ad esempio per copiare invece di spostare.",
 "triggers.recording_key": "Premi un tasto…",

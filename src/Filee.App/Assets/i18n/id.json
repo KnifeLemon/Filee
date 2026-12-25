@@ -997,6 +997,8 @@
   "triggers.clipboard": "Konversi isi papan klip",
   "triggers.clipboard_note": "File yang disalin lebih dulu; jika tidak ada, gambar yang disalin (tangkapan layar yang diambil sambil menahan Control). Hasilnya menggantikannya di papan klip, siap ditempel; hasil dari gambar disimpan di tempat file dari browser disimpan. Jika keduanya tidak ada, tidak terjadi apa-apa.",
   "triggers.clipboard_note_windows": "File yang disalin lebih dulu; jika tidak ada, gambar yang disalin (tangkapan layar yang diambil dengan PrintScreen atau Win+Shift+S). Hasilnya menggantikannya di papan klip, siap ditempel; hasil dari gambar disimpan di tempat file dari browser disimpan. Jika keduanya tidak ada, tidak terjadi apa-apa.",
+  "triggers.copy_selection": "Salin pilihan di pengelola file lain",
+  "triggers.copy_selection_note": "Di pengelola file yang dikenal Filee selain Explorer (RustyFiles, Files, Total Commander, dan lainnya), pintasan mengirim Ctrl + C untuk menyalin file yang dipilih, lalu mengembalikan papan klip Anda. Tombol tidak pernah dikirim ke jendela lain.",
   "triggers.late_modifier": "Buka juga jika tombol ditekan saat menyeret",
   "triggers.late_modifier_note": "Mati: tombol pengubah hanya dihitung jika sudah ditahan sebelum tombol mouse ditekan. Tombol yang ditekan saat menyeret diserahkan ke pengelola file, misalnya untuk menyalin alih-alih memindahkan.",
   "triggers.recording_key": "Tekan tombol…",

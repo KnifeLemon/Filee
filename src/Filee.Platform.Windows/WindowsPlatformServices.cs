@@ -62,6 +62,20 @@ public sealed class WindowsPlatformServices : IPlatformServices
 
     public bool CopyToClipboard(IReadOnlyList<string> paths) => WindowsClipboard.Write(paths);
 
+    public bool SupportsCopySelection => true;
+
+    private readonly SelectionCopier _copier = new(new SelectionCopySystem());
+
+    public Task<SelectionCopy?> CopyFileManagerSelectionAsync(int shortcutKey, Action sending) =>
+        Task.Run(() => _copier.CopyAsync(shortcutKey, sending));
+
+    /// <summary>
+    /// True for a file manager the selection is copied from with Ctrl + C: one of the known ones by process, not
+    /// Explorer, whose selection is read. Never another program (Ctrl + C stops what runs in a terminal).
+    /// </summary>
+    internal static bool IsCopyTarget(string processName) =>
+        !processName.Equals("explorer", StringComparison.OrdinalIgnoreCase) && IsFileManager("", processName);
+
     public bool IsFileManagerAt(int x, int y)
     {
         // Over a window the desktop owns (a desktop icon layer), a gesture is in the desktop's scope. Only here: the
@@ -285,7 +299,7 @@ public sealed class WindowsPlatformServices : IPlatformServices
     }
 
     /// <summary>The top-level window of the foreground window, or 0 when there is none.</summary>
-    private static nint ForegroundRoot()
+    internal static nint ForegroundRoot()
     {
         var foreground = NativeMethods.GetForegroundWindow();
         if (foreground == 0)
@@ -512,7 +526,7 @@ public sealed class WindowsPlatformServices : IPlatformServices
         return hwnd == 0 ? 0 : NativeMethods.GetAncestor(hwnd, NativeMethods.GA_ROOT);
     }
 
-    private static string? ProcessNameOf(nint hwnd)
+    internal static string? ProcessNameOf(nint hwnd)
     {
         NativeMethods.GetWindowThreadProcessId(hwnd, out var pid);
         if (pid == 0)
