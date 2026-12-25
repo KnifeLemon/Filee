@@ -2088,7 +2088,9 @@ chart templates are drawn on their own (`ChartTemplate`).
 - **Read** (`ChartReader`): bar and column (clustered, stacked, 100 %, horizontal), line (markers, smooth, stacked),
   area, pie (first slice angle, pulled-out slices), doughnut and scatter plots, several in one plot area against
   their own axes; values and categories from the part's caches (`c:numCache`, `c:strCache`, `c:multiLvlStrCache`,
-  literals), so no formula is evaluated; title (rich text, a cell's text, or the lone series' name Office shows),
+  literals), so no formula is evaluated; in XLSX and XLSB files, references without a cache (other programs than Excel often
+  write none) take the workbook's cells, hidden rows and columns as `c:plotVisOnly` says (`ChartReader.Cells.cs`,
+  `XlsxDrawing.FillCharts`); title (rich text, a cell's text, or the lone series' name Office shows),
   axis titles, category / date / value axes (scaling, logarithmic base, orientation, number format, gridlines, tick
   marks, label position, crossing, label skip and turn), legend (position, deleted entries), data labels (value,
   category, series, percent, position), fills and outlines of the chart area, plot area, series and points (solid,

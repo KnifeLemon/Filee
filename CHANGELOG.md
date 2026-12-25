@@ -211,6 +211,8 @@ zh: Windows 上也可以用快捷键转换已复制的文件或图片（在“�
   there. Others, such as those that reach other workbooks or the web, stay values, and so do all formulas in XLS.
 - **Pictures, shapes and charts come along to XLSX and ODS**, and charts still follow their cells. Conditional formats
   and sparklines come along too, conditional formats also to XLS.
+- **Charts made by programs other than Excel are no longer empty in PDF**. Many write only which cells a chart shows, not
+  its values. Filee now takes the values from the cells.
 - **Page setup comes along to XLSX and ODS**: paper, margins, scale, print areas and titles, page breaks, and headers and
   footers with their first and even pages, which XLS now gets as well.
 - **Turned, indented and shrunk text, patterns, gradients and diagonal borders** stay as they were in XLSX, and in ODS as
