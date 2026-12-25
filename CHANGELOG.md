@@ -130,6 +130,9 @@ zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他�
   PDF. Install Mayo under Settings → Engines on Windows x64, Windows 11 on ARM, or Linux x64 and ARM64.
   To use an existing copy, choose **Use my copy…** there. A preset's new **Mesh quality** sets how closely curves
   are followed. A STEP file that refers to other files is refused.
+- **Fronts and backs from a one-sided scanner** (by @cre8ive-marketing, #2298). A switch in **Merge PDF** puts two
+  scans, the fronts and then the backs of the turned-over stack, together in page order. It needs exactly two files with
+  the same number of pages and says so when they don't match.
 
 ### Fixes
 

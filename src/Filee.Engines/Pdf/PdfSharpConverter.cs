@@ -267,10 +267,15 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
         var structure = new PdfMergeStructure(output, limits ?? new());
         (double Width, double Height)? target = null;
         var pageNumber = 0;
+        // The page labels of two passes of a scanner ("1, 2, 3" twice) mean nothing once their pages take turns.
+        var interleave = inputs.Any(input => input.Backs);
         foreach (var input in inputs)
         {
             ct.ThrowIfCancellationRequested();
             using var source = Open(input.PdfPath, PdfDocumentOpenMode.Import, ct);
+            var fronts = output.PageCount;
+            if (input.Backs && source.PageCount != fronts)
+                throw new Core.Conversion.ConversionRefusedException("error.interleave_page_counts", $"{fronts} / {source.PageCount}");
             var pages = new Dictionary<PdfObjectID, PdfPage>();
             var normalizer = paper is null ? null : new PdfMergePaperFitter(output, limits?.Paper ?? new(), limits?.AppearanceLength ?? 4096);
             normalizer?.CollectAnnotations(source);
@@ -290,7 +295,8 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
                     transforms![page.Reference!.ObjectID] = transform;
                 }
                 var imported = output.AddPage(page);
-                structure.Label(source, index++, ct);
+                if (!interleave)
+                    structure.Label(source, index++, ct);
                 firstPage ??= imported;
                 lastPage = imported;
                 pages[page.Reference!.ObjectID] = imported;
@@ -317,6 +323,9 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
                 blank.Rotate = lastPage.Rotate;
                 structure.BlankPageLabel();
             }
+            // The last page scanned is the back of the first sheet.
+            for (var sheet = 0; input.Backs && sheet < fronts; sheet++)
+                output.Pages.MovePage(output.PageCount - 1, 2 * sheet + 1);
         }
         structure.Write(ct);
         SaveDated(output, outputPath);

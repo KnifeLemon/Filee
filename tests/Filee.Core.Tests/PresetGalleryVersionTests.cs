@@ -197,6 +197,14 @@ public sealed class PresetGalleryVersionTests
         Assert.Equal("2.7.0", MinVersion(root));
     }
 
+    [Fact]
+    public void A_preset_that_interleaves_backs_needs_the_next_version()
+    {
+        var root = AsTheFirstVersionWroteIt();
+        PresetGalleryCheckTests.Set(root["presets"]![0]!.AsObject(), "pdf.interleaveBacks", JsonValue.Create(true));
+        Assert.Equal(SharedPresetVersions.Fields["presets[].pdf.interleaveBacks"], MinVersion(root));
+    }
+
     [Theory]
     [InlineData("Hap")]
     [InlineData("HapAlpha")]

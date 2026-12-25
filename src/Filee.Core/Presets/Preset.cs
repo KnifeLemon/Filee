@@ -1625,6 +1625,12 @@ public sealed class PdfOptions
     /// <summary>Insert a blank page between each source file when merging several files into one PDF.</summary>
     public bool InsertBlankPageBetweenFiles { get; set; }
 
+    /// <summary>
+    /// The merged files are the two passes of a one-sided scanner (#2298): the fronts, then the backs with the last sheet
+    /// first. Their pages take turns. Exactly two files with as many pages; no source bookmarks or blank pages between.
+    /// </summary>
+    public bool InterleaveBacks { get; set; }
+
     /// <summary>Fit every merged page to one paper size after input conversions and before PDF finishing.</summary>
     public bool NormalizeMergePaper { get; set; }
 
