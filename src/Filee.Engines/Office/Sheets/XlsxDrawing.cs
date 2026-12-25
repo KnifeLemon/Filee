@@ -168,7 +168,7 @@ internal sealed class XlsxDrawing
     /// Group child space mapped onto a share of the anchor's box: child coordinates (EMU) from
     /// <c>(X, Y)</c> over <c>(Width, Height)</c> become fractions <c>Left..Right</c>, <c>Top..Bottom</c> of the box.
     /// </summary>
-    private readonly record struct Space(double X, double Y, double Width, double Height, double Left, double Top, double Right, double Bottom)
+    internal readonly record struct Space(double X, double Y, double Width, double Height, double Left, double Top, double Right, double Bottom)
     {
         /// <summary>The size of the anchor's whole box in points, as the outermost group gives it; 0 when it doesn't.</summary>
         public (double Width, double Height) Whole { get; init; }
@@ -493,7 +493,7 @@ internal sealed class XlsxDrawing
     }
 
     /// <summary>A TIFF's first page as PNG; null when it can't be read or claims too many pixels.</summary>
-    private static byte[]? Png(byte[] tiff)
+    internal static byte[]? Png(byte[] tiff)
     {
         try
         {

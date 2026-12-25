@@ -66,6 +66,9 @@ internal static class OfficeArtPresets
     /// <summary>The type of a preset shape Office draws in several shades of its fill, which an outline can't have; null for one without a type.</summary>
     public static int? Shaded(string preset) => ByName.Value.TryGetValue(preset, out var type) ? type : null;
 
+    /// <summary>Whether <see cref="Read"/> translates the adjust values of a preset.</summary>
+    public static bool Reads(string preset) => Adjusted.ContainsKey(preset);
+
     /// <summary>The adjust values of DrawingML for a shape of the given size read from a file; null for the preset's own.</summary>
     /// <param name="own">The values in the file, by their place from 0.</param>
     public static IReadOnlyDictionary<string, string>? Read(string preset, double width, double height, IReadOnlyDictionary<int, int> own)
