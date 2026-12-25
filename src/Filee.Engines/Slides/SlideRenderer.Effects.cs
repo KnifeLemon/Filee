@@ -1,15 +1,24 @@
-// The slide renderer's effects and 3D (SlideEffects, SlideThreeD), drawn about a shape's outlines with Skia's filters:
+// The slide renderer's effects (SlideEffects), of shapes and of runs of text (ECMA-376 Part 1, 20.1.8). What an effect
+// is drawn about is a Subject: a shape's body (its outlines, or the solid it makes in 3D), its text with it where the
+// shape has no fill, or the runs of a text frame that share the same effects.
 //
-// - Shadow: the shape's silhouette in the shadow colour, blurred and moved by the offset on the page (it doesn't turn
-//   with the shape), under the shape.
-// - Glow: the silhouette grown by part of the radius and blurred over the rest, in the glow colour, under the shape.
-// - Soft edges: the shape faded towards its outline: its silhouette shrunk by half the radius and blurred, as a mask.
-// - Reflection: the shape mirrored below its box (after the gap), faded from the start to the end opacity over its
-//   share of the height, and blurred.
-// - 3D: the front face turned in space about the box's centre and projected (parallel, oblique or in perspective), so
-//   fills, pictures and lines turn with it; an extrusion as the sides between the front outline and the same outline
-//   the depth behind, and the back face, flat-shaded under a light from the upper left and drawn back to front. Text
-//   turns with the face's flat part. Bevels, materials and lighting rigs are not drawn.
+// - Shadows: the subject's silhouette in the shadow colour, scaled, leaning and moved by the offset, then blurred, under
+//   the subject. A second one lies under the first.
+// - Glow: the silhouette grown by part of the radius and blurred over the rest, in the glow colour, under the subject.
+// - Reflection: the subject mirrored at the edge of its box (after the gap), faded between the start and end opacity and
+//   blurred. It shows a shape's text whether the shape has a fill or not.
+// - Fill overlay: the second fill blended over the subject, inside its silhouette.
+// - Inner shadow: the shadow colour inside the silhouette where the silhouette, moved and blurred, doesn't reach.
+// - Soft edges: the subject faded towards its outline: the silhouette shrunk by half the radius and blurred, as a mask.
+// - Blur: the whole subject blurred, cut off at its bounds unless it grows.
+//
+// What needs no pixels stays vector: hard shadows and reflections (text in them as glyph outlines, so a PDF doesn't
+// hold the text twice), overlays, and the shape under its effects. Blurred parts are pictures of their own area only
+// (Bake), as fine as the blur needs, and only as large as the canvas shows. Text that is itself blurred or softened is
+// a picture with the real text over it, invisible, so it can still be searched and copied.
+//
+// Hostile input: radii and offsets are bounded, a picture has at most MaxBakePixels, and once a deck's pictures came to
+// MaxTotalPixels the ones after them are coarser.
 
 using Filee.Engines.Rendering;
 using SkiaSharp;
@@ -18,366 +27,621 @@ namespace Filee.Engines.Slides;
 
 internal sealed partial class SlideRenderer
 {
-    /// <summary>Points of one outline drawn as an extrusion's edge at most (curves are cut into straight pieces).</summary>
-    private const int MaxExtrusionPoints = 8192;
+    /// <summary>Pixels per point of an effect's picture at least where it isn't blurred (144 dpi): a PDF's canvas is 1.</summary>
+    private const float SharpScale = 2;
 
-    /// <summary>Straight pieces per curve of an outline drawn as an extrusion's edge.</summary>
-    private const int CurvePieces = 8;
+    /// <summary>Pixels a blur's sigma takes at least in an effect's picture: finer would show no more.</summary>
+    private const float SigmaPixels = 5;
 
-    /// <summary>The viewer's distance in perspective, in sizes of the shape's larger side.</summary>
-    private const float ViewerDistance = 3;
+    /// <summary>Pixels of one effect's picture at most.</summary>
+    private const long MaxBakePixels = 6_000_000;
 
-    /// <summary>The light of extrusions: from the upper left, in front (y down, z towards the viewer).</summary>
-    private static readonly (float X, float Y, float Z) Light = Normalize(-0.4f, -0.6f, 0.7f);
+    /// <summary>Pixels of a deck's effects drawn in full; those after them have at most <see cref="MaxLatePixels"/> each.</summary>
+    private const long MaxTotalPixels = 4_000_000_000;
+
+    private const long MaxLatePixels = 250_000;
+
+    /// <summary>The largest radius and offset of an effect drawn, in points.</summary>
+    private const float MaxRadius = 500, MaxOffset = 5000;
 
     /// <summary>
-    /// The front face of a shape turned in space, mapping the box's own coordinates onto the flat box: null for a flat
-    /// shape.
+    /// The pages are drawn on canvases with layers (pictures, PDF). Off for Skia's SVG canvas, which draws what is in a
+    /// layer without the layer: what needs one becomes a picture.
     /// </summary>
-    internal static SKMatrix? Front(SlideShape shape)
+    public bool Layers { get; init; } = true;
+
+    private long _effectPixels;
+
+    /// <summary>What an effect is drawn about, in page coordinates.</summary>
+    /// <param name="Body">Draws it; the flag says the canvas is a picture's (so text may be drawn as text).</param>
+    /// <param name="Silhouette">Draws its outlines in one colour; null when only its drawing tells its outline (pictures).</param>
+    /// <param name="Solid">Its silhouette is opaque, so its shadow is the silhouette in the shadow's colour.</param>
+    /// <param name="Bounds">Holds everything it draws.</param>
+    /// <param name="Frame">Its box's coordinates → the page's, without its own mirroring.</param>
+    /// <param name="Box">The box shadows and reflections are scaled and mirrored about, in the frame.</param>
+    internal sealed record Subject(Action<SKCanvas, bool> Body, Action<SKCanvas, SKColor>? Silhouette, bool Solid, SKRect Bounds, SKMatrix Frame, SKRect Box);
+
+    // ───────────────────────── Shapes ─────────────────────────
+
+    /// <summary>Draws a shape with its effects, 3D and text.</summary>
+    private void Shape(PageContent page, SlideShape shape, SKMatrix parent)
     {
-        if (shape.ThreeD is not { IsFlat: false } three)
-            return null;
-        var (w, h) = (shape.Bounds.Width, shape.Bounds.Height);
-        var r = Rotation(three);
-        SKMatrix face;
-        if (three.Perspective)
+        var matrix = parent.PreConcat(Local(shape));
+        // Text turns with its shape but isn't mirrored; a vertically flipped shape turns it upside down.
+        var upright = parent.PreConcat(Local(shape, mirror: false));
+        var solid = Solid(shape, matrix);
+        var text = shape.Text is { IsEmpty: false } frame ? ShapeText(page, shape, frame, upright, solid) : null;
+        var body = shape.Fill is not null || shape.Line is not null ? Body(shape, matrix, upright, solid) : null;
+        if (shape.Effects is not { IsNone: false } effects)
         {
-            var d = ViewerDistance * Math.Max(1, Math.Max(w, h));
-            face = new SKMatrix(r[0], r[1], 0, r[3], r[4], 0, -r[6] / d, -r[7] / d, 1);
-        }
-        else
-        {
-            var (sx, sy) = Skew(three);
-            face = new SKMatrix(r[0] + sx * r[6], r[1] + sx * r[7], 0, r[3] + sy * r[6], r[4] + sy * r[7], 0, 0, 0, 1);
-        }
-        return SKMatrix.CreateTranslation(w / 2, h / 2).PreConcat(face).PreConcat(SKMatrix.CreateTranslation(-w / 2, -h / 2));
-    }
-
-    /// <summary>The flat part of <paramref name="front"/> (text is laid out flat and turned with it).</summary>
-    private static SKMatrix Flat(SKMatrix front) => new(front.ScaleX, front.SkewX, front.TransX, front.SkewY, front.ScaleY, front.TransY, 0, 0, 1);
-
-    /// <summary>The turn of a 3D shape, row-major 3 × 3: about z first, then y, then x (ODF's order).</summary>
-    private static float[] Rotation(SlideThreeD three)
-    {
-        static float Rad(float degrees) => float.IsFinite(degrees) ? degrees * MathF.PI / 180 : 0;
-        var (a, b, c) = (Rad(three.RotationX), Rad(three.RotationY), Rad(three.RotationZ));
-        // x: y' = y cos a − z sin a, z' = y sin a + z cos a (the top goes away for a > 0, y being down).
-        float[] rx = [1, 0, 0, 0, MathF.Cos(a), -MathF.Sin(a), 0, MathF.Sin(a), MathF.Cos(a)];
-        // y: x' = x cos b + z sin b, z' = −x sin b + z cos b (the right side goes away).
-        float[] ry = [MathF.Cos(b), 0, MathF.Sin(b), 0, 1, 0, -MathF.Sin(b), 0, MathF.Cos(b)];
-        // z: clockwise on the page.
-        float[] rz = [MathF.Cos(c), -MathF.Sin(c), 0, MathF.Sin(c), MathF.Cos(c), 0, 0, 0, 1];
-        return Multiply(rx, Multiply(ry, rz));
-    }
-
-    private static float[] Multiply(float[] m, float[] n)
-    {
-        var result = new float[9];
-        for (var i = 0; i < 3; i++)
-            for (var j = 0; j < 3; j++)
-                result[i * 3 + j] = m[i * 3] * n[j] + m[i * 3 + 1] * n[3 + j] + m[i * 3 + 2] * n[6 + j];
-        return result;
-    }
-
-    /// <summary>How far a point moves on the page per point of depth towards the viewer, in an oblique parallel view.</summary>
-    private static (float X, float Y) Skew(SlideThreeD three)
-    {
-        if (three.Perspective || !(three.SkewAmount > 0) || !float.IsFinite(three.SkewAngle))
-            return (0, 0);
-        var amount = Math.Min(three.SkewAmount, 10);
-        var angle = three.SkewAngle * MathF.PI / 180;
-        // A point behind (z < 0) moves along the angle, counter-clockwise from the right with y up.
-        return (-amount * MathF.Cos(angle), amount * MathF.Sin(angle));
-    }
-
-    private static (float X, float Y, float Z) Normalize(float x, float y, float z)
-    {
-        var length = MathF.Sqrt(x * x + y * y + z * z);
-        return length > 0 ? (x / length, y / length, z / length) : (0, 0, 1);
-    }
-
-    /// <summary>The sides and back of an extruded shape, under its front face (drawn by <see cref="Shape"/> through <see cref="Front"/>).</summary>
-    private void Extrusion(PageContent page, SlideShape shape, SKMatrix matrix)
-    {
-        if (shape.ThreeD is not { Depth: > 0 } three || !float.IsFinite(three.Depth))
+            if (body is not null)
+                page.Draw(canvas => body.Body(canvas, false));
+            if (text is not null)
+                AddText(page, text, null);
             return;
-        var outlines = Outlines(shape.Paths.Where(p => p.Fill != PathFill.None || p.Stroke).Select(p => p.Path));
-        if (outlines.Count == 0)
-            return;
-        var (w, h) = (shape.Bounds.Width, shape.Bounds.Height);
-        var depth = Math.Min(three.Depth, 10 * Math.Max(1, Math.Max(w, h)));
-        var r = Rotation(three);
-        var (sx, sy) = Skew(three);
-        var d = ViewerDistance * Math.Max(1, Math.Max(w, h));
-        var (cx, cy) = (w / 2, h / 2);
+        }
 
-        (SKPoint Point, float Z) Project(SKPoint p, float z)
+        var box = new SKRect(0, 0, shape.Bounds.Width, shape.Bounds.Height);
+        var words = text is null ? null : Letters(text, upright, box);
+        // Without a fill the text is what the effects are about, with the line there may be.
+        var whole = shape.Fill is null && words is not null ? Together(body, words) : body;
+        var mirrored = words is null ? body : Together(body, words);
+        if (effects.HasUnder)
         {
-            var (x, y) = (p.X - cx, p.Y - cy);
-            var X = r[0] * x + r[1] * y + r[2] * z;
-            var Y = r[3] * x + r[4] * y + r[5] * z;
-            var Z = r[6] * x + r[7] * y + r[8] * z;
-            if (three.Perspective)
+            page.Draw(canvas =>
             {
-                var s = d / Math.Max(d - Z, d * 0.05f);
-                return (new SKPoint(cx + X * s, cy + Y * s), Z);
-            }
-            return (new SKPoint(cx + X + sx * Z, cy + Y + sy * Z), Z);
+                if (mirrored is not null)
+                    Reflections(canvas, effects, mirrored);
+                if (whole is not null)
+                    Behind(canvas, effects, whole);
+            });
         }
+        if (body is not null)
+            page.Draw(canvas => Finished(canvas, effects, body));
+        if (text is not null)
+            AddText(page, text, shape.Fill is null && effects.WithoutUnder() is { IsNone: false } on ? on : null);
+    }
 
-        var baseColor = three.Color ?? (shape.Fill is { } fill ? SlidePaint.Representative(fill) : shape.Line is { } line ? SlidePaint.Representative(line.Fill) : SKColors.Gray);
-        SKColor Shade(float x, float y, float z)
+    /// <summary>Adds what a group drew (<paramref name="drawn"/>) with the effects of the group as a whole.</summary>
+    private void GroupEffects(PageContent page, PageContent drawn, SlideEffects effects, SKMatrix frame, SKSize size)
+    {
+        var subject = Drawn(drawn, frame, new SKRect(0, 0, size.Width, size.Height));
+        if (effects.HasUnder)
         {
-            // The side's normal turned towards the viewer, lit by the light.
-            var nx = r[0] * x + r[1] * y + r[2] * z;
-            var ny = r[3] * x + r[4] * y + r[5] * z;
-            var nz = r[6] * x + r[7] * y + r[8] * z;
-            (nx, ny, nz) = Normalize(nx, ny, nz);
-            if (nz < 0)
-                (nx, ny, nz) = (-nx, -ny, -nz);
-            var light = Math.Max(0, nx * Light.X + ny * Light.Y + nz * Light.Z);
-            var k = 0.35f + 0.55f * light;
-            return new SKColor((byte)(baseColor.Red * k), (byte)(baseColor.Green * k), (byte)(baseColor.Blue * k), baseColor.Alpha);
-        }
-
-        var faces = new List<(SKPoint[] Points, float Z, SKColor Color)>();
-        foreach (var outline in outlines)
-        {
-            for (var i = 0; i < outline.Count; i++)
+            page.Draw(canvas =>
             {
-                var (a, b) = (outline[i], outline[(i + 1) % outline.Count]);
-                if (a == b)
-                    continue;
-                var (fa, za) = Project(a, 0);
-                var (fb, zb) = Project(b, 0);
-                var (bb, zbb) = Project(b, -depth);
-                var (ba, zba) = Project(a, -depth);
-                faces.Add(([fa, fb, bb, ba], (za + zb + zbb + zba) / 4, Shade(b.Y - a.Y, a.X - b.X, 0)));
-            }
+                Reflections(canvas, effects, subject);
+                Behind(canvas, effects, subject);
+            });
         }
-        // Farthest first: the back face, then the sides by their depth.
-        faces.Sort((x, y) => x.Z.CompareTo(y.Z));
-        var backColor = Shade(0, 0, -1);
-        page.Draw(canvas =>
+        AddText(page, drawn, effects.WithoutUnder() is { IsNone: false } own ? own : null, subject);
+    }
+
+    /// <summary>Everything on <paramref name="drawn"/> as one subject.</summary>
+    private static Subject Drawn(PageContent drawn, SKMatrix frame, SKRect box)
+    {
+        void All(SKCanvas canvas, bool pixels) => Items(canvas, drawn.Items, pixels);
+        return new Subject(All, null, false, Area(new SKSize(drawn.Width, drawn.Height), canvas => All(canvas, true)) ?? SKRect.Empty, frame, box);
+    }
+
+    /// <summary>Draws items of a page: glyphs as text on a picture's canvas, else as outlines.</summary>
+    private static void Items(SKCanvas canvas, IEnumerable<PageItem> items, bool pixels)
+    {
+        foreach (var item in items)
         {
             canvas.Save();
-            canvas.Concat(in matrix);
-            using var paint = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Fill };
-            using var edge = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 0.5f, StrokeJoin = SKStrokeJoin.Round };
-            using (var back = new SKPath { FillType = SKPathFillType.EvenOdd })
-            {
-                foreach (var outline in outlines)
-                    back.AddPoly([.. outline.Select(p => Project(p, -depth).Point)]);
-                paint.Color = backColor;
-                canvas.DrawPath(back, paint);
-            }
-            foreach (var (points, _, color) in faces)
-            {
-                using var quad = new SKPath();
-                quad.AddPoly(points);
-                paint.Color = color;
-                edge.Color = color;
-                canvas.DrawPath(quad, paint);
-                // The same colour round each side closes the hairline gaps between neighbours.
-                canvas.DrawPath(quad, edge);
-            }
+            if (item is DrawingItem drawing)
+                drawing.Drawing(canvas);
+            else if (item is GlyphItem { Run: var run } && pixels)
+                PageContent.DrawRun(canvas, run, run.Font.Typeface);
+            else if (item is GlyphItem { Run: var outlined })
+                SlideOutput.DrawOutlines(canvas, outlined);
             canvas.Restore();
+        }
+    }
+
+    /// <summary>A shape's outlines, or the solid it makes in 3D, as the subject of its effects.</summary>
+    private Subject Body(SlideShape shape, SKMatrix matrix, SKMatrix upright, Solid3D? solid)
+    {
+        var box = new SKRect(0, 0, shape.Bounds.Width, shape.Bounds.Height);
+        var bounds = SKRect.Empty;
+        foreach (var path in shape.Paths)
+            bounds = Union(bounds, path.Path.Bounds);
+        var width = shape.Line is { } line ? Math.Max(line.Width, SlideLine.Hairline) : 0;
+        // Room for mitred corners and arrowheads.
+        bounds = Finite(SKRect.Inflate(bounds, width * 5 + 1, width * 5 + 1));
+        var isPicture = shape.Fill is PictureFill;
+        var opaque = shape.Fill is null or SolidFill { Color.Alpha: 255 } && shape.Line?.Fill is null or SolidFill { Color.Alpha: 255 };
+        if (solid is not null)
+        {
+            void Whole(SKCanvas canvas) => solid.Draw(canvas, () => Outlines(canvas, shape, solid.Face, box, null));
+            var area = solid.Bounds(bounds);
+            // (An SVG knows neither perspective nor a see-through whole.)
+            var picture = !Layers && (!solid.IsAffine || solid.IsTranslucent);
+            return new Subject((canvas, pixels) =>
+            {
+                if (picture && !pixels)
+                    Bake(canvas, area, 0, Whole);
+                else
+                    Whole(canvas);
+            }, null, false, area, upright, box);
+        }
+        return new Subject((canvas, _) => Outlines(canvas, shape, matrix, box, null),
+            isPicture ? null : (canvas, color) => Outlines(canvas, shape, matrix, box, color), opaque && !isPicture, matrix.MapRect(bounds), upright, box);
+    }
+
+    /// <summary>
+    /// A shape's outlines filled (with the veils of 3D-looking presets) and stroked through <paramref name="matrix"/>, or
+    /// all of them in one <paramref name="color"/>.
+    /// </summary>
+    private void Outlines(SKCanvas canvas, SlideShape shape, SKMatrix matrix, SKRect box, SKColor? color)
+    {
+        canvas.Save();
+        canvas.Concat(in matrix);
+        if (shape.Fill is { } fill)
+        {
+            using var paint = color is { } tint ? new SKPaint { Color = tint, IsAntialias = true, Style = SKPaintStyle.Fill } : null;
+            foreach (var path in shape.Paths.Where(p => p.Fill != PathFill.None))
+            {
+                if (paint is not null)
+                {
+                    canvas.DrawPath(path.Path, paint);
+                    continue;
+                }
+                SlidePaint.Fill(canvas, path.Path, fill, box, _images);
+                Veil(canvas, path);
+            }
+        }
+        if (shape.Line is { } line)
+            Stroke(canvas, shape.Paths.Where(p => p.Stroke).Select(p => p.Path).ToList(), color is { } ink ? line with { Fill = new SolidFill(ink) } : line, box);
+        canvas.Restore();
+    }
+
+    // ───────────────────────── Text ─────────────────────────
+
+    /// <summary>
+    /// Adds laid-out text (page coordinates) with the effects of its runs, and <paramref name="shared"/> effects over all
+    /// of it: each set of effects is drawn about all the runs that have it, together.
+    /// </summary>
+    /// <param name="all">What the shared effects are about, when it is more than the text.</param>
+    private void AddText(PageContent page, PageContent text, SlideEffects? shared, Subject? all = null)
+    {
+        var groups = text.Items.Select(EffectsOf).Where(e => e is { IsNone: false }).Distinct().ToList();
+        if (groups.Count == 0 && shared is null)
+        {
+            page.Add(text, SKMatrix.Identity);
+            return;
+        }
+        // What is behind the text first, then the text, then what is over it.
+        foreach (var effects in groups)
+        {
+            if (!effects!.HasUnder)
+                continue;
+            var subject = Letters(text, null, null, effects);
+            page.Draw(canvas =>
+            {
+                Reflections(canvas, effects, subject);
+                Behind(canvas, effects, subject);
+            });
+        }
+        // A picture stands for text that is changed itself; the text stays over it, unseen.
+        static bool Changed(SlideEffects? effects) => effects is { } e && (e.Blur is not null || e.SoftEdge > 0 || e.Overlay is not null);
+        var whole = Changed(shared);
+        foreach (var effects in whole ? [shared] : groups.Where(Changed).ToList())
+        {
+            var subject = whole ? all ?? Letters(text, null, null) : Letters(text, null, null, effects);
+            page.Draw(canvas => Finished(canvas, effects!, subject));
+        }
+        foreach (var item in text.Items)
+        {
+            // (With their effects drawn the items have none left: a group's effects may still be to come.)
+            var changed = whole || Changed(EffectsOf(item));
+            if (item is GlyphItem { Run: var run })
+                page.Add(new GlyphItem(run with { Color = changed ? run.Color.WithAlpha(1) : run.Color, Effects = null }));
+            else if (item is DrawingItem drawing && !changed)
+                page.Add(drawing with { Effects = null });
+            else if (item is not DrawingItem)
+                page.Add(item);
+        }
+        foreach (var effects in groups.Append(shared).Where(e => e?.InnerShadow is not null && !Changed(e)))
+        {
+            var subject = effects == shared ? all ?? Letters(text, null, null) : Letters(text, null, null, effects);
+            page.Draw(canvas => Inner(canvas, effects!, subject));
+        }
+    }
+
+    private static SlideEffects? EffectsOf(PageItem item) => item switch
+    {
+        GlyphItem glyphs => glyphs.Run.Effects,
+        DrawingItem drawing => drawing.Effects,
+        _ => null,
+    };
+
+    /// <summary>
+    /// The runs of <paramref name="text"/> (page coordinates), or those with the effects <paramref name="only"/>, as the
+    /// subject of effects; about their own bounds, in the frame they are turned in, without a frame given.
+    /// </summary>
+    private static Subject Letters(PageContent text, SKMatrix? frame, SKRect? box, SlideEffects? only = null)
+    {
+        var items = text.Items.Where(i => i is GlyphItem or DrawingItem && (only is null || EffectsOf(i) == only)).ToList();
+        var runs = items.OfType<GlyphItem>().Select(g => g.Run).Where(r => r.Glyphs.Length > 0).ToList();
+        var turn = frame ?? runs.Select(r => r.Transform).FirstOrDefault() ?? SKMatrix.Identity;
+        var back = turn.TryInvert(out var inverse) ? inverse : SKMatrix.Identity;
+        var bounds = SKRect.Empty;
+        var own = SKRect.Empty;
+        foreach (var run in runs)
+        {
+            // From the ascenders to the baseline: descenders hang below the edge a reflection starts at, so take them in.
+            var (left, right) = (run.Positions.Min(p => p.X), run.Positions.Max(p => p.X) + run.Size * Math.Max(run.ScaleX, 0.5f));
+            var (top, bottom) = (run.Positions.Min(p => p.Y) - run.Size * 0.8f, run.Positions.Max(p => p.Y) + run.Size * 0.22f);
+            var line = new SKRect(left, top, right, bottom);
+            var place = run.Transform ?? SKMatrix.Identity;
+            own = Union(own, back.PreConcat(place).MapRect(line));
+            bounds = Union(bounds, place.MapRect(SKRect.Inflate(line, run.Size, run.Size)));
+        }
+        void Vector(SKCanvas canvas, SKColor? color)
+        {
+            foreach (var run in runs)
+                SlideOutput.DrawOutlines(canvas, run, color);
+        }
+        var plain = items.All(i => i is GlyphItem);
+        return new Subject((canvas, pixels) => Items(canvas, items, pixels),
+            plain ? (canvas, color) => Vector(canvas, color) : null, plain && runs.All(r => r.Color.Alpha == 255), Finite(bounds), turn, box ?? own);
+    }
+
+    /// <summary>A shape's body and its text as one subject, in the body's frame.</summary>
+    private static Subject Together(Subject? body, Subject text)
+    {
+        if (body is null)
+            return text;
+        return new Subject((canvas, pixels) =>
+            {
+                body.Body(canvas, pixels);
+                text.Body(canvas, pixels);
+            },
+            body.Silhouette is { } outline && text.Silhouette is { } letters
+                ? (canvas, color) =>
+                {
+                    outline(canvas, color);
+                    letters(canvas, color);
+                }
+                : null,
+            body.Solid && text.Solid, Union(body.Bounds, text.Bounds), body.Frame, body.Box);
+    }
+
+    // ───────────────────────── Behind ─────────────────────────
+
+    /// <summary>The shadows and glow of a subject.</summary>
+    private void Behind(SKCanvas canvas, SlideEffects effects, Subject subject)
+    {
+        if (effects.SoftEdge > 0)
+        {
+            var hard = subject;
+            subject = hard with { Body = (c, pixels) => Sharp(c, effects, hard, pixels), Silhouette = null, Solid = false };
+        }
+        if (effects.SecondShadow is { } second)
+            Shadow(canvas, second, subject);
+        if (effects.Shadow is { } first)
+            Shadow(canvas, first, subject);
+        if (effects.Glow is { Radius: > 0 } glow && float.IsFinite(glow.Radius) && glow.Color.Alpha > 0)
+        {
+            var radius = Math.Min(glow.Radius, MaxRadius);
+            Bake(canvas, SKRect.Inflate(subject.Bounds, radius * 1.6f, radius * 1.6f), radius / 3, target =>
+            {
+                using var dilate = SKImageFilter.CreateDilate(radius / 2, radius / 2);
+                using var blur = SKImageFilter.CreateBlur(radius / 3, radius / 3, dilate);
+                using var tint = SKColorFilter.CreateBlendMode(glow.Color, SKBlendMode.SrcIn);
+                using var filter = SKImageFilter.CreateColorFilter(tint, blur);
+                using var paint = new SKPaint { ImageFilter = filter };
+                target.SaveLayer(paint);
+                Mask(target, subject);
+                target.Restore();
+            });
+        }
+    }
+
+    /// <summary>The subject's silhouette in black on a picture's canvas, as opaque as the subject where only its drawing tells it.</summary>
+    private static void Mask(SKCanvas canvas, Subject subject)
+    {
+        if (subject.Silhouette is { } silhouette)
+            silhouette(canvas, SKColors.Black);
+        else
+            subject.Body(canvas, true);
+    }
+
+    private void Shadow(SKCanvas canvas, SlideShadow shadow, Subject subject)
+    {
+        if (shadow.Color.Alpha == 0)
+            return;
+        var place = Placed(subject, shadow.TurnsWithShape, shadow.Align, shadow.ScaleX, shadow.ScaleY, shadow.SkewX, shadow.SkewY, shadow.OffsetX, shadow.OffsetY);
+        if (place is not { } move)
+            return;
+        var sigma = Sigma(shadow.Blur);
+        // A hard shadow of an opaque shape is its silhouette in the shadow's colour: no pixels needed.
+        if (sigma == 0 && subject is { Solid: true, Silhouette: { } silhouette } && (Layers || shadow.Color.Alpha == 255))
+        {
+            canvas.Save();
+            using var veil = new SKPaint { Color = SKColors.Black.WithAlpha(shadow.Color.Alpha) };
+            if (shadow.Color.Alpha < 255)
+                canvas.SaveLayer(veil);
+            canvas.Concat(in move);
+            silhouette(canvas, shadow.Color.WithAlpha(255));
+            if (shadow.Color.Alpha < 255)
+                canvas.Restore();
+            canvas.Restore();
+            return;
+        }
+        Bake(canvas, SKRect.Inflate(move.MapRect(subject.Bounds), 3 * sigma, 3 * sigma), sigma, target =>
+        {
+            using var tint = SKColorFilter.CreateBlendMode(shadow.Color, SKBlendMode.SrcIn);
+            using var blur = sigma > 0 ? SKImageFilter.CreateBlur(sigma, sigma) : null;
+            using var filter = SKImageFilter.CreateColorFilter(tint, blur);
+            using var paint = new SKPaint { ImageFilter = filter };
+            target.SaveLayer(paint);
+            target.Concat(in move);
+            if (subject is { Solid: true, Silhouette: { } outline })
+                outline(target, SKColors.Black);
+            else
+                subject.Body(target, true);
+            target.Restore();
         });
     }
 
-    /// <summary>The contours of <paramref name="paths"/> as polygons, curves cut into straight pieces, up to <see cref="MaxExtrusionPoints"/> points in all.</summary>
-    internal static List<List<SKPoint>> Outlines(IEnumerable<SKPath> paths)
+    /// <summary>
+    /// The mapping of the page onto itself that puts a subject where its shadow or reflection lies: scaled and leaning
+    /// about the aligned point of its box, then moved, along its own axes or (about the box's bounds) the page's. Null
+    /// when it vanishes.
+    /// </summary>
+    private static SKMatrix? Placed(Subject subject, bool turns, SKPoint align, float scaleX, float scaleY, float skewX, float skewY, float offsetX, float offsetY)
     {
-        var result = new List<List<SKPoint>>();
-        var total = 0;
-        var points = new SKPoint[4];
-        foreach (var path in paths)
-        {
-            using var iterator = path.CreateRawIterator();
-            List<SKPoint>? current = null;
-            SKPathVerb verb;
-            while ((verb = iterator.Next(points)) != SKPathVerb.Done && total < MaxExtrusionPoints)
-            {
-                switch (verb)
-                {
-                    case SKPathVerb.Move:
-                        if (current is { Count: > 1 })
-                            result.Add(current);
-                        current = [points[0]];
-                        total++;
-                        break;
-                    case SKPathVerb.Line:
-                        current?.Add(points[1]);
-                        total++;
-                        break;
-                    case SKPathVerb.Quad:
-                        for (var i = 1; i <= CurvePieces && current is not null; i++)
-                        {
-                            var t = i / (float)CurvePieces;
-                            var u = 1 - t;
-                            current.Add(new SKPoint(u * u * points[0].X + 2 * u * t * points[1].X + t * t * points[2].X,
-                                u * u * points[0].Y + 2 * u * t * points[1].Y + t * t * points[2].Y));
-                        }
-                        total += CurvePieces;
-                        break;
-                    case SKPathVerb.Conic:
-                        {
-                            var quads = SKPath.ConvertConicToQuads(points[0], points[1], points[2], iterator.ConicWeight(), 1);
-                            for (var q = 0; q + 2 < quads.Length && current is not null; q += 2)
-                            {
-                                for (var i = 1; i <= CurvePieces; i++)
-                                {
-                                    var t = i / (float)CurvePieces;
-                                    var u = 1 - t;
-                                    current.Add(new SKPoint(u * u * quads[q].X + 2 * u * t * quads[q + 1].X + t * t * quads[q + 2].X,
-                                        u * u * quads[q].Y + 2 * u * t * quads[q + 1].Y + t * t * quads[q + 2].Y));
-                                }
-                                total += CurvePieces;
-                            }
-                            break;
-                        }
-                    case SKPathVerb.Cubic:
-                        for (var i = 1; i <= CurvePieces && current is not null; i++)
-                        {
-                            var t = i / (float)CurvePieces;
-                            var u = 1 - t;
-                            current.Add(new SKPoint(
-                                u * u * u * points[0].X + 3 * u * u * t * points[1].X + 3 * u * t * t * points[2].X + t * t * t * points[3].X,
-                                u * u * u * points[0].Y + 3 * u * u * t * points[1].Y + 3 * u * t * t * points[2].Y + t * t * t * points[3].Y));
-                        }
-                        total += CurvePieces;
-                        break;
-                }
-            }
-            if (current is { Count: > 1 })
-                result.Add(current);
-        }
-        return result;
+        static float Number(float value, float limit) => float.IsFinite(value) ? Math.Clamp(value, -limit, limit) : 0;
+        static float Lean(float degrees) => MathF.Tan(Number(degrees, 85) * MathF.PI / 180);
+        var frame = turns ? subject.Frame : SKMatrix.Identity;
+        var box = turns ? subject.Box : subject.Frame.MapRect(subject.Box);
+        var (x, y) = (box.Left + box.Width * Number(align.X, 1), box.Top + box.Height * Number(align.Y, 1));
+        var move = new SKMatrix(Number(scaleX, 100), Lean(skewX), 0, Lean(skewY), Number(scaleY, 100), 0, 0, 0, 1);
+        move = SKMatrix.CreateTranslation(x + Number(offsetX, MaxOffset), y + Number(offsetY, MaxOffset)).PreConcat(move).PreConcat(SKMatrix.CreateTranslation(-x, -y));
+        if (!turns)
+            return move;
+        return frame.TryInvert(out var back) ? frame.PreConcat(move).PreConcat(back) : null;
     }
 
-    /// <summary>A shape's extrusion (sides and back) drawn, and the front face's projection returned; null for a flat shape.</summary>
-    private SKMatrix? Extruded(PageContent page, SlideShape shape, SKMatrix matrix)
+    private void Reflections(SKCanvas canvas, SlideEffects effects, Subject subject)
     {
-        var front = Front(shape);
-        if (front is not null)
-            Extrusion(page, shape, matrix);
-        return front;
-    }
+        if (effects.Reflection is not { } reflection)
+            return;
+        var angle = float.IsFinite(reflection.Direction) ? reflection.Direction * MathF.PI / 180 : MathF.PI / 2;
+        var height = Math.Max(1, subject.Box.Height);
+        var distance = float.IsFinite(reflection.Distance) ? Math.Clamp(reflection.Distance, -height, 10 * height) : 0;
+        var place = Placed(subject, reflection.TurnsWithShape, reflection.Align, reflection.ScaleX, reflection.ScaleY, reflection.SkewX, reflection.SkewY,
+            distance * MathF.Cos(angle), distance * MathF.Sin(angle));
+        if (place is not { } move)
+            return;
 
-    // ───────────────────────── Effects ─────────────────────────
+        // The fade runs over the reflected box, along its direction.
+        var frame = reflection.TurnsWithShape ? subject.Frame : SKMatrix.Identity;
+        if (!frame.TryInvert(out var back))
+            return;
+        var image = back.PreConcat(move).PreConcat(subject.Frame).MapRect(subject.Box);
+        var fadeAngle = float.IsFinite(reflection.FadeDirection) ? reflection.FadeDirection * MathF.PI / 180 : MathF.PI / 2;
+        var along = new SKPoint(MathF.Cos(fadeAngle), MathF.Sin(fadeAngle));
+        var reach = (Math.Abs(along.X) * image.Width + Math.Abs(along.Y) * image.Height) / 2;
+        static float Fraction(float value, float fallback) => float.IsFinite(value) ? Math.Clamp(value, 0, 1) : fallback;
+        var start = Fraction(reflection.StartPosition, 0);
+        var end = Math.Max(Fraction(reflection.EndPosition, 1), start + 0.01f);
+        SKPoint At(float share) => new(image.MidX + along.X * reach * (2 * share - 1), image.MidY + along.Y * reach * (2 * share - 1));
+        static byte Alpha(float a) => (byte)Math.Round(Math.Clamp(float.IsFinite(a) ? a : 0, 0, 1) * 255);
 
-    /// <summary>A shape's outlines filled (with the veils of 3D-looking presets) and stroked through <paramref name="matrix"/>, with its effects.</summary>
-    private void DrawOutlines(SKCanvas canvas, SlideShape shape, SKMatrix matrix, SKRect box)
-    {
-        // The outlines through a matrix; as a silhouette (opaque black) for the masks of effects.
-        void Body(SKCanvas target, SKMatrix at, bool silhouette)
+        void Draw(SKCanvas target, bool pixels)
         {
-            target.Save();
-            target.Concat(in at);
-            if (shape.Fill is { } fill)
-            {
-                using var black = silhouette ? new SKPaint { Color = SKColors.Black, IsAntialias = true, Style = SKPaintStyle.Fill } : null;
-                foreach (var path in shape.Paths.Where(p => p.Fill != PathFill.None))
-                {
-                    if (black is not null)
-                    {
-                        target.DrawPath(path.Path, black);
-                        continue;
-                    }
-                    SlidePaint.Fill(target, path.Path, fill, box, _images);
-                    Veil(target, path);
-                }
-            }
-            if (shape.Line is { } line)
-                Stroke(target, shape.Paths.Where(p => p.Stroke).Select(p => p.Path).ToList(), silhouette ? line with { Fill = new SolidFill(SKColors.Black) } : line, box);
+            var sigma = Sigma(reflection.Blur);
+            using var blur = sigma > 0 ? SKImageFilter.CreateBlur(sigma, sigma) : null;
+            using var layer = new SKPaint { ImageFilter = blur };
+            target.SaveLayer();
+            target.SaveLayer(layer);
+            target.Concat(in move);
+            if (effects.WithoutUnder() is { IsNone: false } own)
+                Sharp(target, own, subject, pixels);
+            else
+                subject.Body(target, pixels);
+            target.Restore();
+            var shown = back.MapRect(target.LocalClipBounds);
+            target.Concat(in frame);
+            Fade(target, shown, At(start), At(end), Alpha(reflection.StartAlpha), Alpha(reflection.EndAlpha));
             target.Restore();
         }
-        if (shape.Effects is { IsNone: false } effects)
-            WithEffects(canvas, effects, matrix, box.Size, Body);
+        var spread = 3 * Sigma(reflection.Blur);
+        if (spread == 0 && Layers)
+            Draw(canvas, false);
         else
-            Body(canvas, matrix, false);
+            Bake(canvas, SKRect.Inflate(move.MapRect(subject.Bounds), spread, spread), 0, target => Draw(target, true));
     }
-
-    /// <summary>Blur sigma for a blur radius in points.</summary>
-    private static float Sigma(float radius) => float.IsFinite(radius) ? Math.Clamp(radius, 0, 500) / 2 : 0;
 
     /// <summary>
-    /// Draws a shape's outlines (<paramref name="body"/>, through <paramref name="matrix"/>) with its effects: reflection,
-    /// shadow and glow under it, the shape itself softened at its edges.
+    /// Fades the layer that is open within <paramref name="area"/>: from one opacity at <paramref name="from"/> to the
+    /// other at <paramref name="to"/>, even beyond them.
     /// </summary>
-    private static void WithEffects(SKCanvas canvas, SlideEffects effects, SKMatrix matrix, SKSize size, Action<SKCanvas, SKMatrix, bool> body)
+    private static void Fade(SKCanvas canvas, SKRect area, SKPoint from, SKPoint to, byte start, byte end)
     {
-        if (effects.Reflection is { } reflection)
-            Reflect(canvas, reflection, matrix, size, body);
-        if (effects.Shadow is { } shadow && shadow.Color.Alpha > 0)
-        {
-            var offset = (X: float.IsFinite(shadow.OffsetX) ? shadow.OffsetX : 0, Y: float.IsFinite(shadow.OffsetY) ? shadow.OffsetY : 0);
-            using var filter = SKImageFilter.CreateDropShadowOnly(offset.X, offset.Y, Sigma(shadow.Blur), Sigma(shadow.Blur), shadow.Color);
-            using var paint = new SKPaint { ImageFilter = filter };
-            canvas.SaveLayer(paint);
-            body(canvas, matrix, false);
-            canvas.Restore();
-        }
-        if (effects.Glow is { Radius: > 0 } glow && float.IsFinite(glow.Radius) && glow.Color.Alpha > 0)
-        {
-            var radius = Math.Min(glow.Radius, 500);
-            using var dilate = SKImageFilter.CreateDilate(radius / 2, radius / 2);
-            using var blur = SKImageFilter.CreateBlur(radius / 3, radius / 3, dilate);
-            using var tint = SKColorFilter.CreateBlendMode(glow.Color, SKBlendMode.SrcIn);
-            using var filter = SKImageFilter.CreateColorFilter(tint, blur);
-            using var paint = new SKPaint { ImageFilter = filter };
-            canvas.SaveLayer(paint);
-            body(canvas, matrix, true);
-            canvas.Restore();
-        }
-        if (effects.SoftEdge > 0 && float.IsFinite(effects.SoftEdge))
-        {
-            var radius = Math.Min(effects.SoftEdge, 500);
-            canvas.SaveLayer();
-            body(canvas, matrix, false);
-            using var erode = SKImageFilter.CreateErode(radius / 2, radius / 2);
-            using var blur = SKImageFilter.CreateBlur(radius / 4, radius / 4, erode);
-            using var mask = new SKPaint { BlendMode = SKBlendMode.DstIn, ImageFilter = blur };
-            canvas.SaveLayer(mask);
-            body(canvas, matrix, true);
-            canvas.Restore();
-            canvas.Restore();
+        // As a strip of pixels: PDF viewers show a gradient's opacity inside a mask as an even one.
+        var (dx, dy) = (to.X - from.X, to.Y - from.Y);
+        var length = MathF.Sqrt(dx * dx + dy * dy);
+        if (!(length > 0) || !float.IsFinite(length))
             return;
-        }
-        body(canvas, matrix, false);
+        // Along the fade (x) and across it (y), about its start.
+        var turn = new SKMatrix(dx / length, -dy / length, from.X, dy / length, dx / length, from.Y, 0, 0, 1);
+        if (!turn.TryInvert(out var back))
+            return;
+        var reach = back.MapRect(area);
+        using var mask = new SKPaint { BlendMode = SKBlendMode.DstIn };
+        canvas.SaveLayer(mask);
+        canvas.Concat(in turn);
+        using var paint = new SKPaint { Color = SKColors.Black.WithAlpha(start) };
+        if (reach.Left < 0)
+            canvas.DrawRect(new SKRect(reach.Left, reach.Top, 0, reach.Bottom), paint);
+        using var strip = new SKBitmap(new SKImageInfo(256, 1, SKColorType.Rgba8888, SKAlphaType.Premul));
+        for (var i = 0; i < strip.Width; i++)
+            strip.SetPixel(i, 0, SKColors.Black.WithAlpha((byte)Math.Round(start + (end - start) * (i + 0.5f) / strip.Width)));
+        using (var image = SKImage.FromBitmap(strip))
+            canvas.DrawImage(image, new SKRect(0, reach.Top, length, reach.Bottom), new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None));
+        paint.Color = SKColors.Black.WithAlpha(end);
+        if (reach.Right > length)
+            canvas.DrawRect(new SKRect(length, reach.Top, reach.Right, reach.Bottom), paint);
+        canvas.Restore();
     }
 
-    /// <summary>The shape mirrored under its box, faded out downwards and blurred.</summary>
-    private static void Reflect(SKCanvas canvas, SlideReflection reflection, SKMatrix matrix, SKSize size, Action<SKCanvas, SKMatrix, bool> body)
+    // ───────────────────────── The subject itself ─────────────────────────
+
+    /// <summary>The subject with the effects that change it: overlay, inner shadow, soft edges and blur.</summary>
+    private void Finished(SKCanvas canvas, SlideEffects effects, Subject subject)
     {
-        var h = size.Height;
-        var gap = float.IsFinite(reflection.Distance) ? Math.Clamp(reflection.Distance, -h, 10 * Math.Max(h, 1)) : 0;
-        var mirror = matrix.PreConcat(SKMatrix.CreateTranslation(0, 2 * h + gap)).PreConcat(SKMatrix.CreateScale(1, -1));
-        using var blur = reflection.Blur > 0 ? SKImageFilter.CreateBlur(Sigma(reflection.Blur), Sigma(reflection.Blur)) : null;
-        using var layer = new SKPaint { ImageFilter = blur };
-        canvas.SaveLayer(layer);
-        body(canvas, mirror, false);
-        // The fade, in the shape's own coordinates: from just under the box down the share of its height.
-        static byte Alpha(float a) => (byte)Math.Round(Math.Clamp(float.IsFinite(a) ? a : 0, 0, 1) * 255);
-        var top = h + gap;
-        var end = Math.Clamp(float.IsFinite(reflection.EndPosition) ? reflection.EndPosition : 1, 0.01f, 1);
-        using var shader = SKShader.CreateLinearGradient(new SKPoint(0, top), new SKPoint(0, top + end * h),
-            [SKColors.Black.WithAlpha(Alpha(reflection.StartAlpha)), SKColors.Black.WithAlpha(Alpha(reflection.EndAlpha))], null, SKShaderTileMode.Clamp);
-        using var fade = new SKPaint { BlendMode = SKBlendMode.DstIn, Shader = shader };
-        canvas.Save();
-        canvas.Concat(in matrix);
-        var reach = Math.Max(size.Width, h);
-        canvas.DrawRect(new SKRect(-reach, top - 1, size.Width + reach, top + h + reach), fade);
+        if (effects.Blur is { Radius: > 0 } blur && Sigma(blur.Radius) is > 0 and var sigma)
+        {
+            var spread = blur.Grows ? 3 * sigma : 0;
+            Bake(canvas, SKRect.Inflate(subject.Bounds, spread, spread), sigma, target =>
+            {
+                if (!blur.Grows)
+                    target.ClipRect(subject.Frame.MapRect(subject.Box));
+                using var filter = SKImageFilter.CreateBlur(sigma, sigma);
+                using var paint = new SKPaint { ImageFilter = filter };
+                target.SaveLayer(paint);
+                Sharp(target, effects, subject, true);
+                target.Restore();
+            });
+            return;
+        }
+        Sharp(canvas, effects, subject);
+    }
+
+    /// <summary><see cref="Finished"/> before the blur.</summary>
+    private void Sharp(SKCanvas canvas, SlideEffects effects, Subject subject, bool pixels = false)
+    {
+        var softened = effects.SoftEdge > 0 && float.IsFinite(effects.SoftEdge);
+        if (!softened && effects.Overlay is null)
+        {
+            subject.Body(canvas, pixels);
+            Inner(canvas, effects, subject);
+            return;
+        }
+        if (!Layers && !pixels)
+        {
+            Bake(canvas, subject.Bounds, 0, target => Sharp(target, effects, subject, true));
+            return;
+        }
+        canvas.SaveLayer();
+        subject.Body(canvas, pixels);
+        if (effects.Overlay is { } overlay)
+        {
+            using var blend = new SKPaint { BlendMode = overlay.Blend };
+            canvas.SaveLayer(blend);
+            var box = subject.Frame.MapRect(subject.Box);
+            using (var area = new SKPath())
+            {
+                area.AddRect(subject.Bounds);
+                SlidePaint.Fill(canvas, area, overlay.Fill, box, _images);
+            }
+            using var inside = new SKPaint { BlendMode = SKBlendMode.DstIn };
+            canvas.SaveLayer(inside);
+            if (subject.Silhouette is { } silhouette)
+                silhouette(canvas, SKColors.Black);
+            else
+                subject.Body(canvas, pixels);
+            canvas.Restore();
+            canvas.Restore();
+        }
+        Inner(canvas, effects, subject);
+        if (softened)
+        {
+            var radius = Math.Min(effects.SoftEdge, MaxRadius);
+            using var fade = new SKPaint { BlendMode = SKBlendMode.DstIn };
+            canvas.SaveLayer(fade);
+            Bake(canvas, subject.Bounds, radius / 4, target =>
+            {
+                using var erode = SKImageFilter.CreateErode(radius / 2, radius / 2);
+                using var filter = SKImageFilter.CreateBlur(radius / 4, radius / 4, erode);
+                using var paint = new SKPaint { ImageFilter = filter };
+                target.SaveLayer(paint);
+                Mask(target, subject);
+                target.Restore();
+            });
+            canvas.Restore();
+        }
         canvas.Restore();
-        // What lies outside the fade's rectangle (a turned shape's corners) is faded out too.
-        using var clear = new SKPaint { BlendMode = SKBlendMode.DstIn, Color = SKColors.Black.WithAlpha(Alpha(reflection.EndAlpha)) };
-        canvas.Save();
-        canvas.Concat(in matrix);
-        using var outside = new SKPath { FillType = SKPathFillType.InverseWinding };
-        outside.AddRect(new SKRect(-reach, top - 1, size.Width + reach, top + h + reach));
-        canvas.DrawPath(outside, clear);
-        canvas.Restore();
-        canvas.Restore();
+    }
+
+    /// <summary>The inner shadow of a subject, over it.</summary>
+    private void Inner(SKCanvas canvas, SlideEffects effects, Subject subject)
+    {
+        if (effects.InnerShadow is not { Color.Alpha: > 0 } shadow
+            || Placed(subject, shadow.TurnsWithShape, shadow.Align, 1, 1, 0, 0, shadow.OffsetX, shadow.OffsetY) is not { } move)
+            return;
+        Bake(canvas, subject.Bounds, 0, target =>
+        {
+            target.DrawColor(shadow.Color, SKBlendMode.Src);
+            var sigma = Sigma(shadow.Blur);
+            using var blur = sigma > 0 ? SKImageFilter.CreateBlur(sigma, sigma) : null;
+            using var hole = new SKPaint { BlendMode = SKBlendMode.DstOut, ImageFilter = blur };
+            target.SaveLayer(hole);
+            target.Concat(in move);
+            Mask(target, subject);
+            target.Restore();
+            using var inside = new SKPaint { BlendMode = SKBlendMode.DstIn };
+            target.SaveLayer(inside);
+            Mask(target, subject);
+            target.Restore();
+        });
+    }
+
+    // ───────────────────────── Pictures ─────────────────────────
+
+    /// <summary>Blur sigma for a blur radius in points.</summary>
+    private static float Sigma(float radius) => float.IsFinite(radius) ? Math.Clamp(radius, 0, MaxRadius) / 2 : 0;
+
+    /// <summary>
+    /// Draws what <paramref name="draw"/> draws (in the canvas's coordinates) as a picture of <paramref name="area"/>, as
+    /// much of it as the canvas shows: as fine as the canvas (<see cref="SharpScale"/> at least), or as a blur of
+    /// <paramref name="sigma"/> needs.
+    /// </summary>
+    private void Bake(SKCanvas canvas, SKRect area, float sigma, Action<SKCanvas> draw)
+    {
+        _cancellationToken.ThrowIfCancellationRequested();
+        if (!canvas.LocalClipBounds.IntersectsWith(area))
+            return;
+        area = SKRect.Intersect(area, canvas.LocalClipBounds);
+        if (!(area.Width > 0 && area.Height > 0) || !float.IsFinite(area.Width * area.Height))
+            return;
+        var matrix = canvas.TotalMatrix;
+        var fine = Math.Max(matrix.MapVector(1, 0).Length, matrix.MapVector(0, 1).Length);
+        var scale = Math.Clamp(float.IsFinite(fine) ? fine : 1, SharpScale, 64);
+        if (sigma > 0)
+            scale = Math.Min(scale, Math.Max(SigmaPixels / sigma, 0.05f));
+        var limit = _effectPixels > MaxTotalPixels ? MaxLatePixels : MaxBakePixels;
+        scale = Math.Min(scale, MathF.Sqrt(limit / (area.Width * area.Height)));
+        // On whole pixels, so a picture as fine as the canvas falls on the canvas's own.
+        var (left, top) = (Math.Floor(area.Left * scale), Math.Floor(area.Top * scale));
+        var width = (int)Math.Clamp(Math.Ceiling(area.Right * scale) - left, 1, 16384);
+        var height = (int)Math.Clamp(Math.Ceiling(area.Bottom * scale) - top, 1, 16384);
+        _effectPixels += (long)width * height;
+        using var bitmap = new SKBitmap(new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Premul));
+        using (var target = new SKCanvas(bitmap))
+        {
+            target.Clear(SKColors.Transparent);
+            target.Translate((float)-left, (float)-top);
+            target.Scale(scale);
+            draw(target);
+        }
+        bitmap.SetImmutable();
+        using var image = SKImage.FromBitmap(bitmap);
+        var place = SKRect.Create((float)(left / scale), (float)(top / scale), width / scale, height / scale);
+        canvas.DrawImage(image, place, new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None));
+    }
+
+    private static SKRect Union(SKRect a, SKRect b) => a.IsEmpty ? b : b.IsEmpty ? a : SKRect.Union(a, b);
+
+    /// <summary>A rectangle with numbers a canvas can take.</summary>
+    private static SKRect Finite(SKRect rect)
+    {
+        static float Number(float value) => float.IsFinite(value) ? Math.Clamp(value, -1e6f, 1e6f) : 0;
+        return new SKRect(Number(rect.Left), Number(rect.Top), Number(rect.Right), Number(rect.Bottom));
     }
 }

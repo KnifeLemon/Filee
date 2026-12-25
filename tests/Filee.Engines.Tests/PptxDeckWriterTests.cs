@@ -500,7 +500,9 @@ public sealed class PptxDeckWriterTests(EngineFixture fx) : IClassFixture<Engine
         Assert.Equal("dnDiag", Assert.IsType<PatternFill>(shapes[2].Fill).Preset);
         Assert.Equal((4f, SKStrokeCap.Round, SKStrokeJoin.Miter, LineCompound.Double), (shapes[2].Line!.Width, shapes[2].Line!.Cap, shapes[2].Line!.Join, shapes[2].Line!.Compound));
         Assert.Equal([3, 1], shapes[2].Line!.Dash);
-        Assert.Equal(new SlideThreeD(20, -30, 0, 12, SKColors.Navy), shapes[3].ThreeD);
+        // A scene names a light rig; PowerPoint's own default is written where the model has none.
+        Assert.Equal("threePt", shapes[3].ThreeD!.Light!.Rig);
+        Assert.Equal(new SlideThreeD(20, -30, 0, 12, SKColors.Navy), shapes[3].ThreeD! with { Light = null });
         Assert.Equal((36f, 0.5f, 45f), (shapes[4].ThreeD!.Depth, shapes[4].ThreeD!.SkewAmount, shapes[4].ThreeD!.SkewAngle));
         Assert.Equal([2, 1, 5, 1], shapes[4].Line!.Dash);
     }

@@ -261,7 +261,7 @@ internal sealed partial class OdfDrawReader
         // An indent of the paragraph's styles wins over the list level's; zeros (as Impress writes them) leave it to the list.
         var ownIndent = (para.MarginLeft ?? 0) != 0 || (para.TextIndent ?? 0) != 0;
         var format = OdtReader.ParaFormat(new OdtReader.ParagraphStyle(para, text, null, null, null, null, ownIndent), listIndent);
-        var paragraph = new HParagraph { Format = format, MarkFormat = OdtReader.CharFormat(text) };
+        var paragraph = new HParagraph { Format = format, MarkFormat = CharFormat(text) };
         Inlines(element, text, paragraph.Inlines, new TextState(), state);
         OdtReader.Merge(paragraph.Inlines);
 
@@ -308,7 +308,7 @@ internal sealed partial class OdfDrawReader
         {
             return null; // pictures as bullets
         }
-        return mark.Length == 0 ? null : (mark, OdtReader.CharFormat(labelText));
+        return mark.Length == 0 ? null : (mark, CharFormat(labelText));
     }
 
     /// <summary>A list number in an ODF number format ("1", "a", "A", "i", "I").</summary>
@@ -385,16 +385,16 @@ internal sealed partial class OdfDrawReader
                     {
                         var spaces = Math.Clamp(int.TryParse(Attr(element, Text + "c"), out var c) ? c : 1, 1, MaxSpaces);
                         Characters(spaces);
-                        output.Add(new HText(new string(' ', spaces), OdtReader.CharFormat(text)));
+                        output.Add(new HText(new string(' ', spaces), CharFormat(text)));
                         textState.Space = false;
                         break;
                     }
                 case "tab":
-                    output.Add(new HTab(OdtReader.CharFormat(text)));
+                    output.Add(new HTab(CharFormat(text)));
                     textState.Space = false;
                     break;
                 case "line-break":
-                    output.Add(new HLineBreak(OdtReader.CharFormat(text)));
+                    output.Add(new HLineBreak(CharFormat(text)));
                     textState.Space = true;
                     break;
                 case "span":
@@ -425,7 +425,7 @@ internal sealed partial class OdfDrawReader
                         break;
                     }
                 case "page-number" when _editable:
-                    output.Add(new HField(HFieldKind.PageNumber, OdtReader.CharFormat(text)));
+                    output.Add(new HField(HFieldKind.PageNumber, CharFormat(text)));
                     textState.Space = false;
                     break;
                 case "page-number":
@@ -475,7 +475,7 @@ internal sealed partial class OdfDrawReader
         if (builder.Length == 0)
             return;
         Characters(builder.Length);
-        output.Add(new HText(builder.ToString(), OdtReader.CharFormat(text)));
+        output.Add(new HText(builder.ToString(), CharFormat(text)));
     }
 
     /// <summary>Counts characters of text against <see cref="DocumentLimits.MaxPartBytes"/> (text:s and master pages repeat text).</summary>
@@ -484,6 +484,13 @@ internal sealed partial class OdfDrawReader
         _characters += count;
         if (_characters > _budget.Limits.MaxPartBytes)
             throw DocumentLimits.TooLarge($"The document's text is longer than {DocumentLimits.Count(_budget.Limits.MaxPartBytes)} characters.");
+    }
+
+    /// <summary>The character format of resolved text properties, with the text's shadow.</summary>
+    private static HCharFormat CharFormat(OdtReader.TextProps text)
+    {
+        var format = OdtReader.CharFormat(text);
+        return TextShadow(text.Shadow) is { } shadow ? format with { Layout = (format.Layout ?? new HCharLayout()) with { Effects = shadow } } : format;
     }
 
     // ───────────────────────── Tables ─────────────────────────

@@ -11,7 +11,8 @@
 //                         text frame settings, pictures (cropped, recoloured or mirrored ones drawn out once);
 //  * OdpWriter.Text.cs    paragraphs and spans, bullets and numbers as text:list with a list style, fields, links;
 //  * OdpWriter.Effects.cs shadows, glow and soft edges as attributes, reflections baked, 3D as extrusion attributes,
-//                         charts as ODF chart objects with their pictures.
+//                         charts as ODF chart objects with their pictures;
+//  * OdpWriter.Parts.cs   effects ODF can't say, as pictures behind and over their shape.
 //
 // The model holds every slide as it is shown, the master's and the layout's shapes included. Shapes that start every
 // slide of a group of slides alike (the same drawing, the same styles) become that group's master page, drawn behind
@@ -84,7 +85,12 @@ internal sealed partial class OdpWriter : IDisposable
         _styles = _contentStyles;
     }
 
-    public void Dispose() => _images.Dispose();
+    public void Dispose()
+    {
+        _images.Dispose();
+        _drawer?.Renderer.Dispose();
+        _drawer?.Shaper.Dispose();
+    }
 
     /// <summary>Writes <paramref name="deck"/> as an .odp file (replaced atomically), with its slides' speaker notes.</summary>
     public static void Write(SlideDeck deck, string outputPath, DocumentLimits? limits = null, CancellationToken cancellationToken = default)

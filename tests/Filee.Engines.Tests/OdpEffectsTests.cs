@@ -261,9 +261,9 @@ public sealed class OdpEffectsTests : IDisposable
     public void A_pptx_with_shadow_glow_reflection_3d_and_a_chart_becomes_an_odp_that_keeps_them()
     {
         var pptx = PowerPointDeck();
-        // The ODP writer takes the deck (3D is kept); the renderer still leaves 3D to LibreOffice where it is installed.
+        // The ODP writer and the renderer both take the deck.
         Assert.Null(new OdpWriterConverter().FirstUnsupported(pptx, "pptx"));
-        Assert.Equal("3D effects", new FileeRendererConverter().FirstUnsupported(pptx, "pptx"));
+        Assert.Null(new FileeRendererConverter().FirstUnsupported(pptx, "pptx"));
 
         var source = PptxSlideReader.Read(pptx, cancellationToken: Token);
         var shapes = source.Slides[0].Elements.OfType<SlideShape>().ToList();
@@ -274,7 +274,8 @@ public sealed class OdpEffectsTests : IDisposable
         Assert.Equal(2f, shadowed.Effects.SoftEdge, 0.01);
         var cube = shapes[^2];
         Assert.Equal(30f, cube.ThreeD!.Depth, 0.01);
-        Assert.Equal(20f, cube.ThreeD.RotationX, 0.01);
+        // The camera stands 20° below, so the top is turned towards the viewer.
+        Assert.Equal(-20f, cube.ThreeD.RotationX, 0.01);
         Assert.Equal(30f, cube.ThreeD.RotationY, 0.01);
 
         var odp = Path.Combine(_folder, "effects.odp");
@@ -291,7 +292,7 @@ public sealed class OdpEffectsTests : IDisposable
         Assert.Contains(graphic, g => (string?)g.Attribute(Draw + "secondary-fill-color") == "#602010");
         var geometry = content.Descendants(Draw + "enhanced-geometry").Single(g => g.Attribute(Draw + "extrusion") is not null);
         Assert.Equal("30pt 0", (string?)geometry.Attribute(Draw + "extrusion-depth"));
-        Assert.Equal("-20 30", (string?)geometry.Attribute(Draw + "extrusion-rotation-angle"));
+        Assert.Equal("20 30", (string?)geometry.Attribute(Draw + "extrusion-rotation-angle"));
         Assert.Equal("true", (string?)geometry.Attribute(Draw + "extrusion-color"));
         Assert.NotNull(geometry.Attribute(Dr3d + "projection"));
         var objectFrame = content.Descendants(Draw + "object").Single();

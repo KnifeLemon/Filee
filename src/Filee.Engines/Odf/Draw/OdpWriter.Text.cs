@@ -311,6 +311,13 @@ internal sealed partial class OdpWriter
             a.Append($" fo:background-color=\"{OdfNames.Color(f.Shade) ?? "transparent"}\"");
         if (f.Spacing is { } spacing && spacing != 0)
             a.Append($" fo:letter-spacing=\"{Hwp((int)Math.Round(spacing * (f.Size ?? 1800) / 100.0))}\"");
+        if (f.Layout?.Effects?.Shadow is { IsPlain: true, Color.Alpha: > 0 } shadow)
+        {
+            // It has no opacity: the colour as it looks on white.
+            byte OnWhite(byte channel) => (byte)Math.Round(255 - (255 - channel) * shadow.Color.Alpha / 255.0);
+            var tone = new SkiaSharp.SKColor(OnWhite(shadow.Color.Red), OnWhite(shadow.Color.Green), OnWhite(shadow.Color.Blue));
+            a.Append($" fo:text-shadow=\"{Hex(tone)} {Pt(shadow.OffsetX)} {Pt(shadow.OffsetY)}{(shadow.Blur > 0 ? " " + Pt(shadow.Blur) : "")}\"");
+        }
         return a.Length == 0 ? "" : $"<style:text-properties{a}/>";
     }
 

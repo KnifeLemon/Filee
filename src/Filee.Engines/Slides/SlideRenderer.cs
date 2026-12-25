@@ -11,7 +11,8 @@
 //   (PowerPoint turns it upside down for a vertically flipped shape).
 // - Tables: rows as high as their content needs at least, cells' fills, text and borders, merged cells over their span.
 // - Charts: drawn by ChartDrawer in the shape's box, turned with it.
-// - Effects (shadow, glow, soft edges, reflection) and 3D (a turned front face, an extrusion): SlideRenderer.Effects.cs.
+// - Effects of shapes and text (shadows, glow, reflection, soft edges, blur, overlays): SlideRenderer.Effects.cs. 3D (a
+//   turned front face, an extrusion, bevels, materials and lights): SlideRenderer.ThreeD.cs.
 
 using Filee.Engines.Charts;
 using Filee.Engines.Rendering;
@@ -105,30 +106,20 @@ internal sealed partial class SlideRenderer : IDisposable
         switch (element)
         {
             case SlideGroup group:
-                var child = group.ChildBounds;
-                var scaleX = child.Width > 0 ? group.Bounds.Width / child.Width : 1;
-                var scaleY = child.Height > 0 ? group.Bounds.Height / child.Height : 1;
-                var inner = matrix.PreConcat(SKMatrix.CreateScale(scaleX, scaleY)).PreConcat(SKMatrix.CreateTranslation(-child.Left, -child.Top));
-                foreach (var item in group.Children)
-                    Element(page, item, inner);
+                if (group.Effects is { IsNone: false } effects)
+                {
+                    var together = new PageContent(page.Width, page.Height);
+                    Children(together, group, matrix);
+                    GroupEffects(page, together, effects, parent.PreConcat(Local(group, mirror: false)), group.Bounds.Size);
+                    break;
+                }
+                Children(page, group, matrix);
                 break;
             case SlideShape { Chart: { } chart } shape:
                 ChartDrawer.Draw(page, chart, new SKRect(0, 0, shape.Bounds.Width, shape.Bounds.Height), _charts, 1, matrix);
                 break;
             case SlideShape shape:
-                // A shape turned in space: its sides and back first, then the front face through the projection.
-                var face = Extruded(page, shape, matrix);
-                Shape(page, shape, face is { } front ? matrix.PreConcat(front) : matrix);
-                if (shape.Text is { IsEmpty: false } text)
-                {
-                    // Text turns with its shape but isn't mirrored; a vertically flipped shape turns it upside down.
-                    var textMatrix = parent.PreConcat(Local(shape, mirror: false));
-                    if (shape.FlipVertical)
-                        textMatrix = textMatrix.PreConcat(SKMatrix.CreateRotationDegrees(180, shape.Bounds.Width / 2, shape.Bounds.Height / 2));
-                    if (face is { } turned)
-                        textMatrix = textMatrix.PreConcat(Flat(turned));
-                    Text(page, text, new SKSize(shape.Bounds.Width, shape.Bounds.Height), textMatrix);
-                }
+                Shape(page, shape, parent);
                 break;
             case SlideTable table:
                 Table(page, table, matrix);
@@ -136,15 +127,18 @@ internal sealed partial class SlideRenderer : IDisposable
         }
     }
 
-    // ───────────────────────── Shapes ─────────────────────────
-
-    private void Shape(PageContent page, SlideShape shape, SKMatrix matrix)
+    /// <summary>Draws what is in a group; <paramref name="matrix"/> maps the group's box to the page.</summary>
+    private void Children(PageContent page, SlideGroup group, SKMatrix matrix)
     {
-        var box = new SKRect(0, 0, shape.Bounds.Width, shape.Bounds.Height);
-        if (shape.Fill is null && shape.Line is null)
-            return;
-        page.Draw(canvas => DrawOutlines(canvas, shape, matrix, box));
+        var child = group.ChildBounds;
+        var scaleX = child.Width > 0 ? group.Bounds.Width / child.Width : 1;
+        var scaleY = child.Height > 0 ? group.Bounds.Height / child.Height : 1;
+        var inner = matrix.PreConcat(SKMatrix.CreateScale(scaleX, scaleY)).PreConcat(SKMatrix.CreateTranslation(-child.Left, -child.Top));
+        foreach (var item in group.Children)
+            Element(page, item, inner);
     }
+
+    // ───────────────────────── Shapes ─────────────────────────
 
     /// <summary>The lighter or darker parts of 3D-looking presets: a white or black veil over the fill.</summary>
     internal static void Veil(SKCanvas canvas, SlidePath path)
@@ -315,7 +309,11 @@ internal sealed partial class SlideRenderer : IDisposable
     // ───────────────────────── Text ─────────────────────────
 
     /// <summary>Lays out and draws a text frame of a box <paramref name="size"/> through <paramref name="matrix"/>.</summary>
-    private void Text(PageContent page, SlideTextFrame frame, SKSize size, SKMatrix matrix)
+    private void Text(PageContent page, SlideTextFrame frame, SKSize size, SKMatrix matrix) =>
+        AddText(page, Text(new SKSize(page.Width, page.Height), frame, size, matrix), null);
+
+    /// <summary>The text of a frame of a box <paramref name="size"/>, laid out and put on a page through <paramref name="matrix"/>.</summary>
+    private PageContent Text(SKSize page, SlideTextFrame frame, SKSize size, SKMatrix matrix)
     {
         var area = frame.Area ?? new SKRect(0, 0, size.Width, size.Height);
         var content = new SKRect(area.Left + frame.InsetLeft, area.Top + frame.InsetTop, area.Right - frame.InsetRight, area.Bottom - frame.InsetBottom);
@@ -339,7 +337,9 @@ internal sealed partial class SlideRenderer : IDisposable
             TextDirection.Up => SKMatrix.CreateTranslation(content.Left, content.Bottom).PreConcat(SKMatrix.CreateRotationDegrees(-90)),
             _ => SKMatrix.CreateTranslation(content.Left, content.Top),
         };
-        page.Add(layer, matrix.PreConcat(place));
+        var placed = new PageContent(page.Width, page.Height);
+        placed.Add(layer, matrix.PreConcat(place));
+        return placed;
     }
 
     /// <summary>A laid-out line with where it goes in its frame.</summary>

@@ -203,12 +203,18 @@ public sealed class FileeRendererConverterTests(EngineFixture fx) : IClassFixtur
     [Theory]
     [InlineData("<p:graphicFrame><p:xfrm/><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" r:id=\"rId9\"/></a:graphicData></a:graphic></p:graphicFrame>", "charts")]
     [InlineData("<p:sp><p:spPr><a:prstGeom prst=\"notAPreset\"/></p:spPr></p:sp>", "the preset shape notAPreset")]
-    [InlineData("<p:sp><p:spPr><a:prstGeom prst=\"rect\"/><a:effectLst><a:innerShdw blurRad=\"40000\"/></a:effectLst></p:spPr></p:sp>", "shadows and effects")]
+    [InlineData("<p:sp><p:spPr><a:prstGeom prst=\"rect\"/><a:effectLst><a:innerShdw blurRad=\"40000\"/></a:effectLst></p:spPr></p:sp>", null)]
+    [InlineData("<p:sp><p:spPr><a:prstGeom prst=\"rect\"/><a:effectLst><a:blur rad=\"40000\"/><a:prstShdw prst=\"shdw14\"><a:srgbClr val=\"000000\"/></a:prstShdw></a:effectLst></p:spPr></p:sp>", null)]
+    [InlineData("<p:sp><p:spPr><a:prstGeom prst=\"rect\"/><a:effectDag><a:glow rad=\"40000\"><a:srgbClr val=\"FF0000\"/></a:glow></a:effectDag></p:spPr></p:sp>", null)]
+    [InlineData("<p:sp><p:spPr><a:prstGeom prst=\"rect\"/><a:effectDag><a:cont name=\"a\"/><a:xfrm sx=\"50000\"/><a:effect ref=\"a\"/></a:effectDag></p:spPr></p:sp>", "shadows and effects")]
+    [InlineData("<p:sp><p:spPr/><p:txBody><a:bodyPr/><a:p><a:r><a:rPr><a:effectLst><a:glow rad=\"40000\"><a:srgbClr val=\"FF0000\"/></a:glow></a:effectLst></a:rPr><a:t>x</a:t></a:r></a:p></p:txBody></p:sp>", null)]
     [InlineData("<p:sp><p:spPr><a:prstGeom prst=\"rect\"/><a:effectLst><a:outerShdw blurRad=\"40000\"/><a:glow rad=\"40000\"/></a:effectLst></p:spPr></p:sp>", null)]
     [InlineData("<p:sp><p:spPr/><p:style><a:effectRef idx=\"3\"/></p:style></p:sp>", null)] // the theme's outer shadow is drawn
     [InlineData("<p:sp><p:spPr/><p:txBody><a:bodyPr vert=\"eaVert\"/></p:txBody></p:sp>", null)] // drawn with its CJK upright
     [InlineData("<p:sp><p:spPr/><p:txBody><a:bodyPr><a:prstTxWarp prst=\"textArchUp\"/></a:bodyPr></p:txBody></p:sp>", "WordArt text warp")]
-    [InlineData("<p:sp><p:spPr><a:prstGeom prst=\"rect\"/><a:sp3d extrusionH=\"76200\"/></p:spPr></p:sp>", "3D effects")]
+    [InlineData("<p:sp><p:spPr><a:prstGeom prst=\"rect\"/><a:sp3d extrusionH=\"76200\"/></p:spPr></p:sp>", null)]
+    [InlineData("<p:sp><p:spPr><a:prstGeom prst=\"rect\"/><a:sp3d prstMaterial=\"metal\"><a:bevelT prst=\"circle\"/></a:sp3d></p:spPr></p:sp>", null)]
+    [InlineData("<p:sp><p:spPr><a:prstGeom prst=\"rect\"/><a:sp3d prstMaterial=\"legacyWireframe\"/></p:spPr></p:sp>", "3D effects")]
     [InlineData("<p:sp><p:spPr><a:prstGeom prst=\"star5\"/></p:spPr><p:style><a:effectRef idx=\"2\"/></p:style></p:sp>", null)]
     public void The_check_names_what_the_slide_renderer_cant_draw_yet(string shape, string? expected)
     {

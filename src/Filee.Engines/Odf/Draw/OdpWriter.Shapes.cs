@@ -55,6 +55,7 @@ internal sealed partial class OdpWriter
                     var scaleY = child.Height > 0 ? box.Height / child.Height : 1;
                     var inner = matrix.PreConcat(SKMatrix.CreateScale(scaleX, scaleY)).PreConcat(SKMatrix.CreateTranslation(-child.Left, -child.Top));
                     var children = new StringBuilder();
+                    BehindGroup(children, group, parent);
                     foreach (var item in group.Children)
                         Element(children, item, inner, depth + 1, onMaster);
                     _layer = onMaster ? " draw:layer=\"backgroundobjects\"" : "";
@@ -63,7 +64,8 @@ internal sealed partial class OdpWriter
                     break;
                 }
             case SlideShape shape:
-                Shape(sb, shape, matrix);
+                if (!Composed(sb, shape, parent, matrix))
+                    Shape(sb, shape, matrix);
                 break;
             case SlideTable table:
                 Table(sb, table, matrix);
@@ -143,9 +145,14 @@ internal sealed partial class OdpWriter
             return;
         var effects = fade is null ? EffectAttributes(shape.Effects) : "";
         var three = fade is null && shape.ThreeD is { IsFlat: false } turned ? turned : null;
-        // The turn about the view is the shape's own turn in ODF (the extrusion turns about x and y only).
-        if (three is { RotationZ: not 0 } && float.IsFinite(three.RotationZ))
-            matrix = matrix.PreConcat(SKMatrix.CreateRotationDegrees(three.RotationZ, w / 2, h / 2));
+        // An extrusion turns about x and y only, after the shape's own turn on its plane.
+        if (three is not null && float.IsFinite(three.RotationX) && float.IsFinite(three.RotationY) && float.IsFinite(three.RotationZ) && Decompose(matrix, w, h) is { } flat)
+        {
+            var own = flat.Mirrored ? 0 : flat.Rotation;
+            var (x, y, z) = SlideCamera.Then(own, three.RotationX, three.RotationY, three.RotationZ);
+            three = three with { RotationX = x, RotationY = y, RotationZ = 0, SkewAngle = three.SkewAngle - own };
+            matrix = matrix.PreConcat(SKMatrix.CreateRotationDegrees(z - own, w / 2, h / 2));
+        }
         if (fade is null)
             Reflection(sb, shape, matrix);
 
@@ -198,7 +205,7 @@ internal sealed partial class OdpWriter
           .Append($" draw:type=\"{GeometryType(shape.Paths, w, h)}\"");
         if (place.Mirrored)
             sb.Append(" draw:mirror-vertical=\"true\"");
-        sb.Append(ExtrusionAttributes(three));
+        sb.Append(ExtrusionAttributes(three, w, h));
         if (text?.Area is { } area && float.IsFinite(area.Left) && float.IsFinite(area.Top) && float.IsFinite(area.Right) && float.IsFinite(area.Bottom))
             sb.Append($" draw:text-areas=\"{Coordinate(area.Left)} {Coordinate(area.Top)} {Coordinate(area.Right)} {Coordinate(area.Bottom)}\"");
         if (text is not null)

@@ -52,6 +52,9 @@ internal sealed record PlacedRun(PageFont Font, float Size, ushort[] Glyphs, SKP
     /// <summary>Set across in vertical text (TextStyle.Across).</summary>
     public bool Across { get; init; }
 
+    /// <summary>A slide's text effects (TextStyle.Effects).</summary>
+    public Slides.SlideEffects? Effects { get; init; }
+
     public GlyphRun At(float x, float y) => new(Font, Size, Glyphs, [.. Positions.Select(p => new SKPoint(p.X + x, p.Y + y))], Text, Clusters)
     {
         Color = Color,
@@ -59,6 +62,7 @@ internal sealed record PlacedRun(PageFont Font, float Size, ushort[] Glyphs, SKP
         Embolden = Embolden,
         SkewX = Slant ? GlyphRun.SyntheticSlant : 0,
         Across = Across,
+        Effects = Effects,
     };
 }
 
@@ -81,7 +85,11 @@ internal enum DecorationKind
 /// A rectangle or line on a line, relative to the line's origin: <c>Top</c> and <c>Bottom</c> bound a fill, a line runs
 /// at <c>Top</c> with thickness <c>Bottom - Top</c>.
 /// </summary>
-internal readonly record struct Decoration(DecorationKind Kind, float Left, float Right, float Top, float Bottom, SKColor Color);
+internal readonly record struct Decoration(DecorationKind Kind, float Left, float Right, float Top, float Bottom, SKColor Color)
+{
+    /// <summary>The effects of the text a line belongs to (TextStyle.Effects).</summary>
+    public Slides.SlideEffects? Effects { get; init; }
+}
 
 /// <summary>A link area on a line: from <c>Left</c> to <c>Right</c>, the line's height.</summary>
 internal readonly record struct LineLink(float Left, float Right, string Target);
@@ -230,9 +238,11 @@ internal sealed class LineBox
         }
         foreach (var run in Runs)
             page.DrawGlyphs(run.At(x, baseline) with { Clip = clip });
-        var lines = Decorations.Where(d => d.Kind != DecorationKind.Fill).ToList();
-        if (lines.Count > 0)
-            page.Draw(canvas => DrawDecorations(canvas, lines, x, baseline, clip));
+        foreach (var group in Decorations.Where(d => d.Kind != DecorationKind.Fill).GroupBy(d => d.Effects))
+        {
+            var lines = group.ToList();
+            page.Add(new DrawingItem(canvas => DrawDecorations(canvas, lines, x, baseline, clip)) { Effects = group.Key });
+        }
         foreach (var link in Links)
         {
             var area = new SKRect(x + link.Left, top, x + link.Right, top + Height);

@@ -402,7 +402,7 @@ public sealed class OdpWriterTests(EngineFixture fx) : IClassFixture<EngineFixtu
         // What the check leaves to LibreOffice, on a hidden slide too.
         Changed(pptx, "ppt/slides/slide2.xml", "<a:bodyPr wrap=\"square\" rtlCol=\"0\"><a:noAutofit/></a:bodyPr>", "<a:bodyPr><a:prstTxWarp prst=\"textWave1\"><a:avLst/></a:prstTxWarp></a:bodyPr>");
         Assert.Equal("WordArt text warp", new OdpWriterConverter().FirstUnsupported(pptx, "pptx"));
-        Assert.Null(SlideFormats.FirstUnsupported(pptx, "pptx", Token, forOdp: true));
+        Assert.Null(SlideFormats.FirstUnsupported(pptx, "pptx", Token));
         var warped = await fx.ConvertAsync([pptx], new Preset { TargetFormat = "odp" }, new ConverterCatalog([new OdpWriterConverter(() => false)]));
         Assert.Equal("notice.renderer_left_out_libreoffice", warped.Files.Single().LeftOut!.Key);
     }

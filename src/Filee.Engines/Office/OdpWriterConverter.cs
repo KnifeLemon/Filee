@@ -72,12 +72,12 @@ public sealed class OdpWriterConverter : IConverter, ICapabilityCheck
     private static IEnumerable<string> Documents(bool pandoc) => DocumentReaders.Formats(pandoc).Where(f => !NotDocuments.Contains(f));
 
     /// <summary>
-    /// For a deck, the first thing the slide model leaves out (charts nothing reads, inner shadows, WordArt, ...; a
+    /// For a deck, the first thing the slide model leaves out (charts nothing reads, ink, WordArt, ...; a
     /// PowerPoint 95 file); for a document, a Word 6.0 / 95 or Works file the DOC reader doesn't read.
     /// </summary>
     public string? FirstUnsupported(string sourcePath, string sourceFormat) =>
         Decks.Contains(sourceFormat, StringComparer.OrdinalIgnoreCase)
-            ? SlideFormats.FirstUnsupported(sourcePath, sourceFormat, forOdp: true, editable: true)
+            ? SlideFormats.FirstUnsupported(sourcePath, sourceFormat, editable: true)
             : DocumentReaders.Unsupported(sourcePath, sourceFormat);
 
     public EngineStatus GetStatus()
@@ -107,11 +107,12 @@ public sealed class OdpWriterConverter : IConverter, ICapabilityCheck
         await Task.Run(() =>
         {
             var deck = PptxSlideReader.Read(deckPath, cancellationToken: cancellationToken, leftOut: isDeck, editable: true);
-            if (deck.LeftOut.Count > 0)
+            var leftOut = OdpWriter.LeftOut(deck);
+            if (leftOut.Count > 0)
             {
                 // LibreOffice is only worth installing for what the check would leave to it.
                 var hint = !_findLibreOffice() && FirstUnsupported(step.InputPath, step.From) is not null;
-                step.LeftOut?.Invoke(new LeftOutNotice(hint ? "notice.renderer_left_out_libreoffice" : "notice.renderer_left_out", deck.LeftOut));
+                step.LeftOut?.Invoke(new LeftOutNotice(hint ? "notice.renderer_left_out_libreoffice" : "notice.renderer_left_out", leftOut));
             }
             if (step.To == "odp")
             {

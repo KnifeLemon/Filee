@@ -136,10 +136,10 @@ internal sealed class SlideShape : SlideElement
     /// </summary>
     public Charts.Chart? Chart { get; set; }
 
-    /// <summary>Shadow, glow, soft edges and reflection of the shape's outlines; null for none.</summary>
+    /// <summary>Shadows, glow, soft edges, reflection and other effects of the shape; null for none.</summary>
     public SlideEffects? Effects { get; set; }
 
-    /// <summary>The shape turned in space and extruded; null for a flat one.</summary>
+    /// <summary>The shape as a solid: turned in space, extruded, its edges bevelled; null for a flat one.</summary>
     public SlideThreeD? ThreeD { get; set; }
 
     /// <summary>
@@ -153,6 +153,9 @@ internal sealed class SlideShape : SlideElement
 
     /// <summary>A connector's ends: the shapes it joins (editable decks only); null for any other shape.</summary>
     public SlideConnection? Connection { get; set; }
+
+    /// <summary>Another shape with the same members.</summary>
+    public SlideShape Copy() => (SlideShape)MemberwiseClone();
 }
 
 /// <summary>A preset shape by its DrawingML name (<see cref="PresetShapes"/>) with the adjust values that aren't its defaults.</summary>
@@ -162,8 +165,9 @@ internal sealed record SlidePreset(string Name, IReadOnlyDictionary<string, doub
 internal sealed record SlideConnection(SlideShape? Start, SlideShape? End);
 
 /// <summary>
-/// The effects of a shape (DrawingML a:effectLst; ODF draw:shadow and LibreOffice's loext:glow-* and loext:softedge-*),
-/// drawn about its outlines (fill and line), not its text.
+/// The effects of a shape, or of a run of text (DrawingML a:effectLst; ODF draw:shadow and LibreOffice's loext:glow-*
+/// and loext:softedge-*). A shape's are drawn about its outlines (fill and line), about its text too where it has no
+/// fill, and its reflection shows its text always.
 /// </summary>
 internal sealed record SlideEffects
 {
@@ -175,14 +179,62 @@ internal sealed record SlideEffects
 
     public SlideReflection? Reflection { get; init; }
 
-    public bool IsNone => Shadow is null && Glow is null && !(SoftEdge > 0) && Reflection is null;
+    /// <summary>A second shadow behind the first one (double preset shadows, an outer and a preset shadow together).</summary>
+    public SlideShadow? SecondShadow { get; init; }
+
+    /// <summary>
+    /// A shadow inside the shape, as if its surface lay deeper than what is around it: its offset points to where the
+    /// shape's own outline throws it. Its scale and skew count for nothing.
+    /// </summary>
+    public SlideShadow? InnerShadow { get; init; }
+
+    /// <summary>The whole shape blurred.</summary>
+    public SlideBlur? Blur { get; init; }
+
+    /// <summary>A second fill blended over the shape.</summary>
+    public SlideFillOverlay? Overlay { get; init; }
+
+    public bool IsNone => !HasUnder && !(SoftEdge > 0) && InnerShadow is null && Blur is null && Overlay is null;
+
+    /// <summary>Something is drawn behind the shape: a shadow, a glow or a reflection.</summary>
+    public bool HasUnder => Shadow is not null || SecondShadow is not null || Glow is not null || Reflection is not null;
+
+    /// <summary>These effects without what is drawn behind the shape.</summary>
+    public SlideEffects WithoutUnder() => this with { Shadow = null, SecondShadow = null, Glow = null, Reflection = null };
 }
 
-/// <summary>A shadow behind the shape, moved by an offset on the page (it doesn't turn with the shape).</summary>
+/// <summary>A shadow behind the shape, moved by an offset on the page.</summary>
 /// <param name="Blur">The blur radius in points.</param>
 /// <param name="OffsetX">Points to the right.</param>
 /// <param name="OffsetY">Points down.</param>
-internal sealed record SlideShadow(SKColor Color, float Blur, float OffsetX, float OffsetY);
+internal sealed record SlideShadow(SKColor Color, float Blur, float OffsetX, float OffsetY)
+{
+    /// <summary>The shadow's size as a share of the shape's; negative mirrors it (a shadow that falls forward).</summary>
+    public float ScaleX { get; init; } = 1;
+
+    public float ScaleY { get; init; } = 1;
+
+    /// <summary>Degrees the shadow leans across (DrawingML kx) and down (ky): x grows by tan(kx) per point of y.</summary>
+    public float SkewX { get; init; }
+
+    public float SkewY { get; init; }
+
+    /// <summary>The point of the shape's box that scaling and leaning keep, as fractions of it (0, 0 = its top left corner).</summary>
+    public SKPoint Align { get; init; } = new(0.5f, 1);
+
+    /// <summary>The offset, scale and lean are along the shape's own axes, turned with it, instead of the page's.</summary>
+    public bool TurnsWithShape { get; init; }
+
+    /// <summary>The shape's own outline moved, neither scaled nor leaning.</summary>
+    public bool IsPlain => ScaleX == 1 && ScaleY == 1 && SkewX == 0 && SkewY == 0;
+}
+
+/// <summary>A blur of <paramref name="Radius"/> points of the whole shape.</summary>
+/// <param name="Grows">The blurred edge reaches out past the shape's bounds; else it is cut off there.</param>
+internal sealed record SlideBlur(float Radius, bool Grows);
+
+/// <summary>A fill blended over a shape's own (DrawingML a:fillOverlay).</summary>
+internal sealed record SlideFillOverlay(SlideFill Fill, SKBlendMode Blend);
 
 /// <summary>A soft coloured halo <paramref name="Radius"/> points wide around the shape.</summary>
 internal sealed record SlideGlow(SKColor Color, float Radius);
@@ -191,7 +243,36 @@ internal sealed record SlideGlow(SKColor Color, float Radius);
 /// <param name="EndPosition">Where the fade ends, as a fraction of the shape's height (0–1).</param>
 /// <param name="Distance">The gap between the shape and its reflection, in points.</param>
 /// <param name="Blur">The reflection's blur radius in points.</param>
-internal sealed record SlideReflection(float StartAlpha, float EndAlpha, float EndPosition, float Distance, float Blur);
+internal sealed record SlideReflection(float StartAlpha, float EndAlpha, float EndPosition, float Distance, float Blur)
+{
+    /// <summary>Where the fade starts, as a fraction of the shape's height (0–1).</summary>
+    public float StartPosition { get; init; }
+
+    /// <summary>The way the reflection lies from the shape, in degrees clockwise from the right (90 = below).</summary>
+    public float Direction { get; init; } = 90;
+
+    /// <summary>The way it fades, in degrees clockwise from the right (90 = downwards).</summary>
+    public float FadeDirection { get; init; } = 90;
+
+    /// <summary>The reflection's size as a share of the shape's; negative mirrors it.</summary>
+    public float ScaleX { get; init; } = 1;
+
+    public float ScaleY { get; init; } = -1;
+
+    /// <summary>Degrees the reflection leans, as a shadow's (<see cref="SlideShadow.SkewX"/>).</summary>
+    public float SkewX { get; init; }
+
+    public float SkewY { get; init; }
+
+    /// <summary>The point of the shape's box that mirroring keeps, as fractions of it.</summary>
+    public SKPoint Align { get; init; } = new(0.5f, 1);
+
+    /// <summary>The reflection turns with the shape; else it lies under the turned shape on the page.</summary>
+    public bool TurnsWithShape { get; init; } = true;
+
+    /// <summary>The plain mirror image under the shape's box that ODP can hold as a copy of the shape.</summary>
+    public bool IsPlain => ScaleX == 1 && ScaleY == -1 && SkewX == 0 && SkewY == 0 && Align.Y == 1 && Direction == 90 && FadeDirection == 90 && StartPosition == 0;
+}
 
 /// <summary>
 /// A shape seen in space: its front face turned about the box's centre (degrees: about the x axis, tilting the top
@@ -206,8 +287,41 @@ internal sealed record SlideReflection(float StartAlpha, float EndAlpha, float E
 internal sealed record SlideThreeD(float RotationX, float RotationY, float RotationZ, float Depth, SKColor? Color = null, bool Perspective = false,
     float SkewAmount = 0, float SkewAngle = 0)
 {
+    /// <summary>The front edge cut to a profile; null for a sharp one.</summary>
+    public SlideBevel? BevelTop { get; init; }
+
+    /// <summary>The back edge's profile (kept for writers; it is not drawn).</summary>
+    public SlideBevel? BevelBottom { get; init; }
+
+    /// <summary>What the surface looks like, as DrawingML names it (ST_PresetMaterialType); null = warmMatte, the default.</summary>
+    public string? Material { get; init; }
+
+    /// <summary>What lights it; null for ODF's and older extrusions, lit from the upper left, their front face as it is.</summary>
+    public SlideLight? Light { get; init; }
+
+    /// <summary>The width of an edge line round the whole solid, in points; 0 for none.</summary>
+    public float ContourWidth { get; init; }
+
+    public SKColor? ContourColor { get; init; }
+
+    /// <summary>How far the front lies before the slide's plane, in points.</summary>
+    public float Elevation { get; init; }
+
+    /// <summary>The camera's opening angle in perspective, in degrees; 0 = the viewer three sizes of the shape away.</summary>
+    public float FieldOfView { get; init; }
+
+    /// <summary>Neither turned nor extruded; it may still have a bevelled edge or a contour (<see cref="HasSurface"/>).</summary>
     public bool IsFlat => !(Depth > 0) && RotationX == 0 && RotationY == 0 && RotationZ == 0;
+
+    public bool HasSurface => BevelTop is not null || ContourWidth > 0;
 }
+
+/// <summary>An edge cut <paramref name="Width"/> points in and <paramref name="Height"/> points deep, to a profile DrawingML names (ST_BevelPresetType).</summary>
+internal sealed record SlideBevel(float Width, float Height, string Preset = "circle");
+
+/// <summary>A light rig as DrawingML names it (ST_LightRigType), and the side it stands on (ST_LightRigDirection).</summary>
+/// <param name="Turn">Degrees clockwise the rig is turned about the view, on top of its direction.</param>
+internal sealed record SlideLight(string Rig, string Direction = "t", float Turn = 0);
 
 /// <summary>How a path's inside is filled.</summary>
 internal enum PathFill
@@ -232,6 +346,9 @@ internal sealed class SlideGroup : SlideElement
     public SKRect ChildBounds { get; set; }
 
     public List<SlideElement> Children { get; } = [];
+
+    /// <summary>Effects of everything in the group together; null for none.</summary>
+    public SlideEffects? Effects { get; set; }
 }
 
 /// <summary>A table: columns, rows of cells; cells covered by a merged cell are marked.</summary>
@@ -327,6 +444,9 @@ internal sealed class SlideTextFrame
 
     /// <summary>Extra degrees the text turns about the frame's centre (DrawingML bodyPr rot).</summary>
     public float Rotation { get; set; }
+
+    /// <summary>The letters as solids of their own (DrawingML a:sp3d of a:bodyPr); null for flat ones.</summary>
+    public SlideThreeD? ThreeD { get; set; }
 
     public bool IsEmpty => Paragraphs.All(p => p.Inlines.Count == 0);
 }

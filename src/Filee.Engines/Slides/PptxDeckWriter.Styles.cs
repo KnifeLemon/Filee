@@ -4,8 +4,9 @@
 //   one); pictures cropped, stretched or tiled; two-colour patterns by their DrawingML names.
 // - Lines: width, colour, preset dashes where the pattern is one, else their lengths (a:custDash), caps, joins, compound
 //   lines and arrowheads in the nearest of DrawingML's three sizes.
-// - Effects: glow, outer shadow, reflection, soft edges. 3D: a camera turned as the shape is (or an oblique one) and the
-//   extrusion with its colour, PowerPoint's own light.
+// - Effects of shapes, groups and text: glow, outer and inner shadow, reflection, soft edges, blur, fill overlay (a second
+//   outer shadow as a preset one). 3D: a camera turned as the shape is (or an oblique one), the light, and the solid:
+//   extrusion, bevels, contour, material. An extrusion that says no light gets PowerPoint's own.
 // - Pictures: PNG, JPEG, GIF, BMP, TIFF, EMF and WMF as they are, others as PNG, each once.
 // - Links: web and mail addresses, and slides of the deck by name ("#page3").
 
@@ -190,28 +191,71 @@ internal sealed partial class PptxDeckWriter
     {
         if (effects is null || effects.IsNone)
             return "";
+        // In the schema's order.
         var sb = new StringBuilder("<a:effectLst>");
+        if (effects.Blur is { } blur)
+            sb.Append($"<a:blur rad=\"{N(Size(blur.Radius))}\" grow=\"{(blur.Grows ? 1 : 0)}\"/>");
+        if (effects.Overlay is { } overlay)
+        {
+            var blend = overlay.Blend switch { SKBlendMode.Multiply => "mult", SKBlendMode.Screen => "screen", SKBlendMode.Darken => "darken", SKBlendMode.Lighten => "lighten", _ => "over" };
+            sb.Append($"<a:fillOverlay blend=\"{blend}\">{Fill(overlay.Fill)}</a:fillOverlay>");
+        }
         if (effects.Glow is { } glow)
             sb.Append($"<a:glow rad=\"{N(Size(glow.Radius))}\">{Color(glow.Color)}</a:glow>");
+        if (effects.InnerShadow is { } inner)
+            sb.Append($"<a:innerShdw blurRad=\"{N(Size(inner.Blur))}\"{Thrown(inner)}>{Color(inner.Color)}</a:innerShdw>");
         if (effects.Shadow is { } shadow)
         {
-            var distance = MathF.Sqrt(shadow.OffsetX * shadow.OffsetX + shadow.OffsetY * shadow.OffsetY);
-            var direction = Angle(Math.Atan2(shadow.OffsetY, shadow.OffsetX) * 180 / Math.PI);
-            sb.Append($"<a:outerShdw blurRad=\"{N(Size(shadow.Blur))}\" dist=\"{N(Size(distance))}\" dir=\"{N(direction)}\" algn=\"ctr\" rotWithShape=\"0\">{Color(shadow.Color)}</a:outerShdw>");
+            sb.Append($"<a:outerShdw blurRad=\"{N(Size(shadow.Blur))}\"{Thrown(shadow)}")
+              .Append(shadow.IsPlain ? " algn=\"ctr\"" : Shaped(shadow.ScaleX, shadow.ScaleY, shadow.SkewX, shadow.SkewY, shadow.Align))
+              .Append($" rotWithShape=\"{(shadow.TurnsWithShape ? 1 : 0)}\">{Color(shadow.Color)}</a:outerShdw>");
         }
+        // A list has room for one outer shadow: the second is a preset one, which is never blurred.
+        if (effects.SecondShadow is { } second)
+            sb.Append($"<a:prstShdw prst=\"shdw1\"{Thrown(second)}>{Color(second.Color)}</a:prstShdw>");
         if (effects.Reflection is { } r)
         {
-            sb.Append($"<a:reflection blurRad=\"{N(Size(r.Blur))}\" stA=\"{Share(r.StartAlpha)}\" endA=\"{Share(r.EndAlpha)}\" endPos=\"{Share(r.EndPosition)}\" dist=\"{N(Size(r.Distance))}\" ")
-              .Append("dir=\"5400000\" sy=\"-100000\" algn=\"bl\" rotWithShape=\"0\"/>");
+            sb.Append($"<a:reflection blurRad=\"{N(Size(r.Blur))}\" stA=\"{Share(r.StartAlpha)}\"{(r.StartPosition > 0 ? $" stPos=\"{Share(r.StartPosition)}\"" : "")} endA=\"{Share(r.EndAlpha)}\" endPos=\"{Share(r.EndPosition)}\" ")
+              .Append($"dist=\"{N(Size(r.Distance))}\" dir=\"{N(Angle(r.Direction))}\"{(r.FadeDirection == 90 ? "" : $" fadeDir=\"{N(Angle(r.FadeDirection))}\"")}")
+              .Append(Shaped(r.ScaleX, r.ScaleY, r.SkewX, r.SkewY, r.Align)).Append($" rotWithShape=\"{(r.TurnsWithShape ? 1 : 0)}\"/>");
         }
         if (effects.SoftEdge > 0)
             sb.Append($"<a:softEdge rad=\"{N(Size(effects.SoftEdge))}\"/>");
         return sb.Append("</a:effectLst>").ToString();
     }
 
+    /// <summary>A shadow's offset as a distance and a direction.</summary>
+    private string Thrown(SlideShadow shadow)
+    {
+        var distance = MathF.Sqrt(shadow.OffsetX * shadow.OffsetX + shadow.OffsetY * shadow.OffsetY);
+        return $" dist=\"{N(Size(distance))}\" dir=\"{N(Angle(Math.Atan2(shadow.OffsetY, shadow.OffsetX) * 180 / Math.PI))}\"";
+    }
+
+    /// <summary>The scale, the lean and the fixed point of a shadow or a reflection.</summary>
+    private static string Shaped(float scaleX, float scaleY, float skewX, float skewY, SKPoint align)
+    {
+        var sb = new StringBuilder();
+        if (scaleX != 1)
+            sb.Append($" sx=\"{Share(scaleX, -100, 100)}\"");
+        if (scaleY != 1)
+            sb.Append($" sy=\"{Share(scaleY, -100, 100)}\"");
+        // Leans are between -90 and 90 degrees.
+        static long Lean(float angle) => float.IsFinite(angle) ? (long)Math.Round(Math.Clamp(Math.IEEERemainder(angle, 180), -89.9, 89.9) * 60000) : 0;
+        if (Lean(skewX) != 0)
+            sb.Append($" kx=\"{N(Lean(skewX))}\"");
+        if (Lean(skewY) != 0)
+            sb.Append($" ky=\"{N(Lean(skewY))}\"");
+        var row = align.Y < 0.25f ? "t" : align.Y > 0.75f ? "b" : "";
+        var column = align.X < 0.25f ? "l" : align.X > 0.75f ? "r" : "";
+        return sb.Append($" algn=\"{(row + column is { Length: > 0 } side ? side : "ctr")}\"").ToString();
+    }
+
+    /// <summary>A scene and a solid that turn off what a shape or text would inherit.</summary>
+    private const string NoThreeD = "<a:scene3d><a:camera prst=\"orthographicFront\"/><a:lightRig rig=\"threePt\" dir=\"t\"/></a:scene3d><a:sp3d/>";
+
     private string ThreeD(SlideThreeD? three)
     {
-        if (three is null || three.IsFlat)
+        if (three is null || three.IsFlat && !three.HasSurface)
             return "";
         var depth = float.IsFinite(three.Depth) ? Math.Clamp(three.Depth, 0, 10_000) : 0;
         string camera;
@@ -225,13 +269,48 @@ internal sealed partial class PptxDeckWriter
         }
         else
         {
-            camera = $"<a:camera prst=\"{(three.Perspective ? "perspectiveFront" : "orthographicFront")}\">" +
-                     $"<a:rot lat=\"{N(Angle(three.RotationX))}\" lon=\"{N(Angle(-three.RotationY))}\" rev=\"{N(Angle(three.RotationZ))}\"/></a:camera>";
+            var (latitude, longitude, revolution) = SlideCamera.Rotation(three.RotationX, three.RotationY, three.RotationZ);
+            var field = three is { Perspective: true, FieldOfView: > 0 } ? $" fov=\"{N(Angle(Math.Clamp(three.FieldOfView, 1, 180)))}\"" : "";
+            camera = $"<a:camera prst=\"{(three.Perspective ? "perspectiveFront" : "orthographicFront")}\"{field}>" +
+                     $"<a:rot lat=\"{N(Angle(latitude))}\" lon=\"{N(Angle(longitude))}\" rev=\"{N(Angle(revolution))}\"/></a:camera>";
         }
-        var color = three.Color is { } own ? $"<a:extrusionClr>{Color(own)}</a:extrusionClr>" : "";
-        return $"<a:scene3d>{camera}<a:lightRig rig=\"threePt\" dir=\"t\"/></a:scene3d>" +
-               (depth > 0 ? $"<a:sp3d extrusionH=\"{N(Size(depth))}\"" + (color.Length == 0 ? "/>" : $">{color}</a:sp3d>") : "");
+        var rig = $"<a:lightRig rig=\"{Name(three.Light?.Rig, "threePt")}\" dir=\"{Name(three.Light?.Direction, "t")}\"";
+        rig += three.Light is { Turn: not 0 } light ? $"><a:rot lat=\"0\" lon=\"0\" rev=\"{N(Angle(light.Turn))}\"/></a:lightRig>" : "/>";
+
+        var attributes = new StringBuilder();
+        if (float.IsFinite(three.Elevation) && three.Elevation != 0)
+            attributes.Append($" z=\"{N(Emu(Math.Clamp(three.Elevation, -10_000, 10_000)))}\"");
+        if (depth > 0)
+            attributes.Append($" extrusionH=\"{N(Size(depth))}\"");
+        if (three.ContourWidth > 0)
+            attributes.Append($" contourW=\"{N(Size(Math.Min(three.ContourWidth, 10_000)))}\"");
+        if (three.Material is { } material && Name(material, "") is { Length: > 0 } surface)
+            attributes.Append($" prstMaterial=\"{surface}\"");
+        var children = new StringBuilder();
+        foreach (var (name, bevel) in new[] { ("bevelT", three.BevelTop), ("bevelB", three.BevelBottom) })
+        {
+            if (bevel is not null)
+                children.Append($"<a:{name} w=\"{N(Size(bevel.Width))}\" h=\"{N(Size(bevel.Height))}\" prst=\"{Name(bevel.Preset, "circle")}\"/>");
+        }
+        if (three.Color is { } own)
+            children.Append($"<a:extrusionClr>{Color(own)}</a:extrusionClr>");
+        if (three.ContourColor is { } contour)
+            children.Append($"<a:contourClr>{Color(contour)}</a:contourClr>");
+        var solid = attributes.Length == 0 && children.Length == 0 ? "" : $"<a:sp3d{attributes}" + (children.Length == 0 ? "/>" : $">{children}</a:sp3d>");
+        return $"<a:scene3d>{camera}{rig}</a:scene3d>{solid}";
     }
+
+    /// <summary>The names DrawingML has for light rigs, their directions, materials and bevels (20.1.10).</summary>
+    private static readonly HashSet<string> ThreeDNames =
+    [
+        "legacyFlat1", "legacyFlat2", "legacyFlat3", "legacyFlat4", "legacyNormal1", "legacyNormal2", "legacyNormal3", "legacyNormal4", "legacyHarsh1", "legacyHarsh2",
+        "legacyHarsh3", "legacyHarsh4", "threePt", "balanced", "soft", "harsh", "flood", "contrasting", "morning", "sunrise", "sunset", "chilly", "freezing", "flat", "twoPt",
+        "glow", "brightRoom", "tl", "t", "tr", "l", "r", "bl", "b", "br", "legacyMatte", "legacyPlastic", "legacyMetal", "legacyWireframe", "matte", "plastic", "metal",
+        "warmMatte", "translucentPowder", "powder", "dkEdge", "softEdge", "clear", "softmetal", "relaxedInset", "circle", "slope", "cross", "angle", "softRound", "convex",
+        "coolSlant", "divot", "riblet", "hardEdge", "artDeco",
+    ];
+
+    private static string Name(string? name, string fallback) => name is not null && ThreeDNames.Contains(name) ? name : fallback;
 
     // ───────────────────────── Pictures ─────────────────────────
 

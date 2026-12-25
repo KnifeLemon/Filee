@@ -430,6 +430,7 @@ internal sealed partial class PptxSlideReader
             ? result.Bounds
             : SKRect.Create(Points(Number(childOffset?.Attribute("x"))), Points(Number(childOffset?.Attribute("y"))),
                 Points(Number(childSize.Attribute("cx"))), Points(Number(childSize.Attribute("cy"))));
+        result.Effects = Effects(context, part, EffectElement(properties), null);
         var fill = Fill(context, part, properties, null, outerFill, out _) ?? outerFill;
         Elements(context, part, group, result.Children, templates, fill);
         return result;
@@ -546,7 +547,7 @@ internal sealed partial class PptxSlideReader
             fill = ThemeFill(context, part, fillRef);
         result.Fill = fill;
         result.Line = Line(context, part, chain.Select(e => Properties(e)?.Element(A + "ln")).OfType<XElement>().ToList(), style?.Element(A + "lnRef"));
-        result.Effects = Effects(context, chain.Select(Properties), style);
+        result.Effects = Effects(context, part, chain.Select(Properties), style);
         result.ThreeD = ThreeD(context, chain.Select(Properties), style);
 
         var body = shape.Element(P + "txBody") ?? shape.Element(Dsp + "txBody");
@@ -597,7 +598,7 @@ internal sealed partial class PptxSlideReader
         result.Paths = Geometry(chain.Select(Properties).OfType<XElement>(), result.Bounds).Paths;
         var style = picture.Element(P + "style");
         result.Line = Line(context, part, chain.Select(e => Properties(e)?.Element(A + "ln")).OfType<XElement>().ToList(), style?.Element(A + "lnRef"));
-        result.Effects = Effects(context, chain.Select(Properties), style);
+        result.Effects = Effects(context, part, chain.Select(Properties), style);
         result.ThreeD = ThreeD(context, chain.Select(Properties), style);
         return result;
     }

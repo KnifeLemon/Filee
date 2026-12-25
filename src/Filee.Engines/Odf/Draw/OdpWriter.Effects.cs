@@ -3,8 +3,9 @@
 // - Shadows as draw:shadow with its offset, colour and opacity (OpenDocument 1.3 Part 3, 20.158–20.162) and
 //   LibreOffice's loext:shadow-blur; glow as loext:glow-radius / -color / -transparency; soft edges as
 //   loext:softedge-radius (LibreOffice 7 draws all three, OdfDrawReader reads them back).
-// - Reflections, which ODF has no attribute for, baked: a copy of the shape mirrored under its box (after the gap),
-//   faded by a transparency gradient (draw:opacity) from the start to the end opacity over the end position's share.
+// - Plain reflections of shapes without text, which ODF has no attribute for, baked: a copy of the shape mirrored under
+//   its box (after the gap), faded by a transparency gradient (draw:opacity) from the start to the end opacity over the
+//   end position's share. What else ODF can't say becomes pictures beside the shape (OdpWriter.Parts).
 // - 3D as extrusion attributes of draw:enhanced-geometry (19.148–19.169): draw:extrusion, the depth, the turn about x
 //   and y (draw:extrusion-rotation-angle; the turn about z goes into the shape's draw:transform), dr3d:projection,
 //   draw:extrusion-skew (none unless the model has an oblique view) and the extrusion colour as
@@ -55,7 +56,7 @@ internal sealed partial class OdpWriter
     }
 
     /// <summary>The extrusion attributes of a shape's draw:enhanced-geometry; empty for a flat shape.</summary>
-    private static string ExtrusionAttributes(SlideThreeD? three)
+    private static string ExtrusionAttributes(SlideThreeD? three, float width, float height)
     {
         if (three is null || three.IsFlat)
             return "";
@@ -65,6 +66,9 @@ internal sealed partial class OdpWriter
         var sb = new StringBuilder($" draw:extrusion=\"true\" draw:extrusion-depth=\"{Pt(depth)} 0\"")
             .Append($" draw:extrusion-rotation-angle=\"{Degrees(-three.RotationX)} {Degrees(three.RotationY)}\"")
             .Append($" dr3d:projection=\"{(three.Perspective ? "perspective" : "parallel")}\"");
+        // The viewer straight before the shape, as far away as the field of view has it.
+        if (three is { Perspective: true, FieldOfView: > 0 } && float.IsFinite(three.FieldOfView))
+            sb.Append($" draw:extrusion-viewpoint=\"(0pt 0pt {Pt(Math.Max(1, Math.Max(width, height)) / 2 / Math.Tan(Math.Clamp(three.FieldOfView, 1, 150) * Math.PI / 360))})\" draw:extrusion-origin=\"0 0\"");
         if (!three.Perspective)
             sb.Append($" draw:extrusion-skew=\"{(Math.Clamp(three.SkewAmount, 0, 10) * 100).ToString("0.##", CultureInfo.InvariantCulture)} {Degrees(three.SkewAngle)}\"");
         if (three.Color is not null)
@@ -78,11 +82,11 @@ internal sealed partial class OdpWriter
 
     /// <summary>
     /// The baked reflection of a shape: its outlines mirrored under its box, faded out downwards by a transparency
-    /// gradient. Its text is not reflected (as the renderer draws it).
+    /// gradient.
     /// </summary>
     private void Reflection(StringBuilder sb, SlideShape shape, SKMatrix matrix)
     {
-        if (shape.Effects?.Reflection is not { } reflection || shape.Fill is null && shape.Line is null)
+        if (shape.Effects?.Reflection is not { } reflection || !IsCopied(shape))
             return;
         var h = shape.Bounds.Height;
         var gap = float.IsFinite(reflection.Distance) ? Math.Clamp(reflection.Distance, -h, 10 * Math.Max(h, 1)) : 0;
