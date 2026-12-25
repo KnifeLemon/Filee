@@ -55,6 +55,35 @@ internal sealed partial class OdpWriter
         return sb.ToString();
     }
 
+    /// <summary>A 3D scene, from the values OdfDrawReader kept of it.</summary>
+    private void Scene(StringBuilder sb, SlideElement element, SlideSceneNode scene, Place place)
+    {
+        sb.Append($"<dr3d:scene{Name(element)} draw:style-name=\"{Graphic("")}\"{_layer} {Placement(place)}").Append(Values(scene.Attributes)).Append('>').Append(Description(element));
+        foreach (var child in scene.Children)
+            SceneNode(sb, child);
+        sb.Append("</dr3d:scene>");
+    }
+
+    private void SceneNode(StringBuilder sb, SlideSceneNode node)
+    {
+        _token.ThrowIfCancellationRequested();
+        sb.Append($"<dr3d:{node.Name}");
+        if (node.Name is not ("light" or "scene"))
+            sb.Append($" draw:style-name=\"{Graphic(Fill(node.Fill, 1, 1) + Stroke(node.Line) + Values(node.Properties))}\"");
+        sb.Append(Values(node.Attributes));
+        if (node.Children.Count == 0)
+        {
+            sb.Append("/>");
+            return;
+        }
+        sb.Append('>');
+        foreach (var child in node.Children)
+            SceneNode(sb, child);
+        sb.Append($"</dr3d:{node.Name}>");
+    }
+
+    private static string Values(IReadOnlyList<(string Name, string Value)> values) => string.Concat(values.Select(v => $" {v.Name}=\"{OdfXml.Escape(v.Value)}\""));
+
     /// <summary>The extrusion attributes of a shape's draw:enhanced-geometry; empty for a flat shape.</summary>
     private static string ExtrusionAttributes(SlideThreeD? three, float width, float height)
     {

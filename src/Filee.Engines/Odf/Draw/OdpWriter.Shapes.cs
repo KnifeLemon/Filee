@@ -11,7 +11,8 @@
 //   draw:image; other picture fills are bitmap fills.
 // - Tables are table:table in a draw:frame, with column widths, row heights, spans and covered cells, cell fills,
 //   borders, insets and anchoring.
-// - Groups are draw:g; their children are written in page coordinates, as ODF has them.
+// - Groups are draw:g; their children are written in page coordinates, as ODF has them. A group that is the picture of a
+//   3D scene is written as the dr3d:scene it was read from, unless it is turned or mirrored, which a scene can't be.
 // - Names are draw:name, descriptions svg:desc, links a click's presentation:event-listener.
 
 using System.Globalization;
@@ -48,6 +49,9 @@ internal sealed partial class OdpWriter
         var matrix = parent.PreConcat(Local(element));
         switch (element)
         {
+            case SlideGroup { Scene: { } scene, Effects: null } drawn when Decompose(matrix, box.Width, box.Height) is { Rotation: 0, Mirrored: false } place:
+                Scene(sb, drawn, scene, place);
+                break;
             case SlideGroup group:
                 {
                     var child = group.ChildBounds;

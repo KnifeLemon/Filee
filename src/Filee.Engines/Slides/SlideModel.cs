@@ -349,6 +349,18 @@ internal sealed class SlideGroup : SlideElement
 
     /// <summary>Effects of everything in the group together; null for none.</summary>
     public SlideEffects? Effects { get; set; }
+
+    /// <summary>The ODF 3D scene the children are a picture of, for the ODF writer; null for any other group.</summary>
+    public SlideSceneNode? Scene { get; set; }
+}
+
+/// <summary>An element of an ODF 3D scene (dr3d:scene, light, cube, sphere, extrude, rotate), its values checked to be plain.</summary>
+/// <param name="Attributes">Its attributes, by their names with the prefixes dr3d and svg.</param>
+/// <param name="Properties">The dr3d graphic properties of its style, the same way.</param>
+internal sealed record SlideSceneNode(string Name, IReadOnlyList<(string Name, string Value)> Attributes, IReadOnlyList<(string Name, string Value)> Properties,
+    SlideFill? Fill = null, SlideLine? Line = null)
+{
+    public List<SlideSceneNode> Children { get; } = [];
 }
 
 /// <summary>A table: columns, rows of cells; cells covered by a merged cell are marked.</summary>
