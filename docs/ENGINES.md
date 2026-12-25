@@ -34,6 +34,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | **Subtitles** | built in | **SRT, ASS/SSA, WebVTT, SAMI (SMI), LRC, KuGou KRC, TTML, MicroDVD, SCC → SRT, ASS, WebVTT, SAMI, LRC, TTML, MicroDVD, TXT**, always UTF-8 (Korean CP949 / EUC-KR files read correctly); **Blu-ray picture subtitles (`.sup`)** read by Filee's own PGS reader, and **the subtitles of a DVD image or folder (`.iso`, `.ifo`)** by its DVD subpicture reader, text recognized with Tesseract or Apple Vision (see *Text recognition (OCR)*) |
 | Color palettes | built in | **PAL (RIFF, JASC-PAL or a raw 768-byte palette), GIMP GPL, Adobe ACT → GPL, ACT**, a list of HEX codes (**TXT, JSON**) or a **swatch (SVG**; → PNG, JPG, PDF from there), see [below](#color-palettes-pal-gpl-act) |
 | **MIDI** | built in | **Standard MIDI files (`.mid`, `.midi`, format 0 and 1, or RIFF RMID) → MusicXML 4.0 partwise (`.musicxml`)**, see [below](#midi--musicxml) |
+| **Audacity projects** | built in | **Audacity 3 and 4 projects (`.aup3`, `.aup4`) → 32-bit float WAV**, then FFmpeg to the other audio formats, see [below](#audacity-projects) |
 | 3D models (SharpGLTF for glTF) | built in (library) | **GLB, glTF, STL, OBJ (+ MTL), 3MF, PLY ↔ each other**; FBX, 3DS → each of them; → PNG, JPG, … (an isometric preview) |
 | Pictures to 3D relief | built in | **PNG, JPG, WEBP, … (every picture ImageMagick reads) → GLB, glTF, STL, OBJ, 3MF, PLY**: a relief, brighter areas higher |
 | **Geospatial vector data** | built in | **GeoJSON, KML, KMZ, GPX, RTZ, Shapefile ↔ each other and CSV** (longitude / latitude or WKT); Garmin FIT (activities), OpenStreetMap XML (`.osm`) and OGC GeoPackage vector tables (`.gpkg`), all read only, → each of them and CSV; projected Shapefiles and GeoPackages (UTM, Web Mercator, Lambert, Albers) are converted to WGS 84; through CSV to XLSX, JSON, … (see below) |
@@ -1786,6 +1787,24 @@ writes it again. It needs no external program.
 
 A `.pal` in any other layout (some programs wrote their own, with headers of their own) is refused as unsupported
 instead of being guessed at. Files over 1 MB are not palettes and are refused too.
+
+## Audacity projects
+
+The Audacity engine (`Media/Audacity/`, id `audacity`, #1767) reads Audacity 3 and 4 projects (`.aup3`, `.aup4`):
+SQLite databases, read with Filee's own reader (`Geo/GeoPackage/SqliteFile.cs`), with the layout in Audacity's binary
+XML and the audio in `sampleblocks` (16-bit, 24-bit and 32-bit float). It places the clips, applies clip and track
+gain, volume envelopes, pan, mute and solo, and mixes the tracks down at the project's rate to a 32-bit float WAV,
+which FFmpeg turns into MP3, M4A, FLAC and the rest.
+
+- **Not Audacity's own export:** realtime effects and time tracks aren't applied, and time-stretched or pitch-shifted
+  clips are left out. The file's result says so, with how many.
+- The mix is mono when every audible track is mono and centred, else stereo. Sums over full scale stay in the float
+  WAV; nothing is normalised, so an integer format such as FLAC clips them.
+- Unsaved work (the `autosave` table) and committed changes in a `-wal` file beside the project are read; neither file
+  is changed.
+- **Limits:** 256 tracks, 10,000 clips, 200,000 blocks and envelope points, a 32 MB document, and a mix of at most
+  12 hours and the 4 GB a WAV holds (about 3 hours 20 minutes of stereo at 44.1 kHz).
+- The old `.aup` format (XML beside a `_data` folder) isn't read.
 
 ## MIDI → MusicXML
 

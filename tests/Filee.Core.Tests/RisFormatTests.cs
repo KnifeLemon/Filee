@@ -1,5 +1,5 @@
 // RIS references (.ris, #2386): a read-only specialist data format (writing and science fields) on the data donut,
-// learned by existing libraries on schema 156 without taking custom claims.
+// learned by existing libraries on schema 157 without taking custom claims.
 
 using Filee.Core.Formats;
 using Filee.Core.Presets;
@@ -34,7 +34,7 @@ public class RisFormatTests
         Assert.True(SettingsMigrations.ApplyToLibrary(155, presets, profiles));
         Assert.Contains("ris", data.Extensions);
         Assert.False(SettingsMigrations.ApplyToLibrary(155, presets, profiles));
-        Assert.False(SettingsMigrations.ApplyToLibrary(156, presets, profiles));
+        Assert.False(SettingsMigrations.ApplyToLibrary(157, presets, profiles));
 
         data.Extensions.Remove("ris");
         profiles.Insert(0, new ToolbarProfile { Id = "my-papers", Name = "Papers", Extensions = ["RIS"] });

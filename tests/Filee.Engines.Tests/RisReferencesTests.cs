@@ -119,6 +119,17 @@ public class RisReferencesTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public void Very_many_lines_without_a_tag_are_joined_quickly()
+    {
+        var lines = string.Concat(Enumerable.Repeat("another line of the abstract\n", 200_000));
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var reference = Assert.Single(RisReferences.Read("TY  - JOUR\nAB  - First\n" + lines + "ER  - \n"));
+        Assert.StartsWith("First another line of the abstract another", reference.First("AB"), StringComparison.Ordinal);
+        Assert.Equal("First".Length + 200_000 * " another line of the abstract".Length, reference.First("AB").Length);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), $"took {watch.Elapsed}");
+    }
+
+    [Fact]
     public void References_are_told_apart_without_an_end_line_and_text_between_them_is_ignored()
     {
         var references = RisReferences.Read("Provider: Example\r\n\r\nTY  - JOUR\r\nTI  - One\r\nTY  - BOOK\r\nTI  - Two\r\nER  -\r\nstray\r\n\r\nTY  - RPRT\r\nTI  - Three");

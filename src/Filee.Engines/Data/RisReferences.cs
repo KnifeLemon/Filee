@@ -46,16 +46,18 @@ internal static partial class RisReferences
         var references = new List<Reference>();
         Reference? current = null;
         List<string>? last = null;
+        var more = new List<string>(); // the lines after the last tag's, joined once: a file can have very many
         foreach (var raw in text.TrimStart('\uFEFF').ReplaceLineEndings("\n").Split('\n'))
         {
             var match = TagLine().Match(raw);
             if (!match.Success)
             {
                 // A long abstract or note may go on over several lines without a tag.
-                if (last is not null && raw.Trim() is { Length: > 0 } more)
-                    last[^1] = last[^1].Length == 0 ? more : $"{last[^1]} {more}";
+                if (last is not null && raw.Trim() is { Length: > 0 } line)
+                    more.Add(line);
                 continue;
             }
+            Join();
             var tag = match.Groups["tag"].Value;
             if (tag == "TY")
                 references.Add(current = new Reference()); // also ends a reference whose ER line is missing
@@ -64,7 +66,15 @@ internal static partial class RisReferences
             last = current?.ValuesOf(tag);
             last?.Add(match.Groups["value"].Value.Trim());
         }
+        Join();
         return references;
+
+        void Join()
+        {
+            if (more.Count > 0 && last is not null)
+                last[^1] = string.Join(' ', last[^1].Length == 0 ? more : more.Prepend(last[^1]));
+            more.Clear();
+        }
     }
 
     /// <summary>The table: <see cref="Columns"/>, then one row per reference.</summary>
