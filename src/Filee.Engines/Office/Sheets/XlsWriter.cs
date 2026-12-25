@@ -73,24 +73,44 @@ internal static class XlsWriter
         var names = XlsxWriter.UniqueNames(sheets.Select(s => s.Name));
         var context = new Context(book);
         // The cell formats and strings every cell uses, first: the globals come before the sheets.
+        var notes = new List<List<SheetNote>>();
         foreach (var sheet in sheets)
         {
             cancellationToken.ThrowIfCancellationRequested();
             context.Collect(sheet);
+            // Formulas are values here: BIFF8 holds them as tokens, which would have to be worked out from the text.
+            book.LeaveOut(SheetFormulas.Part, sheet.Formulas.Count);
+            var own = SheetNotes.Of(book, sheet, MaxRows, MaxColumns);
+            if (own.Count > 0 && notes.Count(n => n.Count > 0) >= XlsNotes.MaxDrawings)
+            {
+                book.LeaveOut(SheetNotes.Part, own.Count);
+                own.Clear();
+            }
+            foreach (var note in own)
+                context.NoteRuns(note);
+            notes.Add(own);
         }
         context.Styles.Palette.Assign();
 
-        var (globals, sheetOffsets) = Globals(book, sheets, names, context, template);
+        var (globals, sheetOffsets) = Globals(book, sheets, names, context, template, [.. notes.Select(n => n.Count)]);
+        var links = SheetLinks.Names(sheets, names);
         using var fonts = new SheetFonts();
         var parts = new List<byte[]> { globals };
         var offset = (long)globals.Length;
+        var (drawing, cluster) = (0, 1);
         for (var i = 0; i < sheets.Count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (offset > int.MaxValue)
                 throw new InvalidDataException("The workbook is too large for an Excel 97–2003 file.");
             BinaryPrimitives.WriteInt32LittleEndian(globals.AsSpan(sheetOffsets[i]), (int)offset);
-            var part = SheetStream(book, sheets[i], context, (int)offset, selected: i == 0, fonts, cancellationToken);
+            IEnumerable<(int Id, byte[] Data)> boxes = [];
+            if (notes[i].Count > 0)
+            {
+                boxes = XlsNotes.Records(Notes(book, sheets[i], notes[i], context, fonts), ++drawing, cluster);
+                cluster = XlsNotes.Next(cluster, notes[i].Count);
+            }
+            var part = SheetStream(book, sheets[i], links, context, (int)offset, selected: i == Worksheet.Active(sheets), fonts, boxes, cancellationToken);
             parts.Add(part);
             offset += part.Length;
         }
@@ -158,8 +178,36 @@ internal static class XlsWriter
         public Styles Styles { get; } = new(book);
         public Dictionary<string, int> Strings { get; } = new(StringComparer.Ordinal);
         public List<string> StringList { get; } = [];
+
+        /// <summary>The formatting runs of the rich ones of <see cref="StringList"/>: first character and FONT index.</summary>
+        public Dictionary<int, (int Start, int Font)[]> Runs { get; } = [];
+
+        /// <summary>Rich strings by their text and runs.</summary>
+        private readonly Dictionary<string, int> _rich = new(StringComparer.Ordinal);
+
+        /// <summary>The index of a cell's text in the shared strings, which gets it when it is new.</summary>
+        public int String(SheetCell cell, string text)
+        {
+            var runs = CellRuns.Of(cell)?.Where(run => run.Start < text.Length)
+                .Select(run => (run.Start, Font: run.Font == cell.Style ? Styles.CellFont(cell.Style) : Styles.CellFont(run.Font))).ToArray() ?? [];
+            // The characters before the first run are in the cell's font.
+            if (runs.Length > 0 && runs[0].Font == Styles.CellFont(cell.Style))
+                runs = runs[1..];
+            var strings = runs.Length == 0 ? Strings : _rich;
+            var key = runs.Length == 0 ? text : text + '\0' + string.Join(';', runs);
+            if (strings.TryGetValue(key, out var index))
+                return index;
+            if (runs.Length > 0)
+                Runs[StringList.Count] = runs;
+            StringList.Add(text);
+            return strings[key] = StringList.Count - 1;
+        }
         public int StringReferences { get; private set; }
         public bool Clipped { get; set; }
+
+        /// <summary>The fonts of a note's text, which the workbook gets when they are new.</summary>
+        public List<(int Start, int Font)> NoteRuns(SheetNote note) =>
+            [.. (CellRuns.Of(note.Cell) ?? [(0, note.Cell.Style)]).Select(run => (run.Start, Styles.CellFont(run.Font)))];
 
         public void Collect(Worksheet sheet)
         {
@@ -187,11 +235,7 @@ internal static class XlsWriter
                         continue;
                     Clipped |= value.Cut;
                     StringReferences++;
-                    if (!Strings.ContainsKey(value.Text))
-                    {
-                        Strings[value.Text] = StringList.Count;
-                        StringList.Add(value.Text);
-                    }
+                    String(cell, value.Text);
                 }
             }
             Clipped |= sheet.Merges.Any(m => m.Bottom >= MaxRows || m.Right >= MaxColumns);
@@ -201,7 +245,8 @@ internal static class XlsWriter
     // ───────────────────────── Globals ─────────────────────────
 
     /// <summary>The globals substream, and where each BOUNDSHEET's offset to its sheet goes.</summary>
-    private static (byte[] Stream, List<int> SheetOffsets) Globals(Workbook book, IList<Worksheet> sheets, List<string> names, Context context, bool template)
+    private static (byte[] Stream, List<int> SheetOffsets) Globals(Workbook book, IList<Worksheet> sheets, List<string> names, Context context, bool template,
+        List<int> notes)
     {
         var w = new RecordWriter();
         w.Record(Bof, BofData(0x0005));
@@ -222,8 +267,9 @@ internal static class XlsWriter
         w.Record(0x0013, U16(0)); // PASSWORD
         w.Record(0x01AF, U16(0)); // PROT4REV
         w.Record(0x01BC, U16(0)); // PROT4REVPASS
-        // WINDOW1: position and size in twips, scroll bars and sheet tabs shown, the first sheet active and selected.
-        w.Record(0x003D, [.. U16(360), .. U16(270), .. U16(14_940), .. U16(9_150), .. U16(0x0038), .. U16(0), .. U16(0), .. U16(1), .. U16(600)]);
+        // WINDOW1: position and size in twips, scroll bars and sheet tabs shown, the active sheet the first one that shows, selected.
+        var active = Worksheet.Active(sheets);
+        w.Record(0x003D, [.. U16(360), .. U16(270), .. U16(14_940), .. U16(9_150), .. U16(0x0038), .. U16(active), .. U16(0), .. U16(1), .. U16(600)]);
         w.Record(0x0040, U16(0)); // BACKUP
         w.Record(0x008D, U16(0)); // HIDEOBJ: objects shown
         w.Record(0x0022, U16(0)); // DATE1904: dates count from 1900
@@ -243,10 +289,11 @@ internal static class XlsWriter
         w.Record(0x0160, U16(0)); // USESELFS
 
         var sheetOffsets = new List<int>();
-        foreach (var name in names)
+        for (var i = 0; i < names.Count; i++)
         {
             sheetOffsets.Add(w.Position + 4);
-            w.Record(0x0085, [0, 0, 0, 0, 0, 0, .. ShortString(name)]); // BOUNDSHEET: offset (set later), visible worksheet
+            var state = i == active ? SheetVisibility.Visible : sheets[i].Visibility;
+            w.Record(0x0085, [0, 0, 0, 0, (byte)state, 0, .. ShortString(names[i])]); // BOUNDSHEET: offset (set later), shown or hidden, a worksheet
         }
         w.Record(0x008C, [.. U16(1), .. U16(1)]); // COUNTRY
 
@@ -279,6 +326,8 @@ internal static class XlsWriter
             }
         }
 
+        if (notes.Any(n => n > 0))
+            w.Long(0x00EB, XlsNotes.Group(notes)); // MSODRAWINGGROUP
         SharedStrings(w, context);
         w.Record(Eof, []);
         return (w.ToArray(), sheetOffsets);
@@ -307,7 +356,8 @@ internal static class XlsWriter
 
     /// <summary>
     /// SST and EXTSST. A string's header (length and flags) never splits; its characters may go on in the next
-    /// CONTINUE record, which then starts with the flags byte again. EXTSST points at every dsst-th string.
+    /// CONTINUE record, which then starts with the flags byte again; its formatting runs may go on there between two of
+    /// them, without that byte. EXTSST points at every dsst-th string.
     /// </summary>
     private static void SharedStrings(RecordWriter w, Context context)
     {
@@ -332,12 +382,15 @@ internal static class XlsWriter
             var text = strings[i];
             var wide = text.Any(ch => ch > 0xFF);
             var size = wide ? 2 : 1;
-            if (MaxRecord - data.Count < 3 + size)
+            var runs = context.Runs.GetValueOrDefault(i) ?? [];
+            if (MaxRecord - data.Count < (runs.Length > 0 ? 5 : 3) + size)
                 Flush();
             if (i % perSet == 0)
                 sets.Add((start + 4 + data.Count, 4 + data.Count));
             data.AddRange(U16(text.Length));
-            data.Add((byte)(wide ? 1 : 0));
+            data.Add((byte)((wide ? 1 : 0) | (runs.Length > 0 ? 8 : 0)));
+            if (runs.Length > 0)
+                data.AddRange(U16(runs.Length));
             for (var at = 0; at < text.Length;)
             {
                 var room = (MaxRecord - data.Count) / size;
@@ -351,6 +404,13 @@ internal static class XlsWriter
                 AddCharacters(data, text.AsSpan(at, count), wide);
                 at += count;
             }
+            foreach (var (first, font) in runs)
+            {
+                if (MaxRecord - data.Count < 4)
+                    Flush();
+                data.AddRange(U16(first));
+                data.AddRange(U16(font));
+            }
         }
         Flush();
         w.Record(0x00FF, [.. U16(perSet), .. sets.SelectMany(s => (byte[])[.. U32(s.Position), .. U16(s.Offset), 0, 0])]);
@@ -358,8 +418,24 @@ internal static class XlsWriter
 
     // ───────────────────────── Worksheets ─────────────────────────
 
-    private static byte[] SheetStream(Workbook book, Worksheet sheet, Context context, int offset, bool selected, SheetFonts fonts,
-        CancellationToken cancellationToken)
+    /// <summary>The notes with their fonts' indexes and their boxes in BIFF8's measures.</summary>
+    private static List<XlsNotes.Note> Notes(Workbook book, Worksheet sheet, List<SheetNote> notes, Context context, SheetFonts fonts)
+    {
+        var places = new SheetNotes.Places(sheet, fonts.Pixels(book.DefaultFontName, book.DefaultFontSize).DigitWidth, MaxRows, MaxColumns);
+        static int Part(double offset, double size, int parts) => size <= 0 ? 0 : (int)Math.Clamp(Math.Round(offset / size * parts), 0, parts - 1);
+        return [.. notes.Select(note =>
+        {
+            var (left, x1, top, y1, right, x2, bottom, y2) = places.Of(note);
+            var (fill, line) = SheetNotes.Colors(note);
+            return new XlsNotes.Note(note.Row, note.Column, note.Cell.Text, context.NoteRuns(note), note.Author, note.Shown,
+                (left, Part(x1, places.Width(left), 1024), top, Part(y1, places.Height(top), 256), right, Part(x2, places.Width(right), 1024), bottom, Part(y2, places.Height(bottom), 256)), fill, line);
+        })];
+    }
+
+    /// <param name="names">The sheets' names in the file by the workbook's.</param>
+    /// <param name="notes">The records of its notes.</param>
+    private static byte[] SheetStream(Workbook book, Worksheet sheet, IReadOnlyDictionary<string, string> names, Context context, int offset, bool selected, SheetFonts fonts,
+        IEnumerable<(int Id, byte[] Data)> notes, CancellationToken cancellationToken)
     {
         var w = new RecordWriter(offset);
         var setup = sheet.PageSetup;
@@ -385,8 +461,7 @@ internal static class XlsWriter
         var defaultFont = fonts.Pixels(book.DefaultFontName, book.DefaultFontSize);
         var standard = SheetRowHeights.Standard(sheet, defaultFont);
         double[] fitted = [];
-        // (The measure takes the model's rows and columns as they are: a model with negative ones gets none.)
-        if (rowCells.Count > 0 && sheet.Rows.Keys.First() >= 0 && sheet.Rows.Values.All(c => c.Count == 0 || c.Keys.First() >= 0))
+        if (rowCells.Count > 0)
         {
             var columns = rowCells.Values.Max(c => c[^1].Column) + 1;
             fitted = SheetRowHeights.Measure(book, sheet, rowCells.Keys.Max() + 1, fonts, defaultFont,
@@ -415,9 +490,9 @@ internal static class XlsWriter
 
         var defColWidth = w.Position;
         w.Record(0x0055, U16(Math.Clamp(sheet.BaseColumnWidth ?? 8, 0, 255))); // DEFCOLWIDTH
-        if (sheet.HasDefaultColumnWidth || Math.Abs(sheet.DefaultColumnWidth - Worksheet.StandardColumnWidth) > 0.005)
-            w.Record(0x0099, U16(Width(sheet.DefaultColumnWidth))); // STANDARDWIDTH
-        Columns(w, sheet);
+        if (sheet.HasDefaultColumnWidth || sheet.WidthsInPoints || Math.Abs(sheet.DefaultColumnWidth - Worksheet.StandardColumnWidth) > 0.005)
+            w.Record(0x0099, U16(Width(SheetPagination.WidthDigits(sheet, sheet.DefaultColumnWidth, defaultFont.DigitWidth)))); // STANDARDWIDTH
+        Columns(w, sheet, defaultFont.DigitWidth);
 
         // DIMENSIONS: the used range of the cells.
         var (firstColumn, lastColumn) = rowCells.Count == 0 ? (0, -1) : (rowCells.Values.Min(c => c[0].Column), rowCells.Values.Max(c => c[^1].Column));
@@ -456,6 +531,9 @@ internal static class XlsWriter
             w.Record(0x00D7, [.. U32(w.Position - firstRow), .. offsets.SelectMany(o => U16(o))]);
         }
 
+        foreach (var (id, data) in notes)
+            w.Record(id, data);
+
         // WINDOW2: gridlines, headings and zeros shown, default gridline colour, outline symbols; the first sheet selected.
         var frozen = sheet.FrozenRows is > 0 and < MaxRows ? sheet.FrozenRows : 0;
         var window = 0x02 | 0x04 | 0x10 | 0x20 | 0x80 | (selected ? 0x0600 : 0) | (frozen > 0 ? 0x0108 : 0) | (sheet.RightToLeft ? 0x40 : 0);
@@ -466,6 +544,7 @@ internal static class XlsWriter
         var merges = sheet.Merges.Select(Clip).OfType<CellRange>().Where(m => m.Bottom > m.Top || m.Right > m.Left).ToList();
         foreach (var chunk in merges.Chunk(1026))
             w.Record(0x00E5, [.. U16(chunk.Length), .. chunk.SelectMany(m => (byte[])[.. U16(m.Top), .. U16(m.Bottom), .. U16(m.Left), .. U16(m.Right)])]); // MERGECELLS
+        Links(w, book, sheet, names);
         w.Record(Eof, []);
 
         // INDEX: the rows with ROW records, where DEFCOLWIDTH is and where each block's DBCELL is.
@@ -490,7 +569,7 @@ internal static class XlsWriter
                 w.Record(0x0203, [.. where, .. BitConverter.GetBytes(value.Number)]); // NUMBER
                 break;
             case Kind.Text:
-                w.Record(0x00FD, [.. where, .. U32(context.Strings[value.Text])]); // LABELSST
+                w.Record(0x00FD, [.. where, .. U32(context.String(cell, value.Text))]); // LABELSST
                 break;
             case Kind.Boolean:
                 w.Record(0x0205, [.. where, (byte)value.Number, 0]); // BOOLERR: a boolean
@@ -504,18 +583,42 @@ internal static class XlsWriter
         }
     }
 
-    /// <summary>COLINFO: runs of neighbouring columns with the same width and visibility.</summary>
-    private static void Columns(RecordWriter w, Worksheet sheet)
+    /// <summary>HLINK for each link, with HLINKTOOLTIP; a link outside BIFF8's sheet or to a place the file doesn't have is counted.</summary>
+    private static void Links(RecordWriter w, Workbook book, Worksheet sheet, IReadOnlyDictionary<string, string> names)
     {
+        foreach (var link in sheet.Links)
+        {
+            var location = link.Location;
+            if (link.Address is null)
+            {
+                location = SheetLinks.Place(book, sheet, link.Location ?? "", names) is var (target, cells) && Clip(cells) is { } inside
+                    ? SheetLinks.Quote(target) + "!" + SheetLinks.Cells(inside) : null;
+            }
+            if (Clip(link.Range) is not { } range || link.Address is null && location is null || XlsLinks.Write(range, link.Address, location) is not { } data)
+            {
+                book.LeaveOut(SheetLinks.Part);
+                continue;
+            }
+            w.Record(0x01B8, data);
+            if (link.Tooltip is { } tooltip)
+                w.Record(0x0800, XlsLinks.WriteTooltip(range, tooltip));
+        }
+    }
+
+    /// <summary>COLINFO: runs of neighbouring columns with the same width and visibility.</summary>
+    /// <param name="digit">The width of the default font's digits in pixels.</param>
+    private static void Columns(RecordWriter w, Worksheet sheet, int digit)
+    {
+        int Stored(int column) => Width(SheetPagination.WidthDigits(sheet, sheet.ColumnWidth(column), digit));
         var columns = sheet.ColumnWidths.Keys.Union(sheet.HiddenColumns).Where(c => c is >= 0 and < MaxColumns).Order().ToList();
         var records = 0;
         for (var i = 0; i < columns.Count && records < 255; records++)
         {
             var first = columns[i];
-            var width = Width(sheet.ColumnWidth(first));
+            var width = Stored(first);
             var hidden = sheet.HiddenColumns.Contains(first);
             var last = first;
-            while (++i < columns.Count && columns[i] == last + 1 && Width(sheet.ColumnWidth(columns[i])) == width && sheet.HiddenColumns.Contains(columns[i]) == hidden)
+            while (++i < columns.Count && columns[i] == last + 1 && Stored(columns[i]) == width && sheet.HiddenColumns.Contains(columns[i]) == hidden)
                 last = columns[i];
             var flags = (hidden ? 0x01 : 0) | (sheet.ColumnWidths.ContainsKey(first) ? 0x02 : 0);
             w.Record(0x007D, [.. U16(first), .. U16(last), .. U16(width), .. U16(DefaultCellXf), .. U16(flags), 0, 0]);
@@ -613,6 +716,9 @@ internal static class XlsWriter
             _cells.Add((style, Font(style), FormatId(format)));
             return _xfs[(style, format)] = FirstCellXf + _cells.Count - 1;
         }
+
+        /// <summary>The FONT index of a style's font as cells get it: the default format's is the Normal style's.</summary>
+        public int CellFont(CellStyle style) => style == CellStyle.Default ? 0 : Font(style);
 
         /// <summary>The FONT index of a style's font: 0 is the Normal style's; BIFF has no font 4.</summary>
         private int Font(CellStyle style)

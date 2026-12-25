@@ -34,6 +34,8 @@ internal static class SheetRowHeights
         Array.Fill(heights, standard);
         foreach (var (row, cells) in sheet.Rows)
         {
+            if (row < 0)
+                continue;
             if (row >= count)
                 break;
             if (sheet.RowHeights.ContainsKey(row) || sheet.AutoRowHeights.ContainsKey(row))
@@ -44,7 +46,7 @@ internal static class SheetRowHeights
             {
                 if (cell.Text.Length == 0 || index.Merge(row, column) is not null)
                     continue;
-                height = Math.Max(height, CellHeight(book, cell, column < widths.Length ? widths[column] : 0, fonts));
+                height = Math.Max(height, CellHeight(book, cell, column >= 0 && column < widths.Length ? widths[column] : 0, fonts));
             }
             heights[row] = Shown(height);
         }

@@ -12,7 +12,8 @@ namespace Filee.Engines.Office.Sheets;
 /// <param name="origin">The cell relative references are written for.</param>
 /// <param name="sheet">The sheet a reference's sheet index (ixti) names, or null.</param>
 /// <param name="name">The name a name's index stands for, or null.</param>
-internal sealed class FormulaTokens(bool biff8, (int Row, int Column) origin, Func<int, string?>? sheet = null, Func<uint, string?>? name = null)
+/// <param name="cells">For the formulas of cells (SheetFormulas): also the functions CellFormula doesn't work out.</param>
+internal sealed class FormulaTokens(bool biff8, (int Row, int Column) origin, Func<int, string?>? sheet = null, Func<uint, string?>? name = null, bool cells = false)
 {
     /// <summary>Characters written at most: more than a formula Excel can hold.</summary>
     private const int MaxLength = 16_384;
@@ -31,6 +32,24 @@ internal sealed class FormulaTokens(bool biff8, (int Row, int Column) origin, Fu
         (285, "FLOOR", 2), (325, "LARGE", 2), (326, "SMALL", 2), (346, "COUNTIF", 2), (347, "COUNTBLANK", 1), (420, "ISEVEN", 1),
         (421, "ISODD", 1), (449, "EDATE", 2), (450, "EOMONTH", 2), (480, "IFERROR", 2), (481, "COUNTIFS", -1),
     ];
+
+    /// <summary>The other functions of the cells' formulas ([MS-XLS] 2.5.198.17).</summary>
+    private static readonly (int Number, string Name, int Arguments)[] OfCells =
+    [
+        (10, "NA", 0), (11, "NPV", -1), (12, "STDEV", -1), (15, "SIN", 1), (16, "COS", 1), (17, "TAN", 1), (18, "ATAN", 1), (19, "PI", 0), (20, "SQRT", 1),
+        (21, "EXP", 1), (22, "LN", 1), (23, "LOG10", 1), (26, "SIGN", 1), (28, "LOOKUP", -1), (30, "REPT", 2), (33, "VALUE", 1), (46, "VAR", -1), (48, "TEXT", 2),
+        (56, "PV", -1), (57, "FV", -1), (58, "NPER", -1), (59, "PMT", -1), (60, "RATE", -1), (62, "IRR", -1), (63, "RAND", 0), (66, "TIME", 3), (71, "HOUR", 1),
+        (72, "MINUTE", 1), (73, "SECOND", 1), (76, "ROWS", 1), (77, "COLUMNS", 1), (78, "OFFSET", -1), (97, "ATAN2", 2), (98, "ASIN", 1), (99, "ACOS", 1),
+        (100, "CHOOSE", -1), (109, "LOG", -1), (114, "PROPER", 1), (119, "REPLACE", 4), (120, "SUBSTITUTE", -1), (142, "SLN", 3), (167, "IPMT", -1), (168, "PPMT", -1),
+        (183, "PRODUCT", -1), (184, "FACT", 1), (193, "STDEVP", -1), (194, "VARP", -1), (197, "TRUNC", -1), (216, "RANK", -1), (220, "DAYS360", -1), (227, "MEDIAN", -1),
+        (228, "SUMPRODUCT", -1), (229, "SINH", 1), (230, "COSH", 1), (231, "TANH", 1), (269, "AVEDEV", -1), (279, "EVEN", 1), (288, "CEILING", 2), (298, "ODD", 1),
+        (330, "MODE", -1), (336, "CONCATENATE", -1), (337, "POWER", 2), (342, "RADIANS", 1), (343, "DEGREES", 1), (344, "SUBTOTAL", -1), (345, "SUMIF", -1),
+        (359, "HYPERLINK", -1), (482, "SUMIFS", -1), (483, "AVERAGEIF", -1), (484, "AVERAGEIFS", -1),
+    ];
+
+    private static readonly Dictionary<int, (string Name, int Arguments)> AllFunctions = Numbered.Concat(OfCells).ToDictionary(f => f.Number, f => (f.Name, f.Arguments));
+
+    private readonly Dictionary<int, (string Name, int Arguments)> _functions = cells ? AllFunctions : Functions;
 
     private static readonly Dictionary<int, (string Name, int Arguments)> Functions = Numbered.ToDictionary(f => f.Number, f => (f.Name, f.Arguments));
 
@@ -91,8 +110,15 @@ internal sealed class FormulaTokens(bool biff8, (int Row, int Column) origin, Fu
                     if (rest.Length < 3)
                         return null;
                     at += 3;
-                    if (rest[0] == 0x04) // CHOOSE's jumps
-                        return null;
+                    if (rest[0] == 0x04) // CHOOSE's jumps, one for each value and one for the end
+                    {
+                        if (!cells)
+                            return null;
+                        at += (BinaryPrimitives.ReadUInt16LittleEndian(rest[1..]) + 1) * 2;
+                        if (at > rgce.Length)
+                            return null;
+                        continue;
+                    }
                     if ((rest[0] & 0x10) == 0)
                         continue; // spaces and jumps, which say nothing about the value
                     if (stack.Count < 1)
@@ -117,14 +143,14 @@ internal sealed class FormulaTokens(bool biff8, (int Row, int Column) origin, Fu
                     break;
                 case 0x21 when rest.Length >= 2:
                     at += 2;
-                    if (!Functions.TryGetValue(BinaryPrimitives.ReadUInt16LittleEndian(rest), out var fixedOne) || fixedOne.Arguments < 0
+                    if (!_functions.TryGetValue(BinaryPrimitives.ReadUInt16LittleEndian(rest), out var fixedOne) || fixedOne.Arguments < 0
                         || Call(stack, fixedOne.Name, fixedOne.Arguments) is not { } called)
                         return null;
                     operand = (called, Whole);
                     break;
                 case 0x22 when rest.Length >= 3:
                     at += 3;
-                    if (!Functions.TryGetValue(BinaryPrimitives.ReadUInt16LittleEndian(rest[1..]), out var function)
+                    if (!_functions.TryGetValue(BinaryPrimitives.ReadUInt16LittleEndian(rest[1..]), out var function)
                         || Call(stack, function.Name, rest[0] & 0x7F) is not { } varying)
                         return null;
                     operand = (varying, Whole);
