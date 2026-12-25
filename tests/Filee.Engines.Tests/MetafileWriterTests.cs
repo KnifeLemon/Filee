@@ -174,6 +174,46 @@ public sealed class MetafileWriterTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData("emf")]
+    [InlineData("wmf")]
+    public void Shapes_and_groups_with_effects_and_depth_are_drawn_with_them(string format)
+    {
+        static SKPath Square()
+        {
+            var path = new SKPath();
+            path.AddRect(new SKRect(0, 0, 60, 60));
+            return path;
+        }
+        var deck = new SlideDeck { Width = 300, Height = 100 };
+        var slide = new Slide();
+        var shadow = new SlideEffects { Shadow = new SlideShadow(SKColors.Red, 0, 10, 10) };
+        slide.Elements.Add(new SlideShape { Bounds = new SKRect(10, 10, 70, 70), Paths = [new SlidePath(Square())], Fill = new SolidFill(SKColors.Blue), Effects = shadow });
+        var group = new SlideGroup { Bounds = new SKRect(110, 10, 170, 70), ChildBounds = new SKRect(0, 0, 60, 60), Effects = shadow };
+        group.Children.Add(new SlideShape { Bounds = new SKRect(0, 0, 60, 60), Paths = [new SlidePath(Square())], Fill = new SolidFill(SKColors.Blue) });
+        slide.Elements.Add(group);
+        slide.Elements.Add(new SlideShape
+        {
+            Bounds = new SKRect(200, 30, 260, 90),
+            Paths = [new SlidePath(Square())],
+            Fill = new SolidFill(SKColors.Blue),
+            ThreeD = new SlideThreeD(0, 0, 0, 40, SKColors.Red, SkewAmount: 0.5f, SkewAngle: 45),
+        });
+        deck.Slides.Add(slide);
+
+        using var shaper = new Shaper();
+        using var renderer = new SlideRenderer(new FontResolver(), shaper, Token);
+        var (ours, _) = Metafile.Render(DrawingMetafile.Write(deck, slide, format == "wmf", renderer, cancellationToken: Token), 72, cancellationToken: Token);
+        using (ours)
+        {
+            foreach (var x in new[] { 40, 140, 230 })
+                Assert.True(Near(OnWhite(ours.GetPixel(x, 40)), SKColors.Blue, 8));
+            Assert.True(Near(OnWhite(ours.GetPixel(76, 50)), SKColors.Red, 8));
+            Assert.True(Near(OnWhite(ours.GetPixel(176, 50)), SKColors.Red, 8));
+            Assert.True(OnWhite(ours.GetPixel(266, 50)) is { Red: > 60, Blue: < 40 });
+        }
+    }
+
     private static SKColor OnWhite(SKColor c)
     {
         var a = c.Alpha / 255f;
