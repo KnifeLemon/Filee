@@ -613,9 +613,11 @@ internal sealed class CellFormulaTokens(Func<string, int?> @extern, Func<int, st
         }
         else
         {
-            Set(jump + 4, 4 + (values + 1) * 2 - 4);
+            // All counted from the start of the table, the first being its size. [MS-XLS] words the others as if they were
+            // counted from its end, which would jump into the middle of a value; LibreOffice writes them from the start too.
+            Set(jump + 4, start - (jump + 4));
             for (var i = 0; i < values; i++)
-                Set(jump + 6 + i * 2, ends[i] - start);
+                Set(jump + 6 + i * 2, ends[i] - (jump + 4));
         }
         foreach (var end in ends)
             Set(end - 2, _tokens.Count - end - 1);
