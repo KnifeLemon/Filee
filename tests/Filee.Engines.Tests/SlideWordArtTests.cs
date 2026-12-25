@@ -327,6 +327,13 @@ public sealed class SlideWordArtTests : IDisposable
         Assert.Equal("textWave1", Text(AsPptx(odp, out _)).Warp?.Name);
         Assert.Empty(PptxDeckWriter.LeftOut(odp));
 
+        // The effects of its letters are the shape's there.
+        const string Glow = "<a:solidFill><a:srgbClr val=\"C00000\"/></a:solidFill><a:effectLst><a:glow rad=\"63500\"><a:srgbClr val=\"00B050\"/></a:glow></a:effectLst>";
+        var glowing = Read(Warp("textWave1"), Run("Glow", Glow));
+        Assert.Empty(OdpWriter.LeftOut(glowing));
+        AsOdp(glowing, out content);
+        Assert.Contains(content.Descendants(Draw + "enhanced-geometry"), g => g.Attribute(Draw + "text-path") is not null && g.Parent!.Value == "Glow");
+
         // Along a line.
         AsOdp(Read(Warp("textArchUp"), Run("Arch")), out content);
         Assert.Contains(content.Descendants(Draw + "enhanced-geometry"), g => (string?)g.Attribute(Draw + "text-path-mode") == "normal");

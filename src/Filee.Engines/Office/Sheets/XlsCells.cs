@@ -79,8 +79,11 @@ internal sealed class XlsCells(XlsFile file, long maxCells, long maxTextCharacte
     /// <summary>Reads the shared strings' formatting runs and the cells' formulas too.</summary>
     public bool Rich { get; init; }
 
-    /// <summary>A formula's tokens as text, its relative references for a cell; null for one that can't be put into words.</summary>
-    public Func<byte[], (int Row, int Column), string?>? FormulaWords { get; set; }
+    /// <summary>Shared strings have readings above their characters.</summary>
+    public bool HasPhonetic { get; private set; }
+
+    /// <summary>A formula's tokens and the constants after them as text, its relative references for a cell; null for one that can't be put into words.</summary>
+    public Func<byte[], byte[], (int Row, int Column), string?>? FormulaWords { get; set; }
 
     /// <summary>The sheet's formulas (null for one that can't be put into words) with the looks of their cells.</summary>
     private List<(int Row, int Column, SheetFormula? Formula, CellStyle Style)> _formulas = [];
@@ -95,7 +98,12 @@ internal sealed class XlsCells(XlsFile file, long maxCells, long maxTextCharacte
     {
         var formulas = _formulas;
         foreach (var (row, column, shared, style) in _sharing)
-            formulas.Add((row, column, _sharedFormulas.GetValueOrDefault(shared), style));
+        {
+            var formula = _sharedFormulas.GetValueOrDefault(shared);
+            // The other cells of an array formula have values of it.
+            if (formula?.Array is not { } array || (row, column) == shared || !array.Contains(row, column))
+                formulas.Add((row, column, formula?.Array is not null && (row, column) != shared ? null : formula, style));
+        }
         _formulas = [];
         _sharing.Clear();
         _sharedFormulas.Clear();
@@ -118,7 +126,7 @@ internal sealed class XlsCells(XlsFile file, long maxCells, long maxTextCharacte
                 _sharing.Add((place.Row, place.Column, _shared.Value, StyleOf(place)));
                 return;
             }
-            if (FormulaWords?.Invoke(tokens.ToArray(), (place.Row, place.Column)) is { } text)
+            if (FormulaWords?.Invoke(tokens.ToArray(), data[(22 + length)..].ToArray(), (place.Row, place.Column)) is { } text)
                 formula = new SheetFormula(text, place.Row, place.Column);
         }
         _formulas.Add((place.Row, place.Column, formula, StyleOf(place)));
@@ -205,6 +213,7 @@ internal sealed class XlsCells(XlsFile file, long maxCells, long maxTextCharacte
             var before = text.Position;
             var runs = Rich ? new List<(int, int)>() : null;
             var value = text.Unicode(longLength: true, runs: runs);
+            HasPhonetic |= text.Phonetic;
             if (value.Length == 0 && text.Position - before < 3)
                 break; // a length cut off by the end
             if (runs?.Count > 0)
@@ -262,7 +271,15 @@ internal sealed class XlsCells(XlsFile file, long maxCells, long maxTextCharacte
                 return true;
             case 0x04BC when Rich && _shared is { } group && data.Length >= 10: // SHRFMLA: its range, then the formula
                 if (U16(data, 8) is var size && size <= data.Length - 10)
-                    _sharedFormulas[group] = FormulaWords?.Invoke(data.Slice(10, size).ToArray(), group) is { } words ? new SheetFormula(words, group.Row, group.Column) : null;
+                    _sharedFormulas[group] = FormulaWords?.Invoke(data.Slice(10, size).ToArray(), [], group) is { } words ? new SheetFormula(words, group.Row, group.Column) : null;
+                return true;
+            case 0x0221 when Rich && _version == 8 && _shared is var (arrayRow, arrayColumn) && data.Length >= 14: // ARRAY: its range, then the formula
+                var filled = new CellRange(U16(data, 0), data[4], U16(data, 2), data[5]);
+                if (U16(data, 12) is var tokensSize && tokensSize <= data.Length - 14 && (filled.Top, filled.Left) == (arrayRow, arrayColumn) && filled.Bottom >= filled.Top && filled.Right >= filled.Left)
+                {
+                    _sharedFormulas[(arrayRow, arrayColumn)] = FormulaWords?.Invoke(data.Slice(14, tokensSize).ToArray(), data[(14 + tokensSize)..].ToArray(), (arrayRow, arrayColumn)) is { } said
+                        ? new SheetFormula(said, arrayRow, arrayColumn) { Array = filled } : null;
+                }
                 return true;
             case 0x00E5 when data.Length >= 2: // MERGEDCELLS: first and last row, first and last column of each range
                 for (int i = 0, count = Math.Min(U16(data, 0), (data.Length - 2) / 8); i < count; i++)
@@ -452,7 +469,7 @@ internal sealed class XlsCells(XlsFile file, long maxCells, long maxTextCharacte
     private void Blank(Place place)
     {
         var style = StyleOf(place);
-        if (place.Column >= MaxColumns || (style.Fill is null && !style.HasBorders) || _sheet.Get(place.Row, place.Column) is not null)
+        if (place.Row >= MaxRows || place.Column >= MaxColumns || style.Fill is null && !style.HasBorders && (!Rich || style.Unlocked == _sheet.IsUnlocked(place.Row, place.Column)) || _sheet.Get(place.Row, place.Column) is not null)
             return;
         if (!_blanks.TryGetValue(place.Xf, out var blank))
             _blanks[place.Xf] = blank = new SheetCell("", style);
@@ -478,6 +495,12 @@ internal sealed class XlsCells(XlsFile file, long maxCells, long maxTextCharacte
     }
 
     private static ConversionRefusedException TooLarge(string detail) => new("error.document_too_large", detail);
+
+    /// <summary>The sheet its cells go to.</summary>
+    public Worksheet Sheet => _sheet;
+
+    /// <summary>Whether cells of a format can be changed on a protected sheet.</summary>
+    public bool IsUnlocked(int xf) => xf < _styles.Count && _styles[xf].Unlocked;
 
     private CellStyle StyleOf(Place place) =>
         place.Own is var (_, horizontal) ? Style(horizontal, 2) : place.Xf < _styles.Count ? _styles[place.Xf] : CellStyle.Default;
@@ -561,6 +584,9 @@ internal struct XlsText(XlsRecord record)
     /// <summary>Where the reader is in the stream.</summary>
     public readonly int Position => _at;
 
+    /// <summary>The string read last has a reading above its characters.</summary>
+    public bool Phonetic { get; private set; }
+
     /// <summary>No data is left, in the CONTINUE records either.</summary>
     public bool AtEnd => _at >= _end && !Next();
 
@@ -632,7 +658,15 @@ internal struct XlsText(XlsRecord record)
         }
         for (; runs is not null && runCount > 0 && !AtEnd; runCount--)
             runs.Add((U16(), U16()));
-        Skip(runCount * 4L + phonetic);
+        Skip(runCount * 4L);
+        if (phonetic >= 12)
+        {
+            // ExtRst: its size and format, how many runs, and how many characters. Excel writes empty ones as well.
+            Skip(10);
+            Phonetic = U16() > 0;
+            phonetic -= 12;
+        }
+        Skip(phonetic);
         return text;
     }
 

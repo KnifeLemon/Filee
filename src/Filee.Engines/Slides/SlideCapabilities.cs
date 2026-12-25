@@ -263,7 +263,7 @@ internal static class SlideCapabilities
     /// <summary>Ink without a picture is drawn from its strokes; written as shapes a highlighter's only let through what is under them.</summary>
     private static Finding Ink(SlidePackage package, string part, XElement content, bool editable, CancellationToken cancellationToken) =>
         package.Ink(part, content, cancellationToken) is not { IsWhole: true } ink ? new Finding("ink", "ink")
-        : editable && ink.Strokes.Any(s => s.Brush.IsMarker) ? new Finding(null, "effects") : default;
+        : editable && ink.HasMarker ? new Finding(null, "effects") : default;
 
     private static Finding Picture(SlidePackage package, string part, XElement blip)
     {

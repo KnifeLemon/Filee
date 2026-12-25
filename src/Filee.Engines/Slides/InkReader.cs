@@ -31,7 +31,11 @@ internal sealed record InkStroke(SKPoint[] Points, float[]? Pressure, InkBrush B
 
 /// <summary>The strokes of an ink part.</summary>
 /// <param name="IsWhole">Every trace was read; false for damaged ink and for more than the limits allow.</param>
-internal sealed record Ink(IReadOnlyList<InkStroke> Strokes, bool IsWhole);
+internal sealed record Ink(IReadOnlyList<InkStroke> Strokes, bool IsWhole)
+{
+    /// <summary>Whether a highlighter is among its brushes.</summary>
+    public bool HasMarker { get; } = Strokes.Any(s => s.Brush.IsMarker);
+}
 
 internal sealed class InkReader
 {
@@ -42,6 +46,9 @@ internal sealed class InkReader
 
     /// <summary>Groups in groups, and references from one context or brush to the next.</summary>
     private const int MaxDepth = 32;
+
+    /// <summary>Elements looked at in one context, ink source, format or brush, which many traces may share.</summary>
+    private const int MaxChildren = 128;
 
     /// <summary>Points of a brush: PowerPoint's own pens go to a sixth of it.</summary>
     private const float MaxTip = 720;
@@ -132,14 +139,16 @@ internal sealed class InkReader
     private XElement? Reference(XElement? element, string attribute) =>
         (string?)element?.Attribute(attribute) is ['#', .. var id] ? _byId.GetValueOrDefault(id) : null;
 
+    private XElement? Child(XElement? element, string name) => element?.Elements().Take(MaxChildren).FirstOrDefault(e => e.Name == _ink + name);
+
     /// <summary>A context's own <paramref name="kind"/> (brush or traceFormat), the one it refers to, its ink source's, or that of the context it is based on.</summary>
     private XElement? InContext(XElement? context, string kind)
     {
         for (var i = 0; i < MaxDepth && context is not null; i++)
         {
-            var found = context.Element(_ink + kind) ?? Reference(context, kind + "Ref");
+            var found = Child(context, kind) ?? Reference(context, kind + "Ref");
             if (found is null && kind == "traceFormat")
-                found = (context.Element(_ink + "inkSource") ?? Reference(context, "inkSourceRef"))?.Element(_ink + kind);
+                found = Child(Child(context, "inkSource") ?? Reference(context, "inkSourceRef"), kind);
             if (found is not null)
                 return found;
             context = Reference(context, "contextRef");
@@ -330,13 +339,13 @@ internal sealed class InkReader
             return Plain;
         if (_formats.TryGetValue(element, out var known))
             return known;
-        var regular = element.Elements(_ink + "channel").Take(65).ToList();
-        var channels = regular.Concat(element.Element(_ink + "intermittentChannels")?.Elements(_ink + "channel") ?? []).Take(65).ToList();
+        var regular = element.Elements().Take(MaxChildren).Where(e => e.Name == _ink + "channel").Take(65).ToList();
+        var channels = regular.Concat(Child(element, "intermittentChannels")?.Elements(_ink + "channel") ?? []).Take(65).ToList();
         if (channels.Count is 0 or > 64)
             return _formats[element] = channels.Count == 0 ? Plain : Plain with { X = -1 };
         // A resolution is in the ink source beside the format.
-        var resolutions = element.Parent?.Element(_ink + "channelProperties")?.Elements(_ink + "channelProperty").Take(256)
-            .Where(p => (string?)p.Attribute("name") == "resolution").ToList() ?? [];
+        var resolutions = Child(element.Parent, "channelProperties")?.Elements().Take(MaxChildren)
+            .Where(p => p.Name == _ink + "channelProperty" && (string?)p.Attribute("name") == "resolution").ToList() ?? [];
         int Place(string name) => channels.FindIndex(c => (string?)c.Attribute("name") == name);
         double Scale(int channel, string name)
         {
@@ -384,7 +393,7 @@ internal sealed class InkReader
         var brush = element;
         for (var i = 0; i < MaxDepth && brush is not null; i++, brush = Reference(brush, "brushRef"))
         {
-            foreach (var property in brush.Elements(_ink + "brushProperty").Take(256))
+            foreach (var property in brush.Elements().Take(MaxChildren).Where(e => e.Name == _ink + "brushProperty"))
             {
                 if ((string?)property.Attribute("name") is { } name)
                     properties.TryAdd(name, property);

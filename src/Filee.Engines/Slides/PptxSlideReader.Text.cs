@@ -472,10 +472,13 @@ internal sealed partial class PptxSlideReader
     private static HCharLayout? Outlined(HCharLayout? layout) =>
         layout?.Paint is { } paint ? layout with { Paint = paint.Line is null ? null : new SlideTextPaint(null, paint.Line) } : layout;
 
-    /// <summary>The paints of the deck's text, by the elements they are read from and by what those say: runs that look alike share one.</summary>
+    /// <summary>The paints of the deck's text, by what the elements they are read from say: runs that look alike share one.</summary>
     private readonly Dictionary<string, SlideTextPaint?> _paints = new(StringComparer.Ordinal);
 
+    /// <summary>A number for each context and element of a paint, the same for elements that say the same.</summary>
     private readonly Dictionary<object, int> _paintKeys = new(ReferenceEqualityComparer.Instance);
+
+    private readonly Dictionary<string, int> _paintTexts = new(StringComparer.Ordinal);
 
     /// <summary>How a run's letters are drawn where its colour doesn't say it (a gradient, a pattern, a picture, see-through, nothing) or they have an outline; null for others.</summary>
     private SlideTextPaint? Paint(SlideContext context, string part, XElement? fill, SKColor color, List<XElement> lines)
@@ -485,26 +488,23 @@ internal sealed partial class PptxSlideReader
             return null;
         int Id(object key)
         {
-            if (!_paintKeys.TryGetValue(key, out var id))
-                _paintKeys[key] = id = _paintKeys.Count;
-            return id;
+            if (_paintKeys.TryGetValue(key, out var id))
+                return id;
+            // (Each element's text is kept once: many runs can share one long outline of a style.)
+            var says = key is XElement element ? element.ToString(SaveOptions.DisableFormatting) : $"{_paintKeys.Count}";
+            if (!_paintTexts.TryGetValue(says, out id))
+                _paintTexts[says] = id = _paintTexts.Count;
+            return _paintKeys[key] = id;
         }
         List<XElement> elements = plain ? lines : [fill!, .. lines];
-        var origin = $"{(plain ? "" : "f")}{Id(context)} {part}";
-        var refs = $"{origin} {string.Join(' ', elements.Select(Id))}";
-        if (_paints.TryGetValue(refs, out var paint))
+        var look = $"{(plain ? "" : "f")}{Id(context)} {string.Join(' ', elements.Select(Id))} {part}";
+        if (_paints.TryGetValue(look, out var paint))
             return paint;
-        var says = $"{origin}\n{string.Join('\n', elements.Select(e => e.ToString(SaveOptions.DisableFormatting)))}";
-        if (!_paints.TryGetValue(says, out paint))
-        {
-            var line = Line(context, part, lines, null);
-            SlideFill? own = null;
-            if (!plain)
-                FillOf(context, part, fill!, null, null, out own);
-            paint = plain && line is null ? null : new SlideTextPaint(own, line, fill?.Name.LocalName == "noFill");
-            _paints[says] = paint;
-        }
-        return _paints[refs] = paint;
+        var line = Line(context, part, lines, null);
+        SlideFill? own = null;
+        if (!plain)
+            FillOf(context, part, fill!, null, null, out own);
+        return _paints[look] = plain && line is null ? null : new SlideTextPaint(own, line, fill?.Name.LocalName == "noFill");
     }
 
     /// <summary>All capitals or small capitals (cap="all" / "small") as upper-case text.</summary>

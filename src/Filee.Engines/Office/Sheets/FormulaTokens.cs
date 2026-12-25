@@ -53,6 +53,11 @@ internal sealed class FormulaTokens(bool biff8, (int Row, int Column) origin, Fu
 
     private static readonly Dictionary<int, (string Name, int Arguments)> Functions = Numbered.ToDictionary(f => f.Number, f => (f.Name, f.Arguments));
 
+    private static readonly Dictionary<string, (int Number, int Arguments)> Numbers = Numbered.Concat(OfCells).ToDictionary(f => f.Name, f => (f.Number, f.Arguments), StringComparer.Ordinal);
+
+    /// <summary>The number of a function of cells and, when it always takes as many, its arguments (-1 when not); null for an unknown one.</summary>
+    public static (int Number, int Arguments)? Function(string name) => Numbers.TryGetValue(name, out var function) ? function : null;
+
     private static readonly string[] Operators = ["+", "-", "*", "/", "^", "&", "<", "<=", "=", ">=", ">", "<>"];
 
     /// <summary>How closely what a text says is bound: an operand of a closer operator needs brackets.</summary>
@@ -64,7 +69,8 @@ internal sealed class FormulaTokens(bool biff8, (int Row, int Column) origin, Fu
     private int MaxColumn => biff8 ? 0xFF : SheetPagination.MaxColumn;
 
     /// <summary>The formula's text, without "="; null when a token isn't one CellFormula reads or the bytes don't add up.</summary>
-    public string? Text(ReadOnlySpan<byte> rgce)
+    /// <param name="extra">The constants of its arrays (RgbExtra), which follow the tokens.</param>
+    public string? Text(ReadOnlySpan<byte> rgce, ReadOnlySpan<byte> extra = default)
     {
         var stack = new Stack<(string Text, int Binding)>();
         var at = 0;
@@ -141,6 +147,12 @@ internal sealed class FormulaTokens(bool biff8, (int Row, int Column) origin, Fu
                     at += 8;
                     operand = (BinaryPrimitives.ReadDoubleLittleEndian(rest).ToString("R", CultureInfo.InvariantCulture), Whole);
                     break;
+                case 0x20 when cells && biff8 && rest.Length >= 7:
+                    at += 7;
+                    if (Constants(ref extra) is not { } constants)
+                        return null;
+                    operand = (constants, Whole);
+                    break;
                 case 0x21 when rest.Length >= 2:
                     at += 2;
                     if (!_functions.TryGetValue(BinaryPrimitives.ReadUInt16LittleEndian(rest), out var fixedOne) || fixedOne.Arguments < 0
@@ -206,6 +218,49 @@ internal sealed class FormulaTokens(bool biff8, (int Row, int Column) origin, Fu
         for (var i = count - 1; i >= 0; i--)
             arguments[i] = stack.Pop().Text;
         return $"{function}({string.Join(',', arguments)})";
+    }
+
+    /// <summary>The next PtgExtraArray as "{1,2;3,4}"; null for an empty value or an error in it, which SheetFormulas doesn't write.</summary>
+    private static string? Constants(ref ReadOnlySpan<byte> extra)
+    {
+        if (extra.Length < 3)
+            return null;
+        var (columns, rows) = (extra[0] + 1, BinaryPrimitives.ReadUInt16LittleEndian(extra[1..]) + 1);
+        extra = extra[3..];
+        var text = new StringBuilder("{");
+        for (var i = 0; i < columns * rows; i++)
+        {
+            if (extra.Length < 4 || text.Length > MaxLength)
+                return null;
+            text.Append(i == 0 ? "" : i % columns == 0 ? ";" : ",");
+            var size = 9;
+            if (extra[0] == 0x02)
+            {
+                var (count, wide) = (BinaryPrimitives.ReadUInt16LittleEndian(extra[1..]), (extra[3] & 0x01) != 0);
+                size = 4 + (wide ? count * 2 : count);
+                if (extra.Length < size)
+                    return null;
+                text.Append('"').Append((wide ? Encoding.Unicode : Encoding.Latin1).GetString(extra[4..size]).Replace("\"", "\"\"", StringComparison.Ordinal)).Append('"');
+            }
+            else if (extra.Length < size)
+            {
+                return null;
+            }
+            else if (extra[0] == 0x01 && BinaryPrimitives.ReadDoubleLittleEndian(extra[1..]) is var number && double.IsFinite(number))
+            {
+                text.Append(number.ToString("R", CultureInfo.InvariantCulture));
+            }
+            else if (extra[0] == 0x04)
+            {
+                text.Append(extra[1] != 0 ? "TRUE" : "FALSE");
+            }
+            else
+            {
+                return null;
+            }
+            extra = extra[size..];
+        }
+        return text.Append('}').ToString();
     }
 
     private string? String(ReadOnlySpan<byte> data, out int taken)

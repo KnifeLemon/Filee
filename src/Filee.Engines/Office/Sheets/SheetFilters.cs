@@ -49,6 +49,9 @@ internal sealed record SheetFilter(CellRange Range, IReadOnlyList<FilterColumn> 
 internal sealed record SheetDataTable(string? Name, CellRange Range, int HeaderRows, int TotalRows)
 {
     public SheetFilter? Filter { get; init; }
+
+    /// <summary>The source had a style for it, whose looks its cells have now.</summary>
+    public bool Styled { get; init; }
 }
 
 internal static class SheetFilters

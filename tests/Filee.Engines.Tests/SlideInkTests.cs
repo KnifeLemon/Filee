@@ -280,6 +280,16 @@ public sealed class SlideInkTests : IDisposable
         Assert.Single(Strokes("<inkml:trace>0 0</inkml:trace>" + deep, whole: false));
     }
 
+    [Fact]
+    public void Traces_that_share_a_wide_context_are_read_quickly()
+    {
+        var watch = Stopwatch.StartNew();
+        var wide = string.Concat(Enumerable.Repeat("<inkml:timestamp/>", 200_000));
+        var ink = "<inkml:definitions><inkml:context xml:id=\"c\">" + wide + "</inkml:context><inkml:brush xml:id=\"b\">" + wide + "</inkml:brush></inkml:definitions>";
+        Assert.Equal(20_000, Strokes(ink + string.Concat(Enumerable.Repeat("<inkml:trace contextRef=\"#c\" brushRef=\"#b\">0 0,1 1</inkml:trace>", 20_000))).Count);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), watch.Elapsed.ToString());
+    }
+
     [Theory]
     [InlineData("1000")]
     [InlineData("999")]

@@ -228,8 +228,13 @@ zh: Windows 上也可以用快捷键转换已复制的文件或图片（在“�
   rules in XLS files may use the workbook's names, and sparklines with a date axis have their points where the days are.
 - **Spreadsheets keep more on their way to XLSX, XLS and ODS**: links and their tooltips, hidden sheets, notes with their
   author, and the fonts of words inside a cell. Hidden rows and columns keep their size for when they are shown again.
-- **Formulas stay formulas in XLSX and ODS**, with the values they had, when Filee is sure they give the same result
-  there. Others, such as those that reach other workbooks or the web, stay values, and so do all formulas in XLS.
+- **Sheets open as they were** in XLSX, XLS and ODS: frozen rows and columns, zoom, tab colours, hidden gridlines, the open
+  sheet with its selected cell, and rows and columns in groups, folded ones too.
+- **Protected sheets stay protected** in XLSX, XLS and ODS, with the cells left open for typing. The password goes along
+  when both formats store it the same way. When they don't, the sheet is protected without one, and the notice says so.
+- **Formulas stay formulas in XLSX, XLS and ODS**, with the values they had, when Filee is sure they give the same
+  result there. Others, such as those that reach other workbooks or the web, stay values, and in XLS those with functions
+  Excel 97–2003 doesn't have.
 - **Pictures, shapes and charts come along to XLSX and ODS**, and charts still follow their cells. Conditional formats
   and sparklines come along too, conditional formats also to XLS.
 - **Charts made by programs other than Excel are no longer empty in PDF**. Many write only which cells a chart shows, not
@@ -240,8 +245,8 @@ zh: Windows 上也可以用快捷键转换已复制的文件或图片（在“�
   far as it has them.
 - **Filters, tables, data validations and defined names** stay in XLSX and ODS. XLS gets the validations and the names of
   cells.
-- **A converted spreadsheet says what it lost**: formulas kept as values, pivot tables, macros, protection, what the new
-  format has no place for and the like are named in the file's notice.
+- **A converted spreadsheet says what it lost**: formulas kept as values, pivot tables, macros, links to other workbooks,
+  data connections, scenarios, passwords of protected sheets and the like are named in the file's notice.
 - **Columns of ODS files keep their width in XLSX and XLS**, and the other way round.
 - **Pictures placed in cells of XLSB files show**, as they do for XLSX (#2408), and a picture cropped in WPS is cut the
   same way.

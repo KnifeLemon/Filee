@@ -152,10 +152,16 @@ internal sealed class XlsxReader
         {
             if (_package.Relationships(workbookPath).Values.Any(r => r.Type.EndsWith("/vbaProject", StringComparison.Ordinal) || r.Type.EndsWith("Macrosheet", StringComparison.OrdinalIgnoreCase)))
                 result.LeaveOut(SpreadsheetConverter.MacrosPart);
-            if (workbook.Element(S + "workbookProtection") is { } locks && (On(locks.Attribute("lockStructure")) || On(locks.Attribute("lockWindows"))))
-                result.LeaveOut(SpreadsheetConverter.ProtectionPart);
+            SheetLosses.Of(result, _package.Relationships(workbookPath).Values);
+            SheetLosses.Properties(result, _package);
+            if (workbook.Element(S + "customWorkbookViews") is not null)
+                result.LeaveOut(SheetLosses.ScenariosPart);
+            result.Protection = BookProtection.OfXml(result, workbook.Element(S + "workbookProtection"));
+            if (workbook.Element(S + "fileSharing") is { } sharing && (On(sharing.Attribute("readOnlyRecommended")) || sharing.Attribute("reservationPassword") is not null || sharing.Attribute("hashValue") is not null))
+                result.LeaveOut(SpreadsheetConverter.ProtectionPart); // opens to read only, or asks for a password to write
         }
 
+        var active = Index(workbook.Element(S + "bookViews")?.Element(S + "workbookView") ?? workbook, "activeTab");
         var index = -1;
         var hidden = new List<XElement>();
         foreach (var sheet in workbook.Element(S + "sheets")?.Elements(S + "sheet") ?? [])
@@ -174,17 +180,30 @@ internal sealed class XlsxReader
             }
             var target = _package.Target(workbookPath, (string?)sheet.Attribute(R + "id"));
             if (target is null || _package.Part(target)?.Root is not { } xml)
+            {
+                if (_whole)
+                    result.LeaveOut(SheetLosses.SheetsPart);
                 continue;
+            }
             if (xml.Name == S + "chartsheet")
             {
                 if (ChartSheet((string?)sheet.Attribute("name") ?? "Chart", xml, target) is { } chartSheet)
                     result.ChartSheets.Add((result.Sheets.Count, chartSheet));
+                else if (_whole)
+                    result.LeaveOut(SpreadsheetConverter.ChartsPart);
                 continue;
             }
             if (xml.Name != S + "worksheet")
-                continue; // dialog sheets and macro sheets have no cells the printer prints
+            {
+                // Dialog sheets and macro sheets have no cells the printer prints; macros are counted above.
+                if (_whole && xml.Name.LocalName != "macrosheet")
+                    result.LeaveOut(SheetLosses.SheetsPart);
+                continue;
+            }
             var read = ReadSheet((string?)sheet.Attribute("name") ?? "Sheet", xml, target);
             read.Visibility = state;
+            if (index == active)
+                result.ActiveSheet = read;
             if (titles.TryGetValue(index, out var title))
             {
                 read.TitleRows = PrintTitleRows(title);
@@ -321,6 +340,8 @@ internal sealed class XlsxReader
     /// <summary>Text of a shared or inline string: plain &lt;t&gt; or rich text runs (with their fonts); phonetic hints skipped.</summary>
     private (string Text, IReadOnlyList<CellRun>? Runs) RichText(XElement item)
     {
+        if (_whole && item.Element(S + "rPh") is not null)
+            _book.LeaveOut(SheetLosses.PhoneticPart);
         if (item.Element(S + "t") is { } plain)
             return (plain.Value, null);
         var sb = new StringBuilder();
@@ -437,6 +458,8 @@ internal sealed class XlsxReader
                 VerticalJustify = vertical is "justify" or "distributed",
                 Wrap = On(alignment?.Attribute("wrapText")),
                 Shrink = On(alignment?.Attribute("shrinkToFit")),
+                Unlocked = _whole && xf.Element(S + "protection")?.Attribute("locked")?.Value is "0" or "false",
+                HidesFormula = _whole && On(xf.Element(S + "protection")?.Attribute("hidden")),
                 Indent = Math.Clamp((int)(Number(alignment?.Attribute("indent")) ?? 0), 0, 250),
                 Rotation = Rotation(rotation),
                 Left = border.Left,
@@ -655,6 +678,16 @@ internal sealed class XlsxReader
         var pane = view?.Element(S + "pane");
         if ((string?)pane?.Attribute("state") is "frozen" or "frozenSplit" && Number(pane.Attribute("ySplit")) is { } frozen and >= 0 and <= SheetPagination.MaxRow)
             sheet.FrozenRows = (int)frozen;
+        if (_whole)
+        {
+            sheet.View = XlsxSheetData.View(view);
+            if (On(format?.Attribute("zeroHeight")))
+                _book.LeaveOut(SheetView.Part); // every row the file doesn't list is hidden
+            var properties = xml.Element(S + "sheetPr");
+            sheet.TabColor = _colors.Spreadsheet(properties?.Element(S + "tabColor"));
+            sheet.RowOutline.SummaryBefore = properties?.Element(S + "outlinePr")?.Attribute("summaryBelow")?.Value is "0" or "false";
+            sheet.ColumnOutline.SummaryBefore = properties?.Element(S + "outlinePr")?.Attribute("summaryRight")?.Value is "0" or "false";
+        }
 
         foreach (var col in xml.Element(S + "cols")?.Elements(S + "col") ?? [])
         {
@@ -668,12 +701,17 @@ internal sealed class XlsxReader
                 if ((_columnEntries += max - min + 1) > MaxColumnEntries)
                     throw DocumentLimits.Exceeded("The workbook sets more than 4,000,000 column widths.");
             }
+            var (level, folded) = _whole ? XlsxSheetData.Level(col) : default;
+            var unlocked = Index(col, "style") is var look && look < _cellFormats.Count && _cellFormats[look].Style.Unlocked;
             for (var c = min; c <= max && c > 0; c++)
             {
+                sheet.ColumnOutline.Set(c - 1, level, folded && c == (sheet.ColumnOutline.SummaryBefore ? max : min));
                 if (width is { } w)
                     sheet.ColumnWidths[c - 1] = w;
                 if (hidden)
                     sheet.HiddenColumns.Add(c - 1);
+                if (unlocked)
+                    sheet.UnlockedColumns.Add(c - 1);
             }
         }
 
@@ -682,8 +720,14 @@ internal sealed class XlsxReader
         {
             XlsxSheetData.Validations(_book, sheet, xml);
             sheet.Filter = XlsxSheetData.Filter(_book, xml.Element(S + "autoFilter"));
-            if (On(xml.Element(S + "sheetProtection")?.Attribute("sheet")))
-                _book.LeaveOut(SpreadsheetConverter.ProtectionPart);
+            SheetLosses.Of(_book, _package.Relationships(partPath).Values);
+            if (xml.Element(S + "scenarios") is not null || xml.Element(S + "customSheetViews") is not null)
+                _book.LeaveOut(SheetLosses.ScenariosPart);
+            if (xml.Element(S + "picture") is not null)
+                _book.LeaveOut(SpreadsheetConverter.PicturesPart); // behind the cells, in the window only
+            sheet.Protection = SheetProtection.OfXml(_book, xml.Element(S + "sheetProtection"));
+            if (sheet.Protection is not null)
+                _book.LeaveOut(SheetProtection.RulesPart, xml.Elements(S + "protectedRanges").Elements(S + "protectedRange").Count());
             // Each is there twice, for programs that know its properties and for others.
             int Objects(string list, string item) => xml.Elements().Where(e => e.Name == S + list || e.Name.LocalName == "AlternateContent").Descendants(S + item)
                 .Select(e => (string?)e.Attribute("shapeId")).Distinct().Count();
@@ -699,6 +743,10 @@ internal sealed class XlsxReader
             nextRow = r + 1;
             if (On(row.Attribute("hidden")))
                 sheet.HiddenRows.Add(r);
+            if (_whole && XlsxSheetData.Level(row) is var (rowLevel, rowFolded))
+                sheet.RowOutline.Set(r, rowLevel, rowFolded);
+            if (_whole && On(row.Attribute("customFormat")) && Index(row, "s") is var rowLook && rowLook < _cellFormats.Count)
+                sheet.LockRow(r, _cellFormats[rowLook].Style.Unlocked);
             if (Number(row.Attribute("ht")) is { } height and >= 0 and <= 409.5)
             {
                 if (On(row.Attribute("customHeight")))
@@ -719,7 +767,7 @@ internal sealed class XlsxReader
                 // A height Excel stored without marking it as set: nothing would measure it again for a picture.
                 if (value.Picture is not null && sheet.AutoRowHeights.TryGetValue(r, out var stored))
                     sheet.RowHeights[r] = stored;
-                if (value.HasContent)
+                if (value.HasContent || _whole && style.Unlocked != sheet.IsUnlocked(r, c))
                     sheet.Set(r, c, value);
                 if (_whole && value.Picture is null && cell.Element(S + "f") is { } f)
                     SheetFormulas.Add(_book, sheet, r, c, Formula(f, r, c, shared ??= []), value.Style);
@@ -802,7 +850,11 @@ internal sealed class XlsxReader
         {
             if (++_tables > SheetTables.MaxTables || _package.Target(partPath, (string?)tablePart.Attribute(R + "id")) is not { } target
                 || _package.Part(target)?.Root is not { } table || table.Name != S + "table" || CellRange.Parse((string?)table.Attribute("ref")) is not { } range)
+            {
+                if (_whole)
+                    _book.LeaveOut(SheetFilters.TablesPart);
                 continue;
+            }
             var info = table.Element(S + "tableStyleInfo");
             if (_whole)
             {
@@ -810,6 +862,7 @@ internal sealed class XlsxReader
                     (int)Math.Clamp(Number(table.Attribute("headerRowCount")) ?? 1, 0, 1), (int)Math.Clamp(Number(table.Attribute("totalsRowCount")) ?? 0, 0, 1))
                 {
                     Filter = XlsxSheetData.Filter(_book, table.Element(S + "autoFilter")),
+                    Styled = (string?)info?.Attribute("name") is { Length: > 0 },
                 });
             }
             bool Flag(string name) => info?.Attribute(name) is { } flag && On(flag);
@@ -836,12 +889,14 @@ internal sealed class XlsxReader
         var pivots = new List<SheetPivot>();
         foreach (var relationship in _package.Relationships(partPath).Values)
         {
-            if (relationship.External || !relationship.Type.EndsWith("/pivotTable", StringComparison.Ordinal) || ++_pivots > SheetPivots.MaxPivots
-                || _package.Part(relationship.Target)?.Root is not { } pivot || pivot.Name != S + "pivotTableDefinition"
-                || pivot.Element(S + "location") is not { } location || CellRange.Parse((string?)location.Attribute("ref")) is not { } range)
+            if (relationship.External || !relationship.Type.EndsWith("/pivotTable", StringComparison.Ordinal))
                 continue;
             if (_whole)
                 _book.LeaveOut(SheetFilters.PivotsPart);
+            if (++_pivots > SheetPivots.MaxPivots
+                || _package.Part(relationship.Target)?.Root is not { } pivot || pivot.Name != S + "pivotTableDefinition"
+                || pivot.Element(S + "location") is not { } location || CellRange.Parse((string?)location.Attribute("ref")) is not { } range)
+                continue;
             var info = pivot.Element(S + "pivotTableStyleInfo");
             bool Flag(string name) => info?.Attribute(name) is { } flag && On(flag);
             int Count(string name) => (int)Math.Clamp(Number(location.Attribute(name)) ?? 0, 0, SheetPagination.MaxRow + 1);

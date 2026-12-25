@@ -7,8 +7,8 @@
 //    STANDARDWIDTH), the rows in blocks of 32 with their cells (NUMBER, LABELSST, BOOLERR, BLANK) and a DBCELL each,
 //    located by INDEX, the window (WINDOW2, PANE for frozen header rows), the merged cells, conditional formats
 //    (BiffConditionalFormatWriter), links and data validations (XlsSheetData).
-// Cells keep their values (formulas are written as the values they had): numbers and dates as numbers with their formats, booleans
-// and errors as such, text in the SST. Colours become palette entries: 56 distinct ones exactly, others the nearest.
+// Cells keep their values: numbers and dates as numbers with their formats, booleans and errors as such, text in the SST.
+// Formulas are FORMULA records with the value they had (XlsFormulas); one BIFF8 can't hold stays its value. Colours become palette entries: 56 distinct ones exactly, others the nearest.
 // Rows the model stores no height for get what Excel's autofit gives (SheetRowHeights), as Excel stores it.
 // BIFF8 holds 65,536 rows, 256 columns, 32,767 characters a cell and about 4,000 cell formats: what doesn't fit is left
 // out or cut, and Write says so (the converter shows notice.xls_limits).
@@ -76,14 +76,18 @@ internal static class XlsWriter
         var sheets = book.Sheets.Count > 0 ? book.Sheets : [new Worksheet("Sheet1")];
         var names = XlsxWriter.UniqueNames(sheets.Select(s => s.Name));
         var context = new Context(book);
+        var links = SheetLinks.Names(sheets, names);
+        var places = names.Select((name, at) => (name, at)).ToDictionary(n => n.name, n => n.at, StringComparer.OrdinalIgnoreCase);
+        var tokens = new CellFormulaTokens(name => places.TryGetValue(name, out var at) ? context.Extern(at) : null, at => names[context.Externs[at]]);
         // The cell formats and strings every cell uses, first: the globals come before the sheets.
         var notes = new List<List<SheetNote>>();
+        if (sheets.Any(s => s.UnlockedColumns.Count > 0 || s.UnlockedRows.ContainsValue(true)))
+            context.Styles.Lock(true); // for ROW and COLINFO, whose cells have no format in the file
         foreach (var sheet in sheets)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            context.Collect(sheet);
-            // Formulas are values here: BIFF8 holds them as tokens, which would have to be worked out from the text.
-            book.LeaveOut(SheetFormulas.Part, sheet.Formulas.Count);
+            context.Formulas.Add(XlsFormulas.Of(book, sheet, links, tokens, cancellationToken));
+            context.Collect(sheet, context.Formulas[^1]);
             book.LeaveOut(SheetRules.SparklinesPart, sheet.Sparklines.Count);
             var own = SheetNotes.Of(book, sheet, MaxRows, MaxColumns);
             if (own.Count > 0 && notes.Count(n => n.Count > 0) >= XlsNotes.MaxDrawings)
@@ -100,10 +104,12 @@ internal static class XlsWriter
             foreach (var color in new[] { style.Fill, style.Color, style.Left?.Color, style.Right?.Color, style.Top?.Color, style.Bottom?.Color })
                 context.Styles.Palette.Use(color);
         }
+        foreach (var sheet in sheets)
+            context.Styles.Palette.Use(sheet.TabColor);
         context.Styles.Palette.Assign();
 
         var (globals, sheetOffsets) = Globals(book, sheets, names, context, template, [.. notes.Select(n => n.Count)]);
-        var links = SheetLinks.Names(sheets, names);
+        var active = book.Active(sheets);
         using var fonts = new SheetFonts();
         var parts = new List<byte[]> { globals };
         var offset = (long)globals.Length;
@@ -120,7 +126,7 @@ internal static class XlsWriter
                 boxes = XlsNotes.Records(Notes(book, sheets[i], notes[i], context, fonts), ++drawing, cluster);
                 cluster = XlsNotes.Next(cluster, notes[i].Count);
             }
-            var part = SheetStream(book, sheets[i], links, context, (int)offset, selected: i == Worksheet.Active(sheets), fonts, boxes, cancellationToken);
+            var part = SheetStream(book, sheets[i], links, context, context.Formulas[i], (int)offset, selected: i == active, fonts, boxes, cancellationToken);
             parts.Add(part);
             offset += part.Length;
         }
@@ -212,6 +218,23 @@ internal static class XlsWriter
             StringList.Add(text);
             return strings[key] = StringList.Count - 1;
         }
+
+        /// <summary>The formulas of each sheet.</summary>
+        public List<Dictionary<(int Row, int Column), XlsFormulas.Formula>> Formulas { get; } = [];
+
+        /// <summary>The sheets references go to, in the order of EXTERNSHEET.</summary>
+        public List<int> Externs { get; } = [];
+        private readonly Dictionary<int, int> _externs = [];
+
+        /// <summary>The place in EXTERNSHEET of a sheet, which gets one when it is new.</summary>
+        public int Extern(int sheet)
+        {
+            if (_externs.TryGetValue(sheet, out var at))
+                return at;
+            Externs.Add(sheet);
+            return _externs[sheet] = Externs.Count - 1;
+        }
+
         public int StringReferences { get; private set; }
         public bool Clipped { get; set; }
 
@@ -219,7 +242,7 @@ internal static class XlsWriter
         public List<(int Start, int Font)> NoteRuns(SheetNote note) =>
             [.. (CellRuns.Of(note.Cell) ?? [(0, note.Cell.Style)]).Select(run => (run.Start, Styles.CellFont(run.Font)))];
 
-        public void Collect(Worksheet sheet)
+        public void Collect(Worksheet sheet, Dictionary<(int Row, int Column), XlsFormulas.Formula> formulas)
         {
             foreach (var (row, cells) in sheet.Rows)
             {
@@ -244,6 +267,8 @@ internal static class XlsWriter
                     if (value.Kind != Kind.Text)
                         continue;
                     Clipped |= value.Cut;
+                    if (formulas.ContainsKey((row, column)))
+                        continue;
                     StringReferences++;
                     String(cell, value.Text);
                 }
@@ -272,13 +297,13 @@ internal static class XlsWriter
         w.Record(0x0042, U16(1200)); // CODEPAGE: UTF-16
         w.Record(0x0161, U16(0)); // DSF
         w.Long(0x013D, [.. Enumerable.Range(1, sheets.Count).SelectMany(i => U16(i))]); // RRTABID: sheet ids
-        w.Record(0x0019, U16(0)); // WINPROTECT
-        w.Record(0x0012, U16(0)); // PROTECT
-        w.Record(0x0013, U16(0)); // PASSWORD
+        w.Record(0x0019, U16(book.Protection is { Windows: true } ? 1 : 0)); // WINPROTECT
+        w.Record(0x0012, U16(book.Protection is { Structure: true } ? 1 : 0)); // PROTECT
+        w.Record(0x0013, U16(SheetProtection.Keep(book, book.Protection?.Password, PasswordCheckKind.Verifier)?.Verifier ?? 0)); // PASSWORD
         w.Record(0x01AF, U16(0)); // PROT4REV
         w.Record(0x01BC, U16(0)); // PROT4REVPASS
-        // WINDOW1: position and size in twips, scroll bars and sheet tabs shown, the active sheet the first one that shows, selected.
-        var active = Worksheet.Active(sheets);
+        // WINDOW1: position and size in twips, scroll bars and sheet tabs shown, the active sheet selected.
+        var active = book.Active(sheets);
         w.Record(0x003D, [.. U16(360), .. U16(270), .. U16(14_940), .. U16(9_150), .. U16(0x0038), .. U16(active), .. U16(0), .. U16(1), .. U16(600)]);
         w.Record(0x0040, U16(0)); // BACKUP
         w.Record(0x008D, U16(0)); // HIDEOBJ: objects shown
@@ -334,9 +359,11 @@ internal static class XlsWriter
         }
         book.LeaveOut(SheetFilters.Part, sheets.Count(s => s.Filter is not null));
         book.LeaveOut(SheetFilters.TablesPart, sheets.Sum(s => s.DataTables.Count));
-        if (printNames.Count + ownNames.Count > 0)
+        foreach (var target in printNames.Select(n => n.Sheet).Concat(ownNames.Select(n => n.Sheet)))
+            context.Extern(target);
+        if (context.Externs.Count > 0)
         {
-            var referenced = printNames.Select(n => n.Sheet).Concat(ownNames.Select(n => n.Sheet)).Distinct().ToList();
+            var referenced = context.Externs;
             w.Record(0x01AE, [.. U16(sheets.Count), 0x01, 0x04]); // SUPBOOK: this workbook
             w.Long(0x0017, [.. U16(referenced.Count), .. referenced.SelectMany(s => (byte[])[.. U16(0), .. U16(s), .. U16(s)])]); // EXTERNSHEET
             foreach (var (sheet, kind, areas) in printNames)
@@ -464,7 +491,8 @@ internal static class XlsWriter
 
     /// <param name="names">The sheets' names in the file by the workbook's.</param>
     /// <param name="notes">The records of its notes.</param>
-    private static byte[] SheetStream(Workbook book, Worksheet sheet, IReadOnlyDictionary<string, string> names, Context context, int offset, bool selected, SheetFonts fonts,
+    private static byte[] SheetStream(Workbook book, Worksheet sheet, IReadOnlyDictionary<string, string> names, Context context,
+        Dictionary<(int Row, int Column), XlsFormulas.Formula> formulas, int offset, bool selected, SheetFonts fonts,
         IEnumerable<(int Id, byte[] Data)> notes, CancellationToken cancellationToken)
     {
         var w = new RecordWriter(offset);
@@ -486,6 +514,9 @@ internal static class XlsWriter
         rows.UnionWith(sheet.RowHeights.Keys.Where(r => r is >= 0 and < MaxRows));
         rows.UnionWith(sheet.AutoRowHeights.Keys.Where(r => r is >= 0 and < MaxRows));
         rows.UnionWith(sheet.HiddenRows.Where(r => r is >= 0 and < MaxRows));
+        rows.UnionWith(sheet.RowOutline.Levels.Keys.Where(r => r is >= 0 and < MaxRows));
+        rows.UnionWith(sheet.RowOutline.Collapsed.Where(r => r is >= 0 and < MaxRows));
+        rows.UnionWith(sheet.UnlockedRows.Keys.Where(r => r is >= 0 and < MaxRows));
 
         // Heights Excel's autofit gives the rows with cells and no height of their own (as Excel stores them).
         var defaultFont = fonts.Pixels(book.DefaultFontName, book.DefaultFontSize);
@@ -511,18 +542,31 @@ internal static class XlsWriter
         w.Record(0x002A, U16(setup.PrintHeadings ? 1 : 0)); // PRINTROWCOL
         w.Record(0x002B, U16(setup.PrintGridLines ? 1 : 0)); // PRINTGRID
         w.Record(0x0082, U16(1)); // GRIDSET
-        w.Record(0x0080, new byte[8]); // GUTS: no outline
+        // GUTS: the pixels beside and above the sheet for the outline's buttons, and its levels plus one.
+        static int Gutter(int levels) => levels == 0 ? 0 : 17 + 12 * levels;
+        var (rowLevels, columnLevels) = (sheet.RowOutline.Deepest, sheet.ColumnOutline.Deepest);
+        w.Record(0x0080, [.. U16(Gutter(rowLevels)), .. U16(Gutter(columnLevels)), .. U16(rowLevels == 0 ? 0 : rowLevels + 1), .. U16(columnLevels == 0 ? 0 : columnLevels + 1)]);
         w.Record(0x0225, [.. U16(sheet.DefaultRowHeight is not null ? 1 : 0), .. U16(Twips(standard))]); // DEFAULTROWHEIGHT
-        w.Record(0x0081, U16(0x04C1 | (setup.FitToPage ? 0x0100 : 0))); // WSBOOL
+        w.Record(0x0081, U16(0x0401 | (sheet.RowOutline.SummaryBefore ? 0 : 0x40) | (sheet.ColumnOutline.SummaryBefore ? 0 : 0x80) | (setup.FitToPage ? 0x0100 : 0))); // WSBOOL
         Breaks(w, 0x001B, sheet.RowBreaks.Where(r => r is > 0 and < MaxRows), MaxColumns - 1); // HORIZONTALPAGEBREAKS
         Breaks(w, 0x001A, sheet.ColumnBreaks.Where(c => c is > 0 and < MaxColumns), MaxRows - 1); // VERTICALPAGEBREAKS
         PageSetup(w, book, setup);
+        if (sheet.Protection is { } protection)
+        {
+            w.Record(0x0012, U16(1)); // PROTECT
+            if ((protection.Allowed & SheetAllowed.Scenarios) == 0)
+                w.Record(0x00DD, U16(1)); // SCENPROTECT
+            if ((protection.Allowed & SheetAllowed.Objects) == 0)
+                w.Record(0x0063, U16(1)); // OBJPROTECT
+            if (SheetProtection.Keep(book, protection.Password, PasswordCheckKind.Verifier) is { } password)
+                w.Record(0x0013, U16(password.Verifier)); // PASSWORD
+        }
 
         var defColWidth = w.Position;
         w.Record(0x0055, U16(Math.Clamp(sheet.BaseColumnWidth ?? 8, 0, 255))); // DEFCOLWIDTH
         if (sheet.HasDefaultColumnWidth || sheet.WidthsInPoints || Math.Abs(sheet.DefaultColumnWidth - Worksheet.StandardColumnWidth) > 0.005)
             w.Record(0x0099, U16(Width(SheetPagination.WidthDigits(sheet, sheet.DefaultColumnWidth, defaultFont.DigitWidth)))); // STANDARDWIDTH
-        Columns(w, sheet, defaultFont.DigitWidth);
+        Columns(w, sheet, defaultFont.DigitWidth, context.Styles);
 
         // DIMENSIONS: the used range of the cells.
         var (firstColumn, lastColumn) = rowCells.Count == 0 ? (0, -1) : (rowCells.Values.Min(c => c[0].Column), rowCells.Values.Max(c => c[^1].Column));
@@ -543,9 +587,11 @@ internal static class XlsWriter
                     : sheet.AutoRowHeights.TryGetValue(row, out var auto) && auto > 0 ? auto
                     : cells is not null && row < fitted.Length ? fitted[row]
                     : standard;
-                var flags = 0x0100 | (hidden ? 0x20 : 0) | (custom ? 0x40 : 0);
+                var flags = 0x0100 | (hidden ? 0x20 : 0) | (custom ? 0x40 : 0) | sheet.RowOutline.Levels.GetValueOrDefault(row) | (sheet.RowOutline.Collapsed.Contains(row) ? 0x10 : 0);
+                // 0x80: the row has a format of its own.
+                var locks = sheet.UnlockedRows.TryGetValue(row, out var unlocked);
                 w.Record(0x0208, [.. U16(row), .. U16(cells?[0].Column ?? 0), .. U16(cells is null ? 0 : cells[^1].Column + 1),
-                    .. U16(Twips(points)), 0, 0, 0, 0, .. U16(flags), .. U16(DefaultCellXf)]); // ROW
+                    .. U16(Twips(points)), 0, 0, 0, 0, .. U16(flags | (locks ? 0x80 : 0)), .. U16(context.Styles.Lock(locks && unlocked))]); // ROW
             }
             // DBCELL: back to the first ROW, then from each row's first cell to the next one's.
             var offsets = new List<int>();
@@ -555,7 +601,7 @@ internal static class XlsWriter
                 offsets.Add(w.Position - previous);
                 previous = w.Position;
                 foreach (var (column, cell) in rowCells.GetValueOrDefault(row) ?? [])
-                    Cell(w, context, row, column, cell);
+                    Cell(w, context, row, column, cell, formulas.GetValueOrDefault((row, column)));
             }
             dbCells.Add(w.Position);
             w.Record(0x00D7, [.. U32(w.Position - firstRow), .. offsets.SelectMany(o => U16(o))]);
@@ -564,12 +610,7 @@ internal static class XlsWriter
         foreach (var (id, data) in notes)
             w.Record(id, data);
 
-        // WINDOW2: gridlines, headings and zeros shown, default gridline colour, outline symbols; the first sheet selected.
-        var frozen = sheet.FrozenRows is > 0 and < MaxRows ? sheet.FrozenRows : 0;
-        var window = 0x02 | 0x04 | 0x10 | 0x20 | 0x80 | (selected ? 0x0600 : 0) | (frozen > 0 ? 0x0108 : 0) | (sheet.RightToLeft ? 0x40 : 0);
-        w.Record(0x023E, [.. U16(window), .. U16(0), .. U16(0), .. U16(AutomaticForeground), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
-        if (frozen > 0)
-            w.Record(0x0041, [.. U16(0), .. U16(frozen), .. U16(frozen), .. U16(0), 0x02, 0x00]); // PANE: rows frozen, lower pane active
+        Window(w, book, sheet, selected);
 
         var merges = sheet.Merges.Select(Clip).OfType<CellRange>().Where(m => m.Bottom > m.Top || m.Right > m.Left).ToList();
         foreach (var chunk in merges.Chunk(1026))
@@ -579,6 +620,15 @@ internal static class XlsWriter
         Links(w, book, sheet, names);
         foreach (var (id, data) in XlsSheetData.Records(book, sheet, new SheetFormulas(book, sheet, names, ods: false), Clip))
             w.Record(id, data);
+        if (HexColor(sheet.TabColor) is { } tab)
+        {
+            // SHEETEXT: the tab's colour from the palette, and as it is (XclrType 2, RGB) for Excel 2007 and later; 0x80: conditional formats are worked out.
+            var icon = context.Styles.Palette.Index("#" + tab);
+            w.Record(0x0862, [.. U16(0x0862), .. new byte[10], .. U32(0x28), .. U32(icon), .. U32(icon | 0x80), .. U32(2), .. Rgb("#" + tab)[..3], 0xFF, .. new byte[8]]);
+        }
+        if (sheet.Protection is { } allowing)
+            // FEATHDR: what the protected sheet allows (ISFPROTECTION, an EnhancedProtection), for Excel 2002 and later.
+            w.Record(0x0867, [.. U16(0x0867), .. new byte[10], .. U16(2), 1, .. U32(-1), .. U32((int)allowing.Allowed)]);
         w.Record(Eof, []);
 
         // INDEX: the rows with ROW records, where DEFCOLWIDTH is and where each block's DBCELL is.
@@ -592,11 +642,60 @@ internal static class XlsWriter
         return bytes;
     }
 
-    private static void Cell(RecordWriter w, Context context, int row, int column, SheetCell cell)
+    /// <summary>WINDOW2, SCL, PANE and SELECTION: what the window shows, its zoom, panes and selected cells.</summary>
+    private static void Window(RecordWriter w, Workbook book, Worksheet sheet, bool selected)
+    {
+        var view = SheetView.Within(sheet, MaxRows, MaxColumns, out var frozenRows);
+        if (frozenRows != sheet.FrozenRows || view.FrozenColumns != sheet.View.FrozenColumns)
+            book.LeaveOut(SheetView.Part);
+        var frozen = frozenRows + view.FrozenColumns > 0;
+        // Default gridline colour (0x20) and outline symbols (0x80) always; the active sheet selected and shown.
+        var window = 0x20 | 0x80 | (view.GridLines ? 0x02 : 0) | (view.Headings ? 0x04 : 0) | (frozen ? 0x0108 : 0) | (view.Zeros ? 0x10 : 0) | (sheet.RightToLeft ? 0x40 : 0) | (selected ? 0x0600 : 0);
+        var zoom = view.Zoom == 100 ? 0 : view.Zoom; // 0: as it is by default
+        w.Record(0x023E, [.. U16(window), .. U16(view.TopLeft.Row), .. U16(view.TopLeft.Column), .. U16(AutomaticForeground), 0, 0, .. U16(0), .. U16(zoom), 0, 0, 0, 0]);
+        if (zoom != 0)
+        {
+            var part = (int)System.Numerics.BigInteger.GreatestCommonDivisor(zoom, 100);
+            w.Record(0x00A0, [.. U16(zoom / part), .. U16(100 / part)]); // SCL: a fraction
+        }
+        var (x, y) = frozen ? (view.FrozenColumns, frozenRows) : ((int)Math.Round(view.Split.Width * 20), (int)Math.Round(view.Split.Height * 20));
+        var active = (byte)(view.ActivePane ?? SheetPane.TopLeft);
+        var pane = view.PaneTopLeft ?? default;
+        if (x > 0 || y > 0)
+            w.Record(0x0041, [.. U16(x), .. U16(y), .. U16(y > 0 ? pane.Row : 0), .. U16(x > 0 ? pane.Column : 0), active, 0x00]); // PANE
+        // SELECTION for each pane there is: the active one's own, the others the active cell.
+        SheetPane[] panes = [SheetPane.TopLeft, .. x > 0 ? (SheetPane[])[SheetPane.TopRight] : [], .. y > 0 ? (SheetPane[])[SheetPane.BottomLeft] : [], .. x > 0 && y > 0 ? (SheetPane[])[SheetPane.BottomRight] : []];
+        var (row, column) = view.ActiveCell;
+        foreach (var each in panes)
+        {
+            var cells = (byte)each == active ? view.Selection : [new CellRange(row, column, row, column)];
+            var at = cells.ToList().FindIndex(r => r.Contains(row, column));
+            w.Record(0x001D, [(byte)each, .. U16(row), .. U16(column), .. U16(at), .. U16(cells.Count), .. cells.SelectMany(r => (byte[])[.. U16(r.Top), .. U16(r.Bottom), (byte)r.Left, (byte)r.Right])]);
+        }
+    }
+
+    private static void Cell(RecordWriter w, Context context, int row, int column, SheetCell cell, XlsFormulas.Formula? formula)
     {
         var value = Classify(cell);
         var xf = context.Styles.Index(cell.Style, value.Kind == Kind.Number ? cell.NumberFormat : null);
         byte[] where = [.. U16(row), .. U16(column), .. U16(xf)];
+        if (formula is not null)
+        {
+            byte[] result = value.Kind switch
+            {
+                Kind.Number => BitConverter.GetBytes(value.Number),
+                Kind.Boolean => [1, 0, (byte)value.Number, 0, 0, 0, 0xFF, 0xFF],
+                Kind.Error => [2, 0, value.Code, 0, 0, 0, 0xFF, 0xFF],
+                Kind.Text => [0, 0, 0, 0, 0, 0, 0xFF, 0xFF], // its text follows
+                _ => [3, 0, 0, 0, 0, 0, 0xFF, 0xFF],
+            };
+            w.Record(0x0006, [.. where, .. result, 0, 0, 0, 0, 0, 0, .. formula.Parsed]); // FORMULA
+            if (formula.Array is { } array)
+                w.Record(0x0221, array); // ARRAY
+            if (value.Kind == Kind.Text)
+                Result(w, value.Text);
+            return;
+        }
         switch (value.Kind)
         {
             case Kind.Number:
@@ -614,6 +713,23 @@ internal static class XlsWriter
             default:
                 w.Record(0x0201, where); // BLANK: formatting only
                 break;
+        }
+    }
+
+    /// <summary>STRING: the text a formula gave. What doesn't fit goes on in CONTINUE records, each with the byte that says how wide the characters are.</summary>
+    private static void Result(RecordWriter w, string text)
+    {
+        var wide = text.Any(ch => ch > 0xFF);
+        List<byte> data = [.. U16(text.Length), (byte)(wide ? 1 : 0)];
+        for (var (at, id) = (0, 0x0207); ; id = Continue)
+        {
+            var count = Math.Min((MaxRecord - data.Count) / (wide ? 2 : 1), text.Length - at);
+            AddCharacters(data, text.AsSpan(at, count), wide);
+            w.Record(id, [.. data]);
+            at += count;
+            if (at >= text.Length)
+                break;
+            data = [(byte)(wide ? 1 : 0)];
         }
     }
 
@@ -641,10 +757,12 @@ internal static class XlsWriter
 
     /// <summary>COLINFO: runs of neighbouring columns with the same width and visibility.</summary>
     /// <param name="digit">The width of the default font's digits in pixels.</param>
-    private static void Columns(RecordWriter w, Worksheet sheet, int digit)
+    private static void Columns(RecordWriter w, Worksheet sheet, int digit, Styles styles)
     {
         int Stored(int column) => Width(SheetPagination.WidthDigits(sheet, sheet.ColumnWidth(column), digit));
-        var columns = sheet.ColumnWidths.Keys.Union(sheet.HiddenColumns).Where(c => c is >= 0 and < MaxColumns).Order().ToList();
+        var outline = sheet.ColumnOutline;
+        int Group(int column) => outline.Levels.GetValueOrDefault(column) << 8 | (outline.Collapsed.Contains(column) ? 0x1000 : 0);
+        var columns = sheet.ColumnWidths.Keys.Union(sheet.HiddenColumns).Union(outline.Levels.Keys).Union(outline.Collapsed).Union(sheet.UnlockedColumns).Where(c => c is >= 0 and < MaxColumns).Order().ToList();
         var records = 0;
         for (var i = 0; i < columns.Count && records < 255; records++)
         {
@@ -652,10 +770,11 @@ internal static class XlsWriter
             var width = Stored(first);
             var hidden = sheet.HiddenColumns.Contains(first);
             var last = first;
-            while (++i < columns.Count && columns[i] == last + 1 && Stored(columns[i]) == width && sheet.HiddenColumns.Contains(columns[i]) == hidden)
+            while (++i < columns.Count && columns[i] == last + 1 && Stored(columns[i]) == width && sheet.HiddenColumns.Contains(columns[i]) == hidden
+                && !outline.Collapsed.Contains(first) && Group(columns[i]) == Group(first) && sheet.UnlockedColumns.Contains(columns[i]) == sheet.UnlockedColumns.Contains(first))
                 last = columns[i];
-            var flags = (hidden ? 0x01 : 0) | (sheet.ColumnWidths.ContainsKey(first) ? 0x02 : 0);
-            w.Record(0x007D, [.. U16(first), .. U16(last), .. U16(width), .. U16(DefaultCellXf), .. U16(flags), 0, 0]);
+            var flags = (hidden ? 0x01 : 0) | (sheet.ColumnWidths.ContainsKey(first) ? 0x02 : 0) | Group(first);
+            w.Record(0x007D, [.. U16(first), .. U16(last), .. U16(width), .. U16(styles.Lock(sheet.UnlockedColumns.Contains(first))), .. U16(flags), 0, 0]);
         }
     }
 
@@ -744,6 +863,9 @@ internal static class XlsWriter
         public Palette Palette { get; } = new();
 
         public bool Clipped { get; private set; }
+
+        /// <summary>The XF index of plain cells that are locked or not.</summary>
+        public int Lock(bool unlocked) => unlocked ? Index(CellStyle.Default with { Unlocked = true }, null) : DefaultCellXf;
 
         /// <summary>The XF index of a cell format with a number format (null = General).</summary>
         public int Index(CellStyle style, string? format)
@@ -855,7 +977,7 @@ internal static class XlsWriter
             var xf = new byte[20];
             BinaryPrimitives.WriteUInt16LittleEndian(xf, (ushort)font);
             BinaryPrimitives.WriteUInt16LittleEndian(xf.AsSpan(2), (ushort)format);
-            BinaryPrimitives.WriteUInt16LittleEndian(xf.AsSpan(4), 0x0001); // locked, the Normal style its parent
+            BinaryPrimitives.WriteUInt16LittleEndian(xf.AsSpan(4), (ushort)((s.Unlocked ? 0 : 1) | (s.HidesFormula ? 2 : 0))); // the Normal style its parent
             var horizontal = s.SpecialAlign switch
             {
                 CellSpecialAlign.Fill => 4,

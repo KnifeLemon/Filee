@@ -5,6 +5,7 @@
 // also within JpegXrDecoder.MaxSamples) before it is decoded, and one deck's pictures have at most MaxDeckPixels
 // together; those after that are left out.
 
+using System.Runtime.CompilerServices;
 using Filee.Engines.Documents;
 using Filee.Engines.JpegXr;
 using Filee.Engines.Xps;
@@ -21,6 +22,11 @@ internal sealed class SlidePictures
 
     private long _pixels;
 
+    /// <summary>Sizes already read: a deck can show one picture thousands of times.</summary>
+    private static readonly ConditionalWeakTable<byte[], Known> Sizes = [];
+
+    private sealed record Known(long MaxPixels, (int Width, int Height)? Size);
+
     private static bool IsTiff(ReadOnlySpan<byte> data) => data is [0x49, 0x49, 0x2A, 0x00, ..] or [0x4D, 0x4D, 0x00, 0x2A, ..];
 
     /// <summary>Whether a picture is one of the formats read here.</summary>
@@ -29,6 +35,15 @@ internal sealed class SlidePictures
     /// <summary>A TIFF's or JPEG XR's size in pixels by its header; null when it can't be read or is larger than allowed.</summary>
     public static (int Width, int Height)? Size(byte[] data, long maxPixels)
     {
+        if (Sizes.TryGetValue(data, out var known) && known.MaxPixels == maxPixels)
+            return known.Size;
+        var size = ReadSize(data, maxPixels);
+        Sizes.AddOrUpdate(data, new Known(maxPixels, size));
+        return size;
+    }
+
+    private static (int Width, int Height)? ReadSize(byte[] data, long maxPixels)
+    {
         if (JpegXrDecoder.IsJpegXr(data))
             return JpegXrDecoder.Size(data, maxPixels);
         if (!IsTiff(data))
@@ -36,7 +51,7 @@ internal sealed class SlidePictures
         try
         {
             var info = new MagickImageInfo(data, new MagickReadSettings { Format = MagickFormat.Tiff });
-            return info.Width > 0 && info.Height > 0 && (long)info.Width * info.Height <= maxPixels ? ((int)info.Width, (int)info.Height) : null;
+            return info.Width > 0 && info.Height > 0 && (ulong)info.Width * info.Height <= (ulong)maxPixels ? ((int)info.Width, (int)info.Height) : null;
         }
         catch (MagickException)
         {

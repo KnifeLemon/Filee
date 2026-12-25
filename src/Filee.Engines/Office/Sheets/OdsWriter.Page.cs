@@ -177,18 +177,26 @@ internal static partial class OdsWriter
 
     /// <summary>
     /// The rows (or columns) of a sheet in runs that can be written as one: page breaks start a run, and the ones
-    /// repeated on every page are in an element of their own.
+    /// repeated on every page are in an element of their own, as is every group of the outline. Groups hold the element of
+    /// the repeated ones, never the other way round: where one starts or ends among them there are two.
     /// </summary>
     /// <param name="what">"row" or "column".</param>
     /// <param name="limit">The sheet's last one.</param>
-    private sealed class Spans(string what, SortedSet<int> breaks, (int First, int Last)? titles, int limit)
+    private sealed class Spans(string what, SortedSet<int> breaks, (int First, int Last)? titles, int limit, List<SheetGroup> groups)
     {
+        private readonly ILookup<int, SheetGroup> _starts = groups.ToLookup(g => g.First);
+        private readonly ILookup<int, SheetGroup> _ends = groups.ToLookup(g => g.Last + 1);
+        private readonly int[] _edges = [.. groups.SelectMany(g => new[] { g.First, g.Last + 1 }).Distinct().Order()];
+        private int _nextEdge;
         private readonly int[] _breaks = [.. breaks.Where(at => at > 0)];
         private readonly (int First, int Last) _titles = titles is var (first, last) && first >= 0 && last >= first && first <= limit ? (first, Math.Min(last, limit)) : (int.MaxValue, int.MaxValue);
         private int _next;
 
         /// <summary>The last one that is repeated, or -1.</summary>
         public int LastTitle => _titles.Last == int.MaxValue ? -1 : _titles.Last;
+
+        /// <summary>The last one in a group, or -1.</summary>
+        public int LastGrouped => _edges.Length == 0 ? -1 : _edges[^1] - 1;
 
         /// <summary>Whether the run from <paramref name="at"/> on starts a page, and where it must end (exclusive). Runs are asked for in order.</summary>
         public (bool Break, int End) From(int at)
@@ -197,7 +205,9 @@ internal static partial class OdsWriter
                 _next++;
             if (_next < _breaks.Length && _breaks[_next] == at)
                 return (true, at + 1);
-            var end = _next < _breaks.Length ? _breaks[_next] : int.MaxValue;
+            while (_nextEdge < _edges.Length && _edges[_nextEdge] <= at)
+                _nextEdge++;
+            var end = Math.Min(_next < _breaks.Length ? _breaks[_next] : int.MaxValue, _nextEdge < _edges.Length ? _edges[_nextEdge] : int.MaxValue);
             if (at < _titles.First)
                 end = Math.Min(end, _titles.First);
             else if (at <= _titles.Last && _titles.Last != int.MaxValue)
@@ -205,9 +215,15 @@ internal static partial class OdsWriter
             return (false, end);
         }
 
-        public string Open(int at) => at == _titles.First ? $"<table:table-header-{what}s>" : "";
+        private bool IsTitle(int at) => _titles.Last != int.MaxValue && at >= _titles.First && at <= _titles.Last;
+
+        private bool IsEdge(int at) => _starts.Contains(at) || _ends.Contains(at);
+
+        public string Open(int at) => (_edges.Length == 0 ? "" : string.Concat(_starts[at].Select(g => $"<table:table-{what}-group{(g.Collapsed ? " table:display=\"false\"" : "")}>")))
+            + (IsTitle(at) && (at == _titles.First || IsEdge(at)) ? $"<table:table-header-{what}s>" : "");
 
         /// <param name="next">The first one after the run just written.</param>
-        public string Close(int next) => _titles.Last != int.MaxValue && next == _titles.Last + 1 ? $"</table:table-header-{what}s>" : "";
+        public string Close(int next) => (IsTitle(next - 1) && (next == _titles.Last + 1 || IsEdge(next)) ? $"</table:table-header-{what}s>" : "")
+            + (_edges.Length == 0 ? "" : string.Concat(_ends[next].Select(_ => $"</table:table-{what}-group>")));
     }
 }

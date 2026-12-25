@@ -254,7 +254,7 @@ internal sealed partial class OdpWriter
             look = own;
         }
         return look is not var (_, paint, effects) || paint is not { Hollow: true, Line: null }
-            && (effects is null || shape.Effects is null or { IsNone: true } or not null && (shape.Fill is not null || shape.Line is not null))
+            && (effects is null || shape.Effects is null or { IsNone: true } || shape.Fill is not null || shape.Line is not null)
             && effects is null or { Shadow: null or { IsPlain: true }, SecondShadow: null, InnerShadow: null, Blur: null, Overlay: null, Reflection: null };
     }
 

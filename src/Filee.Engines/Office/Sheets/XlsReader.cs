@@ -44,13 +44,18 @@ internal static class XlsReader
         }
 
         var file = XlsFile.Open(path, cancellationToken);
-        var layout = XlsLayout.Read(file, new XlsCells(file, maxCells, maxTextCharacters) { Rich = whole }, whole);
+        var cells = new XlsCells(file, maxCells, maxTextCharacters) { Rich = whole };
+        var layout = XlsLayout.Read(file, cells, whole);
         var book = new Workbook();
         if (layout.DefaultFontName is { } fontName)
             book.DefaultFontName = fontName;
         if (layout.DefaultFontSize is { } fontSize)
             book.DefaultFontSize = fontSize;
         var shown = new List<int>(); // visible worksheets before each worksheet, and in all at the end
+        if (whole && file.HasProperties)
+            book.LeaveOut(SheetLosses.PropertiesPart);
+        if (whole && cells.HasPhonetic)
+            book.LeaveOut(SheetLosses.PhoneticPart);
         foreach (var sheet in layout.Sheets)
         {
             shown.Add(book.Sheets.Count);
@@ -60,6 +65,8 @@ internal static class XlsReader
                 content.Visibility = sheet.Visible ? SheetVisibility.Visible : sheet.VeryHidden ? SheetVisibility.VeryHidden : SheetVisibility.Hidden;
                 if (whole)
                 {
+                    if (sheet.Active)
+                        book.ActiveSheet = content;
                     book.FormulaSheet = (0x10000, 0x100);
                     book.KeepsFormulas = layout.KeepsFormulas && !layout.Sheets.Exists(s => s.Iterates);
                     foreach (var (row, column, formula, style) in sheet.Formulas)
@@ -86,6 +93,7 @@ internal static class XlsReader
         foreach (var (name, formula) in layout.Names)
             book.Names[name] = formula;
         book.HiddenNames.UnionWith(layout.HiddenNames);
+        book.Protection = layout.Protection;
         foreach (var (kind, count) in whole ? layout.NotRead : [])
             book.LeaveOut(kind, count);
         // Hidden sheets are read only when a conditional format's formula points to them (through a name).
@@ -102,6 +110,10 @@ internal static class XlsReader
                     PageSetup = chartSheet.Layout.PageSetup,
                     Chart = chart,
                 }));
+            }
+            else if (whole)
+            {
+                book.LeaveOut(SpreadsheetConverter.ChartsPart);
             }
         }
         return book;
@@ -143,6 +155,16 @@ internal static class XlsReader
         sheet.BaseColumnWidth = layout.BaseColumnWidth;
         sheet.RightToLeft = layout.RightToLeft;
         sheet.FrozenRows = layout.FrozenRows;
+        sheet.View = layout.View;
+        sheet.TabColor = layout.TabColor;
+        sheet.Protection = layout.Protection;
+        foreach (var (from, to) in new[] { (layout.RowOutline, sheet.RowOutline), (layout.ColumnOutline, sheet.ColumnOutline) })
+        {
+            to.SummaryBefore = from.SummaryBefore;
+            to.Collapsed.UnionWith(from.Collapsed);
+            foreach (var (at, level) in from.Levels)
+                to.Levels[at] = level;
+        }
         if (layout.DefaultColumnWidth is { } standard and > 0)
         {
             sheet.DefaultColumnWidth = standard;
