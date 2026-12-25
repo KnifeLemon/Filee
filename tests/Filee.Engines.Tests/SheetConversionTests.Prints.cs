@@ -32,6 +32,8 @@ public partial class SheetConversionTests
             pages.Drawings.AddRange(Kind("shapes"));
         }
         book.Sheets.Add(pages);
+        foreach (var unset in book.Sheets.Where(s => ReferenceEquals(s.PageSetup, SheetPageSetup.Unset)))
+            unset.PageSetup = new SheetPageSetup(); // A4 in every region
         return book;
     }
 
