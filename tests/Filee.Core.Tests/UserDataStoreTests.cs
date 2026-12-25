@@ -1685,7 +1685,7 @@ public partial class UserDataStoreTests
     }
 
     [Theory]
-    [InlineData("""["magick", "rhwp", "unhwp", "markdown", "hwpx-writer", "libreoffice"]""", new[] { "magick", "rhwp", "hwp-text", "markdown", "hwpx-writer", "libreoffice" })]
+    [InlineData("""["magick", "rhwp", "unhwp", "markdown", "hwpx-writer", "libreoffice"]""", new[] { "magick", "hwp-text", "markdown", "hwpx-writer", "libreoffice" })]
     [InlineData("""["unhwp", "magick", "hwp-text", "libreoffice"]""", new[] { "magick", "hwp-text", "libreoffice" })]
     [InlineData("""["magick", "libreoffice"]""", new[] { "magick", "libreoffice" })]
     public void Version_149_settings_put_the_built_in_hwp_text_engine_where_unhwp_was(string order, string[] expected)
@@ -1701,47 +1701,60 @@ public partial class UserDataStoreTests
     }
 
     [Theory]
-    [InlineData(true, false)]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    public void Version_200_settings_drop_libreoffice_for_hwp_and_end_with_the_filee_renderer_on(bool libreOfficeForHwp, bool renderer)
+    [InlineData("""["magick", "rhwp", "hwp-text", "calibre", "markdown", "libreoffice"]""", new[] { "magick", "hwp-text", "calibre", "markdown", "libreoffice" })]
+    [InlineData("""["RHWP", "libreoffice", "rhwp"]""", new[] { "libreoffice" })]
+    [InlineData("""["libreoffice", "magick"]""", new[] { "libreoffice", "magick" })]
+    public void Version_218_settings_lose_rhwp_and_keep_the_order_of_the_other_engines(string order, string[] expected)
     {
-        // v201 turned the renderer on for whoever sent HWP through LibreOffice; v202 turns it on for everyone.
         using var dir = new TempDir();
-        File.WriteAllText(Path.Combine(dir.Path, "settings.json"),
-            $$"""{ "schemaVersion": 200, "libreOfficeForHwp": {{(libreOfficeForHwp ? "true" : "false")}}, "fileeRenderer": {{(renderer ? "true" : "false")}} }""");
+        var path = Path.Combine(dir.Path, "settings.json");
+        File.WriteAllText(path, $$"""
+            { "schemaVersion": 218, "enginePriority": {{order}}, "language": "ko",
+              "engineOwnCopies": { "rhwp": "C:\\Tools\\rhwp.exe", "ffmpeg": "C:\\Tools\\ffmpeg.exe" },
+              "notifiedEngineVersions": { "rhwp": "0.8.8", "calibre": "8.0" } }
+            """);
 
         var store = new UserDataStore(dir.Path);
         store.Load();
 
-        Assert.True(store.Settings.FileeRenderer);
-        Assert.Null(store.Settings.LibreOfficeForHwp);
-        // The old switch is not written back.
-        Assert.DoesNotContain("libreOfficeForHwp", File.ReadAllText(Path.Combine(dir.Path, "settings.json")), StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(expected, store.Settings.EnginePriority);
+        Assert.Equal(["ffmpeg"], store.Settings.EngineOwnCopies.Keys);
+        Assert.Equal(["calibre"], store.Settings.NotifiedEngineVersions.Keys);
+        Assert.Equal("ko", store.Settings.Language);
+        Assert.Equal(AppSettings.CurrentSchemaVersion, store.Settings.SchemaVersion);
+        Assert.DoesNotContain("rhwp", File.ReadAllText(path), StringComparison.OrdinalIgnoreCase);
     }
 
     [Theory]
     [InlineData(155)] // main's last schema: no renderer switch in the file
-    [InlineData(201)] // built-in engines builds: the renderer a preview, off unless turned on
-    public void Settings_before_202_turn_the_filee_renderer_on_once(int schema)
+    [InlineData(165)] // built-in engines builds before 2.8.0
+    [InlineData(200)] // the renderer a preview, off unless turned on
+    [InlineData(218)] // the last one with the switch
+    public void Settings_with_the_renderer_turned_off_load_and_lose_the_switch(int schema)
     {
         using var dir = new TempDir();
         var path = Path.Combine(dir.Path, "settings.json");
-        var renderer = schema >= 200 ? """, "fileeRenderer": false""" : "";
-        File.WriteAllText(path, $$"""{ "schemaVersion": {{schema}}{{renderer}} }""");
+        File.WriteAllText(path, $$"""{ "schemaVersion": {{schema}}, "fileeRenderer": false, "libreOfficeForHwp": true, "language": "ko" }""");
 
         var store = new UserDataStore(dir.Path);
         store.Load();
 
-        Assert.True(store.Settings.FileeRenderer);
+        Assert.Equal("ko", store.Settings.Language);
         Assert.Equal(AppSettings.CurrentSchemaVersion, store.Settings.SchemaVersion);
+        var saved = File.ReadAllText(path);
+        Assert.DoesNotContain("fileeRenderer", saved, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("libreOfficeForHwp", saved, StringComparison.OrdinalIgnoreCase);
+    }
 
-        // Once: what the user sets afterwards stays.
-        store.Settings.FileeRenderer = false;
-        store.SaveSettings();
-        var again = new UserDataStore(dir.Path);
-        again.Load();
-        Assert.False(again.Settings.FileeRenderer);
+    [Fact]
+    public void New_settings_dont_rank_rhwp()
+    {
+        using var dir = new TempDir();
+        var store = new UserDataStore(dir.Path);
+        store.Load();
+
+        Assert.DoesNotContain("rhwp", store.Settings.EnginePriority);
+        Assert.Equal("hwp-text", store.Settings.EnginePriority[3]);
     }
 
     [Theory]
@@ -1759,7 +1772,6 @@ public partial class UserDataStoreTests
         store.SaveSettings();
 
         Assert.Equal("ko", store.Settings.Language);
-        Assert.True(store.Settings.FileeRenderer);
         Assert.DoesNotContain("libreOfficeFor", File.ReadAllText(path), StringComparison.OrdinalIgnoreCase);
     }
 
@@ -1823,29 +1835,6 @@ public partial class UserDataStoreTests
         Assert.True(Has("excalidraw"));
         Assert.False(Has("udf")); // learned by their step 153, taken off by the user since
         Assert.Equal(learnsMindManager, Has("mmap"));
-    }
-
-    [Fact]
-    public void Settings_of_built_in_engines_builds_before_2_8_0_keep_their_engine_choices()
-    {
-        using var dir = new TempDir();
-        File.WriteAllText(Path.Combine(dir.Path, "settings.json"), """{ "schemaVersion": 165, "fileeRenderer": false }""");
-
-        var store = new UserDataStore(dir.Path);
-        store.Load();
-
-        Assert.False(store.Settings.FileeRenderer);
-        Assert.Equal(AppSettings.CurrentSchemaVersion, store.Settings.SchemaVersion);
-    }
-
-    [Fact]
-    public void New_settings_have_the_filee_renderer_on()
-    {
-        using var dir = new TempDir();
-        var store = new UserDataStore(dir.Path);
-        store.Load();
-
-        Assert.True(store.Settings.FileeRenderer);
     }
 
     [Fact]

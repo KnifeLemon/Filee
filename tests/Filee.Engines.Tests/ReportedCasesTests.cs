@@ -63,7 +63,7 @@ public sealed class ReportedCasesTests(EngineFixture fx) : IClassFixture<EngineF
     [Fact]
     public async Task Issue510_a_space_is_as_wide_as_the_fonts_own_space()
     {
-        // rhwp drew Word's spaces about twice as wide, so lines broke early and a one-page CV ran onto two pages.
+        // Word's spaces were drawn about twice as wide, so lines broke early and a one-page CV ran onto two pages.
         var page = Single(await DocxAsync(Docx(P(R("aa bb cc dd ee ff")))));
 
         var glyphs = Glyphs(page);
@@ -75,7 +75,7 @@ public sealed class ReportedCasesTests(EngineFixture fx) : IClassFixture<EngineF
     [Fact]
     public async Task Issue510_single_spacing_is_the_fonts_win_ascent_and_descent()
     {
-        // rhwp made Word's lines about 6 % too tall; Word measures single spacing from the font's OS/2 win metrics.
+        // Word's lines were about 6 % too tall; Word measures single spacing from the font's OS/2 win metrics.
         var page = Single(await DocxAsync(Docx(P(R("one")) + P(R("two")) + P(R("three")))));
 
         var baselines = Lines(page).Select(l => l.Y).ToList();
@@ -104,7 +104,7 @@ public sealed class ReportedCasesTests(EngineFixture fx) : IClassFixture<EngineF
     [Fact]
     public async Task Issue510_a_heading_rule_is_drawn_under_the_heading()
     {
-        // The CV's section headings carry a bottom border (w:pBdr), which rhwp draws since main #1138.
+        // The CV's section headings carry a bottom border (w:pBdr).
         var page = Single(await DocxAsync(Docx(
             P(R("Experience"), "<w:pStyle w:val=\"Heading1\"/><w:pBdr><w:bottom w:val=\"single\" w:sz=\"8\" w:space=\"1\" w:color=\"000000\"/></w:pBdr>") +
             P(R("Built document converters.")))));
@@ -152,7 +152,7 @@ public sealed class ReportedCasesTests(EngineFixture fx) : IClassFixture<EngineF
     public async Task Issue1152_page_x_of_y_in_a_first_page_header_table_counts_every_page()
     {
         // The Doc Ref table of a first-page header: "Page 1 of 2" where Word last saved two pages, in a three-page
-        // document. The HWPX writer keeps Word's text there (rhwp leaves such a number blank); the renderer counts.
+        // document. The HWPX writer keeps Word's text there; the renderer counts.
         var docx = Docx(P(R("first")) + PageBreak + P(R("second")) + PageBreak + P(R("third")));
         var cell = P(R("Page ") + Field("PAGE", "1") + R(" of ") + Field("NUMPAGES", "2"));
         var first = docx.Header("<w:tbl><w:tblPr><w:tblW w:w=\"4000\" w:type=\"dxa\"/></w:tblPr><w:tblGrid><w:gridCol w:w=\"4000\"/></w:tblGrid>" +
@@ -321,8 +321,8 @@ public sealed class ReportedCasesTests(EngineFixture fx) : IClassFixture<EngineF
     [Fact]
     public async Task Issue280_degrees_celsius_before_a_comma_take_the_east_asian_font_without_overlapping()
     {
-        // "25℃，" in a Chinese document: ℃ is an ambiguous-width sign, East Asian with the run's eastAsia hint, and rhwp
-        // drew the comma over it.
+        // "25℃，" in a Chinese document: ℃ is an ambiguous-width sign, East Asian with the run's eastAsia hint, and
+        // the comma was drawn over it.
         var docx = Docx(P(R("温度为25℃，湿度为60%。", "<w:rFonts w:hint=\"eastAsia\"/>")));
 
         var pages = await DocxAsync(docx);
@@ -387,7 +387,7 @@ public sealed class ReportedCasesTests(EngineFixture fx) : IClassFixture<EngineF
     [Fact]
     public async Task Issue350_wingdings_check_boxes_come_out_as_ballot_boxes()
     {
-        // ☑ and ☐ inserted as symbols (w:sym, Wingdings 2) and typed in Wingdings ("þ", "¨"): rhwp drew bullets.
+        // ☑ and ☐ inserted as symbols (w:sym, Wingdings 2) and typed in Wingdings ("þ", "¨"): they came out as bullets.
         var docx = Docx(P(R("Agree ") + "<w:r><w:sym w:font=\"Wingdings 2\" w:char=\"F052\"/></w:r>" + R(" Disagree ") +
                           "<w:r><w:sym w:font=\"Wingdings 2\" w:char=\"F0A3\"/></w:r>") +
                         P(R("Yes ") + R("þ", "<w:rFonts w:ascii=\"Wingdings\" w:hAnsi=\"Wingdings\"/>") + R(" No ") +
@@ -404,7 +404,7 @@ public sealed class ReportedCasesTests(EngineFixture fx) : IClassFixture<EngineF
     [Fact]
     public async Task Issue962_a_word_document_of_fifty_pages_lays_out_in_seconds()
     {
-        // 12 s for 41 pages through rhwp, and rhwp's 120 s limit on long books (#127, #685).
+        // Older versions took 12 s for 41 pages, and gave up on long books after 120 s (#127, #685).
         const string Sentence = "Filee lays out every paragraph of a long report with the fonts the document asks for, page after page. ";
         var docx = Docx(string.Concat(Enumerable.Range(0, 1200).Select(i => P(R($"{i}. {Sentence}")))));
         var path = docx.Save(Path.Combine(fx.NewFolder(), "long.docx"));
@@ -536,7 +536,7 @@ public sealed class ReportedCasesTests(EngineFixture fx) : IClassFixture<EngineF
     [Fact]
     public void Issue356_a_word_document_with_an_ole_object_keeps_its_fallback_route()
     {
-        // A Visio drawing in a Word file: the renderer doesn't draw OLE objects yet, so the file goes to LibreOffice or rhwp.
+        // A Visio drawing in a Word file: the renderer doesn't draw OLE objects yet, so the file goes to LibreOffice.
         var ole = Docx(P(R("Diagram:") + "<w:r><w:object xmlns:o=\"urn:schemas-microsoft-com:office:office\"><o:OLEObject Type=\"Embed\" ProgID=\"Visio.Drawing.15\" ShapeID=\"_x0000_i1025\" DrawAspect=\"Content\" ObjectID=\"_1\" r:id=\"rId99\"/></w:object></w:r>"))
             .Save(Path.Combine(fx.NewFolder(), "visio.docx"));
         var plain = Docx(P(R("No objects"))).Save(Path.Combine(fx.NewFolder(), "plain.docx"));
@@ -616,7 +616,7 @@ public sealed class ReportedCasesTests(EngineFixture fx) : IClassFixture<EngineF
     [Fact]
     public async Task Issue355_an_equation_number_after_a_hash_sits_at_the_right_margin()
     {
-        // "a=b#(1)" in Word: the equation in the middle, "(1)" at the right margin; rhwp drew "#(1)" in the equation.
+        // "a=b#(1)" in Word: the equation in the middle, "(1)" at the right margin, not "#(1)" in the equation.
         const string Equation = "<m:oMathPara><m:oMath><m:eqArr><m:eqArrPr><m:maxDist m:val=\"1\"/></m:eqArrPr><m:e>" +
                                 "<m:r><m:t>a=b</m:t></m:r><m:r><m:t>#</m:t></m:r><m:d><m:dPr/><m:e><m:r><m:t>1</m:t></m:r></m:e></m:d>" +
                                 "</m:e></m:eqArr></m:oMath></m:oMathPara>";
@@ -1018,7 +1018,7 @@ public sealed class ReportedCasesTests(EngineFixture fx) : IClassFixture<EngineF
     public void Issue49_a_picture_behind_text_leaves_the_lines_where_they_are()
     {
         NeedFonts(RepositoryFonts.Latin);
-        // A form with a picture "behind text" anchored in its second paragraph: rhwp moved the next line down.
+        // A form with a picture "behind text" anchored in its second paragraph: the next line moved down.
         HDocument Form(bool picture)
         {
             var section = new HSection { Page = PageComposer.DefaultPage };
@@ -1182,7 +1182,7 @@ public sealed class ReportedCasesTests(EngineFixture fx) : IClassFixture<EngineF
     {
         NeedFonts(RepositoryFonts.Latin);
         // The Title Slide layout's title is anchored at the bottom of a 188 pt box (88.4–276.4 pt) with 3.6 pt insets,
-        // the subtitle's box starts at 283.6 pt. rhwp drew the title a line low, over the subtitle.
+        // the subtitle's box starts at 283.6 pt. The title was drawn a line low, over the subtitle.
         var deck = new SlideDeckBuilder();
         foreach (var title in new[] { "Annual report", "Annual report of the year" })
             deck.Slide(deck.Placeholder("ctrTitle", SlideDeckBuilder.Paragraph(title)) + deck.Placeholder("subTitle", SlideDeckBuilder.Paragraph("Filee team"), 1), SlideDeckBuilder.Layout.Title);
@@ -1274,7 +1274,7 @@ public sealed class ReportedCasesTests(EngineFixture fx) : IClassFixture<EngineF
     public void Issue778_chinese_text_in_a_sheet_is_drawn_with_a_font_that_has_it()
     {
         Assert.SkipWhen(SKFontManager.Default.MatchCharacter('中') is null, "No font on this computer has Chinese characters.");
-        // Cells in a Latin font with Chinese text (#993, #778): rhwp left the characters out.
+        // Cells in a Latin font with Chinese text (#993, #778): the characters were left out.
         var book = new XlsxBuilder();
         book.Sheet("数据", XlsxBuilder.Row(1, book.Text("A1", "产品名称"), book.Text("B1", "中文字符")), after: "<pageSetup paperSize=\"9\"/>");
 
@@ -1288,7 +1288,7 @@ public sealed class ReportedCasesTests(EngineFixture fx) : IClassFixture<EngineF
     [Fact]
     public void Issue1249_ipa_symbols_in_a_sheet_are_measured_and_dont_overlap()
     {
-        // A vocabulary list with IPA (rhwp couldn't measure these characters and drew them over each other).
+        // A vocabulary list with IPA (these characters were drawn over each other).
         var book = new XlsxBuilder();
         var rows = string.Concat(new[] { ("phonetic", "fəˈnɛtɪk"), ("thought", "θɔːt"), ("measure", "ˈmɛʒə"), ("sing", "sɪŋ") }
             .Select((w, i) => XlsxBuilder.Row(i + 1, book.Text($"A{i + 1}", w.Item1), book.Text($"B{i + 1}", w.Item2))));
@@ -1343,7 +1343,7 @@ public sealed class ReportedCasesTests(EngineFixture fx) : IClassFixture<EngineF
     public async Task Issue1207_english_in_chinese_markdown_keeps_its_own_letter_widths()
     {
         NeedFonts(RepositoryFonts.Latin, RepositoryFonts.Korean);
-        // rhwp measured English in a CJK font as 0.5 em a letter: evenly spaced, stretched words.
+        // English in a CJK font was set 0.5 em a letter: evenly spaced, stretched words.
         var page = Single(await MarkdownAsync("# 标题\n\n这是一个测试 minimum illicit 的段落，包含 `inline code` 和英文。\n"));
 
         var glyphs = Glyphs(page);

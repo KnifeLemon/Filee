@@ -180,7 +180,7 @@ public class PdfTableTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var model = HwpxReader.Read(hwpx, Path.Combine(Path.GetDirectoryName(hwpx)!, "readback-media"));
         var table = Assert.Single(model.Sections.SelectMany(s => s.Blocks).OfType<HTable>());
         Assert.Equal([["Name", "Format", "Size"], ["Report", "PDF", "120 KB"], ["Photo", "JPEG", "2.4 MB"]], Texts(table));
-        HwpxAssert.RenderWithRhwp(fx, hwpx, "pdf-table");
+        HwpxAssert.Render(fx, hwpx, "pdf-table");
 
         // PDF → TXT has no tables: the cells stay text in reading order.
         var text = await File.ReadAllTextAsync(await ConvertAsync(path, "txt"), TestContext.Current.CancellationToken);
@@ -485,7 +485,7 @@ public class PdfTableTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var hwpx = await ConvertAsync(path, "hwpx");
         HwpxAssert.ValidPackage(hwpx, expectImages: 4);
         AssertPicturesInCells(HwpxReader.Read(hwpx, Path.Combine(Path.GetDirectoryName(hwpx)!, "readback-media")));
-        HwpxAssert.RenderWithRhwp(fx, hwpx, "pdf-table-pictures");
+        HwpxAssert.Render(fx, hwpx, "pdf-table-pictures");
     }
 
     [Fact]

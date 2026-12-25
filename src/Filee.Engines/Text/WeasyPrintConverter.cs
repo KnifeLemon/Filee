@@ -1,11 +1,11 @@
 // HTML → PDF with WeasyPrint (BSD-3-Clause, a separate program the user downloads in Settings → Engines, Windows only
 // for now, #1403). WeasyPrint lays a page out with Pango and HarfBuzz like a browser prints it: headings, tables, bold
-// and Arabic or Hindi shaping come out as on screen, where the built-in route (HWPX writer → rhwp) loses them.
+// and Arabic or Hindi shaping come out as on screen, where the Filee renderer reads the page as a document, without its CSS.
 //
 // Its one edge, HTML → PDF, serves routes that start from an HTML page, Markdown (Markdig writes the page), an e-mail
 // (EML, MSG) or a saved web page (MHTML), and no other (ConversionEdge.Sources): a Word document or an e-book keeps its
 // route instead of going through a page. It costs so little that WeasyPrint wins wherever it is installed, even after
-// the e-mail step and in last place of the engine order (1 + 9 against 31 for the built-in route); without it nothing
+// the e-mail step and in last place of the engine order (1 + 9 against 30 for the Filee renderer); without it nothing
 // changes. It is found only as Filee's download or a copy the user picked, never on the PATH.
 //
 // Locked down: WeasyPrint gets a copy of the page whose pictures inside the document's folder are data: URIs and that
@@ -28,9 +28,9 @@ public sealed partial class WeasyPrintConverter : IConverter
     internal static readonly string[] Sources = ["html", "md", "eml", "msg", "mhtml"];
 
     /// <summary>
-    /// Cost of HTML → PDF. The built-in route costs 31 in the default engine order (HWPX writer 10 + 8, rhwp 10 + 3) and
-    /// LibreOffice 28 + 9. WeasyPrint at the end of the order costs 1 + 9, after Markdown → HTML (4 + 5) 19, after
-    /// MHTML or an e-mail → HTML (10 + 9) 29: always cheaper. Its source list keeps it out of every other route.
+    /// Cost of HTML → PDF. The Filee renderer costs 21 + 9 for a page (FileeRendererConverter.PageCost) and LibreOffice
+    /// 28 + 9. WeasyPrint at the end of the order costs 1 + 9, after Markdown → HTML (4 + 5) 19, after MHTML or an
+    /// e-mail → HTML (10 + 9) 29: always cheaper. Its source list keeps it out of every other route.
     /// </summary>
     internal const int PdfCost = 1;
 

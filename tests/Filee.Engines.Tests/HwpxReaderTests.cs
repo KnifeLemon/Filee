@@ -372,20 +372,15 @@ public class HwpxReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [Fact]
     public async Task Files_converted_by_rhwp_are_read_like_the_original()
     {
-        var rhwp = fx.Converters.Single(c => c.Id == "rhwp");
-        Assert.SkipUnless(fx.Catalog.StatusOf(rhwp).IsAvailable, "rhwp not available");
+        Rhwp.SkipUnlessThere();
         var dir = fx.NewFolder();
         var hwpx = Path.Combine(dir, "original.hwpx");
         HwpxWriter.Write(DocxReader.Read(RichDocx(dir), Path.Combine(dir, "docx-media")), hwpx, cancellationToken: TestContext.Current.CancellationToken);
 
-        // HWPX → HWP → HWPX: the HWPX rhwp writes for an HWP file, the way HWP documents reach the reader.
-        async Task<string> Convert(string input, string from, string to)
-        {
-            var output = Path.Combine(dir, $"{Path.GetFileNameWithoutExtension(input)}-rhwp.{to}");
-            var written = await rhwp.ConvertAsync(new ConversionStep(input, from, to, new Preset(), new FixedPath(output), dir), null, TestContext.Current.CancellationToken);
-            return written.Single();
-        }
-        var fromHwp = await Convert(await Convert(hwpx, "hwpx", "hwp"), "hwp", "hwpx");
+        // HWPX → HWP → HWPX: the HWPX rhwp writes for an HWP file, as older versions of Filee wrote it.
+        var (hwp, fromHwp) = (Path.Combine(dir, "rhwp.hwp"), Path.Combine(dir, "rhwp.hwpx"));
+        await Rhwp.ToHwpAsync(hwpx, hwp, TestContext.Current.CancellationToken);
+        await Rhwp.ToHwpxAsync(hwp, fromHwp, TestContext.Current.CancellationToken);
 
         var skipped = new Dictionary<string, int>();
         var original = HwpxReader.Read(hwpx, Path.Combine(dir, "media-original"));

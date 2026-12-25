@@ -43,7 +43,7 @@ public sealed class HwpxConverter(ILogger? logger = null) : IConverter, ICapabil
             .Select(from => new ConversionEdge(from, "hwpx", from switch
             {
                 "pdf" => 10 + DocumentReaders.PdfPenalty,
-                // HWP's records written out as the package 한글 saves (Hwp/Binary), ranked above rhwp's export-hwpx.
+                // HWP's records written out as the package 한글 saves (Hwp/Binary).
                 "hwp" => HwpCost,
                 _ => 10,
             }, Checked: DocumentReaders.Checked(from)))
@@ -56,9 +56,8 @@ public sealed class HwpxConverter(ILogger? logger = null) : IConverter, ICapabil
     public string? FirstUnsupported(string sourcePath, string sourceFormat) => DocumentReaders.Unsupported(sourcePath, sourceFormat);
 
     /// <summary>
-    /// HWP ↔ HWPX: Filee's own HWP reader and writer rather than rhwp. Routes add the engine's place in the default order
-    /// (rhwp 3, this writer 8), so an edge must cost less than rhwp's 10 by more than that: 4 + 8 against 10 + 3. Anything
-    /// → HWP then costs 10 + 8 + 4 + 8 = 30 against rhwp's 10 + 8 + 10 + 3 = 31.
+    /// HWP ↔ HWPX, record by record (Hwp/Binary): cheaper than a step over the document model, which can't hold all of a
+    /// 한글 document. Anything → HWP costs one such step more than its HWPX.
     /// </summary>
     internal const int HwpCost = 4;
 
@@ -103,9 +102,7 @@ public sealed class HwpxConverter(ILogger? logger = null) : IConverter, ICapabil
         var output = step.Output.Allocate("hwpx");
         if (output is null)
             return [];
-        var rhwpPdf = step.NextConverterId == "rhwp" && step.Preset.TargetFormat == "pdf"
-            && step.From is "docx" or "docm" or "dotx" or "dotm";
-        HwpxWriter.Write(document, output, rhwpPdf: rhwpPdf, cancellationToken: cancellationToken, logger: logger);
+        HwpxWriter.Write(document, output, cancellationToken: cancellationToken, logger: logger);
         progress?.Report(1);
         return [output];
     }

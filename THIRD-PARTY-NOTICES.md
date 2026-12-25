@@ -43,34 +43,22 @@ Each component remains under its own license.
 | System.Formats.Nrbf (reads Paint.NET .pdn files) | MIT | https://github.com/dotnet/runtime |
 | System.IO.Hashing (CRC-32 of archive contents) | MIT | https://github.com/dotnet/runtime |
 | cu2qu (fontTools): the cubic-to-quadratic approach followed by `Filee.Engines/Fonts/Cff/CubicToQuadratic.cs` | Apache-2.0, Copyright 2016 Google Inc. | https://github.com/fonttools/fonttools |
+| rhwp 0.8.7 (character widths, script scale and spacing of equations in `Filee.Engines/Hwp/Hwpx/EquationScript.cs`, from its `src/renderer/equation/layout.rs`) | MIT | https://github.com/edwardkim/rhwp |
 
 libuiohook (the native input hook inside SharpHook) is the fork https://github.com/TolikPylypchuk/libuiohook, licensed
 under the GNU LGPL-3.0 (`COPYING.LESSER.md` in its repository). Filee loads SharpHook's unmodified build of it
 dynamically; you may replace those libraries with your own build of libuiohook.
 
-Used by the tests only (not redistributed): DocumentFormat.OpenXml (Open XML SDK, MIT, https://github.com/dotnet/Open-XML-SDK) validates the DOCX files Filee writes. System.Drawing.Common (MIT, https://github.com/dotnet/winforms) records EMF files with GDI+ on Windows and draws the reference pictures the metafile renderer is compared with.
+Used by the tests only (not redistributed): DocumentFormat.OpenXml (Open XML SDK, MIT, https://github.com/dotnet/Open-XML-SDK) validates the DOCX files Filee writes. System.Drawing.Common (MIT, https://github.com/dotnet/winforms) records EMF files with GDI+ on Windows and draws the reference pictures the metafile renderer is compared with. rhwp (MIT, https://github.com/edwardkim/rhwp) reads the HWP files Filee writes.
 
 ## Engines
-
-Bundled with the installer:
-
-| Component | License | Project |
-|---|---|---|
-| rhwp | MIT | https://github.com/edwardkim/rhwp |
-| Microsoft Visual C++ Redistributable (Windows: next to `Filee.exe` and `rhwp.exe`, conda-forge `vc14_runtime`) | Microsoft Visual C++ Redistributable license | https://github.com/conda-forge/vc-feedstock |
-
-The Linux packages contain an rhwp built by Filee's CI from the unmodified source of the same release (tag `v0.8.7`,
-commit `1a76570e833917d15817415a53c09ad61ab3203f`, `cargo build --release --locked --bin rhwp` on Ubuntu 22.04), so it
-runs on older Linux systems than rhwp's own Linux build. The Windows ARM64 build contains an rhwp built the same way
-on Windows ARM64 (with the C runtime linked statically), as rhwp has no ARM64 release. Both are under the same MIT
-license; its `LICENSE` is next to them (`engines/rhwp`). Windows x64 and macOS use rhwp's release builds.
 
 SharpCompress's RAR decoder is used under the unRAR license restriction: it may be used to unpack RAR archives, but
 not to develop a RAR (WinRAR) compatible archiver or to re-create the RAR compression algorithm. Filee only unpacks
 RAR archives with it and does not create them.
 
 Downloaded from their official release pages when the user chooses to install them
-(pinned in `src/Filee.Engines/Infrastructure/engines.json`):
+(pinned in `src/Filee.Engines/Infrastructure/engines.json`; no package contains one):
 
 | Component | License | Project |
 |---|---|---|

@@ -20,8 +20,8 @@ namespace Filee.Engines.Office;
 public sealed class SheetPrintConverter : IConverter
 {
     /// <summary>
-    /// With the most an engine left out of the priority list adds (9): 21, below the HWPX writer and rhwp (about 31)
-    /// and LibreOffice's fallback (25 + 9).
+    /// With the most an engine left out of the priority list adds (9): 21, below LibreOffice's fallback
+    /// (25 + 9).
     /// </summary>
     internal const int Cost = 12;
 

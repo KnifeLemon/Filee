@@ -79,7 +79,7 @@ public class DocxHeaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [Fact]
     public async Task A_table_after_an_empty_paragraph_is_drawn_above_the_body()
     {
-        // rhwp stops at the end of the header area: the empty paragraph filled it and the table was gone.
+        // The empty paragraph fills the header area as Word gives it: the table must not end with it.
         var pdf = await PdfAsync(WithHeader(P("") + InfoTable() + P(""), Margins(850, 708)));
 
         using var document = PdfDocument.Open(pdf);

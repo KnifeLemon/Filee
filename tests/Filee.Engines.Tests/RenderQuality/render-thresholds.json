@@ -20,8 +20,10 @@
       // unshaped words reach into the next one.
       "script-ar": { "overlaps": 0.5183 },
       "script-he": { "overlaps": 0.6 },
-      // ‘ and ’ drawn half a character narrow in Chinese, over the next character (#237).
-      "script-zh": { "overlaps": 0.024 },
+      // Punctuation of Chinese and Japanese fonts (“ ”, ‘ ’, 、, 。) taken as half a character wide, so the next
+      // character is drawn over it (#237, #280).
+      "script-zh": { "overlaps": 0.132 },
+      "script-ja": { "overlaps": 0.0703 },
       "script-hi": { "overlaps": 0.6983 },
       "script-gu": { "overlaps": 0.6794 },
       // ำ (SARA AM) is drawn as its two parts, so the text doesn't round-trip.

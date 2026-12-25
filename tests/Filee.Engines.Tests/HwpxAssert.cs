@@ -1,4 +1,4 @@
-// Shared checks for HWPX files written by Filee: package structure, id references, and a render with rhwp.
+// Shared checks for HWPX files written by Filee: package structure, id references, and a render by Filee.
 
 using System.IO.Compression;
 using System.Xml.Linq;
@@ -105,26 +105,27 @@ internal static class HwpxAssert
     public static XElement RunWith(XElement root, string text) =>
         root.Descendants(Hp + "run").First(r => r.Elements(Hp + "t").Any(t => t.Value.Contains(text, StringComparison.Ordinal)));
 
-    /// <summary>Renders with rhwp (independent HWPX engine) when available and keeps a PNG of page 1 for review.</summary>
-    /// <returns>Number of pages, or null when rhwp is not available.</returns>
-    public static int? RenderWithRhwp(EngineFixture fx, string hwpx, string name)
+    /// <summary>Renders the file with the Filee renderer and, on Windows, keeps a PNG of page 1 for review.</summary>
+    /// <returns>Number of pages.</returns>
+    public static int Render(EngineFixture fx, string hwpx, string name)
     {
-        var rhwp = fx.Converters.Single(c => c.Id == "rhwp");
-        // The PNG preview uses PDFium, which the analyzer only knows for desktop/mobile platforms.
-        if (!fx.Catalog.StatusOf(rhwp).IsAvailable || !OperatingSystem.IsWindows())
-            return null;
+        var renderer = fx.Converters.Single(c => c.Id == "layout");
         var pdf = Path.Combine(Path.GetDirectoryName(hwpx)!, name + ".pdf");
-        var written = rhwp.ConvertAsync(new ConversionStep(hwpx, "hwpx", "pdf", new Preset(), new FixedPath(pdf), Path.GetDirectoryName(hwpx)!),
+        var written = renderer.ConvertAsync(new ConversionStep(hwpx, "hwpx", "pdf", new Preset(), new FixedPath(pdf), Path.GetDirectoryName(hwpx)!),
             null, TestContext.Current.CancellationToken).GetAwaiter().GetResult();
         Assert.True(new FileInfo(written.Single()).Length > 1000);
 
-        var shots = Path.Combine(AppContext.BaseDirectory, "hwpx-renders");
-        Directory.CreateDirectory(shots);
-        var bytes = File.ReadAllBytes(pdf);
-        using var page = PDFtoImage.Conversion.ToImage(bytes, 0, null, new PDFtoImage.RenderOptions(Dpi: 72));
-        using var data = page.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100);
-        File.WriteAllBytes(Path.Combine(shots, name + ".png"), data.ToArray());
-        return PDFtoImage.Conversion.GetPageCount(bytes);
+        // The PNG preview uses PDFium, which the analyzer only knows for desktop/mobile platforms.
+        if (OperatingSystem.IsWindows())
+        {
+            var shots = Path.Combine(AppContext.BaseDirectory, "hwpx-renders");
+            Directory.CreateDirectory(shots);
+            using var page = PDFtoImage.Conversion.ToImage(File.ReadAllBytes(pdf), 0, null, new PDFtoImage.RenderOptions(Dpi: 72));
+            using var data = page.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100);
+            File.WriteAllBytes(Path.Combine(shots, name + ".png"), data.ToArray());
+        }
+        using var document = UglyToad.PdfPig.PdfDocument.Open(pdf);
+        return document.NumberOfPages;
     }
 
     /// <summary>Tests run in parallel; the job queue normally limits LibreOffice to its worker profiles.</summary>

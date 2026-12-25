@@ -205,7 +205,7 @@ Windows, macOS veya Linux üzerinde .NET 10 SDK ile derleyin:
 ```bash
 git clone https://github.com/KnifeLemon/Filee.git
 cd Filee
-pwsh build/fetch-engines.ps1 -Only rhwp,pandoc   # isteğe bağlı motorlar
+pwsh build/fetch-engines.ps1 -Only pandoc   # isteğe bağlı motorlar
 dotnet run --project src/Filee.App
 dotnet test
 ```
@@ -224,7 +224,7 @@ Filee, **Myeonggu Kim** ([KnifeLemon](https://github.com/KnifeLemon)) tarafında
   - SmartScreen, yeterli sayıda indirilene kadar yeni bir sürüm hakkında yine de uyarı verebilir ("Ek bilgi" → "Yine de çalıştır").
 - macOS paketleri ad-hoc imzalıdır ve noter onaylı değildir.
 - Yalnızca bu deponun GitHub Actions sürüm iş akışı tarafından oluşturulan dosyalar imzalanır ve her sürüm elle imzalanıp onaylanır.
-  - Geliştiricileri tarafından imzalanmış kütüphaneler ve programlar (.NET, SkiaSharp, ImageMagick, Microsoft C++ çalışma zamanı…) kendi imzalarını korur; imzasız gelen paketlenmiş bileşenler (rhwp ve çoğu kütüphane), Filee'nin bir parçası olarak Filee'nin sertifikasıyla imzalanır.
+  - Geliştiricileri tarafından imzalanmış kütüphaneler ve programlar (.NET, SkiaSharp, ImageMagick…) kendi imzalarını korur; imzasız gelen paketlenmiş bileşenler (çoğu kütüphane), Filee'nin bir parçası olarak Filee'nin sertifikasıyla imzalanır.
 
 ### Gizlilik politikası
 

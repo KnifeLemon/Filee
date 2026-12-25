@@ -44,7 +44,7 @@ public class CompoundFileTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
-    public void Hwp_and_doc_files_with_deep_storages_are_refused_and_the_script_scan_gives_up()
+    public void Hwp_and_doc_files_with_deep_storages_are_refused()
     {
         var folder = fx.NewFolder();
         var hwp = Path.Combine(folder, "deep.hwp");
@@ -54,8 +54,7 @@ public class CompoundFileTests(EngineFixture fx) : IClassFixture<EngineFixture>
         File.WriteAllBytes(doc, bytes);
 
         var watch = Stopwatch.StartNew();
-        Assert.Equal(((string?)null, (string?)null), ComplexScripts.FindBothInFile(hwp, "hwp"));
-        Assert.Equal(((string?)null, (string?)null), ComplexScripts.FindBothInFile(doc, "doc"));
+        Assert.Equal(DocumentLimits.ErrorKey, Assert.Throws<ConversionRefusedException>(() => Hwp.Binary.HwpFile.Open(hwp, DocumentLimits.Default)).ErrorKey);
         Assert.Equal(DocumentLimits.ErrorKey, Assert.Throws<ConversionRefusedException>(() => DocFile.Open(doc, DocumentLimits.Default)).ErrorKey);
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"took {watch.Elapsed}");
     }

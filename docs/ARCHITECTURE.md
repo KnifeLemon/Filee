@@ -23,8 +23,7 @@
             │ HwpxWriter + DocxWriter over DocumentReaders (DOCX, XLSX, XLS, ODS, PPTX,          │
             │   PDF, HTML, EPUB, MOBI, FB2, HWPX, Markdown) · Spreadsheets · OOXML variants      │
             │   · E-mail · Signed files · Data · E-books · CAD · Fonts · Subtitles · 3D models   │
-            │   · HWP text                                                                       │
-            │ Bundled: rhwp (HWP→PDF with the Filee renderer off) · Markdig                      │
+            │   · HWP text · Filee renderer (documents and slides → PDF) · Markdig               │
             │ Optional: FFmpeg · LibreOffice · calibre · Ghostscript · Pandoc · 7-Zip            │
             │   · WeasyPrint · Mayo (STEP to GLB)                                                │
             └────────────────────────────────────────────────────────────────────────────────────┘
@@ -796,8 +795,8 @@ a put-off card back while Filee keeps running in the tray, with no timer of its 
 
 - `Filee.Cli` (`filee-cli.exe`, run as `filee` through `cli\filee.cmd`, which Setup can put on PATH) composes the same
   pipeline as the app without any UI (`CliHost`: `UserDataStore`, `EngineRegistry`, `ConverterCatalog`, `JobQueue`)
-  and reads the app's presets and engine order. It is published into the app folder, so both share one runtime and
-  the bundled engines; its name can't be `filee.exe` next to `Filee.exe` on a case-insensitive file system.
+  and reads the app's presets and engine order. It is published into the app folder, so both share one runtime; its
+  name can't be `filee.exe` next to `Filee.exe` on a case-insensitive file system.
 - `Filee.Core/Watching/FolderWatcher` watches one `WatchRule` with a `FileSystemWatcher` and converts a file once it
   has kept its size and time for a moment, opens without sharing and has data at its start (downloads and copies in
   progress are skipped). A file that didn't convert gets one more turn after 10 seconds. Temporary files, unknown

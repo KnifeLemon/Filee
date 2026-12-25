@@ -370,7 +370,8 @@ public class DefaultPlacementTests(ITestOutputHelper output)
         var route = planner.Plan(input.Id, target, preset.SavesFramesOf(input.Id),
             motionPhoto: preset.ExtractsMotionOf(input.Id), livePhoto: preset.MakesLivePhotoOf(input.Id),
             ocr: preset.RecognizesTextOf(input.Id), translate: preset.TranslatesDocument(input.Id));
-        return route?.Steps.Any(step => step.Converter.Id == "pdfium" && step.From == "pdf"
+        // PDFium draws the pages of a PDF, Filee's renderer ("layout") a deck's slides.
+        return route?.Steps.Any(step => (step.Converter.Id == "pdfium" && step.From == "pdf" || step.Converter.Id == "layout" && step.To != "pdf")
             && step.To is not ("tiff" or "gif" or "apng" or "mng")) == true;
     }
 
@@ -456,7 +457,7 @@ public class DefaultPlacementTests(ITestOutputHelper output)
         var edges = catalog.All.SelectMany(c => c.Edges.Select(e =>
             string.Join("|", c.Id, e.From, e.To, e.Cost.ToString(CultureInfo.InvariantCulture),
                 e.FrameSequence, e.MotionPhoto, e.LivePhoto, e.Ocr, e.Caption,
-                e.ImageSourcesOnly, e.NotForImageSources, e.Unshaped, e.DirectOnly, e.HandedOver))).Order(StringComparer.Ordinal);
+                e.ImageSourcesOnly, e.NotForImageSources, e.DirectOnly, e.HandedOver))).Order(StringComparer.Ordinal);
         var graph = string.Join("\n", edges) + "\nPriority=" + string.Join("|", catalog.Priority);
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(graph)));
     }

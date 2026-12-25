@@ -1,4 +1,4 @@
-// Reads HWP 5.0 (binary 한글) documents without rhwp or Hancom Office: the compound file's records are written out as
+// Reads HWP 5.0 (binary 한글) documents without Hancom Office: the compound file's records are written out as
 // the HWPX package 한글 itself would save (HwpToHwpx) and read by HwpxReader, so both 한글 formats share one reader and
 // every mapping of it, the stored line layout included. The same package is Filee's HWP → HWPX conversion.
 //

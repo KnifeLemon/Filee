@@ -4,7 +4,7 @@
 //   (MathMode.Fixed), Word's and TeX's as display formulas (m:oMathPara, $$…$$) or inline ones (MathMode.Text). A
 //   display formula wider than the paragraph's column is broken into lines (MathLayout, Word's rule).
 // - Word's equation numbers ("E#(1)", a model read from Word): the reader keeps the number of a one-line equation in a
-//   text box placed for rhwp (DocxReader.NumberBox), which the page composer hands over instead (Number). The lines of
+//   text box placed for HWPX (DocxReader.NumberBox), which the page composer hands over instead (Number). The lines of
 //   an equation array each with their own number ("a&=b#(1)" in every line) keep them in the equation. On this route
 //   each number goes to the right end of its equation's line, its ink centred on the math axis: of the whole equation
 //   (a fraction's bar, the middle of an equation array) or of its own line of the array, as Word places it.
@@ -35,7 +35,7 @@ internal sealed partial class ParagraphLayouter
 
     /// <summary>
     /// Draws <paramref name="number"/> at the right end of <paramref name="equation"/>'s line, centred on its math axis
-    /// (the page composer's, for the number DocxReader keeps in a text box for rhwp).
+    /// (the page composer's, for the number DocxReader keeps in a text box for HWPX).
     /// </summary>
     public void Number(HEquation equation, HText number) => _numbers.AddOrUpdate(equation, number);
 

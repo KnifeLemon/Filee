@@ -214,7 +214,7 @@ public sealed class DonutSettings
 public sealed class AppSettings
 {
     /// <summary>Current schema version. Increase when the format changes and add a migration.</summary>
-    public const int CurrentSchemaVersion = 218;
+    public const int CurrentSchemaVersion = 219;
 
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
 
@@ -312,7 +312,7 @@ public sealed class AppSettings
     /// <summary>Engine ids in preferred order (see <see cref="Conversion.ConverterCatalog.Priority"/>).</summary>
     public List<string> EnginePriority { get; set; } =
     [
-        "magick", "pdfium", "pdfsharp", "rhwp", "hwp-text", "markdown", "spreadsheet", "ooxml", "hwpx-writer", "docx-writer",
+        "magick", "pdfium", "pdfsharp", "hwp-text", "markdown", "spreadsheet", "ooxml", "hwpx-writer", "docx-writer",
         "pdf-text", "pdf-slides", "email", "data", "vector", "icns", "font", "cad", "model3d", "geo", "archive", "ebook",
         "subtitle", "wic", "ffmpeg", "pandoc", "ghostscript", "calibre", "libreoffice",
     ];
@@ -380,22 +380,6 @@ public sealed class AppSettings
     /// </summary>
     [JsonIgnore]
     public string? PreferredTranslateModel => AiServer == AiServerKind.Ollama ? PreferredOllamaModel : null;
-
-    /// <summary>
-    /// Settings before schema 201 only: HWP / HWPX → PDF through LibreOffice and H2Orestart instead of rhwp. LibreOffice
-    /// no longer opens HWP; the migration turns <see cref="FileeRenderer"/> on for whoever chose this (the other way
-    /// around rhwp) and clears it, so it is never written again.
-    /// </summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public bool? LibreOfficeForHwp { get; set; }
-
-    /// <summary>
-    /// Filee's own renderer lays HWP, HWPX, documents read into Filee's document model and PowerPoint decks out to PDF
-    /// (on by default; schema 202 turned it on once for everyone). Off, they go through the HWPX writer and rhwp. A
-    /// document or deck with what it doesn't draw yet goes to LibreOffice when that is installed; else the renderer
-    /// converts it and the result says what was left out.
-    /// </summary>
-    public bool FileeRenderer { get; set; } = true;
 
     /// <summary>Every conversion keeps the created and modified dates of the original, whatever the preset says.</summary>
     public bool KeepFileDates { get; set; }

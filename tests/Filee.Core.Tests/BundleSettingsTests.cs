@@ -260,6 +260,19 @@ public class BundleSettingsTests
     }
 
     [Fact]
+    public void An_older_files_engine_order_doesnt_bring_rhwp_back()
+    {
+        using var dir = new TempDir();
+        var store = NewStore(dir);
+        var path = dir.File("rhwp.json", """{ "settingsSchema": 155, "settings": { "enginePriority": ["rhwp", "libreoffice", "magick"] } }""");
+
+        store.Import(path, BundleParts.Settings);
+
+        Assert.Equal(["libreoffice", "magick"], store.Settings.EnginePriority.Take(2));
+        Assert.DoesNotContain("rhwp", store.Settings.EnginePriority);
+    }
+
+    [Fact]
     public void The_preset_gallery_refuses_a_file_with_settings()
     {
         var root = GalleryFiles.Node(GalleryFiles.Bundle(GalleryFiles.Photo()));

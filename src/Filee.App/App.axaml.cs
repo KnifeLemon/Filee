@@ -498,8 +498,6 @@ public partial class App : Application
         if (ownCopiesChanged)
             EngineEnvironment.OwnCopies = new Dictionary<string, string>(settings.EngineOwnCopies);
         EngineEnvironment.WhisperExtraArguments = settings.WhisperExtraArguments;
-        var routesChanged = EngineEnvironment.FileeRenderer != settings.FileeRenderer;
-        EngineEnvironment.FileeRenderer = settings.FileeRenderer;
         var aiServerChanged = Filee.Engines.Translation.AiServer.Kind != settings.AiServer
                               || Filee.Engines.Translation.AiServer.OpenAiUrl != settings.OpenAiServerUrl;
         Filee.Engines.Translation.AiServer.Kind = settings.AiServer;
@@ -515,7 +513,7 @@ public partial class App : Application
         AppHost.Get<TriggerService>().Apply(settings);
         AppHost.Get<ImageMemoryGate>().ManualLimit = AppSettings.NormalizeImageParallelism(settings.ImageParallelism);
         AppHost.Get<ConverterCatalog>().Priority = settings.EnginePriority;
-        if (ownCopiesChanged || routesChanged)
+        if (ownCopiesChanged)
         {
             AppHost.Get<ConverterCatalog>().Refresh();
             AppHost.Get<EngineDownloadService>().RefreshStatus();

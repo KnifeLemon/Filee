@@ -597,8 +597,8 @@ internal sealed partial class DocxReader
             Space(p.BorderTop, borders.Top), Space(p.BorderBottom, borders.Bottom)));
     }
 
-    // Word joins matching adjacent borders. Write the intervening edge explicitly because rhwp loses the box's
-    // bottom line when we use the HWPX connect flag.
+    // Word joins matching adjacent borders. Write the intervening edge explicitly: with the HWPX connect flag the
+    // box's bottom line isn't drawn everywhere.
     private void JoinBorders(HParagraph previous, HParagraph next, ParagraphBorderGroup? group)
     {
         if (group is null || next.PageBreakBefore || next.ColumnBreakBefore || next.ColumnsChange is not null

@@ -1,6 +1,6 @@
 // Bold in a font without a bold face (SimSun, SimHei, KaiTi, FangSong; #2346) on the built-in routes: documents, sheets and
 // slides draw it with one outline around each letter, whose weight is held here. For comparison, as a share of the font
-// size: WPS's own PDFs 2.9 %, LibreOffice's 3.3 %, Windows' imitation (DirectWrite) 2 %, rhwp's 2 % (too faint in #2346).
+// size: WPS's own PDFs 2.9 %, LibreOffice's 3.3 %, Windows' imitation (DirectWrite) 2 % (too faint in #2346).
 
 using Filee.Engines.Documents;
 using Filee.Engines.Hwp.Hwpx;

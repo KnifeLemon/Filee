@@ -143,8 +143,8 @@ function Invoke-Setup([string]$exe) {
     $process = Start-Process -FilePath $exe -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', "/SANDBOX=`"$sandbox`"") -Wait -PassThru
     if ($process.ExitCode -ne 0) { throw "$(Split-Path $exe -Leaf) failed in the sandbox with exit code $($process.ExitCode) (logs: $sandbox\Temp)" }
 }
-# Programs Setup installs that must come out signed: the app's own, and rhwp, which comes unsigned.
-$programs = 'Filee.exe', 'filee-cli.exe', 'engines\rhwp\rhwp.exe'
+# Programs Setup installs that must come out signed: the app's own.
+$programs = 'Filee.exe', 'filee-cli.exe'
 function Assert-Signed([string]$folder, [string[]]$names, [string]$where) {
     foreach ($file in $names) {
         $signature = Get-AuthenticodeSignature (Join-Path $folder $file)

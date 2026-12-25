@@ -205,7 +205,7 @@ Zbuduj projekt za pomocą .NET 10 SDK w systemie Windows, macOS lub Linux:
 ```bash
 git clone https://github.com/KnifeLemon/Filee.git
 cd Filee
-pwsh build/fetch-engines.ps1 -Only rhwp,pandoc   # optional engines
+pwsh build/fetch-engines.ps1 -Only pandoc   # optional engines
 dotnet run --project src/Filee.App
 dotnet test
 ```

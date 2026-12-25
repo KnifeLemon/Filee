@@ -332,10 +332,7 @@ internal sealed partial class HwpxWriter
             left = (list.Level + 1) * Hanging;
             firstLine ??= list.Numbered ? -Hanging : 0;
         }
-        var after = format.After;
-        if (_rhwpPdf && format.Borders is { Bottom.Style: not HBorderStyle.None } && format.BorderOffsets is { Bottom: > 0 } offset)
-            after = (after ?? 0) + offset.Bottom; // rhwp positions the rule but does not reserve its offset in the flow.
-        SetSpacing(node, left, format.Right, firstLine, format.Before, after, format.LineSpacing);
+        SetSpacing(node, left, format.Right, firstLine, format.Before, format.After, format.LineSpacing);
 
         if (format.Tabs is { Count: > 0 } tabs)
             node.SetAttributeValue("tabPrIDRef", TabPrId(tabs));

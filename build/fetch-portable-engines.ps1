@@ -2,8 +2,8 @@
 param(
     [Parameter(Mandatory)][ValidateSet('linux-x64', 'linux-arm64', 'osx-x64', 'osx-arm64')][string]$Runtime,
     [Parameter(Mandatory)][string]$Destination,
-    # rhwp goes into the packages; 7-Zip, an optional engine the app downloads, only for the archive tests in CI.
-    [ValidateSet('rhwp', '7zip')][string[]]$Only = @('rhwp')
+    # 7-Zip, an optional engine the app downloads, for the archive tests in CI. No package contains an engine.
+    [ValidateSet('7zip')][string[]]$Only = @('7zip')
 )
 
 $ErrorActionPreference = 'Stop'
@@ -22,7 +22,7 @@ foreach ($name in $Only) {
     }
     $target = Join-Path $Destination $name
     if (Test-Path -LiteralPath $target) {
-        throw "Engine destination already exists: $target. Use a fresh publish folder."
+        throw "Engine destination already exists: $target. Use a fresh folder."
     }
     $archive = Join-Path $cache "$($component.sha256).$($component.kind)"
     if (-not (Test-Path -LiteralPath $archive)) {
@@ -45,7 +45,7 @@ foreach ($name in $Only) {
             throw "Unsafe archive member: $member"
         }
     }
-    # These two bundles contain only files and directories; reject links before tar can create them.
+    # The bundle contains only files and directories; reject links before tar can create them.
     $details = @(& tar -tvf $archive)
     if ($LASTEXITCODE -ne 0) { throw "Cannot inspect entry types in $archive" }
     foreach ($entry in $details) {
@@ -59,7 +59,7 @@ foreach ($name in $Only) {
     if ($LASTEXITCODE -ne 0) { throw "Cannot extract $archive" }
     $children = @(Get-ChildItem -LiteralPath $stage -Force)
     $payload = if ($children.Count -eq 1 -and $children[0].PSIsContainer) { $children[0].FullName } else { $stage }
-    $executable = if ($name -eq 'rhwp') { 'rhwp' } else { '7zz' }
+    $executable = '7zz'
     if (-not (Test-Path -LiteralPath (Join-Path $payload $executable) -PathType Leaf)) {
         throw "$executable was not found at the expected location in $archive"
     }

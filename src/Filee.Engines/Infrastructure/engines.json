@@ -1,13 +1,6 @@
 {
   "_comment": "Downloadable conversion engines: pinned URL + SHA-256. Used by the app (Settings > Engines, first-run setup) and by build/fetch-engines.ps1. Bumping a version = change url, sha256 and size together. minimumMacOS: the oldest macOS a macOS download runs on; older Macs are not offered it.",
   "components": {
-    "rhwp": {
-      "version": "0.8.7",
-      "url": "https://github.com/edwardkim/rhwp/releases/download/v0.8.7/rhwp-v0.8.7-windows-x86_64.zip",
-      "sha256": "F7AC326E98F595AE8FECD8DA7A614EE9A37DB77BDF938782A8E07C9DA473EC6F",
-      "size": 19796112,
-      "kind": "zip"
-    },
     "7zip": {
       "version": "26.06",
       "url": "https://github.com/ip7z/7zip/releases/download/26.06/7z2606-x64.msi",
@@ -117,13 +110,6 @@
   "platforms": {
     "linux-x64": {
       "components": {
-        "rhwp": {
-          "version": "0.8.7",
-          "url": "https://github.com/edwardkim/rhwp/releases/download/v0.8.7/rhwp-v0.8.7-linux-x86_64.tar.gz",
-          "sha256": "F1E541A25CFE76B6BC1DAF18BF9C1F9A5AC5E03E2C01B188DAAF54107214F631",
-          "size": 14678662,
-          "kind": "tar.gz"
-        },
         "7zip": {
           "version": "26.06",
           "url": "https://github.com/ip7z/7zip/releases/download/26.06/7z2606-linux-x64.tar.xz",
@@ -170,13 +156,6 @@
     },
     "linux-arm64": {
       "components": {
-        "rhwp": {
-          "version": "0.8.7",
-          "url": "https://github.com/edwardkim/rhwp/releases/download/v0.8.7/rhwp-v0.8.7-linux-aarch64.tar.gz",
-          "sha256": "C4A70F5ED11B99586EE89D1AC9069145D58A0831D00E87858BB01626E2EBF313",
-          "size": 13842675,
-          "kind": "tar.gz"
-        },
         "7zip": {
           "version": "26.06",
           "url": "https://github.com/ip7z/7zip/releases/download/26.06/7z2606-linux-arm64.tar.xz",
@@ -216,13 +195,6 @@
     },
     "osx-x64": {
       "components": {
-        "rhwp": {
-          "version": "0.8.7",
-          "url": "https://github.com/edwardkim/rhwp/releases/download/v0.8.7/rhwp-v0.8.7-macos-x86_64.tar.gz",
-          "sha256": "07B1A5EA570E410D1B52B4D848A94F00C64674E84004883C62EFAD7DAAB61DA4",
-          "size": 14156825,
-          "kind": "tar.gz"
-        },
         "7zip": {
           "version": "25.01",
           "url": "https://github.com/ip7z/7zip/releases/download/25.01/7z2501-mac.tar.xz",
@@ -270,13 +242,6 @@
     },
     "osx-arm64": {
       "components": {
-        "rhwp": {
-          "version": "0.8.7",
-          "url": "https://github.com/edwardkim/rhwp/releases/download/v0.8.7/rhwp-v0.8.7-macos-aarch64.tar.gz",
-          "sha256": "6ED46AA63F6D10C447842999F73ABC59CF9586C5645FEFC5E763BD6A6D43662D",
-          "size": 12941874,
-          "kind": "tar.gz"
-        },
         "7zip": {
           "version": "25.01",
           "url": "https://github.com/ip7z/7zip/releases/download/25.01/7z2501-mac.tar.xz",

@@ -1,10 +1,8 @@
 name: Linux and macOS packages
 
-# Linux packages are built on Ubuntu 24.04 but must run on Ubuntu 22.04 (glibc 2.35). The rhwp CLI release needs a
-# newer glibc, so it is built from pinned source on Ubuntu 22.04 first (linux-native, build/build-native.py) and
-# replaces the download in the package. SharpHook (>= 8.0.1) ships libuiohook builds for
-# glibc 2.34 and is packaged as is. Every ELF file in a Linux package is then checked against glibc 2.35, and the x64
-# and arm64 packages are tried on Ubuntu 22.04, which also catches a SharpHook or engine update that raises the
+# Linux packages are built on Ubuntu 24.04 but must run on Ubuntu 22.04 (glibc 2.35). SharpHook (>= 8.0.1) ships
+# libuiohook builds for glibc 2.34 and is packaged as is. Every ELF file in a Linux package is checked against glibc
+# 2.35, and the x64 and arm64 packages are tried on Ubuntu 22.04, which also catches a SharpHook update that raises the
 # requirement again.
 
 on:
@@ -34,80 +32,7 @@ permissions:
   contents: read
 
 jobs:
-  linux-native:
-    name: Linux native ${{ matrix.rid }} (Ubuntu 22.04)
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: ubuntu-22.04
-            rid: linux-x64
-          - runner: ubuntu-22.04-arm
-            rid: linux-arm64
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 90
-    defaults:
-      run:
-        shell: bash
-    env:
-      NATIVE_OUT: ${{ github.workspace }}/build/.cache/linux-native/${{ matrix.rid }}
-    steps:
-      - uses: actions/checkout@v7
-
-      # Fails when engines.json moved to another rhwp version while build/build-native.py still builds the old
-      # source (also when the build below comes from the cache).
-      - name: Check pinned sources
-        run: python3 build/build-native.py check
-
-      - name: Restore native builds
-        id: native-cache
-        uses: actions/cache@v6
-        with:
-          path: build/.cache/linux-native/${{ matrix.rid }}
-          key: linux-native-${{ matrix.rid }}-ubuntu-22.04-${{ hashFiles('build/build-native.py') }}
-
-      # rhwp's default features are pure Rust; a C toolchain is enough.
-      - name: Build dependencies
-        if: steps.native-cache.outputs.cache-hit != 'true'
-        run: |
-          set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y build-essential pkg-config git
-          if ! command -v rustup >/dev/null; then
-            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
-            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-          fi
-
-      - name: Restore cargo downloads
-        if: steps.native-cache.outputs.cache-hit != 'true'
-        uses: actions/cache@v6
-        with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            ~/.cargo/git/db
-          key: cargo-registry-${{ matrix.rid }}-${{ hashFiles('build/build-native.py') }}
-          restore-keys: cargo-registry-${{ matrix.rid }}-
-
-      - name: Build rhwp
-        if: steps.native-cache.outputs.cache-hit != 'true'
-        run: python3 build/build-native.py rhwp --output "$NATIVE_OUT/rhwp" --work "$RUNNER_TEMP/rhwp"
-
-      - name: Check glibc requirements
-        run: python3 build/check-elf-glibc.py --max 2.35 --needed "$NATIVE_OUT"
-
-      - name: Upload native builds
-        uses: actions/upload-artifact@v7
-        with:
-          name: linux-native-${{ matrix.rid }}
-          path: build/.cache/linux-native/${{ matrix.rid }}/
-          if-no-files-found: error
-
   portable:
-    needs: linux-native
-    # macOS packages don't use the Linux builds: they still run when those failed (the Linux legs then stop at the
-    # download).
-    if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
       # The Linux packages, plus the macOS ones unless the caller leaves them out.
@@ -122,13 +47,6 @@ jobs:
         shell: pwsh
     steps:
       - uses: actions/checkout@v7
-
-      - name: Download Linux native builds
-        if: runner.os == 'Linux'
-        uses: actions/download-artifact@v8
-        with:
-          name: linux-native-${{ matrix.rid }}
-          path: ${{ runner.temp }}/linux-native
 
       - uses: actions/setup-dotnet@v6
         with:
@@ -175,7 +93,7 @@ jobs:
         if: steps.tests-done.outputs.cache-hit != 'true'
         run: |
           # 7-Zip isn't in the packages; the archive tests compare with it.
-          ./build/fetch-portable-engines.ps1 -Runtime '${{ matrix.rid }}' -Destination engines -Only rhwp,7zip
+          ./build/fetch-portable-engines.ps1 -Runtime '${{ matrix.rid }}' -Destination engines -Only 7zip
           dotnet build Filee.slnx -c Release
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # Magick.NET 15 has no ImageMagick library for Intel Macs: the one the package gets goes next to each build.
@@ -240,16 +158,11 @@ jobs:
           path: .tests-passed
           key: tests-passed-${{ github.run_id }}-${{ matrix.rid }}
 
-      # Linux: rhwp from linux-native instead of the download (see the top).
       - name: Build portable package
         env:
           PACKAGE_VERSION: ${{ inputs.version }}
         run: |
-          $native = @{}
-          if ($IsLinux) {
-            $native = @{ RhwpOverride = Join-Path $env:RUNNER_TEMP 'linux-native/rhwp' }
-          }
-          ./build/build-portable.ps1 -Runtime '${{ matrix.rid }}' -Version $env:PACKAGE_VERSION -SkipFonts @native
+          ./build/build-portable.ps1 -Runtime '${{ matrix.rid }}' -Version $env:PACKAGE_VERSION -SkipFonts
 
       - name: Check archive and run native converters
         run: ./build/smoke-portable.ps1 -Runtime '${{ matrix.rid }}'

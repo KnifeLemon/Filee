@@ -38,13 +38,13 @@ public static class EngineDownloads
     /// <summary>
     /// The downloads a Windows build runs: Filee has no ARM64 builds of the engines it downloads, and Windows 11 on ARM64
     /// (build 22000 and later) runs the x64 ones under emulation, so win-arm64 gets the win-x64 list there. Windows 10 on
-    /// ARM64 can't run x64 programs and gets none. The bundled rhwp is an ARM64 build of the same version.
+    /// ARM64 can't run x64 programs and gets none.
     /// </summary>
     internal static string DownloadRuntime(string runtimeIdentifier, int windowsBuild) =>
         runtimeIdentifier == "win-arm64" && windowsBuild >= 22000 ? "win-x64" : runtimeIdentifier;
 
     /// <summary>
-    /// Packages offered in Settings → Engines and on first run. rhwp is not listed: it is small and bundled.
+    /// Packages offered in Settings → Engines and on first run.
     /// The AI engines aren't offered while the administrator policy turns AI off (<see cref="AiPolicy"/>).
     /// </summary>
     public static IReadOnlyList<EnginePackage> Packages =>

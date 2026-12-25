@@ -1,7 +1,7 @@
 // HWPX → HWP 5.0 (Hwp/Binary/HwpxToHwp) and the compound file writer under it. The documents of the HWP reader's
 // acceptance check (the rich DOCX and the render features, written by HwpxWriter) and a 한글-style package with stored
 // line layouts become HWP files that Filee's HWP reader must read into the model of their HWPX; HWP → HWPX → HWP gives
-// the records back; rhwp, while bundled, must open the files too. The compound file writer is checked against the
+// the records back; rhwp, another reader (Rhwp), must open the files too. The compound file writer is checked against the
 // reader with streams on both sides of the mini stream cutoff and with more FAT sectors than the header lists (DIFAT).
 
 using System.IO.Compression;
@@ -178,7 +178,7 @@ public class HwpWriterTests(EngineFixture fx) : IClassFixture<EngineFixture>
     public void Hwp_output_takes_the_built_in_writer_in_the_default_engine_order()
     {
         var catalog = new ConverterCatalog(fx.Converters) { Priority = new Filee.Core.Settings.AppSettings().EnginePriority };
-        var planner = catalog.CreatePlanner(["rhwp", "libreoffice", "pandoc"]);
+        var planner = catalog.CreatePlanner(["libreoffice", "pandoc"]);
         Assert.Equal(["hwpx-writer"], planner.Plan("hwpx", "hwp")!.Steps.Select(s => s.Converter.Id));
         Assert.Equal(["hwpx-writer", "hwpx-writer"], planner.Plan("docx", "hwp")!.Steps.Select(s => s.Converter.Id));
         Assert.Equal(["hwpx-writer", "hwpx-writer"], planner.Plan("md", "hwp")!.Steps.Select(s => s.Converter.Id));
@@ -216,23 +216,13 @@ public class HwpWriterTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [Fact]
     public async Task Rhwp_reads_the_hwp_files()
     {
-        Assert.SkipUnless(DocumentRenderers.RhwpExecutable() is not null, "rhwp not available");
-        var exe = DocumentRenderers.RhwpExecutable()!;
+        Rhwp.SkipUnlessThere();
         var folder = fx.NewFolder();
         foreach (var hwpx in Sources(folder))
         {
             var hwp = Write(hwpx);
             var exported = Path.ChangeExtension(hwpx, ".rhwp.hwpx");
-            ProcessResult result;
-            try
-            {
-                result = await ProcessRunner.RunAsync(exe, ["export-hwpx", hwp, exported], TimeSpan.FromMinutes(2), TestContext.Current.CancellationToken);
-            }
-            catch (TimeoutException ex)
-            {
-                throw new TimeoutException($"rhwp hangs on {Path.GetFileName(hwp)}", ex);
-            }
-            Assert.True(File.Exists(exported), $"rhwp could not read {Path.GetFileName(hwp)}: {result.StandardError}");
+            await Rhwp.ToHwpxAsync(hwp, exported, TestContext.Current.CancellationToken);
             Assert.Equal(Text(HwpxReader.Read(hwpx, Path.Combine(folder, "a"))), Text(HwpxReader.Read(exported, Path.Combine(folder, "b"))));
         }
 

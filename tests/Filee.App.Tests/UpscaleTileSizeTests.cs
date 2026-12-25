@@ -150,4 +150,15 @@ public class UpscaleTileSizeTests
         var framesText = FailureText.Reason(loc, "error.upscale_too_many_frames", "350 > 300");
         Assert.Equal($"{loc["error.upscale_too_many_frames"]} (350 > 300)", framesText);
     }
+
+    [AvaloniaTheory]
+    [InlineData("error.rhwp_timeout")]
+    [InlineData("error.needs_shaping")]
+    public void A_reason_an_older_filee_wrote_into_the_history_reads_as_a_failed_conversion(string key)
+    {
+        TestServices.EnsureInitialized("en");
+        var loc = AppHost.Get<ILocalizer>();
+
+        Assert.Equal($"{loc["error.conversion_failed"]} (Arabic)", FailureText.Reason(loc, key, "Arabic"));
+    }
 }

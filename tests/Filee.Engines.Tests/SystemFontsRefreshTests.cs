@@ -7,7 +7,7 @@ using SkiaSharp;
 
 namespace Filee.Engines.Tests;
 
-/// <summary>These replace the process-wide font list, so they run on their own like <see cref="RhwpFontsRefreshTests"/>.</summary>
+/// <summary>These replace the process-wide font list, so they run on their own like <see cref="InstalledFontsRefreshTests"/>.</summary>
 [Collection(FontRefreshCollection.Name)]
 public sealed class SystemFontsRefreshTests
 {
@@ -63,14 +63,14 @@ public sealed class SystemFontsRefreshTests
         {
             File.Copy(Path.Combine(Fonts, "FileeTest-TrueType.ttf"), Path.Combine(folder, "FileeTest-TrueType.ttf"));
             // An earlier test's reading may be younger than the shortest time between two.
-            RhwpFonts.Refresh(Environment.TickCount64 + 100 * RhwpFonts.RefreshIntervalMs);
+            InstalledFonts.Refresh(Environment.TickCount64 + 100 * InstalledFonts.RefreshIntervalMs);
             using (SystemFonts.Hold())
                 Assert.NotEmpty(SystemFonts.Instance.Family(family));
         }
         finally
         {
             Directory.Delete(folder, true);
-            RhwpFonts.Refresh(Environment.TickCount64 + 200 * RhwpFonts.RefreshIntervalMs);
+            InstalledFonts.Refresh(Environment.TickCount64 + 200 * InstalledFonts.RefreshIntervalMs);
         }
     }
 

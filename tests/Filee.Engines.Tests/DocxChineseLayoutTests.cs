@@ -1,8 +1,7 @@
 // A Chinese Word document (issue #237): legacy WordArt, indents in characters, numbering turned off with numId 0,
-// CJK punctuation in the East Asian font, and the punctuation widths rhwp guesses for Chinese fonts.
+// and CJK punctuation in the East Asian font.
 
 using System.Xml.Linq;
-using Filee.Engines.Hwp;
 using Filee.Engines.Hwp.Hwpx;
 using Filee.Engines.Hwp.Hwpx.Docx;
 using static Filee.Engines.Tests.DocxBuilder;
@@ -115,74 +114,6 @@ public class DocxChineseLayoutTests(EngineFixture fx) : IClassFixture<EngineFixt
         var run = RunWith(Xml(hwpx), "在线");
         var fontRef = HeadItem(hwpx, "charPr", (string)run.Attribute("charPrIDRef")!).Element(Hh + "fontRef")!;
         Assert.Equal(("宋体", "宋体", "Times New Roman"), (Face(fontRef, "symbol"), Face(fontRef, "hanja"), Face(fontRef, "latin")));
-    }
-
-    /// <summary>A Chinese font as rhwp's PDF draws it: full-width punctuation, no Hangul.</summary>
-    private static InstalledFont? ChineseComputer(string face) => face switch
-    {
-        "宋体" => new InstalledFont(true, c => c != '가', c => c < 0x2000 ? 0.5 : 1.0),
-        "Times New Roman" => new InstalledFont(true, c => c < 0x3000, c => 0.5),
-        _ => null,
-    };
-
-    [Fact]
-    public void Punctuation_rhwp_guesses_narrow_gets_spacing_up_to_its_width()
-    {
-        var dir = fx.NewFolder();
-        var docx = new DocxBuilder { Styles = ChineseStyles }.Paragraph(P(R("“在线”、‘课’……Web。")));
-        var hwpx = Path.Combine(dir, "out.hwpx");
-        HwpxWriter.Write(DocxReader.Read(docx.Save(Path.Combine(dir, "source.docx")), Path.Combine(dir, "media")), hwpx, cancellationToken: TestContext.Current.CancellationToken);
-
-        var copy = RhwpInput.Prepare(hwpx, dir, ChineseComputer);
-
-        Assert.NotNull(copy);
-        ValidPackage(copy);
-        var paragraph = ParagraphWith(Xml(copy), "在线");
-        var runs = paragraph.Elements(Hp + "run").Where(r => r.Element(Hp + "t") is not null).ToList();
-        Assert.Equal("“在线”、‘课’……Web。", string.Concat(runs.Select(r => r.Element(Hp + "t")!.Value)));
-
-        int Spacing(string text)
-        {
-            var run = runs.Single(r => r.Element(Hp + "t")!.Value == text);
-            var spacing = HeadItem(copy, "charPr", (string)run.Attribute("charPrIDRef")!).Element(Hh + "spacing")!;
-            return (int)spacing.Attribute("hangul")!;
-        }
-        // rhwp: “ ” … half a character, ‘ ’ 0.3, 、 。 half; the font: all full width.
-        Assert.Equal(100, Spacing("“"));
-        Assert.Equal(100, Spacing("”、")); // same shape: one run
-        Assert.Equal(233, Spacing("‘"));
-        Assert.Equal(100, Spacing("……"));
-        Assert.Equal(100, Spacing("。"));
-        Assert.Equal(0, Spacing("在线"));
-        Assert.Equal(0, Spacing("Web"));
-    }
-
-    [Fact]
-    public void The_degree_sign_in_a_Chinese_font_gets_its_full_width()
-    {
-        // rhwp moves on half a character after ℃, drawn a full one wide: the comma after it landed on it (issue #280).
-        var dir = fx.NewFolder();
-        var docx = new DocxBuilder { Styles = ChineseStyles }.Paragraph(P(R("0～50℃，湿度")));
-        var hwpx = Path.Combine(dir, "out.hwpx");
-        HwpxWriter.Write(DocxReader.Read(docx.Save(Path.Combine(dir, "source.docx")), Path.Combine(dir, "media")), hwpx, cancellationToken: TestContext.Current.CancellationToken);
-
-        var copy = RhwpInput.Prepare(hwpx, dir, ChineseComputer);
-
-        Assert.NotNull(copy);
-        var run = Xml(copy).Descendants(Hp + "run").Single(r => r.Element(Hp + "t")?.Value == "℃");
-        Assert.Equal(100, (int)HeadItem(copy, "charPr", (string)run.Attribute("charPrIDRef")!).Element(Hh + "spacing")!.Attribute("hangul")!);
-    }
-
-    [Fact]
-    public void Punctuation_in_Korean_and_Latin_fonts_is_left_to_rhwp()
-    {
-        var dir = fx.NewFolder();
-        var docx = new DocxBuilder().Paragraph(P(R("“인용”、《제목》")));
-        var hwpx = Path.Combine(dir, "out.hwpx");
-        HwpxWriter.Write(DocxReader.Read(docx.Save(Path.Combine(dir, "source.docx")), Path.Combine(dir, "media")), hwpx, cancellationToken: TestContext.Current.CancellationToken);
-
-        // A Korean font: rhwp has its widths.
-        Assert.Null(RhwpInput.Prepare(hwpx, dir, _ => new InstalledFont(true, _ => true, _ => 1.0)));
     }
 
     /// <summary>The fonts of Office's theme: the East Asian ones named by script only.</summary>

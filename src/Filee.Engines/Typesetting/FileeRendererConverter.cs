@@ -1,8 +1,7 @@
 // Filee's own document renderer as an engine (id "layout", "Filee renderer"): HWPX, HWP (through the HWPX package its
 // records become, Hwp/Binary) and the documents Filee reads into its document model (Word, ODT, RTF, text, Markdown,
 // HTML, e-books, CSV / TSV tables, and Pandoc's formats when Pandoc is there) → PDF in one step, read, laid out and
-// written in-process. The default document → PDF engine; turned off in Settings → Engines, the engine is unavailable and
-// those files go through the HWPX writer and rhwp.
+// written in-process. The document → PDF engine, always there.
 // Slide decks (SlideFormats: PPTX, PPTM, POTX, POTM, PPSX, PPT through the PPTX package it translates to, and ODP,
 // OTP, FODP through OdfDrawReader) → PDF, PNG and JPG go through Filee's slide renderer (Slides/): a page or a picture
 // per slide. Spreadsheets (sheet print), other presentations and PDF keep their own routes.
@@ -32,10 +31,9 @@ using Filee.Engines.Hwp.Binary;
 using Filee.Engines.Hwp.Hwpx;
 using Filee.Engines.Hwp.Hwpx.Doc;
 using Filee.Engines.Infrastructure;
-using Filee.Engines.Magick;
 using Filee.Engines.Office;
+using Filee.Engines.Pdf;
 using Filee.Engines.Slides;
-using ImageMagick;
 using OdfNames = Filee.Engines.Hwp.Hwpx.Odt.Odf;
 
 namespace Filee.Engines.Typesetting;
@@ -44,21 +42,21 @@ namespace Filee.Engines.Typesetting;
 public sealed partial class FileeRendererConverter : IConverter, ICapabilityCheck, IImageTransformer
 {
     /// <summary>
-    /// Below rhwp's HWPX → PDF (10) even with the most an engine left out of the priority list adds (9), so it wins
-    /// wherever it is on.
+    /// So low that it wins even with the most an engine left out of the priority list adds (9): any other engine's PDF of
+    /// these files costs 20 or more, wherever the user ranks it.
     /// </summary>
     private const int Cost = 1;
 
     /// <summary>
-    /// Cost of a document another engine made of the file (<see cref="Intermediates"/>): below the HWPX writer and rhwp
-    /// (14 and up), above an engine made for the file (WeasyPrint for a mail's HTML).
+    /// Cost of a document another engine made of the file (<see cref="Intermediates"/>): below LibreOffice
+    /// (25 and up), above an engine made for the file (WeasyPrint for a mail's HTML).
     /// </summary>
     private const int IntermediateCost = 10;
 
     /// <summary>
     /// Cost of a web page, a saved one and Markdown: 30 with the 9 of an engine left out of the priority list. Above
     /// WeasyPrint wherever it stands there (29 at most, after MHTML → HTML), which follows a page's CSS and is only there
-    /// when the user installed it for these files; below the HWPX writer and rhwp (31).
+    /// when the user installed it for these files; below everything else (31 and up).
     /// </summary>
     private const int PageCost = 21;
 
@@ -112,13 +110,10 @@ public sealed partial class FileeRendererConverter : IConverter, ICapabilityChec
     public string DisplayName => "Filee renderer";
     public int MaxParallelism => 0;
 
-    /// <summary>None while it is turned off, so no planner, however it was made, routes through it.</summary>
     public IReadOnlyList<ConversionEdge> Edges
     {
         get
         {
-            if (!EngineEnvironment.FileeRenderer)
-                return [];
             return Documents.Where(DocumentReaders.BuiltInFormats.Contains)
                 .Concat((_pandoc ??= PandocConverter.Locate() is not null) ? DocumentReaders.PandocFormats : [])
                 .Select(from => new ConversionEdge(from, "pdf", Pages.Contains(from) ? PageCost : Cost, Checked: true, DrawsNamed: true))
@@ -135,9 +130,7 @@ public sealed partial class FileeRendererConverter : IConverter, ICapabilityChec
     {
         _pandoc = PandocConverter.Locate() is not null;
         _libreOffice = _findLibreOffice();
-        return EngineEnvironment.FileeRenderer
-            ? EngineStatus.Available("HWP, HWPX, Word, ODT, RTF, e-books, PPTX, PPT, ODP → PDF", EngineVersions.BuiltIn)
-            : EngineStatus.Unavailable("engine.reason.preview_off");
+        return EngineStatus.Available("HWP, HWPX, Word, ODT, RTF, e-books, PPTX, PPT, ODP → PDF", EngineVersions.BuiltIn);
     }
 
     /// <summary>False for a Word 6.0 / 95, Works or PowerPoint 95 file, which only LibreOffice reads.</summary>
@@ -617,28 +610,8 @@ public sealed partial class FileeRendererConverter : IConverter, ICapabilityChec
             // A large slide at a high resolution would take gigabytes: the resolution comes down to fit.
             var inches = deck.Width / 72.0 * (deck.Height / 72.0);
             dpi = (float)Math.Min(dpi, Math.Sqrt(MaxSlidePixels / Math.Max(inches, 1e-6)));
-            var (_, extension) = ImageEncoder.OutputFormat(step.To, step.Preset.Image);
-            var written = new List<string>();
-            var done = 0;
-            foreach (var bitmap in SlideOutput.ToBitmaps(deck, dpi, slides, cancellationToken))
-            {
-                var number = slides[done] + 1;
-                using (bitmap)
-                using (var data = bitmap.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100))
-                using (var image = new MagickImage(data.ToArray()))
-                {
-                    image.Density = new Density(dpi, dpi, DensityUnit.PixelsPerInch);
-                    ImageEncoder.ApplyOptions(image, step.Preset.Image, step.To);
-                    if (step.Output.Allocate(extension, slides.Count > 1 ? $"_p{number}" : null) is { } path)
-                    {
-                        ImageEncoder.WriteImage(image, path, step.To);
-                        written.Add(path);
-                    }
-                }
-                done++;
-                progress?.Report(0.2 + 0.8 * done / slides.Count);
-            }
-            return written;
+            var pictures = SlideOutput.ToBitmaps(deck, dpi, slides, cancellationToken).Select(bitmap => PdfiumConverter.ToMagick(bitmap, dpi));
+            return PdfiumConverter.EncodePages(step, slides, (int)Math.Max(1, dpi), pictures, pages, cancellationToken);
         }, cancellationToken);
     }
 

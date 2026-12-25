@@ -181,27 +181,6 @@ public class EnginesPageTests
     }
 
     [AvaloniaFact]
-    public void The_filee_renderer_switch_is_on_by_default_and_saves()
-    {
-        TestServices.EnsureInitialized("en");
-        var store = AppHost.Get<UserDataStore>();
-        Assert.True(new Filee.Core.Settings.AppSettings().FileeRenderer);
-        var before = store.Settings.FileeRenderer;
-        var vm = new EnginesPageViewModel(store, AppHost.Get<Filee.Core.Conversion.ConverterCatalog>(), AppHost.Get<ILocalizer>(),
-            AppHost.Get<EngineDownloadService>());
-        try
-        {
-            vm.UseFileeRenderer = !before;
-            Assert.Equal(!before, store.Settings.FileeRenderer);
-        }
-        finally
-        {
-            vm.UseFileeRenderer = before;
-            vm.Dispose();
-        }
-    }
-
-    [AvaloniaFact]
     public void The_AI_server_answer_timeout_is_saved_as_it_changes_and_kept_within_one_to_sixty()
     {
         // #2222: a slow model on a long file needs more than the default 2 minutes.

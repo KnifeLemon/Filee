@@ -1,5 +1,5 @@
 // The layout engine's font resolver (Typesetting/FontResolver.cs) against a fake list of installed fonts, like
-// RhwpFontsTests: other names (함초롬바탕 → HCR Batang), style matching, variable and CFF2 fonts, replacements for
+// FontSubstitutionTests: other names (함초롬바탕 → HCR Batang), style matching, variable and CFF2 fonts, replacements for
 // missing fonts and per-cluster fallback. One test looks at the real installed fonts and skips without Malgun Gothic.
 
 using Filee.Engines.Typesetting;
@@ -137,7 +137,7 @@ public class FontResolverTests
     }
 
     [Fact]
-    public void The_document_plan_follows_the_rhwp_rules()
+    public void The_document_plan_follows_the_substitution_rules()
     {
         // Issue #64: Korean default fonts in a Chinese document.
         var plan = new FontResolver(Computer()).Plan([("HANJA", "맑은 고딕"), ("HANJA", "함초롬바탕")], "改造我们的学习 这是一个测试文档。");
@@ -259,7 +259,7 @@ public class FontResolverTests
         Assert.Null(SystemFonts.MatchFamily("NanumGothic"));
         Assert.NotNull(SystemFonts.MatchFamily("Helvetica"));
         Assert.True(SystemFonts.Asks(".AppleSystemUIFont"));
-        Assert.Null(Filee.Engines.Hwp.RhwpFonts.Find("Filee No Such Family"));
+        Assert.Null(InstalledFonts.Find("Filee No Such Family"));
         Assert.NotEqual("Filee No Such Family", Filee.Engines.Cad.CadFonts.Resolve("Filee No Such Family", false, false).FamilyName);
     }
 

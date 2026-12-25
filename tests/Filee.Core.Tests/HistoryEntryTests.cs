@@ -110,6 +110,29 @@ public class HistoryEntryTests
     }
 
     [Fact]
+    public void Presets_and_history_of_a_filee_with_rhwp_load()
+    {
+        // The history may name rhwp's reasons, and a preset the user made can be called after it.
+        using var dir = new TempDir();
+        File.WriteAllText(Path.Combine(dir.Path, "presets.json"), """
+            [ { "id": "mine", "name": "HWP (rhwp)", "targetFormat": "pdf", "engine": "rhwp" } ]
+            """);
+        File.WriteAllText(Path.Combine(dir.Path, "history.json"), """
+            [ { "jobId": "1", "presetId": "mine", "presetName": "HWP (rhwp)", "state": "failed", "sources": ["C:\\old.hwp"],
+                "failures": [ { "source": "C:\\old.hwp", "errorKey": "error.rhwp_timeout", "errorDetail": "rhwp stopped" } ],
+                "preset": { "id": "mine", "targetFormat": "pdf" } } ]
+            """);
+
+        var store = new UserDataStore(dir.Path);
+        store.Load();
+
+        Assert.Equal("HWP (rhwp)", store.FindPreset("mine")!.Name);
+        var entry = Assert.Single(store.History);
+        Assert.Equal("error.rhwp_timeout", Assert.Single(entry.Failures).ErrorKey);
+        Assert.Equal("pdf", entry.Preset!.TargetFormat);
+    }
+
+    [Fact]
     public void An_entry_from_before_undo_has_nothing_to_undo()
     {
         using var dir = new TempDir();

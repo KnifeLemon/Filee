@@ -20,7 +20,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | Office Open XML | built in | **DOCM / DOTX / DOTM ↔ DOCX, XLSM / XLTX ↔ XLSX, PPTM / POTX / POTM / PPSX / PPSM ↔ PPTX** (macros removed for macro-free types) |
 | **OpenDocument templates and flat files** | built in | **ODT ↔ OTT ↔ FODT, ODS ↔ OTS ↔ FODS, ODP ↔ OTP ↔ FODP, ODG ↔ OTG ↔ FODG, SXW → ODT, SXC → ODS, SXI → ODP, SXD → ODG** ([StarOffice files](#staroffice-and-openofficeorg-1x-files)) without reading the document into a model, so nothing is lost (see [OpenDocument templates and flat files](#opendocument-templates-and-flat-files)); after the ODT writer and the spreadsheet engine, every document → OTT / FODT and every workbook → OTS / FODS |
 | Fonts | built in | **TTF, OTF, WOFF, WOFF2, EOT ↔ each other**; **FON (NE monochrome FNT v2/v3, supported single-byte charsets) and TTC / OTC collections → TTF, OTF, WOFF, WOFF2, EOT only**; CFF (PostScript) outlines become TrueType for TTF and EOT |
-| **HWPX writer** | built in | **HWP, DOCX (+ DOCM/DOTX/DOTM), DOC (+ DOT, WPS Office WPS), ODT (+ OTT, FODT), XLSX (+ XLSM/XLTX), XLS, XLSB, ODS (+ OTS, FODS), CSV, TSV, PPTX (+ PPTM/POTX/POTM/PPSX/PPSM), PPT, ODP (+ OTP, FODP), PDF, OFD, UYAP (UDF), HTML, MHTML, EPUB, MOBI/AZW3, FB2, CHM, PDB, PML, TCR, RB, SNB, OEB, HWPX, TXT, Markdown, RTF, mind maps (MM, XMind, MMAP) → HWPX** (and with rhwp → PDF and images); reStructuredText, LaTeX → HWPX with Pandoc |
+| **HWPX writer** | built in | **HWP, DOCX (+ DOCM/DOTX/DOTM), DOC (+ DOT, WPS Office WPS), ODT (+ OTT, FODT), XLSX (+ XLSM/XLTX), XLS, XLSB, ODS (+ OTS, FODS), CSV, TSV, PPTX (+ PPTM/POTX/POTM/PPSX/PPSM), PPT, ODP (+ OTP, FODP), PDF, OFD, UYAP (UDF), HTML, MHTML, EPUB, MOBI/AZW3, FB2, CHM, PDB, PML, TCR, RB, SNB, OEB, HWPX, TXT, Markdown, RTF, mind maps (MM, XMind, MMAP) → HWPX**; reStructuredText, LaTeX → HWPX with Pandoc |
 | **DOCX writer** | built in | **DOC (+ DOT, WPS Office WPS), ODT (+ OTT, FODT), HWPX, HWP, PDF, OFD, UYAP (UDF), HTML, MHTML, EPUB, MOBI/AZW3, FB2 (and the older e-books), Markdown, TXT, RTF, XLSX, XLS, XLSB, ODS (+ OTS, FODS), CSV, PPTX (+ variants), PPT, ODP (+ OTP, FODP), mind maps (MM, XMind, MMAP) → DOCX** |
 | **RTF writer** | built in | **DOCX (+ variants), DOC (+ DOT, WPS), ODT, HWPX, HWP, PDF, OFD, UYAP (UDF), HTML, MHTML, EPUB, MOBI/AZW3, FB2 (and the older e-books), Markdown, TXT, XLSX, XLS, ODS, CSV, PPTX (+ variants), PPT, ODP (+ OTP, FODP), mind maps (MM, XMind, MMAP) → RTF** (Rich Text Format, see [RTF writer](#rtf-writer)) |
 | **UYAP writer** | built in | **DOCX (+ variants), DOC (+ DOT, WPS), ODT (+ OTT, FODT), RTF, HWPX, HWP, PDF, OFD, HTML, MHTML, EPUB, MOBI/AZW3, FB2 (and the older e-books), Markdown, TXT, XLSX, XLS, ODS, CSV, PPTX (+ variants), PPT, ODP (+ OTP, FODP), mind maps (MM, XMind, MMAP) → UDF** (the UYAP Document Editor's file, see [UYAP writer](#uyap-writer)) |
@@ -48,8 +48,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | 3D models (SharpGLTF for glTF) | built in (library) | **GLB, glTF, STL, OBJ (+ MTL), 3MF, PLY ↔ each other**; FBX, 3DS → each of them; → PNG, JPG, … (an isometric preview) |
 | Pictures to 3D relief | built in | **PNG, JPG, WEBP, … (every picture ImageMagick reads) → GLB, glTF, STL, OBJ, 3MF, PLY**: a relief, brighter areas higher |
 | **Geospatial vector data** | built in | **GeoJSON, KML, KMZ, GPX, RTZ, Shapefile ↔ each other and CSV** (longitude / latitude or WKT); Garmin FIT (activities), OpenStreetMap XML (`.osm`) and OGC GeoPackage vector tables (`.gpkg`), all read only, → each of them and CSV; projected Shapefiles and GeoPackages (UTM, Web Mercator, Lambert, Albers) are converted to WGS 84; through CSV to XLSX, JSON, … (see below) |
-| **Filee renderer** | built in, on by default (Settings → Engines → *Use the Filee renderer*) | **HWPX, HWP, Word documents (DOCX and DOC), ODT (+ OTT, FODT), RTF, TXT, Markdown, HTML, e-books, CSV / TSV, UYAP (UDF), the markup languages Filee reads itself (and Pandoc's formats) → PDF** with Filee's own layout engine; **PPTX, PPTM, POTX, POTM, PPSX, PPT ([PPT reader](#ppt-reader)), ODP, OTP, FODP ([ODP / ODG reader](#odp--odg-reader)) → PDF, PNG, JPG** with its slide renderer; files with what it doesn't draw yet go to LibreOffice when it is installed, else it draws them all the same and the result says what was left out (see [Filee renderer: PDF output](#filee-renderer-pdf-output) and [slides](#filee-renderer-slides)) |
-| rhwp | bundled with the installer (`engines/rhwp`, with the Microsoft C++ runtime, see below) | HWP/HWPX → PDF, and the other documents through HWPX, only when the Filee renderer is off; HWP ↔ HWPX too, ranked below the built-in HWP reader and writer |
+| **Filee renderer** | built in | **HWPX, HWP, Word documents (DOCX and DOC), ODT (+ OTT, FODT), RTF, TXT, Markdown, HTML, e-books, CSV / TSV, UYAP (UDF), the markup languages Filee reads itself (and Pandoc's formats) → PDF** with Filee's own layout engine; **PPTX, PPTM, POTX, POTM, PPSX, PPT ([PPT reader](#ppt-reader)), ODP, OTP, FODP ([ODP / ODG reader](#odp--odg-reader)) → PDF, PNG, JPG** with its slide renderer; files with what it doesn't draw yet go to LibreOffice when it is installed, else it draws them all the same and the result says what was left out (see [Filee renderer: PDF output](#filee-renderer-pdf-output) and [slides](#filee-renderer-slides)) |
 | Archives | built in (SharpCompress, DiscUtils, .NET and Filee's own readers and writers); 7-Zip optional (Settings → *Engines*, ~2 MB download) | **in-process**: ZIP (including ANSYS Workbench WBPZ and Adobe ZXP, and Windows app packages MSIX / APPX), Minecraft and Modrinth packs, Garry's Mod addons (GMA), Valve paks (VPK), the files packed into Source maps (BSP), 7Z (solid ones too), RAR, TAR (+ GZ/BZ2/XZ/Z/7Z/LZ/ZST), GZ, BZ2, XZ, LZMA, Z, ZST, lzip, CPIO, DEB, RPM, ISO (UDF discs too), IMG and DMG disk images, split (.001), ALZ, EGG, CAB, LHA, ARJ; **7-Zip, when installed**: the rare variants the in-process readers leave to it (see [Archives](#archives)) **→ folder, ZIP, 7Z, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, BZ2, XZ, the packs, GMA** (in-process); "Compress into one archive" for any files |
 | LibreOffice | **optional download** (~370 MB, 1.1 GB on disk) | older and rare formats: Word 6.0 / 95 and Works documents, PowerPoint 95 and older PPT, binary Visio (`.vsd`), and ODP / ODG with what Filee doesn't draw yet (charts, OLE objects, 3D) → PDF; Word documents, ODT, presentations and workbooks with what the Filee renderer or the sheet printer doesn't draw yet → PDF; PPT, RTF and OpenDocument to each other, output as DOCX/ODT/ODS, and ODP for what the [ODP writer](#odp-writer) doesn't take (Keynote, decks with charts, effects or 3D), PPTX for OpenDocument presentations with what the [PPTX writer](#decks-as-pptx) leaves out (animations, videos, form controls); read-only formats (see below) → PDF and their kind's editable formats; SVG → EMF/WMF and → ODG for what the [drawing engine](#odg-output) checks off, and EMF+ only files |
 | Pandoc | **optional download** (~42 MB, 240 MB on disk) | Markdown ↔ DOCX/ODT, DOCX/ODT/HTML/RTF → Markdown, HTML ↔ DOCX/ODT, markup languages (LaTeX, AsciiDoc, Typst, man; and RTF / EPUB from the built-in ones) ↔ Markdown/HTML/DOCX/ODT and each other (and → RTF, EPUB, TXT); their AST feeds the built-in PPTX writer (Pandoc's own slides only where Filee assumes a Pandoc that isn't installed) |
@@ -58,7 +57,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | Windows text recognition | part of Windows 10 and 11 (Windows only) | **text with word boxes for Clean** (Windows.Media.Ocr, the languages of the user's profile, no download; pictures only; see *Clean tool* in ARCHITECTURE.md) |
 | Apple Vision | part of macOS (Mac only) | **text recognition (OCR) on a Mac**, the same step as Tesseract without a download (scans, pictures, Blu-ray `.sup` and DVD subtitles); Tesseract reads the languages Vision doesn't (see "Apple Vision on macOS") |
 | FFmpeg | **optional download** (~100 MB, 272 MB on disk) | **all video and audio**: video ↔ video (H.264, HEVC, AV1), video → animated GIF / APNG / WebP, a still frame or every frame, audio and subtitle extraction, audio ↔ audio (also APE, WavPack, TTA, DSD, DTS, ALAC, …), GIF, APNG and photos → MP4/WEBM/MOV, Live / Motion Photos → their video, a clip of a video → an iPhone Live Photo or Android Motion Photo (experimental), images → HEIC, clips or audio files joined into one, pictures → a slideshow MP4, numbered image sequences → video (MP4/MOV/MKV/WebM), a video split into parts every so often or into equal parts (copied, not encoded), copies without metadata (see "Media tools") |
-| Calibre | **optional download** (~297 MB on Windows, 660 MB on disk) | rare e-book formats: LIT, LRF → EPUB (CHM, PDB, PML, RB, SNB, TCR, OEB too, below the built-in readers); EPUB → LIT, LRF (MOBI, AZW3, PDB, PML, RB, SNB, TCR too, below the built-in writers); e-books → PDF (ranked above the HWPX writer with the Filee renderer off, see below) |
+| Calibre | **optional download** (~297 MB on Windows, 660 MB on disk) | rare e-book formats: LIT, LRF → EPUB (CHM, PDB, PML, RB, SNB, TCR, OEB too, below the built-in readers); EPUB → LIT, LRF (MOBI, AZW3, PDB, PML, RB, SNB, TCR too, below the built-in writers); LIT, LRF → PDF |
 | Mayo | **optional download** (Windows, also Windows 11 on ARM; ~46 MB download, ~115 MB on disk) | **STEP (.step, .stp) → GLB**. The built-in 3D engine converts that GLB to other meshes and pictures, with a picture route to PDF. |
 | WeasyPrint | **optional download** (Windows only for now; ~32 MB, 65 MB on disk) | **HTML, Markdown, EML, MSG, MHTML → PDF** laid out as a browser prints them (headings, tables, bold, Arabic and Indic shaping), instead of the built-in route; nothing changes without it (see below) |
 | Whisper | **optional download** on Windows (~157 MB with model, ~160 MB on disk); on Linux and macOS your own `whisper-cli` and model | **Speech-to-text transcription**: video and audio → SRT subtitles or plain TXT in ~100 languages using OpenAI Whisper (whisper.cpp); runs locally and offline; needs FFmpeg |
@@ -68,53 +67,27 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 
 DOCX, DOC, ODT, XLSX, XLSB, XLS, ODS, PPTX, PPT and ODP → PDF need neither Microsoft Office nor LibreOffice: they are read
 in-process (and VSDX and ODG drawings → PDF, SVG and PNG, see [Drawings](#drawings-visio-odg)).
-Documents and slides are laid out by the [Filee renderer](#filee-renderer-pdf-output) (with it off, written as HWPX and
-rendered by rhwp); spreadsheets are printed by Filee's own print engine
+Documents and slides are laid out by the [Filee renderer](#filee-renderer-pdf-output); spreadsheets are printed by Filee's own print engine
 (Excel's page logic, see [Spreadsheet printing](#spreadsheet-printing)). Anything the built-in readers understand
 (including PDF) is written as DOCX by the DOCX writer, as ODT by the ODT writer and as PPTX slides by the PPTX writer
 (PDF has its own slides, see [PDF → PPTX](#pdf--pptx)).
 LibreOffice's and Pandoc's costs are set so the built-in route always wins where one exists.
 
-Except for text that needs shaping. rhwp draws one glyph per character from left to right without OpenType shaping,
-so Arabic and Hebrew come out unjoined and in the wrong order, and Indic vowel signs and conjuncts as separate glyphs
-with dotted circles (#185 Gujarati, #202 Arabic). Its PDF edges are marked `Unshaped`, and rhwp tells
-(`ITextShapingCheck`) whether a source has such text: `Infrastructure/ComplexScripts.cs` scans the text parts of the
-file without reading it into the document model (DOCX `word/document.xml`, headers, footers and notes, PPTX slides,
-XLSX shared strings and sheets, HWPX sections, OFD pages and templates, EPUB chapters, or a text file with its HTML /
-RTF character references) for the Hebrew, Arabic, Syriac, Thaana, N'Ko, Indic, Sinhala, Thai, Lao, Tibetan, Myanmar,
-Khmer, Mongolian and other South / Southeast Asian blocks. For such a file `JobQueue` plans again without unshaped
-edges: DOCX, TXT, Markdown, HTML, PPTX and HWPX → PDF (and → images through PDF) go through LibreOffice
-(HWPX as DOCX written by the DOCX writer: LibreOffice doesn't
-open HWP itself; XLSX, XLS and ODS don't: the spreadsheet print engine shapes with HarfBuzz); HTML, Markdown and
-e-mails go through WeasyPrint instead when it is installed (it shapes text, see *WeasyPrint*). Without LibreOffice the
-file fails with "This script needs
-the Filee renderer or LibreOffice to convert correctly" and the script's name instead of becoming a broken PDF. With the
-Filee renderer on (the default) none of this applies to the files it takes: its edges aren't `Unshaped`, it shapes
-the text itself, and it leaves no file to rhwp. The same scan also finds text rhwp has no widths for: its width tables
-cover only ASCII and Latin-1, general punctuation, math, the CJK forms and Hangul (rhwp#8143), so a letter of any
-other script — Polish, Turkish, Vietnamese, Greek, Cyrillic, ... — or a combining mark is laid out at a fixed half-em.
-Such a document takes a route without unshaped edges when one exists and is never refused when none does: Filee then
-gives those letters a letter spacing that takes rhwp's half-em to the real width in the font rhwp draws them with
-(LATIN for Latin Extended, HANGUL for other scripts; issue #1262), so they don't overlap. Combining marks keep the
-half-em. Only letters inside words count (an extended Latin letter next to any letter, a letter of another script next
-to one of its own script), so a symbol or unit on its own (α, Ω, μm in a Korean report) keeps rhwp, and HWP and HWPX
-stay with rhwp for this (only text that needs shaping sends them elsewhere). Documents in French, German or Spanish
-(Latin-1 letters only), Chinese, Japanese and Korean keep the built-in route. A binary HWP is scanned through the HWPX
-package its records make (`HwpReader.ToHwpx`, written to a temporary file and deleted; a protected or damaged file
-isn't scanned and is left to the conversion, which says what is wrong with it).
+The Filee renderer and the spreadsheet print engine shape text with HarfBuzz, so Arabic, Hebrew, Indic or Thai text needs
+no other engine either.
 
 All built-in document readers are registered in one place, `Hwp/Hwpx/DocumentReaders.cs` (format id → reader, and
 which formats need Pandoc). The HWPX, DOCX and ODT writers take their input formats from it: adding a reader there is
 one line and makes every writer (the PPTX writer too, which leaves out PDF and the presentations themselves) and
 every route through them accept the format.
 
-Every engine is built in, bundled with the installer or downloaded into Filee's own folder, so a conversion behaves
+Every engine is built in or downloaded into Filee's own folder, so a conversion behaves
 the same on every PC. An external engine is looked for in this order:
 
 1. a copy the user picked in Settings → *Engines*;
-2. Filee's own copy (bundled or downloaded);
+2. Filee's own copy (downloaded);
 3. a copy already on the computer: on `PATH`, in Homebrew's and the usual Unix folders, or where the LibreOffice,
-   calibre, Ghostscript and Tesseract installers put it. Not for WeasyPrint (see *WeasyPrint*), Mayo, rhwp or 7-Zip: only
+   calibre, Ghostscript and Tesseract installers put it. Not for WeasyPrint (see *WeasyPrint*), Mayo or 7-Zip: only
    Filee's copy or the copy the user picks is used, never one installed on the PC. On Windows, FFmpeg, Tesseract and
    Whisper are also looked for last in the native environments (`ucrt64`, `clang64`, `mingw64`, with `clangarm64` first
    on ARM64) of an MSYS2 installed with its installer, found from its Windows uninstall record. An MSYS2 unpacked from
@@ -246,7 +219,6 @@ the runtime next to every program that needs it and does not ship it (`Infrastru
 
 | Binary | Runtime |
 |---|---|
-| `engines/rhwp/rhwp.exe` (bundled) | `vcruntime` component copied next to it by `fetch-engines.ps1` (#248) |
 | Ghostscript (download) | `vcruntime` component copied next to `gswin64c.exe` (`EngineInstaller`, `fetch-engines.ps1`) |
 | LibreOffice (download) | its own copy, which the administrative install leaves in `System64`, copied into `program/` (`EngineInstaller`, `fetch-engines.ps1`; `LibreOfficeConverter` also repairs a copy installed by an earlier Filee) |
 | calibre (download) | ships its own next to its programs (`app/bin`) |
@@ -257,8 +229,7 @@ the runtime next to every program that needs it and does not ship it (`Infrastru
 Nothing loaded into `Filee.exe` or `filee-cli.exe` imports the runtime (Unhwp's `unhwp.dll` did, until the built-in
 [HWP text](#hwp-text-markdown-and-html) export replaced it), so none is copied next to them.
 
-The installer and the portable zip are made from the same publish folder, so both have the DLLs. Filee installed in
-Program Files cannot repair its own bundled files, so an older installation gets them by installing the new version.
+No package contains a program that needs the runtime; `EngineInstaller` copies it with each download.
 When a DLL is still missing, Windows does not start the program and reports `0xC0000135` (STATUS_DLL_NOT_FOUND;
 `0xC0000139` for an outdated one) as its exit code: `ProcessRunner` and `FfmpegRunner` turn that into
 `error.runtime_missing` ("A Microsoft Visual C++ runtime file this engine needs is missing or outdated …", with the
@@ -268,9 +239,7 @@ table, e.g. `dumpbin /dependents`) and look for `MSVCP140*.dll`, `VCRUNTIME140*.
 To bump a version, change `url`, `sha256` and `size` in engines.json together, run
 `pwsh build/fetch-engines.ps1`, test, and update `THIRD-PARTY-NOTICES.md`. Then run `pwsh build/mirror-engines.ps1` so Filee's mirror has the
 new file: when a pinned URL stops working, the app and `fetch-engines.ps1` take the file from
-`https://dl.filee.sh/engines/<sha256>/<file name>` (Cloudflare R2, bucket `filee-downloads`) and check the same SHA-256. For rhwp, also update `RHWP_VERSION`,
-`RHWP_COMMIT` and `RUST_TOOLCHAIN` in `build/build-native.py` (see below); CI fails until they match. The Windows
-ARM64 build of rhwp needs a new build and pin too (see [Windows on ARM64](#windows-on-arm64)).
+`https://dl.filee.sh/engines/<sha256>/<file name>` (Cloudflare R2, bucket `filee-downloads`) and check the same SHA-256.
 LibreOffice is pinned to its permanent archive, `downloadarchive.documentfoundation.org/libreoffice/old/<build>/`, where
 `<build>` is the full build number (26.2.6.3): `download.documentfoundation.org/libreoffice/stable/` drops a version as
 soon as the next one comes out, and a URL there stops working in released copies of Filee (#1474). The file in the
@@ -278,23 +247,14 @@ archive is the same one, so its `sha256` and `size` stay; check them against the
 
 ## Linux builds for older glibc
 
-Linux packages run on Ubuntu 22.04 (glibc 2.35). rhwp's Linux release is linked on Ubuntu 24.04 (needs glibc 2.39).
-The `linux-native` job of `.github/workflows/portable.yml` builds it from its pinned, unmodified source on Ubuntu 22.04
-(x64 and arm64) with `build/build-native.py`:
-
-- `rhwp`: `cargo build --release --locked --bin rhwp` at the tag's commit with its pinned Rust toolchain, in the
-  layout of rhwp's release archive.
-- `check` (also run on its own): fails when engines.json pins another rhwp version than the script builds.
-
-The Linux package jobs pass the result to `build/build-portable.ps1 -RhwpOverride <dir>`. Local builds without it use
-the downloaded rhwp (fine on the machine that builds it). SharpHook's native libraries are packaged as they come
+Linux packages run on Ubuntu 22.04 (glibc 2.35). SharpHook's native libraries are packaged as they come
 from NuGet: SharpHook 8.0.0 built its X11 back ends against glibc 2.38, 8.0.1 needs glibc 2.34 at most again.
 
 `build/check-elf-glibc.py` lists the newest GLIBC version every ELF file in the package needs and fails above 2.35,
-and the packages are unpacked and started on Ubuntu 22.04 (`build/smoke-portable.ps1`: CLI, rhwp conversions, HWP → Markdown, loading
-the X11 input hook back end; `build/smoke-launch-app.py`: the app under Xvfb). If a SharpHook or engine update fails
+and the packages are unpacked and started on Ubuntu 22.04 (`build/smoke-portable.ps1`: the CLI, document and archive
+conversions, loading the X11 input hook back end; `build/smoke-launch-app.py`: the app under Xvfb). If a SharpHook update fails
 these checks, keep the previous version until upstream builds for an older glibc again, or build the binary from its
-pinned source in `build/build-native.py` like rhwp (PR #113 did this for SharpHook 8.0.0's libuiohook back ends).
+pinned source in CI (PR #113 did this for SharpHook 8.0.0's libuiohook back ends).
 The check covers the package, not the engines downloaded later: read their release notes. Calibre stays on 9.17.0 on
 Linux for this reason (9.20.0 needs glibc 2.38), and on macOS until it is clear that its newer builds still start on
 macOS 14; Windows has the newer one.
@@ -302,26 +262,20 @@ macOS 14; Windows has the newer one.
 ## Windows on ARM64
 
 `build/build-installer.ps1 -Runtime win-arm64` builds `Filee-<version>-win-arm64-Setup.exe` (and `-Portable.zip`): the
-app, the command line and Setup for win-arm64, the Explorer menu DLL for ARM64 (`build-explorer-menu.ps1
--Architecture arm64`, packaged as `arm64`), and ARM64 builds of the bundled engines (`fetch-engines.ps1 -Runtime
-win-arm64`). The engines the app downloads stay x64: on Windows 11 on ARM, which runs them under emulation, the app
+app, the command line and Setup for win-arm64 and the Explorer menu DLL for ARM64 (`build-explorer-menu.ps1
+-Architecture arm64`, packaged as `arm64`). The engines the app downloads stay x64: on Windows 11 on ARM, which runs them under emulation, the app
 offers the win-x64 downloads (`EngineDownloads.DownloadRuntime`); Windows 10 on ARM can't run them and gets none.
 Setup's engine list is made when it is packed (`build/tools/make-setup.cs --runtime=win-arm64`, also on the x64 PC
 that signs the release): the x64 downloads, without the packages the ARM64 app has none of (the upscaler).
 
-- **7-Zip** is not bundled (it is an optional download, x64 under emulation like the others). `fetch-engines.ps1
-  -Runtime win-arm64 -Only 7zip` still fetches its ARM64 build for the archive tests on the ARM64 runner: the official
-  ARM64 installer of the version engines.json pins (`$arm64Pins`), a 7z self-extracting archive unpacked by the x64
-  7-Zip (Windows' `tar.exe` can't undo its ARM64 executable filter).
-- **rhwp** has no ARM64 release. `.github/workflows/windows-arm64-native.yml` (run it from the Actions tab once per
-  version) builds it on a Windows ARM64 runner with `build/build-native.py`, from the same pinned commit as above, with
-  the C runtime linked statically (`+crt-static`): it imports no Visual C++ runtime DLL, so the ARM64 build ships none.
-  Its artifact is hosted on dl.filee.sh and pinned by SHA-256 in `$arm64Pins` of `build/fetch-engines.ps1`; until the
-  pin is filled in, a win-arm64 build stops and says so.
+`fetch-engines.ps1 -Runtime win-arm64 -Only 7zip` fetches 7-Zip's ARM64 build for the archive tests on the ARM64 runner
+(the app downloads the x64 one like the others): the official ARM64 installer of the version engines.json pins
+(`$arm64Pins`), a 7z self-extracting archive unpacked by the x64 7-Zip (Windows' `tar.exe` can't undo its ARM64 executable
+filter).
 
 HWP / HWPX → TXT, Markdown and HTML are managed code ([HWP text](#hwp-text-markdown-and-html)) and work on ARM64 like
 everywhere else. CI's `windows / build (win-arm64)` job builds and tests on Windows 11 ARM64 (for pull requests into builtin-engines
-only with the `full-ci` label); once the pins are filled in it also builds the package (artifact
+only with the `full-ci` label) and also builds the package (artifact
 `windows-arm64-package`). Releases ship it next to the x64 files: the release workflow's `windows-arm64` job builds and
 tests it the same way and keeps it unsigned for `build/sign-release.ps1` (see
 [Releasing](../CONTRIBUTING.md#releasing-maintainers)), and the in-app updater of an ARM64 build takes
@@ -1086,8 +1040,7 @@ angles, ARC for curves) in HWPX, `draw:connector` with its route in ODT, the pre
   table cells, text boxes, notes and links nested more than 32 deep become plain paragraphs of their text, in the
   DOCX and HWPX readers and again in every writer (whatever reader made the model); an equation deeper than 200
   levels becomes its text, notes inside notes are not followed, and PPTX groups are opened without recursion. The
-  readers run on a thread with a 16 MB stack. The scan for text rhwp can't draw (`ComplexScripts.cs`) stops at the
-  same sizes: it runs before any reader, finds nothing in a file over them, and the reader then refuses that file.
+  readers run on a thread with a 16 MB stack.
 
 Element order and attribute values follow files saved by 한글 where the schema and 한글 disagree, for example:
 
@@ -1097,7 +1050,7 @@ Element order and attribute values follow files saved by 한글 where the schema
 - object offsets are unsigned: objects reaching into the margin are anchored to the paper instead;
 - layout caches (table row heights, inline tab widths) are estimated, because simpler readers use them as-is.
 
-Every generated file is checked in the tests with rhwp, an independent reader (renders it), and its text is read back
+Generated files are laid out by the Filee renderer in the tests and their text is read back
 with Filee's HWPX reader, see `tests/Filee.Engines.Tests/DocxToHwpxTests.cs` and
 `OfficeTests.cs`.
 
@@ -1108,7 +1061,7 @@ changes and comments.
 
 Word equations (`m:oMath`, `m:oMathPara`) become 한글 equation objects (`hp:equation`) with an equation script
 (`Hwp/Hwpx/Docx/OmmlReader.cs` reads them into a small math tree, `Hwp/Hwpx/EquationScript.cs` writes the script),
-so DOCX → HWPX and HWP keep editable equations and DOCX → PDF draws them with rhwp (#143):
+so DOCX → HWPX and HWP keep editable equations and DOCX → PDF draws them (#143):
 
 - fractions (`{a} over {b}`, also without bar or written linear `a/b`), sub- and superscripts and scripts before the
   base, square roots and roots with an index, sums, products, unions and integrals with their limits, brackets that
@@ -1120,9 +1073,9 @@ so DOCX → HWPX and HWP keep editable equations and DOCX → PDF draws them wit
 - boxes, phantoms and group characters (braces above or below) keep only their content; other characters are
   written as they are.
 
-The box an equation is stored with (`hp:sz`) is measured like rhwp lays the script out (estimated character
-widths, script scale 0.7, fraction and root spacing, from rhwp's `equation/layout.rs`): rhwp stretches an equation to
-its stored width, so a wrong box would distort it. 한글 lays the script out again when the equation is edited.
+The box an equation is stored with (`hp:sz`) is measured from estimated character widths, a script scale of 0.7 and the
+spacing of fractions and roots (`EquationScript.Measure`): a reader may stretch an equation to its stored width, so a
+wrong box would distort it. 한글 lays the script out again when the equation is edited.
 The model's other writers (Markdown, TXT, ODT, PPTX …) write a linear form instead, `(a+b)/(2c)`, `x_i^2`, `√(x)`,
 which is also the equation's alternative text in HWPX. The DOCX writer writes every equation back as Word math
 (`Hwp/Hwpx/Docx/OmmlWriter.cs`), the HTML and EPUB writers as MathML (`Hwp/Hwpx/MathMLWriter.cs`; EPUB pages with it
@@ -1201,10 +1154,8 @@ PDF*). The readers above keep each sheet's page setup; `Office/Sheets/Print` lay
 and draws them with the Filee renderer's PDF writer (`Rendering/PdfPageWriter`, fonts subset by Filee) and its text
 services (FontResolver with font fallback, the HarfBuzz shaper, the UAX #14 line breaker).
 
-- **Route.** Cost 12; the engine is not in the default priority list, which adds 9: 21, below the HWPX writer and
-  rhwp (about 31) and LibreOffice's fallback (25 + 9). CSV and TSV have no page setup: the Filee
-  renderer lays them out as one table each (with it off, the HWPX writer and rhwp, each sheet fitted to the page
-  width). Its edges aren't `Unshaped`: Arabic, Hebrew,
+- **Route.** Cost 12; the engine is not in the default priority list, which adds 9: 21, below LibreOffice's
+  fallback (25 + 9). CSV and TSV have no page setup: the Filee renderer lays them out as one table each. Arabic, Hebrew,
   Indic and Thai sheets are shaped. Pictures of the pages go on from its PDF through PDFium.
 - **Units** (`SheetPagination`, `SheetRowHeights`, `SheetText`). Excel measures at 96 dpi (0.75 pt a pixel) with
   the Normal style's font at a whole pixel size. A column of width *w* (characters, as files store it) is
@@ -1413,15 +1364,10 @@ default document → PDF engine (below).
 (`SKDocument.CreatePdf`) and fonts subset by Filee (option A), not with a page writer of Filee's own on PDFsharp's
 low-level objects (option B).**
 
-### The engine: "Use the Filee renderer"
+### The Filee renderer engine
 
 `Typesetting/FileeRendererConverter.cs` (id `layout`, "Filee renderer") reads a document into the document model,
-lays it out and writes the PDF in one step, in-process. Settings → Engines → *Use the Filee renderer* turns it on and
-off (`AppSettings.FileeRenderer`, on by default; settings schema 202 turned it on once for everyone, as it had been a
-preview of unreleased builds). Off, it has no edges and is shown as off, and documents → PDF go through the HWPX
-writer and rhwp again. The engine tests read no settings: `FileeRendererOn` (EngineFixture.cs) turns
-`EngineEnvironment.FileeRenderer` on for the whole run, and a test of the route through rhwp plans with
-`EngineFixture.RhwpCatalog`, the engines without the renderer.
+lays it out and writes the PDF in one step, in-process. It is always there and has no setting.
 
 - **What it takes:** HWPX and HWP (read with 한글's stored line layout; HWP through the [HWP reader](#hwp-reader)),
   Word documents (DOCX, DOCM, DOTX, DOTM, and DOC, DOT, WPS through the [DOC reader](#doc-reader)), ODT, RTF, text,
@@ -1435,29 +1381,26 @@ writer and rhwp again. The engine tests read no settings: `FileeRendererOn` (Eng
   PDFium step) with the image options applied.
 - **What keeps its route:** workbooks ([Spreadsheet printing](#spreadsheet-printing)), other presentations (Keynote,
   WPS Presentation, StarImpress), drawings ([Drawings](#drawings-visio-odg)) and PDF.
-- **Cost 1:** it wins over rhwp and the HWPX writer whatever their place in the priority list (1 + at most 9 against
-  about 31). HTML, MHTML and Markdown cost 21 (30 with the 9): WeasyPrint, which the user installs for these files, still
+- **Cost 1:** it wins over every other engine whatever its place in the priority list (1 + at most 9). HTML, MHTML and Markdown cost 21 (30 with the 9): WeasyPrint, which the user installs for these files, still
   makes their PDFs (29 at most).
 - **What another engine makes a document of first** (`Intermediates`): data files and maps as CSV, e-mails as HTML,
   TeX, AsciiDoc, Typst and man pages as Pandoc's Markdown, and Word backups (`.wbk`) as DOCX are laid out here too, by
   edges at cost 10 for those sources only (`ConversionEdge.Sources`), so no other file takes a detour through the
-  renderer. WeasyPrint, when installed, still draws e-mails (cost 1). With the renderer on, no route goes through rhwp:
-  `LibreOfficeHandOverTests` tries every format.
+  renderer. WeasyPrint, when installed, still draws e-mails (cost 1). `LibreOfficeHandOverTests` tries every format.
 - **The check before converting** (`ConversionEdge.Checked`, `ICapabilityCheck`): the engine looks through an HWPX, Word
   or ODT package (an HWP as the HWPX package it becomes, a DOC as the DOCX package it becomes) for what it doesn't draw yet — OLE objects (other than Word's embedded equations), charts
   other than the DrawingML ones the [chart drawer](#charts) draws (Word charts, HWPX `hp:chart` parts) and the ODF ones
   `OdfChartReader` reads (ODT chart objects), form controls it doesn't draw (ActiveX, ODF controls, 한글 list boxes and scroll bars), videos, SmartArt without Word's drawing of it — and a deck for what the slide
   renderer doesn't draw (charts the chart drawer doesn't draw without a stored picture, shadows and other effects, 3D, WordArt warps, presets it lacks, ...) — and `JobQueue` plans again
   without it (logged). With LibreOffice installed, a Word document, ODT or deck then goes to it: its `HandedOver` edges
-  exist only for that second plan, at cost 0, because its fallback edge (25 + 9) loses to the HWPX writer and rhwp (about
-  31), which keep less (DOC and PPT, which those don't take then, at 24, so a DOC → DOCX still goes to LibreOffice
+  exist only for that second plan, at cost 0 (DOC and PPT at 24, so a DOC → DOCX still goes to LibreOffice
   directly and not over a PDF). A checked edge is only ever a route's first step, where the
   file is the one the engine looked at. Text formats hold nothing it can't draw.
 - **Without LibreOffice the renderer keeps the file** (`ConversionEdge.DrawsNamed`): it converts what its check named
   something in as well, and the result says what was left out or drawn another way (`HDocument.LeftOut`,
   `SlideDeck.LeftOut` → `notice.renderer_left_out`, with LibreOffice to install where it would draw the file). Only a
-  route with a `HandedOver` edge is worth leaving for; a route through the HWPX writer and rhwp, or through a DOCX of an
-  HWP, would lose more without saying so. Where there is no such route (no LibreOffice; HWP and HWPX, always) the check
+  route with a `HandedOver` edge is worth leaving for; a route through a DOCX of an
+  HWP would lose more without saying so. Where there is no such route (no LibreOffice; HWP and HWPX, always) the check
   isn't run at all.
 - **When LibreOffice fails on the file** (it stops, runs out of time, can't open it), `JobQueue` starts over with the
   renderer, whose result or reason (a password, a damaged file) counts. Not for a Word 6.0 / 95, Works or PowerPoint 95
@@ -1471,8 +1414,7 @@ writer and rhwp again. The engine tests read no settings: `FileeRendererOn` (Eng
   ("WordArt drawn as plain text") but not named: no other engine draws it. Form controls of OpenOffice.org 1.x files are dropped by
   `StarOfficeXml` and neither named nor counted.
   Tests: `LibreOfficeHandOverTests` (each kind, fine and refused, with LibreOffice, without it and with it failing).
-- Its edges aren't `Unshaped`: with it on, Arabic, Hebrew, Indic and Thai documents are shaped by it instead of
-  going to LibreOffice.
+- Arabic, Hebrew, Indic and Thai documents are shaped by it and need no other engine.
 
 ### How option A writes a PDF
 
@@ -1578,7 +1520,7 @@ installed), plus page sizes, links and the outline. The page also passes the ren
 
 ### Render quality harness
 
-How the renderer is measured, against rhwp now and against the PDFs 한글 printed: [RENDER-QUALITY.md](RENDER-QUALITY.md).
+How the renderer is measured, against another renderer and against the PDFs 한글 printed: [RENDER-QUALITY.md](RENDER-QUALITY.md).
 A feature matrix of documents written in code, read-back checks of the PDF (text, overlapping glyphs, page and
 margins, page count, baselines, embedded fonts), a compare of two renderings (page count, line breaks, per-page SSIM
 at 100 dpi) with thresholds kept in `tests/Filee.Engines.Tests/RenderQuality/render-thresholds.json`, and
@@ -1612,10 +1554,10 @@ font manager, HarfBuzzSharp and .NET.
     Carlito, ...). Generic families (serif, sans-serif, monospace) get the language's default fonts.
   - Style: the face nearest the requested weight and slant by the CSS matching rules. A bold or italic the family
     lacks is reported as synthetic (`ResolvedFont.SyntheticBold` / `SyntheticItalic`) for the drawing to fake.
-  - Missing fonts and the document-wide rules come from `RhwpFonts.cs`, now shared (`FontSubstitution.cs`): a missing
-    font is replaced by an installed one of the script its name points to (else the text's language) and the same
+  - Missing fonts and the document-wide rules come from `FontSubstitution.cs` over the installed fonts
+    (`InstalledFonts.cs`): a missing font is replaced by an installed one of the script its name points to (else the text's language) and the same
     style (serif or sans); `Plan` swaps Korean default fonts in Chinese or Japanese text (#64) and gives text without
-    Hangul, Han or kana one font that has all of it. rhwp keeps using the same rules through `RhwpFonts`.
+    Hangul, Han or kana one font that has all of it.
   - Per-cluster fallback: a run is split into pieces each drawn by one font. A grapheme cluster keeps the run's font
     when it has every character of it, else takes a font already used in the run, a font for its script (a list per
     script: Nirmala UI, Leelawadee UI, Noto, Lohit, ... ; Han by the text's language), then the platform's own
@@ -1646,7 +1588,7 @@ font manager, HarfBuzzSharp and .NET.
     in 16.0 (Garay, Todhri, Sunuwar, ...) shape with HarfBuzz's default shaper until HarfBuzzSharp moves on. Change the
     version together with the target framework: update `$Version` and the hashes and run the script.
 
-Tests: `FontSlotsTests`, `UnicodeDataTests`, `FontResolverTests` (a fake font list like `RhwpFontsTests`, plus one
+Tests: `FontSlotsTests`, `UnicodeDataTests`, `FontResolverTests` (a fake font list like `FontSubstitutionTests`, plus one
 check of the installed Malgun Gothic) and `ShaperTests`. The shaper is checked three ways for Arabic, Devanagari,
 Gujarati, Thai and Hangul jamo: against HarfBuzz itself (the text shaped the plain way, one buffer with guessed
 properties) with every installed font of the script, against recorded HarfBuzz output for the pinned Noto fonts of
@@ -1661,7 +1603,7 @@ document, whose license asks for this notice in the product's interface, manuals
 THIRD-PARTY-NOTICES.md, which the About page shows.)
 
 Paragraph layout of Filee's own renderer (the built-in engines board, item *Layout engine: paragraph layout and line breaking*),
-in `src/Filee.Engines/Typesetting`. No converter uses it yet; the render quality harness measures it against rhwp.
+in `src/Filee.Engines/Typesetting`.
 
 - **Line breaking** (`LineBreaker.cs`): UAX #14 at Unicode 16.0, rules LB1–LB31; it passes all 16,672 cases of
   Unicode's `LineBreakTest.txt` (checked when written; the file isn't kept, `LineBreakerTests` covers each rule
@@ -1697,7 +1639,7 @@ in `src/Filee.Engines/Typesetting`. No converter uses it yet; the render quality
     strike-through, links and bookmarks; synthetic bold and italic (`GlyphRun.Embolden` / `SkewX`) for faces a family
     lacks. Synthetic bold (documents, sheets and slides) grows each stroke by 3.1 % of the font size, Skia's own
     amount. Measured for #2346: WPS's PDFs have an outline of 2.9 %, LibreOffice's 3.3 %, DirectWrite's bold simulation
-    grows by 2 %, rhwp's outline is 2 %, which `RhwpBold` makes 4 %. Word itself wasn't there to compare with.
+    grows by 2 %. Word itself wasn't there to compare with.
   - Text set as one character (`ParagraphLayout.Characters.cs`, `HTextObject`): 덧말 and Word's `w:ruby`, the small text
     over or under the main one, half its size unless the file says otherwise, along it as aligned; it makes the line
     taller. 글자 겹치기 (`hp:compose`): the characters over each other, or in a circle, square, triangle, rhombus … as wide
@@ -1838,7 +1780,7 @@ in `src/Filee.Engines/Typesetting`. No converter uses it yet; the render quality
     form of #49 (행정정보동의서) breaks every line where 한글 does, on one page as 한글, every line within 0.8 pt of
     한글's; the other form (강사카드) now takes one page like 한글's, 97% of its lines the same.
   - Measured: those formats compose without losing text (read back from the PDF), and some 650 pages of Korean text
-    compose in about 6 seconds (the item asks for 640 pages in 30 s; rhwp took some 48 minutes, #127).
+    compose in about 6 seconds (the item asks for 640 pages in 30 s, #127).
 - **Floating objects** (`FloatingObjects.cs`, built-in engines board item *Layout engine: floating objects*):
   - Placement as 한글 places objects, measured on 한글's PDFs of written test files: across, against the paper, the text
     area between the margins (PAGE), the column or the paragraph within its indents; LEFT from the left edge, RIGHT the
@@ -1891,8 +1833,8 @@ in `src/Filee.Engines/Typesetting`. No converter uses it yet; the render quality
   - No overlapping glyphs in Chinese, Japanese and Korean paragraphs with curly and corner quotes, brackets, book title
     marks and Latin in between: glyphs take the advances HarfBuzz gives with the font that draws them, and with Word's
     `w:hint="eastAsia"` ambiguous characters (curly quotes, dashes, ellipsis) take the East Asian font (`FontSlots`).
-    The render matrix's Chinese, Japanese and Korean paragraphs hold such text; rhwp draws ‘ ’ in Chinese over the next
-    character there (#237), Filee draws #237's document without overlaps.
+    The render matrix's Chinese, Japanese and Korean paragraphs hold such text; #237's document is drawn
+    without overlaps.
   - Line breaking in 한글's 어절 setting keeps Chinese and Japanese runs together like Hangul words, as 한글 does: the
     matrix's Chinese and Korean paragraphs break on 한글's lines and baselines (from 한글's own PDFs; the Japanese one
     as well, its PDF writing Kangxi radicals for some characters).
@@ -1939,8 +1881,7 @@ in `src/Filee.Engines/Typesetting`. No converter uses it yet; the render quality
     glyphs. The render matrix has Lao, Khmer, Myanmar and a right-to-left paragraph with Latin, numbers and brackets:
     text read back in order and no overlapping glyphs. 한글 itself lays such a Hebrew line out against UAX #9 (its words
     come out in reverse order), so Filee follows the standard there.
-  - With the renderer off, `ComplexScripts` and the `Unshaped` edges still send such documents to LibreOffice; on
-    (the default), the new engine draws them. Not yet: Word's and 한글's character spacing for Arabic (kashida
+  - Not yet: Word's and 한글's character spacing for Arabic (kashida
     justification).
 
 The PDF writer's subsets now keep only the characters the text has in their cmap: CJK fonts map 文 and the Kangxi
@@ -1948,9 +1889,7 @@ radical ⽂ to one glyph, and the PDF's ToUnicode took the lower code point, so 
 radicals.
 
 Tests: `LineBreakerTests`, `ParagraphLayoutTests` (with the pinned Noto fonts of `build/fetch-fonts.ps1`), and the
-render quality harness, where the renderer is `DocumentRenderers.Candidate`. Against rhwp, Japanese, Chinese, lists
-and tabs break into the same lines on the same baselines; rhwp splits some Korean words even in 어절 paragraphs. The
-rest waits for the page composer. Against 한글 itself, `HangulLineBreakTests` compares the line starts 한글 stored in
+render quality harness, where the renderer is `DocumentRenderers.Candidate`. Against 한글 itself, `HangulLineBreakTests` compares the line starts 한글 stored in
 its HWPX files (`hp:linesegarray`) with Filee's, for the plain-text paragraphs of a private corpus
 (`FILEE_RENDER_CORPUS`): on the HWPX files attached to Filee's issues, 150 of 152 paragraphs break where 한글 broke
 them. Of the other two, one uses a font that isn't installed, and the other is a run of 75 hyphens wider than the
@@ -1960,16 +1899,14 @@ line, which 한글 keeps on one line.
 
 Filee's own slide renderer (the built-in engines board, item *Built-in slide renderer (PPTX → PDF / PNG)*), in
 `src/Filee.Engines/Slides`: a deck read into a slide model and drawn with the layout engine's text services onto the
-page record PDF and pictures are written from, without LibreOffice. It is part of the Filee renderer: with
-*Use the Filee renderer* on (the default), PPTX, PPTM, POTX, POTM and PPSX → PDF, PNG and JPG take it, and PPT
+page record PDF and pictures are written from, without LibreOffice. It is part of the Filee renderer: PPTX, PPTM, POTX, POTM and PPSX → PDF, PNG and JPG take it, and PPT
 ([PPT reader](#ppt-reader)) and ODP, OTP, FODP ([ODP / ODG reader](#odp--odg-reader)) with them
-(`FileeRendererConverter`, edges `Checked`, formats in `Slides/SlideFormats.cs`); off, decks go through the HWPX
-writer and rhwp. `PptxReader` (Hwp/Hwpx/Pptx) stays the reader the document writers
+(`FileeRendererConverter`, edges `Checked`, formats in `Slides/SlideFormats.cs`). `PptxReader` (Hwp/Hwpx/Pptx) stays the reader the document writers
 use: it turns a deck into flowing pages of text boxes, which is right for DOCX or HWPX output but not for a picture of
 a slide.
 
 - **Cost 0**, so it wins wherever the engines stand in the priority list. A deck with what it doesn't draw goes to
-  LibreOffice when that is installed ([the check before converting](#the-engine-use-the-filee-renderer)).
+  LibreOffice when that is installed ([the check before converting](#the-filee-renderer-engine)).
 - **Slide model** (`SlideModel.cs`): the deck's size and slides; each slide's background and elements in drawing order
   (the master's and layout's own shapes first). Elements have a box in their parent's coordinates, a rotation and
   mirroring: shapes (outlines with a fill, a line and a text frame; a picture is a shape filled with its picture),
@@ -2206,7 +2143,7 @@ the same model (`tests/Filee.Engines.Tests/OdtTests.cs` builds such an ODT in co
 model, the hostile inputs and, when LibreOffice is installed, LibreOffice reading the written file).
 
 `OdtWriterConverter` (engine `odt-writer`) offers every built-in reader's format → ODT at cost 8, like the DOCX writer,
-so it wins over Pandoc and LibreOffice. ODT → PDF goes through the Filee renderer (the HWPX writer and rhwp with it off).
+so it wins over Pandoc and LibreOffice. ODT → PDF goes through the Filee renderer.
 
 Not yet: numbering restarts in the middle of a list (only an item's start value on the first item counts), outline numbering
 of headings (`text:outline-style`), different first-page headers with content, gradients (a gradient fills with its
@@ -2339,11 +2276,9 @@ CryptoAPI or XOR obfuscation; nothing is decrypted), Word 6.0 / 95 files (their 
 and Microsoft Works documents with a `.wps` name. The DOC formats' edges of the HWPX, DOCX, ODT and PPTX writers and
 the Filee renderer are checked (`ConversionEdge.Checked`): `DocReader.Unsupported` names Word 6.0 / 95 and Works files,
 so with LibreOffice installed they take LibreOffice instead (Word 6.0 / 95 read as text was the other choice;
-LibreOffice reads them whole). Their text is scanned for scripts that need shaping like a DOCX's (`ComplexScripts`), so
-an Arabic DOC → PDF takes LibreOffice when rhwp would draw it.
+LibreOffice reads them whole).
 
-The edges are the DOCX ones: DOC → HWPX costs 10, → DOCX and ODT 8, so DOC → PDF goes through the Filee renderer (or,
-with it off, the HWPX writer and rhwp at 31 against LibreOffice's 34), and DOC → DOCX through the DOCX writer.
+The edges are the DOCX ones: DOC → HWPX costs 10, → DOCX and ODT 8, so DOC → PDF goes through the Filee renderer, and DOC → DOCX through the DOCX writer.
 
 Limits: the streams count against DocumentLimits like the HWP reader's (a stream up to 64 MB, all of them 1 GB);
 paragraphs, objects, nesting (tables, notes, text boxes, fields) and drawing records are counted while the package is
@@ -2790,7 +2725,7 @@ sits on the office donut (settings schema 27 teaches existing donuts `.ofd`).
   invoice number beside the title) is pushed down, and the next gaps take that back, so the frame stays at its
   place. A table gets its distance from the block above through a 1 pt paragraph, and is `Tight` in HWPX: no 5 mm
   under it and no empty line in the paragraph that holds it. The first block's distance from the top margin is an
-  empty line of that height (rhwp draws no space before at the top of a page).
+  empty line of that height (some readers draw no space before at the top of a page).
 - **Ruled tables** (`OfdReader.Tables.cs`): the approach of the PDF reader in millimetres. PathObjects
   (AbbreviatedData M/S/L/Q/B/A/C, with Boundary, CTM, line width and stroke colour from the object or its
   DrawParams) give stroked straight rules and thin filled rectangles; joined rules that meet form grids, and a grid
@@ -2814,9 +2749,8 @@ Not converted: signature checks (a seal shows whether or not its signature is va
 embedded fonts (the font name is kept), composite objects and other vector drawings (the ⊗ before an invoice's
 amount in words), attachments, more than the first document of a package, tables without rules (their text stays
 in tabbed rows), clipping. Two text blocks side by side without rules share their lines. Renderers place text
-differently inside an exact line (Word and LibreOffice at its foot, 한글 and rhwp at its head), so in the rhwp PDF
-text sits up to 0.2 sizes higher than on the page. LibreOffice adds cell borders to row heights: the DOCX of a
-full 140 mm invoice opened there puts its last line on a second page (rhwp's PDF keeps it on one).
+differently inside an exact line (Word and LibreOffice at its foot, 한글 at its head). LibreOffice adds cell borders to row heights: the DOCX of a
+full 140 mm invoice opened there puts its last line on a second page.
 
 
 ## OFD pages: PDF and pictures
@@ -2865,7 +2799,7 @@ colour and position; damaged packages at random).
 
 UYAP's `.udf` (#1338) is the file of the UYAP Document Editor (UYAP Doküman Editörü), which Turkish courts, lawyers and
 citizens write petitions and decisions in. `Uyap/UyapReader.cs` reads it into the document model with no external
-engine, so UDF → PDF is one step through the Filee renderer (two, HWPX writer and rhwp, with it off), UDF → DOCX, ODT
+engine, so UDF → PDF is one step through the Filee renderer, UDF → DOCX, ODT
 and HWPX one through their writers, and TXT, Markdown, HTML and EPUB follow from there. Pictures of the pages (PNG,
 JPEG, #1633) are drawn from that PDF as a Word document's are, and the tables go to XLSX, ODS and CSV through Document
 tables. UDF is written too ([UYAP writer](#uyap-writer)) and sits on the office donut (new libraries; an existing
@@ -3578,7 +3512,7 @@ preset whose range has a word needs Filee 2.7.0 in the gallery: an older Filee r
 
 A preset that writes PDF can finish every PDF it makes (`PdfOptions.Watermark`, `PageNumbers`, `Password`;
 `Pdf/PdfFinishing.cs`, PDFsharp only). `JobQueue` runs it (`IPdfFinisher`) on each PDF a file became, whichever engine
-wrote it (PDFsharp, rhwp, LibreOffice, Ghostscript …), and once on a merged PDF, so its pages are numbered through.
+wrote it (Filee, LibreOffice, Ghostscript …), and once on a merged PDF, so its pages are numbered through.
 
 - **Watermark**: the text in light grey (22 % opacity), bold, along the page's diagonal over the content, at 70 % of
   the diagonal and at most a quarter of the short side high.
@@ -3876,8 +3810,7 @@ A web page saved as "Webpage, Single File" (`.mhtml` from Chrome and Edge, `.mht
 is a MIME message like an e-mail: the page and its pictures, style sheets and frames as parts of a
 multipart/related body (RFC 2557). `Email/MhtmlArchive.cs` reads it with the same MimeKit parser and writes the page
 as **one HTML file** (`MHTML → HTML`, engine `email`); the HWPX and DOCX writers read archives directly through the
-same code (`DocumentReaders`), so MHTML → DOCX / HWPX is one step and → PDF one (the Filee renderer; two through rhwp
-with it off), and TXT, Markdown, EPUB and
+same code (`DocumentReaders`), so MHTML → DOCX / HWPX is one step and → PDF one (the Filee renderer), and TXT, Markdown, EPUB and
 the other HTML targets go on from the page.
 
 - **The page** is the root of multipart/related (its `start` parameter, else the first part), else the first
@@ -4860,7 +4793,8 @@ GeoPackage raster tiles, zipped Shapefiles as input, datum shifts, more projecti
 
 `Hwp/Hwpx/HwpxReader*.cs` is the inverse of the writer: it reads an HWPX package into the same document model, so
 HWPX (and HWP, whose records the [HWP reader](#hwp-reader) writes out as HWPX first) can be written as DOCX, HTML or
-EPUB without Hancom Office or LibreOffice. It reads files saved by 한글, by rhwp's `export-hwpx` and by Filee itself:
+EPUB without Hancom Office or LibreOffice. It reads files saved by 한글, by rhwp's `export-hwpx` (which made Filee's HWP →
+HWPX up to 2.x) and by Filee itself:
 
 - elements are matched by local name (any prefix or namespace version); `hp:switch` takes the `hp:case` for
   HwpUnitChar / 2016 paragraphs, else `hp:default`, whose lengths 한글 doubles (as are margins and tab stops
@@ -4920,13 +4854,12 @@ for a few minutes per reader every night (`.github/workflows/fuzz.yml`); `FILEE_
 
 ## HWP reader
 
-`Hwp/Binary` reads HWP 5.0 (binary 한글) documents without rhwp or Hancom Office, written from Hancom's published
+`Hwp/Binary` reads HWP 5.0 (binary 한글) documents without Hancom Office, written from Hancom's published
 "한글 문서 파일 형식 5.0" document and checked against the HWPX 한글 itself saves for the same file. It does not map
 HWP onto the document model itself: the records are written out as the OWPML package 한글 saves (`HwpToHwpx`), and
 `HwpxReader` reads that, so both 한글 formats share every mapping, the stored line layout included. The same package
-is Filee's HWP → HWPX conversion: the HWPX writer's `hwp → hwpx` edge costs 4, so with the engines' places in the
-default order it wins over rhwp's `export-hwpx` (4 + 8 against 10 + 3). HWP → DOCX, HTML, EPUB and Markdown go
-through the document model like any other format; HWP → PDF takes the Filee renderer (on by default), rhwp otherwise.
+is Filee's HWP → HWPX conversion: the HWPX writer's `hwp → hwpx` edge costs 4. HWP → DOCX, HTML, EPUB and Markdown go
+through the document model like any other format; HWP → PDF takes the Filee renderer.
 
 - `Documents/CompoundFile.cs`: a read-only compound file (CFB) reader of Filee's own, shared with the
   [DOC reader](#doc-reader). Every sector number is checked against the file, every chain is walked at most once per
@@ -4960,8 +4893,9 @@ Where 한글's files differ from Hancom's document, what 한글 writes wins: bor
 count "none" first and dotted (2) before dashed (3); polygon, curve and rectangle points are interleaved (x, y)
 pairs; a list header holds a 4-byte paragraph count; the note separator's length takes 4 bytes; a picture's original
 size follows its effects; the newest paragraph shapes add the outline level (for ten levels) at the end. Files written
-by rhwp are read too: its note shape layout, line spacing kinds kept only in the older field, and pictures stored
-undeflated in a compressed file; its stored line layout is rhwp's estimate, so the package marks it estimated
+by rhwp (which made Filee's HWPX → HWP up to 2.x) are read too: its note shape layout, line spacing kinds kept only in the
+older field, and pictures stored undeflated in a compressed file; its stored line layout is rhwp's estimate, so the
+package marks it estimated
 (`FileeLineSegments`) and the layout engine lays such paragraphs out itself.
 
 Measured against the HWPX 한글 saves for the same document (the document model of both, read for layout): the 41
@@ -4970,12 +4904,12 @@ HWP files of the hwplib samples read the same apart from titles 한글 makes up 
 documents (the other is a distribution document, refused) and the 24 documents of the render feature matrix read the
 same. The stored line layout differs only where 한글's own files leave it out: HWP files saved before 한글 laid the
 document out (no PARA_LINE_SEG), and HWPX exports of files other programs edited, where 한글 drops what it considers
-stale. `HwpReaderTests` reads HWP files rhwp makes from HWPX written in code into the model of their source;
+stale. `HwpReaderTests` reads HWP files made from HWPX written in code into the model of their source;
 `DocumentHostileInputTests` and `DocumentFuzzTests` hold the hostile compound files and records.
 
 Not read yet: charts without an OLE object, video and form objects (counted for the renderer's note), memos, change
-tracking and the extended master pages (last page, any page) at a section's end. With the Filee renderer on (the default), HWP → PDF takes it
-(`HwpReader.ReadForLayout`); with it off, rhwp is the HWP → PDF engine. Video and form objects are not written into the
+tracking and the extended master pages (last page, any page) at a section's end. HWP → PDF takes the Filee renderer
+(`HwpReader.ReadForLayout`). Video and form objects are not written into the
 package; `HwpToHwpx.Write` returns their number, so the renderer's check and its note have them.
 
 The format document asks that products made with it say so: "본 제품은 한글과컴퓨터의 한/글 문서 파일(.hwp) 공개 문서를
@@ -4984,7 +4918,7 @@ The format document asks that products made with it say so: "본 제품은 한�
 
 ## HWP writer
 
-`Hwp/Binary/HwpxToHwp*.cs` writes HWP 5.0 files without rhwp or Hancom Office. It is the inverse of the
+`Hwp/Binary/HwpxToHwp*.cs` writes HWP 5.0 files without Hancom Office. It is the inverse of the
 [HWP reader](#hwp-reader): the reader writes an HWP's records out as the HWPX package 한글 saves, the writer turns an
 HWPX package (written by the HWPX writer, or saved by 한글) back into those records, field by field. So HWPX → HWP keeps
 what the document model can't hold (stored line layouts, master pages, drawing objects the model leaves out), and
@@ -5021,15 +4955,13 @@ left out (tracked deleted text, charts and other objects the writer doesn't writ
 an estimate (`FileeLineSegments`) gets none, and 한글 lays such paragraphs out itself, as it does for the HWP files it
 saves without layout. The tab kind is stored as HWPX numbers it (1 = left), which also corrected the HWP reader.
 
-The writer's edge (`hwpx → hwp` in the HWPX writer engine) costs 4, like `hwp → hwpx`: with the engines' places in the
-default order it costs 4 + 8 against rhwp's `convert` 10 + 3, and anything → HWP costs 10 + 8 + 4 + 8 = 30 against
-31 through rhwp. rhwp stays as the fallback until it is removed.
+The writer's edge (`hwpx → hwp` in the HWPX writer engine) costs 4, like `hwp → hwpx`. No other engine writes HWP.
 
 `HwpWriterTests` writes the rich DOCX, the 24 render feature documents and a hand-made 한글-style package (stored
 lines, a group, a caption, an OLE object, fields, notes, 덧말, 글자 겹침, tracked changes) as HWP and reads them
 back with the HWP reader into the model of their HWPX (read and read for layout); HWP → HWPX → HWP gives the records
-back; rhwp, while bundled, opens every file. The compound file writer is checked with streams on both sides of the
-mini stream cutoff, a directory of several sectors and a 20 MB stream that needs DIFAT sectors.
+back; another program that reads HWP opens every file where the tests have it (`Rhwp.cs` in the test project). The
+compound file writer is checked with streams on both sides of the mini stream cutoff, a directory of several sectors and a 20 MB stream that needs DIFAT sectors.
 
 ## HWP text, Markdown and HTML
 
@@ -5199,17 +5131,9 @@ cost 20, so built-in routes always win where they exist.
 calibre's other outputs (LIT, LRF) are kept: they cost nothing while calibre isn't installed, and nothing built in
 writes them.
 
-calibre also makes PDFs of EPUB, MOBI, AZW3, AZW, PRC, FB2, HTMLZ, TXTZ and the formats only it reads (one
-`ebook-convert` run: A4 with `--paper-size a4`, page numbers with `--pdf-page-numbers`, calibre's margins and font
-sizes; the built-in route ignores the preset's PDF options too). For long books it is much faster than the built-in
-route, HWPX writer → rhwp (a 640-page novel: about a minute against some 48 minutes, #127), but the built-in route
-stays the default so results don't change under users. The PDF edges cost 23: in the default engine order the
-built-in route costs 31 (HWPX writer 10 + 8, rhwp 10 + 3) and calibre 23 + 9, so the built-in route wins by one; once
-the user moves calibre above the HWPX writer in Settings → *Engines*, calibre costs at most 31 and the built-in route
-at least 32. With the Filee renderer on (the default) e-books → PDF take it (1 + 9) whatever calibre's place: the
-ranking matters only with it off. LIT and LRF, which only calibre reads, go straight to PDF instead of calibre → EPUB →
-HWPX writer → rhwp. When rhwp runs out of time and calibre is installed, the error says to rank calibre higher; Filee
-never switches engines by itself.
+calibre also makes the PDFs of LIT and LRF, the formats only it reads, straight from the book (one `ebook-convert` run:
+A4 with `--paper-size a4`, page numbers with `--pdf-page-numbers`, calibre's margins and font sizes; the preset's PDF
+options are ignored). Every other e-book → PDF is the Filee renderer's, whatever calibre's place in Settings → *Engines*.
 
 - The pinned `calibre-64bit-<version>.msi` from download.calibre-ebook.com is unpacked like LibreOffice; the folder
   with `ebook-convert.exe` becomes `engines/calibre`.
@@ -5236,10 +5160,9 @@ in the right order. Without it these files are the [Filee renderer](#filee-rende
 - **Routes**: one edge, HTML → PDF, cost 1, used only in routes that start from HTML, Markdown, EML, MSG or MHTML
   (`ConversionEdge.Sources`). So a page goes straight to WeasyPrint, Markdown through Markdig's page (Markdown → HTML
   → PDF, 9 + 10 at the end of the engine order) and an e-mail or a saved web page through its page (19 + 10), all
-  cheaper than the built-in route (31) and LibreOffice (37). A Word document, an e-book or a PDF never goes through a
-  page to reach it. Without WeasyPrint installed the edge isn't planned and every route stays as it was. → PNG, JPG,
-  ... of such a file go through WeasyPrint's PDF and PDFium. A source with text that needs shaping takes it too: the
-  edge isn't `Unshaped`.
+  cheaper than the Filee renderer's edges for these files (30) and LibreOffice (37). A Word document, an e-book or a PDF
+  never goes through a page to reach it. Without WeasyPrint installed the edge isn't planned and every route stays as it was. → PNG, JPG,
+  ... of such a file go through WeasyPrint's PDF and PDFium. A source with text that needs shaping takes it too.
 - **Locked down**: WeasyPrint gets a copy of the page (`WeasyPrintConverter.PreparePage`, the HTML rule of
   `LinkedContent`): pictures inside the document's own folder (or the Markdown file's or e-mail's, for a page made
   from it; `DocumentFiles.cs`) become `data:` URIs, SVG included; every other picture, frame, object, embed, `<base>`,
@@ -5261,30 +5184,12 @@ in the right order. Without it these files are the [Filee renderer](#filee-rende
 ## HWP ↔ HWPX
 
 HWP ↔ HWPX is built in both ways: the [HWP reader](#hwp-reader) writes the package from the records and the
-[HWP writer](#hwp-writer) the records from the package; rhwp's `export-hwpx` and `convert` remain as routes ranked
-below them. Anything → HWP goes through the HWPX writer and then the HWP writer.
+[HWP writer](#hwp-writer) the records from the package. Anything → HWP goes through the HWPX writer and then the HWP writer.
 
-For HWP / HWPX → PDF, rhwp renders a copy of the HWPX (an HWP is exported with `export-hwpx` first) when Filee has to
-change something for it (`Hwp/RhwpInput.cs`): fonts that are installed, the laid-out size of boxes sized relative to
-the column, spaced equation commands, and, in an HWPX exported from an HWP (rhwp's `META-INF/rhwp-hwp5-origin`
-marker), the stored line of a cell paragraph that holds only a floating table moved up to the paragraph's top, so the
-table is not drawn over the paragraphs below it (#49). Paragraphs without stored lines (Word equations written by the
-HWPX writer) get room for their equations: rhwp puts a line's baseline at 85 % of its tallest equation and the
-equation's own baseline on it, so a fraction, matrix or sum hangs below the line; that overhang is added as space
-after the paragraph (#143).
+HWP / HWPX → PDF is the [Filee renderer](#filee-renderer-pdf-output)'s.
 
-An HWPX with text that needs shaping (Arabic, Hindi, Thai, ...) goes through the DOCX writer to LibreOffice instead (or
-to the Filee renderer when it is on), like the documents above; so does an HWP, scanned through the package its
-records make.
-
-rhwp renders text slowly: about 1 s per KB of section XML, some 4 s per page of a novel (rhwp 0.8.7 on an
-i7-1185G7, pictures cost little). So each rhwp run's time limit follows the document's text: 2 minutes + 30 minutes
-per MB of unpacked `Contents/section*.xml` (an HWP counts three times its file size, its text being deflated), at most
-60 minutes, after which a rhwp that hangs is stopped. The progress estimate assumes 15 minutes per MB. Cancelling
-stops rhwp at once. A time-out fails with "rhwp couldn't finish this long document in time" (with calibre installed,
-it suggests ranking calibre above the HWPX writer for e-books). The other engines keep fixed limits: LibreOffice 3
-minutes, Ghostscript 5, Pandoc 2 and calibre 10 (it made the 640-page novel's PDF in a minute); WeasyPrint 5 minutes
-without output, 30 in all.
+External engines run with fixed time limits: LibreOffice 3 minutes, Ghostscript 5, Pandoc 2 and calibre 10; WeasyPrint 5
+minutes without output, 30 in all.
 
 ## Archives
 
@@ -5716,8 +5621,7 @@ installed). `LibreOfficeTableTests` works this out from the edges of every forma
 Nothing in the settings chooses LibreOffice for a PDF: installed, it gets the files Filee's own check names something in
 (OLE objects, ActiveX controls, SmartArt without its drawing, WordArt warps, ...), and every other file stays with
 Filee. Up to 2.x three switches (Settings → Engines → LibreOffice → *Settings*: presentations, Word documents,
-spreadsheets → PDF) sent every file of a kind there; what an older settings file still says of them is ignored. With *Use
-the Filee renderer* off nothing checks documents and decks, so they take the HWPX writer and rhwp.
+spreadsheets → PDF) sent every file of a kind there; what an older settings file still says of them is ignored.
 
 ### How it is run
 
@@ -5725,7 +5629,7 @@ the Filee renderer* off nothing checks documents and decks, so they take the HWP
   fails when two conversions share a profile).
 - LibreOffice doesn't open HWP or HWPX: Filee reads them itself ([HWP reader](#hwp-reader), [HWPX
   reader](#hwpx-reader)) and writes DOCX, ODT, RTF, HWPX, TXT, Markdown, HTML and EPUB with its own writers; PDF is the
-  Filee renderer's (rhwp's with it off), and RTF with the [RTF writer](#rtf-writer). Until settings
+  Filee renderer's, and RTF with the [RTF writer](#rtf-writer). Until settings
   schema 201 LibreOffice opened HWP with the H2Orestart extension (GPL, Java) and a Java runtime downloaded with it
   (about 50 MB, 130 MB on disk); Filee removes the copies an earlier version installed (`EngineInstaller.RemoveRetired`,
   at start-up), and whoever had *Use LibreOffice for HWP·HWPX → PDF* on gets the Filee renderer instead.
@@ -6091,7 +5995,7 @@ writes those itself ([above](#lightweight-markup-languages)) and its routes win;
 written straight from them, and as the only way between them and LaTeX, AsciiDoc, Typst or man.
 
 - Each converts to and from Markdown, HTML, DOCX and ODT and into each other, and to RTF, EPUB and TXT. Through
-  Pandoc's JSON AST they are also read by the HWPX writer, so they reach HWPX, HWP and PDF (HWPX writer → rhwp).
+  Pandoc's JSON AST they are also read by the HWPX writer, so they reach HWPX and HWP, and PDF by the Filee renderer.
   There is no PDF through Pandoc itself (that would need a TeX or Typst engine).
 - Edges into a markup language cost 11, one more than into Markdown, so a route with a Pandoc step in the middle
   (an e-mail's HTML → ? → RTF) stays on Markdown.

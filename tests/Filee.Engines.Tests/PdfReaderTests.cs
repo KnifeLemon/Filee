@@ -628,7 +628,7 @@ public class PdfReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
 
         HwpxAssert.ValidPackage(hwpx, expectImages: 2);
         Assert.Contains("Annual Report 2026", HwpxAssert.Xml(hwpx).Value);
-        HwpxAssert.RenderWithRhwp(fx, hwpx, "pdf-report");
+        HwpxAssert.Render(fx, hwpx, "pdf-report");
     }
 
     /// <summary>Picture links of a Markdown file, as written by MarkdownWriter: <c>![](&lt;report_files/img0001.jpg&gt;)</c>.</summary>

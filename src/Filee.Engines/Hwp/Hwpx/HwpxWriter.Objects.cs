@@ -111,8 +111,8 @@ internal sealed partial class HwpxWriter
     private const int EquationMargin = 56;
 
     /// <summary>
-    /// A 한글 equation laid out like a character. The box is the size rhwp lays the script out at (see
-    /// EquationScript), so it draws the equation unstretched; baseLine is where the text line runs, in percent of the
+    /// A 한글 equation laid out like a character. The box is the size EquationScript estimates for
+    /// the script, near enough that a reader that fits the equation to it doesn't distort it; baseLine is where the text line runs, in percent of the
     /// height from the top.
     /// </summary>
     private string Equation(HEquation equation, string charPrBase)
@@ -127,8 +127,8 @@ internal sealed partial class HwpxWriter
                $"version=\"Equation Version 60\" baseLine=\"{baseline}\" textColor=\"{equation.Format.Color ?? "#000000"}\" baseUnit=\"{size}\" lineMode=\"CHAR\" font=\"HYhwpEQ\">" +
                $"<hp:sz width=\"{width}\" widthRelTo=\"ABSOLUTE\" height=\"{height}\" heightRelTo=\"ABSOLUTE\" protect=\"0\"/>" +
                Position(null) +
-               // The comment (alternative text) is the linear form. Never an empty element: rhwp reads an empty
-               // <hp:shapeComment/> of an equation up to the next closing tag and loses the rest of the section.
+               // The comment (alternative text) is the linear form. Never an empty element: a reader that takes
+               // an empty <hp:shapeComment/> up to the next closing tag loses the rest of the section.
                $"<hp:outMargin left=\"{EquationMargin}\" right=\"{EquationMargin}\" top=\"0\" bottom=\"0\"/><hp:shapeComment>{Escape(equation.Text)}</hp:shapeComment>" +
                $"<hp:script>{Escape(EquationScript.Script(equation.Math))}</hp:script></hp:equation>";
     }

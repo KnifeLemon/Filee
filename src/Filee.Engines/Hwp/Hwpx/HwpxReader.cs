@@ -2,9 +2,9 @@
 // HWPX can become DOCX, HTML or EPUB without Hancom Office or LibreOffice (HWP's records are written out as HWPX
 // first, Hwp/Binary).
 //
-// Files come from 한글 itself, from rhwp's export-hwpx and from Filee's own writer, which differ in details. The
-// reader therefore matches elements by local name (any prefix, any namespace version), resolves hp:switch blocks and
-// looks every idRef up in header.xml. Split over partial files:
+// Files come from 한글 itself, from rhwp's export-hwpx (which older versions of Filee ran) and from Filee's own writer,
+// which differ in details. The reader therefore matches elements by local name (any prefix, any namespace version),
+// resolves hp:switch blocks and looks every idRef up in header.xml. Split over partial files:
 //  * HwpxReader.cs         package: container, manifest and spine, pictures (BinData), section setup, XML helpers;
 //  * HwpxReader.Header.cs  header.xml: fonts, character and paragraph shapes, numberings, bullets, borders, tab stops;
 //  * HwpxReader.Body.cs    paragraphs, runs, text, fields (hyperlinks), notes, bookmarks and tables;

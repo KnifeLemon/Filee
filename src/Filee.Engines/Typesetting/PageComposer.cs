@@ -26,7 +26,7 @@
 //   finds when the body shows it. 한글's automatic page number is drawn apart from the footer; see PageNumber.
 // - Styles: models read from other formats leave formats to the 한글 style (null members); with a StyleResolver every
 //   paragraph and run is resolved before layout, as the HWPX writer would write it. A Word equation's number, which
-//   the reader keeps in a text box placed for rhwp, goes with its equation instead (ParagraphLayout.Equations.cs).
+//   the reader keeps in a text box placed for HWPX, goes with its equation instead (ParagraphLayout.Equations.cs).
 //
 // - Tables (TableLayout): rows bound by spanning cells move to a page together, header rows repeat, and a table splits
 //   by its page break mode. A Word floating table (HTable.Float) is placed as a floating object instead, against the
@@ -2323,7 +2323,7 @@ internal sealed class PageComposer
     {
         HCharFormat Format(HCharFormat format) => Named(format, _styles!.Character(code && format.Font is null ? format with { Font = FontNames.MonospaceFamily } : format,
             paragraph, HStyleContext.Body, link));
-        // A Word equation's number box (DocxReader.NumberBox) is placed for rhwp: the number goes with the equation after it.
+        // A Word equation's number box (DocxReader.NumberBox) is placed for HWPX: the number goes with the equation after it.
         HTextBox? numberBox = null;
         foreach (var inline in inlines)
         {

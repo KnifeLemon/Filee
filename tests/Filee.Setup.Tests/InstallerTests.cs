@@ -269,6 +269,42 @@ public class InstallerTests
     }
 
     [Fact]
+    public void A_portable_copy_over_an_older_one_loses_the_program_filee_no_longer_bundles()
+    {
+        // No list of installed files says what the older copy brought.
+        using var bench = new SetupBench();
+        var folder = bench.Temp.Sub("Portable Filee");
+        var rhwp = Directory.CreateDirectory(Path.Combine(folder, "engines", "rhwp", "docs")).Parent!.FullName;
+        File.WriteAllText(Path.Combine(rhwp, "rhwp.exe"), "rhwp");
+        File.WriteAllText(Path.Combine(rhwp, "docs", "LICENSE"), "MIT");
+        File.WriteAllText(Path.Combine(folder, "engines", "notes.txt"), "mine");
+        var choices = bench.Choices() with { Folder = folder, Portable = true };
+
+        Assert.True(bench.Install(choices, previous: null).Succeeded);
+
+        Assert.False(Directory.Exists(rhwp));
+        Assert.Equal("mine", File.ReadAllText(Path.Combine(folder, "engines", "notes.txt")));
+    }
+
+    [Fact]
+    public void A_failed_portable_copy_puts_the_older_ones_programs_back()
+    {
+        using var bench = new SetupBench();
+        var folder = bench.Temp.Sub("Portable Filee");
+        var rhwp = Path.Combine(Directory.CreateDirectory(Path.Combine(folder, "engines", "rhwp")).FullName, "rhwp.exe");
+        File.WriteAllText(rhwp, "rhwp");
+        // Held open without sharing: the swap can't move it away.
+        InstallResult result;
+        using (new FileStream(rhwp, FileMode.Open, FileAccess.Read, FileShare.None))
+            result = bench.Install(bench.Choices() with { Folder = folder, Portable = true }, previous: null);
+
+        Assert.False(result.Succeeded);
+        Assert.True(result.RolledBack);
+        Assert.Equal("rhwp", File.ReadAllText(rhwp));
+        Assert.False(File.Exists(Path.Combine(folder, "Filee.exe")));
+    }
+
+    [Fact]
     public void A_per_user_install_stays_in_the_users_part()
     {
         using var bench = new SetupBench();

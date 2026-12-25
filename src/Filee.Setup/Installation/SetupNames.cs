@@ -37,6 +37,12 @@ public static class SetupNames
     /// <summary>Inno Setup's uninstaller files, removed when Setup takes over a 1.x installation.</summary>
     public static readonly IReadOnlyList<string> InnoUninstallerFiles = ["unins000.exe", "unins000.dat", "unins000.msg"];
 
+    /// <summary>
+    /// Folders of programs Filee once bundled (rhwp, until its own HWP engine did all of its work). An update removes them
+    /// also where no list of installed files names them: a portable copy, or an installation whose list is lost.
+    /// </summary>
+    public static readonly IReadOnlyList<string> RetiredFolders = [@"engines\rhwp"];
+
     /// <summary>Start menu and desktop shortcut name.</summary>
     public const string ShortcutName = "Filee.lnk";
 

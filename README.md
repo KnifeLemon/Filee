@@ -225,7 +225,7 @@ Build with the .NET 10 SDK on Windows, macOS or Linux:
 ```bash
 git clone https://github.com/KnifeLemon/Filee.git
 cd Filee
-pwsh build/fetch-engines.ps1 -Only rhwp,pandoc   # optional engines
+pwsh build/fetch-engines.ps1 -Only pandoc   # optional engines
 dotnet run --project src/Filee.App
 dotnet test
 ```
@@ -244,7 +244,7 @@ Filee is developed and published by **Myeonggu Kim** ([KnifeLemon](https://githu
   - SmartScreen can still warn about a new release until it has been downloaded enough ("More info" → "Run anyway").
 - macOS packages are ad-hoc signed and not notarized.
 - Only files built by this repository's GitHub Actions release workflow are signed, and every release is signed and approved by hand.
-  - Libraries and programs their makers signed (.NET, SkiaSharp, ImageMagick, the Microsoft C++ runtime …) keep their own signatures; bundled ones that come unsigned (rhwp and most libraries) are signed with Filee's certificate, as part of Filee.
+  - Libraries and programs their makers signed (.NET, SkiaSharp, ImageMagick …) keep their own signatures; the ones that come unsigned (most libraries) are signed with Filee's certificate, as part of Filee.
 
 ### Privacy policy
 

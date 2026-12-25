@@ -9,7 +9,7 @@ namespace Filee.Engines.Tests;
 
 public sealed class LegacyEbookPdfTests(EngineFixture fx) : IClassFixture<EngineFixture>
 {
-    private static readonly string[] OptionalEngines = ["pandoc", "libreoffice", "calibre", "rhwp"];
+    private static readonly string[] OptionalEngines = ["pandoc", "libreoffice", "calibre"];
 
     [Theory]
     [MemberData(nameof(LegacyEbookTests.Formats), MemberType = typeof(LegacyEbookTests))]

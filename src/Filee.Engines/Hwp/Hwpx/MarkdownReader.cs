@@ -15,6 +15,7 @@
 using Filee.Engines.Diagrams;
 using Filee.Engines.Documents;
 using Filee.Engines.Infrastructure;
+using Filee.Engines.Typesetting;
 using Markdig;
 using Markdig.Extensions.CustomContainers;
 using Markdig.Extensions.DefinitionLists;
@@ -55,7 +56,7 @@ internal sealed class MarkdownReader
 
     private static readonly Lazy<HCharFormat> CodeBlockFormat = new(() =>
     {
-        var font = MonospaceFonts.FirstOrDefault(f => RhwpFonts.Find(f) is { Usable: true }) ?? "Courier New";
+        var font = MonospaceFonts.FirstOrDefault(f => InstalledFonts.Find(f) is { Usable: true }) ?? "Courier New";
         return new HCharFormat(Font: font);
     });
 

@@ -1,6 +1,6 @@
 // DOCX → HWPX with the built-in reader and writer: layout that Pandoc-based conversion loses (page setup,
 // headers/footers, columns, sections, text boxes, shapes, floating pictures, formatting, table borders) must
-// arrive in the OWPML structure 한글 uses. Every file is also checked for package validity and rendered by rhwp.
+// arrive in the OWPML structure 한글 uses. Every file is also checked for package validity and rendered by Filee.
 
 using System.Xml.Linq;
 using Filee.Core.Conversion;
@@ -63,7 +63,7 @@ public class DocxToHwpxTests(EngineFixture fx) : IClassFixture<EngineFixture>
         // "Different first page" without a first-page header hides header and footer on page 1.
         var visibility = section.Descendants(Hp + "visibility").Single();
         Assert.Equal(("1", "1"), ((string?)visibility.Attribute("hideFirstHeader"), (string?)visibility.Attribute("hideFirstFooter")));
-        RenderWithRhwp(fx, hwpx, "docx-page-setup");
+        Render(fx, hwpx, "docx-page-setup");
     }
 
     [Fact]
@@ -89,7 +89,7 @@ public class DocxToHwpxTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var pagePr = second.Descendants(Hp + "pagePr").Single();
         Assert.Equal(("WIDELY", 61200, 79200), ((string)pagePr.Attribute("landscape")!, Int(pagePr, "width"), Int(pagePr, "height")));
         Assert.Contains("레터 용지", second.Value);
-        Assert.Equal(2, RenderWithRhwp(fx, hwpx, "docx-sections") ?? 2);
+        Assert.Equal(2, Render(fx, hwpx, "docx-sections"));
     }
 
     [Fact]
@@ -189,7 +189,7 @@ public class DocxToHwpxTests(EngineFixture fx) : IClassFixture<EngineFixture>
 
         // Runs split by Word but formatted alike become one text run.
         Assert.Contains(section.Descendants(Hp + "t"), t => t.Value == "2016-06-15");
-        RenderWithRhwp(fx, hwpx, "docx-formatting");
+        Render(fx, hwpx, "docx-formatting");
     }
 
     [Fact]
@@ -236,7 +236,7 @@ public class DocxToHwpxTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal(("DOUBLE_SLIM", "#FF0000"), ((string)bottom.Attribute("type")!, (string)bottom.Attribute("color")!));
         Assert.Equal("SOLID", (string?)cells.Single(c => c.Text == "A").BorderFill.Element(Hh + "leftBorder")!.Attribute("type"));
         Assert.Equal("#FFF2CC", (string?)cells.Single(c => c.Text == "D").BorderFill.Descendants(Hc + "winBrush").Single().Attribute("faceColor"));
-        RenderWithRhwp(fx, hwpx, "docx-table");
+        Render(fx, hwpx, "docx-table");
     }
 
     [Fact]
@@ -293,7 +293,7 @@ public class DocxToHwpxTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal("#4F81BD", (string?)line.Element(Hp + "lineShape")!.Attribute("color"));
         var gradient = section.Descendants(Hp + "rect").Single(r => r.Element(Hp + "drawText") is null).Descendants(Hc + "gradation").Single();
         Assert.Equal(["#99CCFF", "#FFFFFF"], gradient.Elements(Hc + "color").Select(c => (string)c.Attribute("value")!));
-        RenderWithRhwp(fx, hwpx, "docx-objects");
+        Render(fx, hwpx, "docx-objects");
     }
 
     [Fact]
@@ -329,6 +329,6 @@ public class DocxToHwpxTests(EngineFixture fx) : IClassFixture<EngineFixture>
 
         Assert.Equal("1", (string?)ParagraphWith(section, "다음 쪽").Attribute("pageBreak"));
         Assert.Equal("0", (string?)ParagraphWith(section, "앞 쪽").Attribute("pageBreak"));
-        Assert.Equal(2, RenderWithRhwp(fx, hwpx, "docx-notes-links") ?? 2);
+        Assert.Equal(2, Render(fx, hwpx, "docx-notes-links"));
     }
 }

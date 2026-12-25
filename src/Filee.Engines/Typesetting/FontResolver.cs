@@ -7,7 +7,7 @@
 // - Style: the face nearest the requested weight and slant, by the CSS font matching rules. What the family lacks
 //   (bold, italic) is reported as synthetic for the drawing to fake.
 // - Missing fonts: a font of the same script (from its name, else the text's language) and style (serif or sans) is
-//   used instead, as RhwpFonts does for rhwp (FontSubstitution). Plan applies the document-wide language and coverage
+//   used instead (FontSubstitution). Plan applies the document-wide language and coverage
 //   rules (Korean default fonts in Chinese or Japanese text, one consistent font for Russian or Arabic text).
 // - Fallback: a run is split per grapheme cluster into pieces each drawn by one font: the run's own font when it has
 //   every character of the cluster, else a font for the cluster's script, else the platform's fallback. Punctuation

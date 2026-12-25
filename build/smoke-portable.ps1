@@ -1,6 +1,6 @@
-# Checks a portable package the way a user gets it: verifies the archive checksum, unpacks it and runs the CLI and
-# rhwp from it, including conversions through rhwp (TXT -> HWPX -> HWP -> PDF) and archives without 7-Zip (not
-# bundled: ZIP -> 7Z -> ZIP in-process). On Linux it also loads
+# Checks a portable package the way a user gets it: verifies the archive checksum, unpacks it and runs the CLI
+# from it, including document conversions (TXT -> HWPX -> HWP -> PDF) and archives (ZIP -> 7Z -> ZIP), all in-process: a
+# package contains no conversion engine. On Linux it also loads
 # the X11 input hook back end (libuiohook-xrecord.so) to prove its libraries and glibc requirement resolve.
 # Used by .github/workflows/portable.yml on the build machine and on the oldest supported Ubuntu.
 #
@@ -42,8 +42,7 @@ $bin = if ($IsMacOS) { Join-Path $package 'Filee.app/Contents/MacOS' } else { $p
 $cli = Join-Path $bin 'filee-cli'
 
 Invoke-Checked 'CLI start' { & $cli version }
-Invoke-Checked 'rhwp start' { & (Join-Path $bin 'engines/rhwp/rhwp') --version }
-if (Test-Path -LiteralPath (Join-Path $bin 'engines/7zip')) { throw 'The package must not contain 7-Zip (an optional download).' }
+if (Test-Path -LiteralPath (Join-Path $bin 'engines')) { throw 'The package must not contain conversion engines (optional downloads).' }
 
 function Convert-Smoke([string]$source, [string]$target) {
     $folder = Join-Path $smoke "to-$target"
@@ -61,11 +60,11 @@ function Convert-Smoke([string]$source, [string]$target) {
 $inputFile = Join-Path $smoke 'sample.txt'
 'Filee 한글 conversion smoke test' | Set-Content -LiteralPath $inputFile -Encoding utf8NoBOM
 $hwpx = Convert-Smoke $inputFile 'hwpx'
-# HWPX -> HWP and HWP -> PDF are rhwp's routes: they run the bundled rhwp from the package.
+# Filee's own HWP writer, reader and page renderer.
 $hwp = Convert-Smoke $hwpx 'hwp'
 $pdf = Convert-Smoke $hwp 'pdf'
 $header = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($pdf), 0, 5)
-if ($header -ne '%PDF-') { throw "rhwp's PDF does not start with %PDF- ($header)." }
+if ($header -ne '%PDF-') { throw "The PDF does not start with %PDF- ($header)." }
 # HWP -> Markdown is built in (Filee's HWP reader), on every platform.
 $markdown = Convert-Smoke $hwp 'md'
 if (-not (Get-Content -LiteralPath $markdown -Raw).Contains('Filee')) { throw "The Markdown of $hwp lacks its text." }

@@ -44,7 +44,7 @@ public class HwpTextTests(EngineFixture fx) : IClassFixture<EngineFixture>
     {
         // Even with every optional engine installed.
         var catalog = new ConverterCatalog(fx.Converters) { Priority = new AppSettings().EnginePriority };
-        var planner = catalog.CreatePlanner(["rhwp", "libreoffice", "pandoc", "calibre"]);
+        var planner = catalog.CreatePlanner(["libreoffice", "pandoc", "calibre"]);
         Assert.Equal([HwpTextConverter.EngineId], planner.Plan(from, to)!.Steps.Select(s => s.Converter.Id));
         Assert.True(catalog.StatusOf(fx.Converters.Single(c => c.Id == HwpTextConverter.EngineId)).IsAvailable);
     }

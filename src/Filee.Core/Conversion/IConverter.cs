@@ -33,14 +33,6 @@ namespace Filee.Core.Conversion;
 /// It is never part of an ordinary route (a video → JPG stays one still frame), and with
 /// <see cref="RoutePlanner.Plan"/> asking for frames it is the whole route.
 /// </param>
-/// <param name="Unshaped">
-/// The engine draws text one character after the other, left to right, without complex-script shaping (no joined
-/// Arabic letters, no right-to-left order, no reordered vowel signs, conjuncts or placed marks). A source whose text
-/// needs shaping is never routed through the edge: <see cref="JobQueue"/> asks the engine
-/// (<see cref="ITextShapingCheck"/>) and plans again without it. Text the engine draws but has no widths for
-/// (letters outside ASCII and Latin-1 other than full-width CJK — Polish, Turkish, Vietnamese, Greek, Cyrillic —
-/// rhwp#8143) takes a route without the edge only when one exists.
-/// </param>
 /// <param name="MotionPhoto">
 /// The edge takes the video out of a Live / Motion Photo (<see cref="Presets.MediaOptions.ExtractMotionPhoto"/>). It is
 /// never part of an ordinary route (a photo → MP4 is otherwise a video of the still picture), and with
@@ -93,7 +85,7 @@ namespace Filee.Core.Conversion;
 /// </param>
 public readonly record struct ConversionEdge(
     string From, string To, int Cost = 10, bool ImageSourcesOnly = false, bool NotForImageSources = false,
-    bool DirectOnly = false, bool FrameSequence = false, bool Unshaped = false, bool MotionPhoto = false, bool LivePhoto = false,
+    bool DirectOnly = false, bool FrameSequence = false, bool MotionPhoto = false, bool LivePhoto = false,
     bool Ocr = false, bool Caption = false, bool Translate = false, bool Metadata = false, bool Upscale = false,
     bool Checked = false, bool HandedOver = false, IReadOnlyList<string>? Sources = null, bool RemovesOnly = false,
     bool DrawsNamed = false);
@@ -224,7 +216,7 @@ public sealed record LeftOutPart(string Key, int Count);
 public sealed record LeftOutNotice(string Key, IReadOnlyList<LeftOutPart> Parts);
 
 /// <summary>
-/// A conversion engine (ImageMagick, LibreOffice, rhwp, ...).
+/// A conversion engine (ImageMagick, LibreOffice, FFmpeg, ...).
 /// </summary>
 /// <remarks>
 /// Implementations must be thread-safe up to <see cref="MaxParallelism"/> concurrent calls,
@@ -275,37 +267,6 @@ public interface IMemoryEstimator
     /// to <paramref name="to"/>, or 0 when it cannot be read cheaply.
     /// </summary>
     long EstimateBytes(string inputPath, string from, string to);
-}
-
-/// <summary>
-/// The scripts of a file's text an engine would draw wrong, from one scan.
-/// </summary>
-/// <param name="NeedsShaping">
-/// The name of the first script that needs complex-script shaping (e.g. "Gujarati"), or null. Takes precedence:
-/// <see cref="JobQueue"/> refuses a file with it (or routes it around the engine), never merely reroutes it for
-/// <paramref name="WithoutWidths"/>.
-/// </param>
-/// <param name="WithoutWidths">
-/// The name of the first script the engine draws but has no widths for (e.g. "Latin Extended" or "Cyrillic"), or
-/// null. Weaker than <paramref name="NeedsShaping"/>: such a file is not refused for it, <see cref="JobQueue"/>
-/// only takes a route without the unshaped edge when one exists.
-/// </param>
-public sealed record TextScripts(string? NeedsShaping, string? WithoutWidths);
-
-/// <summary>
-/// An engine with <see cref="ConversionEdge.Unshaped"/> edges: tells whether a source file has text that needs
-/// complex-script shaping (Arabic, Hebrew, the Indic scripts, Thai, ...), which those edges would draw broken,
-/// or text the engine has no widths for (letters outside ASCII and Latin-1 other than full-width CJK — Polish,
-/// Turkish, Vietnamese, Greek, Cyrillic, ...), which they lay out wrong.
-/// </summary>
-public interface ITextShapingCheck
-{
-    /// <summary>
-    /// Scans the text of <paramref name="sourcePath"/> once and answers both questions. Quick: it scans the file's
-    /// text, it doesn't convert it — and it is asked again when the file is converted again, never cached.
-    /// </summary>
-    /// <param name="sourceFormat">Format id of the file.</param>
-    TextScripts ScanScripts(string sourcePath, string sourceFormat);
 }
 
 /// <summary>

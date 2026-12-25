@@ -2139,7 +2139,7 @@ public sealed class CliTests : IDisposable
     public async Task Engine_hints_exclude_unsupported_and_nonpackage_converters()
     {
         var source = Input("md");
-        foreach (var id in new[] { "archive", "rhwp", "wic", "vision", "7zip", "vcruntime" })
+        foreach (var id in new[] { "archive", "pdfium", "wic", "vision", "7zip", "vcruntime" })
         {
             var catalog = new ConverterCatalog([new ControlledConverter(id, false, [new("md", "pptx")])]);
             var (_, formats, _) = await RunWith(catalog, "formats", "md", "--json");
@@ -2194,7 +2194,7 @@ public sealed class CliTests : IDisposable
             Assert.Equal(key, file.GetProperty("errorKey").GetString());
             Assert.False(file.TryGetProperty("needsEngines", out _));
         }
-        foreach (var key in new[] { "error.no_route", "error.needs_shaping", "error.cannot_turn", "" })
+        foreach (var key in new[] { "error.no_route", "error.cannot_turn", "" })
         {
             var refusal = new ControlledConverter("built-in", true, [new("md", "pptx")])
             {
@@ -2204,10 +2204,6 @@ public sealed class CliTests : IDisposable
             Assert.Equal(key, FileResultOf(output).GetProperty("errorKey").GetString());
             Assert.False(FileResultOf(output).TryGetProperty("needsEngines", out _));
         }
-        var unshaped = new ControlledConverter("built-in", true, [new("md", "pptx", Unshaped: true)]) { NeedsShaping = true };
-        (_, output, _) = await RunWith(new([unshaped]), "convert", Input("md"), "--to", "pptx", "--json");
-        Assert.Equal("error.needs_shaping", FileResultOf(output).GetProperty("errorKey").GetString());
-        Assert.False(FileResultOf(output).TryGetProperty("needsEngines", out _));
         AddPresets(new Preset { Id = "turn", TargetFormat = "pptx", Image = { Rotation = ImageRotation.Right90 } });
         (_, output, _) = await RunWith(new([new ControlledConverter("built-in", true, [new("md", "pptx")])]),
             "convert", Input("md"), "--preset", "turn", "--json");
@@ -2358,7 +2354,7 @@ public sealed class CliTests : IDisposable
     }
 
     private sealed class ControlledConverter(string id, bool available, IReadOnlyList<ConversionEdge> edges)
-        : IConverter, ITextShapingCheck, IImageJoiner
+        : IConverter, IImageJoiner
     {
         public string Id => id;
         public string DisplayName => id;
@@ -2366,7 +2362,6 @@ public sealed class CliTests : IDisposable
         public bool Available { get; set; } = available;
         public string Reason { get; set; } = "engine.reason.not_installed";
         public IReadOnlyList<ConversionEdge> Edges { get; set; } = edges;
-        public bool NeedsShaping { get; init; }
         public bool ReadsImages { get; set; }
         public Func<ConversionStep, CancellationToken, Task<IReadOnlyList<string>>>? Convert { get; set; }
         public Func<IProgress<double>?, CancellationToken, Task>? BeforeConvert { get; init; }
@@ -2384,7 +2379,6 @@ public sealed class CliTests : IDisposable
             File.WriteAllText(path, "converted");
             return Task.FromResult<IReadOnlyList<string>>([path]);
         }
-        public TextScripts ScanScripts(string sourcePath, string sourceFormat) => new(NeedsShaping ? "Arabic" : null, null);
         public bool CanRead(string format) => ReadsImages;
         public bool CanWrite(string format) => false;
         public Task JoinAsync(IReadOnlyList<(string Path, string Format)> inputs, string outputPath, string format, ImageOptions options,

@@ -82,7 +82,7 @@ internal static class DocumentReaders
         // UYAP documents (Turkish courts); a .udf disc image is refused here and unpacks with Extract instead.
         [UyapReader.Format] = UyapReader.Read,
         ["hwpx"] = HwpxReader.Read,
-        // HWP 5.0: its records become the HWPX package 한글 saves, read by HwpxReader (no rhwp needed).
+        // HWP 5.0: its records become the HWPX package 한글 saves, read by HwpxReader.
         ["hwp"] = HwpReader.Read,
         ["html"] = HtmlReader.Read,
         ["mhtml"] = MhtmlArchive.ReadDocument, // the saved page with its pictures, sanitized like an e-mail

@@ -1,14 +1,13 @@
 <#
 .SYNOPSIS
-  Downloads and prepares conversion engines for development and for the installer (which bundles rhwp only; the app
-  downloads the other engines on demand, see src/Filee.Engines/Infrastructure/EngineInstaller.cs).
+  Downloads and prepares conversion engines for development and for the tests (no package contains one; the app
+  downloads them on demand, see src/Filee.Engines/Infrastructure/EngineInstaller.cs).
 
 .DESCRIPTION
   Produces this layout (next to Filee.exe in a published build, or in the repo root for development):
 
     engines/
       libreoffice/   LibreOffice (MPL-2.0), extracted from the official MSI via an administrative install
-      rhwp/          rhwp command line (MIT), HWP/HWPX -> PDF, with the Microsoft C++ runtime DLLs next to rhwp.exe
       pandoc/        Pandoc (GPL-2.0-or-later, separate program), Markdown/HTML and MD/HTML/ODT/RTF -> HWPX
       7zip/          7-Zip console (7z.exe + 7z.dll, LGPL-2.1 + unRAR restriction, separate program): the optional
                      engine for rare archive variants; here for the archive tests and to unpack Tesseract
@@ -25,45 +24,40 @@
       mayo/          Mayo (BSD-2-Clause, separate program), its Windows x64 release with mayo-conv.exe.
       weasyprint/    WeasyPrint (BSD-3-Clause, separate program), its Windows "onedir" build: weasyprint.exe with
                      its _internal/ folder (Python, Pango, HarfBuzz, ...) and LICENSE, HTML -> PDF
+      rhwp/          rhwp command line (MIT), FOR THE TESTS ONLY and only with -Only rhwp: another program's reading of
+                     the HWP and HWPX files Filee writes (tests/Filee.Engines.Tests/Rhwp.cs). Filee doesn't use it.
 
   Every download is pinned to a version and verified with SHA-256 (src/Filee.Engines/Infrastructure/engines.json,
   shared with the app). Downloads are cached in build/.cache.
 
   The Microsoft C++ runtime (the "vcruntime" component: MSVCP140.dll, VCRUNTIME140.dll, ...) is copied next to the
-  programs built with Visual C++ that do not ship it themselves (rhwp.exe, gswin64c.exe; LibreOffice's own copy goes
+  programs built with Visual C++ that do not ship it themselves (gswin64c.exe, rhwp.exe; LibreOffice's own copy goes
   into its program folder), so they also run on PCs without the Visual C++ Redistributable.
 
-  Windows on ARM64 (-Runtime win-arm64): rhwp (bundled) and 7-Zip (for the archive tests on the ARM64 runner) are
-  ARM64 builds. rhwp has no ARM64 release:
-  .github/workflows/windows-arm64-native.yml builds it from the pinned source (build/build-native.py), the file is
-  hosted on dl.filee.sh and pinned below ($arm64Pins). It links the C runtime statically, so nothing gets the
-  Microsoft C++ runtime DLLs. Every other engine is the x64 download, which Windows 11 on ARM runs under emulation.
+  Windows on ARM64 (-Runtime win-arm64): 7-Zip (for the archive tests on the ARM64 runner) is the ARM64 build. Every
+  other engine is the x64 download, which Windows 11 on ARM runs under emulation. There is no rhwp: its tests skip.
 
 .PARAMETER Destination
   Target "engines" folder. Default: <repo>/engines (picked up automatically by debug builds).
 
 .PARAMETER Only
-  Restrict to some engines, e.g. -Only rhwp,pandoc (LibreOffice is large: ~356 MB download).
+  Restrict to some engines, e.g. -Only pandoc,7zip (LibreOffice is large: ~356 MB download).
 
 .PARAMETER Runtime
   win-x64 (default) or win-arm64.
 
-.PARAMETER MissingPins
-  Lists the win-arm64 downloads that are not pinned yet (one name per line) and downloads nothing.
-
 .EXAMPLE
   pwsh build/fetch-engines.ps1
+  pwsh build/fetch-engines.ps1 -Only pandoc
   pwsh build/fetch-engines.ps1 -Only rhwp
-  pwsh build/fetch-engines.ps1 -Destination publish/win-x64/engines
-  pwsh build/fetch-engines.ps1 -Runtime win-arm64 -Only rhwp,7zip
+  pwsh build/fetch-engines.ps1 -Runtime win-arm64 -Only pandoc,7zip
 #>
 [CmdletBinding()]
 param(
     [string]$Destination = (Join-Path $PSScriptRoot '..\engines'),
-    # Accepts an array (-Only rhwp,pandoc from PowerShell) or one comma-separated string (pwsh -File ... -Only rhwp,pandoc).
+    # Accepts an array (-Only pandoc,7zip from PowerShell) or one comma-separated string (pwsh -File ... -Only pandoc,7zip).
     [string[]]$Only,
-    [ValidateSet('win-x64', 'win-arm64')][string]$Runtime = 'win-x64',
-    [switch]$MissingPins
+    [ValidateSet('win-x64', 'win-arm64')][string]$Runtime = 'win-x64'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -76,16 +70,19 @@ foreach ($component in $manifest.components.PSObject.Properties) {
     $engines[$component.Name] = @{ Url = $component.Value.url; Sha256 = $component.Value.sha256 }
 }
 
-# The ARM64 builds for -Runtime win-arm64, each of the version the x64 build uses (engines.json): rhwp for the
-# package, 7-Zip for the archive tests (the app downloads the x64 one, which Windows 11 on ARM emulates). rhwp: run the
-# "Windows ARM64 native" workflow (Actions tab), upload the files of its artifact to the url below and copy sha256 from its SHA256SUMS.txt. A version update needs a new build: the
-# workflow fails until build/build-native.py builds the new version, and this script until the pin is updated.
-$arm64Pins = [ordered]@{
-    rhwp = @{
-        Version = '0.8.7'
-        Url = 'https://dl.filee.sh/engines/rhwp/0.8.7/rhwp-v0.8.7-windows-aarch64.zip'
-        Sha256 = 'EAC4F747115AA061208FB20E2727E67C8A8AE6AAA60D74F139A9DD6BCBA83172'
+# rhwp, for the tests only (see above): not in engines.json, so the app, the packages and the mirror don't know it, and
+# fetched only when -Only names it.
+$testOnly = [ordered]@{}
+if ($Runtime -eq 'win-x64') {
+    $testOnly.rhwp = @{
+        Url = 'https://github.com/edwardkim/rhwp/releases/download/v0.8.7/rhwp-v0.8.7-windows-x86_64.zip'
+        Sha256 = 'F7AC326E98F595AE8FECD8DA7A614EE9A37DB77BDF938782A8E07C9DA473EC6F'
     }
+}
+
+# The ARM64 build for -Runtime win-arm64, of the version the x64 build uses (engines.json): 7-Zip for the archive tests
+# (the app downloads the x64 one, which Windows 11 on ARM emulates).
+$arm64Pins = [ordered]@{
     # The official ARM64 installer, a 7z self-extracting archive; it is unpacked, never run.
     '7zip' = @{
         Version = '26.06'
@@ -95,37 +92,23 @@ $arm64Pins = [ordered]@{
 }
 
 if ($Runtime -eq 'win-arm64') {
-    $x64Versions = @{
-        rhwp = $manifest.components.rhwp.version
-        '7zip' = $manifest.components.'7zip'.version
-    }
-    $missing = @($arm64Pins.Keys | Where-Object { $arm64Pins[$_].Sha256 -notmatch '^[0-9a-fA-F]{64}$' })
-    if ($MissingPins) {
-        $missing
-        return
-    }
     foreach ($name in $arm64Pins.Keys) {
-        if ($arm64Pins[$name].Version -ne $x64Versions[$name]) {
-            throw "build/fetch-engines.ps1 pins $name $($arm64Pins[$name].Version) for win-arm64, but the x64 build uses $($x64Versions[$name]). Pin the ARM64 build of $($x64Versions[$name])."
+        $x64Version = $manifest.components.$name.version
+        if ($arm64Pins[$name].Version -ne $x64Version) {
+            throw "build/fetch-engines.ps1 pins $name $($arm64Pins[$name].Version) for win-arm64, but the x64 build uses $x64Version. Pin the ARM64 build of $x64Version."
         }
     }
-}
-elseif ($MissingPins) {
-    throw '-MissingPins is for -Runtime win-arm64.'
 }
 
 $cache = Join-Path $PSScriptRoot '.cache'
 New-Item -ItemType Directory -Force -Path $cache, $Destination | Out-Null
 $Destination = (Resolve-Path $Destination).Path
 
-# The download for this runtime: the ARM64 pin for -Runtime win-arm64 where there is one, else engines.json.
+# The download for this runtime: the ARM64 pin for -Runtime win-arm64 where there is one, else engines.json or the test-only list.
 function Get-Engine([string]$name, [switch]$X64) {
-    $info = $engines[$name]
+    $info = $engines[$name] ?? $testOnly[$name]
     if ($Runtime -eq 'win-arm64' -and -not $X64 -and $arm64Pins.Contains($name)) {
         $info = $arm64Pins[$name]
-        if ($info.Sha256 -notmatch '^[0-9a-fA-F]{64}$') {
-            throw "$name for win-arm64 is not pinned yet. Run the ""Windows ARM64 native"" workflow (.github/workflows/windows-arm64-native.yml), host its file at $($info.Url) and set its SHA-256 in build/fetch-engines.ps1 (`$arm64Pins)."
-        }
     }
     $file = Join-Path $cache ([Uri]::UnescapeDataString(($info.Url -split '/')[-1]))
     if ((Test-Path $file) -and (Get-FileHash $file -Algorithm SHA256).Hash -eq $info.Sha256) {
@@ -223,7 +206,7 @@ function Optimize-LibreOffice([string]$root) {
 }
 
 $selected = if ($Only) { @($Only -split ',' | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ }) } else { @($engines.Keys) }
-$valid = @($engines.Keys)
+$valid = @($engines.Keys) + @($testOnly.Keys)
 foreach ($name in $selected) {
     if ($name -notin $valid) { throw "Unknown engine '$name' for $Runtime. Valid: $($valid -join ', ')" }
 }
@@ -237,11 +220,8 @@ if ('rhwp' -in $selected) {
     if ($exe.DirectoryName -ne (Join-Path $Destination 'rhwp')) {
         Get-ChildItem $exe.DirectoryName -Force | Move-Item -Destination (Join-Path $Destination 'rhwp') -Force
     }
-    # rhwp.exe imports MSVCP140.dll and VCRUNTIME140.dll; without them Windows does not start it (#248). The ARM64
-    # build imports neither.
-    if ($Runtime -eq 'win-x64') {
-        Copy-VcRuntime (Join-Path $Destination 'rhwp')
-    }
+    # rhwp.exe imports MSVCP140.dll and VCRUNTIME140.dll; without them Windows does not start it.
+    Copy-VcRuntime (Join-Path $Destination 'rhwp')
 }
 
 if ('pandoc' -in $selected) {

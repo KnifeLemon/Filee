@@ -169,23 +169,13 @@ public class DocHostileInputTests(EngineFixture fx) : IClassFixture<EngineFixtur
     }
 
     [Fact]
-    public void The_script_scan_reads_only_the_stories_the_fib_counts()
+    public void Only_the_stories_the_fib_counts_are_read()
     {
         // 20,000 pieces of 4,096 characters past the main text, all on one stretch of Arabic: 80 million characters
-        // the scan built into one string before; they hold no story, so neither the scan nor the conversion sees them.
+        // in no story, so the conversion doesn't see them.
         var shared = SharedPieces("Plain English text", 20_000);
-        string? script = "unset";
-        Within(30, () => script = ComplexScripts.FindInFile(shared, "doc"));
-        Assert.Null(script);
         var docx = ToDocx(shared, seconds: 30);
         Assert.DoesNotContain("مرحبا", Part(docx, "word/document.xml"));
-
-        // Arabic in the main text is still found.
-        Assert.Equal("Arabic", ComplexScripts.FindInFile(SharedPieces("Report: مرحبا بالعالم", 0), "doc"));
-        // And in the other stories the FIB counts (a footnote here).
-        var note = new DocBuilder();
-        note.Paragraph(R("Plain text"), note.Footnote("مرحبا بالعالم"));
-        Assert.Equal("Arabic", ComplexScripts.FindInFile(Doc(note), "doc"));
     }
 
     // ───────────────────────── Bookmarks, sections and styles ─────────────────────────

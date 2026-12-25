@@ -15,7 +15,7 @@ internal static class OmmlReader
     private static readonly XNamespace M = "http://schemas.openxmlformats.org/officeDocument/2006/math";
     private static readonly XNamespace W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 
-    /// <summary>Unicode symbols written as 한글 equation commands (all known to rhwp too).</summary>
+    /// <summary>Unicode symbols written as 한글 equation commands.</summary>
     private static readonly Dictionary<char, string> Commands = new()
     {
         ['α'] = "alpha",
@@ -157,7 +157,7 @@ internal static class OmmlReader
         ["∰"] = "OTINT",
     };
 
-    /// <summary>Function names both 한글 and rhwp write upright by themselves.</summary>
+    /// <summary>Function names a 한글 equation writes upright by itself.</summary>
     private static readonly HashSet<string> Functions = new(StringComparer.Ordinal)
     {
         "sin", "cos", "tan", "cot", "sec", "csc", "arcsin", "arccos", "arctan", "sinh", "cosh", "tanh", "coth",
@@ -166,7 +166,7 @@ internal static class OmmlReader
 
     /// <summary>
     /// Words of the equation language, compared ignoring case: a variable spelled like one ("in", "to", "max", "Pi") is
-    /// written one letter at a time so that 한글 and rhwp do not read it as a command.
+    /// written one letter at a time so that it is not read as a command.
     /// </summary>
     private static readonly HashSet<string> Reserved = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -181,7 +181,7 @@ internal static class OmmlReader
     };
 
     /// <summary>
-    /// Beginnings that rhwp (and Filee's equation fixes before rhwp, RhwpInput) split off a longer word as a command
+    /// Beginnings that a reader of the script may split off a longer word as a command
     /// ("overa" → over a, "sinx" → sin x, "lek" → le k, "INPUT" → IN PUT).
     /// </summary>
     private static readonly string[] ReservedPrefixes =
@@ -194,7 +194,7 @@ internal static class OmmlReader
         "deg", "inf", "partial", "rarrow", "larrow", "lrarrow", "emptyset", "propto", "underline",
     ];
 
-    /// <summary>A word that stays one variable (italic letters side by side) in 한글 and rhwp.</summary>
+    /// <summary>A word that stays one variable (italic letters side by side).</summary>
     private static bool IsPlainWord(string word) =>
         word.Length == 1
         || (!Reserved.Contains(word)

@@ -1,7 +1,7 @@
 // PPTX (PresentationML) → HDocument without PowerPoint or LibreOffice: one page per slide, sized like the slide, with
 // every object floating at its place on the page: text boxes (placeholders inherit position and text style from the
 // layout and master), shapes with solid or gradient fills and outlines, pictures, tables, lines, groups and the slide
-// background. PPTX → PDF / PNG then goes through the HWPX writer and rhwp.
+// background. PPTX → PDF / PNG then goes through the Filee renderer.
 //
 // Split over partial files: this one walks slides and objects, PptxReader.Text resolves text and its inherited styles.
 // Not converted: charts, SmartArt, rotation, effects (shadows, glow), picture cropping, animations, notes, hidden slides.

@@ -162,7 +162,6 @@ public class XlsbRouteTests(EngineFixture fx) : IClassFixture<EngineFixture>
 
         var docx = Assert.Single(await ConvertAsync(xlsb, "docx"));
         Assert.True(new FileInfo(docx).Length > 0);
-        Assert.True(RhwpConverter.UsesDirectBackend(xlsb));
     }
 
     [Fact]
@@ -188,7 +187,7 @@ public class XlsbRouteTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal("spreadsheet", Assert.Single(BuiltInPlanner().Plan("xlsb", "xlsx")!.Steps).Converter.Id);
         Assert.Equal("hwpx-writer", Assert.Single(BuiltInPlanner().Plan("xlsb", "hwpx")!.Steps).Converter.Id);
         Assert.Equal("docx-writer", Assert.Single(BuiltInPlanner().Plan("xlsb", "docx")!.Steps).Converter.Id);
-        // Printed by the built-in sheet printer, which keeps each sheet's page setup (2.x went through the HWPX writer and rhwp).
+        // Printed by the built-in sheet printer, which keeps each sheet's page setup.
         Assert.Equal("sheet-print", Assert.Single(BuiltInPlanner().Plan("xlsb", "pdf")!.Steps).Converter.Id);
         Assert.DoesNotContain(fx.Catalog.CreatePlanner(["libreoffice"]).Plan("xlsb", "pdf")!.Steps, s => s.Converter.Id == "libreoffice");
     }
@@ -235,9 +234,6 @@ public class XlsbRouteTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var planner = new RoutePlanner(converters, c => Math.Min(priority.IndexOf(c.Id) is >= 0 and var i ? i : priority.Count, 9));
 
         Assert.Equal(["sheet-print"], planner.Plan("xlsb", "pdf")!.Steps.Select(s => s.Converter.Id));
-        // Text that needs shaping no longer needs LibreOffice: the sheet printer shapes it (2.x's rhwp didn't).
-        Assert.Equal(["sheet-print"], planner.Plan("xlsb", "pdf", shaping: true)!.Steps.Select(s => s.Converter.Id));
-        Assert.DoesNotContain(fx.Converters.Single(c => c.Id == "sheet-print").Edges, e => e.Unshaped);
     }
 
     [Fact]
@@ -263,22 +259,6 @@ public class XlsbRouteTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal(
             "The workbook is protected with a password (encrypted). Remove the password in Excel and convert it again.",
             Assert.Throws<InvalidDataException>(() => XlsbReader.Read(encrypted)).Message);
-    }
-
-    [Fact]
-    public void Complex_and_unmeasured_scripts_are_found_in_xlsb()
-    {
-        var dir = fx.NewFolder();
-        string Make(string name, string text)
-        {
-            var book = new XlsbSampleBuilder();
-            book.Sheet("Sheet1").Text(0, 0, text);
-            return book.Save(Path.Combine(dir, name));
-        }
-
-        Assert.Equal("Arabic", ComplexScripts.FindInFile(Make("arabic.xlsb", "كشف حساب"), "xlsb"));
-        Assert.Equal("Cyrillic", ComplexScripts.FindUnmeasuredInFile(Make("cyrillic.xlsb", "Отчёт за месяц"), "xlsb"));
-        Assert.Null(ComplexScripts.FindInFile(Make("plain.xlsb", "Quarterly report, 한국어"), "xlsb"));
     }
 
     [Fact]
