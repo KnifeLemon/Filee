@@ -70,7 +70,7 @@ public sealed class SpreadsheetConverter : IConverter
         Add("notice.sheets_left_out.comments", Of(SheetNotes.Part));
         if (Of(ValidationPart) > 0)
             parts.Add(new LeftOutPart("notice.sheets_left_out.validation", 0));
-        if (book.Sheets.Exists(s => PrintSettingsLost(book, s, format)))
+        if (Of(PrintPart) > 0)
             parts.Add(new LeftOutPart("notice.sheets_left_out.print_settings", 0));
         return parts.Count == 0 ? null : new("notice.sheets_left_out", parts);
 
@@ -84,21 +84,11 @@ public sealed class SpreadsheetConverter : IConverter
     /// <summary>What readers count under in <see cref="Workbook.LeaveOut"/> for things they don't read.</summary>
     internal const string ChartsPart = "charts", PicturesPart = "pictures", ShapesPart = "shapes", ControlsPart = "form_controls", ValidationPart = "validation";
 
+    /// <summary>What readers and writers count print settings under that a file can't say as the source had them (header pictures, odd paper sizes, long headers).</summary>
+    internal const string PrintPart = "print_settings";
+
     /// <summary>What writers count looks of cells under whose pattern or gradient their format has only a plain colour for.</summary>
     internal const string FillsPart = "fills";
-
-    /// <summary>
-    /// Whether print settings someone made are lost: XLS has all but the headers of first and even pages; XLSX and ODS
-    /// are written without any. Calc puts a header and footer on every sheet by itself, so those of an ODS say nothing.
-    /// </summary>
-    private static bool PrintSettingsLost(Workbook book, Worksheet sheet, string format)
-    {
-        var headers = sheet.PageSetup.HeaderFooter;
-        return format is "xls" or "xlt"
-            ? headers.DifferentFirst || headers.DifferentOddEven
-            : sheet.PrintArea.Count > 0 || sheet.TitleRows is not null || sheet.TitleColumns is not null || sheet.RowBreaks.Count > 0 || sheet.ColumnBreaks.Count > 0
-                || !headers.IsEmpty && !book.OpenFormula;
-    }
 
     /// <summary>The note that <paramref name="count"/> pictures of a workbook's cells aren't in the output.</summary>
     internal static LeftOutNotice PicturesLeftOut(int count) =>

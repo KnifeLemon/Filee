@@ -11,7 +11,7 @@ using System.Text;
 
 namespace Filee.Engines.Office.Sheets;
 
-internal static class OdsWriter
+internal static partial class OdsWriter
 {
     private const string MimeType = "application/vnd.oasis.opendocument.spreadsheet";
     private const string Version = "1.3";
@@ -38,11 +38,11 @@ internal static class OdsWriter
     private const int SheetColumns = 1024;
 
     /// <summary>The workbook's default font, so a workbook from Excel keeps its proportions (LibreOffice's own default is 10 pt).</summary>
-    private static string StylesXml(Workbook book) => Declaration +
+    private static string StylesXml(Workbook book, PageStyles pages) => Declaration +
         $"<office:document-styles {Namespaces} office:version=\"{Version}\"><office:styles>" +
         $"<style:default-style style:family=\"table-cell\"><style:text-properties{FontName(book.DefaultFontName)}{FontSize(book.DefaultFontSize)}/></style:default-style>" +
         "<style:style style:name=\"Default\" style:family=\"table-cell\"/>" +
-        "</office:styles></office:document-styles>";
+        $"</office:styles>{pages.Xml()}</office:document-styles>";
 
     private static string FontName(string name) =>
         Escape(name.Contains(' ') ? $"'{name.Trim()}'" : name) is { Length: > 0 } clean ? $" fo:font-family=\"{clean}\" style:font-family-asian=\"{clean}\" style:font-family-complex=\"{clean}\"" : "";
@@ -55,6 +55,7 @@ internal static class OdsWriter
         var sheets = book.Sheets.Count > 0 ? book.Sheets : [new Worksheet("Sheet1")];
         var names = XlsxWriter.UniqueNames(sheets.Select(s => s.Name));
         var styles = new AutomaticStyles(book);
+        var pages = new PageStyles(book);
         var pictures = new CellPictureFiles();
         var body = new StringBuilder();
         var digit = 0;
@@ -66,7 +67,7 @@ internal static class OdsWriter
         var written = SheetLinks.Names(sheets, names);
         var active = Worksheet.Active(sheets);
         for (var i = 0; i < sheets.Count; i++)
-            Table(body, sheets[i], names[i], styles, pictures, digit, sheets[i].Formulas.Count > 0 ? new SheetFormulas(book, sheets[i], written, ods: true) : null, Links(book, sheets[i], written), SheetNotes.Of(book, sheets[i]).ToDictionary(n => (n.Row, n.Column)), hidden: i != active && sheets[i].Visibility != SheetVisibility.Visible);
+            Table(body, sheets[i], names[i], styles.Table(i != active && sheets[i].Visibility != SheetVisibility.Visible, sheets[i].RightToLeft, pages.Master(sheets[i].PageSetup)), styles, pictures, digit, sheets[i].Formulas.Count > 0 ? new SheetFormulas(book, sheets[i], written, ods: true) : null, Links(book, sheets[i], written), SheetNotes.Of(book, sheets[i]).ToDictionary(n => (n.Row, n.Column)));
 
         var content = Declaration +
                       $"<office:document-content {Namespaces} office:version=\"{Version}\"><office:automatic-styles>{styles.Xml()}</office:automatic-styles>" +
@@ -77,7 +78,7 @@ internal static class OdsWriter
         // OpenDocument rule: "mimetype" first and stored uncompressed, so the type can be read at a fixed offset.
         Add(zip, "mimetype", MimeType, CompressionLevel.NoCompression);
         Add(zip, "content.xml", content);
-        Add(zip, "styles.xml", StylesXml(book));
+        Add(zip, "styles.xml", StylesXml(book, pages));
         var settings = frozen.Count > 0 || active > 0;
         if (settings)
             Add(zip, "settings.xml", Settings(frozen, active > 0 ? names[active] : null));
@@ -128,9 +129,10 @@ internal static class OdsWriter
     /// <summary>Where a cell's link goes and its tooltip.</summary>
     private sealed record Link(string Target, string? Tooltip);
 
+    /// <param name="style">The table style, from <see cref="AutomaticStyles.Table"/>.</param>
     /// <param name="digit">The width of the default font's digits in pixels: Excel counts column widths in them.</param>
-    private static void Table(StringBuilder sb, Worksheet sheet, string name, AutomaticStyles styles, CellPictureFiles pictures, int digit, SheetFormulas? formulas,
-        Dictionary<(int Row, int Column), Link> links, Dictionary<(int Row, int Column), SheetNote> notes, bool hidden)
+    private static void Table(StringBuilder sb, Worksheet sheet, string name, string style, AutomaticStyles styles, CellPictureFiles pictures, int digit, SheetFormulas? formulas,
+        Dictionary<(int Row, int Column), Link> links, Dictionary<(int Row, int Column), SheetNote> notes)
     {
         var standard = SheetPagination.StandardWidth(sheet, digit);
         double Points(int column) => sheet.ColumnWidths.TryGetValue(column, out var own) ? SheetPagination.WidthPoints(sheet, own, digit) : standard;
@@ -139,18 +141,23 @@ internal static class OdsWriter
         var bottom = Math.Max(range?.Bottom ?? 0, notes.Count == 0 ? 0 : notes.Keys.Max(n => n.Row));
         foreach (var (row, column) in sheet.Formulas.Keys)
             (right, bottom) = (Math.Max(right, column), Math.Max(bottom, row));
+        var (columns, rows) = (new Spans("column", sheet.ColumnBreaks, sheet.TitleColumns, SheetPagination.MaxColumn), new Spans("row", sheet.RowBreaks, sheet.TitleRows, SheetPagination.MaxRow));
+        right = Math.Max(right, columns.LastTitle);
+        bottom = Math.Max(bottom, rows.LastTitle);
         var noteRows = notes.Keys.Select(n => n.Row).ToHashSet();
-        sb.Append(CultureInfo.InvariantCulture, $"<table:table table:name=\"{Escape(name)}\" table:style-name=\"{AutomaticStyles.Table(hidden)}\">");
+        sb.Append(CultureInfo.InvariantCulture, $"<table:table table:name=\"{Escape(name)}\" table:style-name=\"{style}\"{PrintRanges(sheet, name)}>");
 
         for (var c = 0; c <= right;)
         {
+            var (breaks, end) = columns.From(c);
             var width = Points(c);
             var collapsed = sheet.HiddenColumns.Contains(c);
             var count = 1;
-            while (c + count <= right && Points(c + count) == width && sheet.HiddenColumns.Contains(c + count) == collapsed)
+            while (c + count <= right && c + count < end && Points(c + count) == width && sheet.HiddenColumns.Contains(c + count) == collapsed)
                 count++;
-            sb.Append(CultureInfo.InvariantCulture, $"<table:table-column table:style-name=\"{styles.Column(width)}\"{Repeated("columns", count)}{(collapsed ? " table:visibility=\"collapse\"" : "")}/>");
+            sb.Append(columns.Open(c)).Append(CultureInfo.InvariantCulture, $"<table:table-column table:style-name=\"{styles.Column(width, breaks)}\"{Repeated("columns", count)}{(collapsed ? " table:visibility=\"collapse\"" : "")}/>");
             c += count;
+            sb.Append(columns.Close(c));
         }
         // The rest of the sheet gets the workbook's default width (LibreOffice's own default is wider than Excel's).
         if (right + 1 < SheetColumns)
@@ -176,19 +183,22 @@ internal static class OdsWriter
             var height = sheet.RowHeights.TryGetValue(r, out var points) ? points : (double?)null;
             var collapsed = sheet.HiddenRows.Contains(r);
             var visibility = collapsed ? " table:visibility=\"collapse\"" : "";
+            var (breaks, end) = rows.From(r);
+            sb.Append(rows.Open(r));
             if (IsEmptyRow(sheet, r, full))
             {
                 // Runs of empty rows alike become one repeated row.
                 var count = 1;
-                while (r + count <= bottom && IsEmptyRow(sheet, r + count, full) && sheet.HiddenRows.Contains(r + count) == collapsed &&
+                while (r + count <= bottom && r + count < end && IsEmptyRow(sheet, r + count, full) && sheet.HiddenRows.Contains(r + count) == collapsed &&
                        (sheet.RowHeights.TryGetValue(r + count, out var next) ? next : (double?)null) == height)
                     count++;
-                sb.Append(CultureInfo.InvariantCulture, $"<table:table-row table:style-name=\"{styles.Row(height)}\"{Repeated("rows", count)}{visibility}><table:table-cell{Repeated("columns", right + 1)}/></table:table-row>");
+                sb.Append(CultureInfo.InvariantCulture, $"<table:table-row table:style-name=\"{styles.Row(height, breaks)}\"{Repeated("rows", count)}{visibility}><table:table-cell{Repeated("columns", right + 1)}/></table:table-row>");
                 r += count;
+                sb.Append(rows.Close(r));
                 continue;
             }
 
-            sb.Append(CultureInfo.InvariantCulture, $"<table:table-row table:style-name=\"{styles.Row(height)}\"{visibility}>");
+            sb.Append(CultureInfo.InvariantCulture, $"<table:table-row table:style-name=\"{styles.Row(height, breaks)}\"{visibility}>");
             for (var c = 0; c <= right;)
             {
                 var cell = sheet.Get(r, c);
@@ -218,6 +228,7 @@ internal static class OdsWriter
             }
             sb.Append("</table:table-row>");
             r++;
+            sb.Append(rows.Close(r));
         }
         sb.Append("</table:table>");
     }
@@ -447,34 +458,48 @@ internal static class OdsWriter
         private readonly StringBuilder _cells = new();
         private readonly StringBuilder _texts = new();
         private readonly Dictionary<string, string> _textNames = new(StringComparer.Ordinal);
-        private readonly Dictionary<double, string> _columnNames = [];
-        private readonly Dictionary<double, string> _rowNames = [];
+        private readonly StringBuilder _tables = new();
+        private readonly Dictionary<(bool, bool, string?), string> _tableNames = [];
+        private readonly Dictionary<(double, bool), string> _columnNames = [];
+        private readonly Dictionary<(double, bool), string> _rowNames = [];
         private readonly Dictionary<string, (string? Name, string ValueType)> _dataNames = [];
         private readonly Dictionary<(CellStyle, string?), string?> _cellNames = [];
 
-        public static string Table(bool hidden) => hidden ? "ta2" : "ta1";
+        /// <param name="master">The master page with the sheet's page setup, or null.</param>
+        public string Table(bool hidden, bool rightToLeft, string? master)
+        {
+            if (!_tableNames.TryGetValue((hidden, rightToLeft, master), out var name))
+            {
+                _tableNames[(hidden, rightToLeft, master)] = name = "ta" + (_tableNames.Count + 1).ToString(CultureInfo.InvariantCulture);
+                _tables.Append(CultureInfo.InvariantCulture,
+                    $"<style:style style:name=\"{name}\" style:family=\"table\"{(master is null ? "" : $" style:master-page-name=\"{master}\"")}><style:table-properties table:display=\"{(hidden ? "false" : "true")}\" style:writing-mode=\"{(rightToLeft ? "rl" : "lr")}-tb\"/></style:style>");
+            }
+            return name;
+        }
 
         /// <param name="width">In points.</param>
-        public string Column(double width)
+        /// <param name="breaks">A new page starts at the column.</param>
+        public string Column(double width, bool breaks = false)
         {
-            if (!_columnNames.TryGetValue(width, out var name))
+            if (!_columnNames.TryGetValue((width, breaks), out var name))
             {
-                _columnNames[width] = name = "co" + (_columnNames.Count + 1).ToString(CultureInfo.InvariantCulture);
+                _columnNames[(width, breaks)] = name = "co" + (_columnNames.Count + 1).ToString(CultureInfo.InvariantCulture);
                 _columns.Append(CultureInfo.InvariantCulture,
-                    $"<style:style style:name=\"{name}\" style:family=\"table-column\"><style:table-column-properties fo:break-before=\"auto\" style:column-width=\"{width:0.###}pt\"/></style:style>");
+                    $"<style:style style:name=\"{name}\" style:family=\"table-column\"><style:table-column-properties fo:break-before=\"{(breaks ? "page" : "auto")}\" style:column-width=\"{width:0.###}pt\"/></style:style>");
             }
             return name;
         }
 
         /// <summary>A row style: a custom height, or (null) the height that fits the content.</summary>
-        public string Row(double? height)
+        /// <param name="breaks">A new page starts at the row.</param>
+        public string Row(double? height, bool breaks = false)
         {
-            var key = height ?? -1;
+            var key = (height ?? -1, breaks);
             if (!_rowNames.TryGetValue(key, out var name))
             {
                 _rowNames[key] = name = "ro" + (_rowNames.Count + 1).ToString(CultureInfo.InvariantCulture);
                 _rows.Append(CultureInfo.InvariantCulture,
-                    $"<style:style style:name=\"{name}\" style:family=\"table-row\"><style:table-row-properties style:row-height=\"{height ?? 15:0.##}pt\" fo:break-before=\"auto\" style:use-optimal-row-height=\"{(height is null ? "true" : "false")}\"/></style:style>");
+                    $"<style:style style:name=\"{name}\" style:family=\"table-row\"><style:table-row-properties style:row-height=\"{height ?? 15:0.##}pt\" fo:break-before=\"{(breaks ? "page" : "auto")}\" style:use-optimal-row-height=\"{(height is null ? "true" : "false")}\"/></style:style>");
             }
             return name;
         }
@@ -587,7 +612,7 @@ internal static class OdsWriter
         }
 
         /// <param name="whole">Also says what the font isn't, for text in a cell that may be it.</param>
-        private static StringBuilder TextProperties(CellStyle style, bool whole)
+        public static StringBuilder TextProperties(CellStyle style, bool whole)
         {
             var text = new StringBuilder();
             foreach (var (attribute, on, off, set) in new[] { ("font-weight", "bold", "normal", style.Bold), ("font-style", "italic", "normal", style.Italic) })
@@ -616,9 +641,7 @@ internal static class OdsWriter
 
         public string Xml() =>
             _columns.ToString() + _rows +
-            "<style:style style:name=\"ta1\" style:family=\"table\"><style:table-properties table:display=\"true\" style:writing-mode=\"lr-tb\"/></style:style>" +
-            "<style:style style:name=\"ta2\" style:family=\"table\"><style:table-properties table:display=\"false\" style:writing-mode=\"lr-tb\"/></style:style>" +
-            _data + _cells + _texts;
+            _tables + _data + _cells + _texts;
 
         /// <summary>An Excel border as an ODF border: widths LibreOffice uses when it imports the same Excel style.</summary>
         private static string Border(CellBorder border)

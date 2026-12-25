@@ -203,6 +203,60 @@ internal static class HeaderFooterText
         return new HeaderSections(sections[0], sections[1], sections[2]);
     }
 
+    /// <summary>Adds the codes that change the font of what follows from one piece's to another's.</summary>
+    /// <param name="standard">The size text has that sets none.</param>
+    public static void Switch(StringBuilder sb, HeaderPiece from, HeaderPiece to, double standard)
+    {
+        if (to.Underline != from.Underline)
+            sb.Append("&U");
+        if (to.Strike != from.Strike)
+            sb.Append("&S");
+        if (to.Script != from.Script)
+            sb.Append((to.Script == 0 ? from.Script : to.Script) > 0 ? "&X" : "&Y");
+        if (to.Color != from.Color)
+            sb.Append("&K").Append(to.Color?.TrimStart('#') ?? "000000");
+        if (to.Size != from.Size)
+            sb.Append(CultureInfo.InvariantCulture, $"&{Math.Clamp(Math.Round(to.Size ?? standard), 1, 409)}");
+        // The font comes last: digits of the text would go on the size.
+        if (to.Size != from.Size || to.Bold != from.Bold || to.Italic != from.Italic || to.Font != from.Font)
+        {
+            var name = to.Font is null ? "-" : new string([.. to.Font.Where(ch => ch is not ('"' or ',') && ch >= ' ')]);
+            sb.Append("&\"").Append(name).Append(',').Append((to.Bold, to.Italic) switch { (true, true) => "Bold Italic", (true, _) => "Bold", (_, true) => "Italic", _ => "Regular" }).Append('"');
+        }
+    }
+
+    /// <summary>
+    /// A header or footer of at most 255 characters, the most Excel takes: a longer one loses its fonts, then its end,
+    /// and is counted as left out.
+    /// </summary>
+    public static string Fit(Workbook book, string code)
+    {
+        const int Most = 255;
+        if (code.Length <= Most)
+            return code;
+        book.LeaveOut(SpreadsheetConverter.PrintPart);
+        var sections = Parse(code);
+        static string Plain(IReadOnlyList<HeaderPiece> pieces) => string.Concat(pieces.Select(piece => piece.Field switch
+        {
+            HeaderField.None => piece.Text.Replace("&", "&&", StringComparison.Ordinal),
+            HeaderField.Page => "&P" + (piece.Offset == 0 ? "" : piece.Offset.ToString("+0;-0", CultureInfo.InvariantCulture)),
+            HeaderField.Pages => "&N",
+            HeaderField.Date => "&D",
+            HeaderField.Time => "&T",
+            HeaderField.FileName => "&F",
+            HeaderField.Path => "&Z",
+            HeaderField.SheetName => "&A",
+            _ => "&G",
+        }));
+        var plain = Code(Plain(sections.Left), Plain(sections.Center), Plain(sections.Right));
+        if (plain.Length <= Most)
+            return plain;
+        plain = plain[..(char.IsHighSurrogate(plain[Most - 1]) ? Most - 1 : Most)];
+        // Half a code would take the "&" as text.
+        var ampersands = plain.Length - plain.TrimEnd('&').Length;
+        return ampersands % 2 == 0 ? plain : plain[..^1];
+    }
+
     /// <summary>Writes sections back as Excel codes (the ODS reader's header and footer regions).</summary>
     public static string Code(string? left, string? center, string? right)
     {

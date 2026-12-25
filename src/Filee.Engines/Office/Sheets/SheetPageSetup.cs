@@ -9,6 +9,9 @@ namespace Filee.Engines.Office.Sheets;
 
 internal sealed record SheetPageSetup
 {
+    /// <summary>The page setup of a sheet whose file says nothing about pages (CSV): writers leave it to the program that opens the output.</summary>
+    public static readonly SheetPageSetup Unset = new();
+
     /// <summary>Paper width in points, as the paper stands (portrait).</summary>
     public double PaperWidth { get; init; } = Paper.A4.Width;
 
@@ -102,6 +105,9 @@ internal sealed record SheetHeaderFooter
     /// </summary>
     public Dictionary<string, (byte[] Data, double Width, double Height)> Pictures { get; init; } = [];
 
+    /// <summary>The keys of <see cref="Pictures"/>.</summary>
+    public static readonly string[] PictureSections = [.. new[] { "", "EVEN", "FIRST" }.SelectMany(page => new[] { "LH", "CH", "RH", "LF", "CF", "RF" }.Select(section => section + page))];
+
     public bool IsEmpty => OddHeader is null or "" && OddFooter is null or "" && (!DifferentOddEven || EvenHeader is null or "" && EvenFooter is null or "")
                            && (!DifferentFirst || FirstHeader is null or "" && FirstFooter is null or "");
 }
@@ -191,6 +197,18 @@ internal static class Paper
     /// <summary>The paper of a code, portrait; null for codes Filee doesn't know (the sheet keeps its default).</summary>
     public static (double Width, double Height)? FromCode(int code) =>
         Sizes.TryGetValue(code, out var size) ? (Math.Min(size.Width, size.Height), Math.Max(size.Width, size.Height)) : null;
+
+    /// <summary>The code of a paper, whichever way it stands; 0 for a size without one.</summary>
+    public static int Code(double width, double height)
+    {
+        (width, height) = (Math.Min(width, height), Math.Max(width, height));
+        for (var code = 1; code <= 70; code++)
+        {
+            if (FromCode(code) is { } paper && Math.Abs(paper.Width - width) < 1 && Math.Abs(paper.Height - height) < 1)
+                return code;
+        }
+        return 0;
+    }
 
     /// <summary>"297mm", "8.5in", "21cm" (pageSetup paperWidth / paperHeight) in points; null for anything else.</summary>
     public static double? Length(string? value)

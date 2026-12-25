@@ -11,7 +11,7 @@ using System.Text;
 
 namespace Filee.Engines.Office.Sheets;
 
-internal static class XlsxWriter
+internal static partial class XlsxWriter
 {
     private const string Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
     private const string RelationshipsNs = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -63,9 +63,16 @@ internal static class XlsxWriter
         var active = Worksheet.Active(sheets);
         var links = SheetLinks.Names(sheets, names);
         var external = sheets.Select(_ => new List<string>()).ToList(); // each sheet's addresses: relationships of its part
-        var sheetXml = sheets.Select((s, i) => SheetXml(s, styles, digit, selected: i == active, s.Formulas.Count > 0 ? new SheetFormulas(book, s, links, ods: false) : null, Links(book, s, links, external[i]), notes[i].Count > 0)).ToList();
         var pictures = new CellPictureFiles();
         var drawings = sheets.Select(s => Drawing(s, pictures)).ToList();
+        var cluster = 1; // of VML shape ids: each thousand belongs to one drawing
+        var headers = sheets.Select(s => HeaderPictures(book, s, pictures, ref cluster)).ToList();
+        var sheetXml = sheets.Select((s, i) => SheetXml(s, styles, digit, selected: i == active, s.Formulas.Count > 0 ? new SheetFormulas(book, s, links, ods: false) : null,
+            Links(book, s, links, external[i]) + Page(book, s)
+            + (drawings[i] is null ? "" : "<drawing r:id=\"rId1\"/>") + (notes[i].Count > 0 ? "<legacyDrawing r:id=\"rIdNotes\"/>" : "") + (headers[i] is null ? "" : "<legacyDrawingHF r:id=\"rIdHeaders\"/>"))).ToList();
+        var definedNames = new StringBuilder();
+        for (var i = 0; i < sheets.Count; i++)
+            PrintNames(definedNames, book, sheets[i], i, names[i]);
         var extensions = pictures.Files.Select(f => Path.GetExtension(f.Name)).Distinct();
 
         Add(zip, "[Content_Types].xml",
@@ -73,7 +80,7 @@ internal static class XlsxWriter
             string.Concat(sheets.Select((_, i) => $"""<Override PartName="/xl/worksheets/sheet{i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>""")) +
             string.Concat(extensions.Select(e => $"""<Default Extension="{e[1..]}" ContentType="{CellPictureFiles.MediaType(e)}"/>""")) +
             string.Concat(drawings.Select((d, i) => d is null ? "" : $"""<Override PartName="/xl/drawings/drawing{i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>""")) +
-            (notes.Any(n => n.Count > 0) ? """<Default Extension="vml" ContentType="application/vnd.openxmlformats-officedocument.vmlDrawing"/>""" : "") +
+            (notes.Any(n => n.Count > 0) || headers.Exists(h => h is not null) ? """<Default Extension="vml" ContentType="application/vnd.openxmlformats-officedocument.vmlDrawing"/>""" : "") +
             string.Concat(notes.Select((n, i) => n.Count == 0 ? "" : $"""<Override PartName="/xl/comments{i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml"/>""")) +
             "</Types>");
         Add(zip, "_rels/.rels", """
@@ -87,7 +94,7 @@ internal static class XlsxWriter
         Add(zip, "xl/workbook.xml",
             $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="{Main}" xmlns:r="{RelationshipsNs}"><bookViews><workbookView activeTab="{active}"/></bookViews><sheets>""" +
             string.Concat(names.Select((name, i) => $"""<sheet name="{Escape(name)}" sheetId="{i + 1}"{State(i)} r:id="rId{i + 1}"/>""")) +
-            "</sheets></workbook>");
+            "</sheets>" + (definedNames.Length > 0 ? $"<definedNames>{definedNames}</definedNames>" : "") + "</workbook>");
         Add(zip, "xl/styles.xml", styles.Xml());
         string State(int i) => i == active ? "" : sheets[i].Visibility switch
         {
@@ -95,7 +102,6 @@ internal static class XlsxWriter
             SheetVisibility.VeryHidden => " state=\"veryHidden\"",
             _ => "",
         };
-        var cluster = 1; // of shape ids: each thousand belongs to one drawing
         for (var i = 0; i < sheets.Count; i++)
         {
             Add(zip, $"xl/worksheets/sheet{i + 1}.xml", sheetXml[i]);
@@ -108,13 +114,18 @@ internal static class XlsxWriter
                 Add(zip, $"xl/comments{i + 1}.xml", Comments(notes[i], styles));
                 Add(zip, $"xl/drawings/vmlDrawing{i + 1}.vml", NoteBoxes(notes[i], new SheetNotes.Places(sheets[i], digit, SheetPagination.MaxRow + 1, SheetPagination.MaxColumn + 1), ref cluster));
             }
+            if (headers[i] is var (vml, shown))
+            {
+                relationships += $"""<Relationship Id="rIdHeaders" Type="{RelationshipsNs}/vmlDrawing" Target="../drawings/vmlDrawingHF{i + 1}.vml"/>""";
+                Add(zip, $"xl/drawings/vmlDrawingHF{i + 1}.vml", vml);
+                Add(zip, $"xl/drawings/_rels/vmlDrawingHF{i + 1}.vml.rels", Media(shown));
+            }
             if (relationships.Length > 0)
                 Add(zip, $"xl/worksheets/_rels/sheet{i + 1}.xml.rels", Relationships(relationships));
             if (drawings[i] is not { } drawing)
                 continue;
             Add(zip, $"xl/drawings/drawing{i + 1}.xml", drawing.Xml);
-            Add(zip, $"xl/drawings/_rels/drawing{i + 1}.xml.rels",
-                Relationships(string.Concat(drawing.Files.Select((f, n) => $"""<Relationship Id="rId{n + 1}" Type="{RelationshipsNs}/image" Target="../media/{f}"/>"""))));
+            Add(zip, $"xl/drawings/_rels/drawing{i + 1}.xml.rels", Media(drawing.Files));
         }
         foreach (var (name, data) in pictures.Files)
         {
@@ -122,6 +133,10 @@ internal static class XlsxWriter
             stream.Write(data);
         }
     }
+
+    /// <summary>The relationships of a drawing: rId1 is the first of its picture files.</summary>
+    private static string Media(List<string> files) =>
+        Relationships(string.Concat(files.Select((file, n) => $"""<Relationship Id="rId{n + 1}" Type="{RelationshipsNs}/image" Target="../media/{file}"/>""")));
 
     private static string Relationships(string relationships) =>
         """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">""" +
@@ -226,11 +241,11 @@ internal static class XlsxWriter
     }
 
     /// <param name="digit">The width of the default font's digits in pixels, for sheets whose widths are lengths.</param>
-    /// <param name="links">From <see cref="Links"/>.</param>
-    private static string SheetXml(Worksheet sheet, StyleTable styles, int digit, bool selected, SheetFormulas? formulas, string links, bool notes)
+    /// <param name="rest">What follows the merged cells: links, the page setup and drawings.</param>
+    private static string SheetXml(Worksheet sheet, StyleTable styles, int digit, bool selected, SheetFormulas? formulas, string rest)
     {
         var sb = new StringBuilder("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
-        sb.Append(CultureInfo.InvariantCulture, $"""<worksheet xmlns="{Main}" xmlns:r="{RelationshipsNs}"><sheetViews><sheetView{(selected ? " tabSelected=\"1\"" : "")} workbookViewId="0">""");
+        sb.Append(CultureInfo.InvariantCulture, $"""<worksheet xmlns="{Main}" xmlns:r="{RelationshipsNs}">{(sheet.PageSetup.FitToPage ? "<sheetPr><pageSetUpPr fitToPage=\"1\"/></sheetPr>" : "")}<sheetViews><sheetView{(sheet.RightToLeft ? " rightToLeft=\"1\"" : "")}{(selected ? " tabSelected=\"1\"" : "")} workbookViewId="0">""");
         if (sheet.FrozenRows > 0)
             sb.Append(CultureInfo.InvariantCulture, $"""<pane ySplit="{sheet.FrozenRows}" topLeftCell="A{sheet.FrozenRows + 1}" activePane="bottomLeft" state="frozen"/>""");
         sb.Append("</sheetView></sheetViews>");
@@ -265,12 +280,7 @@ internal static class XlsxWriter
                 sb.Append(CultureInfo.InvariantCulture, $"<mergeCell ref=\"{ColumnName(merge.Left)}{merge.Top + 1}:{ColumnName(merge.Right)}{merge.Bottom + 1}\"/>");
             sb.Append("</mergeCells>");
         }
-        sb.Append(links);
-        if (sheet.Pictures().Any())
-            sb.Append("<drawing r:id=\"rId1\"/>");
-        if (notes)
-            sb.Append("<legacyDrawing r:id=\"rIdNotes\"/>");
-        sb.Append("</worksheet>");
+        sb.Append(rest).Append("</worksheet>");
         return sb.ToString();
     }
 

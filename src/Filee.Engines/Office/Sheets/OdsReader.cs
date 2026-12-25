@@ -172,6 +172,7 @@ internal sealed class OdsReader
             var sheet = reader.ReadTable(table);
             sheet.Visibility = hides ? SheetVisibility.Hidden : SheetVisibility.Visible;
             sheet.PageSetup = reader.PageSetup((string?)tableStyle?.Attribute(Style + "master-page-name") ?? "Default");
+            sheet.RightToLeft = whole && (string?)tableStyle?.Element(Style + "table-properties")?.Attribute(Style + "writing-mode") == "rl-tb";
             sheet.PrintArea.AddRange(PrintRanges((string?)table.Attribute(Table + "print-ranges")));
             book.Sheets.Add(sheet);
         }
@@ -314,7 +315,7 @@ internal sealed class OdsReader
     {
         if (!_masterPages.TryGetValue(masterName, out var master)
             || (string?)master.Attribute(Style + "page-layout-name") is not { } layoutName || !_pageLayouts.TryGetValue(layoutName, out var layout))
-            return new SheetPageSetup();
+            return SheetPageSetup.Unset;
         var page = layout.Element(Style + "page-layout-properties");
         double Length(XElement? element, string name, double fallback) => Points((string?)element?.Attribute(Fo + name)) is { } points and >= 0 and < 14_400 ? points : fallback;
         var setup = new SheetPageSetup();
@@ -395,32 +396,61 @@ internal sealed class OdsReader
         };
     }
 
-    /// <summary>The paragraphs of a header region as Excel codes: text (ampersands doubled) and the fields.</summary>
-    private static string? HeaderCode(XElement? region)
+    /// <summary>
+    /// The paragraphs of a header region as Excel codes: text (ampersands doubled) and the fields; for another
+    /// spreadsheet with the fonts too.
+    /// </summary>
+    private string? HeaderCode(XElement? region)
     {
         if (region is null)
             return null;
         var sb = new StringBuilder();
+        var written = new HeaderPiece("", HeaderField.None, 0, false, false, false, false, false, 0, null, null, null);
+        var plain = written;
         var paragraphs = region.Elements(Text + "p").ToList();
         for (var i = 0; i < paragraphs.Count && sb.Length < MaxHeaderCharacters; i++)
         {
             if (i > 0)
                 sb.Append('\n');
-            HeaderInline(paragraphs[i], sb);
+            HeaderInline(paragraphs[i], sb, plain, ref written);
         }
+        HeaderFooterText.Switch(sb, written, plain, _book!.DefaultFontSize); // the next region starts afresh
         if (sb.Length > MaxHeaderCharacters)
             sb.Length = MaxHeaderCharacters;
         return sb.ToString();
     }
 
-    private static void HeaderInline(XElement element, StringBuilder sb)
+    /// <param name="font">The font of the element's text.</param>
+    /// <param name="written">The font the codes so far have switched to.</param>
+    private void HeaderInline(XElement element, StringBuilder sb, HeaderPiece font, ref HeaderPiece written)
     {
+        if (_whole && Find("text", (string?)element.Attribute(Text + "style-name")) is { } style)
+        {
+            var props = new StyleProperties();
+            props.Apply(style);
+            var run = props.ToRun();
+            font = font with
+            {
+                Bold = run.Bold ?? font.Bold,
+                Italic = run.Italic ?? font.Italic,
+                Underline = run.Underline ?? font.Underline,
+                Strike = run.Strike ?? font.Strike,
+                Script = run.Script ?? font.Script,
+                Font = run.FontName ?? font.Font,
+                Size = run.FontSize ?? font.Size,
+                Color = run.Color ?? font.Color,
+            };
+        }
         foreach (var node in element.Nodes())
         {
             if (sb.Length >= MaxHeaderCharacters)
                 return;
-            if (node is XText text)
+            if (node is XText { Value.Length: > 0 } text)
+            {
+                HeaderFooterText.Switch(sb, written, font, _book!.DefaultFontSize);
+                written = font;
                 sb.Append(text.Value.Replace("&", "&&", StringComparison.Ordinal));
+            }
             else if (node is XElement child)
             {
                 var code = child.Name.LocalName switch
@@ -428,7 +458,7 @@ internal sealed class OdsReader
                     "page-number" => "&P",
                     "page-count" => "&N",
                     "sheet-name" => "&A",
-                    "file-name" => (string?)child.Attribute(Text + "display") == "full" ? "&Z&F" : "&F",
+                    "file-name" => (string?)child.Attribute(Text + "display") switch { "full" => "&Z&F", "path" when _whole => "&Z", _ => "&F" },
                     "title" => "&F",
                     "date" => "&D",
                     "time" => "&T",
@@ -437,9 +467,15 @@ internal sealed class OdsReader
                     _ => null,
                 };
                 if (code is not null && child.Name.Namespace == Text)
+                {
+                    HeaderFooterText.Switch(sb, written, font, _book!.DefaultFontSize);
+                    written = font;
                     sb.Append(code);
+                }
                 else
-                    HeaderInline(child, sb);
+                {
+                    HeaderInline(child, sb, font, ref written);
+                }
             }
         }
     }
@@ -896,7 +932,7 @@ internal sealed class OdsReader
         }
         sheet.Drawings.AddRange(drawings.Drawings);
         _conditional.Finish(table, sheet);
-        sheet.FrozenRows = _frozenRows.TryGetValue(name, out var frozen) ? frozen : headerRows;
+        sheet.FrozenRows = _frozenRows.TryGetValue(name, out var frozen) ? frozen : _whole ? 0 : headerRows;
         if (firstHeaderRow is { } firstRow && lastHeaderRow is { } lastRow)
             sheet.TitleRows = (firstRow, lastRow);
         if (firstHeaderColumn is { } firstColumn && lastHeaderColumn is { } lastColumn)

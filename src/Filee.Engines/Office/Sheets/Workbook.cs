@@ -127,10 +127,10 @@ internal sealed class Worksheet(string name)
     /// <summary>0-based rows that start a new printed page (page breaks set in Excel: Page Layout → Breaks).</summary>
     public SortedSet<int> RowBreaks { get; } = [];
 
-    // ───────────── Printing (SheetPrinter); the writers to other spreadsheet formats leave these out ─────────────
+    // ───────────── Printing (SheetPrinter, and the writers to other spreadsheet formats) ─────────────
 
     /// <summary>Paper, margins, scaling, print options, headers and footers (Page Layout → Page Setup).</summary>
-    public SheetPageSetup PageSetup { get; set; } = new();
+    public SheetPageSetup PageSetup { get; set; } = SheetPageSetup.Unset;
 
     /// <summary>The print area (Page Layout → Print Area), one or more ranges printed one after the other; empty = the used range.</summary>
     public List<CellRange> PrintArea { get; } = [];

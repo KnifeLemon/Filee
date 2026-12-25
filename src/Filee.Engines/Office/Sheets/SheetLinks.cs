@@ -192,6 +192,14 @@ internal static partial class SheetLinks
         return range.Top == range.Bottom && range.Left == range.Right ? first : first + ":" + SheetComments.CellName(range.Bottom, range.Right);
     }
 
+    /// <summary>Cells in A1 notation that stay where they are when a formula moves: "$B$2", "$A$1:$C$3".</summary>
+    public static string Fixed(CellRange range)
+    {
+        static string Cell(int row, int column) => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"${XlsxWriter.ColumnName(column)}${row + 1}");
+        var first = Cell(range.Top, range.Left);
+        return range.Top == range.Bottom && range.Left == range.Right ? first : first + ":" + Cell(range.Bottom, range.Right);
+    }
+
     /// <summary>
     /// The link of each cell with something in it, for a format that has links in cells instead of on ranges; the first
     /// one where several meet. Links on no such cell are left out of it and counted.

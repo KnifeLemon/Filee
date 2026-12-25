@@ -425,6 +425,8 @@ internal static class XlsLayout
         double? left = null, right = null, top = null, bottom = null, header = null, footer = null;
         bool hCenter = false, vCenter = false, grid = false, headings = false;
         string? headerText = null, footerText = null;
+        SheetHeaderFooter? moreHeaders = null;
+        var comments = SheetCommentsPrint.None;
         var frozen = false;
         var splitRow = 0;
         int? noteObject = null; // the note whose text comes next
@@ -526,6 +528,8 @@ internal static class XlsLayout
                         overThenDown = (flags & 0x01) != 0;
                         portrait = (flags & 0x02) != 0 || (flags & 0x40) != 0;
                         usePage = (flags & 0x80) != 0;
+                        if (cells is { Rich: true } && biff8 && (flags & 0x20) != 0)
+                            comments = (flags & 0x200) != 0 ? SheetCommentsPrint.AtEnd : SheetCommentsPrint.AsDisplayed;
                         header = Inches(data, 16);
                         footer = Inches(data, 24);
                         break;
@@ -559,6 +563,12 @@ internal static class XlsLayout
                     break;
                 case 0x0015 when biff8 && data.Length >= 3:
                     footerText = LongString(data, 0);
+                    break;
+                case 0x089C when biff8 && cells is { Rich: true }: // HEADERFOOTER
+                    moreHeaders = MoreHeaders(data) ?? moreHeaders;
+                    break;
+                case 0x0866 when cells is { Rich: true }: // HFPICTURE: the pictures of headers and footers
+                    sheet.NotRead[SpreadsheetConverter.PrintPart] = 1;
                     break;
                 case 0x001B or 0x001A when data.Length >= 2: // HORIZONTALPAGEBREAKS, VERTICALPAGEBREAKS
                     {
@@ -652,7 +662,8 @@ internal static class XlsLayout
             CenterVertically = vCenter,
             PrintGridLines = grid,
             PrintHeadings = headings,
-            HeaderFooter = new SheetHeaderFooter { OddHeader = headerText, OddFooter = footerText },
+            HeaderFooter = (moreHeaders ?? new SheetHeaderFooter()) with { OddHeader = headerText, OddFooter = footerText },
+            Comments = comments,
         };
         foreach (var (chart, where) in placed)
         {
@@ -754,6 +765,52 @@ internal static class XlsLayout
             if (chart is not null)
                 _budget.Charge(chart);
             return chart;
+        }
+    }
+
+    /// <summary>
+    /// HEADERFOOTER ([MS-XLS] 2.4.137): the headers and footers of even pages and the first one; null for a custom view's
+    /// and for a damaged one. The specification doesn't say whether a text of no characters is there with its length
+    /// or not at all: what fills the record is right.
+    /// </summary>
+    private static SheetHeaderFooter? MoreHeaders(byte[] data)
+    {
+        const int Texts = 38;
+        if (data.Length < Texts || data.AsSpan(12, 16).ContainsAnyExcept((byte)0))
+            return null;
+        int U(int at) => BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(at));
+        var flags = U(28);
+        var texts = Read(empty: false) ?? Read(empty: true);
+        return new SheetHeaderFooter
+        {
+            DifferentOddEven = texts is not null && (flags & 0x01) != 0,
+            DifferentFirst = texts is not null && (flags & 0x02) != 0,
+            ScaleWithDocument = (flags & 0x04) != 0,
+            AlignWithMargins = (flags & 0x08) != 0,
+            EvenHeader = texts?[0],
+            EvenFooter = texts?[1],
+            FirstHeader = texts?[2],
+            FirstFooter = texts?[3],
+        };
+
+        string?[]? Read(bool empty)
+        {
+            var texts = new string?[4];
+            var at = Texts;
+            for (var i = 0; i < 4; i++)
+            {
+                var length = U(30 + i * 2);
+                if (length == 0 && !empty)
+                    continue;
+                if (at + 3 > data.Length || U(at) != length)
+                    return null;
+                var end = at + 3 + length * ((data[at + 2] & 0x01) != 0 ? 2 : 1);
+                if (end > data.Length)
+                    return null;
+                texts[i] = LongString(data, at);
+                at = end;
+            }
+            return at == data.Length ? texts : null;
         }
     }
 

@@ -486,7 +486,7 @@ internal static class XlsWriter
         w.Record(0x0081, U16(0x04C1 | (setup.FitToPage ? 0x0100 : 0))); // WSBOOL
         Breaks(w, 0x001B, sheet.RowBreaks.Where(r => r is > 0 and < MaxRows), MaxColumns - 1); // HORIZONTALPAGEBREAKS
         Breaks(w, 0x001A, sheet.ColumnBreaks.Where(c => c is > 0 and < MaxColumns), MaxRows - 1); // VERTICALPAGEBREAKS
-        PageSetup(w, setup);
+        PageSetup(w, book, setup);
 
         var defColWidth = w.Position;
         w.Record(0x0055, U16(Math.Clamp(sheet.BaseColumnWidth ?? 8, 0, 255))); // DEFCOLWIDTH
@@ -640,10 +640,11 @@ internal static class XlsWriter
             w.Record(id, [.. U16(chunk.Length), .. chunk.SelectMany(b => (byte[])[.. U16(b), .. U16(0), .. U16(end)])]);
     }
 
-    private static void PageSetup(RecordWriter w, SheetPageSetup setup)
+    private static void PageSetup(RecordWriter w, Workbook book, SheetPageSetup setup)
     {
-        w.Record(0x0014, HeaderFooter(setup.HeaderFooter.OddHeader)); // HEADER
-        w.Record(0x0015, HeaderFooter(setup.HeaderFooter.OddFooter)); // FOOTER
+        var texts = setup.HeaderFooter;
+        w.Record(0x0014, HeaderFooter(book, texts.OddHeader)); // HEADER
+        w.Record(0x0015, HeaderFooter(book, texts.OddFooter)); // FOOTER
         w.Record(0x0083, U16(setup.CenterHorizontally ? 1 : 0)); // HCENTER
         w.Record(0x0084, U16(setup.CenterVertically ? 1 : 0)); // VCENTER
         w.Record(0x0026, Inches(setup.LeftMargin)); // LEFTMARGIN
@@ -651,29 +652,41 @@ internal static class XlsWriter
         w.Record(0x0028, Inches(setup.TopMargin)); // TOPMARGIN
         w.Record(0x0029, Inches(setup.BottomMargin)); // BOTTOMMARGIN
         // SETUP: paper, scale, first page number, fit to pages, page order, orientation; 600 dpi, one copy.
-        var flags = (setup.OverThenDown ? 0x01 : 0) | (setup.Landscape ? 0 : 0x02) | (setup.FirstPageNumber is not null ? 0x80 : 0);
-        w.Record(0x00A1, [.. U16(PaperCode(setup)), .. U16(Math.Clamp(setup.Scale, 10, 400)), .. U16((ushort)(short)Math.Clamp(setup.FirstPageNumber ?? 1, short.MinValue, short.MaxValue)),
+        var flags = (setup.OverThenDown ? 0x01 : 0) | (setup.Landscape ? 0 : 0x02) | (setup.FirstPageNumber is not null ? 0x80 : 0)
+            | setup.Comments switch { SheetCommentsPrint.AsDisplayed => 0x20, SheetCommentsPrint.AtEnd => 0x220, _ => 0 };
+        var paper = Paper.Code(setup.PaperWidth, setup.PaperHeight); // 0: the printer's
+        if (paper == 0)
+            book.LeaveOut(SpreadsheetConverter.PrintPart);
+        w.Record(0x00A1, [.. U16(paper), .. U16(Math.Clamp(setup.Scale, 10, 400)), .. U16((ushort)(short)Math.Clamp(setup.FirstPageNumber ?? 1, short.MinValue, short.MaxValue)),
             .. U16(Math.Clamp(setup.FitWidth, 0, 32_767)), .. U16(Math.Clamp(setup.FitHeight, 0, 32_767)), .. U16(flags), .. U16(600), .. U16(600),
             .. Inches(setup.HeaderMargin), .. Inches(setup.FooterMargin), .. U16(1)]);
+        if (texts.Pictures.Count > 0)
+            book.LeaveOut(SpreadsheetConverter.PrintPart);
+        if (texts.DifferentFirst || texts.DifferentOddEven || !texts.ScaleWithDocument || !texts.AlignWithMargins)
+            w.Record(0x089C, MoreHeaders(book, texts));
+    }
+
+    /// <summary>
+    /// HEADERFOOTER ([MS-XLS] 2.4.137): the headers and footers of even pages and the first one. The specification
+    /// doesn't say whether a text of no characters is there at all, so all four always have some: pages like the others
+    /// repeat their texts, and an empty text is a centre section with nothing in it.
+    /// </summary>
+    private static byte[] MoreHeaders(Workbook book, SheetHeaderFooter texts)
+    {
+        string Text(string? code) => string.IsNullOrEmpty(code) ? "&C" : HeaderFooterText.Fit(book, code);
+        string[] all =
+        [
+            Text(texts.DifferentOddEven ? texts.EvenHeader : texts.OddHeader), Text(texts.DifferentOddEven ? texts.EvenFooter : texts.OddFooter),
+            Text(texts.DifferentFirst ? texts.FirstHeader : texts.OddHeader), Text(texts.DifferentFirst ? texts.FirstFooter : texts.OddFooter),
+        ];
+        var flags = 0x01 | 0x02 | (texts.ScaleWithDocument ? 0x04 : 0) | (texts.AlignWithMargins ? 0x08 : 0);
+        return [.. U16(0x089C), .. new byte[10], .. new byte[16], .. U16(flags), .. all.SelectMany(text => U16(text.Length)), .. all.SelectMany(UnicodeString)];
     }
 
     /// <summary>A header or footer (255 characters at most); an empty record for none.</summary>
-    private static byte[] HeaderFooter(string? text) =>
-        string.IsNullOrEmpty(text) ? [] : UnicodeString(text.Length > 255 ? text[..255] : text);
+    private static byte[] HeaderFooter(Workbook book, string? text) => string.IsNullOrEmpty(text) ? [] : UnicodeString(HeaderFooterText.Fit(book, text));
 
     private static byte[] Inches(double points) => BitConverter.GetBytes(double.IsFinite(points) ? Math.Clamp(points, 0, 49 * 72) / 72 : 0.75);
-
-    /// <summary>The SETUP paper code of the page setup's paper; 0 (the printer's) for a size without one.</summary>
-    private static int PaperCode(SheetPageSetup setup)
-    {
-        var (width, height) = (Math.Min(setup.PaperWidth, setup.PaperHeight), Math.Max(setup.PaperWidth, setup.PaperHeight));
-        for (var code = 1; code <= 70; code++)
-        {
-            if (Paper.FromCode(code) is { } paper && Math.Abs(paper.Width - width) < 1 && Math.Abs(paper.Height - height) < 1)
-                return code;
-        }
-        return 0;
-    }
 
     // ───────────────────────── Formats ─────────────────────────
 
