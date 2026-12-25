@@ -1133,7 +1133,8 @@ the text the spreadsheet shows, the value behind it and its Excel number format.
   elements; XLSB records count as elements, a record the reader takes apart holds at most 1 MB); ODS repeats expand
   to at most 20,000,000 cells.
 - Only for another spreadsheet (`whole` in the readers) hidden sheets, hyperlinks, formulas, filters, tables, data
-  validations, defined names and the rich text, notes and first and even headers of XLS are read; PDF, pictures, CSV, HTML and documents are made from what a workbook shows.
+  validations, defined names and the rich text, notes and first and even headers of XLS are read; PDF, pictures, CSV,
+  HTML and documents are made from what a workbook shows.
 - Hyperlinks (`SheetLinks.cs`, `XlsLinks.cs`): http, https, mailto, relative and file paths and places in the workbook,
   with their tooltip, on a cell or a range; also `HYPERLINK("...")` with a written-out address. Other schemes and places on
   sheets that aren't there are dropped and counted. OpenDocument has links on texts only: a number gets a HYPERLINK

@@ -190,6 +190,10 @@ internal static partial class OdsWriter
         /// <summary>The height of one line by its cell's style.</summary>
         private readonly Dictionary<CellStyle, double> _lines = new(ReferenceEqualityComparer.Instance);
 
+        /// <summary>The style asked for last, and its line, or 0 when its text wraps or is turned: neighbours mostly look alike.</summary>
+        private CellStyle? _last;
+        private double _lastLine;
+
         /// <param name="merged">Whether the cell of a column is merged with others: such cells don't count.</param>
         /// <param name="width">The width of a column in points.</param>
         public (double Points, bool Own) Of(int row, bool empty, Func<int, bool> merged, Func<int, double> width)
@@ -199,21 +203,27 @@ internal static partial class OdsWriter
             if (sheet.AutoRowHeights.TryGetValue(row, out var stored) && stored > 0)
                 return (stored, false);
             var height = _standard;
-            foreach (var (column, cell) in empty ? [] : sheet.Rows.GetValueOrDefault(row) ?? [])
+            if (!empty && sheet.Rows.TryGetValue(row, out var cells))
             {
-                if (cell.Text.Length > 0 && !merged(column))
-                    height = Math.Max(height, Needed(cell, column));
+                foreach (var (column, cell) in cells)
+                {
+                    if (cell.Text.Length > 0 && Needed(cell, column, width) is var needed && needed > height && !merged(column))
+                        height = needed;
+                }
             }
             return (SheetRowHeights.Shown(height), false);
+        }
 
-            double Needed(SheetCell cell, int column)
+        private double Needed(SheetCell cell, int column, Func<int, double> width)
+        {
+            var style = cell.Style;
+            if (cell.Runs is null && !ReferenceEquals(style, _last))
             {
-                if (cell.Runs is not null || cell.Style.Rotation != 0 || CellText.Wraps(cell.Style))
-                    return SheetRowHeights.CellHeight(book, cell, width(column), fonts);
-                if (!_lines.TryGetValue(cell.Style, out var line))
-                    _lines[cell.Style] = line = SheetRowHeights.CellHeight(book, cell, 0, fonts);
-                return line;
+                (_last, _lastLine) = (style, 0);
+                if (style.Rotation == 0 && !CellText.Wraps(style) && !_lines.TryGetValue(style, out _lastLine))
+                    _lines[style] = _lastLine = SheetRowHeights.CellHeight(book, cell, 0, fonts);
             }
+            return cell.Runs is null && _lastLine > 0 ? _lastLine : SheetRowHeights.CellHeight(book, cell, width(column), fonts);
         }
     }
 }

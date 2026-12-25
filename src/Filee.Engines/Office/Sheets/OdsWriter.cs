@@ -214,10 +214,11 @@ internal static partial class OdsWriter
         }
 
         var full = covered.Select(c => c.Item1).Concat(extraRows).ToHashSet(); // rows with something besides their cells
+        Func<int, double> widths = Points;
         for (var r = 0; r <= bottom;)
         {
             var empty = IsEmptyRow(sheet, r, full);
-            var height = heights.Of(r, empty, column => anchors.ContainsKey((r, column)) || covered.Contains((r, column)), Points);
+            var height = heights.Of(r, empty, column => anchors.ContainsKey((r, column)) || covered.Contains((r, column)), widths);
             var collapsed = sheet.HiddenRows.Contains(r);
             var visibility = !collapsed ? "" : filtered.Contains(r) ? " table:visibility=\"filter\"" : " table:visibility=\"collapse\"";
             var (breaks, end) = rows.From(r);
@@ -229,7 +230,7 @@ internal static partial class OdsWriter
                 // Runs of empty rows alike become one repeated row.
                 var count = 1;
                 while (r + count <= bottom && r + count < end && IsEmptyRow(sheet, r + count, full) && sheet.HiddenRows.Contains(r + count) == collapsed && filtered.Contains(r + count) == filtered.Contains(r) &&
-                       heights.Of(r + count, true, _ => false, Points) == height)
+                       heights.Of(r + count, true, _ => false, widths) == height)
                     count++;
                 sb.Append(CultureInfo.InvariantCulture, $"<table:table-row table:style-name=\"{styles.Row(height, breaks)}\"{Repeated("rows", count)}{visibility}>");
                 EmptyCells(sb, validated, right);
