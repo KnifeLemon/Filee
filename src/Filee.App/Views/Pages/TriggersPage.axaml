@@ -160,14 +160,14 @@
                     <ToggleSwitch DockPanel.Dock="Right" OnContent="{x:Null}" OffContent="{x:Null}" MinWidth="0" Margin="12,0,0,0"
                                   VerticalAlignment="Center" IsChecked="{Binding Clipboard}"
                                   AutomationProperties.Name="{DynamicResource triggers.clipboard}"
-                                  AutomationProperties.HelpText="{DynamicResource triggers.clipboard_note}" />
+                                  AutomationProperties.HelpText="{Binding ClipboardNote}" />
                     <DockPanel HorizontalAlignment="Left" VerticalAlignment="Center">
-                      <Button DockPanel.Dock="Right" Classes="icon info" Margin="0,-3" ToolTip.Tip="{DynamicResource triggers.clipboard_note}"
-                              AutomationProperties.Name="{DynamicResource triggers.clipboard_note}">
+                      <Button DockPanel.Dock="Right" Classes="icon info" Margin="0,-3" ToolTip.Tip="{Binding ClipboardNote}"
+                              AutomationProperties.Name="{Binding ClipboardNote}">
                         <PathIcon Width="14" Height="14" Data="{StaticResource Icon.Info}" />
                         <Button.Flyout>
                           <Flyout Placement="BottomEdgeAlignedLeft">
-                            <TextBlock Classes="caption" MaxWidth="320" TextWrapping="Wrap" Text="{DynamicResource triggers.clipboard_note}" />
+                            <TextBlock Classes="caption" MaxWidth="320" TextWrapping="Wrap" Text="{Binding ClipboardNote}" />
                           </Flyout>
                         </Button.Flyout>
                       </Button>
