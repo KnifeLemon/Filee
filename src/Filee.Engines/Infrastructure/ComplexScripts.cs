@@ -27,6 +27,7 @@ using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
 using Filee.Core.Conversion;
+using Filee.Engines.Data;
 using Filee.Engines.Hwp.Hwpx;
 using Filee.Engines.Office.Sheets;
 
@@ -370,6 +371,7 @@ internal static partial class ComplexScripts
             }
             return format is "txt" or "md" or "html" or "csv" or "tsv" or "fb2" or "rtf" or "rst" or "tex" or "org" or "adoc"
                 or "typ" or "mediawiki" or "dbk" or "textile" or "man" or "opml"
+                || (format == "xml" && EInvoice.IsInvoice(path))
                 ? FindInText(path, classifier, skipBelow)
                 : null; // binary formats (HWP, DOC, MOBI, ...): left to the engines
         }

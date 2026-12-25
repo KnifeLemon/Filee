@@ -48,7 +48,8 @@
    only starts from raster images (`ImageSourcesOnly`), and PDF → PPTX picture slides are only ever a route of their
    own (`DirectOnly`), never a step of a longer one. An envelope (a signed `.p7m`) is planned from the file inside
    it: its engine (`IEnvelopeOpener`) names that file's format, and the route opens it first, then goes on from there
-   (`RoutePlanner.PlanThrough`: P7M → PDF → PNG).
+   (`RoutePlanner.PlanThrough`: P7M → PDF → PNG). An XML file that is an electronic invoice (`IInvoiceCheck`) may take
+   edges other XML can't (`Invoice`), which lay it out as a page.
 5. **Run** – `JobQueue` runs steps with per-engine concurrency limits. Intermediate files live in a work folder only
    the user can open (`WorkFolders.Root`: `%TEMP%\Filee` on Windows; `~/.cache/filee` on Linux and
    `~/Library/Caches/Filee` on macOS, mode 700, because `/tmp` is shared by every user); final outputs are named by `OutputPathResolver` (pattern, folder, conflict policy; the source is never overwritten).

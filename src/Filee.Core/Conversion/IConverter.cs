@@ -68,11 +68,15 @@ namespace Filee.Core.Conversion;
 /// WeasyPrint's HTML → PDF serves pages, Markdown and e-mails, which become HTML first, but must not become a hop for
 /// a Word document or an e-book that the HTML writers could also turn into a page.
 /// </param>
+/// <param name="Invoice">
+/// The edge lays an electronic invoice out as a page. It is used only for a file that is one (<see cref="IInvoiceCheck"/>):
+/// other files of the same format are data, and their routes don't know the edge.
+/// </param>
 public readonly record struct ConversionEdge(
     string From, string To, int Cost = 10, bool ImageSourcesOnly = false, bool NotForImageSources = false,
     bool DirectOnly = false, bool FrameSequence = false, bool Unshaped = false, bool MotionPhoto = false, bool LivePhoto = false,
     bool Ocr = false, bool Caption = false, bool Translate = false, bool Metadata = false, bool Upscale = false,
-    IReadOnlyList<string>? Sources = null);
+    IReadOnlyList<string>? Sources = null, bool Invoice = false);
 
 /// <summary>
 /// A conversion an engine refuses with a reason the user can act on, shown in their language (the file's
@@ -263,6 +267,17 @@ public interface ITextShapingCheck
     /// </summary>
     /// <param name="sourceFormat">Format id of the file.</param>
     TextScripts ScanScripts(string sourcePath, string sourceFormat);
+}
+
+/// <summary>
+/// An engine that tells electronic invoices from other files of the same format (XML). <see cref="JobQueue"/> asks before
+/// planning: only the routes of an invoice take the <see cref="ConversionEdge.Invoice"/> edges.
+/// </summary>
+public interface IInvoiceCheck
+{
+    /// <summary>True for an electronic invoice Filee reads. Quick: it looks at the start of the file only.</summary>
+    /// <param name="format">Format id of the file.</param>
+    bool IsInvoice(string path, string format);
 }
 
 /// <summary>
