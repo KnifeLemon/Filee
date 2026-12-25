@@ -483,7 +483,7 @@ internal sealed partial class XlsbReader
         }
         XlsxDrawing.LinkTexts(result);
         result.CellPicturesLeftOut = _cellPictures.LeftOut;
-        // Hidden sheets are read only when a conditional format's formula points to them.
+        // Hidden sheets are read only when a conditional format's formula points to them, or a chart without values.
         if (hidden.Count > 0 && ConditionalFormatting.SheetsPointedTo(result) is { Count: > 0 } wanted)
         {
             foreach (var entry in hidden.Where(entry => wanted.Contains(entry.Name)))
@@ -493,6 +493,7 @@ internal sealed partial class XlsbReader
                     result.FormulaSheets.Add(ReadSheet(entry.Name, relationship.Target));
             }
         }
+        XlsxDrawing.FillCharts(result, _charts);
         return result;
     }
 

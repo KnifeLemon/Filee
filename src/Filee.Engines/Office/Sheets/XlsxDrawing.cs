@@ -315,7 +315,8 @@ internal sealed class XlsxDrawing
             return;
         }
         var target = _package.Target(_part, (string?)(data?.Element(ChartReader.C + "chart") ?? data?.Element(ChartReader.Cx + "chart"))?.Attribute(R + "id"));
-        var read = ChartReader.Read(target is null ? null : _package.Part(target)?.Root, _colors, _themeFont);
+        var root = target is null ? null : _package.Part(target)?.Root;
+        var read = ChartReader.Read(root, _colors, _themeFont);
         if (read.Chart is not { } chart)
         {
             LeftOut(read.LeftOut ?? "charts");
@@ -324,7 +325,11 @@ internal sealed class XlsxDrawing
         if (_read)
         {
             _charts?.Charge(chart);
-            var placed = Placed(new SheetChart(chart, box.Row, box.Column, box.X, box.Y, box.Width, box.Height), box, space, frame.Element(_ns + "xfrm"));
+            var (colors, font) = (_colors, _themeFont);
+            var placed = Placed(new SheetChart(chart, box.Row, box.Column, box.X, box.Y, box.Width, box.Height)
+            {
+                Uncached = read.Uncached is { } missing ? new UncachedChart(missing, cells => ChartReader.Read(root, colors, font, cells).Chart) : null,
+            }, box, space, frame.Element(_ns + "xfrm"));
             Add(placed);
             UserShapes(target!, box, placed.Part, frame.Element(_ns + "xfrm")?.Element(A + "ext"));
         }
@@ -717,6 +722,97 @@ internal sealed class XlsxDrawing
                 };
                 sheet.Drawings[i] = shape with { Text = text with { Paragraphs = [paragraph] } };
             }
+        }
+    }
+
+    // ───────────────────────── Charts without values ─────────────────────────
+
+    /// <summary>
+    /// Reads the charts again whose references came without values, with the cells of <paramref name="book"/>'s sheets
+    /// (<see cref="Workbook.FormulaSheets"/> too), as Excel does when it opens such a file.
+    /// </summary>
+    internal static void FillCharts(Workbook book, ChartBudget charts)
+    {
+        Dictionary<string, Worksheet>? sheets = null;
+        var used = new Dictionary<Worksheet, CellRange?>();
+        long looked = 0;
+        foreach (var sheet in book.Sheets)
+        {
+            for (var i = 0; i < sheet.Drawings.Count; i++)
+            {
+                if (sheet.Drawings[i] is SheetChart { Uncached: { } uncached } drawn && Fill(uncached, sheet) is { } chart)
+                    sheet.Drawings[i] = drawn with { Chart = chart, Uncached = null };
+            }
+        }
+        foreach (var (_, sheet) in book.ChartSheets)
+        {
+            if (sheet.UncachedChart is not { } uncached)
+                continue;
+            sheet.Chart = Fill(uncached, sheet) ?? sheet.Chart;
+            sheet.UncachedChart = null;
+        }
+
+        Chart? Fill(UncachedChart uncached, Worksheet own)
+        {
+            var chart = uncached.Read((formula, visibleOnly, most) => Area(formula, own, visibleOnly, most));
+            if (chart is not null)
+                charts.Charge(chart);
+            return chart;
+        }
+
+        ChartCellArea? Area(string formula, Worksheet own, bool visibleOnly, int most)
+        {
+            if (sheets is null)
+            {
+                sheets = new Dictionary<string, Worksheet>(StringComparer.OrdinalIgnoreCase);
+                foreach (var one in book.Sheets.Concat(book.FormulaSheets))
+                    sheets.TryAdd(one.Name, one);
+            }
+            // The reference itself, or a defined name that stands for one (or for another name).
+            for (var step = 0; step < 4; step++)
+            {
+                var (name, reference) = SheetLinks.SplitSheet(formula.TrimStart('=').Trim());
+                if (XlsxReader.References(formula) is { Count: > 0 } ranges)
+                    return ranges is [var only] && (name is null ? own : sheets.GetValueOrDefault(name)) is { } sheet ? CellsOf(sheet, only, visibleOnly, most) : null;
+                var names = name is not null && sheets.TryGetValue(name, out var scope) ? scope.Names : own.Names;
+                if (!names.TryGetValue(reference, out var formulaOf) && !book.Names.TryGetValue(reference, out formulaOf))
+                    return null;
+                formula = formulaOf;
+            }
+            return null;
+        }
+
+        ChartCellArea? CellsOf(Worksheet sheet, CellRange range, bool visibleOnly, int most)
+        {
+            // Whole columns and rows end with the sheet's cells.
+            if (range.Bottom == SheetPagination.MaxRow || range.Right == SheetPagination.MaxColumn)
+            {
+                if (!used.TryGetValue(sheet, out var all))
+                    used[sheet] = all = sheet.UsedRange();
+                if (all is not { } filled)
+                    return null;
+                range = range with
+                {
+                    Bottom = range.Bottom == SheetPagination.MaxRow ? Math.Max(range.Top, filled.Bottom) : range.Bottom,
+                    Right = range.Right == SheetPagination.MaxColumn ? Math.Max(range.Left, filled.Right) : range.Right,
+                };
+            }
+            var count = (range.Bottom - range.Top + 1L) * (range.Right - range.Left + 1L);
+            if (count > most)
+                throw DocumentLimits.Exceeded($"A chart has more than {DocumentLimits.Count(ChartReader.MaxPoints)} points.");
+            if ((looked += count) > ChartBudget.MaxPoints)
+                throw DocumentLimits.Exceeded($"The document's charts draw more than {DocumentLimits.Count(ChartBudget.MaxPoints)} points.");
+            List<int> rows = [.. Enumerable.Range(range.Top, range.Bottom - range.Top + 1).Where(row => !visibleOnly || !sheet.HiddenRows.Contains(row))];
+            List<int> columns = [.. Enumerable.Range(range.Left, range.Right - range.Left + 1).Where(column => !visibleOnly || !sheet.HiddenColumns.Contains(column))];
+            if (rows.Count == 0 || columns.Count == 0)
+                return null;
+            var cells = new List<SheetCell?>(rows.Count * columns.Count);
+            foreach (var row in rows)
+            {
+                foreach (var column in columns)
+                    cells.Add(sheet.Get(row, column));
+            }
+            return new ChartCellArea(rows.Count, columns.Count, cells);
         }
     }
 

@@ -1,6 +1,7 @@
 // A DrawingML chart part (c:chartSpace, ECMA-376 Part 1, 21.2.2) → the chart model ChartDrawer draws. Everything comes
 // from what the part caches (c:strCache, c:numCache, c:multiLvlStrCache, literals), so no formula is evaluated and no
-// workbook is opened: what Excel, Word and PowerPoint saved is what is drawn.
+// workbook is opened: what Excel, Word and PowerPoint saved is what is drawn. References other programs write without a
+// cache are named (ChartRead.Uncached), and a workbook reads the chart again with its cells (ChartReader.Cells.cs).
 //
 // Read: bar and column (clustered, stacked, 100 %), line (with markers, stacked), area, pie, doughnut, scatter, radar,
 // bubble, stock (high-low lines, up and down bars, drop lines), surface (contour, wireframe, band fills) and bar or pie
@@ -33,7 +34,11 @@ using SkiaSharp;
 namespace Filee.Engines.Charts;
 
 /// <summary>A chart part read: the chart when it can be drawn, else what is left out ("charts").</summary>
-internal readonly record struct ChartRead(Chart? Chart, string? LeftOut);
+internal readonly record struct ChartRead(Chart? Chart, string? LeftOut)
+{
+    /// <summary>The references the chart has no values for: the program that wrote it left them to Excel. Null when there are none.</summary>
+    public IReadOnlyList<string>? Uncached { get; init; }
+}
 
 internal sealed partial class ChartReader
 {
@@ -96,7 +101,8 @@ internal sealed partial class ChartReader
     /// Reads chart part <paramref name="root"/> (its c:chartSpace) with the host's theme colours and body font.
     /// </summary>
     /// <exception cref="Core.Conversion.ConversionRefusedException">The chart has more series or points than Filee draws.</exception>
-    public static ChartRead Read(XElement? root, DrawingColors colors, string? themeFont = null)
+    /// <param name="cells">The cells of the workbook the chart is in, for references without a cache; null when they aren't known.</param>
+    public static ChartRead Read(XElement? root, DrawingColors colors, string? themeFont = null, ChartCellLookup? cells = null)
     {
         if (root is not null && root.Name == Cx + "chartSpace")
             return new ChartReader(root.Element(Cx + "clrMapOvr") is { } exMap ? colors.WithMap(exMap) : colors, themeFont, false).ReadChartEx(root);
@@ -105,7 +111,9 @@ internal sealed partial class ChartReader
         var date1904 = Bool(root.Element(C + "date1904"), false);
         if (root.Element(C + "clrMapOvr") is { } map)
             colors = colors.WithMap(map);
-        return new ChartReader(colors, themeFont, date1904).ReadChart(root, chart, date1904);
+        var reader = new ChartReader(colors, themeFont, date1904) { _cells = cells, _visibleOnly = Bool(chart.Element(C + "plotVisOnly"), true) };
+        var read = reader.ReadChart(root, chart, date1904);
+        return reader._uncached.Count > 0 ? read with { Uncached = [.. reader._uncached] } : read;
     }
 
     private ChartRead ReadChart(XElement root, XElement chart, bool date1904)
@@ -296,7 +304,7 @@ internal sealed partial class ChartReader
         if (ser.Element(C + (scatter ? "xVal" : "cat")) is { } cat)
         {
             if (scatter && (cat.Element(C + "numRef") is not null || cat.Element(C + "numLit") is not null))
-                xValues = Numbers(cat, out _);
+                xValues = Numbers(cat, out _, along: true);
             else
                 (categories, levels) = Labels(cat);
         }
@@ -429,6 +437,8 @@ internal sealed partial class ChartReader
             return null;
         if (tx.Element(C + "v") is { } literal)
             return Cut(literal.Value);
+        if (Uncached(tx.Element(C + "strRef")) is { } area)
+            return FirstText(area);
         var cache = tx.Element(C + "strRef")?.Element(C + "strCache");
         return cache?.Elements(C + "pt").FirstOrDefault()?.Element(C + "v")?.Value is { } name ? Cut(name) : null;
     }
@@ -439,6 +449,8 @@ internal sealed partial class ChartReader
     /// <summary>Category labels of c:cat: text, numbers in their format, or the levels of several (innermost first).</summary>
     private (IReadOnlyList<string?>? Inner, IReadOnlyList<IReadOnlyList<string?>>? Outer) Labels(XElement cat)
     {
+        if (Uncached(cat.Element(C + "strRef") ?? cat.Element(C + "numRef") ?? cat.Element(C + "multiLvlStrRef")) is { } area)
+            return Labels(area);
         if ((cat.Element(C + "strRef")?.Element(C + "strCache") ?? cat.Element(C + "strLit")) is { } strings)
             return (Points(strings, v => Cut(v)), null);
         if ((cat.Element(C + "numRef")?.Element(C + "numCache") ?? cat.Element(C + "numLit")) is { } numbers)
@@ -459,9 +471,12 @@ internal sealed partial class ChartReader
     }
 
     /// <summary>The numbers of c:val, c:yVal or c:xVal (blanks null), with their format code.</summary>
-    private IReadOnlyList<double?> Numbers(XElement? element, out string? format)
+    /// <param name="along">The places along the axis (c:xVal): with a text among the cells they are 1, 2, 3, ....</param>
+    private IReadOnlyList<double?> Numbers(XElement? element, out string? format, bool along = false)
     {
         format = null;
+        if (Uncached(element?.Element(C + "numRef")) is { } area)
+            return Numbers(area, out format, along);
         var cache = element?.Element(C + "numRef")?.Element(C + "numCache") ?? element?.Element(C + "numLit");
         if (cache is null)
             return [];
@@ -570,7 +585,8 @@ internal sealed partial class ChartReader
             var mixed = runs.Any(line => line.Any(run => run.Style != first || run.Raise != 0));
             return new ChartTitle(lines, first, overlay) { Layout = layout, Runs = mixed ? runs : null };
         }
-        if (tx?.Element(C + "strRef")?.Element(C + "strCache")?.Elements(C + "pt").FirstOrDefault()?.Element(C + "v")?.Value is { } cell)
+        if ((Uncached(tx?.Element(C + "strRef")) is { } area ? FirstText(area)
+            : tx?.Element(C + "strRef")?.Element(C + "strCache")?.Elements(C + "pt").FirstOrDefault()?.Element(C + "v")?.Value) is { } cell)
             return new ChartTitle([.. Cut(cell).Split('\n').Take(MaxLines)], style, overlay) { Layout = layout };
         return automatic is null ? null : new ChartTitle([automatic], style, overlay) { Layout = layout };
     }

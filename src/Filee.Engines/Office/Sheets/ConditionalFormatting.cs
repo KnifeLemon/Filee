@@ -130,7 +130,7 @@ internal sealed class ConditionalFormatting(Worksheet sheet, Workbook? book, Dat
         && rule.Ranges.Any(range => range.Overlaps(area));
 
     /// <summary>
-    /// The names of the sheets the rules and sparklines of the workbook's sheets point to, also through defined names: the readers
+    /// The names of the sheets the rules, sparklines and charts without values of the workbook point to, also through defined names: the readers
     /// bring in the hidden ones among them (<see cref="Workbook.FormulaSheets"/>).
     /// </summary>
     public static HashSet<string> SheetsPointedTo(Workbook book)
@@ -145,6 +145,9 @@ internal sealed class ConditionalFormatting(Worksheet sheet, Workbook? book, Dat
                 CellFormula.Mentions(formula, sheets, words);
         }
         foreach (var source in book.Sheets.SelectMany(s => s.Sparklines).SelectMany(s => new[] { s.Source, s.Group?.Dates }).OfType<string>().Distinct())
+            CellFormula.Mentions(source, sheets, words);
+        var charts = book.Sheets.SelectMany(s => s.Drawings).OfType<SheetChart>().Select(c => c.Uncached).Concat(book.ChartSheets.Select(c => c.Sheet.UncachedChart));
+        foreach (var source in charts.SelectMany(c => c?.References ?? []).Distinct())
             CellFormula.Mentions(source, sheets, words);
         foreach (var names in book.Sheets.Select(s => s.Names).Append(book.Names).Where(names => names.Count > 0 && words.Count > 0))
         {

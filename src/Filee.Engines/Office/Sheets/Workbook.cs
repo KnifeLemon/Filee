@@ -209,6 +209,9 @@ internal sealed class Worksheet(string name)
     /// <summary>The chart of a chart sheet (<see cref="Workbook.ChartSheets"/>), printed alone on one page; null for a worksheet.</summary>
     public Charts.Chart? Chart { get; set; }
 
+    /// <summary>What reads <see cref="Chart"/> again with the workbook's cells (<see cref="SheetChart.Uncached"/>).</summary>
+    public UncachedChart? UncachedChart { get; set; }
+
     /// <summary>
     /// Where a chart sheet's chart is anchored (its absolute anchor: points from the corner of the area inside the
     /// margins, and its size), or null. <see cref="Drawings"/> over the chart are placed in the same space.
@@ -498,7 +501,16 @@ internal sealed record SheetPicture(byte[] Data, int Row, int Column, double Off
 
 /// <summary>A chart on a sheet (a graphic frame of a chart part), drawn by ChartDrawer.</summary>
 internal sealed record SheetChart(Charts.Chart Chart, int Row, int Column, double OffsetX, double OffsetY, double Width, double Height)
-    : SheetDrawing(Row, Column, OffsetX, OffsetY, Width, Height);
+    : SheetDrawing(Row, Column, OffsetX, OffsetY, Width, Height)
+{
+    /// <summary>What reads the chart again with the workbook's cells, when the file has no values for some of its references.</summary>
+    public UncachedChart? Uncached { get; init; }
+}
+
+/// <summary>A chart whose file leaves values to the program that opens it.</summary>
+/// <param name="References">The references without values.</param>
+/// <param name="Read">Reads the chart with the cells the workbook gives.</param>
+internal sealed record UncachedChart(IReadOnlyList<string> References, Func<Charts.ChartCellLookup, Charts.Chart?> Read);
 
 /// <summary>A preset shape on a sheet (rectangle, oval, line, arrow, ...), filled and outlined in one colour each.</summary>
 /// <param name="Preset">The a:prstGeom name, one <see cref="Slides.PresetShapes"/> draws.</param>
