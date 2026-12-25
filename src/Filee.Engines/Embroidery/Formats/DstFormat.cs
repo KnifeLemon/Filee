@@ -9,6 +9,8 @@ internal static class DstFormat
 {
     public static EmbroideryPattern Read(byte[] data)
     {
+        if (data.Length < 512 || data[0] != 'L' || data[1] != 'A' || data[2] != ':')
+            throw new InvalidDataException("The file isn't a Tajima DST embroidery design (it has no \"LA:\" header).");
         var metadata = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         var threads = new List<EmbroideryThread>();
         ParseDstHeader(data, metadata, threads);

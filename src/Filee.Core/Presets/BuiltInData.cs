@@ -251,7 +251,7 @@ public static class BuiltInData
         new()
         {
             Id = EmbroideryGroupId,
-            Name = "Embroidery Formats",
+            Name = "Embroidery",
             Kind = PresetKind.Group,
             TargetFormat = Preset.GroupTarget,
             SubPresetIds = ["to-dst", "to-jef", "to-pes", "to-exp", "to-vp3", "to-hus", "to-pec", "to-xxx", "to-sew"],

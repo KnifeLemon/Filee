@@ -85,4 +85,21 @@ internal static class EmbroideryBridge
         }
         return new EmbroiderySource(threads, colors, pattern.Name);
     }
+
+    /// <summary>Renders any of the 52 embroidery formats as SVG for the vector engine.</summary>
+    public static string ToSvg(string format, byte[] data, bool plain = false)
+    {
+        var pattern = EmbroideryCatalog.Read(format, data);
+        var source = ToSource(pattern);
+        var sequins = new List<(int X, int Y)>();
+        for (var i = 0; i < pattern.StitchCount; i++)
+        {
+            var idx = i * StitchStride;
+            if ((EmbroideryCommand)pattern.Stitches[idx + 2] == EmbroideryCommand.SequinEject)
+                sequins.Add((RoundInt(pattern.Stitches[idx]), RoundInt(pattern.Stitches[idx + 1])));
+        }
+        return EmbroiderySvg.Write(source.Threads,
+            t => t < source.Colors.Count ? source.Colors[t] : EmbroiderySvg.Fallback(t),
+            format.ToUpperInvariant(), sequins, plain);
+    }
 }

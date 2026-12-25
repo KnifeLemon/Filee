@@ -174,6 +174,8 @@ internal static class PesFormat
     {
         var metadata = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         var version = ReadString(data, 0, 8);
+        if (version != "#PEC0001" && !version.StartsWith("#PES", StringComparison.Ordinal))
+            throw new InvalidDataException("The file isn't a Brother PES embroidery design (its \"#PES\" header is missing).");
         if (version == "#PEC0001")
         {
             var (pecData, pecCount, pecThreads) = ReadPecBlock(data, 8, metadata, []);

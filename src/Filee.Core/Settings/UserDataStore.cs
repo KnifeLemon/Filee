@@ -1646,7 +1646,7 @@ internal static class SettingsMigrations
         // v157: RIS references (.ris, #2386) learn the data donut; custom claims stay put.
         if (from < 157)
             changed |= LearnExtensions(profiles, out _, ["ris"]);
-        // v158: the embroidery donut's DST / JEF / PES slices become the "Embroidery Formats" folder with nine popular
+        // v158: the embroidery donut's DST / JEF / PES slices become the "Embroidery" folder with nine popular
         //       machine formats; a donut the user rearranged keeps its own slices.
         if (from < 158)
         {
@@ -1660,6 +1660,11 @@ internal static class SettingsMigrations
                 if (!front.SequenceEqual(shipped))
                     continue;
                 embroidery.PresetIds = [.. fresh];
+                changed = true;
+            }
+            if (presets.FirstOrDefault(p => p.Id == BuiltInData.EmbroideryGroupId) is { Name: "Embroidery Formats" } group)
+            {
+                group.Name = "Embroidery";
                 changed = true;
             }
         }

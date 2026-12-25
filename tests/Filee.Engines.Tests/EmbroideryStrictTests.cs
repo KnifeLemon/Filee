@@ -111,6 +111,15 @@ public class EmbroideryStrictTests
     }
 
     [Theory]
+    [MemberData(nameof(AllIds))]
+    public void Every_Embroidery_Format_Renders_As_Svg(string id)
+    {
+        var svg = EmbroideryBridge.ToSvg(id, Write(id, Root));
+        Assert.Contains("<svg", svg);
+        Assert.True(svg.Length > 500, id);
+    }
+
+    [Theory]
     [InlineData("dst")]
     [InlineData("csd")]
     [InlineData("sef")]
