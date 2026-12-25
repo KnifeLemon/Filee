@@ -75,6 +75,28 @@ internal sealed record LineRoom(float Top, IReadOnlyList<(float Start, float End
     }
 }
 
+/// <summary>The room an object at a line's start needs: its width between the line's indents.</summary>
+/// <param name="Left">The line's indent from the column's left edge.</param>
+/// <param name="Right">The line's indent from the column's right edge.</param>
+internal readonly record struct LineNeed(float Width, float Left, float Right)
+{
+    /// <summary>
+    /// The object fits in the stretch from <paramref name="start"/> to <paramref name="end"/> of a column
+    /// <paramref name="column"/> wide. As for text, the indent counts at the column's edge, and further in where it
+    /// reaches past the object the stretch starts at.
+    /// </summary>
+    public bool Fits(float start, float end, float column)
+    {
+        const float Epsilon = 0.01f;
+        var left = start <= Epsilon ? Left : Math.Max(Left, start);
+        var right = end >= column - Epsilon ? column - Right : Math.Min(column - Right, end);
+        return Width <= right - left + Epsilon;
+    }
+}
+
+/// <summary>Finds a line's room: from its top and height, and what the object it starts with needs (else null).</summary>
+internal delegate LineRoom LineWrap(float top, float height, LineNeed? need);
+
 /// <summary>Lays out paragraphs; one per layout job, sharing its font resolver and shaper (not thread-safe).</summary>
 internal sealed partial class ParagraphLayouter
 {
@@ -185,7 +207,7 @@ internal sealed partial class ParagraphLayouter
     /// a column of another width. Lines from 0 start with the paragraph's first.
     /// </param>
     public ParagraphBox Layout(HParagraph paragraph, float width, string? marker = null, Func<HField, string>? fields = null,
-        Func<HNote, string>? notes = null, Func<float, float, LineRoom>? wrap = null, string? noteNumber = null, int from = 0)
+        Func<HNote, string>? notes = null, LineWrap? wrap = null, string? noteNumber = null, int from = 0)
     {
         var (format, source, language, border, items, advances, starts, breaking, rules, breaks, paragraphLayout) =
             Prepare(paragraph, width, marker, fields, notes, noteNumber);
@@ -233,9 +255,10 @@ internal sealed partial class ParagraphLayouter
             {
                 // The room for a line as high as the one before; once laid out, again for its own height where it is higher.
                 var estimate = lines.Count > 0 ? lines[^1].Height : mark.FontSize * 1.6f;
-                var room = wrap(y, estimate);
+                var need = Need(start, first);
+                var room = wrap(y, estimate, need);
                 var row = Row(room, start, first);
-                if (LineBox.Stacked(row) is var high && high > estimate + Epsilon && wrap(y, high) is var again && !again.Same(room))
+                if (LineBox.Stacked(row) is var high && high > estimate + Epsilon && wrap(y, high, need) is var again && !again.Same(room))
                     (room, row) = (again, Row(again, start, first));
                 lines.AddRange(row);
                 y = room.Top + LineBox.Stacked(row);
@@ -259,9 +282,18 @@ internal sealed partial class ParagraphLayouter
 
         return new ParagraphBox(before, after, lines) { StoredLinesIgnored = ignored, Marker = marker, FloatingAt = source.Floating, Border = border, Width = width };
 
+        // What an object at the start of a line needs; ruby and composed characters are text.
+        LineNeed? Need(int at, bool firstLine)
+        {
+            if (at >= text.Length || !source.Objects.TryGetValue(at, out var item) || item is HTextObject || advances[at] <= Epsilon)
+                return null;
+            var (before, behind) = (paragraphLayout.Left + (firstLine ? paragraphLayout.FirstLine : 0), paragraphLayout.Right);
+            return paragraphLayout.RightToLeft ? new LineNeed(advances[at], behind, before) : new LineNeed(advances[at], before, behind);
+        }
+
         // One row of text from start in the room's stretches, in reading order: a part of the text in each, as much as
         // fits, until a line break or the end. A stretch the next word doesn't fit in is left empty while another
-        // follows; the last takes the text anyway.
+        // follows; the last takes the text anyway. An object that doesn't fit in it either starts the next row.
         List<LineBox> Row(LineRoom room, int from, bool firstLine)
         {
             IEnumerable<(float Start, float End)> spans = room.Spans is { Count: > 0 } stretches ? stretches : [(0f, width)];
@@ -275,6 +307,9 @@ internal sealed partial class ParagraphLayouter
                 var lastSpan = k == order.Count - 1;
                 if (available <= Epsilon && !lastSpan)
                     continue;
+                var need = Need(from, opening);
+                if (need is not null && advances[from] > available + Epsilon && (!lastSpan || row.Count > 0))
+                    continue;
                 var (end, forced) = settings.Wrap == HLineWrap.Break
                     ? Fit(text, breaks, advances, starts, from, available, x => NextStop(settings, opening, x), settings.Condense,
                         settings.AutoSpace, rules, settings.HangPunctuation ? Hangs : null, settings.LineEnds, settings.Room, settings.Align is HAlign.Justify or HAlign.Distribute)
@@ -282,7 +317,7 @@ internal sealed partial class ParagraphLayouter
                 // Broken inside a word because the word is wider than the stretch: it goes on in the next stretch.
                 if (!lastSpan && !forced && end < text.Length && breaks[end] != LineBreak.Allowed)
                     continue;
-                var line = Place(source, ranges, from, end, forced, opening, width, settings, mark);
+                var line = Place(source, ranges, from, end, forced, opening, width, settings, mark, need: need);
                 row.Add(row.Count == 0 ? line : line.Along());
                 from = end;
                 if (forced)
@@ -1092,7 +1127,7 @@ internal sealed partial class ParagraphLayouter
 
     /// <param name="stored">The stored line this line follows, with the paragraph's whole line (WholeLine), or null.</param>
     private LineBox Place(ParagraphText source, LineIndex ranges, int start, int end, bool forced, bool firstLine, float width, Settings settings,
-        TextStyle mark, (HLineSegment Line, HLineSegment First)? stored = null)
+        TextStyle mark, (HLineSegment Line, HLineSegment First)? stored = null, LineNeed? need = null)
     {
         var text = source.Text;
         var contentEnd = end;
@@ -1367,6 +1402,7 @@ internal sealed partial class ParagraphLayouter
         var bookmarks = ranges.Bookmarks(start, end, text.Length).Select(b => (lineLeft + offset, b.Name)).ToList();
         return new LineBox
         {
+            Need = need,
             Start = start,
             End = end,
             Height = height,

@@ -170,6 +170,83 @@ public sealed class FloatingWrapTests : IDisposable
         Assert.Equal(10f, first.Runs.Min(r => r.Positions[0].X), 0.5f);
     }
 
+    /// <summary>A red rectangle in the line of text, its place found by its colour.</summary>
+    private static HShape InLine(int width, int height) => new(HShapeKind.Rectangle) { Width = width, Height = height, Fill = "#FF0000", Line = HBorder.None };
+
+    private static SKRectI Red(SKBitmap pixels)
+    {
+        var area = SKRectI.Empty;
+        for (var y = 0; y < pixels.Height; y++)
+        {
+            for (var x = 0; x < pixels.Width; x++)
+            {
+                if (pixels.GetPixel(x, y) is { Red: > 200, Green: < 60 })
+                    area = area.IsEmpty ? new SKRectI(x, y, x + 1, y + 1) : SKRectI.Union(area, new SKRectI(x, y, x + 1, y + 1));
+            }
+        }
+        return area;
+    }
+
+    [Theory]
+    // Beside a 100 × 60 pt object at the column's left edge (10–110, 20–80) 180 pt are free, less 40 of an indent on the right.
+    [InlineData(170, 0, 110, 20)]
+    [InlineData(200, 0, 10, 80)]
+    [InlineData(170, 4000, 10, 80)]
+    // Wider than the column: nothing to fit beside, but it isn't drawn over the object.
+    [InlineData(285, 0, 10, 80)]
+    public void An_object_in_the_line_too_wide_for_the_room_beside_another_goes_below_it(int width, int indent, int left, int top)
+    {
+        var paragraph = new HParagraph { Format = new HParaFormat(Before: 0, After: 0) with { Right = indent }, MarkFormat = Format() };
+        paragraph.Inlines.Add(Box(10000, 6000, Floating("SQUARE")));
+        paragraph.Inlines.Add(InLine(width * 100, 3000));
+        paragraph.Inlines.Add(new HText(" after", Format()));
+
+        var page = Compose(paragraph)[0];
+
+        using var pixels = Pixels(page);
+        var red = Red(pixels);
+        Assert.InRange(red.Left, left - 1, left + 1);
+        Assert.InRange(red.Top, top - 1, top + 6);
+        Assert.True(Dark(pixels, 60, 50));
+        Assert.Contains(Runs(page), r => r.Text.Contains("after", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void An_object_in_the_line_goes_in_the_stretch_it_fits_and_the_text_before_it_stays()
+    {
+        // 50 pt free on the left of an object at 60–110 and 180 on its right: a 100 pt object goes on the right.
+        var paragraph = new HParagraph { Format = new HParaFormat(Before: 0, After: 0), MarkFormat = Format() };
+        paragraph.Inlines.Add(Box(5000, 6000, Floating("SQUARE", offset: 5000)));
+        paragraph.Inlines.Add(InLine(10000, 3000));
+        using (var pixels = Pixels(Compose(paragraph)[0]))
+            Assert.Equal((110, true), (Red(pixels).Left, Red(pixels).Top < 30));
+
+        // Text, then an object too wide for either: the text stays beside, the object goes below.
+        paragraph = Paragraph("word word ");
+        paragraph.Inlines.Insert(0, Box(5000, 6000, Floating("SQUARE", offset: 5000)));
+        paragraph.Inlines.Add(InLine(20000, 3000));
+        var page = Compose(paragraph)[0];
+        using var below = Pixels(page);
+        Assert.Equal(20 + Ascent, Rows(page)[0].Baseline, 0.05f);
+        Assert.Equal((10, true), (Red(below).Left, Red(below).Top >= 79));
+    }
+
+    [Fact]
+    public void An_object_too_wide_beside_another_goes_on_the_next_page_when_the_page_ends_below_it()
+    {
+        // A body 100 pt high; the object beside the text reaches to 90 of them, so one 30 pt high has no room below it.
+        var small = new HPage(30000, 14000, 1000, 1000, 1000, 1000, 1000, 1000, 0);
+        var paragraph = Paragraph("word ");
+        paragraph.Inlines.Insert(0, Box(10000, 9000, Floating("SQUARE")));
+        paragraph.Inlines.Add(InLine(20000, 3000));
+
+        var pages = Compose(paragraph, small);
+
+        Assert.Equal(2, pages.Count);
+        using var pixels = Pixels(pages[1]);
+        Assert.Equal((10, true), (Red(pixels).Left, Red(pixels).Top is >= 19 and < 30));
+    }
+
     [Fact]
     public void Top_and_bottom_keeps_the_objects_distance_below_it()
     {

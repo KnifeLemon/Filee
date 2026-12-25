@@ -1003,7 +1003,7 @@ internal sealed class PageComposer
             }
         }
 
-        private ParagraphBox Layout(HParagraph paragraph, float width, string? marker = null, Func<float, float, LineRoom>? wrap = null,
+        private ParagraphBox Layout(HParagraph paragraph, float width, string? marker = null, LineWrap? wrap = null,
             string? noteNumber = null, int from = 0)
         {
             marker ??= paragraph.List is { Numbered: true } list ? _numbers.Next(list) : null;
@@ -1046,9 +1046,9 @@ internal sealed class PageComposer
             if (!beside && !_wrapped.Contains(box))
                 return null;
             var left = ColumnEdges.Left;
-            LineRoom Beside(float y, float height)
+            LineRoom Beside(float y, float height, LineNeed? need)
             {
-                var (at, spans) = Room(objects, top + y, height);
+                var (at, spans) = Room(objects, top + y, height, need);
                 return new LineRoom(at - top, spans?.ConvertAll(s => (s.Start - left, s.End - left)));
             }
             var fresh = Layout(paragraph, ColumnWidth, box.Marker, beside ? Beside : null, from: box.Lines[from].Start);
@@ -1123,7 +1123,7 @@ internal sealed class PageComposer
                     var along = j > i && lines[j].Beside;
                     var top = along ? rowTop
                         : box.StoredLines && j > i && SameRow(lines, j) ? y - lines[j - 1].Height
-                        : stored && lines[j].StoredTop is { } storedTop ? Math.Max(y, _regionTop + storedTop) : stored ? y : Clear(y, lines[j].Height);
+                        : stored && lines[j].StoredTop is { } storedTop ? Math.Max(y, _regionTop + storedTop) : stored ? y : Clear(y, lines[j].Height, lines[j].Need);
                     var fresh = NewNotes(lines[j]).ToList();
                     noteSum ??= FootnotesSum();
                     foreach (var note in fresh)
@@ -1212,7 +1212,7 @@ internal sealed class PageComposer
             else if (stored && line.StoredTop is { } top)
                 _y = Math.Max(_y, _regionTop + top);
             else if (!stored)
-                _y = Clear(_y, line.Height);
+                _y = Clear(_y, line.Height, line.Need);
             int? outline = null;
             if (first && paragraph.HeadingLevel > 0)
             {
@@ -1276,7 +1276,7 @@ internal sealed class PageComposer
         /// Where a line laid out anew from <paramref name="top"/> goes: below the objects text goes above and below, and
         /// below those beside it where they leave it no stretch wide enough (see Room).
         /// </summary>
-        private float Clear(float top, float height) => Current.Objects.Count == 0 ? top : Room(InTheWay(), top, height).Top;
+        private float Clear(float top, float height, LineNeed? need) => Current.Objects.Count == 0 ? top : Room(InTheWay(), top, height, need).Top;
 
         /// <summary>The narrowest stretch beside an object a line's text goes in, in points; narrower ones stay empty.</summary>
         private const float NarrowestSpan = 18;
@@ -1285,10 +1285,12 @@ internal sealed class PageComposer
         /// Where a line laid out anew from <paramref name="top"/> goes and the stretches of the page across (left to right)
         /// its text goes in there, between the column's edges and beside the objects text goes around; null stretches
         /// for the whole column. The line goes below the objects text goes above and below, and further down past
-        /// objects beside it until a stretch is at least <see cref="NarrowestSpan"/> wide.
+        /// objects beside it until a stretch is at least <see cref="NarrowestSpan"/> wide, and wide enough for the
+        /// picture or other object the line starts with: one too wide for every stretch goes below what is beside it
+        /// instead of over it. (No document says what Word and 한글 do with it; text can break, an object can't.)
         /// </summary>
         /// <param name="objects">The objects in the way (InTheWay).</param>
-        private (float Top, List<(float Start, float End)>? Spans) Room(List<PlacedObject> objects, float top, float height)
+        private (float Top, List<(float Start, float End)>? Spans) Room(List<PlacedObject> objects, float top, float height, LineNeed? need)
         {
             if (objects.Count == 0)
                 return (top, null);
@@ -1303,7 +1305,8 @@ internal sealed class PageComposer
                 if (spans is null)
                     return (top, null);
                 spans.RemoveAll(s => s.End - s.Start < NarrowestSpan);
-                if (spans.Count > 0 || below <= top + Epsilon)
+                var wide = spans.Count > 0 && (need is not { } room || spans.Any(s => room.Fits(s.Start - left, s.End - left, right - left)));
+                if (wide || below <= top + Epsilon)
                     return (top, spans.Count > 0 ? spans : null);
                 top = below;
             }
@@ -1345,9 +1348,9 @@ internal sealed class PageComposer
                 return null;
             var left = ColumnEdges.Left;
             // Lines go below the objects text goes above and below first (as they will be placed), and then beside.
-            LineRoom Beside(float y, float height)
+            LineRoom Beside(float y, float height, LineNeed? need)
             {
-                var (at, spans) = Room(objects, top + y, height);
+                var (at, spans) = Room(objects, top + y, height, need);
                 return new LineRoom(at - top, spans?.ConvertAll(s => (s.Start - left, s.End - left)));
             }
             var wrapped = Layout(paragraph, ColumnWidth, box.Marker, Beside);

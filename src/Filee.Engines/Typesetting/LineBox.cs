@@ -172,6 +172,12 @@ internal sealed class LineBox
     /// </summary>
     public bool Beside { get; init; }
 
+    /// <summary>
+    /// The room the picture or other object the line starts with needs beside objects text goes around (a line laid out
+    /// anew beside them); null for a line that starts with text, which breaks to any room.
+    /// </summary>
+    public LineNeed? Need { get; init; }
+
     /// <summary>The height of <paramref name="lines"/> stacked: each row (a line and those beside it) as high as its highest line.</summary>
     public static float Stacked(IReadOnlyList<LineBox> lines)
     {
@@ -220,6 +226,7 @@ internal sealed class LineBox
         StoredPageStart = StoredPageStart,
         StoredColumnStart = StoredColumnStart,
         Beside = beside,
+        Need = Need,
     };
 
     /// <summary>Draws the line with its top-left corner (column edge, line top) at (<paramref name="x"/>, <paramref name="top"/>).</summary>
