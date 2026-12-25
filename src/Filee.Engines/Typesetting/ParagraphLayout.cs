@@ -1330,6 +1330,7 @@ internal sealed partial class ParagraphLayouter
                     Embolden = part.Item.Font.SyntheticBold,
                     Slant = part.Item.Font.SyntheticItalic,
                     Across = style.Across,
+                    Effects = style.Effects,
                 }));
                 Decorate(part, x0, x, fills, strokes);
             }
@@ -1402,13 +1403,13 @@ internal sealed partial class ParagraphLayouter
         if (style.Underline)
         {
             var position = metrics.UnderlinePosition != 0 ? -metrics.UnderlinePosition * scale : style.Size / 8;
-            strokes.Add(new Decoration(DecorationKind.Line, x0, x1, position - style.Rise, position - style.Rise + thickness, style.Color));
+            strokes.Add(new Decoration(DecorationKind.Line, x0, x1, position - style.Rise, position - style.Rise + thickness, style.Color) { Effects = style.Effects });
         }
         if (style.Strike)
         {
             var strike = metrics.StrikeoutThickness > 0 ? metrics.StrikeoutThickness * scale : thickness;
             var position = metrics.StrikeoutPosition != 0 ? metrics.StrikeoutPosition * scale : style.Size * 0.3f;
-            strokes.Add(new Decoration(DecorationKind.Line, x0, x1, -position - style.Rise, -position - style.Rise + strike, style.Color));
+            strokes.Add(new Decoration(DecorationKind.Line, x0, x1, -position - style.Rise, -position - style.Rise + strike, style.Color) { Effects = style.Effects });
         }
     }
 

@@ -49,7 +49,7 @@ internal sealed partial class PptxDeckWriter
 
     /// <summary>How text looks that isn't in a placeholder: the presentation's default text style.</summary>
     private readonly Look _plainText = new(new ParaLook("l", 0, 0, 0, 0, 0, "", false, ""),
-        new CharLook(DefaultSize, false, false, false, false, 0, 0, "000000", null, LatinFont, EastAsianFont), "");
+        new CharLook(DefaultSize, false, false, false, false, 0, 0, "000000", null, LatinFont, EastAsianFont, ""), "");
 
     // ───────────────────────── Fonts and colours of the theme ─────────────────────────
 
@@ -128,8 +128,9 @@ internal sealed partial class PptxDeckWriter
     /// <summary>A paragraph's properties as they are written: lengths in EMU, spacing in hundredths of a point, line height and tabs as XML.</summary>
     private sealed record ParaLook(string Align, long Left, long Right, long Indent, long Before, long After, string Line, bool RightToLeft, string Tabs);
 
-    /// <summary>A run's properties as they are written; fonts by name or the theme's reference.</summary>
-    private sealed record CharLook(int Size, bool Bold, bool Italic, bool Underline, bool Strike, int Baseline, int Spacing, string Color, string? Highlight, string Latin, string EastAsian);
+    /// <summary>A run's properties as they are written; fonts by name or the theme's reference, effects as XML ("" for none).</summary>
+    private sealed record CharLook(int Size, bool Bold, bool Italic, bool Underline, bool Strike, int Baseline, int Spacing, string Color, string? Highlight, string Latin, string EastAsian,
+        string Effects);
 
     /// <summary>A text level's look, with its bullet's XML ("" for none).</summary>
     private sealed record Look(ParaLook Para, CharLook Char, string Bullet);
@@ -212,7 +213,10 @@ internal sealed partial class PptxDeckWriter
             f.Superscript == true ? position > 0 ? position : 30_000 : f.Subscript == true ? position < 0 ? position : -25_000 : 0,
             (int)Math.Clamp(Math.Round(spacing * _scale), -400_000, 400_000), ColorOf(f.Color), f.Shade is { } shade ? ColorOf(shade) : null,
             latin is null || latin == _fonts.Minor ? LatinFont : latin == _fonts.Major ? LatinHeading : latin,
-            eastAsian is null || eastAsian == _fonts.EastAsian ? EastAsianFont : eastAsian);
+            eastAsian is null || eastAsian == _fonts.EastAsian ? EastAsianFont : eastAsian,
+            // (A look goes into several parts: no picture of one of them.)
+            Effects(f.Layout?.Effects is { Overlay.Fill: PictureFill picture } effects ? effects with { Overlay = effects.Overlay with { Fill = new SolidFill(SlidePaint.Representative(picture)) } }
+                : f.Layout?.Effects));
     }
 
     // ───────────────────────── Properties ─────────────────────────
@@ -232,7 +236,7 @@ internal sealed partial class PptxDeckWriter
           .Append($"<a:defRPr sz=\"{N(c.Size)}\" b=\"{(c.Bold ? 1 : 0)}\" i=\"{(c.Italic ? 1 : 0)}\" u=\"{(c.Underline ? "sng" : "none")}\" strike=\"{(c.Strike ? "sngStrike" : "noStrike")}\" kern=\"1200\"");
         if (c.Spacing != 0)
             sb.Append($" spc=\"{N(c.Spacing)}\"");
-        sb.Append($" baseline=\"{N(c.Baseline)}\"><a:solidFill>{(c.Color == "000000" ? "<a:schemeClr val=\"tx1\"/>" : $"<a:srgbClr val=\"{c.Color}\"/>")}</a:solidFill>");
+        sb.Append($" baseline=\"{N(c.Baseline)}\"><a:solidFill>{(c.Color == "000000" ? "<a:schemeClr val=\"tx1\"/>" : $"<a:srgbClr val=\"{c.Color}\"/>")}</a:solidFill>").Append(c.Effects);
         if (c.Highlight is { } highlight)
             sb.Append($"<a:highlight><a:srgbClr val=\"{highlight}\"/></a:highlight>");
         return sb.Append(Fonts(c.Latin, c.EastAsian)).Append($"</a:defRPr></a:lvl{N(level)}pPr>").ToString();
@@ -268,6 +272,8 @@ internal sealed partial class PptxDeckWriter
         sb.Append('>');
         if (run.Color != inherited.Color && !themeColor)
             sb.Append($"<a:solidFill><a:srgbClr val=\"{run.Color}\"/></a:solidFill>");
+        if (run.Effects != inherited.Effects)
+            sb.Append(run.Effects.Length > 0 ? run.Effects : "<a:effectLst/>");
         if (run.Highlight is { } highlight && highlight != inherited.Highlight)
             sb.Append($"<a:highlight><a:srgbClr val=\"{highlight}\"/></a:highlight>");
         return sb.Append(Fonts(run.Latin == inherited.Latin ? null : run.Latin, run.EastAsian == inherited.EastAsian ? null : run.EastAsian)).Append(click).ToString();
@@ -291,7 +297,7 @@ internal sealed partial class PptxDeckWriter
 
     /// <summary>
     /// A frame's a:bodyPr: what is different from <paramref name="inherited"/> (null: PowerPoint's own defaults), and how
-    /// the text fits (<paramref name="fit"/>).
+    /// the text fits (<paramref name="fit"/>), and letters that are solids.
     /// </summary>
     private string BodyProperties(SlideTextFrame frame, SlideTextFrame? inherited, string fit = "")
     {
@@ -320,7 +326,8 @@ internal sealed partial class PptxDeckWriter
             sb.Append($" anchor=\"{Anchor(frame.Anchor)}\"");
         if (frame.AnchorCenter != from.AnchorCenter)
             sb.Append(frame.AnchorCenter ? " anchorCtr=\"1\"" : " anchorCtr=\"0\"");
-        return sb.Append(fit.Length == 0 ? "/>" : $">{fit}</a:bodyPr>").ToString();
+        var children = fit + (frame.ThreeD == from.ThreeD ? "" : frame.ThreeD is null ? NoThreeD : ThreeD(frame.ThreeD));
+        return sb.Append(children.Length == 0 ? "/>" : $">{children}</a:bodyPr>").ToString();
     }
 
     private static bool HasMath(SlideTextFrame frame) => frame.Paragraphs.Any(p => p.Inlines.Any(i => i is HEquation));

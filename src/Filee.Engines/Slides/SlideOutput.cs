@@ -46,7 +46,8 @@ internal static class SlideOutput
     public static IEnumerable<byte[]> ToSvg(SlideDeck deck, IReadOnlyList<int>? slides = null, CancellationToken cancellationToken = default)
     {
         using var shaper = new Shaper();
-        using var renderer = new SlideRenderer(new FontResolver(), shaper, cancellationToken);
+        // The SVG canvas has no layers: what needs one is drawn as a picture.
+        using var renderer = new SlideRenderer(new FontResolver(), shaper, cancellationToken) { Layers = false };
         foreach (var index in slides ?? Enumerable.Range(0, deck.Slides.Count).ToList())
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -83,10 +84,32 @@ internal static class SlideOutput
     }
 
     /// <summary>A glyph run as one filled path of its glyphs' outlines, in the font as PageContent draws it.</summary>
-    private static void DrawOutlines(SKCanvas canvas, GlyphRun run)
+    /// <param name="color">The colour to fill them with; null = the run's own.</param>
+    internal static void DrawOutlines(SKCanvas canvas, GlyphRun run, SKColor? color = null)
     {
         if (run.Glyphs.Length == 0)
             return;
+        using var outlines = Glyphs(run);
+        if (outlines.IsEmpty)
+            return;
+        using var paint = new SKPaint { Color = color ?? run.Color, IsAntialias = true, Style = SKPaintStyle.Fill };
+        canvas.Save();
+        run.Prepare(canvas);
+        canvas.DrawPath(outlines, paint);
+        canvas.Restore();
+    }
+
+    /// <summary>A glyph run's outlines in the coordinates it is drawn in (through its transform, not clipped).</summary>
+    internal static SKPath Outline(GlyphRun run)
+    {
+        var outlines = Glyphs(run);
+        if (run.Transform is { } transform)
+            outlines.Transform(transform);
+        return outlines;
+    }
+
+    private static SKPath Glyphs(GlyphRun run)
+    {
         using var font = new SKFont(run.Font.Typeface, run.Size)
         {
             ScaleX = run.ScaleX,
@@ -96,19 +119,13 @@ internal static class SlideOutput
             Hinting = SKFontHinting.None,
             LinearMetrics = true,
         };
-        using var outlines = new SKPath();
+        var outlines = new SKPath();
         for (var i = 0; i < run.Glyphs.Length; i++)
         {
             using var glyph = font.GetGlyphPath(run.Glyphs[i]);
             if (glyph is not null && !glyph.IsEmpty)
                 outlines.AddPath(glyph, run.Positions[i].X, run.Positions[i].Y);
         }
-        if (outlines.IsEmpty)
-            return;
-        using var paint = new SKPaint { Color = run.Color, IsAntialias = true, Style = SKPaintStyle.Fill };
-        canvas.Save();
-        run.Prepare(canvas);
-        canvas.DrawPath(outlines, paint);
-        canvas.Restore();
+        return outlines;
     }
 }

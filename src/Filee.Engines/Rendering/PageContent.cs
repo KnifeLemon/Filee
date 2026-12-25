@@ -54,6 +54,9 @@ internal sealed record GlyphRun(PageFont Font, float Size, ushort[] Glyphs, SKPo
     /// </summary>
     public bool Across { get; init; }
 
+    /// <summary>A slide's text effects, drawn by the slide renderer about the run; the run itself is drawn without them.</summary>
+    public Slides.SlideEffects? Effects { get; init; }
+
     /// <summary>
     /// Sets <paramref name="canvas"/> up to draw the run's positions: clipped to <see cref="Clip"/> (in its own frame),
     /// then through <see cref="Transform"/>. The caller saves and restores the canvas around it.
@@ -169,7 +172,8 @@ internal sealed class PageContent(float width, float height)
                 {
                     canvas.Concat(in transform);
                     drawing.Drawing(canvas);
-                }),
+                })
+                { Effects = drawing.Effects },
                 UrlLinkItem link => new UrlLinkItem(transform.MapRect(link.Area), link.Url),
                 DestinationLinkItem link => new DestinationLinkItem(transform.MapRect(link.Area), link.Name),
                 DestinationItem destination => new DestinationItem(transform.MapPoint(destination.Point), destination.Name),
@@ -195,7 +199,8 @@ internal sealed class PageContent(float width, float height)
                 {
                     canvas.ClipRect(clip, antialias: true);
                     drawing.Drawing(canvas);
-                }),
+                })
+                { Effects = drawing.Effects },
                 _ => item,
             });
         }
@@ -261,7 +266,7 @@ internal sealed class PageContent(float width, float height)
     /// Right-to-left runs are drawn in logical order (their glyphs reversed, each at its own position), so readers that
     /// take text in content order get it the way it was written.
     /// </summary>
-    private static void DrawRun(SKCanvas canvas, GlyphRun run, SKTypeface typeface)
+    internal static void DrawRun(SKCanvas canvas, GlyphRun run, SKTypeface typeface)
     {
         if (run.Glyphs.Length == 0)
             return;
@@ -355,7 +360,11 @@ internal abstract record PageItem;
 
 internal sealed record GlyphItem(GlyphRun Run) : PageItem;
 
-internal sealed record DrawingItem(Action<SKCanvas> Drawing) : PageItem;
+internal sealed record DrawingItem(Action<SKCanvas> Drawing) : PageItem
+{
+    /// <summary>The effects of the text the drawing belongs to (an underline), as <see cref="GlyphRun.Effects"/>.</summary>
+    public Slides.SlideEffects? Effects { get; init; }
+}
 
 internal sealed record UrlLinkItem(SKRect Area, string Url) : PageItem;
 

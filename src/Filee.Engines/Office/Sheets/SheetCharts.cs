@@ -15,9 +15,6 @@ internal static class SheetCharts
     /// <summary>What it counts charts under whose values are a copy instead of the workbook's cells.</summary>
     public const string CopiedPart = "charts_copied";
 
-    /// <summary>What it counts charts under that lost trendlines or error bars.</summary>
-    public const string DetailsPart = "chart_details";
-
     /// <summary>The series' references as they are written, each null where a part has none that holds.</summary>
     /// <param name="names">The sheets' names in the file by the workbook's.</param>
     /// <param name="write">A sheet's name in the file and cells as the format writes them.</param>

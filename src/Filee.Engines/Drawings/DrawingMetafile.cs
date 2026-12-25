@@ -11,8 +11,9 @@
 //   covers, filled. Arrowheads are SlideRenderer.EndMark's marks.
 // - Text: laid out by the slide renderer itself (the same lines, fonts and fallbacks as the PDF), its glyph runs
 //   written as text by the writers; underlines and other drawing that comes with text go as pictures.
-// - What has no metafile form of its own (charts, tables, pattern fills, tiled pictures, pictures that are metafiles,
-//   recoloured pictures) is drawn by the slide renderer into a picture with alpha at 288 dpi, its text kept as text.
+// - What has no metafile form of its own (charts, tables, shapes and groups with effects or depth, pattern fills, tiled
+//   pictures, pictures that are metafiles, recoloured pictures) is drawn by the slide renderer into a picture with alpha
+//   at 288 dpi, its text kept as text.
 // - The page: the slide's size; no white page behind the drawing (an SVG's background stays transparent), the slide's
 //   own background when it has one.
 
@@ -72,7 +73,7 @@ internal sealed class DrawingMetafile
         var matrix = parent.PreConcat(SlideRenderer.Local(element));
         switch (element)
         {
-            case SlideGroup group:
+            case SlideGroup { Effects: null } group:
                 var child = group.ChildBounds;
                 var scaleX = child.Width > 0 ? group.Bounds.Width / child.Width : 1;
                 var scaleY = child.Height > 0 ? group.Bounds.Height / child.Height : 1;
@@ -80,7 +81,7 @@ internal sealed class DrawingMetafile
                 foreach (var item in group.Children)
                     Element(item, inner);
                 break;
-            case SlideShape { Chart: null } shape:
+            case SlideShape { Chart: null, Effects: null, ThreeD: null } shape:
                 Shape(shape, matrix);
                 if (shape.Text is { IsEmpty: false })
                 {
@@ -96,7 +97,7 @@ internal sealed class DrawingMetafile
                 }
                 break;
             default:
-                // Charts and tables: the renderer's drawing, its text kept as text.
+                // Charts, tables and what has effects or depth: the renderer's drawing, its text kept as text.
                 Rendered(element, parent);
                 break;
         }
@@ -384,6 +385,9 @@ internal sealed class DrawingMetafile
         {
             switch (item)
             {
+                // (Blurred and suchlike text is a picture; the unseen text over it would show here, without opacity.)
+                case GlyphItem { Run.Color.Alpha: <= 1 }:
+                    break;
                 case GlyphItem glyphs:
                     Flush();
                     _writer.Text(glyphs.Run);

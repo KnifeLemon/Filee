@@ -428,7 +428,6 @@
   "notice.sheets_left_out.charts_pictured_one": "グラフ 1 個を画像として保存",
   "notice.sheets_left_out.charts_copied": "グラフ {0} 個を値のコピーで保存",
   "notice.sheets_left_out.charts_copied_one": "グラフ 1 個を値のコピーで保存",
-  "notice.sheets_left_out.chart_details": "近似曲線と誤差範囲を省略",
   "notice.sheets_left_out.shape_details": "図形の細部を一部簡略化",
   "notice.sheets_left_out.filters": "フィルターを省略",
   "notice.sheets_left_out.tables": "テーブル {0} 個を通常のセルとして保存",

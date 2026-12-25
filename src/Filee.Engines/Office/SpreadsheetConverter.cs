@@ -63,7 +63,6 @@ public sealed class SpreadsheetConverter : IConverter
         Add("notice.renderer_left_out.charts", charts + book.ChartSheets.Count + Of(ChartsPart));
         Add("notice.sheets_left_out.charts_pictured", Of(SheetCharts.PicturedPart));
         Add("notice.sheets_left_out.charts_copied", Of(SheetCharts.CopiedPart));
-        Say("notice.sheets_left_out.chart_details", SheetCharts.DetailsPart);
         Add("notice.renderer_left_out.pictures", cellPictures + pictures + Of(PicturesPart));
         Add("notice.sheets_left_out.formulas", Of(SheetFormulas.Part));
         Add("notice.renderer_left_out.conditional_formats", Of(SheetRules.Part));

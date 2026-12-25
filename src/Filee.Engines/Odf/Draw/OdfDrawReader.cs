@@ -22,7 +22,7 @@
 // - Fills, lines and text frames through the graphic and presentation style chains (OdfGraphicStyles, OdfDrawText).
 // - Charts (embedded chart objects) through OdfChartReader, drawn by the slide renderer (charts it doesn't draw are
 //   drawn from their replacement picture); their points count against a ChartBudget.
-// - Shadows, glow, soft edges and extrusion (OdfDrawReader.Effects.cs); 3D scenes as flat-shaded faces
+// - Shadows, glow, soft edges and extrusion (OdfDrawReader.Effects.cs); 3D scenes as shaded faces
 //   (OdfDrawReader.Scene3D.cs).
 // - Read to be written as another deck (editable, for the PPTX writer): hidden slides, speaker notes, masters with their
 //   placeholders' text levels, names, links, slide numbers as fields (OdfDrawReader.Editable.cs).
@@ -546,7 +546,7 @@ internal sealed partial class OdfDrawReader
             if (!_geometries.TryGetValue(geometryElement, out var geometry))
                 _geometries[geometryElement] = geometry = OdfEnhancedGeometry.Parse(geometryElement);
             if (geometry.Extruded)
-                shape.ThreeD = Extrusion(geometryElement, props);
+                shape.ThreeD = Extrusion(geometryElement, props, Math.Max(shape.Bounds.Width, shape.Bounds.Height));
             if (geometry.Fontwork)
                 Unsupported("Fontwork", "wordart", element);
             if (!geometry.HasPath && OdfEnhancedGeometry.Preset(geometry.Type) is null)
@@ -559,6 +559,8 @@ internal sealed partial class OdfDrawReader
             textRotation = (float)-geometry.TextRotation;
             shape.FlipHorizontal ^= geometry.MirrorHorizontal;
             shape.FlipVertical ^= geometry.MirrorVertical;
+            if (shape is { ThreeD: { } three, Rotation: not 0, FlipHorizontal: false, FlipVertical: false })
+                (shape.ThreeD, shape.Rotation) = (three with { RotationZ = shape.Rotation > 180 ? shape.Rotation - 360 : shape.Rotation }, 0);
         }
         else
         {

@@ -442,7 +442,6 @@
   "notice.sheets_left_out.charts_pictured_one": "1টি চার্ট ছবি হিসেবে রাখা হয়েছে",
   "notice.sheets_left_out.charts_copied": "{0}টি চার্ট মানের কপিসহ রাখা হয়েছে",
   "notice.sheets_left_out.charts_copied_one": "1টি চার্ট মানের কপিসহ রাখা হয়েছে",
-  "notice.sheets_left_out.chart_details": "ট্রেন্ডলাইন ও ত্রুটি বার বাদ দেওয়া হয়েছে",
   "notice.sheets_left_out.shape_details": "আকৃতির কিছু খুঁটিনাটি সরল করা হয়েছে",
   "notice.sheets_left_out.filters": "ফিল্টার বাদ দেওয়া হয়েছে",
   "notice.sheets_left_out.tables": "{0}টি টেবিল সাধারণ সেল হিসেবে রাখা হয়েছে",

@@ -4,6 +4,7 @@
 // Laid out with the Noto fonts of build/fetch-fonts.ps1 (RepositoryFonts); without them the tests skip.
 
 using System.IO.Compression;
+using Filee.Engines.Hwp.Hwpx;
 using Filee.Engines.Rendering;
 using Filee.Engines.Slides;
 using Filee.Engines.Typesetting;
@@ -107,6 +108,9 @@ public sealed class SlideEastAsianTextTests(EngineFixture fx) : IClassFixture<En
             }
         }
 
-        Assert.Equal(counts ? "shadows and effects" : null, SlideCapabilities.FirstUnsupported(path, TestContext.Current.CancellationToken));
+        Assert.Null(SlideCapabilities.FirstUnsupported(path, TestContext.Current.CancellationToken));
+        var title = PptxSlideReader.Read(path, cancellationToken: TestContext.Current.CancellationToken).Slides[0].Elements.OfType<SlideShape>().Single(s => s.Text is not null);
+        var run = title.Text!.Paragraphs[0].Inlines.OfType<HText>().Single();
+        Assert.Equal(counts, run.Format.Layout?.Effects?.Shadow is not null);
     }
 }

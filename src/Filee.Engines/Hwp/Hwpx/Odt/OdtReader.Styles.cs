@@ -390,6 +390,9 @@ internal sealed partial class OdtReader
         public int? Scale { get; init; }
         public bool Hidden { get; init; }
 
+        /// <summary>The text's shadow (fo:text-shadow) as it stands in the file; the drawing reader reads it, documents have none.</summary>
+        public string? Shadow { get; init; }
+
         /// <summary>The named text style the text is in (its display name), or null.</summary>
         public string? StyleName { get; init; }
 
@@ -442,6 +445,7 @@ internal sealed partial class OdtReader
                 LetterSpacing = spacing == "normal" ? 0 : Length(spacing) is { } letters ? Math.Clamp(letters, -100_000, 100_000) : LetterSpacing,
                 Scale = Percent(Attr(props, Style + "text-scale")) is { } scale ? (int)Math.Clamp(Math.Round(scale), 1, 1000) : Scale,
                 Hidden = Attr(props, Text + "display") is { } display ? display == "none" : Hidden,
+                Shadow = Attr(props, Fo + "text-shadow") ?? Shadow,
             };
         }
 

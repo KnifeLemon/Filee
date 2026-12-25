@@ -1,5 +1,5 @@
 // Charts, objects, 3D and effects in OpenDocument presentations and drawings without LibreOffice: embedded charts and
-// formula objects drawn, OLE objects from their replacement pictures, 3D scenes as flat-shaded faces, shadows, glow,
+// formula objects drawn, OLE objects from their replacement pictures, 3D scenes as shaded faces, shadows, glow,
 // soft edges and extrusion read and drawn (OdfDrawReader, SlideRenderer); and PowerPoint decks with effects, 3D and
 // charts written to ODP with them kept (OdpWriter), read back into the same model. Every file is built in code.
 
@@ -195,6 +195,75 @@ public sealed class OdpEffectsTests : IDisposable
         Assert.True(Count(picture, c => c.Green > c.Red + 40) > 100); // green extrusion
     }
 
+    private static string BallScene(string shadeMode, string more = "") =>
+        $"<dr3d:scene svg:x=\"2cm\" svg:y=\"2cm\" svg:width=\"8cm\" svg:height=\"8cm\" dr3d:projection=\"parallel\" dr3d:shade-mode=\"{shadeMode}\" dr3d:ambient-color=\"#404040\"{more}>" +
+        "<dr3d:light dr3d:diffuse-color=\"#cccccc\" dr3d:direction=\"(0.577 0.577 0.577)\" dr3d:enabled=\"true\" dr3d:specular=\"true\"/>" +
+        "<dr3d:sphere draw:style-name=\"ball\"/></dr3d:scene>";
+
+    private const string BallStyle = "draw:fill-color=\"#c04020\" dr3d:horizontal-segments=\"16\" dr3d:vertical-segments=\"16\"";
+
+    [Fact]
+    public void A_smooth_scene_has_gradients_and_highlights_and_flat_and_draft_ones_do_not()
+    {
+        SlideDeck Ball(string mode, string style = "", string more = "") => Read(Save(Deck(BallScene(mode, more), OdpBuilder.GraphicStyle("ball", BallStyle + style))));
+        static List<SlideShape> Faces(SlideDeck deck) => Leaves(deck.Slides[0].Elements).Cast<SlideShape>().ToList();
+
+        var smooth = Ball("gouraud");
+        Assert.Contains(Faces(smooth), f => f.Fill is GradientFill);
+        Assert.All(Faces(Ball("flat")), f => Assert.IsType<SolidFill>(f.Fill));
+        Assert.All(Faces(Ball("gouraud", " dr3d:normals-kind=\"flat\"")), f => Assert.IsType<SolidFill>(f.Fill));
+        Assert.All(Faces(Ball("draft")), f => Assert.True(f is { Fill: null, Line: not null }));
+        // Without lighting the fill colour everywhere.
+        Assert.All(Faces(Ball("gouraud", more: " dr3d:lighting-mode=\"false\"")), f => Assert.Equal(new SKColor(0xC0, 0x40, 0x20), Assert.IsType<SolidFill>(f.Fill).Color));
+
+        // Brightest towards the light, dark away from it, without jumps from face to face on the way.
+        using var picture = Picture(smooth);
+        var (left, size) = ((int)(2 * 72 / 2.54f), 8 * 72 / 2.54f);
+        SKColor At(double t) => picture.GetPixel(left + (int)(size * t), left + (int)(size * (1 - t)));
+        Assert.True(At(0.7).Red > At(0.3).Red + 60);
+        for (var t = 0.25; t < 0.75; t += 0.01)
+            Assert.True(Math.Abs(At(t).Red - At(t + 0.01).Red) < 14, $"{At(t)} {At(t + 0.01)}");
+
+        static bool Pale(SKColor c) => c.Red > 230 && c.Green is > 130 and < 245;
+        using var shiny = Picture(Ball("gouraud", " dr3d:specular-color=\"#ffffff\" dr3d:shininess=\"50%\""));
+        Assert.Equal(0, Count(picture, Pale, new SKRectI(90, 90, 250, 250)));
+        Assert.True(Count(shiny, Pale, new SKRectI(90, 90, 250, 250)) > 50);
+    }
+
+    [Fact]
+    public void A_scene_is_written_back_as_a_scene_and_its_values_cannot_add_xml()
+    {
+        var scene = BallScene("phong", " dr3d:distance=\"5cm\"").Replace("</dr3d:scene>",
+            "<dr3d:scene dr3d:transform=\"translate(6000 0 0)\"><dr3d:extrude draw:style-name=\"deep\" svg:viewBox=\"0 0 2000 2000\" svg:d=\"M0 0 L2000 0 L1000 2000 Z\"/></dr3d:scene>" +
+            "<dr3d:cube dr3d:transform=\"translate(1 2 3) &quot;/&gt;&lt;x&gt;\"/></dr3d:scene>", StringComparison.Ordinal);
+        var styles = OdpBuilder.GraphicStyle("ball", BallStyle + " dr3d:shininess=\"40%\" dr3d:specular-color=\"#ffffff\"") + OdpBuilder.GraphicStyle("deep", "draw:fill-color=\"#20a040\" dr3d:depth=\"1cm\"");
+        foreach (var drawing in new[] { false, true })
+        {
+            var first = Read(Save(Deck(scene, styles, drawing), drawing ? "scene.odg" : "scene.odp"));
+            var path = Path.Combine(_folder, drawing ? "scene-again.odg" : "scene-again.odp");
+            if (drawing)
+                OdpWriter.WriteDrawing(first, path, cancellationToken: Token);
+            else
+                OdpWriter.Write(first, path, cancellationToken: Token);
+            var content = Part(path, "content.xml");
+            var written = content.Descendants(Dr3d + "scene").First();
+            Assert.Equal("phong", (string?)written.Attribute(Dr3d + "shade-mode"));
+            Assert.Equal("5cm", (string?)written.Attribute(Dr3d + "distance"));
+            Assert.Equal(["light", "sphere", "scene", "cube"], written.Elements().Select(e => e.Name.LocalName));
+            Assert.Null(written.Element(Dr3d + "cube")!.Attribute(Dr3d + "transform"));
+            Assert.Contains(content.Descendants(Style + "graphic-properties"), g => (string?)g.Attribute(Dr3d + "shininess") == "40%" && (string?)g.Attribute(Draw + "fill-color") == "#c04020");
+            Assert.Empty(content.Descendants(Draw + "custom-shape"));
+        }
+
+        // A mirrored group's scene stays the polygons it was drawn as.
+        var deck = Read(Save(Deck(CubeScene)));
+        deck.Slides[0].Elements[0].FlipVertical = true;
+        var turned = Path.Combine(_folder, "mirrored.odp");
+        OdpWriter.Write(deck, turned, cancellationToken: Token);
+        Assert.Empty(Part(turned, "content.xml").Descendants(Dr3d + "scene"));
+        Assert.NotEmpty(Part(turned, "content.xml").Descendants(Draw + "custom-shape"));
+    }
+
     // ───────────────────────── Effects and extrusion ─────────────────────────
 
     [Fact]
@@ -261,9 +330,9 @@ public sealed class OdpEffectsTests : IDisposable
     public void A_pptx_with_shadow_glow_reflection_3d_and_a_chart_becomes_an_odp_that_keeps_them()
     {
         var pptx = PowerPointDeck();
-        // The ODP writer takes the deck (3D is kept); the renderer still leaves 3D to LibreOffice where it is installed.
+        // The ODP writer and the renderer both take the deck.
         Assert.Null(new OdpWriterConverter().FirstUnsupported(pptx, "pptx"));
-        Assert.Equal("3D effects", new FileeRendererConverter().FirstUnsupported(pptx, "pptx"));
+        Assert.Null(new FileeRendererConverter().FirstUnsupported(pptx, "pptx"));
 
         var source = PptxSlideReader.Read(pptx, cancellationToken: Token);
         var shapes = source.Slides[0].Elements.OfType<SlideShape>().ToList();
@@ -274,7 +343,8 @@ public sealed class OdpEffectsTests : IDisposable
         Assert.Equal(2f, shadowed.Effects.SoftEdge, 0.01);
         var cube = shapes[^2];
         Assert.Equal(30f, cube.ThreeD!.Depth, 0.01);
-        Assert.Equal(20f, cube.ThreeD.RotationX, 0.01);
+        // The camera stands 20° below, so the top is turned towards the viewer.
+        Assert.Equal(-20f, cube.ThreeD.RotationX, 0.01);
         Assert.Equal(30f, cube.ThreeD.RotationY, 0.01);
 
         var odp = Path.Combine(_folder, "effects.odp");
@@ -291,7 +361,7 @@ public sealed class OdpEffectsTests : IDisposable
         Assert.Contains(graphic, g => (string?)g.Attribute(Draw + "secondary-fill-color") == "#602010");
         var geometry = content.Descendants(Draw + "enhanced-geometry").Single(g => g.Attribute(Draw + "extrusion") is not null);
         Assert.Equal("30pt 0", (string?)geometry.Attribute(Draw + "extrusion-depth"));
-        Assert.Equal("-20 30", (string?)geometry.Attribute(Draw + "extrusion-rotation-angle"));
+        Assert.Equal("20 30", (string?)geometry.Attribute(Draw + "extrusion-rotation-angle"));
         Assert.Equal("true", (string?)geometry.Attribute(Draw + "extrusion-color"));
         Assert.NotNull(geometry.Attribute(Dr3d + "projection"));
         var objectFrame = content.Descendants(Draw + "object").Single();

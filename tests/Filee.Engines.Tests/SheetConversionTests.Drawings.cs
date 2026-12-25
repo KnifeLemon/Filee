@@ -206,7 +206,7 @@ public partial class SheetConversionTests
     // ───────────────────────── Charts ─────────────────────────
 
     /// <summary>A chart as ChartReader reads it: columns and a line over the numbers of the second sheet.</summary>
-    private static Chart ChartOf(bool cells, string kind)
+    private static Chart ChartOf(bool cells, string kind, string extra = "")
     {
         var source = ChartReader.Read(System.Xml.Linq.XElement.Parse(
             $"<c:chartSpace {ChartBuilder.Namespaces}><c:chart><c:autoTitleDeleted val=\"1\"/><c:plotArea><c:layout/>" +
@@ -223,7 +223,7 @@ public partial class SheetConversionTests
             + "<c:formatCode>General</c:formatCode><c:ptCount val=\"4\"/>" + string.Concat(Enumerable.Range(1, 4).Select(row => $"<c:pt idx=\"{row - 1}\"><c:v>{row * column + 1}</c:v></c:pt>")) + (cells ? "</c:numCache></c:numRef>" : "</c:numLit>");
         string Labels() => (cells ? "<c:strRef><c:f>'Bob''s data'!$A$2:$A$5</c:f><c:strCache>" : "<c:strLit>")
             + "<c:ptCount val=\"4\"/>" + string.Concat(Enumerable.Range(1, 4).Select(row => $"<c:pt idx=\"{row - 1}\"><c:v>Q{row}</c:v></c:pt>")) + (cells ? "</c:strCache></c:strRef>" : "</c:strLit>");
-        string Bars(int index, int column) => $"<c:ser><c:idx val=\"{index}\"/><c:order val=\"{index}\"/>{Name(column)}<c:invertIfNegative val=\"0\"/><c:cat>{Labels()}</c:cat><c:val>{Values(column)}</c:val></c:ser>";
+        string Bars(int index, int column) => $"<c:ser><c:idx val=\"{index}\"/><c:order val=\"{index}\"/>{Name(column)}<c:invertIfNegative val=\"0\"/>{extra}<c:cat>{Labels()}</c:cat><c:val>{Values(column)}</c:val></c:ser>";
         string Points(int index, int column) => $"<c:ser><c:idx val=\"{index}\"/><c:order val=\"{index}\"/>{Name(column)}<c:xVal>{Values(1)}</c:xVal><c:yVal>{Values(column)}</c:yVal><c:smooth val=\"0\"/></c:ser>";
     }
 
@@ -249,6 +249,33 @@ public partial class SheetConversionTests
         Assert.Equal(chart.Plots[0].Series.Select(s => s.Name), read.Chart.Plots[0].Series.Select(s => s.Name));
         Assert.Equal(chart.Plots[0].Series.SelectMany(s => s.Values), read.Chart.Plots[0].Series.SelectMany(s => s.Values));
         Assert.True(Difference(book, back) < 0.05);
+    }
+
+    [Fact]
+    public void Trendlines_and_error_bars_stay_in_ods_and_lengths_by_point_keep_the_values_with_them()
+    {
+        // One length for all: the chart still follows its cells.
+        var chart = ChartOf(true, "bars", ChartBuilder.Trendline("linear") + ChartBuilder.ErrorBars("fixedVal", 0.5));
+        var book = DrawnBook(new SheetChart(chart, 1, 1, 5, 3, 260, 160));
+        var back = ReadWhole(Save(book, "ods"));
+        Assert.Null(SpreadsheetConverter.NotKept(book, "ods", 0));
+        var series = Assert.IsType<SheetChart>(Assert.Single(back.Sheets[0].Drawings)).Chart.Plots[0].Series[0];
+        Assert.NotNull(series.Cells?.Values);
+        Assert.Equal(TrendKind.Linear, Assert.Single(series.Trendlines).Kind);
+        Assert.Equal([0.5], Assert.Single(series.ErrorBars).PlusValues!);
+        // It looks the same but for the trendline's entry in the legend, which Office has and Filee doesn't read from ODF.
+        book = DrawnBook(new SheetChart(ChartOf(true, "bars", ChartBuilder.ErrorBars("fixedVal", 0.5)), 1, 1, 5, 3, 260, 160));
+        Assert.True(Difference(book, ReadWhole(Save(book, "ods"))) < 0.05);
+
+        // Lengths by point have no cells of a sheet: the chart holds all its values, and the notice says so.
+        static string Lengths(string side) => $"<c:{side}><c:numLit><c:ptCount val=\"4\"/>" + string.Concat(Enumerable.Range(0, 4).Select(i => $"<c:pt idx=\"{i}\"><c:v>{i + 1}</c:v></c:pt>")) + $"</c:numLit></c:{side}>";
+        chart = ChartOf(true, "bars", ChartBuilder.ErrorBars("cust", extra: Lengths("plus") + Lengths("minus")));
+        book = DrawnBook(new SheetChart(chart, 1, 1, 5, 3, 260, 160));
+        back = ReadWhole(Save(book, "ods"));
+        Assert.Equal([new("notice.sheets_left_out.charts_copied", 1)], SpreadsheetConverter.NotKept(book, "ods", 0)!.Parts);
+        series = Assert.IsType<SheetChart>(Assert.Single(back.Sheets[0].Drawings)).Chart.Plots[0].Series[0];
+        Assert.Equal([1, 2, 3, 4], Assert.Single(series.ErrorBars).PlusValues!);
+        Assert.Equal([2, 3, 4, 5], series.Values);
     }
 
     [Theory]

@@ -28,7 +28,7 @@ internal static partial class OdsWriter
             // One Office can't show as a chart of OpenDocument is a picture of itself.
             if (drawing is SheetChart { Chart: var chart } own)
             {
-                if (OdfChartWriter.Content(chart, (float)box.Width, (float)box.Height) is null)
+                if (!OdfChartWriter.CanWrite(chart))
                 {
                     if (SheetSlides.Drawn(own, box) is { } picture)
                     {
@@ -67,10 +67,8 @@ internal static partial class OdsWriter
     private static Dictionary<ChartSeries, ChartCells>? ChartCellsOf(Workbook book, Worksheet sheet, Chart chart, IReadOnlyDictionary<string, string> names)
     {
         var series = chart.Plots.SelectMany(p => p.Series).ToList();
-        if (series.Exists(s => s.Trendlines.Count > 0 || s.ErrorBars.Count > 0))
-            book.LeaveOut(SheetCharts.DetailsPart);
         var cells = SheetCharts.Cells(book, sheet, chart, names, (target, range) => Address(SheetLinks.Quote(target) + ".", range, absolute: true));
-        if (SheetCharts.Follows(chart, cells))
+        if (SheetCharts.Follows(chart, cells) && !OdfChartWriter.HasOwnValues(chart))
             return cells;
         if (series.Exists(s => s.Cells is not null))
             book.LeaveOut(SheetCharts.CopiedPart);

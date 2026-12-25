@@ -26,6 +26,17 @@ internal sealed class SlideLeftOut
 
     public void Add(string kind, int count = 1) => _counts[kind] = _counts.GetValueOrDefault(kind) + count;
 
+    /// <summary><paramref name="parts"/> with an uncounted <paramref name="kind"/> in its place among them.</summary>
+    public static List<LeftOutPart> With(IReadOnlyList<LeftOutPart> parts, string kind)
+    {
+        const string Prefix = "notice.renderer_left_out.";
+        if (parts.Any(p => p.Key == Prefix + kind))
+            return [.. parts];
+        var place = Array.IndexOf(Order, kind);
+        var before = parts.TakeWhile(p => Array.IndexOf(Order, p.Key.Replace(Prefix, "", StringComparison.Ordinal)) is >= 0 and var index && index < place).Count();
+        return [.. parts.Take(before), new LeftOutPart(Prefix + kind, 0), .. parts.Skip(before)];
+    }
+
     public bool IsEmpty => _counts.Count == 0;
 
     /// <summary>The note's parts: each kind met once, with its count (0 for the uncounted ones).</summary>

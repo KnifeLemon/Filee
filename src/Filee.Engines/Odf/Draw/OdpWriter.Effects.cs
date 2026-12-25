@@ -3,8 +3,9 @@
 // - Shadows as draw:shadow with its offset, colour and opacity (OpenDocument 1.3 Part 3, 20.158–20.162) and
 //   LibreOffice's loext:shadow-blur; glow as loext:glow-radius / -color / -transparency; soft edges as
 //   loext:softedge-radius (LibreOffice 7 draws all three, OdfDrawReader reads them back).
-// - Reflections, which ODF has no attribute for, baked: a copy of the shape mirrored under its box (after the gap),
-//   faded by a transparency gradient (draw:opacity) from the start to the end opacity over the end position's share.
+// - Plain reflections of shapes without text, which ODF has no attribute for, baked: a copy of the shape mirrored under
+//   its box (after the gap), faded by a transparency gradient (draw:opacity) from the start to the end opacity over the
+//   end position's share. What else ODF can't say becomes pictures beside the shape (OdpWriter.Parts).
 // - 3D as extrusion attributes of draw:enhanced-geometry (19.148–19.169): draw:extrusion, the depth, the turn about x
 //   and y (draw:extrusion-rotation-angle; the turn about z goes into the shape's draw:transform), dr3d:projection,
 //   draw:extrusion-skew (none unless the model has an oblique view) and the extrusion colour as
@@ -54,8 +55,37 @@ internal sealed partial class OdpWriter
         return sb.ToString();
     }
 
+    /// <summary>A 3D scene, from the values OdfDrawReader kept of it.</summary>
+    private void Scene(StringBuilder sb, SlideElement element, SlideSceneNode scene, Place place)
+    {
+        sb.Append($"<dr3d:scene{Name(element)} draw:style-name=\"{Graphic("")}\"{_layer} {Placement(place)}").Append(Values(scene.Attributes)).Append('>').Append(Description(element));
+        foreach (var child in scene.Children)
+            SceneNode(sb, child);
+        sb.Append("</dr3d:scene>");
+    }
+
+    private void SceneNode(StringBuilder sb, SlideSceneNode node)
+    {
+        _token.ThrowIfCancellationRequested();
+        sb.Append($"<dr3d:{node.Name}");
+        if (node.Name is not ("light" or "scene"))
+            sb.Append($" draw:style-name=\"{Graphic(Fill(node.Fill, 1, 1) + Stroke(node.Line) + Values(node.Properties))}\"");
+        sb.Append(Values(node.Attributes));
+        if (node.Children.Count == 0)
+        {
+            sb.Append("/>");
+            return;
+        }
+        sb.Append('>');
+        foreach (var child in node.Children)
+            SceneNode(sb, child);
+        sb.Append($"</dr3d:{node.Name}>");
+    }
+
+    private static string Values(IReadOnlyList<(string Name, string Value)> values) => string.Concat(values.Select(v => $" {v.Name}=\"{OdfXml.Escape(v.Value)}\""));
+
     /// <summary>The extrusion attributes of a shape's draw:enhanced-geometry; empty for a flat shape.</summary>
-    private static string ExtrusionAttributes(SlideThreeD? three)
+    private static string ExtrusionAttributes(SlideThreeD? three, float width, float height)
     {
         if (three is null || three.IsFlat)
             return "";
@@ -65,6 +95,9 @@ internal sealed partial class OdpWriter
         var sb = new StringBuilder($" draw:extrusion=\"true\" draw:extrusion-depth=\"{Pt(depth)} 0\"")
             .Append($" draw:extrusion-rotation-angle=\"{Degrees(-three.RotationX)} {Degrees(three.RotationY)}\"")
             .Append($" dr3d:projection=\"{(three.Perspective ? "perspective" : "parallel")}\"");
+        // The viewer straight before the shape, as far away as the field of view has it.
+        if (three is { Perspective: true, FieldOfView: > 0 } && float.IsFinite(three.FieldOfView))
+            sb.Append($" draw:extrusion-viewpoint=\"(0pt 0pt {Pt(Math.Max(1, Math.Max(width, height)) / 2 / Math.Tan(Math.Clamp(three.FieldOfView, 1, 150) * Math.PI / 360))})\" draw:extrusion-origin=\"0 0\"");
         if (!three.Perspective)
             sb.Append($" draw:extrusion-skew=\"{(Math.Clamp(three.SkewAmount, 0, 10) * 100).ToString("0.##", CultureInfo.InvariantCulture)} {Degrees(three.SkewAngle)}\"");
         if (three.Color is not null)
@@ -78,11 +111,11 @@ internal sealed partial class OdpWriter
 
     /// <summary>
     /// The baked reflection of a shape: its outlines mirrored under its box, faded out downwards by a transparency
-    /// gradient. Its text is not reflected (as the renderer draws it).
+    /// gradient.
     /// </summary>
     private void Reflection(StringBuilder sb, SlideShape shape, SKMatrix matrix)
     {
-        if (shape.Effects?.Reflection is not { } reflection || shape.Fill is null && shape.Line is null)
+        if (shape.Effects?.Reflection is not { } reflection || !IsCopied(shape))
             return;
         var h = shape.Bounds.Height;
         var gap = float.IsFinite(reflection.Distance) ? Math.Clamp(reflection.Distance, -h, 10 * Math.Max(h, 1)) : 0;
@@ -112,15 +145,15 @@ internal sealed partial class OdpWriter
         if (!_charts.TryGetValue((chart, w, h), out var folder))
         {
             folder = null;
-            if (OdfChartWriter.Content(chart, w, h, _chartCells is null ? null : cells is null ? "." : "..", cells) is { } content && ChartPicture.Png(chart, w, h) is { } png)
+            if (OdfChartWriter.Write(chart, w, h, _chartCells is null ? null : cells is null ? "." : "..", cells) is var (content, styles) && ChartPicture.Png(chart, w, h) is { } png)
             {
-                _chartCharacters += content.Length;
+                _chartCharacters += content.Length + styles.Length;
                 if (_chartCharacters > MaxChartCharacters)
                     throw Documents.DocumentLimits.TooLarge($"The presentation's charts would need more than {Documents.DocumentLimits.Count(MaxChartCharacters)} characters of XML.");
                 folder = $"Object {(_charts.Count(c => c.Value is not null) + 1).ToString(CultureInfo.InvariantCulture)}";
                 _objects.Add(new OdfPart(folder + "/", OdfChartWriter.MediaType));
                 _objects.Add(new OdfPart(folder + "/content.xml", "text/xml", Text: content));
-                _objects.Add(new OdfPart(folder + "/styles.xml", "text/xml", Text: OdfChartWriter.Styles()));
+                _objects.Add(new OdfPart(folder + "/styles.xml", "text/xml", Text: styles));
                 _objects.Add(new OdfPart("ObjectReplacements/" + folder, "image/png", Bytes: png));
             }
             _charts[(chart, w, h)] = folder;

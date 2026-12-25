@@ -318,7 +318,7 @@ internal static class VerticalText
     }
 
     /// <summary>Glyphs <paramref name="start"/> up to <paramref name="end"/> of a forward run, with their text.</summary>
-    private static GlyphRun Part(GlyphRun run, int start, int end)
+    internal static GlyphRun Part(GlyphRun run, int start, int end)
     {
         var from = run.Clusters[start];
         var to = end < run.Glyphs.Length ? run.Clusters[end] : run.Text.Length;

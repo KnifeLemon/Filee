@@ -434,7 +434,6 @@
   "notice.sheets_left_out.charts_pictured_one": "1 個圖表儲存為圖片",
   "notice.sheets_left_out.charts_copied": "{0} 個圖表以數值副本儲存",
   "notice.sheets_left_out.charts_copied_one": "1 個圖表以數值副本儲存",
-  "notice.sheets_left_out.chart_details": "略過了趨勢線和誤差線",
   "notice.sheets_left_out.shape_details": "簡化了圖案的部分細節",
   "notice.sheets_left_out.filters": "略過了篩選",
   "notice.sheets_left_out.tables": "{0} 個表格儲存為一般儲存格",

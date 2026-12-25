@@ -53,6 +53,10 @@ namespace Filee.Engines.Hwp.Hwpx;
 /// 한글 hp:insertBegin): the DOCX, RTF, ODT and HWPX writers write it as an insertion; the others write the text as it is. Only the
 /// run itself has it. Deleted text is an <see cref="HDeletion"/>.
 /// </param>
+/// <param name="Effects">
+/// The shadow, glow, reflection and other effects of a slide's text (DrawingML a:effectLst of a:rPr): the slide renderer
+/// draws them and the PPTX deck writer writes them; the document writers have no use for them.
+/// </param>
 internal sealed record HCharLayout(
     HLanguageSlots? Slots = null,
     HWordFonts? WordFonts = null,
@@ -70,7 +74,8 @@ internal sealed record HCharLayout(
     string? NamedFonts = null,
     bool? Across = null,
     string? Style = null,
-    HRevision? Inserted = null)
+    HRevision? Inserted = null,
+    Slides.SlideEffects? Effects = null)
 {
     /// <summary>This layout with the members it leaves open taken from <paramref name="baseline"/>.</summary>
     public HCharLayout Over(HCharLayout? baseline) => baseline is null ? this : new HCharLayout(
@@ -90,7 +95,8 @@ internal sealed record HCharLayout(
         NamedFonts,
         Across ?? baseline.Across,
         Style,
-        Inserted);
+        Inserted,
+        Effects ?? baseline.Effects);
 
     /// <summary>Whether the run named <paramref name="family"/> itself (<see cref="NamedFonts"/>).</summary>
     public bool Named(string? family) =>

@@ -3,15 +3,14 @@
 // shown slides and the layouts and masters they use are looked at, as the reader reads them.
 //
 // Named: charts ChartReader doesn't draw (3D, radar, stock, ..., and chartex) without a stored picture, SmartArt without its stored drawing, OLE objects and other embedded content
-// without a picture, ink, effects the renderer doesn't draw (inner and preset shadows, blur, effect DAGs, and any
-// effect on text; on shapes and pictures, or through the theme's effect styles: outer shadows, glow, soft edges and
-// reflections are drawn), 3D (drawn roughly: a turned face and a flat-shaded extrusion), WordArt warps, outlined text,
-// preset shapes not in PresetShapes, and pictures Skia can't decode (TIFF, JPEG XR).
+// without a picture, ink, effect DAGs that say more than a list of effects could (PptxSlideReader.SimpleDag; every
+// effect of a list is drawn, on shapes, pictures, groups and text), solids drawn as wire frames, WordArt warps, outlined
+// text, preset shapes not in PresetShapes, and pictures Skia can't decode (TIFF, JPEG XR). Only counted for the note, as
+// no other converter here does better: effects of tables, of the background and of equations, and bevelled table cells.
 //
-// The ODP writer asks the same check for the decks it writes (forOdp): there 3D is no reason, since it keeps a shape's
-// turn and extrusion as ODF extrusion attributes (bevels and materials left out). For a deck written as another one
-// (editable) hidden slides are looked at too, and its note also counts what a picture of the slides doesn't show:
-// animations and transitions, videos and sounds (their picture stays) and form controls.
+// For a deck written as another one (editable) hidden slides are looked at too, and its note also counts what a picture
+// of the slides doesn't show: animations and transitions, videos and sounds (their picture stays) and form controls.
+// What the ODP writer loses of effects and 3D it says itself (OdpWriter.LosesEffects).
 //
 // A PowerPoint 97–2003 deck is looked through as the PPTX package it translates to, after what the translation leaves
 // out (Office/Ppt: freeforms, WordArt, ...); a PowerPoint 95 file is named as such.
@@ -35,23 +34,18 @@ internal static class SlideCapabilities
     private static readonly XNamespace A = DrawingColors.A;
     private static readonly XNamespace R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
-    /// <summary>Effects of shapes and pictures the renderer and the ODP writer don't draw or keep.</summary>
-    private static readonly HashSet<string> Effects = ["innerShdw", "prstShdw", "blur"];
-
-    /// <summary>Every effect: on text, none of them is drawn.</summary>
-    private static readonly HashSet<string> AllEffects = ["outerShdw", "innerShdw", "prstShdw", "glow", "reflection", "softEdge", "blur"];
+    private static readonly XNamespace M = "http://schemas.openxmlformats.org/officeDocument/2006/math";
 
     /// <summary>The first thing in the deck the renderer doesn't draw; null when it draws everything (or the file can't be read).</summary>
-    /// <param name="forOdp">For the ODP writer, which keeps 3D.</param>
     /// <param name="editable">For a deck written as another one, its hidden slides too.</param>
-    public static string? FirstUnsupported(string path, CancellationToken cancellationToken = default, bool forOdp = false, bool editable = false)
+    public static string? FirstUnsupported(string path, CancellationToken cancellationToken = default, bool editable = false)
     {
         try
         {
             if (PptReader.Unsupported(path) is { } old)
                 return old;
             using var package = SlidePackage.Open(path);
-            return package.Dropped ?? Scan(package, null, cancellationToken, forOdp, editable);
+            return package.Dropped ?? Scan(package, null, cancellationToken, editable);
         }
         catch (Exception ex) when (ex is InvalidDataException or IOException or Core.Conversion.ConversionRefusedException)
         {
@@ -65,16 +59,16 @@ internal static class SlideCapabilities
     /// for the deck's note: what a PowerPoint 97–2003 translation left out, everything the check would name, and
     /// embedded objects and charts drawn from the picture stored for them. The check's pass, to the end.
     /// </summary>
-    /// <param name="editable">For the ODP writer: the deck written as another one, not drawn.</param>
+    /// <param name="editable">The deck written as another one, not drawn.</param>
     public static void Count(SlidePackage package, SlideLeftOut leftOut, CancellationToken cancellationToken = default, bool editable = false)
     {
         foreach (var (kind, count) in package.DroppedKinds.Where(k => editable || k.Key != SlideLeftOut.Animations))
             leftOut.Add(kind, count);
-        Scan(package, leftOut, cancellationToken, forOdp: editable, editable);
+        Scan(package, leftOut, cancellationToken, editable);
     }
 
     /// <summary>The first feature named; with <paramref name="leftOut"/>, every element is looked at and counted.</summary>
-    private static string? Scan(SlidePackage package, SlideLeftOut? leftOut, CancellationToken cancellationToken, bool forOdp, bool editable)
+    private static string? Scan(SlidePackage package, SlideLeftOut? leftOut, CancellationToken cancellationToken, bool editable)
     {
         var presentationPart = package.MainPart ?? "ppt/presentation.xml";
         var presentation = package.Part(presentationPart);
@@ -85,8 +79,6 @@ internal static class SlideCapabilities
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var listed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var themes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        // The placeholders of layouts and masters whose text formatting some slide's text takes.
-        var inherited = new HashSet<(string Part, string Placeholder)>();
         foreach (var id in presentation.Element(P + "sldIdLst")?.Elements(P + "sldId") ?? [])
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -103,8 +95,6 @@ internal static class SlideCapabilities
             {
                 if (part is not null && seen.Add(part))
                     parts.Add(part);
-                if (part is not null)
-                    inherited.UnionWith(Inheriting(root).Select(placeholder => (part.ToUpperInvariant(), placeholder)));
             }
             if (master is not null && package.TargetOfType(master, "/theme") is { } theme)
                 themes.Add(theme);
@@ -117,7 +107,7 @@ internal static class SlideCapabilities
             var styles = package.Part(theme)?.Descendants(A + "effectStyleLst").FirstOrDefault()?.Elements(A + "effectStyle").ToList() ?? [];
             for (var i = 0; i < styles.Count; i++)
             {
-                if (styles[i].Element(A + "effectLst")?.Elements().Any(e => Effects.Contains(e.Name.LocalName)) == true)
+                if (styles[i].Element(A + "effectDag") is { } dag && PptxSlideReader.SimpleDag(dag) is null)
                     themedEffects.Add(i + 1);
             }
         }
@@ -127,9 +117,7 @@ internal static class SlideCapabilities
         {
             if (package.Part(part) is not { } root)
                 continue;
-            var own = listed.Contains(part);
-            var feature = Part(package, part, root, themedEffects, own ? null : placeholder => inherited.Contains((part.ToUpperInvariant(), placeholder)),
-                leftOut, cancellationToken, forOdp, editable);
+            var feature = Part(package, part, root, themedEffects, leftOut, cancellationToken, editable);
             first ??= feature;
             if (first is not null && leftOut is null)
                 return first;
@@ -189,34 +177,8 @@ internal static class SlideCapabilities
     /// </summary>
     private readonly record struct Finding(string? Feature, string? Kind);
 
-    /// <summary>
-    /// The placeholders of a slide with text that names no effects of its own (an empty a:effectLst names none), so it has
-    /// those of the layout's and the master's placeholder.
-    /// </summary>
-    private static IEnumerable<string> Inheriting(XElement slide) => slide.Descendants(P + "sp")
-        .Where(shape => shape.Descendants(A + "t").Any(t => t.Value.Length > 0 && t.Parent?.Element(A + "rPr")?.Element(A + "effectLst") is null))
-        .Select(Placeholder).OfType<string>();
-
-    /// <summary>What kind of placeholder a shape is: "title", "body" (text and content) or its own type; null for none.</summary>
-    private static string? Placeholder(XElement shape)
-    {
-        if (shape.Elements().FirstOrDefault(e => e.Name.LocalName == "nvSpPr")?.Descendants(P + "ph").FirstOrDefault() is not { } holder)
-            return null;
-        return (string?)holder.Attribute("type") switch
-        {
-            "title" or "ctrTitle" => "title",
-            null or "body" or "subTitle" or "obj" => "body",
-            var other => other,
-        };
-    }
-
-    /// <summary>Whether text formatting stands in a placeholder of a layout or master no slide's text takes it from: its prompt isn't drawn.</summary>
-    private static bool Unused(XElement format, Func<string, bool>? inherited) =>
-        inherited is not null && format.Ancestors(P + "sp").FirstOrDefault() is { } shape && Placeholder(shape) is { } holder && !inherited(holder);
-
-    /// <param name="inherited">For a layout or master, whether a slide's text takes the formatting of its placeholder of that kind.</param>
-    private static string? Part(SlidePackage package, string part, XElement root, HashSet<int> themedEffects, Func<string, bool>? inherited, SlideLeftOut? leftOut,
-        CancellationToken cancellationToken, bool forOdp, bool editable)
+    private static string? Part(SlidePackage package, string part, XElement root, HashSet<int> themedEffects, SlideLeftOut? leftOut,
+        CancellationToken cancellationToken, bool editable)
     {
         var count = 0;
         string? first = null;
@@ -228,14 +190,14 @@ internal static class SlideCapabilities
             {
                 "graphicData" => Graphic(package, part, element),
                 "contentPart" => new Finding("ink", "ink"),
-                "effectLst" when element.Elements().Any(e => (OnText(element) ? AllEffects : Effects).Contains(e.Name.LocalName))
-                                 && !(OnText(element) && Unused(element, inherited)) =>
-                    new Finding("shadows and effects", "effects"),
-                "effectDag" => new Finding("shadows and effects", "effects"),
+                "effectLst" when element.HasElements && !Effective(element.Parent) => new Finding(null, "effects"),
+                "effectDag" when element.HasElements && !Effective(element.Parent) => new Finding(null, "effects"),
+                "effectDag" when PptxSlideReader.SimpleDag(element) is null => new Finding("shadows and effects", "effects"),
+                "effectLst" or "effectDag" when element.HasElements && IsDeep(element.Parent) => new Finding(null, "effects"),
                 "effectRef" when int.TryParse((string?)element.Attribute("idx"), out var index) && themedEffects.Contains(index) =>
                     new Finding("shadows and effects", "effects"),
-                "sp3d" when !forOdp && (element.HasElements || element.Attributes().Any(a => a.Name.LocalName is "extrusionH" or "contourW" or "z")) =>
-                    new Finding("3D effects", "effects"),
+                "sp3d" when (string?)element.Attribute("prstMaterial") == "legacyWireframe" => new Finding("3D effects", "effects"),
+                "cell3D" => new Finding(null, "effects"),
                 "prstTxWarp" when (string?)element.Attribute("prst") is { } warp && warp != "textNoShape" => new Finding("WordArt text warp", "wordart"),
                 "ln" when element.Parent?.Name.LocalName is "rPr" or "defRPr" or "endParaRPr" && element.Elements().Any(e => e.Name.LocalName != "noFill") =>
                     new Finding("outlined text", "effects"),
@@ -256,8 +218,18 @@ internal static class SlideCapabilities
         return first;
     }
 
-    /// <summary>An effect list of text (a run's or paragraph's properties) rather than of a shape.</summary>
-    private static bool OnText(XElement effectList) => effectList.Parent?.Name.LocalName is "rPr" or "defRPr" or "endParaRPr";
+    /// <summary>Whether the effects in <paramref name="properties"/> are drawn: a shape's, a group's or a run's, but not an equation's.</summary>
+    private static bool Effective(XElement? properties) => properties?.Name.LocalName switch
+    {
+        "spPr" or "grpSpPr" => true,
+        "rPr" or "defRPr" or "endParaRPr" => properties.Parent?.Name.Namespace != M,
+        _ => false,
+    };
+
+    /// <summary>Whether <paramref name="properties"/> are those of a group in so many groups with effects that its own aren't drawn.</summary>
+    private static bool IsDeep(XElement? properties) => properties?.Name.LocalName == "grpSpPr"
+        && properties.Ancestors(P + "grpSp").Skip(1).Count(g => g.Element(P + "grpSpPr")?.Elements().Any(e => e.Name.LocalName is "effectLst" or "effectDag" && e.HasElements) == true)
+            >= SlideRenderer.MaxEffectGroups;
 
     /// <summary>
     /// A graphic frame's content: tables are drawn; charts, SmartArt and objects only with what they store for drawing.

@@ -434,7 +434,6 @@
   "notice.sheets_left_out.charts_pictured_one": "1 диаграмма сохранена как рисунок",
   "notice.sheets_left_out.charts_copied": "диаграмм сохранено с копией их значений: {0}",
   "notice.sheets_left_out.charts_copied_one": "1 диаграмма сохранена с копией её значений",
-  "notice.sheets_left_out.chart_details": "пропущены линии тренда и планки погрешностей",
   "notice.sheets_left_out.shape_details": "упрощены некоторые детали фигур",
   "notice.sheets_left_out.filters": "пропущены фильтры",
   "notice.sheets_left_out.tables": "таблиц сохранено как обычные ячейки: {0}",

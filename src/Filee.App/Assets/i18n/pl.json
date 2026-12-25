@@ -434,7 +434,6 @@
   "notice.sheets_left_out.charts_pictured_one": "1 wykres zapisany jako obraz",
   "notice.sheets_left_out.charts_copied": "wykresy zapisane z kopią swoich wartości: {0}",
   "notice.sheets_left_out.charts_copied_one": "1 wykres zapisany z kopią swoich wartości",
-  "notice.sheets_left_out.chart_details": "pominięte linie trendu i słupki błędów",
   "notice.sheets_left_out.shape_details": "uproszczone niektóre szczegóły kształtów",
   "notice.sheets_left_out.filters": "pominięte filtry",
   "notice.sheets_left_out.tables": "tabele zapisane jako zwykłe komórki: {0}",

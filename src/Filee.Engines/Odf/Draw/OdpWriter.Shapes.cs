@@ -11,7 +11,8 @@
 //   draw:image; other picture fills are bitmap fills.
 // - Tables are table:table in a draw:frame, with column widths, row heights, spans and covered cells, cell fills,
 //   borders, insets and anchoring.
-// - Groups are draw:g; their children are written in page coordinates, as ODF has them.
+// - Groups are draw:g; their children are written in page coordinates, as ODF has them. A group that is the picture of a
+//   3D scene is written as the dr3d:scene it was read from, unless it is turned or mirrored, which a scene can't be.
 // - Names are draw:name, descriptions svg:desc, links a click's presentation:event-listener.
 
 using System.Globalization;
@@ -48,6 +49,9 @@ internal sealed partial class OdpWriter
         var matrix = parent.PreConcat(Local(element));
         switch (element)
         {
+            case SlideGroup { Scene: { } scene, Effects: null } drawn when Decompose(matrix, box.Width, box.Height) is { Rotation: 0, Mirrored: false } place:
+                Scene(sb, drawn, scene, place);
+                break;
             case SlideGroup group:
                 {
                     var child = group.ChildBounds;
@@ -55,15 +59,22 @@ internal sealed partial class OdpWriter
                     var scaleY = child.Height > 0 ? box.Height / child.Height : 1;
                     var inner = matrix.PreConcat(SKMatrix.CreateScale(scaleX, scaleY)).PreConcat(SKMatrix.CreateTranslation(-child.Left, -child.Top));
                     var children = new StringBuilder();
+                    var isEffective = group.Effects is { IsNone: false };
+                    // As deep as the renderer draws them: each picture draws what is in the group several times.
+                    if (_effectGroups < SlideRenderer.MaxEffectGroups)
+                        BehindGroup(children, group, parent);
+                    _effectGroups += isEffective ? 1 : 0;
                     foreach (var item in group.Children)
                         Element(children, item, inner, depth + 1, onMaster);
+                    _effectGroups -= isEffective ? 1 : 0;
                     _layer = onMaster ? " draw:layer=\"backgroundobjects\"" : "";
                     if (children.Length > 0)
                         sb.Append($"<draw:g{Name(element)}{_layer}>").Append(Description(element)).Append(Events(element)).Append(children).Append("</draw:g>");
                     break;
                 }
             case SlideShape shape:
-                Shape(sb, shape, matrix);
+                if (!Composed(sb, shape, parent, matrix))
+                    Shape(sb, shape, matrix);
                 break;
             case SlideTable table:
                 Table(sb, table, matrix);
@@ -143,9 +154,14 @@ internal sealed partial class OdpWriter
             return;
         var effects = fade is null ? EffectAttributes(shape.Effects) : "";
         var three = fade is null && shape.ThreeD is { IsFlat: false } turned ? turned : null;
-        // The turn about the view is the shape's own turn in ODF (the extrusion turns about x and y only).
-        if (three is { RotationZ: not 0 } && float.IsFinite(three.RotationZ))
-            matrix = matrix.PreConcat(SKMatrix.CreateRotationDegrees(three.RotationZ, w / 2, h / 2));
+        // An extrusion turns about x and y only, after the shape's own turn on its plane.
+        if (three is not null && float.IsFinite(three.RotationX) && float.IsFinite(three.RotationY) && float.IsFinite(three.RotationZ) && Decompose(matrix, w, h) is { } flat)
+        {
+            var own = flat.Mirrored ? 0 : flat.Rotation;
+            var (x, y, z) = SlideCamera.Then(own, three.RotationX, three.RotationY, three.RotationZ);
+            three = three with { RotationX = x, RotationY = y, RotationZ = 0, SkewAngle = three.SkewAngle - own };
+            matrix = matrix.PreConcat(SKMatrix.CreateRotationDegrees(z - own, w / 2, h / 2));
+        }
         if (fade is null)
             Reflection(sb, shape, matrix);
 
@@ -198,7 +214,7 @@ internal sealed partial class OdpWriter
           .Append($" draw:type=\"{GeometryType(shape.Paths, w, h)}\"");
         if (place.Mirrored)
             sb.Append(" draw:mirror-vertical=\"true\"");
-        sb.Append(ExtrusionAttributes(three));
+        sb.Append(ExtrusionAttributes(three, w, h));
         if (text?.Area is { } area && float.IsFinite(area.Left) && float.IsFinite(area.Top) && float.IsFinite(area.Right) && float.IsFinite(area.Bottom))
             sb.Append($" draw:text-areas=\"{Coordinate(area.Left)} {Coordinate(area.Top)} {Coordinate(area.Right)} {Coordinate(area.Bottom)}\"");
         if (text is not null)

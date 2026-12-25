@@ -434,7 +434,6 @@
   "notice.sheets_left_out.charts_pictured_one": "1 chart kept as a picture",
   "notice.sheets_left_out.charts_copied": "{0} charts kept with a copy of their values",
   "notice.sheets_left_out.charts_copied_one": "1 chart kept with a copy of its values",
-  "notice.sheets_left_out.chart_details": "trendlines and error bars left out",
   "notice.sheets_left_out.shape_details": "some details of shapes simplified",
   "notice.sheets_left_out.filters": "filters left out",
   "notice.sheets_left_out.tables": "{0} tables kept as plain cells",

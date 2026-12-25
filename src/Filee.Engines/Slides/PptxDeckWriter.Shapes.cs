@@ -87,7 +87,7 @@ internal sealed partial class PptxDeckWriter
         if (children.Length > 0)
         {
             sb.Append($"<p:grpSp><p:nvGrpSpPr>{NonVisual(id, group, "Group")}<p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm{Turned(group)}>{Offset(box)}")
-              .Append($"<a:chOff x=\"{N(Emu(child.Left))}\" y=\"{N(Emu(child.Top))}\"/><a:chExt cx=\"{N(Size(child.Width))}\" cy=\"{N(Size(child.Height))}\"/></a:xfrm></p:grpSpPr>")
+              .Append($"<a:chOff x=\"{N(Emu(child.Left))}\" y=\"{N(Emu(child.Top))}\"/><a:chExt cx=\"{N(Size(child.Width))}\" cy=\"{N(Size(child.Height))}\"/></a:xfrm>{Effects(group.Effects)}</p:grpSpPr>")
               .Append(children).Append("</p:grpSp>");
         }
         if (depth > 0 || _hoisted.Count == 0)
@@ -423,7 +423,7 @@ internal sealed partial class PptxDeckWriter
             joins = Join("stCxn", connection.Start, points[0]) + Join("endCxn", connection.End, points[^1]);
         }
         sb.Append($"<p:cxnSp><p:nvCxnSpPr>{NonVisual(id, shape, "Connector")}{(joins.Length == 0 ? "<p:cNvCxnSpPr/>" : $"<p:cNvCxnSpPr>{joins}</p:cNvCxnSpPr>")}<p:nvPr/></p:nvCxnSpPr>")
-          .Append($"<p:spPr><a:xfrm{Turned(rotation, flipHorizontal, flipVertical)}>{Offset(box)}</a:xfrm>{Preset(preset)}{Line(shape.Line)}{Effects(shape.Effects)}</p:spPr></p:cxnSp>");
+          .Append($"<p:spPr><a:xfrm{Turned(rotation, flipHorizontal, flipVertical)}>{Offset(box)}</a:xfrm>{Preset(preset)}{Line(shape.Line)}{Effects(shape.Effects)}{ThreeD(shape.ThreeD)}</p:spPr></p:cxnSp>");
     }
 
     /// <summary>

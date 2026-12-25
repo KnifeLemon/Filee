@@ -110,6 +110,8 @@ internal sealed partial class PptxSlideReader
             Rotation = (float)((double.TryParse(Attribute("rot"), NumberStyles.Float, CultureInfo.InvariantCulture, out var rot) && double.IsFinite(rot) ? rot : 0) / 60000 % 360),
         };
 
+        frame.ThreeD = ThreeD(context, properties, null);
+
         // Autofit: the shape's own setting, else the placeholders'.
         var autofit = properties.Select(p => p.Elements().FirstOrDefault(e => e.Name.LocalName is "normAutofit" or "spAutoFit" or "noAutofit")).FirstOrDefault(e => e is not null);
         var fontScale = autofit?.Name.LocalName == "normAutofit" ? Math.Clamp(Number(autofit.Attribute("fontScale"), 100000) / 100000, 0.01, 1) : 1;
@@ -171,7 +173,7 @@ internal sealed partial class PptxSlideReader
 
         var runs = p.Elements().Where(e => e.Name.LocalName is "r" or "br" or "fld" || e.Name == A14 + "m").ToList();
         var firstRun = runs.FirstOrDefault(r => r.Name.LocalName is not ("br" or "m"));
-        var markFormat = Format(context, p.Element(A + "endParaRPr") is { } end && firstRun is null ? end : firstRun?.Element(A + "rPr") ?? p.Element(A + "endParaRPr"),
+        var markFormat = Format(context, part, p.Element(A + "endParaRPr") is { } end && firstRun is null ? end : firstRun?.Element(A + "rPr") ?? p.Element(A + "endParaRPr"),
             pPr, styles, fontRef, fontScale, "");
         var size = markFormat.Size ?? DefaultSize;
 
@@ -235,7 +237,7 @@ internal sealed partial class PptxSlideReader
         {
             if (run.Name == A14 + "m")
             {
-                Equations(context, run, pPr, styles, fontRef, fontScale, paragraph);
+                Equations(context, part, run, pPr, styles, fontRef, fontScale, paragraph);
                 continue;
             }
             var rPr = run.Element(A + "rPr");
@@ -245,7 +247,7 @@ internal sealed partial class PptxSlideReader
                 "fld" when (string?)run.Attribute("type") == "slidenum" => context.Number.ToString(CultureInfo.InvariantCulture),
                 _ => run.Element(A + "t")?.Value ?? "",
             };
-            var format = Format(context, rPr, pPr, styles, fontRef, fontScale, text ?? "");
+            var format = Format(context, part, rPr, pPr, styles, fontRef, fontScale, text ?? "");
             if (text is null)
             {
                 paragraph.Inlines.Add(new HLineBreak(format));
@@ -274,9 +276,9 @@ internal sealed partial class PptxSlideReader
     /// PowerPoint's equations (a14:m): each m:oMath an equation (those of an m:oMathPara display ones), in the format of
     /// the run properties inside it, drawn by the layout's MathLayout.
     /// </summary>
-    private void Equations(SlideContext context, XElement math, XElement? pPr, LevelStyles styles, XElement? fontRef, double fontScale, HParagraph paragraph)
+    private void Equations(SlideContext context, string part, XElement math, XElement? pPr, LevelStyles styles, XElement? fontRef, double fontScale, HParagraph paragraph)
     {
-        var format = Format(context, math.Descendants(A + "rPr").FirstOrDefault(), pPr, styles, fontRef, fontScale, "");
+        var format = Format(context, part, math.Descendants(A + "rPr").FirstOrDefault(), pPr, styles, fontRef, fontScale, "");
         foreach (var content in math.Elements())
         {
             var display = content.Name.LocalName == "oMathPara";
@@ -372,7 +374,7 @@ internal sealed partial class PptxSlideReader
     }
 
     /// <summary>The character format of a run (or an empty paragraph's mark).</summary>
-    private HCharFormat Format(SlideContext context, XElement? rPr, XElement? pPr, LevelStyles styles, XElement? fontRef, double fontScale, string text)
+    private HCharFormat Format(SlideContext context, string part, XElement? rPr, XElement? pPr, LevelStyles styles, XElement? fontRef, double fontScale, string text)
     {
         // Run → paragraph default → specific level styles → [shape style] → general level styles.
         var chain = new List<XElement>();
@@ -443,7 +445,8 @@ internal sealed partial class PptxSlideReader
             Color: color.Value.Alpha == 0 ? null : Hex(color.Value),
             Shade: highlight is not null && context.Colors.Color(highlight) is { } shade ? Hex(shade) : null,
             Layout: new HCharLayout(WordFonts: new HWordFonts(latin, latin, eastAsian, complex),
-                LetterSpacing: spacing != 0 ? (int)Math.Clamp(spacing, -400000, 400000) : null));
+                LetterSpacing: spacing != 0 ? (int)Math.Clamp(spacing, -400000, 400000) : null,
+                Effects: Effects(context, part, chain.Select(EffectElement).FirstOrDefault(e => e is not null), null)));
     }
 
     /// <summary>All capitals or small capitals (cap="all" / "small") as upper-case text.</summary>

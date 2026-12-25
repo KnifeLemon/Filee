@@ -807,7 +807,6 @@ public partial class SheetConversionTests(EngineFixture fx) : IClassFixture<Engi
         sheet.Drawings.Add(new SheetShape("rect", 0, 0, 0, 0, 1, 1));
         book.LeaveOut("charts", 2);
         book.LeaveOut("charts_pictured", 3);
-        book.LeaveOut("chart_details", 3);
         book.LeaveOut("shape_details", 7);
         book.LeaveOut("smartart");
         book.LeaveOut("fills", 9);
@@ -818,7 +817,7 @@ public partial class SheetConversionTests(EngineFixture fx) : IClassFixture<Engi
         book.LeaveOut("print_settings", 3);
         Assert.Equal(
             [
-                new("notice.renderer_left_out.charts", 2), new("notice.sheets_left_out.charts_pictured", 3), new("notice.sheets_left_out.chart_details", 0), new("notice.renderer_left_out.pictures", 2), new("notice.renderer_left_out.conditional_formats", 1),
+                new("notice.renderer_left_out.charts", 2), new("notice.sheets_left_out.charts_pictured", 3), new("notice.renderer_left_out.pictures", 2), new("notice.renderer_left_out.conditional_formats", 1),
                 new("notice.renderer_left_out.shapes_left_out", 1), new("notice.sheets_left_out.shape_details", 0), new("notice.renderer_left_out.smartart", 1), new("notice.sheets_left_out.links", 1), new("notice.sheets_left_out.comments", 4),
                 new("notice.sheets_left_out.validation", 0), new("notice.sheets_left_out.fills", 0), new("notice.sheets_left_out.print_settings", 0),
             ],

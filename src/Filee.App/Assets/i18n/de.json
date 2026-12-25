@@ -428,7 +428,6 @@
   "notice.sheets_left_out.charts_pictured_one": "1 Diagramm als Bild übernommen",
   "notice.sheets_left_out.charts_copied": "{0} Diagramme mit einer Kopie ihrer Werte übernommen",
   "notice.sheets_left_out.charts_copied_one": "1 Diagramm mit einer Kopie seiner Werte übernommen",
-  "notice.sheets_left_out.chart_details": "Trendlinien und Fehlerindikatoren weggelassen",
   "notice.sheets_left_out.shape_details": "einige Details von Formen vereinfacht",
   "notice.sheets_left_out.filters": "Filter weggelassen",
   "notice.sheets_left_out.tables": "{0} Tabellen als normale Zellen übernommen",

@@ -67,7 +67,7 @@ public sealed partial class DrawingConverter
     {
         "svg" or "svgz" => SvgDrawingReader.FirstUnsupported(sourcePath),
         "emf" => Metafile.IsEmfPlusOnly(sourcePath) ? "EMF+ records without EMF ones" : null,
-        _ when SlideFormats.Decks.Contains(sourceFormat, StringComparer.OrdinalIgnoreCase) => SlideFormats.FirstUnsupported(sourcePath, sourceFormat, forOdp: true),
+        _ when SlideFormats.Decks.Contains(sourceFormat, StringComparer.OrdinalIgnoreCase) => SlideFormats.FirstUnsupported(sourcePath, sourceFormat),
         _ => null,
     };
 
@@ -77,8 +77,9 @@ public sealed partial class DrawingConverter
         var deck = ReadForOdg(step, progress, cancellationToken);
         if (deck.Slides.Count == 0)
             throw new InvalidDataException("The drawing has no pages.");
-        if (deck.LeftOut.Count > 0)
-            step.LeftOut?.Invoke(new LeftOutNotice("notice.renderer_left_out", deck.LeftOut));
+        var leftOut = OdpWriter.LeftOut(deck);
+        if (leftOut.Count > 0)
+            step.LeftOut?.Invoke(new LeftOutNotice("notice.renderer_left_out", leftOut));
         progress?.Report(0.7);
         if (step.Output.Allocate(step.To) is not { } output)
             return [];

@@ -428,7 +428,6 @@
   "notice.sheets_left_out.charts_pictured_one": "เก็บแผนภูมิ 1 รายการเป็นรูปภาพ",
   "notice.sheets_left_out.charts_copied": "เก็บแผนภูมิ {0} รายการพร้อมสำเนาของค่า",
   "notice.sheets_left_out.charts_copied_one": "เก็บแผนภูมิ 1 รายการพร้อมสำเนาของค่า",
-  "notice.sheets_left_out.chart_details": "ละเส้นแนวโน้มและแถบค่าคลาดเคลื่อน",
   "notice.sheets_left_out.shape_details": "ลดความซับซ้อนของรายละเอียดรูปร่างบางส่วน",
   "notice.sheets_left_out.filters": "ละตัวกรอง",
   "notice.sheets_left_out.tables": "เก็บตาราง {0} รายการเป็นเซลล์ธรรมดา",

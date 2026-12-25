@@ -428,7 +428,6 @@
   "notice.sheets_left_out.charts_pictured_one": "1 grafik resim olarak kaydedildi",
   "notice.sheets_left_out.charts_copied": "{0} grafik değerlerinin bir kopyasıyla kaydedildi",
   "notice.sheets_left_out.charts_copied_one": "1 grafik değerlerinin bir kopyasıyla kaydedildi",
-  "notice.sheets_left_out.chart_details": "eğilim çizgileri ve hata çubukları çıkarıldı",
   "notice.sheets_left_out.shape_details": "şekillerin bazı ayrıntıları basitleştirildi",
   "notice.sheets_left_out.filters": "filtreler çıkarıldı",
   "notice.sheets_left_out.tables": "{0} tablo normal hücreler olarak kaydedildi",

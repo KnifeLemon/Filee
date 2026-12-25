@@ -434,7 +434,6 @@
   "notice.sheets_left_out.charts_pictured_one": "1 gráfico mantido como imagem",
   "notice.sheets_left_out.charts_copied": "{0} gráficos mantidos com uma cópia dos seus valores",
   "notice.sheets_left_out.charts_copied_one": "1 gráfico mantido com uma cópia dos seus valores",
-  "notice.sheets_left_out.chart_details": "linhas de tendência e barras de erro deixadas de fora",
   "notice.sheets_left_out.shape_details": "alguns detalhes das formas simplificados",
   "notice.sheets_left_out.filters": "filtros deixados de fora",
   "notice.sheets_left_out.tables": "{0} tabelas mantidas como células comuns",

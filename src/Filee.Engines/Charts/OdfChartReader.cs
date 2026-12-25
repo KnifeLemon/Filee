@@ -13,7 +13,8 @@
 // the wall (plot area), series and data points (chart:repeated runs): solid, gradient (draw:gradient) and hatch
 // (draw:hatch) fills; pie offsets, the pie's start angle (chart:angle-offset) and direction (anticlockwise unless the
 // angle axis is reversed), trendlines (chart:regression-curve, with the equation and R²), error bars
-// (chart:error-indicator, or the series' own error properties) and text properties. Series without a fill take
+// (chart:error-indicator, or the series' own error properties), number formats of axes, labels and equations
+// (style:data-style-name) and text properties. Series without a fill take
 // LibreOffice's default palette. Radar charts (lines or filled) and 3D bar, line, area, pie and surface charts are
 // drawn too (chart:three-dimensional, chart:deep), seen from where the plot area's dr3d:transform turns them (its
 // rotation about the vertical axis and its tilt), with chart:right-angled-axes; bubble charts (the values are the
@@ -44,13 +45,17 @@ namespace Filee.Engines.Charts;
 internal sealed class OdfChartReader
 {
     private static readonly XNamespace Office = OdfNames.Office, Style = OdfNames.Style, Text = OdfNames.Text, Table = OdfNames.Table,
-        Draw = OdfNames.Draw, Fo = OdfNames.Fo, Svg = OdfNames.Svg, C = OdfNames.Chart;
+        Draw = OdfNames.Draw, Fo = OdfNames.Fo, Svg = OdfNames.Svg, C = OdfNames.Chart,
+        Loext = "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0";
 
     /// <summary>Cells of a chart's own table at most (repeated cells counted): four full columns of points.</summary>
     internal const long MaxCells = 4L * ChartReader.MaxPoints;
 
     /// <summary>Parent styles followed at most.</summary>
     private const int MaxStyleDepth = 16;
+
+    /// <summary>Colours of a gradient read at most.</summary>
+    private const int MaxGradientStops = 64;
 
     /// <summary>LibreOffice's default chart colours, for series and points without a fill of their own.</summary>
     private static readonly ChartPalette Palette = new(
@@ -79,6 +84,8 @@ internal sealed class OdfChartReader
     private readonly Dictionary<string, XElement> _styles = new(StringComparer.Ordinal);
     private readonly Dictionary<string, XElement> _gradients = new(StringComparer.Ordinal);
     private readonly Dictionary<string, XElement> _hatches = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, XElement> _dataStyles = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string?> _formats = new(StringComparer.Ordinal);
     private readonly Func<string, Func<int, int, (string Text, double? Value)?>?>? _sheets;
     private readonly List<List<Cell>> _table = [];
     private string? _tableName;
@@ -124,6 +131,15 @@ internal sealed class OdfChartReader
                 {
                     if ((string?)style.Attribute(Style + "name") is { } name)
                         reader._styles[name] = style;
+                }
+            }
+            // Number formats a style names (style:data-style-name).
+            foreach (var group in new[] { "styles", "automatic-styles" })
+            {
+                foreach (var data in root?.Element(Office + group)?.Elements().Where(e => e.Name.Namespace == OdsNumberStyles.Number) ?? [])
+                {
+                    if ((string?)data.Attribute(Style + "name") is { } name)
+                        reader._dataStyles[name] = data;
                 }
             }
             // Gradients and hatches a fill names (draw:fill-gradient-name, draw:fill-hatch-name).
@@ -248,6 +264,15 @@ internal sealed class OdfChartReader
         result.Plots.AddRange(plots.Select(p => p.Kind == ChartKind.Surface && surface is not null ? surface : p.Plot));
         if (plots.Any(p => p.Kind is not (ChartKind.Pie or ChartKind.Doughnut)))
             AddAxes(result, axes, horizontal, plots.Any(p => p.Kind is ChartKind.Scatter or ChartKind.Bubble), plots.Any(p => p.Secondary), text);
+        // The axis of shares of 100 % counts in fractions: a format without a percent sign would show 0 and 1.
+        if (plots.Any(p => p.Plot.Grouping == ChartGrouping.PercentStacked))
+        {
+            for (var i = 0; i < result.Axes.Count; i++)
+            {
+                if (result.Axes[i] is { IsValue: true, Format: { } code } && !code.Contains('%', StringComparison.Ordinal))
+                    result.Axes[i] = result.Axes[i] with { Format = null };
+            }
+        }
         if (surface is not null)
         {
             // The altitude is the z axis' (its range and interval make the bands); a 3D surface's rows stand along y.
@@ -374,7 +399,7 @@ internal sealed class OdfChartReader
         Lines = kind == ChartKind.Radar ? !filled : kind != ChartKind.Scatter || Attr(props, C + "lines") is not "false",
         Markers = special != "chart:stock" && (Attr(props, C + "symbol-type") is { } symbols && symbols != "none" && kind is ChartKind.Line or ChartKind.Scatter or ChartKind.Radar && !filled
             || kind == ChartKind.Scatter && Attr(props, C + "lines") == "false"),
-        Labels = Labels(props, text),
+        Labels = Labels(props, Format(plotArea), text),
         AxisIds = kind == ChartKind.Surface && threeD ? [1u, 2u, 5u] : secondary ? [3u, 4u] : [1u, 2u],
     };
 
@@ -482,7 +507,7 @@ internal sealed class OdfChartReader
             Points = points,
             Explosion = explosion,
             Marker = marker,
-            Labels = Labels(props, text),
+            Labels = Labels(props, Format(element), text),
             Smooth = Attr(props, C + "interpolation") is "cubic-spline" or "b-spline",
             Trendlines = Trendlines(element, props, text),
             ErrorBars = ErrorBars(element, props, values, kind == ChartKind.Scatter, byColumn),
@@ -567,7 +592,7 @@ internal sealed class OdfChartReader
                 Index = r,
                 Categories = categories,
                 Values = [.. cells.Skip(r * columns).Take(columns).Select(c => c.Value)],
-                Labels = Labels(props, text),
+                Labels = Labels(props, Format(element), text),
             });
         }
         return series;
@@ -655,6 +680,8 @@ internal sealed class OdfChartReader
             Intercept = force ? Clamp(Number(Attr(props, C + "regression-intercept-value")) ?? 0) : null,
             ShowEquation = Shown("display-equation"),
             ShowRSquared = Shown("display-r-square"),
+            Format = Format(equation),
+            Name = Attr(props, C + "regression-name") is { Length: > 0 } name ? Cut(name) : null,
             Line = graphic is null ? null : Shape(graphic).Line,
             Style = TextStyle(Props(equation, "text-properties"), text),
         };
@@ -747,7 +774,7 @@ internal sealed class OdfChartReader
         _ => "square",
     };
 
-    private ChartLabels? Labels(XElement? props, ChartTextStyle text)
+    private ChartLabels? Labels(XElement? props, string? format, ChartTextStyle text)
     {
         if (props is null)
             return null;
@@ -769,7 +796,7 @@ internal sealed class OdfChartReader
                 "avoid-overlap" => "bestFit",
                 _ => null,
             },
-            null,
+            format,
             TextStyle(props.Parent?.Element(Style + "text-properties"), text));
         return labels.Any ? labels : null;
     }
@@ -825,6 +852,7 @@ internal sealed class OdfChartReader
                 _ => props is null ? "out" : "none",
             },
             Between = between,
+            Format = Format(axis),
             LabelRotation = angle is { } turn && turn != 0 ? -NormalAngle(turn) : null,
             Style = TextStyle(textProps, text),
         };
@@ -1024,6 +1052,26 @@ internal sealed class OdfChartReader
         return null;
     }
 
+    /// <summary>The number format (an Excel code) of an element's style, or null for none, General and formats Excel's codes don't say.</summary>
+    private string? Format(XElement? element)
+    {
+        var name = (string?)element?.Attribute(C + "style-name");
+        for (var depth = 0; name is not null && depth < MaxStyleDepth && _styles.TryGetValue(name, out var style); depth++)
+        {
+            if ((string?)style.Attribute(Style + "data-style-name") is { } data)
+            {
+                if (!_formats.TryGetValue(data, out var format))
+                {
+                    format = _dataStyles.TryGetValue(data, out var found) ? OdsNumberStyles.ToExcel(found, n => _dataStyles.GetValueOrDefault(n)) : null;
+                    _formats[data] = format = NumberFormatter.IsGeneral(format) ? null : format;
+                }
+                return format;
+            }
+            name = (string?)style.Attribute(Style + "parent-style-name");
+        }
+        return null;
+    }
+
     private ChartShapeStyle Shape(XElement? graphic)
     {
         if (graphic is null)
@@ -1040,6 +1088,12 @@ internal sealed class OdfChartReader
             gradient = Gradient(g);
         else if (kind == "hatch" && Attr(graphic, Draw + "fill-hatch-name") is { } hatchName && _hatches.TryGetValue(hatchName, out var h))
             hatch = Hatch(h, Attr(graphic, Draw + "fill-hatch-solid") == "true" ? fill ?? SKColors.White : null);
+        if (Percent(Attr(graphic, Draw + "opacity")) is { } opacity and < 1 && kind != "none")
+        {
+            SKColor Fade(SKColor color) => color.WithAlpha((byte)Math.Round(color.Alpha * Math.Clamp(opacity, 0, 1)));
+            fill = fill is { } plain ? Fade(plain) : null;
+            gradient = gradient is null ? null : gradient with { Stops = [.. gradient.Stops.Select(s => (s.Position, Fade(s.Color)))] };
+        }
         fill = gradient?.Stops[0].Color ?? hatch?.Color ?? fill;
         var stroke = Attr(graphic, Draw + "stroke");
         ChartLine? line = stroke == "none" ? ChartLine.Hidden
@@ -1065,7 +1119,17 @@ internal sealed class OdfChartReader
         var end = Dim(end0, Attr(gradient, Draw + "end-intensity"));
         var border = (float)Math.Clamp(Percent(Attr(gradient, Draw + "border")) ?? 0, 0, 0.99);
         var angle = Angle(Attr(gradient, Draw + "angle")) ?? 0;
-        switch (Attr(gradient, Draw + "style"))
+        var kind = Attr(gradient, Draw + "style");
+        if (kind != "axial" && Stops(gradient) is { } stops)
+        {
+            // LibreOffice's gradients of more colours: offsets from the start colour, over what the border leaves.
+            var placed = stops.Select(s => (Position: border + (1 - border) * s.Offset, s.Color)).ToList();
+            return kind is "radial" or "ellipsoid" or "square" or "rectangular"
+                ? new ChartGradient([.. placed.AsEnumerable().Reverse().Select(s => (1 - s.Position, s.Color))], 0, Radial: true,
+                    (float)Math.Clamp(Percent(Attr(gradient, Draw + "cx")) ?? 0.5, 0, 1), (float)Math.Clamp(Percent(Attr(gradient, Draw + "cy")) ?? 0.5, 0, 1))
+                : new ChartGradient(placed, 90 - angle);
+        }
+        switch (kind)
         {
             case "axial":
                 return new ChartGradient([(0, start), (border / 2, start), (0.5f, end), (1 - border / 2, start), (1, start)], 90 - angle);
@@ -1075,6 +1139,20 @@ internal sealed class OdfChartReader
             default:
                 return new ChartGradient([(0, start), (border, start), (1, end)], 90 - angle);
         }
+    }
+
+    /// <summary>The loext:gradient-stop colours of a gradient, when it has more than its two ends and gives them all in order.</summary>
+    private static List<(float Offset, SKColor Color)>? Stops(XElement gradient)
+    {
+        var stops = new List<(float Offset, SKColor Color)>();
+        foreach (var stop in gradient.Elements(Loext + "gradient-stop").Take(MaxGradientStops))
+        {
+            if (Number((string?)stop.Attribute(Svg + "offset")) is not (>= 0 and <= 1 and var offset) || Color((string?)stop.Attribute(Loext + "color-value")) is not { } color
+                || stops.Count > 0 && offset < stops[^1].Offset)
+                return null;
+            stops.Add(((float)offset, color));
+        }
+        return stops.Count > 2 ? stops : null;
     }
 
     /// <summary>A draw:hatch: lines of draw:color every draw:distance, turned draw:rotation, single, double (crossed) or triple.</summary>

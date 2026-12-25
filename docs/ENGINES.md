@@ -1173,7 +1173,7 @@ the text the spreadsheet shows, the value behind it and its Excel number format.
   XLS or are left out. A rule whose formula can't be written is left out. All of it is counted. Sparklines go to XLSX and ODS.
 - Pictures, shapes and charts (`SheetDrawingPlaces.cs`, `SheetCharts.cs`) go to XLSX and ODS with the DrawingML, ODF and
   chart writers PPTX and ODP use. Charts keep pointing at their cells; in ODS only when all they show comes from
-  cells, else they hold the values. Chart kinds of Office 2016 become pictures, trendlines and error bars aren't in ODS, and
+  cells (error lengths by point don't), else they hold the values. Chart kinds of Office 2016 become pictures, and
   members of groups stand alone. XLS gets none of them, since there is no way here to check them with Excel.
 - Filters and tables (`SheetFilters.cs`): chosen texts, comparisons and top or bottom values, with the rows they hide;
   colours, icons, groups of dates and moving days are counted, and their rows stay hidden. OpenDocument has no
@@ -2050,13 +2050,32 @@ a slide.
   into the PDF as it is); EMF / WMF through the [metafile renderer](#emf--wmf-renderer). Text is laid out by
   `ParagraphLayouter` (shaping, font fallback, bidi, line breaking, tabs, alignment). Tables: rows as high as their
   text needs at least, fills, text, then borders.
+- **Effects** (`SlideRenderer.Effects.cs`, `DistanceField.cs`, ECMA-376 Part 1, 20.1.8), of shapes, pictures, groups
+  and runs of text, through an effect list, the theme's effect styles, or an `effectDag` that says no more than a list
+  could: outer shadows (scaled, leaning, aligned, a second one), the 20 preset shadows, inner shadows, glow, soft edges,
+  reflections, blur and fill overlays. A shape without a fill gives its effects to its text, and a reflection shows the
+  shape's text too. The text of a filled shape stays sharp under the shape's soft edges and blur. What needs no pixels
+  stays vector (hard shadows, reflections, overlays); a blurred part is a picture of its own area only, as fine as
+  the blur needs, at most 6 million pixels, coarser once a deck's pictures came to 4 billion. Groups
+  with effects inside each other are drawn with them three deep, from the outside in; the note names the rest. Letters that are
+  blurred, softened or overlaid are a picture with the text over it, invisible, so it can be searched and copied. The
+  standard gives the preset shadows names, not sizes: their scale and lean are Filee's own.
+- **3D** (`SlideRenderer.ThreeD.cs`, `SlideCamera.cs`, 20.1.5): the shape's face turned by its camera (a preset, its own
+  rotation, a field of view; parallel, oblique or in perspective) with fills, pictures, lines and text on it, all vector
+  and the text still text; the extrusion's sides and back in its colour, the contour, the front edge's bevel in its 12
+  profiles, the materials and the 27 light rigs with their direction and turn; letters as solids (`bodyPr`
+  `sp3d`). The standard names cameras, lights, materials and bevels without defining them, so the angles, the light
+  and shade and the profiles' curves are Filee's own, set so that a flat face square to the viewer keeps its colour. They
+  were not compared with PowerPoint or LibreOffice. Clear and translucent powder are drawn as an opacity. Not drawn: the
+  back edge's bevel, a camera's zoom, `flatTx`, a shape's height above the ground (`z`).
 - **Pictures of slides:** the PDF options' page range and resolution (`RenderDpi`, lowered so one picture stays within
   200 million pixels), then the image options (`ImageEncoder.ApplyOptions`), one file per slide (`_p2`, ...).
 - **The check** (`SlideCapabilities.cs`) looks at the shown slides and the layouts and masters they use, leaving out
   what a fallback replaces, and names: charts the chart drawer doesn't draw without a stored picture, SmartArt without its drawing, OLE objects and
-  other embedded content without a picture, ink, shadows and other effects (on shapes, pictures and text, or through
-  the theme's effect styles; a layout's or master's placeholder text only where a slide's text takes its formatting), 3D, WordArt warps, outlined text, preset names outside
-  ST_ShapeType, and TIFF and JPEG XR pictures.
+  other embedded content without a picture, ink, an `effectDag` that says more than a list of effects, solids drawn as
+  wire frames (`legacyWireframe`), WordArt warps, outlined text, preset names outside ST_ShapeType, and TIFF and JPEG XR
+  pictures. Effects of tables, of the background and of equations, and bevelled table cells, are only counted for the
+  note: they are not drawn, but don't send a deck to LibreOffice.
 - **Hostile input:** parts through `DocumentPackage` (part and package sizes, inflate ratio, XML depth and elements),
   `DocumentBudget` for paragraphs, objects and group nesting, pictures whose header claims more than
   `MaxPicturePixels` left out, slide sizes clamped to PowerPoint's range; a file that is no deck, or a damaged part, is
@@ -2073,7 +2092,10 @@ recomputes "shrink text on overflow" instead of using the stored scale and picks
 Every slide's text reads back, nothing is outside a slide, every font is embedded and subset; the deck takes about
 6 s (most of it loading fonts), LibreOffice about 60 s with a fresh profile.
 
-Not yet: shadows, glow, reflection, soft edges and 3D (named by the check); WordArt warps and text outlines;
+Effects and 3D are tested in `SlideEffectsTests` as pixels, model values, routes and hostile values; their look was
+judged by eye on decks written in code, as neither PowerPoint nor LibreOffice was at hand.
+
+Not yet: WordArt warps and text outlines; effects of tables, backgrounds and equations;
 gradient-filled text (the first stop's colour); tiled pictures at their own resolution (taken as 96 dpi); a gradient
 that doesn't turn with its shape; 3D and other charts the chart drawer doesn't draw; notes pages and handouts.
 
@@ -2125,8 +2147,9 @@ chart templates are drawn on their own (`ChartTemplate`).
   column, or row, of that table). Bar (stacked, percent, horizontal), line (symbols, curves), area, pie (`circle`),
   doughnut (`ring`) and scatter (`chart:domain`) plots, a series' own class and its secondary Y axis; title and
   subtitle, axis titles, axes (visible, labels, logarithmic, minimum, maximum, interval, reversed, tick marks, label
-  angle, gridlines), legend position, data labels, fills and strokes of chart area, wall, series and points (with
-  pie offsets) and text properties; series without a fill take LibreOffice's default palette. Radar, bubble (sizes
+  angle, gridlines), legend position, data labels, number formats of axes, labels and equations (`style:data-style-name`,
+  as Excel codes), trendlines, error bars, fills (gradients with LibreOffice's extra colours, hatches, opacity) and strokes
+  of chart area, wall, series and points (with pie offsets) and text properties; series without a fill take LibreOffice's default palette. Radar, bubble (sizes
   from the values, Y and X from `chart:domain`), stock (range lines, open / close ticks or candlesticks), surface
   (bands from the first series' data points) and Gantt charts (start and end pairs as floating bars), and 3D charts
   seen from the plot area's `dr3d:transform`, are drawn too. Used by the ODT reader (a picture that carries the chart; a chart it
@@ -2134,6 +2157,15 @@ chart templates are drawn on their own (`ChartTemplate`).
   ODP / ODG reader and the ODS reader (sheet printer). Bounded like `ChartReader` (series, points), plus the chart
   table's cells (4 × 1,048,576, repeats counted before they expand) and style chains. Tests: `OdfChartTests`
   (with a fuzz target), seeds in `OdtFuzzTests` and `DocumentFuzzTests` (ODS printing).
+- **Written as ODF charts** (`OdfChartWriter`, for the [ODP writer](#odp-writer)): bar, line, area, pie, doughnut, scatter,
+  radar and bubble plots and their combinations with their values in the chart's own table, title, axes, gridlines,
+  legend, data labels, number formats as data styles, trendlines with their equation, error bars (custom lengths in
+  columns of the table), the 3D view as the plot area's `dr3d:transform`, gradients and hatches as named styles of the
+  object's `styles.xml`. ODF can't say everything: Excel's standard deviation bars stand around the series' mean, ODF's
+  around each point, and its statistics are written as constant lengths; bars without end caps get them; the
+  3D view's depth and height, a moved equation, a trendline's entry in the legend, labels of single points and gradients whose
+  colours differ in opacity (one opacity for all) lose that. The picture beside the object shows the chart as drawn.
+  Checked by reading the charts back (`OdfChartTests`, `OdpEffectsTests`), not in LibreOffice.
 - **Excel 97–2003 charts** (`BiffChartReader`): an XLS chart sheet's substream, or an embedded chart's after its OBJ
   record (placed by the MSODRAWING client anchor), read from its records ([MS-XLS] 2.1.7.20.1: chart groups, series
   and their cached values, formats, labels, trendlines, error bars, axes, 3D view, legend, frames) into the DrawingML
@@ -2484,12 +2516,20 @@ decks and documents reach ODP through the [ODP writer](#odp-writer).
 - **Pictures** with their crop (`fo:clip`), mirroring (`style:mirror`), opacity, colour mode, luminance and contrast.
 - **Charts:** chart objects are read by `OdfChartReader` ([Charts](#charts)) and drawn by the slide renderer; the
   ODP writer and the deck's text take a picture of the chart.
+- **Effects and 3D** (`OdfDrawReader.Effects.cs`): shadows with LibreOffice's blur, a run's `fo:text-shadow`, glow, soft
+  edges, and extrusions of custom shapes with their turn, projection, depth and colour. A viewpoint straight in front is
+  the field of view; other viewpoints and the extrusion's own lights are not read.
+- **3D scenes** (`OdfDrawReader.Scene3D.cs`): cubes, spheres, extruded and turned outlines as faces lit by the scene's
+  lights and drawn back to front. Smooth surfaces (`gouraud`, `phong` or no shade mode) are lit at their corners and filled
+  with the gradient that fits, in pieces where a highlight (`dr3d:specular-color`, `dr3d:shininess`) needs them; `flat`
+  has one colour a face, `draft` the edges alone. A scene has at most 200,000 faces. How sharp a highlight is for a
+  shininess is Filee's own choice. Not drawn: textures, shadows, edge rounding, backface culling.
 - **To be edited** (`OdfDrawReader.Editable.cs`, for the PPTX writer): hidden slides too, slide names and speaker notes;
   each master once with its shapes, background and placeholders (box, frame settings, the look of every text level),
   the pages with their own shapes only; which placeholder a shape is, empty ones too; names, descriptions, links of
   shapes, the shapes a connector joins; slide numbers as fields. Animations, transitions and videos are counted.
 - **The check** (`FirstUnsupported`, a pass of the reader that draws nothing) names the first chart it doesn't draw,
-  OLE or other embedded object, 3D scene or extrusion, Fontwork, shadow, form control, shape type without a preset, or SVG / TIFF
+  OLE or other embedded object, Fontwork, form control, shape type without a preset, or SVG / TIFF
   picture on a shown page, so such a file keeps LibreOffice's route.
 - **Hostile input:** pages up to `MaxPages`; `DocumentBudget` for paragraphs, objects and nesting (groups, links,
   lists and tables, 32 levels); a limit for the whole deck on path commands, points and equation evaluations (2
@@ -2500,7 +2540,7 @@ decks and documents reach ODP through the [ODP writer](#odp-writer).
 - Tests: `OdfDrawTests` (decks and drawings built in code by `OdpBuilder`, checked as model values and as pixels at
   72 dpi) and `OdfDrawRouteTests`.
 
-Not yet: charts `OdfChartReader` doesn't draw, OLE objects, 3D, Fontwork, shadows, form controls (named by the check) and animations.
+Not yet: charts `OdfChartReader` doesn't draw, OLE objects, Fontwork, form controls (named by the check) and animations.
 
 ## PPTX writer
 
@@ -2589,8 +2629,9 @@ shape by shape and as pictures. The package is the other PPTX writers' (`Present
   connection site of a rectangle, rounded rectangle, diamond or ellipse. Groups stay groups; a table in one goes on the
   slide, since PowerPoint has none in groups. Pictures keep crop, mirroring and recolouring as settings.
 - **Fills, lines, effects:** solid, gradients (an ellipsoid one as a circular one), patterns, pictures stretched or tiled;
-  dashes as the preset or their lengths, caps, joins, compound lines, arrowheads in the nearest of three sizes; shadow,
-  glow, soft edges, reflection, and a turn in space with its extrusion.
+  dashes as the preset or their lengths, caps, joins, compound lines, arrowheads in the nearest of three sizes; every
+  effect of shapes, groups and text, and 3D with its camera, light rig, material, bevels, contour and extrusion. A second
+  shadow is a preset shadow, which has no blur. ODF's 3D scenes are their faces as shapes.
 - **Text:** bullets and numbers as `buChar` and `buAutoNum` against the first run's size and colour (`startAt` where the
   count doesn't go on), indents, spacing, line heights, tabs, right to left, vertical text and columns; links to web and
   mail addresses, and to other slides by name; anything else a link names is dropped and its text stays. Formula
@@ -2646,6 +2687,15 @@ same model, which the tests check shape by shape and as pictures.
   `draw:opacity`; picture fills as `draw:fill-image`, stretched or tiled; line patterns as `draw:hatch`, dotted ones as
   their blended colour. Lines with width (0 a hairline), colour, transparency, dashes (`draw:stroke-dash` in multiples
   of the width), caps, joins and arrowheads (`draw:marker`, named by kind as Impress names them).
+- **Effects and 3D** (`OdpWriter.Effects.cs`, `OdpWriter.Parts.cs`): shadows, LibreOffice's blur of them, glow and soft
+  edges as attributes, a run's plain shadow as `fo:text-shadow`, a turn and extrusion as `draw:extrusion-*`, a scene
+  read from ODF as a `dr3d:scene` again (its faces when its group is turned, mirrored or has effects). What ODF has no
+  words for is a picture in a group with the shape: behind it scaled, leaning and second shadows, reflections and
+  contours, over it inner shadows and bevels, and in its place a blurred or overlaid body. Text stays text. Lost, and named in the
+  result: inner shadows, blur, soft edges, overlays and depth of letters; glow and reflection of text in tables and on
+  turned solids; the inner effects of groups; bevels, contours and materials of turned or extruded shapes. Light rigs
+  aren't written, so an extrusion is lit as the program that opens it does.
+- **Charts** as chart objects with their picture beside them ([Charts](#charts)); kinds ODF doesn't have stay their picture.
 - **Pictures:** PNG, JPEG, GIF, BMP, TIFF, EMF and WMF as they are, others as PNG, each stored once; a cropped,
   recoloured or mirrored picture is drawn out once into a PNG (at its own resolution, at most 4096 px a side) as the
   renderer draws it, so every reader shows the same.
@@ -2666,7 +2716,7 @@ same model, which the tests check shape by shape and as pictures.
   97–2003 deck's transitions and animated shapes are named as well, in PPT → PPTX too. LibreOffice is only recommended for
   what the check would leave to it. Not named: comments, custom shows.
 - **Routes.** Its edges cost 8, as the PPTX writer's, below LibreOffice's fallback (25), and are `DirectOnly`. Deck
-  edges are checked with the renderer's capability check (charts without a picture, effects, WordArt, …), so such
+  edges are checked with the renderer's capability check (charts without a picture, WordArt, …), so such
   a deck keeps LibreOffice's route where it is installed; animations and videos alone don't send it there. Every source also goes to OTP and FODP: the writer
   writes the ODP and turns it into the template or the flat file (`Odf/OdfVariants.cs`), since a `DirectOnly`
   edge can't lead on. OpenDocument presentations (ODP, OTP, FODP) are not sources: they become each other through
@@ -2680,7 +2730,7 @@ same model, which the tests check shape by shape and as pictures.
   Markdown conversions, hostile models).
 
 Not yet: shapes as placeholders (`presentation:class`; the model doesn't say which shapes were), the preset name and
-adjust handles of a shape (its outline is written, not the formula), shadows and other effects, charts, SmartArt as
+adjust handles of a shape (its outline is written, not the formula), SmartArt as
 anything but its drawing, animations and transitions, compound lines. ODG output is the same writer's drawing mode
 ([ODG output](#odg-output)). Checked against
 Filee's own reader; not yet opened in LibreOffice by the tests.
@@ -4299,7 +4349,8 @@ slide-model drawing formats with their checks (VSDX, ODG / OTG / FODG, whiteboar
   outline; arrowheads as the slide renderer draws them.
 - **Fills**: solid; an axis-aligned linear gradient as an EMF GradientFill, other gradients as bands of solid colour
   drawn over each other (no seams in smoothing renderers); pictures as StretchDIBits (WMF StretchDIB), clipped to the
-  shape. What has no metafile form (charts, tables, pattern fills, tiled or recoloured pictures, metafile pictures) is
+  shape. What has no metafile form (charts, tables, pattern fills, tiled or recoloured pictures, metafile pictures,
+  shapes and groups with effects or in 3D) is
   the slide renderer's drawing as a picture at 288 dpi, its text still text.
 - **Opacity**: EMF through AlphaBlend (a translucent fill is one pixel of its colour stretched over the shape at its
   opacity, clipped to it; translucent gradients and pictures with alpha are bitmaps). No EMF+: it would only repeat

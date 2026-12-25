@@ -427,7 +427,6 @@
   "notice.sheets_left_out.charts_pictured_one": "1 діаграму збережено як зображення",
   "notice.sheets_left_out.charts_copied": "діаграм, збережених із копією їхніх значень: {0}",
   "notice.sheets_left_out.charts_copied_one": "1 діаграму збережено з копією її значень",
-  "notice.sheets_left_out.chart_details": "лінії тренду та планки похибок пропущено",
   "notice.sheets_left_out.shape_details": "деякі деталі фігур спрощено",
   "notice.sheets_left_out.filters": "фільтри пропущено",
   "notice.sheets_left_out.tables": "таблиць, збережених як звичайні клітинки: {0}",

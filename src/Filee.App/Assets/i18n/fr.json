@@ -434,7 +434,6 @@
   "notice.sheets_left_out.charts_pictured_one": "1 graphique conservé sous forme d'image",
   "notice.sheets_left_out.charts_copied": "{0} graphiques conservés avec une copie de leurs valeurs",
   "notice.sheets_left_out.charts_copied_one": "1 graphique conservé avec une copie de ses valeurs",
-  "notice.sheets_left_out.chart_details": "courbes de tendance et barres d'erreur omises",
   "notice.sheets_left_out.shape_details": "certains détails des formes simplifiés",
   "notice.sheets_left_out.filters": "filtres omis",
   "notice.sheets_left_out.tables": "{0} tableaux conservés sous forme de cellules simples",

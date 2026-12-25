@@ -428,7 +428,6 @@
   "notice.sheets_left_out.charts_pictured_one": "1 gráfico guardado como imagen",
   "notice.sheets_left_out.charts_copied": "{0} gráficos guardados con una copia de sus valores",
   "notice.sheets_left_out.charts_copied_one": "1 gráfico guardado con una copia de sus valores",
-  "notice.sheets_left_out.chart_details": "líneas de tendencia y barras de error omitidas",
   "notice.sheets_left_out.shape_details": "algunos detalles de las formas simplificados",
   "notice.sheets_left_out.filters": "filtros omitidos",
   "notice.sheets_left_out.tables": "{0} tablas guardadas como celdas normales",

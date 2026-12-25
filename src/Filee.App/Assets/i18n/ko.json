@@ -434,7 +434,6 @@
   "notice.sheets_left_out.charts_pictured_one": "차트 1개는 그림으로 저장",
   "notice.sheets_left_out.charts_copied": "차트 {0}개는 값의 사본으로 저장",
   "notice.sheets_left_out.charts_copied_one": "차트 1개는 값의 사본으로 저장",
-  "notice.sheets_left_out.chart_details": "추세선과 오차 막대 빠짐",
   "notice.sheets_left_out.shape_details": "도형의 일부 세부 모양 단순화됨",
   "notice.sheets_left_out.filters": "필터 빠짐",
   "notice.sheets_left_out.tables": "표 {0}개는 일반 셀로 저장",

@@ -442,7 +442,6 @@
   "notice.sheets_left_out.charts_pictured_one": "یک نمودار به‌صورت تصویر نگه داشته شد",
   "notice.sheets_left_out.charts_copied": "{0} نمودار با رونوشتی از مقدارهایش نگه داشته شد",
   "notice.sheets_left_out.charts_copied_one": "یک نمودار با رونوشتی از مقدارهایش نگه داشته شد",
-  "notice.sheets_left_out.chart_details": "خط‌های روند و میله‌های خطا حذف شد",
   "notice.sheets_left_out.shape_details": "برخی جزئیات شکل‌ها ساده شد",
   "notice.sheets_left_out.filters": "فیلترها حذف شد",
   "notice.sheets_left_out.tables": "{0} جدول به‌صورت خانه‌های معمولی نگه داشته شد",

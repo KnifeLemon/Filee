@@ -428,7 +428,6 @@
   "notice.sheets_left_out.charts_pictured_one": "حُفظ مخطط واحد كصورة",
   "notice.sheets_left_out.charts_copied": "مخططات حُفظت بنسخة من قيمها: {0}",
   "notice.sheets_left_out.charts_copied_one": "حُفظ مخطط واحد بنسخة من قيمه",
-  "notice.sheets_left_out.chart_details": "حُذفت خطوط الاتجاه وأشرطة الخطأ",
   "notice.sheets_left_out.shape_details": "بُسّطت بعض تفاصيل الأشكال",
   "notice.sheets_left_out.filters": "حُذفت عوامل التصفية",
   "notice.sheets_left_out.tables": "جداول حُفظت كخلايا عادية: {0}",
