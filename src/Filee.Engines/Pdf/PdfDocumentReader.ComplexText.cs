@@ -270,7 +270,12 @@ internal sealed partial class PdfDocumentReader
             row.Sort((a, b) => a.Min(c => c.Start).CompareTo(b.Min(c => c.Start)));
             // Without the marks: a wide one would move the boundary.
             var edges = row.Select(word => (Left: word.Min(c => c.Start), Right: word.Max(c => c.Lead.EndBaseLine.X))).ToList();
-            var rowRight = edges.Max(e => e.Right);
+            // How far right the pieces up to each one reach: with it a space only looks at the boundaries near it.
+            var reach = new double[row.Count];
+            for (var w = 0; w < row.Count; w++)
+                reach[w] = w == 0 ? edges[0].Right : Math.Max(reach[w - 1], edges[w].Right);
+            var rowRight = reach[^1];
+            var near = 0.1 * row.Max(word => word.Max(c => c.Size)); // no boundary's Touching is more
             var separated = new bool[row.Count];
             foreach (var space in spaces)
             {
@@ -278,10 +283,14 @@ internal sealed partial class PdfDocumentReader
                     continue; // at the end of the line, between no two pieces
                 // Nastaleeq overhangs can put a space near two boundaries: it belongs to the nearer one. One drawn
                 // under a sign with a gap beside it (Word does that under a full stop) stands for that gap.
-                // ponytail: scan the boundaries of this row; index them by position if very long rows need it.
                 var nearest = 0;
                 var distance = (Outside: double.PositiveInfinity, Middle: 0.0);
-                for (var w = 1; w < row.Count; w++)
+                var first = Array.BinarySearch(reach, space.Center - near);
+                if (first < 0)
+                    first = ~first;
+                while (first > 0 && reach[first - 1] >= space.Center - near)
+                    first--;
+                for (var w = Math.Max(1, first); w < row.Count && edges[w - 1].Left <= space.Center + near; w++)
                 {
                     var right = edges[w - 1].Right;
                     var left = edges[w].Left;

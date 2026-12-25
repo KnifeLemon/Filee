@@ -419,6 +419,21 @@ public class ComplexScriptTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public void A_very_long_row_of_urdu_words_is_read_quickly()
+    {
+        var pdf = new GlyphPdfBuilder();
+        const int words = 12_000;
+        for (var i = 0; i < words; i++)
+            pdf.Run(Backwards("پر"), 12 * (words - i), 100, 6).Glyph(" ", 12 * (words - i), 100, 0);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "urdu-long-row.pdf"));
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var text = PlainText(path);
+        Assert.Equal(words, text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Count(w => w == "پر"));
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(60), $"{watch.Elapsed}");
+    }
+
+    [Fact]
     public void A_separately_drawn_full_stop_joins_its_word_without_a_space_glyph()
     {
         var pdf = new GlyphPdfBuilder();

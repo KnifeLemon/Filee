@@ -1445,7 +1445,7 @@ internal sealed partial class PdfDocumentReader
     /// <summary>The first word of a paired group at the drawn right edge of a Latin run, or -1.</summary>
     private static int TrailingLatinBracketGroup(List<TextWord> words, int first, int last)
     {
-        var closing = Mirrored.IndexOf(words[last].Text[^1]);
+        var closing = words[last].Text is { Length: > 0 } tail ? Mirrored.IndexOf(tail[^1]) : -1;
         if (closing < 0 || closing % 2 == 0)
             return -1;
 
