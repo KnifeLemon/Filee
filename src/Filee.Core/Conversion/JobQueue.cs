@@ -213,7 +213,7 @@ public sealed partial class JobQueue : IAsyncDisposable
         finally
         {
             if (recovery is not null)
-                await FinishRecoveryAsync(recovery, finishedNormally);
+                await FinishRecoveryAsync(recovery, discard: finishedNormally || job.CancellationToken.IsCancellationRequested);
             lock (_reservedOutputs)
             {
                 // One allocation is one reservation per file, so a name two files both wrote is released twice. The
@@ -2061,7 +2061,7 @@ public sealed partial class JobQueue : IAsyncDisposable
                 {
                     job.State = JobState.Cancelled;
                     if (job.Recovery is { } recovery)
-                        await FinishRecoveryAsync(recovery, finishedNormally: false);
+                        await FinishRecoveryAsync(recovery, discard: true);
                     Release(job);
                     Notify(job);
                     RaiseFinished(job);
