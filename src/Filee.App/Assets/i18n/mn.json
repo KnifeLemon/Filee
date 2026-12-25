@@ -158,6 +158,8 @@
   "error.ocr_language_download": "OCR хэлийг татаж чадсангүй",
   "error.ocr_needs_tesseract": "Apple Vision энэ хэлийг уншиж чадахгүй. Тохиргоо → Хөдөлгүүрүүд хэсгээс Tesseract суулгана уу",
   "error.sup_no_captions": "Энэ файлд Filee уншиж чадах Blu-ray хадмал (.sup) байхгүй байна.",
+  "error.idx_no_captions": "Энэ файлд Filee уншиж чадах DVD хадмал (.idx ба .sub) байхгүй байна",
+  "error.idx_no_sub": "Энэ хадмалын зургуудтай .sub файл алга байна. Түүнийг ижил нэрээр .idx файлын хажууд байрлуулна уу",
   "error.too_many_frames": "Зураг болгон хадгалахад кадр хэт олон байна, \"N кадр тутамд\" утгыг ихэсгэнэ үү",
   "error.step_invalid_header": "Энэ нь Filee-ийн уншиж чадах STEP файл биш байна.",
   "error.step_no_mesh": "Энэ STEP файлд хөрвүүлэх гадаргуу эсвэл биет алга.",

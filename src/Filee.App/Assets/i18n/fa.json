@@ -173,6 +173,8 @@
   "error.ocr_language_download": "امکان دانلود زبان OCR وجود نداشت",
   "error.ocr_needs_tesseract": "قابلیت Apple Vision نمی‌تواند این زبان را بخواند. Tesseract را در تنظیمات ← موتورها نصب کنید",
   "error.sup_no_captions": "این فایل هیچ زیرنویس Blu-ray (.sup) قابل خواندن توسط Filee ندارد.",
+  "error.idx_no_captions": "این فایل هیچ زیرنویس DVD (.idx همراه .sub) قابل خواندن توسط Filee ندارد",
+  "error.idx_no_sub": "فایل .sub که تصویرهای این زیرنویس در آن است پیدا نشد. آن را با همان نام کنار فایل .idx بگذارید",
   "error.too_many_frames": "تعداد فریم‌ها برای ذخیره به عنوان تصویر بیش از حد زیاد است، مقدار «هر چند فریم یک بار» را افزایش دهید",
   "error.step_invalid_header": "این فایل از نوع STEP قابل خواندن در Filee نیست.",
   "error.step_no_mesh": "این فایل STEP هیچ سطح یا جسم صلبی برای تبدیل ندارد.",

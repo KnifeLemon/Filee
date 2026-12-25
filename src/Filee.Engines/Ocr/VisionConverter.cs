@@ -51,6 +51,8 @@ public sealed class VisionConverter : IConverter
         new("pdf", "pdf", Ocr: true),
         new("sup", "srt"),
         new("sup", "txt", DirectOnly: true),
+        new("idx", "srt"),
+        new("idx", "txt", DirectOnly: true),
         new(DvdVideoIso.Format, "srt", Sources: [DvdVideoIso.Format]), // not for a .cue that becomes an ISO
         new(DvdVideoIso.Format, "txt", DirectOnly: true),
         new(DvdVideoIso.IfoFormat, "srt", Sources: [DvdVideoIso.IfoFormat]),
@@ -89,6 +91,8 @@ public sealed class VisionConverter : IConverter
         if (step.From == "sup")
             return await SubtitleOcr.ConvertSupAsync(step, (supScratch, names, onDone, ct) =>
                 RecognizePicturesAsync(recognizer, supScratch, names, languages, onDone, ct), progress, cancellationToken);
+        if (step.From == "idx")
+            return await SubtitleOcr.ConvertVobSubAsync(step, TrackRecognizers(recognizer, languages), progress, cancellationToken);
         if (DvdVideoIso.IsFormat(step.From))
             return await SubtitleOcr.ConvertDvdAsync(step, TrackRecognizers(recognizer, languages), progress, cancellationToken);
 

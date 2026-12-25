@@ -173,6 +173,8 @@
   "error.ocr_language_download": "OCR ভাষা ডাউনলোড করা যায়নি",
   "error.ocr_needs_tesseract": "Apple Vision এই ভাষা পড়তে পারে না। সেটিংস → ইঞ্জিন-এ Tesseract ইনস্টল করুন",
   "error.sup_no_captions": "এই ফাইলে Filee পড়তে পারে এমন কোনো Blu-ray সাবটাইটেল (.sup) নেই।",
+  "error.idx_no_captions": "এই ফাইলে Filee পড়তে পারে এমন কোনো DVD সাবটাইটেল (.idx ও .sub) নেই",
+  "error.idx_no_sub": "এই সাবটাইটেলের ছবি থাকা .sub ফাইলটি পাওয়া যায়নি। এটি একই নামে .idx ফাইলের পাশে রাখুন",
   "error.too_many_frames": "ছবি হিসেবে সংরক্ষণ করার জন্য ফ্রেমের সংখ্যা খুব বেশি, \"প্রতি N-তম ফ্রেম\" বাড়ান",
   "error.step_invalid_header": "এই ফাইলটি Filee পড়তে পারে এমন STEP ফাইল নয়।",
   "error.step_no_mesh": "এই STEP ফাইলে রূপান্তর করার মতো কোনো পৃষ্ঠ বা কঠিন বস্তু নেই।",

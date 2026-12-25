@@ -513,6 +513,8 @@ public static class FormatRegistry
         new("scc", "SCC", FormatCategory.Subtitle, ["scc"], Writable: false),
         // Blu-ray picture subtitles (PGS, #1872): read by Filee, text recognized with Tesseract or Apple Vision.
         new("sup", "Blu-ray subtitles (SUP)", FormatCategory.Subtitle, ["sup"], Writable: false),
+        // DVD picture subtitles of a rip (VobSub, #2057): the index, whose pictures are in the .sub next to it.
+        new("idx", "DVD subtitles (IDX)", FormatCategory.Subtitle, ["idx"], Writable: false),
 
         // 3D models
         new("glb", "GLB", FormatCategory.Model3D, ["glb"]),

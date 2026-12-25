@@ -158,6 +158,8 @@
   "error.ocr_language_download": "OCR भाषा डाउनलोड गर्न सकिएन",
   "error.ocr_needs_tesseract": "Apple Vision ले यो भाषा पढ्न सक्दैन। सेटिङहरू → इन्जिनहरूमा Tesseract स्थापना गर्नुहोस्",
   "error.sup_no_captions": "यो फाइलमा Filee ले पढ्न सक्ने कुनै Blu-ray उपशीर्षक (.sup) छैन।",
+  "error.idx_no_captions": "यो फाइलमा Filee ले पढ्न सक्ने कुनै DVD उपशीर्षक (.idx र .sub) छैन",
+  "error.idx_no_sub": "यी उपशीर्षकका तस्बिर भएको .sub फाइल भेटिएन। त्यसलाई उही नाममा .idx फाइलको छेउमा राख्नुहोस्",
   "error.no_transparency": "यो ढाँचामा पारदर्शिता हुँदैन, त्यसैले काट्नुपर्ने केही छैन",
   "error.no_black_bars": "कालो पट्टी भेटिएन, त्यसैले क्रप गर्न केही छैन",
   "error.crop_same_frame": "भिडियो पहिले नै यही आकारको छ, त्यसैले क्रप गर्न केही छैन",

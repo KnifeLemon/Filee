@@ -165,6 +165,8 @@
   "error.ocr_language_download": "無法下載 OCR 語言資料",
   "error.ocr_needs_tesseract": "Apple Vision 無法辨識此語言。請在「設定 → 轉換引擎」中安裝 Tesseract",
   "error.sup_no_captions": "此檔案不包含 Filee 可以讀取的藍光字幕 (.sup)。",
+  "error.idx_no_captions": "此檔案不包含 Filee 可以讀取的 DVD 字幕（.idx 和 .sub）",
+  "error.idx_no_sub": "找不到包含這些字幕圖片的 .sub 檔案。請將它以相同的檔名放在 .idx 檔案旁邊",
   "error.too_many_frames": "影格數太多，請調大「每 N 個影格」",
   "error.step_invalid_header": "Filee 無法將此檔案當成 STEP 檔案讀取。",
   "error.step_no_mesh": "此 STEP 檔案中沒有可轉換的曲面或實體。",

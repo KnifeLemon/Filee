@@ -159,6 +159,8 @@
   "error.ocr_language_download": "Die OCR-Sprache konnte nicht heruntergeladen werden",
   "error.ocr_needs_tesseract": "Apple Vision kann diese Sprache nicht lesen. Installiere Tesseract unter Einstellungen → Module",
   "error.sup_no_captions": "Diese Datei enthält keine Blu-ray-Untertitel (.sup), die Filee lesen kann.",
+  "error.idx_no_captions": "Diese Datei enthält keine DVD-Untertitel (.idx mit .sub), die Filee lesen kann",
+  "error.idx_no_sub": "Die .sub-Datei mit den Bildern dieser Untertitel fehlt. Lege sie mit demselben Namen neben die .idx-Datei",
   "error.too_many_frames": "Zu viele Einzelbilder zum Speichern. Erhöhe den Wert für „Jedes n-te Einzelbild“",
   "error.step_invalid_header": "Diese Datei ist keine STEP-Datei, die Filee lesen kann.",
   "error.step_no_mesh": "Diese STEP-Datei enthält keine Flächen oder Volumenkörper zum Konvertieren.",

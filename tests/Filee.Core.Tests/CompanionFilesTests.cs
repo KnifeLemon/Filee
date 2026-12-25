@@ -1,5 +1,6 @@
-// A Shapefile's companion files: found next to the .shp in any letter case and in a fixed order, ignored for other
-// formats, and taken out of a selection that also holds their .shp (so they don't count as files of their own).
+// The companion files of a Shapefile, and the .sub of a VobSub .idx: found next to the .shp in any letter case and in a
+// fixed order, ignored for other formats, and taken out of a selection that also holds their .shp or .idx (so they don't
+// count as files of their own).
 
 using Filee.Core.Conversion;
 using Filee.Core.Formats;
@@ -68,5 +69,19 @@ public class CompanionFilesTests
         var profiles = BuiltInData.CreateProfiles();
         Assert.Equal("mixed", ProfileSelector.Select(profiles, dropped)!.Id);
         Assert.Equal("geo", ProfileSelector.Select(profiles, CompanionFiles.WithoutCompanions(dropped))!.Id);
+    }
+
+    [Fact]
+    public void The_pictures_of_dvd_subtitles_belong_to_the_index_of_their_name()
+    {
+        using var dir = new TempDir();
+        string idx = dir.File("film.idx"), pictures = dir.File("film.SUB"), other = dir.File("other.sub"), table = dir.File("film.dbf");
+
+        Assert.Equal([pictures], CompanionFiles.Of(idx));
+        Assert.Empty(CompanionFiles.Of(pictures));
+        // A .sub of another name, or without an .idx, may be a MicroDVD subtitle: a file of its own.
+        Assert.Equal([idx, other, table], CompanionFiles.WithoutCompanions([idx, pictures, other, table]));
+        Assert.Equal([pictures], CompanionFiles.WithoutCompanions([pictures]));
+        Assert.Equal([idx], new ConversionJob([pictures, idx], new Preset { TargetFormat = "srt" }, "SRT").Sources);
     }
 }

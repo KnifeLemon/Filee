@@ -159,6 +159,8 @@
   "error.ocr_language_download": "OCR dili indirilemedi",
   "error.ocr_needs_tesseract": "Apple Vision bu dili okuyamıyor. Ayarlar → Dönüştürme motorları bölümünden Tesseract kurun",
   "error.sup_no_captions": "Bu dosyada Filee'nin okuyabileceği Blu-ray altyazısı (.sup) yok",
+  "error.idx_no_captions": "Bu dosyada Filee'nin okuyabileceği DVD altyazısı (.idx ile .sub) yok",
+  "error.idx_no_sub": "Bu altyazının resimlerini içeren .sub dosyası eksik. Aynı adla .idx dosyasının yanına koyun",
   "error.too_many_frames": "Görsel olarak kaydedilecek çok fazla kare var; “Her N'inci kare” değerini artırın",
   "error.step_invalid_header": "Bu dosya, Filee’nin okuyabileceği bir STEP dosyası değil.",
   "error.step_no_mesh": "Bu STEP dosyasında dönüştürülecek yüzey veya katı cisim yok.",

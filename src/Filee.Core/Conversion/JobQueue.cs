@@ -1052,6 +1052,7 @@ public sealed partial class JobQueue : IAsyncDisposable
         try
         {
             // A Shapefile goes into the archive with its companion files (.shx, .dbf, .prj, ...): the .shp alone is no map.
+            // So does a VobSub .idx with its .sub.
             var files = new List<string>();
             var packed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var source in inputs.Select(f => f.SourcePath))
@@ -1945,14 +1946,14 @@ public sealed partial class JobQueue : IAsyncDisposable
     /// every result of <paramref name="file"/> is complete and none has the source's format, the source goes to the
     /// Trash. A result of the source's own format is "Replace the original"'s, and a result at the source's own path
     /// would be moved with it, so either leaves the source alone. So does a DVD folder's IFO: it is only the index of
-    /// the film, and a VIDEO_TS folder without it plays nowhere. When the Trash refuses, the source stays and the file
-    /// gets a note saying why; nothing is ever deleted for good.
+    /// the film, and a VIDEO_TS folder without it plays nowhere. The same goes for a VobSub .idx and its .sub.
+    /// When the Trash refuses, the source stays and the file gets a note saying why; nothing is ever deleted for good.
     /// </summary>
     private void TrashOriginal(ConversionJob job, FileResult file, string sourceFormat, IReadOnlyList<string> outputs)
     {
         var source = file.SourcePath;
         if (!job.Preset.Output.TrashOriginalAfterConvert || job.Fetcher is not null || file.OriginalInTrash
-            || sourceFormat == "ifo" || outputs.Count == 0 || !File.Exists(source))
+            || sourceFormat is "ifo" or "idx" || outputs.Count == 0 || !File.Exists(source))
             return;
         foreach (var output in outputs)
         {

@@ -1,6 +1,6 @@
 // DVD subtitles (subpictures, "VobSub") reader: the subtitle track of a DVD title as FFmpeg copies it into an MPEG
-// program stream (DvdSubtitles), decoded into timed RGBA captions like Blu-ray PGS ones (PgsReader), so SubtitleOcr
-// reads both the same way. A subpicture unit (SPU) is spread over one or more PES packets of private stream 1
+// program stream (DvdSubtitles), or one of a VobSub .sub (VobSubReader), decoded into timed RGBA captions like Blu-ray
+// PGS ones (PgsReader), so SubtitleOcr reads both the same way. A subpicture unit (SPU) is spread over one or more PES packets of private stream 1
 // (sub-stream 0x20–0x3F): its size, the offset of its control sequences, then the picture in two interlaced fields of
 // 2-bit run-length codes. The control sequences say when it shows and hides, its place on the frame, and which 4 of
 // the title's 16 palette colours and which transparencies its 4 pixel values take. The palette is the title's
@@ -25,7 +25,7 @@ internal static class DvdSubtitleReader
     private const int DelayUnit = 1024;
 
     private const byte PrivateStream1 = 0xBD;
-    private const byte FirstSubpicture = 0x20;
+    internal const byte FirstSubpicture = 0x20;
     private const byte LastSubpicture = 0x3F;
 
     /// <summary>
@@ -34,10 +34,14 @@ internal static class DvdSubtitleReader
     /// next is cut there. Subpictures that show nothing (a clear) are left out.
     /// </summary>
     /// <param name="palette">The title's 16 colours, as 0xRRGGBB (missing entries read as grey); empty when unknown.</param>
-    public static IEnumerable<PgsCaption> Read(byte[] programStream, IReadOnlyList<uint> palette, CancellationToken cancellationToken = default)
+    public static IEnumerable<PgsCaption> Read(byte[] programStream, IReadOnlyList<uint> palette, CancellationToken cancellationToken = default) =>
+        Read(Units(programStream).Select(u => (u.Pts, u.Data)), palette, cancellationToken);
+
+    /// <summary>The captions of <paramref name="units"/>, each with its time stamp, as above.</summary>
+    internal static IEnumerable<PgsCaption> Read(IEnumerable<(long Pts, byte[] Unit)> units, IReadOnlyList<uint> palette, CancellationToken cancellationToken)
     {
         PgsCaption? pending = null;
-        foreach (var (pts, unit) in Units(programStream))
+        foreach (var (pts, unit) in units)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (Decode(unit, pts, palette) is not { } caption)
@@ -59,16 +63,21 @@ internal static class DvdSubtitleReader
         return caption with { End = end };
     }
 
+    /// <summary>A subpicture unit and the time stamp of its first packet.</summary>
+    /// <param name="Start">Where its first packet starts.</param>
+    /// <param name="Previous">Where the packet of its sub-stream before that one starts; -1 for none.</param>
+    internal readonly record struct Subpicture(long Pts, byte[] Data, int Start, int Previous);
+
     /// <summary>
-    /// The subpicture units of the first subtitle sub-stream, each with the time stamp of its first packet, put back
-    /// together from the PES packets they were cut into.
+    /// The subpicture units of a subtitle sub-stream, put back together from the PES packets they were cut into.
     /// </summary>
-    internal static IEnumerable<(long Pts, byte[] Unit)> Units(byte[] data)
+    /// <param name="subStream">Which one (<see cref="FirstSubpicture"/> and up); the first one found when null.</param>
+    internal static IEnumerable<Subpicture> Units(byte[] data, int? subStream = null)
     {
-        int? subStream = null;
         byte[]? unit = null;
         var filled = 0;
         long unitPts = 0;
+        int unitStart = 0, unitPrevious = -1, last = -1;
         var at = 0;
         while (NextStartCode(data, at) is { } start)
         {
@@ -98,6 +107,8 @@ internal static class DvdSubtitleReader
             if (stream is < FirstSubpicture or > LastSubpicture || (subStream is { } first && first != stream))
                 continue;
             subStream = stream;
+            var previous = last;
+            last = start;
             var bytes = payload[1..];
             if (unit is null)
             {
@@ -110,13 +121,14 @@ internal static class DvdSubtitleReader
                 unit = new byte[size];
                 filled = 0;
                 unitPts = pts.Value;
+                (unitStart, unitPrevious) = (start, previous);
             }
             var take = Math.Min(bytes.Length, unit.Length - filled);
             bytes[..take].CopyTo(unit.AsSpan(filled));
             filled += take;
             if (filled == unit.Length)
             {
-                yield return (unitPts, unit);
+                yield return new Subpicture(unitPts, unit, unitStart, unitPrevious);
                 unit = null;
             }
         }

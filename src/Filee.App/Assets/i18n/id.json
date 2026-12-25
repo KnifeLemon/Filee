@@ -159,6 +159,8 @@
   "error.ocr_language_download": "Tidak dapat mengunduh paket bahasa OCR",
   "error.ocr_needs_tesseract": "Apple Vision tidak dapat membaca bahasa ini. Pasang Tesseract di Pengaturan → Engine",
   "error.sup_no_captions": "File ini tidak berisi takarir Blu-ray (.sup) yang dapat dibaca Filee.",
+  "error.idx_no_captions": "File ini tidak berisi subtitel DVD (.idx dengan .sub) yang dapat dibaca Filee",
+  "error.idx_no_sub": "File .sub berisi gambar subtitel ini tidak ada. Letakkan di samping file .idx dengan nama yang sama",
   "error.too_many_frames": "Terlalu banyak bingkai untuk disimpan sebagai gambar, naikkan nilai \"Setiap bingkai ke-N\"",
   "error.step_invalid_header": "Berkas ini bukan berkas STEP yang dapat dibaca Filee.",
   "error.step_no_mesh": "Berkas STEP ini tidak berisi permukaan atau benda padat yang dapat dikonversi.",

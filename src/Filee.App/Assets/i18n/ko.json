@@ -165,6 +165,8 @@
   "error.ocr_language_download": "OCR 언어 데이터를 내려받지 못했어요",
   "error.ocr_needs_tesseract": "Apple Vision은 이 언어를 읽지 못해요. 설정 → 변환 엔진에서 Tesseract를 설치해 주세요",
   "error.sup_no_captions": "이 파일에는 Filee가 읽을 수 있는 Blu-ray 자막(.sup)이 없어요",
+  "error.idx_no_captions": "이 파일에는 Filee가 읽을 수 있는 DVD 자막(.idx와 .sub)이 없어요",
+  "error.idx_no_sub": "이 자막의 그림이 들어 있는 .sub 파일이 없어요. .idx 파일 옆에 같은 이름으로 두세요",
   "error.too_many_frames": "프레임이 너무 많아요. 'N번째 프레임마다' 값을 늘려 주세요",
   "error.step_invalid_header": "이 파일은 Filee에서 읽을 수 있는 STEP 파일이 아니에요.",
   "error.step_no_mesh": "이 STEP 파일에는 변환할 표면이나 솔리드가 없어요.",

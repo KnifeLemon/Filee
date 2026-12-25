@@ -165,6 +165,8 @@
   "error.ocr_language_download": "Couldn't download the OCR language",
   "error.ocr_needs_tesseract": "Apple Vision can't read this language. Install Tesseract in Settings → Engines",
   "error.sup_no_captions": "This file holds no Blu-ray subtitles (.sup) Filee can read",
+  "error.idx_no_captions": "This file holds no DVD subtitles (.idx with .sub) Filee can read",
+  "error.idx_no_sub": "The .sub file with the pictures of these subtitles is missing. Put it next to the .idx file, with the same name",
   "error.too_many_frames": "Too many frames to save as pictures, raise \"Every Nth frame\"",
   "error.step_invalid_header": "This file isn't a STEP file Filee can read.",
   "error.step_no_mesh": "This STEP file has no surfaces or solids to convert.",

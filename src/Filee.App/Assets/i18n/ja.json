@@ -159,6 +159,8 @@
   "error.ocr_language_download": "OCR の言語データをダウンロードできませんでした",
   "error.ocr_needs_tesseract": "Apple Vision はこの言語を読めません。「設定」→「変換エンジン」で Tesseract をインストールしてください",
   "error.sup_no_captions": "このファイルには Filee が読み取れる Blu-ray 字幕 (.sup) が含まれていません。",
+  "error.idx_no_captions": "このファイルには Filee が読み取れる DVD 字幕 (.idx と .sub) が含まれていません",
+  "error.idx_no_sub": "この字幕の画像が入った .sub ファイルが見つかりません。同じ名前で .idx ファイルと同じ場所に置いてください",
   "error.too_many_frames": "画像として保存するフレーム数が多すぎます。「Nフレームごと」の値を大きくしてください",
   "error.step_invalid_header": "このファイルはFileeで読み込めるSTEPファイルではありません。",
   "error.step_no_mesh": "このSTEPファイルには変換できるサーフェスやソリッドがありません。",
