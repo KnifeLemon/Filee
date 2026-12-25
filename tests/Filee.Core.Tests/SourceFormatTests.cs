@@ -40,11 +40,11 @@ public class SourceFormatTests
     }
 
     [Fact]
-    public void Smd_joins_the_3d_models_in_the_palette_after_gltf()
+    public void Smd_joins_the_3d_models_in_the_palette_after_step()
     {
         var presets = BuiltInData.CreatePresets();
         var ids = presets.Select(p => p.Id).ToList();
-        Assert.Equal(ids.IndexOf("to-gltf") + 1, ids.IndexOf("to-smd"));
+        Assert.Equal(ids.IndexOf("to-step") + 1, ids.IndexOf("to-smd"));
         Assert.Equal("smd", presets.Single(p => p.Id == "to-smd").TargetFormat);
     }
 

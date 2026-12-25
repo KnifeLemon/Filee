@@ -769,6 +769,8 @@ public static class BuiltInData
         new() { Id = "to-3mf", Name = "3MF", TargetFormat = "3mf" },
         new() { Id = "to-ply", Name = "PLY", TargetFormat = "ply" },
         new() { Id = "to-gltf", Name = "glTF", TargetFormat = "gltf" },
+        // STEP for CAD programs (#793): in the palette only.
+        new() { Id = "to-step", Name = "STEP", TargetFormat = "step" },
     ];
 
     /// <summary>
