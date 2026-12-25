@@ -19,7 +19,7 @@ public sealed class LayoutLimitsTests(EngineFixture fx) : IClassFixture<EngineFi
 
     public void Dispose() => _shaper.Dispose();
 
-    private static TableLayout Tables() => new((_, _) => throw new InvalidOperationException("the cells hold no paragraphs"), fitToWidth: false);
+    private static TableLayout Tables() => new((_, _, _, _) => throw new InvalidOperationException("the cells hold no paragraphs"), fitToWidth: false);
 
     // ───────────────────────── Tables ─────────────────────────
 

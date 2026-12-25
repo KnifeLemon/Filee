@@ -23,7 +23,7 @@
 // A caption goes its gap below, above or beside the object (as wide as the object, or its own width beside it).
 //
 // Text wrap: lines on 한글's stored layout already leave the room 한글 left for the objects beside or above them. Lines
-// laid out anew go around them (PageComposer.Room): below an object text goes above and below (TOP_AND_BOTTOM), and
+// laid out anew go around them (Room): below an object text goes above and below (TOP_AND_BOTTOM), and
 // beside one it goes around (SQUARE; Word's tight and through wraps too) on both sides, its left or right side only or
 // its wider side (TextFlow), a row of text taking a part in each stretch. Each keeps its distance from the text (its
 // outer margin: 한글 outMargin, Word distT / distB / distL / distR); a tight or through wrap's polygon narrows a line
@@ -118,6 +118,12 @@ internal sealed record PlacedObject(HInline Object, SKRect Area, string Wrap, in
         }
         return left <= right ? (left - Distance.Left, right + Distance.Right) : null;
     }
+}
+
+/// <summary>The rows of a Word floating table (all, or its part on one page), placed as a floating object.</summary>
+internal sealed class FloatingTable(IReadOnlyList<RowBox> rows) : HObject
+{
+    public IReadOnlyList<RowBox> Rows { get; } = rows;
 }
 
 internal static class FloatingObjects
@@ -259,6 +265,62 @@ internal static class FloatingObjects
             }
         }
         return spans;
+    }
+
+    /// <summary>The narrowest stretch beside an object a line's text goes in, in points; narrower ones stay empty.</summary>
+    private const float NarrowestSpan = 18;
+
+    /// <summary>
+    /// Where a line laid out anew from <paramref name="top"/> goes and the stretches of the page across (left to right)
+    /// its text goes in there, between the column's edges and beside the objects text goes around; null stretches
+    /// for the whole column. The line goes below the objects text goes above and below, and further down past
+    /// objects beside it until a stretch is at least <see cref="NarrowestSpan"/> wide, and wide enough for the
+    /// picture or other object the line starts with: one too wide for every stretch goes below what is beside it
+    /// instead of over it. (No document says what Word and 한글 do with it; text can break, an object can't.)
+    /// </summary>
+    /// <param name="objects">The objects that reach into the column, by the top of their bounds.</param>
+    public static (float Top, List<(float Start, float End)>? Spans) Room(List<PlacedObject> objects, float left, float right, float top, float height,
+        LineNeed? need, LayoutGuard? guard)
+    {
+        if (objects.Count == 0)
+            return (top, null);
+        // Each round moves the line below one more object at least.
+        for (var round = 1; ; round++)
+        {
+            if (round % 64 == 0)
+                guard?.Paragraph();
+            top = AboveAndBelow(objects, top, height);
+            var spans = Beside(objects, left, right, top, height, out var below);
+            if (spans is null)
+                return (top, null);
+            spans.RemoveAll(s => s.End - s.Start < NarrowestSpan);
+            var wide = spans.Count > 0 && (need is not { } room || spans.Any(s => room.Fits(s.Start - left, s.End - left, right - left)));
+            if (wide || below <= top + Epsilon)
+                return (top, spans.Count > 0 ? spans : null);
+            top = below;
+        }
+    }
+
+    /// <summary>Where a line from <paramref name="top"/> goes below the objects text goes above and below.</summary>
+    private static float AboveAndBelow(List<PlacedObject> objects, float top, float height)
+    {
+        // From the top down, so one pass moves the line below all of them; the next only confirms it.
+        var moved = true;
+        while (moved)
+        {
+            moved = false;
+            foreach (var item in objects)
+            {
+                if (item.Bounds.Top >= top + height - Epsilon)
+                    break;
+                if (item.Wrap == "TOP_AND_BOTTOM" && item.Bounds.Bottom > top + Epsilon)
+                {
+                    top = item.Bounds.Bottom;
+                    moved = true;
+                }
+            }
+        }
+        return top;
     }
 
     private const float Epsilon = 0.01f;

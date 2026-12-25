@@ -701,10 +701,10 @@ internal sealed class PageComposer
         {
             // Paragraphs in cells, headers, footers and text boxes check the time and cancellation as the body's do: a
             // single table can hold most of a document.
-            var tables = new TableLayout((p, width) =>
+            var tables = new TableLayout((p, width, marker, wrap) =>
             {
                 _guard.Paragraph();
-                return Layout(composer.Resolve(p), width);
+                return Layout(composer.Resolve(p), width, marker, wrap);
             }, composer._styles is not null, () => Frame(_y), p =>
             {
                 // Word's autofit tables measure their cells' paragraphs first; a list item is measured with the number it
@@ -1278,61 +1278,9 @@ internal sealed class PageComposer
         /// </summary>
         private float Clear(float top, float height, LineNeed? need) => Current.Objects.Count == 0 ? top : Room(InTheWay(), top, height, need).Top;
 
-        /// <summary>The narrowest stretch beside an object a line's text goes in, in points; narrower ones stay empty.</summary>
-        private const float NarrowestSpan = 18;
-
-        /// <summary>
-        /// Where a line laid out anew from <paramref name="top"/> goes and the stretches of the page across (left to right)
-        /// its text goes in there, between the column's edges and beside the objects text goes around; null stretches
-        /// for the whole column. The line goes below the objects text goes above and below, and further down past
-        /// objects beside it until a stretch is at least <see cref="NarrowestSpan"/> wide, and wide enough for the
-        /// picture or other object the line starts with: one too wide for every stretch goes below what is beside it
-        /// instead of over it. (No document says what Word and 한글 do with it; text can break, an object can't.)
-        /// </summary>
-        /// <param name="objects">The objects in the way (InTheWay).</param>
-        private (float Top, List<(float Start, float End)>? Spans) Room(List<PlacedObject> objects, float top, float height, LineNeed? need)
-        {
-            if (objects.Count == 0)
-                return (top, null);
-            var (left, right) = ColumnEdges;
-            // Each round moves the line below one more object at least.
-            for (var round = 1; ; round++)
-            {
-                if (round % 64 == 0)
-                    _guard.Paragraph();
-                top = AboveAndBelow(objects, top, height);
-                var spans = FloatingObjects.Beside(objects, left, right, top, height, out var below);
-                if (spans is null)
-                    return (top, null);
-                spans.RemoveAll(s => s.End - s.Start < NarrowestSpan);
-                var wide = spans.Count > 0 && (need is not { } room || spans.Any(s => room.Fits(s.Start - left, s.End - left, right - left)));
-                if (wide || below <= top + Epsilon)
-                    return (top, spans.Count > 0 ? spans : null);
-                top = below;
-            }
-        }
-
-        /// <summary>Where a line from <paramref name="top"/> goes below the objects text goes above and below.</summary>
-        private static float AboveAndBelow(List<PlacedObject> objects, float top, float height)
-        {
-            // From the top down, so one pass moves the line below all of them; the next only confirms it.
-            var moved = true;
-            while (moved)
-            {
-                moved = false;
-                foreach (var item in objects)
-                {
-                    if (item.Bounds.Top >= top + height - Epsilon)
-                        break;
-                    if (item.Wrap == "TOP_AND_BOTTOM" && item.Bounds.Bottom > top + Epsilon)
-                    {
-                        top = item.Bounds.Bottom;
-                        moved = true;
-                    }
-                }
-            }
-            return top;
-        }
+        /// <summary>The room of a line in the current column (see FloatingObjects.Room).</summary>
+        private (float Top, List<(float Start, float End)>? Spans) Room(List<PlacedObject> objects, float top, float height, LineNeed? need) =>
+            FloatingObjects.Room(objects, ColumnEdges.Left, ColumnEdges.Right, top, height, need, _guard);
 
         /// <summary>
         /// A paragraph laid out anew again with its lines beside the objects text goes around (see Room), its own
@@ -1464,12 +1412,6 @@ internal sealed class PageComposer
             for (var k = low; k < objects.Count && (objects[k].At < line.End || last); k++)
                 result.Add((objects[k].Object, objects[k].Anchor));
             return result;
-        }
-
-        /// <summary>The rows of a Word floating table (all, or its part on one page), placed as a floating object.</summary>
-        private sealed class FloatingTable(IReadOnlyList<RowBox> rows) : HObject
-        {
-            public IReadOnlyList<RowBox> Rows { get; } = rows;
         }
 
         /// <summary>A Word floating table split across pages: the rows still to place, from the next column's top (FloatParts).</summary>

@@ -1747,20 +1747,28 @@ in `src/Filee.Engines/Typesetting`.
     over the box, not their lines. Its fill (one colour or a gradient over the whole text), its outline and its shadow
     (`DROP` a copy, `CONTINUOUS` one joined to the text; the offsets are percent of the text's width and height) are drawn
     as outlines of the glyphs; the glyphs stay on the page all but transparent, for the PDF's text.
-    - **Shapes** (`TextArtShapes.cs`, `TextWarp.cs`): `textShape` bends those outlines: slants, narrowing to one end or the
-      middle, trapezoids, notches, chevrons, bow tie, hexagon, waves, bulging and pinched ones, sectors and arches, as far
-      as the shape's point (`hp:outline`) says.
-    - **What it rests on.** Hancom's document of HWPML numbers the shapes but neither names nor shows them, and the list of
-      names here wasn't checked against a published one. 한글 comes with a file of 25 styles with pictures of them
-      (`textart_preset.hwp`); they use 21 of the numbers, and the picture fits the name at that number in all. `WAVE2`, `WAVE3`, `REDUCE_*`, `INVERTED_DOWNWARD_CASCADE`,
-      `ISOSCELES_TRAPEZOID`, `TOP_WIDE_CYLINDER`, `DEFLATE`, `INFLATE_TOP`, `INFLATE_BOTTOM` and `ARCH_*` are drawn by
-      their names and those they mirror, unchecked, as is the element name `hp:outline`.
-    - Not drawn along their shape, but straight and noted: the parallelograms (which way each leans isn't known), the
-      tilted cylinders, `THIN_CURVE_*`, the fingernails and ginkgo leaves, the circles, and names or numbers after
-      `RECTANGLE` (42), which is the plain box.
+    - **Shapes** (`TextArtShapes.cs`, `TextArtBend.cs`, `TextArtCircles.cs`): `textShape` bends those outlines, all 55 names
+      and numbers (0 to 54). Shapes 0 to 47 have a left, right, upper and lower edge the text is stretched between, by the
+      shape's points (`hp:outline`) where the file moves them; the outlines are bent by the code slides use (`TextWarp.cs`).
+      The arches and circles (48 to 54) have their letters standing on a circle, whole, each stretched with the box.
+    - **What it rests on.** Hancom's document of HWPML numbers the shapes but doesn't show them; the order of the names is
+      that of the element model Hancom publishes. No document says how a shape looks. The edges and circles were measured
+      on what 한글 2024 draws, and all 55 were compared with its pictures by eye, for one line of text. Assumed: a curved
+      shape whose points are moved keeps its curve, scaled (up to 0.03 of the box off 한글's where it was checked); the
+      circles' measures come from one font, texts of one to seven lines, and are within a few hundredths of the circle;
+      the space between the lines doesn't change with the text art's line spacing there.
+    - A name or number after 54 is the plain box, and the note says so.
     - **HWP** has the rest of the record after the font style (font type, shape number, line and character spacing,
-      alignment, shadow, points) in the order HWPML has them. Both directions carry it; a shape without a number known here
-      (`ARCH_UP`, …) becomes `RECTANGLE` in an HWP.
+      alignment, shadow, points) in the order HWPML has them. Both directions carry it.
+  - **Word's WordArt** is bent too: a text box with `a:prstTxWarp` into the shape slides have, with its adjust values, and
+    VML text of the built-in WordArt types (`o:spt` 137 to 175) into the DrawingML shape [MS-ODRAW] 2.4.24 names for the
+    number. A VML adjust value is taken over only where the file's `v:shapetype` shows that it counts the same thing (its
+    default is DrawingML's); else the shape has its default. Plain text (136), which watermarks are, and text on other
+    shapes are stretched over the box as before. VML WordArt in the line of text (no position of its own) is drawn in its
+    shape when that isn't the plain one, and stays text for the other formats. How text goes along the arch shapes isn't
+    in the standard (the slides' WordArt has the same choice); that `fitpath` spreads the letters from one end of the
+    line to the other is an assumption. Not compared with Word. Text of more than 1,000 letters is stretched, not bent.
+    WordArt in `.doc` files isn't read, nor is a turned or mirrored text of its own.
   - Direction: a simplified bidirectional algorithm (strong letters and numbers set the levels, neutrals take the
     direction around them, rule L2 reorders). The runs stay in logical order in the page, so the PDF's text reads as
     it was written. Explicit embeddings, isolates and brackets come with the bidi milestone.
@@ -1919,8 +1927,17 @@ in `src/Filee.Engines/Typesetting`.
     with its seals (against the paper, beside the paragraph, in a table cell over "(인)") where 한글 puts them.
   - Sizes: drawings other than pictures take the size 한글 laid them out at (hp:curSz) where it is given, as hp:sz may be
     a share of the column or not grown to the text.
-  - Not yet: pictures' effects (shadow, glow, soft edge, reflection), objects' captions, text in a text box turned
-    with it, text on both sides of an object, and the distance objects keep from text (outer margins).
+    A picture or other object in the line that is too wide for every stretch beside an object goes below it; no document
+    says what Word and 한글 do there, but text can break and an object can't.
+  - Word's floating tables have the text beside them in table cells, headers, footers and text boxes too (`TableLayout.Stack`),
+    placed from the top of the paragraph after them. Assumed: two that would overlap go one below the other, a table in
+    the flow goes below them, and the cell or header grows to hold them. The text still goes under one placed against the
+    margins or the paper inside a cell or text box, and around none that a header places down the page.
+  - Not yet: pictures' effects (shadow, glow, soft edge, reflection), and text beside pictures and shapes in table cells,
+    headers and text boxes.
+  - Word's automatic paragraph spacing (`w:beforeAutospacing`, `w:afterAutospacing`) is 14 pt, or 5 and 10 with the
+    compatibility setting. Whether Word leaves it out at the edges of a cell or in lists is in neither ECMA-376 nor
+    [MS-OI29500] (17.3.1.33) nor [MS-DOC], so it isn't.
 - **Equations** (`MathLayout.cs`, `Hwp/Hwpx/EquationParser.cs`, built-in engines board item *Layout engine: equations*):
   - 한글's equation script is read into the equation tree Word math is read into, the way 한글 reads it: command words
     split off the start of a run of letters ("rmA" → rm A, "cupB" → cup B, "itn" → it n), the letters left one
@@ -5870,7 +5887,7 @@ installed). `LibreOfficeTableTests` works this out from the edges of every forma
 | XLSX, XLSB, XLS, ODS → PDF: only a workbook `SheetCapabilities` names something in | yes, with a notice | the same |
 
 Nothing in the settings chooses LibreOffice for a PDF: installed, it gets the files Filee's own check names something in
-(OLE objects, ActiveX controls, SmartArt without its drawing, WordArt warps, ...), and every other file stays with
+(OLE objects, ActiveX controls, SmartArt without its drawing, ...), and every other file stays with
 Filee. Up to 2.x three switches (Settings → Engines → LibreOffice → *Settings*: presentations, Word documents,
 spreadsheets → PDF) sent every file of a kind there; what an older settings file still says of them is ignored.
 
