@@ -142,7 +142,7 @@ internal sealed partial class PptToPptx
             return null;
         var opacity = properties.GetValueOrDefault(OfficeArtProperties.FillOpacity, 0x10000u);
         var list = new List<(double, string)>();
-        foreach (var element in ArrayElements(data))
+        foreach (var element in OfficeArtOutline.Elements(data))
         {
             if (element.Count < 8)
                 return null;

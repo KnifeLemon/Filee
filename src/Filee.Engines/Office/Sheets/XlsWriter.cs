@@ -6,7 +6,8 @@
 //  * Each worksheet substream holds the print options and page setup, the column widths (DEFCOLWIDTH, COLINFO,
 //    STANDARDWIDTH), the rows in blocks of 32 with their cells (NUMBER, LABELSST, BOOLERR, BLANK) and a DBCELL each,
 //    located by INDEX, the window (WINDOW2, PANE for frozen header rows), the merged cells, conditional formats
-//    (BiffConditionalFormatWriter), links and data validations (XlsSheetData).
+//    (BiffConditionalFormatWriter), links and data validations (XlsSheetData), and the pictures, shapes and notes over
+//    them (XlsWriter.Drawings, XlsNotes, XlsObjects).
 // Cells keep their values: numbers and dates as numbers with their formats, booleans and errors as such, text in the SST.
 // Formulas are FORMULA records with the value they had (XlsFormulas); one BIFF8 can't hold stays its value. Colours become palette entries: 56 distinct ones exactly, others the nearest.
 // Rows the model stores no height for get what Excel's autofit gives (SheetRowHeights), as Excel stores it.
@@ -17,10 +18,11 @@ using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
 using Filee.Engines.Hwp.Binary;
+using Filee.Engines.Office.OfficeArt;
 
 namespace Filee.Engines.Office.Sheets;
 
-internal static class XlsWriter
+internal static partial class XlsWriter
 {
     public const int MaxRows = 65_536;
     public const int MaxColumns = 256;
@@ -79,8 +81,11 @@ internal static class XlsWriter
         var links = SheetLinks.Names(sheets, names);
         var places = names.Select((name, at) => (name, at)).ToDictionary(n => n.name, n => n.at, StringComparer.OrdinalIgnoreCase);
         var tokens = new CellFormulaTokens(name => places.TryGetValue(name, out var at) ? context.Extern(at) : null, at => names[context.Externs[at]]);
+        using var fonts = new SheetFonts();
         // The cell formats and strings every cell uses, first: the globals come before the sheets.
         var notes = new List<List<SheetNote>>();
+        var objects = new List<List<XlsObject>>();
+        var pictures = new OfficeArtBlipStore();
         if (sheets.Any(s => s.UnlockedColumns.Count > 0 || s.UnlockedRows.ContainsValue(true)))
             context.Styles.Lock(true); // for ROW and COLINFO, whose cells have no format in the file
         foreach (var sheet in sheets)
@@ -90,14 +95,17 @@ internal static class XlsWriter
             context.Collect(sheet, context.Formulas[^1]);
             book.LeaveOut(SheetRules.SparklinesPart, sheet.Sparklines.Count);
             var own = SheetNotes.Of(book, sheet, MaxRows, MaxColumns);
-            if (own.Count > 0 && notes.Count(n => n.Count > 0) >= XlsNotes.MaxDrawings)
+            var full = notes.Where((n, i) => n.Count + objects[i].Count > 0).Count() >= XlsObjects.MaxDrawings;
+            if (own.Count > 0 && full)
             {
                 book.LeaveOut(SheetNotes.Part, own.Count);
                 own.Clear();
             }
             foreach (var note in own)
-                context.NoteRuns(note);
+                context.TextRuns(note.Cell);
             notes.Add(own);
+            objects.Add(sheet.Drawings.Count == 0 && !sheet.Pictures().Any() ? []
+                : Drawings(book, sheet, fonts.Pixels(book.DefaultFontName, book.DefaultFontSize).DigitWidth, context, pictures, full ? 0 : XlsObjects.MaxObjects - own.Count, cancellationToken));
         }
         foreach (var style in sheets.SelectMany(s => s.ConditionalFormats).Select(rule => rule.Style).OfType<DifferentialStyle>())
         {
@@ -108,9 +116,8 @@ internal static class XlsWriter
             context.Styles.Palette.Use(sheet.TabColor);
         context.Styles.Palette.Assign();
 
-        var (globals, sheetOffsets) = Globals(book, sheets, names, context, template, [.. notes.Select(n => n.Count)]);
+        var (globals, sheetOffsets) = Globals(book, sheets, names, context, template, [.. notes.Select((n, i) => n.Count + objects[i].Count)], pictures);
         var active = book.Active(sheets);
-        using var fonts = new SheetFonts();
         var parts = new List<byte[]> { globals };
         var offset = (long)globals.Length;
         var (drawing, cluster) = (0, 1);
@@ -121,10 +128,12 @@ internal static class XlsWriter
                 throw new InvalidDataException("The workbook is too large for an Excel 97–2003 file.");
             BinaryPrimitives.WriteInt32LittleEndian(globals.AsSpan(sheetOffsets[i]), (int)offset);
             IEnumerable<(int Id, byte[] Data)> boxes = [];
-            if (notes[i].Count > 0)
+            if (notes[i].Count + objects[i].Count > 0)
             {
-                boxes = XlsNotes.Records(Notes(book, sheets[i], notes[i], context, fonts), ++drawing, cluster);
-                cluster = XlsNotes.Next(cluster, notes[i].Count);
+                var own = notes[i].Count > 0 ? Notes(book, sheets[i], notes[i], context, fonts) : [];
+                List<XlsObject> over = [.. objects[i], .. own.Select(XlsNotes.Box)];
+                boxes = XlsObjects.Records(over, ++drawing, cluster).Concat(XlsNotes.Records(own, objects[i].Count));
+                cluster = XlsObjects.Next(cluster, over.Count);
             }
             var part = SheetStream(book, sheets[i], links, context, context.Formulas[i], (int)offset, selected: i == active, fonts, boxes, cancellationToken);
             parts.Add(part);
@@ -238,9 +247,9 @@ internal static class XlsWriter
         public int StringReferences { get; private set; }
         public bool Clipped { get; set; }
 
-        /// <summary>The fonts of a note's text, which the workbook gets when they are new.</summary>
-        public List<(int Start, int Font)> NoteRuns(SheetNote note) =>
-            [.. (CellRuns.Of(note.Cell) ?? [(0, note.Cell.Style)]).Select(run => (run.Start, Styles.CellFont(run.Font)))];
+        /// <summary>The fonts of the text of a note or a shape, which the workbook gets when they are new.</summary>
+        public List<(int Start, int Font)> TextRuns(SheetCell text) =>
+            [.. (CellRuns.Of(text) ?? [(0, text.Style)]).Select(run => (run.Start, Styles.CellFont(run.Font)))];
 
         public void Collect(Worksheet sheet, Dictionary<(int Row, int Column), XlsFormulas.Formula> formulas)
         {
@@ -281,7 +290,7 @@ internal static class XlsWriter
 
     /// <summary>The globals substream, and where each BOUNDSHEET's offset to its sheet goes.</summary>
     private static (byte[] Stream, List<int> SheetOffsets) Globals(Workbook book, IList<Worksheet> sheets, List<string> names, Context context, bool template,
-        List<int> notes)
+        List<int> objects, OfficeArtBlipStore pictures)
     {
         var w = new RecordWriter();
         w.Record(Bof, BofData(0x0005));
@@ -383,8 +392,8 @@ internal static class XlsWriter
             }
         }
 
-        if (notes.Any(n => n > 0))
-            w.Long(0x00EB, XlsNotes.Group(notes)); // MSODRAWINGGROUP
+        if (objects.Any(n => n > 0))
+            w.Long(0x00EB, XlsObjects.Group(objects, pictures)); // MSODRAWINGGROUP
         SharedStrings(w, context);
         w.Record(Eof, []);
         return (w.ToArray(), sheetOffsets);
@@ -484,16 +493,16 @@ internal static class XlsWriter
         {
             var (left, x1, top, y1, right, x2, bottom, y2) = places.Of(note);
             var (fill, line) = SheetNotes.Colors(note);
-            return new XlsNotes.Note(note.Row, note.Column, note.Cell.Text, context.NoteRuns(note), note.Author, note.Shown,
-                (left, Part(x1, places.Width(left), 1024), top, Part(y1, places.Height(top), 256), right, Part(x2, places.Width(right), 1024), bottom, Part(y2, places.Height(bottom), 256)), fill, line);
+            return new XlsNotes.Note(note.Row, note.Column, note.Cell.Text, context.TextRuns(note.Cell), note.Author, note.Shown,
+                new XlsAnchor(left, Part(x1, places.Width(left), 1024), top, Part(y1, places.Height(top), 256), right, Part(x2, places.Width(right), 1024), bottom, Part(y2, places.Height(bottom), 256)), fill, line);
         })];
     }
 
     /// <param name="names">The sheets' names in the file by the workbook's.</param>
-    /// <param name="notes">The records of its notes.</param>
+    /// <param name="drawings">The records of what lies over its cells.</param>
     private static byte[] SheetStream(Workbook book, Worksheet sheet, IReadOnlyDictionary<string, string> names, Context context,
         Dictionary<(int Row, int Column), XlsFormulas.Formula> formulas, int offset, bool selected, SheetFonts fonts,
-        IEnumerable<(int Id, byte[] Data)> notes, CancellationToken cancellationToken)
+        IEnumerable<(int Id, byte[] Data)> drawings, CancellationToken cancellationToken)
     {
         var w = new RecordWriter(offset);
         var setup = sheet.PageSetup;
@@ -607,8 +616,8 @@ internal static class XlsWriter
             w.Record(0x00D7, [.. U32(w.Position - firstRow), .. offsets.SelectMany(o => U16(o))]);
         }
 
-        foreach (var (id, data) in notes)
-            w.Record(id, data);
+        foreach (var (id, data) in drawings)
+            w.Long(id, data);
 
         Window(w, book, sheet, selected);
 

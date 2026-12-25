@@ -1,6 +1,6 @@
 // XLS (Excel 97–2003, also .xlt and the older versions back to Excel 2) → Workbook without Excel or LibreOffice: the
 // file's BIFF records are found and decrypted by XlsFile, the cells read by XlsCells and everything around them (cell
-// formats, widths, heights, the page setup, charts) by XlsLayout, in one walk; here they become worksheets. Values are
+// formats, widths, heights, the page setup, charts, pictures and shapes) by XlsLayout, in one walk; here they become worksheets. Values are
 // formatted with the same number formats as XLSX (NumberFormatter).
 //
 // Excel's default password is tried on encrypted files, as Excel does, also on an encrypted XLSX or XLSB package that
@@ -8,6 +8,7 @@
 
 using Filee.Engines.Documents;
 using Filee.Engines.Infrastructure;
+using Filee.Engines.Office.OfficeArt;
 using Filee.Engines.Office.Ooxml;
 
 namespace Filee.Engines.Office.Sheets;
@@ -61,7 +62,7 @@ internal static class XlsReader
             shown.Add(book.Sheets.Count);
             if (sheet.Content is { } content)
             {
-                book.Sheets.Add(Arrange(content, sheet, whole));
+                book.Sheets.Add(Arrange(book, content, sheet, whole));
                 content.Visibility = sheet.Visible ? SheetVisibility.Visible : sheet.VeryHidden ? SheetVisibility.VeryHidden : SheetVisibility.Hidden;
                 if (whole)
                 {
@@ -139,12 +140,11 @@ internal static class XlsReader
         }
     }
 
-    /// <summary>Gives a sheet its widths, heights, page setup and charts.</summary>
+    /// <summary>Gives a sheet its widths, heights, page setup and what lies over its cells.</summary>
     /// <param name="whole">Hidden columns and rows keep the size they have when they are shown again.</param>
-    private static Worksheet Arrange(Worksheet sheet, XlsLayout.Sheet layout, bool whole)
+    private static Worksheet Arrange(Workbook book, Worksheet sheet, XlsLayout.Sheet layout, bool whole)
     {
         sheet.PageSetup = layout.PageSetup;
-        sheet.Drawings.AddRange(layout.Charts);
         sheet.ConditionalFormats.AddRange(layout.ConditionalFormats);
         sheet.PrintArea.AddRange(layout.PrintArea);
         sheet.TitleRows = layout.TitleRows ?? sheet.TitleRows;
@@ -187,6 +187,27 @@ internal static class XlsReader
                 sheet.RowHeights[r] = points;
             else if (points > 0)
                 sheet.AutoRowHeights[r] = points;
+        }
+        if (layout.Drawings.Count == 0)
+            return sheet;
+        // The offsets are shares of the cells they are in, and adjust values are measured in the shape's own space, DrawingML's
+        // by its shorter side: the sizes of the columns and rows decide both.
+        using var fonts = new SheetFonts();
+        var places = new SheetDrawingPlaces(sheet, fonts.Pixels(book.DefaultFontName, book.DefaultFontSize).DigitWidth);
+        double Across(int column, double share) => share * (places.Left(column + 1) - places.Left(column));
+        double Down(int row, double share) => share * (places.Top(row + 1) - places.Top(row));
+        foreach (var (anchored, adjust) in layout.Drawings)
+        {
+            var drawing = anchored with
+            {
+                OffsetX = Across(anchored.Column, anchored.OffsetX),
+                OffsetY = Down(anchored.Row, anchored.OffsetY),
+                To = anchored.To is { } to ? (to.Row, to.Column, Across(to.Column, to.OffsetX), Down(to.Row, to.OffsetY)) : null,
+            };
+            var box = places.Of(drawing);
+            if (drawing is SheetShape shape && adjust is not null && OfficeArtPresets.Reads(shape.Preset))
+                drawing = shape with { Adjust = OfficeArtPresets.Read(shape.Preset, box.Width, box.Height, adjust) };
+            sheet.Drawings.Add(drawing with { Size = (box.Width, box.Height) }); // documents place pictures by it
         }
         return sheet;
     }

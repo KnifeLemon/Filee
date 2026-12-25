@@ -53,6 +53,51 @@ internal static class SheetSlides
         };
     }
 
+    /// <summary>
+    /// A shape with its text as a picture of itself, for a format that can't have its outline, and the box of the picture:
+    /// the shape's with room for its line and arrowheads. The picture is turned like the shape and has its text as the
+    /// description. Null when there is nothing to draw.
+    /// </summary>
+    public static (SheetPicture Picture, SheetDrawingPlaces.Box Box)? Drawn(Workbook book, SheetShape shape, SheetDrawingPlaces.Box box)
+    {
+        const double MaxPixels = 8_000_000, MaxSide = 100_000;
+        var room = shape.Line is null || !double.IsFinite(shape.LineWidth) ? 0
+            : Math.Clamp(shape.LineWidth, 0, 1584) * (shape.Head.Kind == LineEndKind.None && shape.Tail.Kind == LineEndKind.None ? 1 : 5);
+        var (width, height) = (box.Width + 2 * room, box.Height + 2 * room);
+        if (!(width > 0 && height > 0 && width <= MaxSide && height <= MaxSide))
+            return null;
+        var deck = new SlideDeck { Width = (float)width, Height = (float)height };
+        var slide = new Slide();
+        slide.Elements.Add(Shape(book, shape with { Rotation = 0 }, new SheetDrawingPlaces.Box(room, room, box.Width, box.Height))!);
+        using var shaper = new Typesetting.Shaper();
+        using var renderer = new SlideRenderer(new Typesetting.FontResolver(), shaper, CancellationToken.None);
+        var page = renderer.Render(deck, slide, withBackground: false);
+        var scale = Math.Min(3, Math.Sqrt(MaxPixels / (width * height)));
+        using var bitmap = new SKBitmap(Math.Clamp((int)Math.Ceiling(width * scale), 1, 20_000), Math.Clamp((int)Math.Ceiling(height * scale), 1, 20_000), SKColorType.Rgba8888, SKAlphaType.Premul);
+        using (var canvas = new SKCanvas(bitmap))
+        {
+            canvas.Clear(SKColors.Transparent);
+            canvas.Scale((float)(bitmap.Width / width), (float)(bitmap.Height / height));
+            page.Draw(canvas);
+        }
+        using var data = bitmap.Encode(SKEncodedImageFormat.Png, 100);
+        if (data is null)
+            return null;
+        var text = shape.Text is { } words ? string.Join('\n', words.Paragraphs.Select(p => string.Concat(p.Runs.Select(run => run.Text)))) : "";
+        var picture = new SheetPicture(data.ToArray(), shape.Row, shape.Column, shape.OffsetX, shape.OffsetY, width, height)
+        {
+            To = shape.To,
+            KeepsSize = shape.KeepsSize,
+            Rotation = shape.Rotation,
+            Name = shape.Name,
+            Description = shape.Description ?? (text.Trim().Length > 0 ? text : null),
+            Hidden = shape.Hidden,
+            NotPrinted = shape.NotPrinted,
+            Order = shape.Order,
+        };
+        return (picture, new SheetDrawingPlaces.Box(box.X - room, box.Y - room, width, height));
+    }
+
     private static SlidePath Whole(SKRect bounds)
     {
         var path = new SKPath();

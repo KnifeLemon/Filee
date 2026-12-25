@@ -42,7 +42,7 @@ public sealed class SpreadsheetConverter : IConverter
 
             var outputs = Write(book, step);
             // CSV and TSV hold only text, which no one takes for the whole workbook: just the pictures that are cells' values are named.
-            var pictures = book.CellPicturesLeftOut + (step.To is "xlsx" or "ods" ? 0 : book.Sheets.Sum(s => s.Pictures().Count()));
+            var pictures = book.CellPicturesLeftOut + (step.To is "csv" or "tsv" ? book.Sheets.Sum(s => s.Pictures().Count()) : 0);
             var leftOut = step.To is "csv" or "tsv" ? pictures > 0 ? PicturesLeftOut(pictures) : null : NotKept(book, step.To, pictures);
             if (outputs.Count > 0 && leftOut is not null)
                 step.LeftOut?.Invoke(leftOut);
@@ -55,8 +55,8 @@ public sealed class SpreadsheetConverter : IConverter
     internal static LeftOutNotice? NotKept(Workbook book, string format, int cellPictures)
     {
         int Of(string kind) => book.LeftOut.GetValueOrDefault(kind);
-        // What the writers of the others can't write they count.
-        var drawings = (format is "xls" or "xlt" ? book.Sheets.SelectMany(s => s.Drawings) : []).Concat(book.ChartSheets.SelectMany(s => s.Sheet.Drawings)).ToList();
+        // What the writers can't write of the sheets' drawings they count.
+        var drawings = book.ChartSheets.SelectMany(s => s.Sheet.Drawings).ToList();
         var charts = drawings.Count(d => d is SheetChart);
         var pictures = drawings.Count(d => d is SheetPicture);
         var parts = new List<LeftOutPart>();

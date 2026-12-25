@@ -9,9 +9,9 @@
 //    them (SheetComments) and are left out of the check.
 //  * XLSB: the same relationships as XLSX (a chart sheet's drawing is the one its binary part relates to); the
 //    visible sheets come from the binary workbook part.
-//  * XLS: the reader takes charts (BiffChartReader) and no other drawing, so every other object of a visible sheet is
-//    named by its OBJ record's type (pictures, text boxes, shapes, form controls; comments aside), as are charts and
-//    chart sheets BiffChartReader doesn't read.
+//  * XLS: what XlsDrawings leaves out of a visible sheet (gradients, arrowheads, metafiles, form controls, embedded
+//    objects, WordArt, ...), the objects of files older than Excel 97 by their OBJ record's type (comments aside), and
+//    charts and chart sheets BiffChartReader doesn't read.
 //  * ODS: the reader takes charts OdfChartReader draws (with their frames' replacement pictures) and the pictures and
 //    shapes OdsDrawing draws; other charts and embedded objects, and what OdsDrawing leaves out (arcs, connectors, form
 //    controls, SVG pictures, hatch fills, ...) of a visible table are named.
