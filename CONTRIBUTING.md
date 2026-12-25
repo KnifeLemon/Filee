@@ -70,8 +70,8 @@ local package without it needs the glibc of the machine that built it. Check a p
   as an opt-in via `FILEE_USE_WAYLAND=1`. See `installer/linux/INSTALL.txt`.
   On GNOME Wayland, the bundled Shell extension supplies pointer state through a private Unix socket; no input
   group is required. See [docs/GNOME-WAYLAND.md](docs/GNOME-WAYLAND.md) for setup, limits and troubleshooting.
-- **macOS:** grant Filee Accessibility permission for gestures and Finder Automation permission for selection.
-  Keep the development `.app` at a stable path while testing these permissions. Finder integration is a Quick
+- **macOS:** grant Filee Accessibility permission (**System & App Protection Override** in macOS 27.3 and later) for
+  gestures and Finder Automation permission for selection. Keep the development `.app` at a stable path while testing these permissions. Finder integration is a Quick
   Action under Services; auto-start uses a per-user LaunchAgent.
 - **Engines:** packages are selected by OS and architecture. Linux LibreOffice/Ghostscript and macOS
   FFmpeg/Ghostscript currently use system or user-selected installations. Linux ARM64 has no Unhwp native binary.
