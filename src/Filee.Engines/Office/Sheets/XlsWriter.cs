@@ -1,12 +1,13 @@
 // Workbook → XLS (Excel 97–2003, BIFF8) and XLT, its template, without Excel or LibreOffice, written from [MS-XLS] and
 // [MS-CFB]: a compound file (CompoundFileWriter) holding one "Workbook" stream.
 //  * The globals substream holds the fonts, number formats, cell formats (XF) and the 56-colour palette, the sheets
-//    (BOUNDSHEET), the print areas and titles (built-in NAMEs through a SUPBOOK / EXTERNSHEET to the workbook itself)
+//    (BOUNDSHEET), the print areas and titles and the names of cells (NAMEs through a SUPBOOK / EXTERNSHEET to the workbook itself)
 //    and the shared strings (SST, split over CONTINUE records, with the EXTSST index). A template adds TEMPLATE.
 //  * Each worksheet substream holds the print options and page setup, the column widths (DEFCOLWIDTH, COLINFO,
 //    STANDARDWIDTH), the rows in blocks of 32 with their cells (NUMBER, LABELSST, BOOLERR, BLANK) and a DBCELL each,
-//    located by INDEX, the window (WINDOW2, PANE for frozen header rows) and the merged cells.
-// Cells keep their values (the model holds no formulas): numbers and dates as numbers with their formats, booleans
+//    located by INDEX, the window (WINDOW2, PANE for frozen header rows), the merged cells, conditional formats
+//    (BiffConditionalFormatWriter), links and data validations (XlsSheetData).
+// Cells keep their values (formulas are written as the values they had): numbers and dates as numbers with their formats, booleans
 // and errors as such, text in the SST. Colours become palette entries: 56 distinct ones exactly, others the nearest.
 // Rows the model stores no height for get what Excel's autofit gives (SheetRowHeights), as Excel stores it.
 // BIFF8 holds 65,536 rows, 256 columns, 32,767 characters a cell and about 4,000 cell formats: what doesn't fit is left
@@ -35,6 +36,9 @@ internal static class XlsWriter
 
     /// <summary>Number formats of the workbook's own (FORMAT records past the built-in ones; 218 at most in all).</summary>
     private const int MaxFormats = 200;
+
+    /// <summary>Defined names written at most.</summary>
+    private const int MaxNames = 20_000;
 
     /// <summary>Bytes of data a BIFF8 record holds at most; longer data goes on in CONTINUE records.</summary>
     private const int MaxRecord = 8_224;
@@ -80,6 +84,7 @@ internal static class XlsWriter
             context.Collect(sheet);
             // Formulas are values here: BIFF8 holds them as tokens, which would have to be worked out from the text.
             book.LeaveOut(SheetFormulas.Part, sheet.Formulas.Count);
+            book.LeaveOut(SheetRules.SparklinesPart, sheet.Sparklines.Count);
             var own = SheetNotes.Of(book, sheet, MaxRows, MaxColumns);
             if (own.Count > 0 && notes.Count(n => n.Count > 0) >= XlsNotes.MaxDrawings)
             {
@@ -89,6 +94,11 @@ internal static class XlsWriter
             foreach (var note in own)
                 context.NoteRuns(note);
             notes.Add(own);
+        }
+        foreach (var style in sheets.SelectMany(s => s.ConditionalFormats).Select(rule => rule.Style).OfType<DifferentialStyle>())
+        {
+            foreach (var color in new[] { style.Fill, style.Color, style.Left?.Color, style.Right?.Color, style.Top?.Color, style.Bottom?.Color })
+                context.Styles.Palette.Use(color);
         }
         context.Styles.Palette.Assign();
 
@@ -159,7 +169,7 @@ internal static class XlsWriter
     }
 
     /// <summary>The BErr code of an error value's text, or null for text Excel has no error for.</summary>
-    private static byte? ErrorCode(string text) => text switch
+    public static byte? ErrorCode(string text) => text switch
     {
         "#NULL!" => 0x00,
         "#DIV/0!" => 0x07,
@@ -313,9 +323,20 @@ internal static class XlsWriter
             if (titles.Count > 0)
                 printNames.Add((i, 0x07, titles));
         }
-        if (printNames.Count > 0)
+        // The workbook's own names, as far as they stand for one place. Filters and tables are left as cells.
+        var ownNames = new List<(string Name, int? Of, int Sheet, CellRange Area)>();
+        foreach (var name in SheetNames.Of(book, [.. sheets], SheetLinks.Names(sheets, names), ods: false))
         {
-            var referenced = printNames.Select(n => n.Sheet).Distinct().ToList();
+            if (ownNames.Count < MaxNames && SheetNames.Area(name.Formula) is var (target, cells) && Clip(cells) is { } place && names.FindIndex(n => n.Equals(target, StringComparison.OrdinalIgnoreCase)) is >= 0 and var at)
+                ownNames.Add((name.Name, name.Sheet, at, place));
+            else
+                book.LeaveOut(SheetNames.Part);
+        }
+        book.LeaveOut(SheetFilters.Part, sheets.Count(s => s.Filter is not null));
+        book.LeaveOut(SheetFilters.TablesPart, sheets.Sum(s => s.DataTables.Count));
+        if (printNames.Count + ownNames.Count > 0)
+        {
+            var referenced = printNames.Select(n => n.Sheet).Concat(ownNames.Select(n => n.Sheet)).Distinct().ToList();
             w.Record(0x01AE, [.. U16(sheets.Count), 0x01, 0x04]); // SUPBOOK: this workbook
             w.Long(0x0017, [.. U16(referenced.Count), .. referenced.SelectMany(s => (byte[])[.. U16(0), .. U16(s), .. U16(s)])]); // EXTERNSHEET
             foreach (var (sheet, kind, areas) in printNames)
@@ -323,6 +344,15 @@ internal static class XlsWriter
                 var formula = Formula(referenced.IndexOf(sheet), areas);
                 // NAME: built-in, one-character name (Print_Area 0x06, Print_Titles 0x07), local to its sheet.
                 w.Record(0x0018, [0x20, 0x00, 0x00, 0x01, .. U16(formula.Length), 0, 0, .. U16(sheet + 1), 0, 0, 0, 0, 0x00, kind, .. formula]);
+            }
+            foreach (var (name, of, sheet, area) in ownNames)
+            {
+                // One cell is a ptgRef3d.
+                byte[] formula = area.Top == area.Bottom && area.Left == area.Right
+                    ? [0x3A, .. U16(referenced.IndexOf(sheet)), .. U16(area.Top), .. U16(area.Left)] : Formula(referenced.IndexOf(sheet), [area]);
+                var wide = name.Any(ch => ch > 0xFF);
+                w.Record(0x0018, [0x00, 0x00, 0x00, (byte)name.Length, .. U16(formula.Length), 0, 0, .. U16(of + 1 ?? 0), 0, 0, 0, 0,
+                    (byte)(wide ? 1 : 0), .. (wide ? Encoding.Unicode : Encoding.Latin1).GetBytes(name), .. formula]);
             }
         }
 
@@ -486,7 +516,7 @@ internal static class XlsWriter
         w.Record(0x0081, U16(0x04C1 | (setup.FitToPage ? 0x0100 : 0))); // WSBOOL
         Breaks(w, 0x001B, sheet.RowBreaks.Where(r => r is > 0 and < MaxRows), MaxColumns - 1); // HORIZONTALPAGEBREAKS
         Breaks(w, 0x001A, sheet.ColumnBreaks.Where(c => c is > 0 and < MaxColumns), MaxRows - 1); // VERTICALPAGEBREAKS
-        PageSetup(w, setup);
+        PageSetup(w, book, setup);
 
         var defColWidth = w.Position;
         w.Record(0x0055, U16(Math.Clamp(sheet.BaseColumnWidth ?? 8, 0, 255))); // DEFCOLWIDTH
@@ -544,7 +574,11 @@ internal static class XlsWriter
         var merges = sheet.Merges.Select(Clip).OfType<CellRange>().Where(m => m.Bottom > m.Top || m.Right > m.Left).ToList();
         foreach (var chunk in merges.Chunk(1026))
             w.Record(0x00E5, [.. U16(chunk.Length), .. chunk.SelectMany(m => (byte[])[.. U16(m.Top), .. U16(m.Bottom), .. U16(m.Left), .. U16(m.Right)])]); // MERGECELLS
+        foreach (var (id, data) in new BiffConditionalFormatWriter(context.Styles.Palette.Index).Records(book, sheet, new SheetFormulas(book, sheet, names, ods: false), Clip))
+            w.Record(id, data);
         Links(w, book, sheet, names);
+        foreach (var (id, data) in XlsSheetData.Records(book, sheet, new SheetFormulas(book, sheet, names, ods: false), Clip))
+            w.Record(id, data);
         w.Record(Eof, []);
 
         // INDEX: the rows with ROW records, where DEFCOLWIDTH is and where each block's DBCELL is.
@@ -640,10 +674,11 @@ internal static class XlsWriter
             w.Record(id, [.. U16(chunk.Length), .. chunk.SelectMany(b => (byte[])[.. U16(b), .. U16(0), .. U16(end)])]);
     }
 
-    private static void PageSetup(RecordWriter w, SheetPageSetup setup)
+    private static void PageSetup(RecordWriter w, Workbook book, SheetPageSetup setup)
     {
-        w.Record(0x0014, HeaderFooter(setup.HeaderFooter.OddHeader)); // HEADER
-        w.Record(0x0015, HeaderFooter(setup.HeaderFooter.OddFooter)); // FOOTER
+        var texts = setup.HeaderFooter;
+        w.Record(0x0014, HeaderFooter(book, texts.OddHeader)); // HEADER
+        w.Record(0x0015, HeaderFooter(book, texts.OddFooter)); // FOOTER
         w.Record(0x0083, U16(setup.CenterHorizontally ? 1 : 0)); // HCENTER
         w.Record(0x0084, U16(setup.CenterVertically ? 1 : 0)); // VCENTER
         w.Record(0x0026, Inches(setup.LeftMargin)); // LEFTMARGIN
@@ -651,29 +686,41 @@ internal static class XlsWriter
         w.Record(0x0028, Inches(setup.TopMargin)); // TOPMARGIN
         w.Record(0x0029, Inches(setup.BottomMargin)); // BOTTOMMARGIN
         // SETUP: paper, scale, first page number, fit to pages, page order, orientation; 600 dpi, one copy.
-        var flags = (setup.OverThenDown ? 0x01 : 0) | (setup.Landscape ? 0 : 0x02) | (setup.FirstPageNumber is not null ? 0x80 : 0);
-        w.Record(0x00A1, [.. U16(PaperCode(setup)), .. U16(Math.Clamp(setup.Scale, 10, 400)), .. U16((ushort)(short)Math.Clamp(setup.FirstPageNumber ?? 1, short.MinValue, short.MaxValue)),
+        var flags = (setup.OverThenDown ? 0x01 : 0) | (setup.Landscape ? 0 : 0x02) | (setup.FirstPageNumber is not null ? 0x80 : 0)
+            | setup.Comments switch { SheetCommentsPrint.AsDisplayed => 0x20, SheetCommentsPrint.AtEnd => 0x220, _ => 0 };
+        var paper = Paper.Code(setup.PaperWidth, setup.PaperHeight); // 0: the printer's
+        if (paper == 0)
+            book.LeaveOut(SpreadsheetConverter.PrintPart);
+        w.Record(0x00A1, [.. U16(paper), .. U16(Math.Clamp(setup.Scale, 10, 400)), .. U16((ushort)(short)Math.Clamp(setup.FirstPageNumber ?? 1, short.MinValue, short.MaxValue)),
             .. U16(Math.Clamp(setup.FitWidth, 0, 32_767)), .. U16(Math.Clamp(setup.FitHeight, 0, 32_767)), .. U16(flags), .. U16(600), .. U16(600),
             .. Inches(setup.HeaderMargin), .. Inches(setup.FooterMargin), .. U16(1)]);
+        if (texts.Pictures.Count > 0)
+            book.LeaveOut(SpreadsheetConverter.PrintPart);
+        if (texts.DifferentFirst || texts.DifferentOddEven || !texts.ScaleWithDocument || !texts.AlignWithMargins)
+            w.Record(0x089C, MoreHeaders(book, texts));
+    }
+
+    /// <summary>
+    /// HEADERFOOTER ([MS-XLS] 2.4.137): the headers and footers of even pages and the first one. The specification
+    /// doesn't say whether a text of no characters is there at all, so all four always have some: pages like the others
+    /// repeat their texts, and an empty text is a centre section with nothing in it.
+    /// </summary>
+    private static byte[] MoreHeaders(Workbook book, SheetHeaderFooter texts)
+    {
+        string Text(string? code) => string.IsNullOrEmpty(code) ? "&C" : HeaderFooterText.Fit(book, code);
+        string[] all =
+        [
+            Text(texts.DifferentOddEven ? texts.EvenHeader : texts.OddHeader), Text(texts.DifferentOddEven ? texts.EvenFooter : texts.OddFooter),
+            Text(texts.DifferentFirst ? texts.FirstHeader : texts.OddHeader), Text(texts.DifferentFirst ? texts.FirstFooter : texts.OddFooter),
+        ];
+        var flags = 0x01 | 0x02 | (texts.ScaleWithDocument ? 0x04 : 0) | (texts.AlignWithMargins ? 0x08 : 0);
+        return [.. U16(0x089C), .. new byte[10], .. new byte[16], .. U16(flags), .. all.SelectMany(text => U16(text.Length)), .. all.SelectMany(UnicodeString)];
     }
 
     /// <summary>A header or footer (255 characters at most); an empty record for none.</summary>
-    private static byte[] HeaderFooter(string? text) =>
-        string.IsNullOrEmpty(text) ? [] : UnicodeString(text.Length > 255 ? text[..255] : text);
+    private static byte[] HeaderFooter(Workbook book, string? text) => string.IsNullOrEmpty(text) ? [] : UnicodeString(HeaderFooterText.Fit(book, text));
 
     private static byte[] Inches(double points) => BitConverter.GetBytes(double.IsFinite(points) ? Math.Clamp(points, 0, 49 * 72) / 72 : 0.75);
-
-    /// <summary>The SETUP paper code of the page setup's paper; 0 (the printer's) for a size without one.</summary>
-    private static int PaperCode(SheetPageSetup setup)
-    {
-        var (width, height) = (Math.Min(setup.PaperWidth, setup.PaperHeight), Math.Max(setup.PaperWidth, setup.PaperHeight));
-        for (var code = 1; code <= 70; code++)
-        {
-            if (Paper.FromCode(code) is { } paper && Math.Abs(paper.Width - width) < 1 && Math.Abs(paper.Height - height) < 1)
-                return code;
-        }
-        return 0;
-    }
 
     // ───────────────────────── Formats ─────────────────────────
 
@@ -710,6 +757,8 @@ internal static class XlsWriter
                 Clipped = true;
                 return DefaultCellXf;
             }
+            if (style.Gradient is not null)
+                _book.LeaveOut(SpreadsheetConverter.FillsPart);
             foreach (var color in (string?[])[style.Fill, style.PatternBackground, style.Left.Color, style.Right.Color, style.Top.Color,
                          style.Bottom.Color, style.DiagonalDown.Color, style.DiagonalUp.Color])
                 Palette.Use(color);
@@ -888,7 +937,7 @@ internal static class XlsWriter
     };
 
     /// <summary>Border styles by their XF number (XlsLayout reads them back by the same table).</summary>
-    private static readonly Dictionary<string, int> BorderStyles = new(StringComparer.Ordinal)
+    internal static readonly Dictionary<string, int> BorderStyles = new(StringComparer.Ordinal)
     {
         ["thin"] = 1,
         ["medium"] = 2,
@@ -906,7 +955,7 @@ internal static class XlsWriter
     };
 
     /// <summary>Fill patterns other than solid by their fls number.</summary>
-    private static readonly Dictionary<string, int> Patterns = new(StringComparer.Ordinal)
+    internal static readonly Dictionary<string, int> Patterns = new(StringComparer.Ordinal)
     {
         ["mediumGray"] = 2,
         ["darkGray"] = 3,
@@ -1012,6 +1061,9 @@ internal static class XlsWriter
              int.Parse(color.AsSpan(3, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture),
              int.Parse(color.AsSpan(5, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture));
     }
+
+    /// <summary>The six digits of a colour, or null for something else.</summary>
+    public static string? HexColor(string? color) => Palette.Normalize(color)?[1..];
 
     private static byte[] Rgb(string color)
     {

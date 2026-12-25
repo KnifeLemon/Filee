@@ -51,7 +51,11 @@ internal static class OoxmlChartWriter
     private sealed record Columns(int Values, int? X, int? Sizes);
 
     /// <summary>The sheet's layout: columns of category levels, and each series' columns.</summary>
-    private sealed record SheetLayout(int CategoryLevels, IReadOnlyDictionary<ChartSeries, Columns> Series, ChartSeries? Categories);
+    private sealed record SheetLayout(int CategoryLevels, IReadOnlyDictionary<ChartSeries, Columns> Series, ChartSeries? Categories)
+    {
+        /// <summary>For a chart on a sheet: the workbook's own cells the series come from (what has none is written as values).</summary>
+        public IReadOnlyDictionary<ChartSeries, ChartCells>? Cells { get; init; }
+    }
 
     private static SheetLayout Arrange(Chart chart)
     {
@@ -122,9 +126,16 @@ internal static class OoxmlChartWriter
     // ───────────────────────── Chart part ─────────────────────────
 
     /// <summary>The chart part; <paramref name="workbook"/> is its relationship to the embedded workbook.</summary>
-    public static string Xml(Chart chart, string workbook)
+    public static string Xml(Chart chart, string workbook) => Xml(chart, Arrange(chart), workbook);
+
+    /// <summary>
+    /// The chart part of a chart on a sheet: its series refer to <paramref name="cells"/> of the workbook the chart is in,
+    /// and hold what isn't in them themselves (c:numLit, c:strLit). It has no workbook of its own.
+    /// </summary>
+    public static string Xml(Chart chart, IReadOnlyDictionary<ChartSeries, ChartCells> cells) => Xml(chart, Arrange(chart) with { Cells = cells }, null);
+
+    private static string Xml(Chart chart, SheetLayout layout, string? workbook)
     {
-        var layout = Arrange(chart);
         var sb = new StringBuilder("<c:chartSpace xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" " +
                                    "xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">");
         sb.Append(Bool("date1904", chart.Date1904)).Append(Bool("roundedCorners", chart.RoundedCorners)).Append("<c:chart>");
@@ -157,7 +168,7 @@ internal static class OoxmlChartWriter
         }
         sb.Append(Bool("plotVisOnly", true)).Append(Val("dispBlanksAs", chart.BlanksAs is "zero" or "span" ? chart.BlanksAs : "gap")).Append("</c:chart>");
         sb.Append(Shape(chart.Area)).Append(TextProperties(chart.Text));
-        return sb.Append($"<c:externalData r:id=\"{workbook}\"><c:autoUpdate val=\"0\"/></c:externalData></c:chartSpace>").ToString();
+        return sb.Append(workbook is null ? "" : $"<c:externalData r:id=\"{workbook}\"><c:autoUpdate val=\"0\"/></c:externalData>").Append("</c:chartSpace>").ToString();
     }
 
     // ───────────────────────── Axes ─────────────────────────
@@ -364,11 +375,16 @@ internal static class OoxmlChartWriter
     private static string Series(Chart chart, ChartPlot plot, ChartSeries series, SheetLayout layout, int order, bool three)
     {
         var place = layout.Series[series];
+        var cells = layout.Cells is null ? null : layout.Cells.GetValueOrDefault(series) ?? new ChartCells(null, null, null, null, null);
+        // Where values are: the chart's own workbook, the cells of the workbook it is in, or nowhere.
+        string? At(int column, int count, string? own) => cells is null ? Range(column, column, count) : own;
         var color = chart.Palette.Color(series.Index);
         var lined = !three && (plot.Kind is ChartKind.Line or ChartKind.Scatter || plot.Kind == ChartKind.Radar && !plot.Filled);
         var sb = new StringBuilder("<c:ser>").Append(Val("idx", series.Index)).Append(Val("order", order));
-        if (series.Name is { } name)
-            sb.Append($"<c:tx><c:strRef><c:f>{Sheet}!{Cell(place.Values, 0)}</c:f><c:strCache>{Val("ptCount", 1)}<c:pt idx=\"0\"><c:v>{Escape(name)}</c:v></c:pt></c:strCache></c:strRef></c:tx>");
+        if (series.Name is { } name && cells is not null && cells.Name is null)
+            sb.Append($"<c:tx><c:v>{Escape(name)}</c:v></c:tx>");
+        else if (series.Name is { } shown)
+            sb.Append($"<c:tx><c:strRef><c:f>{Escape(cells?.Name ?? $"{Sheet}!{Cell(place.Values, 0)}")}</c:f><c:strCache>{Val("ptCount", 1)}<c:pt idx=\"0\"><c:v>{Escape(shown)}</c:v></c:pt></c:strCache></c:strRef></c:tx>");
         // The look, with the palette's colour where the series has none of its own.
         var style = series.Style;
         if (lined)
@@ -404,21 +420,21 @@ internal static class OoxmlChartWriter
         if (Free(plot))
         {
             if (place.X is { } x)
-                sb.Append("<c:xVal>").Append(Numbers(x, series.XValues!, null)).Append("</c:xVal>");
+                sb.Append("<c:xVal>").Append(Numbers(At(x, series.XValues!.Count, cells?.X), series.XValues!, null)).Append("</c:xVal>");
             else if (series.Categories is { Count: > 0 })
-                sb.Append("<c:xVal>").Append(Categories(series, layout)).Append("</c:xVal>");
-            sb.Append("<c:yVal>").Append(Numbers(place.Values, series.Values, series.Format)).Append("</c:yVal>");
+                sb.Append("<c:xVal>").Append(Categories(series, layout, cells)).Append("</c:xVal>");
+            sb.Append("<c:yVal>").Append(Numbers(At(place.Values, series.Values.Count, cells?.Values), series.Values, series.Format)).Append("</c:yVal>");
         }
         else
         {
             if (series.Categories is { Count: > 0 })
-                sb.Append("<c:cat>").Append(Categories(series, layout)).Append("</c:cat>");
-            sb.Append("<c:val>").Append(Numbers(place.Values, series.Values, series.Format)).Append("</c:val>");
+                sb.Append("<c:cat>").Append(Categories(series, layout, cells)).Append("</c:cat>");
+            sb.Append("<c:val>").Append(Numbers(At(place.Values, series.Values.Count, cells?.Values), series.Values, series.Format)).Append("</c:val>");
         }
         if (!three && plot.Kind == ChartKind.Line || plot.Kind == ChartKind.Scatter)
             sb.Append(Bool("smooth", series.Smooth));
         if (place.Sizes is { } sizes)
-            sb.Append("<c:bubbleSize>").Append(Numbers(sizes, series.BubbleSizes ?? [], null)).Append("</c:bubbleSize>").Append(Bool("bubble3D", series.Bubble3D));
+            sb.Append("<c:bubbleSize>").Append(Numbers(At(sizes, series.BubbleSizes?.Count ?? 0, cells?.Sizes), series.BubbleSizes ?? [], null)).Append("</c:bubbleSize>").Append(Bool("bubble3D", series.Bubble3D));
         return sb.Append("</c:ser>").ToString();
     }
 
@@ -584,18 +600,22 @@ internal static class OoxmlChartWriter
 
     // ───────────────────────── Values ─────────────────────────
 
-    private static string Categories(ChartSeries series, SheetLayout layout)
+    /// <param name="cells">For a chart on a sheet, the cells of the workbook it is in.</param>
+    private static string Categories(ChartSeries series, SheetLayout layout, ChartCells? cells)
     {
         var inner = layout.CategoryLevels - 1;
         var count = series.Categories!.Count;
+        // Labels of several levels can't be written without cells: the inner ones are.
+        if (cells is { Categories: null })
+            return $"<c:strLit>{Val("ptCount", count)}{Strings(series.Categories)}</c:strLit>";
         if (series.CategoryLevels is { Count: > 0 } outer)
         {
-            var sb = new StringBuilder($"<c:multiLvlStrRef><c:f>{Range(0, inner, count)}</c:f><c:multiLvlStrCache>{Val("ptCount", count)}");
+            var sb = new StringBuilder($"<c:multiLvlStrRef><c:f>{Escape(cells?.Categories ?? Range(0, inner, count))}</c:f><c:multiLvlStrCache>{Val("ptCount", count)}");
             foreach (var level in outer.Prepend(series.Categories))
                 sb.Append("<c:lvl>").Append(Strings(level)).Append("</c:lvl>");
             return sb.Append("</c:multiLvlStrCache></c:multiLvlStrRef>").ToString();
         }
-        return $"<c:strRef><c:f>{Range(inner, inner, count)}</c:f><c:strCache>{Val("ptCount", count)}{Strings(series.Categories)}</c:strCache></c:strRef>";
+        return $"<c:strRef><c:f>{Escape(cells?.Categories ?? Range(inner, inner, count))}</c:f><c:strCache>{Val("ptCount", count)}{Strings(series.Categories)}</c:strCache></c:strRef>";
     }
 
     private static string Strings(IReadOnlyList<string?> labels)
@@ -609,8 +629,10 @@ internal static class OoxmlChartWriter
         return sb.ToString();
     }
 
-    private static string Numbers(int column, IReadOnlyList<double?> values, string? format) =>
-        $"<c:numRef><c:f>{Range(column, column, values.Count)}</c:f><c:numCache><c:formatCode>{Escape(format ?? "General")}</c:formatCode>{Cache(values)}</c:numCache></c:numRef>";
+    /// <param name="cells">Where the values are; null for values the chart holds itself.</param>
+    private static string Numbers(string? cells, IReadOnlyList<double?> values, string? format) => cells is null
+        ? $"<c:numLit><c:formatCode>{Escape(format ?? "General")}</c:formatCode>{Cache(values)}</c:numLit>"
+        : $"<c:numRef><c:f>{Escape(cells)}</c:f><c:numCache><c:formatCode>{Escape(format ?? "General")}</c:formatCode>{Cache(values)}</c:numCache></c:numRef>";
 
     private static string Cache(IReadOnlyList<double?> values)
     {

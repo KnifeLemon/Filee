@@ -77,6 +77,21 @@ internal sealed class OdsDrawing
     private readonly Func<string, XElement?> _gradient;
     private long _commands;
 
+    /// <summary>The families the styles of fill pictures and lists are found under.</summary>
+    internal const string FillImage = "draw:fill-image", ListStyle = "text:list-style";
+
+    /// <summary>Paragraphs are at most so deep in lists.</summary>
+    private const int MaxListLevels = 10;
+
+    /// <summary>The pictures shapes are filled with, by their name; null for one that can't be read.</summary>
+    private readonly Dictionary<string, SlideImage?> _fillImages = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The workbook that is read whole and counts what is left out, or null for the printer. Then arrowheads, metafiles,
+    /// names and objects that aren't shown or printed are read too.
+    /// </summary>
+    private readonly Workbook? _book;
+
     /// <summary>What is drawn, in drawing order; empty when only the check was asked for.</summary>
     public List<SheetDrawing> Drawings { get; } = [];
 
@@ -89,9 +104,11 @@ internal sealed class OdsDrawing
     /// <param name="defaultStyle">The default graphic style (style:default-style), or null.</param>
     /// <param name="styles">A style of another family (paragraph, text) by family and name, or null; none when not given.</param>
     /// <param name="gradient">A draw:gradient by its draw:name, or null; none when not given.</param>
+    /// <param name="book">The workbook that counts what is left out, when it is read whole for the spreadsheet writers.</param>
     public OdsDrawing(DocumentPackage zip, bool read, Func<string, XElement?> style, XElement? defaultStyle,
-        Func<string, string, XElement?>? styles = null, Func<string, XElement?>? gradient = null)
+        Func<string, string, XElement?>? styles = null, Func<string, XElement?>? gradient = null, Workbook? book = null)
     {
+        _book = book;
         _zip = zip;
         _read = read;
         _style = style;
@@ -115,7 +132,11 @@ internal sealed class OdsDrawing
     /// <summary>A drawing element of a cell at <paramref name="row"/>, <paramref name="column"/> (or of the sheet: 0, 0).</summary>
     public void Read(XElement element, int row, int column) => Element(element, row, column, 0, top: true);
 
-    private void LeftOut(string what) => FirstLeftOut ??= what;
+    private void LeftOut(string what)
+    {
+        FirstLeftOut ??= what;
+        SheetDrawingLosses.Count(_book, what);
+    }
 
     private void Add(SheetDrawing drawing)
     {
@@ -127,8 +148,31 @@ internal sealed class OdsDrawing
 
     private void Element(XElement element, int row, int column, int depth, bool top)
     {
-        if (element.Name.Namespace != Draw || (string?)element.Attribute(Draw + "display") is "screen" or "none")
+        var display = (string?)element.Attribute(Draw + "display");
+        if (element.Name.Namespace != Draw || _book is null && display is "screen" or "none")
             return;
+        var before = Drawings.Count;
+        Object(element, row, column, depth, top);
+        for (var i = before; _book is not null && i < Drawings.Count; i++)
+        {
+            Drawings[i] = Drawings[i] with
+            {
+                Hidden = Drawings[i].Hidden || display == "none",
+                NotPrinted = Drawings[i].NotPrinted || display == "screen",
+                Name = Drawings[i].Name ?? Cut((string?)element.Attribute(Draw + "name")),
+                Description = Drawings[i].Description ?? Cut(element.Element(Svg + "desc")?.Value ?? element.Element(Svg + "title")?.Value),
+                Order = Order(element) ?? Drawings[i].Order,
+            };
+        }
+        static string? Cut(string? text) => string.IsNullOrWhiteSpace(text) ? null : text[..Math.Min(text.Length, MaxTextCharacters)];
+    }
+
+    /// <summary>Where the file puts an object from back to front (draw:z-index), or null.</summary>
+    internal static int? Order(XElement element) =>
+        int.TryParse((string?)element.Attribute(Draw + "z-index"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var index) ? index : null;
+
+    private void Object(XElement element, int row, int column, int depth, bool top)
+    {
         switch (element.Name.LocalName)
         {
             case "frame":
@@ -278,6 +322,7 @@ internal sealed class OdsDrawing
         {
             Fill = fill.Color,
             Gradient = fill.Gradient,
+            Picture = Bitmap(properties),
             Line = line,
             LineWidth = width,
             Dash = dash,
@@ -306,6 +351,7 @@ internal sealed class OdsDrawing
         {
             Fill = fill.Color ?? NoteFill,
             Gradient = fill.Gradient,
+            Picture = Bitmap(properties),
             Line = line,
             LineWidth = width,
             Dash = dash,
@@ -316,6 +362,8 @@ internal sealed class OdsDrawing
     /// <summary>Why a draw:image isn't drawn (its format, or a link), or null when it is.</summary>
     private string? Kind(XElement image)
     {
+        if (_book is not null && Href(image) is { } metafile && Path.GetExtension(metafile).ToLowerInvariant() is ".emf" or ".wmf")
+            return _zip?.GetEntry(metafile) is not null ? null : "pictures";
         if (image.Element(Office + "binary-data") is not null)
             return null;
         var href = Href(image);
@@ -388,9 +436,12 @@ internal sealed class OdsDrawing
             : null;
         var drawing = new SheetShape(preset, row, column, place.X, place.Y, place.Width, place.Height)
         {
+            Head = Ending(properties, "marker-start", width),
+            Tail = Ending(properties, "marker-end", width),
             Adjust = adjust,
             Fill = fill.Color,
             Gradient = fill.Gradient,
+            Picture = Bitmap(properties),
             Line = line,
             LineWidth = width,
             Dash = dash,
@@ -446,9 +497,12 @@ internal sealed class OdsDrawing
         {
             Fill = fill.Color,
             Gradient = fill.Gradient,
+            Picture = Bitmap(properties),
             Line = line,
             LineWidth = width,
             Dash = dash,
+            Head = Ending(properties, "marker-start", width),
+            Tail = Ending(properties, "marker-end", width),
             Text = text,
             Geometry = (boxWidth, boxHeight) =>
             {
@@ -474,14 +528,23 @@ internal sealed class OdsDrawing
         if (!_read || line is null)
             return;
         var (x, y) = (Math.Max(0, Math.Min(x1, x2)), Math.Max(0, Math.Min(y1, y2)));
+        var backwards = _book is not null && y2 < y1; // the preset runs from top to bottom: the marks change ends
+        var (head, tail) = (Ending(properties, "marker-start", width), Ending(properties, "marker-end", width));
         Add(new SheetShape("line", row, column, x, y, Math.Abs(x2 - x1), Math.Abs(y2 - y1))
         {
             Line = line,
             LineWidth = width,
             Dash = dash,
             FlipH = (x2 < x1) != (y2 < y1),
+            Head = backwards ? tail : head,
+            Tail = backwards ? head : tail,
         });
     }
+
+    /// <summary>The mark at an end of an outline, for the spreadsheet writers.</summary>
+    private LineEnd Ending(Dictionary<XName, string> properties, string marker, double lineWidth) =>
+        _book is null || !properties.TryGetValue(Draw + marker, out var name) || name.Length == 0 ? LineEnd.None
+            : OdfGraphicStyles.Marker(name, properties.GetValueOrDefault(Draw + (marker + "-width")), (float)lineWidth);
 
     /// <summary>A graphic style's properties with its parents' and the default style's under them.</summary>
     private Dictionary<XName, string> Properties(string? name)
@@ -520,11 +583,32 @@ internal sealed class OdsDrawing
             case "hatch":
                 LeftOut("pattern fills");
                 break;
+            case "bitmap" when _book is not null && Bitmap(properties) is not null:
+                return (SKColors.White, null); // for a printer that doesn't know picture fills
             case "bitmap":
                 LeftOut("picture fills");
                 return (null, null);
         }
+        if (_book is not null && properties.GetValueOrDefault(Draw + "fill") == "gradient")
+            LeftOut("gradient fills");
         return (Opacity(color, opacity), null);
+    }
+
+    /// <summary>The picture a shape is filled with, for the spreadsheet writers; null for none.</summary>
+    private PictureFill? Bitmap(Dictionary<XName, string> properties)
+    {
+        if (_book is null || properties.GetValueOrDefault(Draw + "fill") != "bitmap" || properties.GetValueOrDefault(Draw + "fill-image-name") is not { } name)
+            return null;
+        if (!_fillImages.TryGetValue(name, out var image))
+        {
+            image = _styles(FillImage, name) is { } element && Data(element) is { Length: > 0 } data ? new SlideImage(data) : null;
+            _fillImages[name] = image;
+        }
+        if (image is null)
+            return null;
+        var opacity = Hwp.Hwpx.Odt.Odf.Percent(properties.GetValueOrDefault(Draw + "opacity")) is { } o ? (float)Math.Clamp(o, 0, 100) / 100 : 1;
+        var tile = (properties.GetValueOrDefault(Style + "repeat") ?? "repeat") == "repeat" ? new PictureTile(0, 0, 1, 1, false, false, "tl") : null;
+        return new PictureFill(image, SKRect.Empty, SKRect.Empty, tile, opacity < 1 ? new PictureEffects(Alpha: opacity) : null);
     }
 
     /// <summary>
@@ -567,7 +651,7 @@ internal sealed class OdsDrawing
             return (null, 0, null);
         foreach (var end in new[] { Draw + "marker-start", Draw + "marker-end" })
         {
-            if (properties.TryGetValue(end, out var marker) && marker.Length > 0)
+            if (_book is null && properties.TryGetValue(end, out var marker) && marker.Length > 0)
                 LeftOut("arrowheads");
         }
         var color = Opacity(Color(properties.GetValueOrDefault(Svg + "stroke-color")) ?? DefaultLine, properties.GetValueOrDefault(Svg + "stroke-opacity"));
@@ -598,6 +682,7 @@ internal sealed class OdsDrawing
         };
         var characters = 0;
         var result = new List<ShapeParagraph>();
+        var numbers = new Dictionary<int, int>(); // the last number of each list level
         foreach (var paragraph in paragraphs)
         {
             var paragraphStyle = (string?)paragraph.Attribute(Text + "style-name");
@@ -613,7 +698,12 @@ internal sealed class OdsDrawing
                 "start" or "left" or "justify" => CellAlign.Left,
                 _ => areaAlign,
             }));
+            if (_book is not null)
+                result[^1] = Spaced(result[^1], paragraph, StyleProperties("paragraph", paragraphStyle, "paragraph-properties"), paragraphFont, numbers);
         }
+        var turn = _book is null ? 0 : ((int)Math.Round(Angle(element)) % 360 + 360) % 360;
+        if (turn is not (0 or 90 or 270))
+            LeftOut("shapes");
         double Padding(string side, double fallback) => properties.TryGetValue(Fo + ("padding-" + side), out var value) || properties.TryGetValue(Fo + "padding", out value)
             ? Math.Clamp(OdsReader.Points(value) ?? fallback, 0, 1000)
             : fallback;
@@ -638,7 +728,72 @@ internal sealed class OdsDrawing
             },
             Insets = (Padding("left", insets.Left), Padding("top", insets.Top), Padding("right", insets.Right), Padding("bottom", insets.Bottom)),
             Wrap = properties.GetValueOrDefault(Fo + "wrap-option") != "no-wrap",
+            // ODF turns the text against the clock.
+            Flow = _book is null ? ShapeTextFlow.Across : turn switch { 90 => ShapeTextFlow.Up, 270 => ShapeTextFlow.Down, _ => (properties.GetValueOrDefault(Style + "writing-mode") ?? "").StartsWith("tb", StringComparison.Ordinal) ? ShapeTextFlow.EastAsian : ShapeTextFlow.Across },
         };
+        static double Angle(XElement shape) => double.TryParse((string?)shape.Element(Draw + "enhanced-geometry")?.Attribute(Draw + "text-rotate-angle"), NumberStyles.Float, CultureInfo.InvariantCulture, out var angle)
+            && Math.Abs(angle) < 1e6 ? angle : 0;
+    }
+
+    /// <summary>A paragraph with its indents, its line spacing and the bullet or number of the list it starts an item of, for the spreadsheet writers.</summary>
+    /// <param name="numbers">The last number of each level of the lists before it.</param>
+    private ShapeParagraph Spaced(ShapeParagraph read, XElement paragraph, XElement? style, CellRun font, Dictionary<int, int> numbers)
+    {
+        double? left = OdsReader.Points(Attribute(style, Fo + "margin-left")), indent = OdsReader.Points(Attribute(style, Fo + "text-indent"));
+        var height = Attribute(style, Fo + "line-height");
+        CellRun? bullet = null;
+        if (paragraph.Parent is { } item && item.Name == Text + "list-item")
+        {
+            var lists = item.Ancestors().TakeWhile(a => a.Name.Namespace == Text).Where(a => a.Name == Text + "list").ToList();
+            var level = Math.Min(lists.Count, MaxListLevels);
+            var name = lists.Select(l => (string?)l.Attribute(Text + "style-name")).FirstOrDefault(n => n is not null);
+            var look = name is null ? null : _styles(ListStyle, name)?.Elements().FirstOrDefault(e => (string?)e.Attribute(Text + "level") == level.ToString(CultureInfo.InvariantCulture));
+            var position = look?.Element(Style + "list-level-properties");
+            var label = position?.Element(Style + "list-level-label-alignment");
+            var width = OdsReader.Points(Attribute(position, Text + "min-label-width"));
+            left ??= OdsReader.Points(Attribute(label, Fo + "margin-left")) ?? (OdsReader.Points(Attribute(position, Text + "space-before")) ?? 0) + (width ?? 0);
+            indent ??= OdsReader.Points(Attribute(label, Fo + "text-indent")) ?? -(width ?? 0);
+            if (look is not null && item.Elements().First() == paragraph && read.Runs.Any(r => r.Text.Length > 0))
+            {
+                if (look.Name.LocalName == "list-level-style-bullet")
+                    bullet = new CellRun(Attribute(look, Text + "bullet-char") is { Length: > 0 and <= 8 } mark ? mark : "•");
+                else if (look.Name.LocalName == "list-level-style-number" && Attribute(look, Style + "num-format") is { Length: > 0 } format)
+                    bullet = new CellRun(Attribute(look, Style + "num-prefix") + Number(format, Count(lists, item, look, level, numbers)) + Attribute(look, Style + "num-suffix"));
+                else if (look.Name.LocalName == "list-level-style-image")
+                    LeftOut("pictures");
+            }
+            if (bullet is not null)
+            {
+                bullet = Font(look!.Element(Style + "text-properties"), font) with { Text = bullet.Text };
+                if (Hwp.Hwpx.Odt.Odf.Percent(Attribute(look, Text + "bullet-relative-size")) is { } share && bullet.FontSize is { } size)
+                    bullet = bullet with { FontSize = Math.Clamp(size * share / 100, 1, 409) };
+            }
+        }
+        return read with
+        {
+            Bullet = bullet,
+            Left = Math.Clamp(left ?? 0, 0, 4000),
+            Indent = Math.Clamp(indent ?? 0, -4000, 4000),
+            LineSpacing = Hwp.Hwpx.Odt.Odf.Percent(height) is { } percent ? Math.Clamp(percent / 100, 0.1, 10) : 1,
+            LineHeight = height is null || height.EndsWith('%') ? null : OdsReader.Points(height) is { } exact and > 0 and < 2000 ? exact : null,
+        };
+
+        static string Number(string format, int number)
+        {
+            var scheme = format switch { "a" => "alphaLcPeriod", "A" => "alphaUcPeriod", "i" => "romanLcPeriod", "I" => "romanUcPeriod", _ => "arabicPeriod" };
+            return Hwp.Hwpx.Pptx.PptxReader.Number(scheme, number).TrimEnd('.');
+        }
+    }
+
+    /// <summary>The number of a list's item: the one after the last, or where its list or the item says to start.</summary>
+    private static int Count(List<XElement> lists, XElement item, XElement look, int level, Dictionary<int, int> numbers)
+    {
+        static int? Start(XElement element) => int.TryParse((string?)element.Attribute(Text + "start-value"), NumberStyles.None, CultureInfo.InvariantCulture, out var start) ? Math.Clamp(start, 1, 32767) : null;
+        foreach (var deeper in numbers.Keys.Where(l => l > level).ToList())
+            numbers.Remove(deeper);
+        var first = lists[0].Element(Text + "list-item") == item && (string?)lists[0].Attribute(Text + "continue-numbering") != "true";
+        var number = Start(item) ?? (first || !numbers.TryGetValue(level, out var last) ? Start(look) ?? 1 : Math.Min(last + 1, 32767));
+        return numbers[level] = number;
     }
 
     /// <summary>The text:p and text:h of an element, also inside its text:list items.</summary>

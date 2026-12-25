@@ -1,13 +1,6 @@
 {
   "_comment": "Downloadable conversion engines: pinned URL + SHA-256. Used by the app (Settings > Engines, first-run setup) and by build/fetch-engines.ps1. Bumping a version = change url, sha256 and size together. minimumMacOS: the oldest macOS a macOS download runs on; older Macs are not offered it.",
   "components": {
-    "7zip": {
-      "version": "26.06",
-      "url": "https://github.com/ip7z/7zip/releases/download/26.06/7z2606-x64.msi",
-      "sha256": "6DC822569E777D9A3ECD5FFCBC22B55600AF87E6C5D9810A64E8566CF5A4AF9F",
-      "size": 2003456,
-      "kind": "msi"
-    },
     "pandoc": {
       "version": "3.14",
       "url": "https://github.com/jgm/pandoc/releases/download/3.14/pandoc-3.14-windows-x86_64.zip",
@@ -110,13 +103,6 @@
   "platforms": {
     "linux-x64": {
       "components": {
-        "7zip": {
-          "version": "26.06",
-          "url": "https://github.com/ip7z/7zip/releases/download/26.06/7z2606-linux-x64.tar.xz",
-          "sha256": "2B539CF067B2AD48E1BAA5093DBAA8818B73542D1222A0FFDE9DC5F2922EA62E",
-          "size": 1575552,
-          "kind": "tar.xz"
-        },
         "pandoc": {
           "version": "3.14",
           "url": "https://github.com/jgm/pandoc/releases/download/3.14/pandoc-3.14-linux-amd64.tar.gz",
@@ -138,6 +124,13 @@
           "size": 201590724,
           "kind": "tar.xz"
         },
+        "mayo": {
+          "version": "0.10.0",
+          "url": "https://github.com/fougue/mayo/releases/download/v0.10.0/MayoConv-0.10.0-x86_64.AppImage",
+          "sha256": "9EFA2FDA0F5FF261445E8DB6AC1E976B8E4E809FC11DC66170C23689948D05C2",
+          "size": 49579200,
+          "kind": "appimage"
+        },
         "exiftool": {
           "version": "13.68",
           "url": "https://sourceforge.net/projects/exiftool/files/Image-ExifTool-13.68.tar.gz/download",
@@ -156,13 +149,6 @@
     },
     "linux-arm64": {
       "components": {
-        "7zip": {
-          "version": "26.06",
-          "url": "https://github.com/ip7z/7zip/releases/download/26.06/7z2606-linux-arm64.tar.xz",
-          "sha256": "EDCC408AACCE77DA5223728F2ECEB5E9F6DC713B8A9DF934AD21E2A7F7560627",
-          "size": 1326668,
-          "kind": "tar.xz"
-        },
         "pandoc": {
           "version": "3.14",
           "url": "https://github.com/jgm/pandoc/releases/download/3.14/pandoc-3.14-linux-arm64.tar.gz",
@@ -184,6 +170,13 @@
           "size": 188047576,
           "kind": "tar.xz"
         },
+        "mayo": {
+          "version": "0.10.0",
+          "url": "https://github.com/fougue/mayo/releases/download/v0.10.0/MayoConv-0.10.0-aarch64.AppImage",
+          "sha256": "990584F7223B3205F02D47D8986F6D66FC0482CC6CF5F0B93C7B1751D5FBB8A0",
+          "size": 47288704,
+          "kind": "appimage"
+        },
         "exiftool": {
           "version": "13.68",
           "url": "https://sourceforge.net/projects/exiftool/files/Image-ExifTool-13.68.tar.gz/download",
@@ -195,13 +188,6 @@
     },
     "osx-x64": {
       "components": {
-        "7zip": {
-          "version": "25.01",
-          "url": "https://github.com/ip7z/7zip/releases/download/25.01/7z2501-mac.tar.xz",
-          "sha256": "26AA75BC262BB10BF0805617B95569C3035C2C590A99F7DB55C7E9607B2685E0",
-          "size": 1876264,
-          "kind": "tar.xz"
-        },
         "pandoc": {
           "version": "3.14",
           "url": "https://github.com/jgm/pandoc/releases/download/3.14/pandoc-3.14-x86_64-macOS.zip",
@@ -242,13 +228,6 @@
     },
     "osx-arm64": {
       "components": {
-        "7zip": {
-          "version": "25.01",
-          "url": "https://github.com/ip7z/7zip/releases/download/25.01/7z2501-mac.tar.xz",
-          "sha256": "26AA75BC262BB10BF0805617B95569C3035C2C590A99F7DB55C7E9607B2685E0",
-          "size": 1876264,
-          "kind": "tar.xz"
-        },
         "pandoc": {
           "version": "3.14",
           "url": "https://github.com/jgm/pandoc/releases/download/3.14/pandoc-3.14-arm64-macOS.zip",

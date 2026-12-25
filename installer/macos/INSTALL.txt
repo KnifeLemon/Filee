@@ -38,6 +38,5 @@ and run the uninstaller again. A manually placed app in
 /Applications can be removed after running its Filee executable with
 --uninstall-cleanup.
 
-Optional engines (7-Zip for rare archive variants among them) can be
-installed in Filee settings or discovered in the system. Public distribution requires Developer ID signing
+Optional engines can be installed in Filee settings or discovered in the system. Public distribution requires Developer ID signing
 and notarization; neither is supplied by this test package.

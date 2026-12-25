@@ -3,10 +3,7 @@
 // Mod addons, see Gma), and "Compress into one archive" for any files (IFileCombiner).
 // Every format is read in-process (SharpCompress, DiscUtils, .NET and Filee's own readers, see ArchiveExtractor) and
 // written in-process: ZIP (and the packs), 7Z, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, GZ, BZ2, XZ and GMA (7Z and XZ with Filee's
-// own LZMA2 encoder, BZ2 with its own bzip2 encoder, see SevenZipWriter, XzWriter and Bzip2Writer). 7-Zip is an
-// optional engine (Settings → Engines, LGPL, separate process) that adds no route: when it is installed it unpacks the
-// rare variants Filee's readers leave out (PPMd 7z, Quantum CABs, classic HFS disk images …); without it those are
-// refused with a message that suggests installing it.
+// own LZMA2 encoder, BZ2 with its own bzip2 encoder, see SevenZipWriter, XzWriter and Bzip2Writer).
 // See docs/ENGINES.md.
 
 using Filee.Core.Conversion;
@@ -30,36 +27,14 @@ public sealed class ArchiveConverter(ILogger<ArchiveConverter>? logger = null) :
 
     private static readonly IReadOnlyList<ConversionEdge> AllEdges = CreateEdges();
 
-    private SevenZip? _sevenZip;
-    private bool _located;
-
-    /// <summary>How the optional 7-Zip is found (<see cref="SevenZip.Locate"/>); tests run the engine without it.</summary>
-    internal Func<SevenZip?> LocateSevenZip { get; init; } = SevenZip.Locate;
-
     public string Id => "archive";
     public string DisplayName => "Archives (built-in)";
 
-    /// <summary>The optional 7-Zip, looked for once (and again on every status check), or null.</summary>
-    private SevenZip? Tool
-    {
-        get
-        {
-            if (!_located)
-            {
-                _sevenZip = LocateSevenZip();
-                _located = true;
-            }
-            return _sevenZip;
-        }
-    }
-
     /// <summary>
-    /// The bzip2 writer already uses several threads (and 7-Zip, when it unpacks); two jobs at once keep the disk busy
-    /// without thrashing it.
+    /// The bzip2 writer already uses several threads; two jobs at once keep the disk busy without thrashing it.
     /// </summary>
     public int MaxParallelism => 2;
 
-    /// <summary>The same with or without 7-Zip: every format is read and written in-process.</summary>
     public IReadOnlyList<ConversionEdge> Edges => AllEdges;
 
     private static IReadOnlyList<ConversionEdge> CreateEdges()
@@ -91,16 +66,7 @@ public sealed class ArchiveConverter(ILogger<ArchiveConverter>? logger = null) :
         ];
     }
 
-    public EngineStatus GetStatus()
-    {
-        _sevenZip = LocateSevenZip();
-        _located = true;
-        return _sevenZip is null
-            ? EngineStatus.Available(null, "built in")
-            : EngineStatus.Available(_sevenZip.Executable, EngineEnvironment.UsesFileesCopy("7zip")
-                ? $"built in + 7-Zip {EngineVersions.Component("7zip")}"
-                : "built in + 7-Zip");
-    }
+    public EngineStatus GetStatus() => EngineStatus.Available(null, "built in");
 
     public async Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken)
     {
@@ -119,8 +85,7 @@ public sealed class ArchiveConverter(ILogger<ArchiveConverter>? logger = null) :
         }
         if (step.From == "cue" && step.To == "iso")
             return await Task.Run(() => CueSheet.ConvertToIso(step, progress, cancellationToken), cancellationToken);
-        var sevenZip = Tool;
-        var extractor = new ArchiveExtractor(sevenZip, logger: logger, password: step.ArchivePassword?.Value);
+        var extractor = new ArchiveExtractor(logger: logger, password: step.ArchivePassword?.Value);
         if (step.To == FormatRegistry.Folder)
             return await ExtractToFolderAsync(step, extractor, progress, cancellationToken);
 

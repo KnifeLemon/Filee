@@ -24,7 +24,7 @@ public class ArchiveSpeedTests(EngineFixture fx) : IClassFixture<EngineFixture>
     public async Task In_process_readers_next_to_7zip()
     {
         Assert.SkipUnless(Environment.GetEnvironmentVariable("FILEE_ARCHIVE_BENCHMARK") == "1", "set FILEE_ARCHIVE_BENCHMARK=1");
-        Assert.SkipUnless(SevenZipExe is not null, "7-Zip is what the speed is compared with (optional engine, not installed)");
+        Assert.SkipUnless(SevenZipExe is not null, "7-Zip is what the speed is compared with; it is missing (pwsh build/fetch-engines.ps1 -Only 7zip)");
         var megabytes = int.TryParse(Environment.GetEnvironmentVariable("FILEE_ARCHIVE_BENCHMARK_MB"), out var mb) ? mb : 200;
 
         var dir = fx.NewFolder();
@@ -78,7 +78,7 @@ public class ArchiveSpeedTests(EngineFixture fx) : IClassFixture<EngineFixture>
         table.AppendLine("|---|---:|---:|---:|---:|");
         foreach (var (label, path, format) in archives)
         {
-            var inProcess = await TimeAsync(dir, scratch => new ArchiveExtractor(null).ExtractAsync(path, format, scratch, CancellationToken.None));
+            var inProcess = await TimeAsync(dir, scratch => new ArchiveExtractor().ExtractAsync(path, format, scratch, CancellationToken.None));
             var external = await TimeAsync(dir, async scratch =>
             {
                 // As the engine runs 7-Zip: list, unpack, and the same again for the TAR inside.
@@ -107,7 +107,7 @@ public class ArchiveSpeedTests(EngineFixture fx) : IClassFixture<EngineFixture>
     public async Task Seven_zip_writer_next_to_7zip()
     {
         Assert.SkipUnless(Environment.GetEnvironmentVariable("FILEE_ARCHIVE_BENCHMARK") == "1", "set FILEE_ARCHIVE_BENCHMARK=1");
-        Assert.SkipUnless(SevenZipExe is not null, "7-Zip is what the speed is compared with (optional engine, not installed)");
+        Assert.SkipUnless(SevenZipExe is not null, "7-Zip is what the speed is compared with; it is missing (pwsh build/fetch-engines.ps1 -Only 7zip)");
         var megabytes = int.TryParse(Environment.GetEnvironmentVariable("FILEE_ARCHIVE_BENCHMARK_MB"), out var mb) ? mb : 8;
 
         // Source-like text, prose, a CSV and some noise in a few dozen files.
@@ -131,7 +131,7 @@ public class ArchiveSpeedTests(EngineFixture fx) : IClassFixture<EngineFixture>
         }
 
         var table = new StringBuilder();
-        table.AppendLine(CultureInfo.InvariantCulture, $"{total / 1e6:0.0} MB in {Directory.GetFiles(tree, "*", SearchOption.AllDirectories).Length} files, 7-Zip {EngineVersions.Component("7zip")}, single-threaded (-mmt=off), CPU time");
+        table.AppendLine(CultureInfo.InvariantCulture, $"{total / 1e6:0.0} MB in {Directory.GetFiles(tree, "*", SearchOption.AllDirectories).Length} files, 7-Zip, single-threaded (-mmt=off), CPU time");
         table.AppendLine();
         table.AppendLine("| Writer | Level | Size | Ratio | Pack (CPU) | Pack speed |");
         table.AppendLine("|---|---|---:|---:|---:|---:|");
@@ -160,7 +160,7 @@ public class ArchiveSpeedTests(EngineFixture fx) : IClassFixture<EngineFixture>
     public async Task Seven_zip_reader_on_a_solid_archive_of_100_files()
     {
         Assert.SkipUnless(Environment.GetEnvironmentVariable("FILEE_ARCHIVE_BENCHMARK") == "1", "set FILEE_ARCHIVE_BENCHMARK=1");
-        Assert.SkipUnless(SevenZipExe is not null, "7-Zip is what the speed is compared with (optional engine, not installed)");
+        Assert.SkipUnless(SevenZipExe is not null, "7-Zip is what the speed is compared with; it is missing (pwsh build/fetch-engines.ps1 -Only 7zip)");
         var megabytes = int.TryParse(Environment.GetEnvironmentVariable("FILEE_ARCHIVE_BENCHMARK_MB"), out var mb) ? mb : 32;
 
         // 100 files: prose, CSV and some noise, about the same size each.
@@ -182,7 +182,7 @@ public class ArchiveSpeedTests(EngineFixture fx) : IClassFixture<EngineFixture>
         }
 
         var table = new StringBuilder();
-        table.AppendLine(CultureInfo.InvariantCulture, $"{total / 1e6:0.0} MB in 100 files, one solid block, 7-Zip {EngineVersions.Component("7zip")} single-threaded (-mmt=off), wall time, best of two");
+        table.AppendLine(CultureInfo.InvariantCulture, $"{total / 1e6:0.0} MB in 100 files, one solid block, 7-Zip single-threaded (-mmt=off), wall time, best of two");
         table.AppendLine();
         table.AppendLine("| Archive | Size | Filee | 7-Zip | SharpCompress | Filee / 7-Zip |");
         table.AppendLine("|---|---:|---:|---:|---:|---:|");
@@ -192,7 +192,7 @@ public class ArchiveSpeedTests(EngineFixture fx) : IClassFixture<EngineFixture>
             await PackAsync("a", "-t7z", level, "-ms=on", archive, tree);
             var ours = await TimeAsync(dir, async scratch =>
             {
-                await new ArchiveExtractor(null).ExtractAsync(archive, "7z", scratch, CancellationToken.None);
+                await new ArchiveExtractor().ExtractAsync(archive, "7z", scratch, CancellationToken.None);
                 return scratch;
             });
             var theirs = await TimeAsync(dir, async scratch =>
@@ -224,7 +224,7 @@ public class ArchiveSpeedTests(EngineFixture fx) : IClassFixture<EngineFixture>
     public async Task Lzma_decoder_next_to_7zip()
     {
         Assert.SkipUnless(Environment.GetEnvironmentVariable("FILEE_ARCHIVE_BENCHMARK") == "1", "set FILEE_ARCHIVE_BENCHMARK=1");
-        Assert.SkipUnless(SevenZipExe is not null, "7-Zip is what the speed is compared with (optional engine, not installed)");
+        Assert.SkipUnless(SevenZipExe is not null, "7-Zip is what the speed is compared with; it is missing (pwsh build/fetch-engines.ps1 -Only 7zip)");
         var megabytes = int.TryParse(Environment.GetEnvironmentVariable("FILEE_ARCHIVE_BENCHMARK_MB"), out var mb) ? mb : 32;
         var dir = fx.NewFolder();
         var source = Path.Combine(dir, "input.bin");
@@ -232,7 +232,7 @@ public class ArchiveSpeedTests(EngineFixture fx) : IClassFixture<EngineFixture>
         await File.WriteAllBytesAsync(source, data, TestContext.Current.CancellationToken);
 
         var table = new StringBuilder();
-        table.AppendLine(CultureInfo.InvariantCulture, $"{data.Length / 1e6:0.0} MB (prose, words, noise) as .xz from 7-Zip {EngineVersions.Component("7zip")}, CPU time of decoding, best of three, single-threaded");
+        table.AppendLine(CultureInfo.InvariantCulture, $"{data.Length / 1e6:0.0} MB (prose, words, noise) as .xz from 7-Zip, CPU time of decoding, best of three, single-threaded");
         table.AppendLine();
         table.AppendLine("| 7-Zip level | Size | Filee | 7-Zip | Filee / 7-Zip |");
         table.AppendLine("|---|---:|---:|---:|---:|");

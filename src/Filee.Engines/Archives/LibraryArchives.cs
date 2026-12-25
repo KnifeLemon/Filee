@@ -1,8 +1,8 @@
 // Unpacks ZIP (and JAR, WBPZ …), 7z and RAR 4 / 5 in-process. 7z goes to Filee's own SevenZipReader, ZIPs with only
 // stored and Deflate entries to .NET's faster reader (ZipReader); the rest, and 7z archives with a method Filee has no
-// decoder for (PPMd, RISC-V …), to SharpCompress (MIT; its RAR decoder only unpacks, under the same unRAR terms as
-// 7-Zip's). When SharpCompress can't read such a 7z either, the method Filee's reader named is the error (only 7-Zip
-// unpacks it, see ArchiveExtractor.NeedsSevenZip). The archive is listed first and checked by ArchiveSafety; links are
+// decoder for (one 7-Zip itself doesn't write), to SharpCompress (MIT; its RAR decoder only unpacks, under the same unRAR terms
+// as 7-Zip's). When SharpCompress can't read such a 7z either, the method Filee's reader named is the error
+// (ArchiveExtractor.Unsupported). The archive is listed first and checked by ArchiveSafety; links are
 // left out, sizes and (for ZIP and 7z) CRC-32s are checked as each file is written. A ZIP whose directory isn't at its
 // end (cut off) is refused as damaged before SharpCompress sees it.
 //

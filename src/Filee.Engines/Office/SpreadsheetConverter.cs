@@ -55,23 +55,37 @@ public sealed class SpreadsheetConverter : IConverter
     internal static LeftOutNotice? NotKept(Workbook book, string format, int cellPictures)
     {
         int Of(string kind) => book.LeftOut.GetValueOrDefault(kind);
-        var drawings = book.Sheets.SelectMany(s => s.Drawings).Concat(book.ChartSheets.SelectMany(s => s.Sheet.Drawings)).ToList();
+        // What the writers of the others can't write they count.
+        var drawings = (format == "xls" ? book.Sheets.SelectMany(s => s.Drawings) : []).Concat(book.ChartSheets.SelectMany(s => s.Sheet.Drawings)).ToList();
         var charts = drawings.Count(d => d is SheetChart);
         var pictures = drawings.Count(d => d is SheetPicture);
         var parts = new List<LeftOutPart>();
         Add("notice.renderer_left_out.charts", charts + book.ChartSheets.Count + Of(ChartsPart));
+        Add("notice.sheets_left_out.charts_pictured", Of(SheetCharts.PicturedPart));
+        Add("notice.sheets_left_out.charts_copied", Of(SheetCharts.CopiedPart));
         Add("notice.renderer_left_out.pictures", cellPictures + pictures + Of(PicturesPart));
         Add("notice.sheets_left_out.formulas", Of(SheetFormulas.Part));
-        Add("notice.renderer_left_out.conditional_formats", book.Sheets.Sum(s => s.ConditionalFormats.Count));
+        Add("notice.renderer_left_out.conditional_formats", Of(SheetRules.Part));
         Add("notice.renderer_left_out.shapes_left_out", drawings.Count - charts - pictures + Of(ShapesPart));
+        Say("notice.sheets_left_out.shape_details", SheetDrawingLosses.DetailsPart);
+        Say("notice.renderer_left_out.wordart", SheetDrawingLosses.WordArtPart);
+        Say("notice.renderer_left_out.effects", SheetDrawingLosses.EffectsPart);
+        Add("notice.renderer_left_out.smartart", Of(SheetDrawingLosses.SmartArtPart));
+        Add("notice.renderer_left_out.objects", Of(SheetDrawingLosses.ObjectsPart));
+        Add("notice.renderer_left_out.ink", Of(SheetDrawingLosses.InkPart));
         Add("notice.renderer_left_out.form_controls", Of(ControlsPart));
-        Add("notice.renderer_left_out.sparklines", book.Sheets.Sum(s => s.Sparklines.Count));
+        Add("notice.renderer_left_out.sparklines", Of(SheetRules.SparklinesPart));
         Add("notice.sheets_left_out.links", Of(SheetLinks.Part));
         Add("notice.sheets_left_out.comments", Of(SheetNotes.Part));
-        if (Of(ValidationPart) > 0)
-            parts.Add(new LeftOutPart("notice.sheets_left_out.validation", 0));
-        if (book.Sheets.Exists(s => PrintSettingsLost(book, s, format)))
-            parts.Add(new LeftOutPart("notice.sheets_left_out.print_settings", 0));
+        Say("notice.sheets_left_out.validation", ValidationPart);
+        Say("notice.sheets_left_out.filters", SheetFilters.Part);
+        Add("notice.sheets_left_out.tables", Of(SheetFilters.TablesPart));
+        Add("notice.sheets_left_out.pivots", Of(SheetFilters.PivotsPart));
+        Add("notice.sheets_left_out.names", Of(SheetNames.Part));
+        Say("notice.sheets_left_out.protection", ProtectionPart);
+        Say("notice.sheets_left_out.macros", MacrosPart);
+        Say("notice.sheets_left_out.fills", FillsPart);
+        Say("notice.sheets_left_out.print_settings", PrintPart);
         return parts.Count == 0 ? null : new("notice.sheets_left_out", parts);
 
         void Add(string key, int count)
@@ -79,23 +93,23 @@ public sealed class SpreadsheetConverter : IConverter
             if (count > 0)
                 parts.Add(new LeftOutPart(key, count));
         }
+
+        // What no one would count.
+        void Say(string key, string kind)
+        {
+            if (Of(kind) > 0)
+                parts.Add(new LeftOutPart(key, 0));
+        }
     }
 
     /// <summary>What readers count under in <see cref="Workbook.LeaveOut"/> for things they don't read.</summary>
-    internal const string ChartsPart = "charts", PicturesPart = "pictures", ShapesPart = "shapes", ControlsPart = "form_controls", ValidationPart = "validation";
+    internal const string ChartsPart = "charts", PicturesPart = "pictures", ShapesPart = "shapes", ControlsPart = "form_controls", ValidationPart = "validation", ProtectionPart = "protection", MacrosPart = "macros";
 
-    /// <summary>
-    /// Whether print settings someone made are lost: XLS has all but the headers of first and even pages; XLSX and ODS
-    /// are written without any. Calc puts a header and footer on every sheet by itself, so those of an ODS say nothing.
-    /// </summary>
-    private static bool PrintSettingsLost(Workbook book, Worksheet sheet, string format)
-    {
-        var headers = sheet.PageSetup.HeaderFooter;
-        return format is "xls" or "xlt"
-            ? headers.DifferentFirst || headers.DifferentOddEven
-            : sheet.PrintArea.Count > 0 || sheet.TitleRows is not null || sheet.TitleColumns is not null || sheet.RowBreaks.Count > 0 || sheet.ColumnBreaks.Count > 0
-                || !headers.IsEmpty && !book.OpenFormula;
-    }
+    /// <summary>What readers and writers count print settings under that a file can't say as the source had them (header pictures, odd paper sizes, long headers).</summary>
+    internal const string PrintPart = "print_settings";
+
+    /// <summary>What writers count looks of cells under whose pattern or gradient their format has only a plain colour for.</summary>
+    internal const string FillsPart = "fills";
 
     /// <summary>The note that <paramref name="count"/> pictures of a workbook's cells aren't in the output.</summary>
     internal static LeftOutNotice PicturesLeftOut(int count) =>

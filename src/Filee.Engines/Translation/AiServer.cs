@@ -22,7 +22,7 @@ public static class AiServer
 
     /// <summary>
     /// Reads <see cref="ApiKeyVariable"/> on the first call (at start-up) and removes it from Filee's own environment,
-    /// so no program Filee starts (FFmpeg, 7-Zip, LibreOffice, <c>ollama serve</c>, …) inherits it.
+    /// so no program Filee starts (FFmpeg, LibreOffice, <c>ollama serve</c>, …) inherits it.
     /// </summary>
     public static void ReadApiKey()
     {

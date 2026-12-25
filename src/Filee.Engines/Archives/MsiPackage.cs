@@ -1,6 +1,6 @@
 // Extracts files from a Windows Installer (.msi) package with their real names and administrative-image folder layout
-// by reading the MSI database tables and unpacking embedded or neighbouring CAB archives with Filee's own CabReader; only
-// what that can't decode (Quantum) needs the optional 7-Zip. Nothing is run.
+// by reading the MSI database tables and unpacking embedded or neighbouring CAB archives with Filee's own CabReader.
+// Nothing is run.
 
 using Filee.Core.Conversion;
 using Microsoft.Extensions.Logging;
@@ -16,11 +16,9 @@ internal static class MsiPackage
     /// Unpacks the files listed in <paramref name="msiPath"/> into <paramref name="targetDirectory"/> using their real
     /// names and folders.
     /// </summary>
-    /// <param name="sevenZip">The optional 7-Zip, or null when it isn't installed.</param>
     public static async Task ExtractAsync(
         string msiPath,
         string targetDirectory,
-        SevenZip? sevenZip,
         string scratchRoot,
         Func<string, long>? streamLimit,
         ILogger? logger,
@@ -108,13 +106,13 @@ internal static class MsiPackage
                     continue;
                 await ExtractEmbeddedCabAsync(
                     compound, embeddedStreams, streamName, mediaFiles, extracted, archiveName,
-                    sevenZip, scratchRoot, streamLimit, cancellationToken);
+                    scratchRoot, streamLimit, cancellationToken);
             }
             else if (CabReader.FindBeside(msiDirectory, cabinet) is { } externalCab)
             {
                 await ExtractCabFileAsync(
                     externalCab, name => CabReader.FindBeside(msiDirectory, name), mediaFiles, extracted, archiveName,
-                    sevenZip, scratchRoot, cancellationToken);
+                    scratchRoot, cancellationToken);
             }
         }
 
@@ -164,7 +162,6 @@ internal static class MsiPackage
         List<PlannedFile> mediaFiles,
         HashSet<string> extracted,
         string archiveName,
-        SevenZip? sevenZip,
         string scratchRoot,
         Func<string, long>? streamLimit,
         CancellationToken cancellationToken)
@@ -173,7 +170,7 @@ internal static class MsiPackage
         var copies = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         try
         {
-            await ExtractCabFileAsync(CopyOut(streamName)!, CopyOut, mediaFiles, extracted, archiveName, sevenZip, scratchRoot, cancellationToken);
+            await ExtractCabFileAsync(CopyOut(streamName)!, CopyOut, mediaFiles, extracted, archiveName, scratchRoot, cancellationToken);
         }
         finally
         {
@@ -205,7 +202,6 @@ internal static class MsiPackage
         List<PlannedFile> mediaFiles,
         HashSet<string> extracted,
         string archiveName,
-        SevenZip? sevenZip,
         string scratchRoot,
         CancellationToken cancellationToken)
     {
@@ -220,15 +216,9 @@ internal static class MsiPackage
             {
                 files = await Task.Run(() => CabReader.Extract(cabPath, archiveName, cabStaging, findCabinet, keys.Contains, cancellationToken), cancellationToken);
             }
-            catch (Exception ex) when (ArchiveSafety.IsDamage(ex) && sevenZip is not null)
-            {
-                ArchiveFiles.TryDeleteFolder(cabStaging);
-                Directory.CreateDirectory(cabStaging);
-                files = await ExtractWithSevenZipAsync(sevenZip, cabPath, cabStaging, archiveName, scratchRoot, cancellationToken);
-            }
             catch (Exception ex) when (ArchiveSafety.IsDamage(ex))
             {
-                throw ArchiveExtractor.Explain(ex, archiveName, sevenZipWouldTry: true);
+                throw ArchiveExtractor.Explain(ex, archiveName);
             }
 
             var byKey = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -258,23 +248,6 @@ internal static class MsiPackage
         {
             ArchiveFiles.TryDeleteFolder(cabStaging);
         }
-    }
-
-    private static async Task<IReadOnlyList<(string Name, string Path)>> ExtractWithSevenZipAsync(
-        SevenZip sevenZip,
-        string cabPath,
-        string cabStaging,
-        string archiveName,
-        string scratchRoot,
-        CancellationToken cancellationToken)
-    {
-        var entries = await sevenZip.ListAsync(cabPath, cancellationToken);
-        ArchiveSafety.CheckListing(entries, archiveName, new FileInfo(cabPath).Length, cabStaging);
-        var links = entries.Where(e => e.IsSymbolicLink).Select(e => e.Path).ToList();
-        await sevenZip.ExtractAsync(cabPath, cabStaging, links, scratchRoot, cancellationToken);
-        ArchiveSafety.RemoveLinks(cabStaging);
-        return [.. Directory.EnumerateFiles(cabStaging, "*", SearchOption.AllDirectories)
-            .Select(file => (Path.GetRelativePath(cabStaging, file).Replace('\\', '/'), file))];
     }
 
     /// <summary>

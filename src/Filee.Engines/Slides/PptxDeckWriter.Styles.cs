@@ -47,7 +47,7 @@ internal sealed partial class PptxDeckWriter
 
     // ───────────────────────── Fills ─────────────────────────
 
-    private static string Color(SKColor color) =>
+    internal static string Color(SKColor color) =>
         $"<a:srgbClr val=\"{Rgb(color)}\"" + (color.Alpha == 255 ? "/>" : $"><a:alpha val=\"{Share(color.Alpha / 255.0)}\"/></a:srgbClr>");
 
     private static string Rgb(SKColor color) => $"{color.Red:X2}{color.Green:X2}{color.Blue:X2}";
@@ -69,7 +69,7 @@ internal sealed partial class PptxDeckWriter
         }
     }
 
-    private static string Gradient(GradientFill gradient)
+    internal static string Gradient(GradientFill gradient)
     {
         var stops = new List<GradientStop>();
         foreach (var stop in gradient.Stops.OrderBy(s => s.Position))
@@ -88,14 +88,18 @@ internal sealed partial class PptxDeckWriter
         return sb.Append($"<a:path path=\"{(gradient.Shape == GradientShape.Rectangle ? "rect" : "circle")}\"><a:fillToRect {Insets(gradient.Focus)}/></a:path></a:gradFill>").ToString();
     }
 
-    private static string Insets(SKRect insets) =>
+    internal static string Insets(SKRect insets) =>
         $"l=\"{Share(insets.Left, -10, 10)}\" t=\"{Share(insets.Top, -10, 10)}\" r=\"{Share(insets.Right, -10, 10)}\" b=\"{Share(insets.Bottom, -10, 10)}\"";
 
     /// <summary>A picture fill, as a shape's fill (a:blipFill) or a picture's (p:blipFill); null when its picture can't be stored.</summary>
-    private string? BlipFill(string element, PictureFill fill)
+    private string? BlipFill(string element, PictureFill fill) =>
+        Media(fill.Image.Data) is { } media ? BlipFill(element, fill, _part.Relate("image", "../media/" + media), _scale) : null;
+
+    /// <param name="relationship">The picture's relationship in the part being written.</param>
+    /// <param name="scale">Points of the file to a point of the model.</param>
+    internal static string BlipFill(string element, PictureFill fill, string relationship, double scale)
     {
-        if (Media(fill.Image.Data) is not { } media)
-            return null;
+        long Emu(double points) => Emus(points, scale);
         var effects = new StringBuilder();
         if (fill.Effects is { IsNone: false } e)
         {
@@ -110,7 +114,6 @@ internal sealed partial class PptxDeckWriter
             if (e.Brightness != 0 || e.Contrast != 0)
                 effects.Append($"<a:lum bright=\"{Share(e.Brightness, -1)}\" contrast=\"{Share(e.Contrast, -1)}\"/>");
         }
-        var relationship = _part.Relate("image", "../media/" + media);
         var sb = new StringBuilder($"<{element}{(element[0] == 'a' ? " rotWithShape=\"1\"" : "")}><a:blip r:embed=\"{relationship}\"{(effects.Length == 0 ? "/>" : $">{effects}</a:blip>")}");
         if (fill.Crop != SKRect.Empty)
             sb.Append($"<a:srcRect {Insets(fill.Crop)}/>");
@@ -118,7 +121,7 @@ internal sealed partial class PptxDeckWriter
         {
             var flip = (tile.FlipX, tile.FlipY) switch { (true, true) => "xy", (true, _) => "x", (_, true) => "y", _ => "none" };
             var align = tile.Align is "t" or "tr" or "l" or "ctr" or "r" or "bl" or "b" or "br" ? tile.Align : "tl";
-            sb.Append($"<a:tile tx=\"{N(Emu(tile.OffsetX))}\" ty=\"{N(Emu(tile.OffsetY))}\" sx=\"{Share(tile.ScaleX * _scale, -100, 100)}\" sy=\"{Share(tile.ScaleY * _scale, -100, 100)}\" flip=\"{flip}\" algn=\"{align}\"/>");
+            sb.Append($"<a:tile tx=\"{N(Emu(tile.OffsetX))}\" ty=\"{N(Emu(tile.OffsetY))}\" sx=\"{Share(tile.ScaleX * scale, -100, 100)}\" sy=\"{Share(tile.ScaleY * scale, -100, 100)}\" flip=\"{flip}\" algn=\"{align}\"/>");
         }
         else
         {
@@ -152,7 +155,7 @@ internal sealed partial class PptxDeckWriter
         return sb.Append(End("headEnd", line.Head)).Append(End("tailEnd", line.Tail)).Append($"</a:{name}>").ToString();
     }
 
-    private static string Dash(float[]? dash)
+    internal static string Dash(float[]? dash)
     {
         if (dash is not { Length: > 0 } || !dash.All(d => float.IsFinite(d) && d >= 0) || !(dash.Sum() > 0))
             return "";
@@ -169,7 +172,7 @@ internal sealed partial class PptxDeckWriter
         return sb.Append("</a:custDash>").ToString();
     }
 
-    private static string End(string name, LineEnd end)
+    internal static string End(string name, LineEnd end)
     {
         if (end.Kind == LineEndKind.None)
             return "";

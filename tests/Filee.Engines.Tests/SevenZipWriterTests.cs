@@ -94,9 +94,9 @@ public class SevenZipWriterTests(EngineFixture fx) : IClassFixture<EngineFixture
                 Assert.Equal(await File.ReadAllBytesAsync(Path.Combine(dir, reader.Entry.Key!), Ct), copy.ToArray());
             }
 
-        // And through the engine's in-process extractor (SharpCompress without 7-Zip), times included.
+        // And through the engine's extractor, times included.
         var target = Directory.CreateDirectory(Path.Combine(dir, "unpacked")).FullName;
-        var unpacked = await new ArchiveExtractor(null).ExtractAsync(output, "7z", target, Ct);
+        var unpacked = await new ArchiveExtractor().ExtractAsync(output, "7z", target, Ct);
         var root = Path.Combine(unpacked, "프로젝트 🚀");
         Assert.Equal(Snapshot(tree), Snapshot(root));
         Assert.Equal(KnownTime, File.GetLastWriteTime(Path.Combine(root, "readme.txt")));
@@ -109,7 +109,7 @@ public class SevenZipWriterTests(EngineFixture fx) : IClassFixture<EngineFixture
     [InlineData(ArchiveLevel.Normal)]
     public async Task SevenZip_tests_lists_and_extracts_our_archives(ArchiveLevel level)
     {
-        Assert.SkipUnless(SevenZipExe is not null, "7-Zip tests, lists and unpacks the archives here (optional engine, not installed)");
+        Assert.SkipUnless(SevenZipExe is not null, "7-Zip tests, lists and unpacks the archives here; it is missing (pwsh build/fetch-engines.ps1 -Only 7zip)");
         var dir = fx.NewFolder();
         var tree = MakeUnicodeTree(dir);
         var single = Path.Combine(dir, "단독.bin");
@@ -132,9 +132,9 @@ public class SevenZipWriterTests(EngineFixture fx) : IClassFixture<EngineFixture
         Assert.Equal(Older, File.GetLastWriteTimeUtc(Path.Combine(target, "프로젝트 🚀", "a", "b", "c 深い", "d", "깊은 파일.txt")));
         Assert.Equal(Older, Directory.GetLastWriteTimeUtc(Path.Combine(target, "프로젝트 🚀", "a", "b", "c 深い", "d")));
 
-        // The engine reads it in-process even with 7-Zip there (SevenZipReader): the same tree comes out.
+        // Filee reads it too (SevenZipReader): the same tree comes out.
         var engine = Directory.CreateDirectory(Path.Combine(dir, "engine")).FullName;
-        var unpacked = await new ArchiveExtractor(SevenZip.Locate()).ExtractAsync(output, "7z", engine, Ct);
+        var unpacked = await new ArchiveExtractor().ExtractAsync(output, "7z", engine, Ct);
         Assert.Equal(Snapshot(tree), Snapshot(Path.Combine(unpacked, "프로젝트 🚀")));
     }
 
@@ -199,7 +199,7 @@ public class SevenZipWriterTests(EngineFixture fx) : IClassFixture<EngineFixture
             Assert.Equal(2, archive.Entries.Count(e => e.IsDirectory));
         }
         // The engine's in-process reader unpacks it (SharpCompress called a 7z whose only files are empty encrypted).
-        var unpacked = await new ArchiveExtractor(null).ExtractAsync(output, "7z", Directory.CreateDirectory(Path.Combine(dir, "x")).FullName, Ct);
+        var unpacked = await new ArchiveExtractor().ExtractAsync(output, "7z", Directory.CreateDirectory(Path.Combine(dir, "x")).FullName, Ct);
         Assert.Equal(0, new FileInfo(Path.Combine(unpacked, "빈 폴더", "안쪽", "zero.txt")).Length);
 
         var nothing = Path.Combine(dir, "nothing.7z");

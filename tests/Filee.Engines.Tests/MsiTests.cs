@@ -1,6 +1,6 @@
 // Windows Installer (.msi, #1960): reads the package's database tables and extracts embedded or neighbouring CABs
 // under their real file names and folder layout without invoking Windows Installer. The cabinets are read by Filee's
-// own CabReader: 7-Zip is hidden.
+// own CabReader.
 
 using System.Buffers.Binary;
 using System.IO.Compression;
@@ -19,7 +19,6 @@ public class MsiTests(EngineFixture fx) : IClassFixture<EngineFixture>
 
     private async Task<string> ConvertOkAsync(string source, string presetId)
     {
-        using var hidden = SevenZip.Hide();
         var job = await fx.ConvertAsync([source], BuiltInData.CreatePresets().Single(p => p.Id == presetId));
         Assert.True(job.State == JobState.Completed, string.Join("; ", job.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
         return Assert.Single(job.Outputs);
@@ -427,7 +426,7 @@ public class MsiTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var target = Directory.CreateDirectory(Path.Combine(dir, "out")).FullName;
         var scratch = Directory.CreateDirectory(Path.Combine(dir, "scratch")).FullName;
         await Assert.ThrowsAsync<InvalidDataException>(() =>
-            MsiPackage.ExtractAsync(msi, target, sevenZip: null, scratch, streamLimit: null, logger: null, Ct));
+            MsiPackage.ExtractAsync(msi, target, scratch, streamLimit: null, logger: null, Ct));
     }
 
     [Fact]
@@ -583,9 +582,8 @@ public class MsiTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var msi = Path.Combine(dir, "set.msi");
         WriteSetMsi(msi, "", []);
 
-        using var hidden = SevenZip.Hide();
         var scratch = Directory.CreateDirectory(Path.Combine(dir, "scratch")).FullName;
-        var error = await Assert.ThrowsAsync<InvalidDataException>(() => new ArchiveExtractor(null).ExtractAsync(msi, "msi", scratch, Ct));
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => new ArchiveExtractor().ExtractAsync(msi, "msi", scratch, Ct));
         Assert.Contains("set2.cab of its set is missing", error.Message);
     }
 
@@ -608,7 +606,7 @@ public class MsiTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
-    public async Task Only_a_quantum_cabinet_asks_for_7zip()
+    public async Task A_quantum_cabinet_unpacks()
     {
         var dir = fx.NewFolder();
         var cab = ArchiveFormatBuilders.Cab([new("F_App", Words(1_000))], CabCompression.Quantum);
@@ -621,10 +619,8 @@ public class MsiTests(EngineFixture fx) : IClassFixture<EngineFixture>
             media: [new(1, 1, "#data.cab")],
             embeddedCabs: [("data.cab", cab)]);
 
-        var scratch = Directory.CreateDirectory(Path.Combine(dir, "scratch")).FullName;
-        var error = await Assert.ThrowsAsync<ConversionRefusedException>(() => new ArchiveExtractor(null).ExtractAsync(msi, "msi", scratch, Ct));
-        Assert.Equal(ArchiveExtractor.NeedsSevenZip, error.ErrorKey);
-        Assert.Contains("Quantum", error.Detail);
+        var folder = await ConvertOkAsync(msi, "extract");
+        Assert.Equal(Words(1_000), File.ReadAllBytes(Path.Combine(folder, "app.exe")));
     }
 
     private static void LinkFolder(string link, string target)

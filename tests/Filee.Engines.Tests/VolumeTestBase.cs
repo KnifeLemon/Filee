@@ -1,5 +1,5 @@
 // What the tests of the disk image volume readers share (NtfsTests, HfsPlusTests): the files a volume holds, unpacking
-// an image without 7-Zip and comparing what came out, times included, and the same image unpacked by 7-Zip.
+// an image and comparing what came out, times included, and the same image unpacked by 7-Zip.
 
 using Filee.Core.Conversion;
 using Filee.Engines.Archives;
@@ -55,11 +55,11 @@ public abstract class VolumeTestBase(EngineFixture fx)
         return path;
     }
 
-    /// <summary>Unpacks without 7-Zip and returns the folder.</summary>
+    /// <summary>Unpacks and returns the folder.</summary>
     protected async Task<string> UnpackAsync(string image, string format = "img")
     {
         var scratch = Directory.CreateDirectory(Path.Combine(fx.NewFolder(), "scratch")).FullName;
-        return await new ArchiveExtractor(null).ExtractAsync(image, format, scratch, Ct);
+        return await new ArchiveExtractor().ExtractAsync(image, format, scratch, Ct);
     }
 
     /// <summary>Unpacks the image and compares files, folders and times (to <paramref name="tolerance"/>) with <paramref name="entries"/>.</summary>
@@ -122,11 +122,11 @@ public abstract class VolumeTestBase(EngineFixture fx)
         return error.Message;
     }
 
-    /// <summary>What only 7-Zip reads, without it: the key that suggests installing it, with the reason as the detail.</summary>
-    protected async Task<string> NeedsSevenZipAsync(byte[] image)
+    /// <summary>What Filee doesn't read: the key that says so, with the feature as the detail.</summary>
+    protected async Task<string> UnsupportedAsync(byte[] image)
     {
         var error = await Assert.ThrowsAsync<ConversionRefusedException>(() => UnpackAsync(Write("volume.img", image)));
-        Assert.Equal(ArchiveExtractor.NeedsSevenZip, error.ErrorKey);
+        Assert.Equal(ArchiveExtractor.Unsupported, error.ErrorKey);
         return error.Detail ?? "";
     }
 }

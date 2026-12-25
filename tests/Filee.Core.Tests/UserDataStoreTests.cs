@@ -1725,6 +1725,28 @@ public partial class UserDataStoreTests
         Assert.DoesNotContain("rhwp", File.ReadAllText(path), StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public void Version_219_settings_lose_the_7zip_copy_and_keep_the_other_engines()
+    {
+        using var dir = new TempDir();
+        var path = Path.Combine(dir.Path, "settings.json");
+        File.WriteAllText(path, """
+            { "schemaVersion": 219, "enginePriority": ["magick", "7zip", "archive", "libreoffice"], "language": "ko",
+              "engineOwnCopies": { "7zip": "C:\\Tools\\7z.exe", "ffmpeg": "C:\\Tools\\ffmpeg.exe" },
+              "notifiedEngineVersions": { "7zip": "26.05", "calibre": "8.0" } }
+            """);
+
+        var store = new UserDataStore(dir.Path);
+        store.Load();
+
+        Assert.Equal(["magick", "archive", "libreoffice"], store.Settings.EnginePriority);
+        Assert.Equal(["ffmpeg"], store.Settings.EngineOwnCopies.Keys);
+        Assert.Equal(["calibre"], store.Settings.NotifiedEngineVersions.Keys);
+        Assert.Equal("ko", store.Settings.Language);
+        Assert.Equal(AppSettings.CurrentSchemaVersion, store.Settings.SchemaVersion);
+        Assert.DoesNotContain("7zip", File.ReadAllText(path), StringComparison.OrdinalIgnoreCase);
+    }
+
     [Theory]
     [InlineData(155)] // main's last schema: no renderer switch in the file
     [InlineData(165)] // built-in engines builds before 2.8.0

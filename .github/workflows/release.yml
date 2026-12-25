@@ -98,7 +98,7 @@ jobs:
         shell: pwsh
         run: ./build/build-explorer-menu.ps1 -Version ${{ steps.version.outputs.value }}
 
-      # As in CI, so the release runs the same tests (none is part of the installer; rhwp only checks Filee's HWP files).
+      # As in CI, so the release runs the same tests (none is part of the installer; rhwp and 7-Zip only check Filee's files).
       - name: Fetch rhwp, Pandoc and 7-Zip for engine tests
         shell: pwsh
         run: ./build/fetch-engines.ps1 -Only rhwp,pandoc,7zip

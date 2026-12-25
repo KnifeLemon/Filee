@@ -292,6 +292,8 @@ public static class FormatRegistry
         new("mdb", "Access database (Jet 4)", FormatCategory.Data, ["mdb"], Writable: false),
         // Sogou Pinyin input-method cell dictionaries, read into a word list (issue #2211).
         new("scel", "Sogou dictionary", FormatCategory.Data, ["scel"], Writable: false),
+        // Reference lists of Zotero, EndNote and journal sites, read into a table (issue #2386).
+        new("ris", "RIS references", FormatCategory.Data, ["ris"], Writable: false),
         // Sequence alignments for phylogenetics and bioinformatics (issue #1798).
         new("nex", "NEXUS", FormatCategory.Data, ["nex", "nxs", "nexus"]),
         new("fasta", "FASTA", FormatCategory.Data, ["fasta", "fa", "fas", "fna", "faa"]),
@@ -432,6 +434,9 @@ public static class FormatRegistry
         new("mid", "MIDI", FormatCategory.Audio, ["mid", "midi"], Writable: false, Sound: false),
         // MusicXML 4.0 partwise sheet music (#382), written from MIDI by Filee itself.
         new("musicxml", "MusicXML", FormatCategory.Audio, ["musicxml"], Sound: false),
+        // Audacity 3 and 4 projects (#1767): SQLite databases that Filee reads itself and mixes down to WAV. Not a sound
+        // stream, so FFmpeg and the other audio tools never open one.
+        new("aup4", "Audacity project", FormatCategory.Audio, ["aup4", "aup3"], Writable: false, Sound: false),
 
         // Archives
         // ANSYS Workbench project archives (#294) and AI agent skill packages (#2014) use the ZIP container.
@@ -481,7 +486,7 @@ public static class FormatRegistry
         // tags and ignores, and only the files Garry's Mod loads go in.
         new("gma", "Garry's Mod addon (GMA)", FormatCategory.Archive, ["gma"]),
         // Valve paks (Source engine games' files, "pak01_dir.vpk" with its "pak01_000.vpk" … parts), read by Filee; a PS
-        // Vita package under the same extension is a ZIP and goes to 7-Zip.
+        // Vita package under the same extension is a ZIP and is unpacked as one.
         new("vpk", "Valve pak (VPK)", FormatCategory.Archive, ["vpk"], Writable: false),
         // Source engine maps: the files packed into a map (its pakfile lump, a ZIP) unpack like an archive.
         new("bsp", "Source map (BSP)", FormatCategory.Archive, ["bsp"], Writable: false),
@@ -491,7 +496,8 @@ public static class FormatRegistry
         new("rpm", "RPM", FormatCategory.Archive, ["rpm"], Writable: false),
         new("dmg", "DMG", FormatCategory.Archive, ["dmg"], Writable: false),
         new("iso", "ISO", FormatCategory.Archive, ["iso"]),
-        new("img", "IMG", FormatCategory.Archive, ["img"], Writable: false),
+        // Disk images; SquashFS ones have names of their own (Snap packages, and AppImages with a program in front).
+        new("img", "IMG", FormatCategory.Archive, ["img", "squashfs", "sqfs", "sfs", "snap", "appimage"], Writable: false),
         new("cue", "CUE (BIN/CUE disc image)", FormatCategory.Archive, ["cue"], Writable: false),
         new("lha", "LHA", FormatCategory.Archive, ["lha", "lzh"], Writable: false),
         new("arj", "ARJ", FormatCategory.Archive, ["arj"], Writable: false),

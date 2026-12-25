@@ -17,8 +17,9 @@
 // the method "-lhd-"; Unix symbolic links are "-lhd-" entries named "link|target" (or with the link bit in the mode)
 // and are left out. Names in levels 0 and 1 separate folders with "\" or 0xFF.
 //
-// Methods: -lh0- and -lz4- stored; -lh4- to -lh7- static Huffman LZSS (LzhDecoder below, also used for ARJ methods 1
-// to 3) with 4, 8, 32 and 64 KB dictionaries. Others (-lh1-, -lzs-, -lz5-, -pm?- …) are left to 7-Zip. The data's
+// Methods: -lh0-, -lz4- and -pm0- stored; -lh1-, -lzs- and -lz5- in LhaOldDecoders; -lh4- to -lh7- static Huffman LZSS (LzhDecoder below, also used for ARJ methods 1
+// to 3) with 4, 8, 32 and 64 KB dictionaries. -pm1- and -pm2- (PMarc, for CP/M), -lh2- and -lh3- (never in a released LHA) are
+// refused: no description of them is public. The data's
 // CRC-16 (polynomial 0xA001, as in ARC) is checked.
 
 using System.Buffers.Binary;
@@ -45,8 +46,8 @@ internal static class LhaReader
         var entries = ReadEntries(stream, name, cancellationToken);
         ArchiveSafety.CheckListing([.. entries.Select(e => new ArchiveItem(e.Name, e.IsFolder, e.IsFolder || e.IsLink ? 0 : e.Size, IsLink: e.IsLink))],
             name, stream.Length, folder);
-        // Methods Filee can't decode go to 7-Zip before anything is written.
-        if (entries.FirstOrDefault(e => !e.IsFolder && !e.IsLink && DictionaryBits(e.Method) is null) is { } unknown)
+        // Refused before anything is written.
+        if (entries.FirstOrDefault(e => !e.IsFolder && !e.IsLink && Decoder(e.Method) is null) is { } unknown)
             throw new NotSupportedException($"the LHA method {unknown.Method}");
 
         using var writer = new EntryWriter(folder, new UnpackBudget(name, stream.Length, folder), cancellationToken);
@@ -62,8 +63,7 @@ internal static class LhaReader
             }
             stream.Position = entry.DataOffset;
             var packed = new BoundedStream(stream, entry.PackedSize);
-            var bits = DictionaryBits(entry.Method)!.Value;
-            using var data = new Crc16Stream(bits == 0 ? packed : new LzhDecoder(packed, bits, bits + 1, bits <= 13 ? 4 : 5, entry.Size, 0x20));
+            using var data = new Crc16Stream(Decoder(entry.Method)!(packed, entry.Size));
             writer.AddFile(entry.Name, data, entry.Size, null, entry.Modified);
             if (entry.Crc is { } crc && data.Value != crc)
                 throw ArchiveSafety.Damaged(name, $"checksum error in {entry.Name}");
@@ -71,16 +71,25 @@ internal static class LhaReader
         writer.Finish();
     }
 
-    /// <summary>Dictionary size of a method as a power of two; 0 for stored data, null for methods Filee doesn't decode.</summary>
-    private static int? DictionaryBits(string method) => method switch
+    /// <summary>The decoder of a method, given the packed data and the size unpacked; null for methods Filee doesn't decode.</summary>
+    private static Func<Stream, long, Stream>? Decoder(string method)
     {
-        "-lh0-" or "-lz4-" => 0,
-        "-lh4-" => 12,
-        "-lh5-" => 13,
-        "-lh6-" => 15,
-        "-lh7-" => 16,
-        _ => null,
-    };
+        return method switch
+        {
+            "-lh0-" or "-lz4-" or "-pm0-" => (packed, _) => packed,
+            "-lh1-" => (packed, size) => new LhaAdaptiveDecoder(packed, size),
+            "-lzs-" => (packed, size) => new LarcDecoder(packed, lz5: false, size),
+            "-lz5-" => (packed, size) => new LarcDecoder(packed, lz5: true, size),
+            "-lh4-" => Static(12, 4),
+            "-lh5-" => Static(13, 4),
+            "-lh6-" => Static(15, 5),
+            "-lh7-" => Static(16, 5),
+            _ => null,
+        };
+
+        static Func<Stream, long, Stream> Static(int dictionaryBits, int positionBits) =>
+            (packed, size) => new LzhDecoder(packed, dictionaryBits, dictionaryBits + 1, positionBits, size, (byte)' ');
+    }
 
     private static List<Entry> ReadEntries(FileStream stream, string archiveName, CancellationToken cancellationToken)
     {

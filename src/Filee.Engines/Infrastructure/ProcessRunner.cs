@@ -54,19 +54,17 @@ public static class ProcessRunner
         IDictionary<string, string>? environment = null,
         Action<string>? onOutput = null,
         TimeSpan? stallTimeout = null,
-        Func<bool>? outputReady = null,
-        string? standardInput = null)
+        Func<bool>? outputReady = null)
     {
         var psi = new ProcessStartInfo(executable)
         {
             UseShellExecute = false,
             CreateNoWindow = true,
-            // Closed right after the start: a program that asks a question (7-Zip's password prompt) reads end of
+            // Closed right after the start: a program that asks a question reads end of
             // input instead of waiting on the console or pipe Filee itself was started with.
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
-            StandardInputEncoding = standardInput is null ? null : new UTF8Encoding(false),
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8,
             WorkingDirectory = workingDirectory ?? Path.GetDirectoryName(executable) ?? "",
@@ -94,19 +92,7 @@ public static class ProcessRunner
         if (job is not null && !job.TryAssign(process))
             job.Dispose();
         Lower(process);
-        // A line the program reads from its input, e.g. 7-Zip's password (#1791): not on the command line, where other
-        // programs could see it.
-        try
-        {
-            if (standardInput is not null)
-                process.StandardInput.WriteLine(standardInput);
-            process.StandardInput.Close();
-        }
-        catch (IOException)
-        {
-            // The program ended or closed its input without reading it (on Linux: "Broken pipe"), e.g. 7-Zip listing a
-            // ZIP whose names aren't encrypted. Its exit code and output say how it went.
-        }
+        process.StandardInput.Close();
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
 
@@ -157,7 +143,7 @@ public static class ProcessRunner
 
     /// <summary>
     /// Starts <paramref name="executable"/> like <see cref="RunAsync"/>, but hands its standard output to
-    /// <paramref name="readOutput"/> as bytes while it runs instead of collecting text (7-Zip's <c>-so</c>). When
+    /// <paramref name="readOutput"/> as bytes while it runs instead of collecting text. When
     /// <paramref name="readOutput"/> throws (it has read more than it takes), the program is killed and the exception
     /// passed on. The result's standard output is empty.
     /// </summary>

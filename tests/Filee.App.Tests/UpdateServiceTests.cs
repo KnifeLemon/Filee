@@ -1402,13 +1402,15 @@ public class UpdateServiceTests
     [InlineData(true, true)]
     [InlineData(false, false)]
     [InlineData(true, false)]
-    public void PortableUpdateHelper_Run_removes_the_engine_filee_no_longer_bundles(bool otherEngine, bool starts)
+    public void PortableUpdateHelper_Run_removes_the_engines_filee_no_longer_uses(bool otherEngine, bool starts)
     {
         var (targetDir, stagingDir) = (TempFolder(), TempFolder());
         File.WriteAllText(Path.Combine(targetDir, "Filee.exe"), "old_exe");
         File.WriteAllText(Path.Combine(targetDir, "filee.portable"), "");
         var rhwp = Directory.CreateDirectory(Path.Combine(targetDir, "engines", "rhwp")).FullName;
         File.WriteAllText(Path.Combine(rhwp, "rhwp.exe"), "rhwp");
+        var sevenZip = Directory.CreateDirectory(Path.Combine(targetDir, "engines", "7zip")).FullName;
+        File.WriteAllText(Path.Combine(sevenZip, "7z.exe"), "7z");
         var own = Path.Combine(targetDir, "engines", "mine", "tool.exe");
         if (otherEngine)
         {
@@ -1434,6 +1436,7 @@ public class UpdateServiceTests
         Assert.Equal(starts ? 0 : 1, exitCode);
         Assert.Equal(starts ? "new_exe" : "old_exe", File.ReadAllText(Path.Combine(targetDir, "Filee.exe")));
         Assert.Equal(!starts, File.Exists(Path.Combine(rhwp, "rhwp.exe"))); // a failed update puts it back
+        Assert.Equal(!starts, File.Exists(Path.Combine(sevenZip, "7z.exe")));
         Assert.Equal(otherEngine || !starts, Directory.Exists(Path.Combine(targetDir, "engines")));
         Assert.Equal(otherEngine, File.Exists(own));
         Assert.True(File.Exists(downloaded));

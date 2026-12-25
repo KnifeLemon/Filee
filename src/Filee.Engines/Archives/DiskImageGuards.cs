@@ -6,8 +6,8 @@
 //     InsufficientExecutionStackException instead of a crashed process) and counts against a budget the caller sets
 //     for each call into the library, so structures that lead in circles stop after a bounded amount of reading.
 //   UdifCheck: the DMG trailer ("koly", 512 bytes at the end, big endian: data fork offset u64 at 24, XML offset and
-//     length u64 at 216 and 224, sector count i64 at 492) and its XML property list are checked before any block is
-//     read. In the list, resource-fork / blkx holds one "mish" block table per partition (first sector i64 at 8,
+//     length u64 at 216 and 224, sector count i64 at 492) and its XML property list (without one, the resource fork
+//     whose offset and length are u64 at 40 and 48) are checked before any block is read. In the list, resource-fork / blkx holds one "mish" block table per partition (first sector i64 at 8,
 //     sector count at 16, data start u64 at 24 counted from the data fork, decompression buffer in sectors u32 at 32,
 //     run count i32 at 200, then 40-byte runs from 204: type u32, first sector i64 at 8 counted from the table's,
 //     sector count at 16, compressed offset at 24 counted from the table's data start, and length at 32). Every run
@@ -132,8 +132,12 @@ internal static class UdifCheck
         var xmlOffset = BinaryPrimitives.ReadUInt64BigEndian(koly.AsSpan(216));
         var xmlLength = BinaryPrimitives.ReadUInt64BigEndian(koly.AsSpan(224));
         var sectors = BinaryPrimitives.ReadInt64BigEndian(koly.AsSpan(492));
-        if (xmlLength == 0)
-            throw new NotSupportedException("a DMG without an XML block list (resource fork only)");
+        var resources = xmlLength == 0; // DMGs of before Mac OS X 10.2
+        if (resources)
+        {
+            xmlOffset = BinaryPrimitives.ReadUInt64BigEndian(koly.AsSpan(40));
+            xmlLength = BinaryPrimitives.ReadUInt64BigEndian(koly.AsSpan(48));
+        }
         if (xmlLength > MaxXmlBytes)
             throw ArchiveSafety.Oversized(archiveName, "its block list is larger than " + ArchiveSafety.FormatSize(MaxXmlBytes));
         if (xmlOffset > (ulong)(length - TrailerSize) || xmlLength > (ulong)(length - TrailerSize) - xmlOffset)
@@ -143,11 +147,11 @@ internal static class UdifCheck
         if (dataForkOffset > (ulong)length)
             throw ArchiveSafety.Damaged(archiveName, "the data lies beyond the end of the file");
 
-        var xml = DiskImagePartitions.ReadAt(file, (long)xmlOffset, (int)xmlLength);
+        var list = DiskImagePartitions.ReadAt(file, (long)xmlOffset, (int)xmlLength);
         var tables = 0;
         long runCount = 0;
         var runs = new List<UdifRun>();
-        foreach (var table in BlockTables(xml, archiveName))
+        foreach (var table in resources ? ResourceTables(list, archiveName) : BlockTables(list, archiveName))
         {
             if (++tables > MaxBlockTables)
                 throw ArchiveSafety.Oversized(archiveName, "it has more than " + MaxBlockTables + " block tables");
@@ -161,7 +165,7 @@ internal static class UdifCheck
         for (var i = 1; i < runs.Count; i++)
         {
             if (runs[i].Sector < runs[i - 1].Sector + runs[i - 1].Sectors)
-                throw new NotSupportedException("DMG block tables that overlap");
+                throw ArchiveSafety.Damaged(archiveName, "its block tables overlap");
         }
         return new UdifDisk(file, [.. runs], sectors, archiveName, cancellationToken);
     }
@@ -217,7 +221,7 @@ internal static class UdifCheck
                     if (type is UdifDisk.Adc or UdifDisk.Lzfse && packed > sectors * 512 * 3 / 2 + 4096)
                         throw ArchiveSafety.Damaged(archiveName, "a compressed run is larger than the data it holds");
                     if (type == UdifDisk.Lzma && !DiskImagePartitions.ReadAt(file, origin + offset, 6).AsSpan().SequenceEqual(XzMagic))
-                        throw new NotSupportedException("LZMA-compressed DMG blocks that are not .xz streams");
+                        throw ArchiveSafety.Damaged(archiveName, "an LZMA run is no .xz stream");
                     break;
                 default:
                     throw new NotSupportedException($"DMG runs of type 0x{type:X8}");
@@ -225,6 +229,45 @@ internal static class UdifCheck
             runs.Add(new UdifRun(first + start, sectors, type, origin + offset, packed));
         }
         return runCount;
+    }
+
+    /// <summary>
+    /// The resources of type "blkx" in a resource fork (Inside Macintosh: More Macintosh Toolbox): places of the data and
+    /// of the map, u32 each. In the map: at 24 the place of the type list (u16, from the map's start), which holds how
+    /// many types there are less one and for each the type, how many resources it has less one and the place of their
+    /// list (u16, from the type list's start). A resource's 12 bytes have the place of its data (24 bits, from the
+    /// data's start) at 5, where a u32 with the length comes first.
+    /// </summary>
+    private static List<byte[]> ResourceTables(byte[] fork, string archiveName)
+    {
+        Exception Damaged() => ArchiveSafety.Damaged(archiveName, "its resource fork is damaged");
+        ReadOnlySpan<byte> At(long offset, long length) =>
+            offset >= 0 && length >= 0 && offset <= fork.Length - length ? fork.AsSpan((int)offset, (int)length) : throw Damaged();
+
+        long data = BinaryPrimitives.ReadUInt32BigEndian(At(0, 4));
+        long map = BinaryPrimitives.ReadUInt32BigEndian(At(4, 4));
+        var types = map + BinaryPrimitives.ReadUInt16BigEndian(At(map + 24, 2));
+        var typeCount = (BinaryPrimitives.ReadUInt16BigEndian(At(types, 2)) + 1) & 0xFFFF;
+        var tables = new List<byte[]>();
+        long total = 0;
+        for (var t = 0; t < typeCount; t++)
+        {
+            var type = At(types + 2 + t * 8, 8);
+            if (!type[..4].SequenceEqual("blkx"u8))
+                continue;
+            var count = BinaryPrimitives.ReadUInt16BigEndian(type[4..]) + 1;
+            var list = types + BinaryPrimitives.ReadUInt16BigEndian(type[6..]);
+            for (var i = 0; i < count; i++)
+            {
+                var place = data + (BinaryPrimitives.ReadUInt32BigEndian(At(list + i * 12 + 4, 4)) & 0xFFFFFF);
+                var length = BinaryPrimitives.ReadUInt32BigEndian(At(place, 4));
+                // Every table has its own bytes: more than the fork holds means some share theirs.
+                if ((total += length) > fork.Length)
+                    throw Damaged();
+                tables.Add(At(place + 4, length).ToArray());
+            }
+        }
+        return tables;
     }
 
     private static ReadOnlySpan<byte> XzMagic => [0xFD, (byte)'7', (byte)'z', (byte)'X', (byte)'Z', 0];

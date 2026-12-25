@@ -98,7 +98,7 @@ internal sealed class XlsColors(Func<int, string?> palette, uint? themeVersion, 
     {
         var linear = fields.I32() == 0;
         var degree = fields.F64();
-        fields.Skip(32); // the inner rectangle of a rectangular gradient
+        var inner = (fields.F64(), fields.F64(), fields.F64(), fields.F64());
         var stops = new List<(double Position, string Color)>();
         for (var count = fields.U32(); count > 0 && stops.Count < 16 && fields.Left >= 22; count--)
         {
@@ -110,7 +110,7 @@ internal sealed class XlsColors(Func<int, string?> palette, uint? themeVersion, 
         return stops.Count == 0 ? style : style with
         {
             Fill = stops[0].Color,
-            Gradient = stops.Count > 1 ? new CellGradient(linear && double.IsFinite(degree) ? degree : 0, stops) : null,
+            Gradient = stops.Count > 1 ? new CellGradient(linear && double.IsFinite(degree) ? degree : 0, stops) { Inner = linear ? null : inner } : null,
         };
     }
 

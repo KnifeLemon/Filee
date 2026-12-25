@@ -17,7 +17,7 @@ using XlsbRecords = Filee.Engines.Tests.RecordWriter;
 
 namespace Filee.Engines.Tests;
 
-public class SheetConversionTests(EngineFixture fx) : IClassFixture<EngineFixture>
+public partial class SheetConversionTests(EngineFixture fx) : IClassFixture<EngineFixture>
 {
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
@@ -31,8 +31,8 @@ public class SheetConversionTests(EngineFixture fx) : IClassFixture<EngineFixtur
                 XlsxWriter.Write(book, path);
                 using (var document = SpreadsheetDocument.Open(path, false))
                 {
-                    Assert.Empty(new OpenXmlValidator(FileFormatVersions.Microsoft365).Validate(document, Cancel)
-                        .Select(e => $"{e.Part?.Uri} {e.Path?.XPath}: {e.Description}"));
+                    var errors = string.Join('\n', new OpenXmlValidator(FileFormatVersions.Microsoft365).Validate(document, Cancel).Select(e => $"{e.Part?.Uri} {e.Path?.XPath}: {e.Description}"));
+                    Assert.True(errors.Length == 0, errors);
                 }
                 break;
             case "xls":
@@ -803,30 +803,25 @@ public class SheetConversionTests(EngineFixture fx) : IClassFixture<EngineFixtur
         var book = new Workbook { Sheets = { sheet } };
         Assert.Null(SpreadsheetConverter.NotKept(book, "xlsx", 0));
 
-        sheet.PageSetup = new SheetPageSetup { HeaderFooter = new SheetHeaderFooter { OddHeader = "&CHeader" } };
-        Assert.Null(SpreadsheetConverter.NotKept(book, "xls", 0));
-        Assert.Equal([new("notice.sheets_left_out.print_settings", 0)], SpreadsheetConverter.NotKept(book, "ods", 0)!.Parts);
-        book.OpenFormula = true; // Calc writes headers by itself
-        Assert.Null(SpreadsheetConverter.NotKept(book, "xlsx", 0));
-        sheet.PageSetup = new SheetPageSetup { HeaderFooter = new SheetHeaderFooter { FirstHeader = "&CFirst", DifferentFirst = true } };
-        Assert.NotNull(SpreadsheetConverter.NotKept(book, "xls", 0));
-
-        sheet.PageSetup = new SheetPageSetup();
-        sheet.PrintArea.Add(new CellRange(0, 0, 1, 1));
         sheet.Drawings.Add(new SheetPicture([], 0, 0, 0, 0, 1, 1));
         sheet.Drawings.Add(new SheetShape("rect", 0, 0, 0, 0, 1, 1));
-        sheet.ConditionalFormats.Add(new ConditionalFormat([new CellRange(0, 0, 1, 1)], "expression", 1));
         book.LeaveOut("charts", 2);
+        book.LeaveOut("charts_pictured", 3);
+        book.LeaveOut("shape_details", 7);
+        book.LeaveOut("smartart");
+        book.LeaveOut("fills", 9);
+        book.LeaveOut("conditional_formats");
         book.LeaveOut("links");
         book.LeaveOut("comments", 4);
         book.LeaveOut("validation", 5);
+        book.LeaveOut("print_settings", 3);
         Assert.Equal(
             [
-                new("notice.renderer_left_out.charts", 2), new("notice.renderer_left_out.pictures", 2), new("notice.renderer_left_out.conditional_formats", 1),
-                new("notice.renderer_left_out.shapes_left_out", 1), new("notice.sheets_left_out.links", 1), new("notice.sheets_left_out.comments", 4),
-                new("notice.sheets_left_out.validation", 0), new("notice.sheets_left_out.print_settings", 0),
+                new("notice.renderer_left_out.charts", 2), new("notice.sheets_left_out.charts_pictured", 3), new("notice.renderer_left_out.pictures", 2), new("notice.renderer_left_out.conditional_formats", 1),
+                new("notice.renderer_left_out.shapes_left_out", 1), new("notice.sheets_left_out.shape_details", 0), new("notice.renderer_left_out.smartart", 1), new("notice.sheets_left_out.links", 1), new("notice.sheets_left_out.comments", 4),
+                new("notice.sheets_left_out.validation", 0), new("notice.sheets_left_out.fills", 0), new("notice.sheets_left_out.print_settings", 0),
             ],
-            SpreadsheetConverter.NotKept(book, "xlsx", 1)!.Parts);
+            SpreadsheetConverter.NotKept(book, "xls", 1)!.Parts);
     }
 
     [Fact]

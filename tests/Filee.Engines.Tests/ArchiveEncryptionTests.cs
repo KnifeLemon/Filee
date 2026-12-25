@@ -1,6 +1,6 @@
-// Password-protected ZIP, 7z and RAR archives read in-process (#1791), 7-Zip hidden: the right, a wrong and no password,
+// Password-protected ZIP, 7z and RAR archives read in-process (#1791): the right, a wrong and no password,
 // plain entries beside encrypted ones, encrypted names, damaged and cut-off data, volumes, keys that would take forever,
-// cancelling. The archives come from EncryptedArchiveBuilders and ArchiveFormatBuilders; where 7-Zip is installed it
+// cancelling. The archives come from EncryptedArchiveBuilders and ArchiveFormatBuilders; where 7-Zip is there it
 // checks those builders, and Filee unpacks what 7-Zip encrypts. The primitives are checked against published vectors.
 
 using System.Globalization;
@@ -44,7 +44,7 @@ public class ArchiveEncryptionTests(EngineFixture fx) : IClassFixture<EngineFixt
     private async Task<string> UnpackUntilAsync(string archive, string format, string? password, CancellationToken cancellationToken)
     {
         var scratch = Directory.CreateDirectory(Path.Combine(fx.NewFolder(), "scratch")).FullName;
-        return await new ArchiveExtractor(null, password: password).ExtractAsync(archive, format, scratch, cancellationToken);
+        return await new ArchiveExtractor(password: password).ExtractAsync(archive, format, scratch, cancellationToken);
     }
 
     private async Task AssertUnpacksAsync(string archive, string format, string? password, IReadOnlyList<TestEntry> entries)
@@ -261,12 +261,12 @@ public class ArchiveEncryptionTests(EngineFixture fx) : IClassFixture<EngineFixt
     }
 
     [Fact]
-    public async Task Zip_encryption_filee_does_not_read_is_left_to_7zip()
+    public async Task Zip_encryption_filee_does_not_read_is_refused_by_name()
     {
         var bytes = EncryptedArchiveBuilders.Zip([new(new("a.txt", Words(100)), ZipLock.ZipCrypto)], Password);
         bytes[bytes.AsSpan().LastIndexOf("PK\x01\x02"u8) + 8] |= 0x40; // PKWARE's strong encryption
         var error = await Assert.ThrowsAsync<ConversionRefusedException>(() => UnpackAsync(Write("strong.zip", bytes), "zip", Password));
-        Assert.Equal(ArchiveExtractor.NeedsSevenZip, error.ErrorKey);
+        Assert.Equal(ArchiveExtractor.Unsupported, error.ErrorKey);
     }
 
     // ───────── 7z ─────────
@@ -281,8 +281,7 @@ public class ArchiveEncryptionTests(EngineFixture fx) : IClassFixture<EngineFixt
     {
         var archive = Write("locked.7z", SevenZip(Files, lzma, password: Password, lockNames: names, cycles: cycles, salt: Noise(saltSize, 2)));
         await SevenZipAgreesAsync(archive);
-        Assert.False(SevenZipReader.NeedsOtherDecoder(archive, cancellationToken: Ct));
-        Assert.False(SevenZipReader.NeedsOtherDecoder(archive, Password, Ct));
+        Assert.Null(SevenZipReaderTests.UnreadMethod(archive, Password));
         await AssertUnpacksAsync(archive, "7z", Password, Files);
         await AssertAsksAsync(archive, "7z");
     }
@@ -352,9 +351,39 @@ public class ArchiveEncryptionTests(EngineFixture fx) : IClassFixture<EngineFixt
         await SevenZipAgreesAsync(archive);
         await AssertUnpacksAsync(archive, "rar", Password, Files);
         await AssertAsksAsync(archive, "rar");
-        // RAR 4 hashes long passwords its own way: 7-Zip knows it.
-        var error = await Assert.ThrowsAsync<ConversionRefusedException>(() => UnpackAsync(archive, "rar", new string('x', 28)));
-        Assert.Equal(ArchiveExtractor.NeedsSevenZip, error.ErrorKey);
+    }
+
+    /// <summary>RAR 4 hashes passwords its own way once the hash takes whole blocks out of them; 7-Zip checks the builder.</summary>
+    [Theory]
+    [InlineData(28)]
+    [InlineData(29)]
+    [InlineData(45)]
+    [InlineData(127)]
+    public async Task Rar4_with_a_long_password_unpacks(int length)
+    {
+        // Without quotation marks, which 7-Zip's command line reads its own way.
+        var password = string.Concat(Enumerable.Range(0, length).Select(i => (char)('#' + i * 7 % 88)));
+        List<TestEntry> one = [new("a.txt", Words(5_000))];
+        var archive = Write("long4.rar", EncryptedArchiveBuilders.Rar4(one, password));
+        await SevenZipAgreesAsync(archive, password);
+        await AssertUnpacksAsync(archive, "rar", password, one);
+        await AssertAsksAsync(archive, "rar");
+    }
+
+    [Fact]
+    public void The_hash_for_long_rar4_passwords_is_sha1_while_no_whole_block_comes_from_them()
+    {
+        // 56 bytes of password and 8 of salt are not enough for a block of their own wherever they start.
+        var seed = Noise(64, 5);
+        var same = new List<byte[]>();
+        var other = new List<byte[]>();
+        var locked = new ArchiveLock("a.rar", "", Ct);
+        Assert.Equal(locked.HashRounds(HashAlgorithmName.SHA1, seed, 8, 3, (_, h) => same.Add(h)),
+            RarSha1.HashRounds((byte[])seed.Clone(), 8, (_, h) => other.Add(h), Ct));
+        Assert.Equal(same, other);
+        var longer = Noise(66, 5);
+        Assert.NotEqual(locked.HashRounds(HashAlgorithmName.SHA1, longer, 8, 3),
+            RarSha1.HashRounds((byte[])longer.Clone(), 8, (_, _) => { }, Ct));
     }
 
     [Theory]
@@ -439,7 +468,7 @@ public class ArchiveEncryptionTests(EngineFixture fx) : IClassFixture<EngineFixt
     [MemberData(nameof(SevenZipSwitches))]
     public async Task What_7zip_encrypts_unpacks_in_process(string type, string switches)
     {
-        Assert.SkipUnless(SevenZipExe is not null, "7-Zip makes the archives this test reads (optional engine, not installed)");
+        Assert.SkipUnless(SevenZipExe is not null, "7-Zip makes the archives this test reads; it is missing (pwsh build/fetch-engines.ps1 -Only 7zip)");
         var dir = fx.NewFolder();
         var tree = MakeTree(dir, "tree");
         // Something with x86 code in it, for the branch filters.

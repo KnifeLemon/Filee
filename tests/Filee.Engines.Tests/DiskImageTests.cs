@@ -6,7 +6,7 @@
 // tools of the PC write real ones where there are any: Windows' IMAPI2 (UDF 1.02 / 2.01 / 2.50 with an ISO 9660
 // bridge) and macOS' hdiutil (HFS+ and APFS DMGs, on the CI's macOS jobs). NTFS, HFS+ and APFS volumes built in code are
 // NtfsTests', HfsPlusTests' and ApfsTests'. Then the hostile and damaged inputs, and what is
-// left to 7-Zip.
+// refused by name.
 
 using System.Buffers.Binary;
 using System.Diagnostics;
@@ -66,11 +66,11 @@ public class DiskImageTests(EngineFixture fx) : IClassFixture<EngineFixture>
         return path;
     }
 
-    /// <summary>Unpacks without 7-Zip and returns the folder.</summary>
+    /// <summary>Unpacks and returns the folder.</summary>
     private async Task<string> UnpackAsync(string image, string format)
     {
         var scratch = Directory.CreateDirectory(Path.Combine(fx.NewFolder(), "scratch")).FullName;
-        return await new ArchiveExtractor(null).ExtractAsync(image, format, scratch, Ct);
+        return await new ArchiveExtractor().ExtractAsync(image, format, scratch, Ct);
     }
 
     private async Task AssertUnpacksAsync(string image, string format, IReadOnlyList<TestEntry> entries, string prefix = "")
@@ -90,11 +90,11 @@ public class DiskImageTests(EngineFixture fx) : IClassFixture<EngineFixture>
         return error.Message;
     }
 
-    /// <summary>What only 7-Zip reads, without it: the key that suggests installing it, with the reason as the detail.</summary>
-    private async Task<string> NeedsSevenZipAsync(string image, string format)
+    /// <summary>What Filee doesn't read: the key that says so, with the feature as the detail.</summary>
+    private async Task<string> UnsupportedAsync(string image, string format)
     {
         var error = await Assert.ThrowsAsync<ConversionRefusedException>(() => UnpackAsync(image, format));
-        Assert.Equal(ArchiveExtractor.NeedsSevenZip, error.ErrorKey);
+        Assert.Equal(ArchiveExtractor.Unsupported, error.ErrorKey);
         return error.Detail ?? "";
     }
 
@@ -238,11 +238,11 @@ public class DiskImageTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
-    public async Task Ext_features_filee_does_not_read_are_left_to_7zip()
+    public async Task Ext_features_filee_does_not_read_are_refused_by_name()
     {
         // ext2's compression, which the kernel never shipped but the feature bit exists for.
         var compressed = Ext(ExtEntries(), patch: (image, _) => image[1024 + 0x60] |= 0x01);
-        Assert.Contains("ext", await NeedsSevenZipAsync(Write("compressed.img", compressed), "img"));
+        Assert.Contains("ext", await UnsupportedAsync(Write("compressed.img", compressed), "img"));
     }
 
     /// <summary>The first block of the root folder of an <see cref="Ext"/> image with extents (its first extent's start).</summary>
@@ -476,6 +476,61 @@ public class DiskImageTests(EngineFixture fx) : IClassFixture<EngineFixture>
         await AssertUnpacksAsync(Write("partitions.dmg", WithXml(whole, two)), "dmg", entries);
     }
 
+    /// <summary>DMGs from before Mac OS X 10.2 have their block tables only in a resource fork at the end of the file.</summary>
+    [Fact]
+    public async Task A_dmg_with_only_a_resource_fork_unpacks()
+    {
+        var entries = Entries(ascii: true);
+        var dmg = Dmg(Fat(entries, 12), [DmgRun.Zlib, DmgRun.Adc]);
+        var mish = Mish(dmg);
+        byte[] Forked(Action<byte[]>? damage = null)
+        {
+            // Header, data (another type's resource, then the table), map: a copy of the header, types, references.
+            byte[] data = [0, 0, 0, 3, 1, 2, 3, .. new byte[4], .. mish];
+            BinaryPrimitives.WriteInt32BigEndian(data.AsSpan(7), mish.Length);
+            var map = new byte[28 + 2 + 2 * 8 + 2 * 12];
+            map[25] = 28;
+            map[27] = (byte)map.Length;
+            map[29] = 1; // two types
+            "STR "u8.CopyTo(map.AsSpan(30));
+            map[37] = 18;
+            "blkx"u8.CopyTo(map.AsSpan(38));
+            map[45] = 30;
+            map[46 + 12 + 7] = 7; // where the table's resource starts in the data
+            map.AsSpan(46 + 2, 2).Fill(0xFF); // neither resource has a name
+            map.AsSpan(46 + 12 + 2, 2).Fill(0xFF);
+            var fork = new byte[256 + data.Length + map.Length];
+            BinaryPrimitives.WriteInt32BigEndian(fork, 256);
+            BinaryPrimitives.WriteInt32BigEndian(fork.AsSpan(4), 256 + data.Length);
+            BinaryPrimitives.WriteInt32BigEndian(fork.AsSpan(8), data.Length);
+            BinaryPrimitives.WriteInt32BigEndian(fork.AsSpan(12), map.Length);
+            fork.AsSpan(0, 16).CopyTo(map);
+            data.CopyTo(fork, 256);
+            map.CopyTo(fork, 256 + data.Length);
+            damage?.Invoke(fork);
+            var koly = dmg.AsSpan(dmg.Length - 512).ToArray();
+            var body = dmg.AsSpan(0, (int)BinaryPrimitives.ReadUInt64BigEndian(koly.AsSpan(216)));
+            BinaryPrimitives.WriteUInt64BigEndian(koly.AsSpan(40), (ulong)body.Length);
+            BinaryPrimitives.WriteUInt64BigEndian(koly.AsSpan(48), (ulong)fork.Length);
+            koly.AsSpan(216, 16).Clear();
+            return [.. body, .. fork, .. koly];
+        }
+
+        var path = Write("old.dmg", Forked());
+        await AssertUnpacksAsync(path, "dmg", entries);
+        if (SevenZipExe is not null)
+        {
+            var target = fx.NewFolder();
+            await Run7zAsync("x", "-y", "-o" + target, path);
+            Assert.Equal(Expected(entries), Snapshot(target));
+        }
+        var end = 256 + 11 + mish.Length;
+        foreach (var (at, value) in new[] { (4, 0x7F), (end + 24, 0x7F), (end + 45, 0xF0), (end + 46 + 12 + 5, 0x7F), (256 + 7, 0x7F), (end + 38, 0) })
+            Assert.Contains("damaged", await RefusedAsync(Write("bad.dmg", Forked(f => f[at] = (byte)value)), "dmg"));
+        // More resources of the one table than the fork has room for.
+        Assert.Contains("damaged", await RefusedAsync(Write("many.dmg", Forked(f => f[end + 42] = 1)), "dmg"));
+    }
+
     [Fact]
     public async Task Dmg_data_after_other_bytes_is_found_from_the_data_fork_and_data_start()
     {
@@ -507,7 +562,7 @@ public class DiskImageTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [Fact]
     public async Task The_builders_images_are_read_by_7zip()
     {
-        Assert.SkipUnless(SevenZipExe is not null, "7-Zip is the independent reader of the builders' images (optional engine, not installed)");
+        Assert.SkipUnless(SevenZipExe is not null, "7-Zip is the independent reader of the builders' images; it is missing (pwsh build/fetch-engines.ps1 -Only 7zip)");
         var entries = Entries(ascii: true);
         foreach (var (name, bytes) in new[]
                  {
@@ -701,15 +756,143 @@ public class DiskImageTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.True(process.ExitCode == 0, $"{tool} failed: {await error}");
     }
 
-    // ───────── Left to 7-Zip ─────────
+    // ───────── ISO 9660 in a partition ─────────
 
     [Fact]
-    public async Task File_systems_filee_does_not_read_are_named_for_7zip()
+    public async Task An_iso9660_volume_in_a_partition_unpacks()
     {
-        var volume = new byte[1 << 20];
-        "BD"u8.CopyTo(volume.AsSpan(1024)); // HFS, before HFS+
-        Assert.Contains("HFS", await NeedsSevenZipAsync(Write("hfs.img", Gpt(("data", Fat(Entries(), 12)), ("other", volume))), "img"));
-        await NeedsSevenZipAsync(Write("blank.img", new byte[1 << 20]), "img");
+        List<TestEntry> files = [new("docs/readme.txt", Words(9_000)), new("한글.bin", Noise(5_000, 3))];
+        var disc = ArchiveFormatBuilders.Iso(files, ArchiveFormatBuilders.IsoNames.Joliet);
+        var disk = Gpt(("data", Fat(Entries(), 12)), ("disc", disc));
+        var both = Snapshot(await UnpackAsync(Write("both.img", disk), "img"));
+        Assert.Equal(Expected(files, "2 FILEE_TEST/"), new SortedDictionary<string, string>(both.Where(p => p.Key.StartsWith("2 ", StringComparison.Ordinal)).ToDictionary(), StringComparer.Ordinal));
+        Assert.Equal(Expected(Entries()).Count + files.Count, both.Count);
+        // The only volume of a disk, which may also be named .iso.
+        var alone = Gpt(("disc", disc));
+        await AssertUnpacksAsync(Write("alone.img", alone), "img", files);
+        await AssertUnpacksAsync(Write("alone.iso", alone), "iso", files);
+        // Cut before its files.
+        Assert.Contains("damaged", await RefusedAsync(Write("bad.img", Gpt(("disc", ArchiveFormatBuilders.Iso(files, ArchiveFormatBuilders.IsoNames.Plain)[..(20 * 2048)]))), "img"));
+    }
+
+    // ───────── Android sparse images ─────────
+
+    /// <summary>
+    /// An Android sparse image of <paramref name="disk"/>: blocks of zeros left out, blocks of one repeated value as that
+    /// value, the others raw, and a checksum chunk at the end.
+    /// </summary>
+    internal static byte[] Sparse(byte[] disk, int block = 4096)
+    {
+        Assert.Equal(0, disk.Length % block);
+        var output = new MemoryStream();
+        var writer = new BinaryWriter(output);
+        writer.Write(0xED26FF3A);
+        writer.Write([1, 0, 0, 0, 28, 0, 12, 0]);
+        writer.Write(block);
+        writer.Write(disk.Length / block);
+        writer.Write(0L);
+        var chunks = 0;
+        void Chunk(ushort type, int blocks, ReadOnlySpan<byte> data)
+        {
+            chunks++;
+            writer.Write(type);
+            writer.Write((ushort)0);
+            writer.Write(blocks);
+            writer.Write(12 + data.Length);
+            writer.Write(data);
+        }
+        (int Type, int Value) KindOf(int at)
+        {
+            var value = BitConverter.ToInt32(disk, at);
+            for (var i = 4; i < block; i += 4)
+            {
+                if (BitConverter.ToInt32(disk, at + i) != value)
+                    return (0xCAC1, 0);
+            }
+            return value == 0 ? (0xCAC3, 0) : (0xCAC2, value);
+        }
+        for (var at = 0; at < disk.Length;)
+        {
+            var kind = KindOf(at);
+            var end = at + block;
+            while (end < disk.Length && KindOf(end) == kind)
+                end += block;
+            Chunk((ushort)kind.Type, (end - at) / block, kind.Type switch
+            {
+                0xCAC1 => disk.AsSpan(at, end - at),
+                0xCAC2 => BitConverter.GetBytes(kind.Value),
+                _ => [],
+            });
+            at = end;
+        }
+        Chunk(0xCAC4, 0, BitConverter.GetBytes(Crc32.Compute(disk)));
+        var image = output.ToArray();
+        BitConverter.TryWriteBytes(image.AsSpan(20), chunks);
+        return image;
+    }
+
+    [Fact]
+    public async Task Android_sparse_images_unpack()
+    {
+        // A file of one value repeated, one of zeros, and the usual ones.
+        List<TestEntry> entries = [.. Entries(), new("fill.bin", [.. Enumerable.Range(0, 40_000).Select(i => (byte)(0x31 + i % 4))]), new("zeros.bin", new byte[50_000])];
+        var volume = Fat(entries, 16);
+        foreach (var disk in new[] { volume, Gpt(("system", volume)) })
+        {
+            var rounded = disk.Concat(new byte[(4096 - disk.Length % 4096) % 4096]).ToArray();
+            var sparse = Sparse(rounded);
+            Assert.True(sparse.Length < rounded.Length / 2);
+            var path = Write("system.img", sparse);
+            await AssertUnpacksAsync(path, "img", entries);
+            if (SevenZipExe is null)
+                continue;
+            // 7-Zip unpacks the disk itself.
+            var target = fx.NewFolder();
+            await Run7zAsync("x", "-y", "-tsparse", "-o" + target, path);
+            Assert.Equal(rounded, await File.ReadAllBytesAsync(Assert.Single(Directory.GetFiles(target)), Ct));
+        }
+    }
+
+    [Fact]
+    public async Task Damaged_sparse_images_are_refused()
+    {
+        var volume = Fat(Entries(), 16);
+        var sparse = Sparse(volume.Concat(new byte[(4096 - volume.Length % 4096) % 4096]).ToArray());
+        async Task<string> Refused(Action<byte[]> damage)
+        {
+            var bad = (byte[])sparse.Clone();
+            damage(bad);
+            return await RefusedAsync(Write("bad.img", bad), "img");
+        }
+        Assert.Contains("header is out of range", await Refused(b => b.AsSpan(12, 4).Clear()));
+        Assert.Contains("header is out of range", await Refused(b => b[12] = 2));
+        Assert.Contains("header is out of range", await Refused(b => b.AsSpan(12, 4).Fill(0xF0)));
+        Assert.Contains("header is out of range", await Refused(b => b.AsSpan(20, 4).Fill(0xFF)));
+        Assert.Contains("header is out of range", await Refused(b => b[8] = 4));
+        Assert.Contains("unknown type", await Refused(b => b[28] = 0xCF));
+        Assert.Contains("chunk of the sparse image is out of range", await Refused(b => b.AsSpan(32, 4).Fill(0x7F)));
+        Assert.Contains("chunk of the sparse image is out of range", await Refused(b => b.AsSpan(36, 4).Clear()));
+        Assert.Contains("chunk of the sparse image is out of range", await Refused(b => b.AsSpan(16, 4).Clear()));
+        Assert.Contains("cut short", await RefusedAsync(Write("short.img", sparse[..20]), "img"));
+        Assert.Contains("damaged", await RefusedAsync(Write("cut.img", sparse[..(sparse.Length / 2)]), "img"));
+        // 2^58 bytes of nothing: no file system, no memory asked for.
+        var huge = new byte[28 + 12];
+        sparse.AsSpan(0, 28).CopyTo(huge);
+        BitConverter.TryWriteBytes(huge.AsSpan(12), 1 << 26);
+        huge.AsSpan(16, 4).Fill(0xFF);
+        BitConverter.TryWriteBytes(huge.AsSpan(20), 1);
+        BitConverter.TryWriteBytes(huge.AsSpan(28), 0xCAC3);
+        huge.AsSpan(32, 4).Fill(0xFF);
+        huge[36] = 12;
+        await UnsupportedAsync(Write("huge.img", huge), "img");
+    }
+
+    // ───────── Refused ─────────
+
+    [Fact]
+    public async Task File_systems_filee_does_not_know_are_refused()
+    {
+        await UnsupportedAsync(Write("blank.img", new byte[1 << 20]), "img");
         // LZMA runs that aren't .xz streams (the only kind Apple's tools write), and block tables that overlap.
         var dmg = Dmg(Fat(Entries(), 12), [DmgRun.Raw], chunkSectors: 64);
         var lzma = Mish(dmg);
@@ -718,32 +901,16 @@ public class DiskImageTests(EngineFixture fx) : IClassFixture<EngineFixture>
             if (BinaryPrimitives.ReadUInt32BigEndian(lzma.AsSpan(204 + i * 40)) == 1)
                 BinaryPrimitives.WriteUInt32BigEndian(lzma.AsSpan(204 + i * 40), 0x80000008);
         }
-        Assert.Contains("LZMA", await NeedsSevenZipAsync(Write("lzma.dmg", WithMish(dmg, lzma)), "dmg"));
+        Assert.Contains("LZMA", await RefusedAsync(Write("lzma.dmg", WithMish(dmg, lzma)), "dmg"));
         var overlap = Mish(dmg);
         var raw = Enumerable.Range(0, BinaryPrimitives.ReadInt32BigEndian(overlap.AsSpan(200)))
             .Where(i => BinaryPrimitives.ReadUInt32BigEndian(overlap.AsSpan(204 + i * 40)) == 1).Take(2).ToArray();
         overlap.AsSpan(204 + raw[0] * 40 + 8, 8).CopyTo(overlap.AsSpan(204 + raw[1] * 40 + 8));
-        Assert.Contains("overlap", await NeedsSevenZipAsync(Write("overlap.dmg", WithMish(dmg, overlap)), "dmg"));
+        Assert.Contains("overlap", await RefusedAsync(Write("overlap.dmg", WithMish(dmg, overlap)), "dmg"));
     }
 
     [Fact]
-    public async Task With_7zip_what_filee_leaves_out_goes_to_7zip()
-    {
-        var sevenZip = Filee.Engines.Archives.SevenZip.Locate();
-        Assert.SkipUnless(sevenZip is not null, "The test is what 7-Zip does with what Filee leaves out (optional engine, not installed)");
-        // A disk with a classic HFS volume: unpacked by 7-Zip as a whole (it shows the volumes as files) instead of in
-        // part by Filee.
-        var hfs = new byte[1 << 20];
-        "BD"u8.CopyTo(hfs.AsSpan(1024));
-        var path = Write("hfs.img", Gpt(("data", Fat(Entries(ascii: true), 12)), ("old mac", hfs)));
-        Assert.Contains("HFS", await NeedsSevenZipAsync(path, "img"));
-        var scratch = Directory.CreateDirectory(Path.Combine(fx.NewFolder(), "scratch")).FullName;
-        var folder = await new ArchiveExtractor(sevenZip).ExtractAsync(path, "img", scratch, Ct);
-        Assert.NotEmpty(Directory.GetFiles(folder, "*", SearchOption.AllDirectories));
-    }
-
-    [Fact]
-    public async Task Without_7zip_a_bridge_disc_falls_back_to_its_iso9660_part()
+    public async Task A_bridge_disc_with_a_broken_udf_part_is_read_by_its_iso9660_part()
     {
         var image = Udf(Entries(), bridge: true);
         image.AsSpan(256 * 2048, 2048).Clear();

@@ -163,20 +163,15 @@ public partial class LocalizationTests
     }
 
     [Fact]
-    public void Seven_zip_is_named_in_its_refusal_and_its_package_in_every_language()
+    public void No_language_sends_the_user_to_7zip()
     {
-        // The archive engine refuses what only 7-Zip unpacks with this key while 7-Zip isn't installed; the package
-        // is offered in Settings → Engines and in Setup.
+        // Filee reads the archives itself: what it can't is refused with a key of its own, the feature behind it.
         foreach (var language in LocalizationService.Languages)
         {
             var translations = Load(language.Code);
-            foreach (var key in new[] { "error.archive_needs_7zip", "engines.package.7zip.name" })
-            {
-                Assert.True(translations.TryGetValue(key, out var value), $"{language.Code}:{key} is missing");
-                Assert.Contains("7-Zip", value, StringComparison.Ordinal);
-            }
-            Assert.True(translations.TryGetValue("engines.package.7zip.description", out var description), $"{language.Code}: no description");
-            Assert.Contains("PPMd", description, StringComparison.Ordinal);
+            Assert.True(translations.TryGetValue("error.archive_unsupported", out var refusal), $"{language.Code}: no refusal");
+            Assert.DoesNotContain("{0}", refusal, StringComparison.Ordinal);
+            Assert.DoesNotContain(translations, t => t.Value.Contains("7-Zip", StringComparison.OrdinalIgnoreCase));
         }
     }
 
@@ -194,7 +189,6 @@ public partial class LocalizationTests
                 Assert.Contains("LibreOffice", value, StringComparison.Ordinal);
             }
             Assert.Contains("Visio", translations["engine.drawing.description"], StringComparison.Ordinal);
-            Assert.Contains("7-Zip", translations["engine.archive.description"], StringComparison.Ordinal);
         }
     }
 

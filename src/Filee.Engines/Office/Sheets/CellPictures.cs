@@ -340,9 +340,32 @@ internal sealed class CellPictureFiles
         if (_names.TryGetValue(picture.Data, out var name))
             return name;
         var file = picture.Portable();
-        name = string.Create(CultureInfo.InvariantCulture, $"image{Files.Count + 1}.{file.Extension}");
-        Files.Add((name, file.Data));
-        return _names[picture.Data] = name;
+        return Add(picture.Data, file.Data, file.Extension);
+    }
+
+    /// <summary>The name of the file with a picture as a workbook had it, or null when it isn't one every spreadsheet program shows.</summary>
+    public string? Name(byte[] data)
+    {
+        if (_names.TryGetValue(data, out var name))
+            return name;
+        string? extension = data switch
+        {
+            [0x89, (byte)'P', (byte)'N', (byte)'G', ..] => "png",
+            [0xFF, 0xD8, 0xFF, ..] => "jpg",
+            [(byte)'G', (byte)'I', (byte)'F', (byte)'8', ..] => "gif",
+            [(byte)'B', (byte)'M', ..] => "bmp",
+            [0x01, 0, 0, 0, ..] when data.Length > 44 && data.AsSpan(40, 4).SequenceEqual(" EMF"u8) => "emf",
+            [0xD7, 0xCD, 0xC6, 0x9A, ..] => "wmf",
+            _ => null,
+        };
+        return extension is null ? null : Add(data, data, extension);
+    }
+
+    private string Add(byte[] key, byte[] data, string extension)
+    {
+        var name = string.Create(CultureInfo.InvariantCulture, $"image{Files.Count + 1}.{extension}");
+        Files.Add((name, data));
+        return _names[key] = name;
     }
 
     /// <summary>The MIME type of a file by its extension.</summary>
@@ -352,6 +375,8 @@ internal sealed class CellPictureFiles
         ".gif" => "image/gif",
         ".bmp" => "image/bmp",
         ".webp" => "image/webp",
+        ".emf" => "image/x-emf",
+        ".wmf" => "image/x-wmf",
         _ => "image/png",
     };
 }

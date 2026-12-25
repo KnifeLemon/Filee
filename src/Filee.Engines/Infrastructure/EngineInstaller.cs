@@ -6,10 +6,11 @@
 //  * MSIs (LibreOffice, calibre) are unpacked with an administrative install (msiexec /a): files only, no registry
 //    entries, no admin rights. Parts headless LibreOffice never uses (help, gallery, most dictionaries) are removed.
 //  * conda-forge packages (Ghostscript, the Microsoft C++ runtime) are zip files holding zstd-compressed tarballs;
-//    only their Windows binaries (Library/bin) are unpacked, with a managed decompressor (no 7-Zip, no installer).
+//    only their Windows binaries (Library/bin) are unpacked, with a managed decompressor (no installer).
 //  * NSIS installers (Tesseract) are unpacked with Filee's own NSIS reader (Archives/NsisReader), never run: the files
-//    the script puts in $INSTDIR, no registry entries, no 7-Zip.
-//  * 7-Zip's MSI keeps only its console program (7z.exe, 7z.dll) with its licence and readme.
+//    the script puts in $INSTDIR, no registry entries.
+//  * Linux AppImages (Mayo) are unpacked with Filee's own SquashFS reader (Archives/AppImage), never run: no FUSE needed, and a full
+//    disk is an error. Only their usr folder is kept, which holds the program and its libraries.
 //  * A marker file with the component's hash records what is installed, so an engines.json update is detected.
 //  * Without internet the same files can come from a folder instead (#447): saved by Filee on another computer
 //    (SaveFilesAsync) or downloaded there by hand. They are copied and checked against the same SHA-256 first.
@@ -285,9 +286,10 @@ public sealed class EngineInstaller
 
     /// <summary>
     /// Folders of components Filee no longer downloads, relative to the engines folder: the Java runtime and the
-    /// H2Orestart extension LibreOffice needed to open HWP / HWPX, which Filee reads itself now.
+    /// H2Orestart extension LibreOffice needed to open HWP / HWPX, and 7-Zip for rare archives, all of which Filee reads
+    /// itself now.
     /// </summary>
-    internal static readonly string[] RetiredFolders = ["jre", Path.Combine("libreoffice", "share", "extensions", "H2Orestart")];
+    internal static readonly string[] RetiredFolders = ["jre", "7zip", Path.Combine("libreoffice", "share", "extensions", "H2Orestart")];
 
     /// <summary>
     /// Removes what an earlier Filee installed for <see cref="RetiredFolders"/> (only folders with its marker file).
@@ -744,6 +746,10 @@ public sealed class EngineInstaller
                     TrimTesseract(staging);
                     Replace(component.Id, staging);
                     break;
+                case "appimage":
+                    await UnpackAppImageAsync(component.Id, file, staging, cancellationToken);
+                    Replace(component.Id, staging);
+                    break;
                 default:
                     throw new NotSupportedException($"Unknown engine package kind '{component.Kind}'.");
             }
@@ -752,10 +758,22 @@ public sealed class EngineInstaller
 
     /// <summary>
     /// Writes what an NSIS installer (Tesseract's Windows build) puts in $INSTDIR into <paramref name="target"/>, without
-    /// running it: Filee's own reader, no 7-Zip.
+    /// running it.
     /// </summary>
     internal static Task UnpackNsisAsync(string installer, string target, CancellationToken cancellationToken) =>
         Task.Run(() => Archives.NsisReader.Extract(installer, target, Archives.NsisScope.InstallDir, cancellationToken), cancellationToken);
+
+    /// <summary>
+    /// Writes the usr folder of an AppImage into <paramref name="target"/>, without running it: the files with their Unix
+    /// permissions and the links between them.
+    /// </summary>
+    internal async Task UnpackAppImageAsync(string id, string file, string target, CancellationToken cancellationToken)
+    {
+        var left = await Task.Run(() => Archives.AppImage.Extract(file, "usr", target, cancellationToken), cancellationToken);
+        if (left.Count > 0)
+            _logger.LogInformation("Left out {Count} links of the {Id} package that lead outside it: {Links}", left.Count, id, string.Join(", ", left.Take(5)));
+        EnsureExecutablePrograms(id, target);
+    }
 
     internal static async Task UnpackTarAsync(string file, string target, string kind, CancellationToken cancellationToken)
     {
@@ -842,12 +860,6 @@ public sealed class EngineInstaller
         }
     }
 
-    /// <summary>The component id of 7-Zip in engines.json.</summary>
-    private const string SevenZipComponent = "7zip";
-
-    /// <summary>Files of 7-Zip's MSI that are kept: the console program, the codecs it loads, its licence and readme.</summary>
-    private static readonly HashSet<string> SevenZipFiles = new(["7z.exe", "7z.dll", "License.txt", "readme.txt"], StringComparer.OrdinalIgnoreCase);
-
     /// <summary>
     /// The folder to keep from an administratively installed MSI, which lays files out as they would be installed
     /// (PFiles64\...): LibreOffice's folder with program/ and share/ (trimmed, with its C++ runtime copied into
@@ -855,18 +867,6 @@ public sealed class EngineInstaller
     /// </summary>
     private static string MsiProgramFolder(string id, string staging)
     {
-        if (id == SevenZipComponent)
-        {
-            var program = Directory.EnumerateFiles(staging, "7z.exe", SearchOption.AllDirectories).FirstOrDefault()
-                          ?? throw new InvalidDataException("7z.exe not found in the 7-Zip package.");
-            var folder = Path.GetDirectoryName(program)!;
-            // The file manager, the GUI, help and translations are not used.
-            foreach (var file in Directory.EnumerateFiles(folder).Where(f => !SevenZipFiles.Contains(Path.GetFileName(f))).ToList())
-                File.Delete(file);
-            foreach (var sub in Directory.EnumerateDirectories(folder).ToList())
-                Directory.Delete(sub, recursive: true);
-            return folder;
-        }
         if (id == "calibre")
         {
             var convert = Directory.EnumerateFiles(staging, "ebook-convert.exe", SearchOption.AllDirectories).FirstOrDefault()

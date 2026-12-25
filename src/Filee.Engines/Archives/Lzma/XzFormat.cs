@@ -9,6 +9,17 @@ internal static class XzFormat
 
     public const long Lzma2FilterId = 0x21;
 
+    // The filters that may stand before LZMA2 (The .xz File Format, section 5.3).
+    public const long DeltaFilterId = 0x03;
+    public const long X86FilterId = 0x04;
+    public const long PowerPcFilterId = 0x05;
+    public const long Ia64FilterId = 0x06;
+    public const long ArmFilterId = 0x07;
+    public const long ArmThumbFilterId = 0x08;
+    public const long SparcFilterId = 0x09;
+    public const long Arm64FilterId = 0x0A;
+    public const long RiscVFilterId = 0x0B;
+
     public const int CheckNone = 0;
     public const int CheckCrc32 = 1;
     public const int CheckCrc64 = 4;

@@ -38,6 +38,9 @@ internal sealed class Workbook
     /// <summary>The workbook's defined names and the formulas they stand for, for the formulas of conditional formats.</summary>
     public Dictionary<string, string> Names { get; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Those of <see cref="Names"/> that nobody sees: other spreadsheets don't get them.</summary>
+    public HashSet<string> HiddenNames { get; } = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Shows values (<see cref="SheetCell.Value"/>) in number formats a conditional format gives them.</summary>
     public NumberFormatter Formatter { get; set; } = new();
 
@@ -127,10 +130,10 @@ internal sealed class Worksheet(string name)
     /// <summary>0-based rows that start a new printed page (page breaks set in Excel: Page Layout → Breaks).</summary>
     public SortedSet<int> RowBreaks { get; } = [];
 
-    // ───────────── Printing (SheetPrinter); the writers to other spreadsheet formats leave these out ─────────────
+    // ───────────── Printing (SheetPrinter, and the writers to other spreadsheet formats) ─────────────
 
     /// <summary>Paper, margins, scaling, print options, headers and footers (Page Layout → Page Setup).</summary>
-    public SheetPageSetup PageSetup { get; set; } = new();
+    public SheetPageSetup PageSetup { get; set; } = SheetPageSetup.Unset;
 
     /// <summary>The print area (Page Layout → Print Area), one or more ranges printed one after the other; empty = the used range.</summary>
     public List<CellRange> PrintArea { get; } = [];
@@ -180,6 +183,17 @@ internal sealed class Worksheet(string name)
     /// <summary>Pictures and shapes placed on the sheet, in drawing order (the last one on top).</summary>
     public List<SheetDrawing> Drawings { get; } = [];
 
+    /// <summary>Those of <see cref="Names"/> that nobody sees.</summary>
+    public HashSet<string> HiddenNames { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The sheet's own filter, its tables (whose looks are in the cells already) and its data validations; read for another spreadsheet.</summary>
+    public SheetFilter? Filter { get; set; }
+    public List<SheetDataTable> DataTables { get; } = [];
+    public List<SheetValidation> Validations { get; } = [];
+
+    /// <summary>The ranges of all of them, as SheetValidations.Add counts them.</summary>
+    public int ValidationRanges { get; set; }
+
     /// <summary>
     /// The notes on cells (Excel's comments, Calc's annotations), in the file's order; printed when
     /// <see cref="SheetPageSetup.Comments"/> asks for them.
@@ -194,6 +208,9 @@ internal sealed class Worksheet(string name)
 
     /// <summary>The chart of a chart sheet (<see cref="Workbook.ChartSheets"/>), printed alone on one page; null for a worksheet.</summary>
     public Charts.Chart? Chart { get; set; }
+
+    /// <summary>What reads <see cref="Chart"/> again with the workbook's cells (<see cref="SheetChart.Uncached"/>).</summary>
+    public UncachedChart? UncachedChart { get; set; }
 
     /// <summary>
     /// Where a chart sheet's chart is anchored (its absolute anchor: points from the corner of the area inside the
@@ -394,7 +411,14 @@ internal enum CellSpecialAlign
 }
 
 /// <summary>A linear gradient: the angle in degrees (0 = left to right) and colour stops by position from 0 to 1.</summary>
-internal sealed record CellGradient(double Degree, IReadOnlyList<(double Position, string Color)> Stops);
+internal sealed record CellGradient(double Degree, IReadOnlyList<(double Position, string Color)> Stops)
+{
+    /// <summary>
+    /// A gradient from a rectangle inside the cell (its edges as fractions from the cell's left and top) out to the
+    /// edges, or null for a linear one. Only the writers use it: the printer draws a linear one.
+    /// </summary>
+    public (double Left, double Right, double Top, double Bottom)? Inner { get; init; }
+}
 
 /// <summary>A piece of a rich-text cell in its own font (null members: the cell's).</summary>
 internal sealed record CellRun(string Text)
@@ -441,6 +465,26 @@ internal abstract record SheetDrawing(int Row, int Column, double OffsetX, doubl
     /// the two apart. Null when the file doesn't say.
     /// </summary>
     public (double Width, double Height)? Size { get; init; }
+
+    // For the spreadsheet writers: read only when a workbook is read whole.
+
+    /// <summary>The object's name, or null.</summary>
+    public string? Name { get; init; }
+
+    /// <summary>The text that describes the object for people who can't see it, or null.</summary>
+    public string? Description { get; init; }
+
+    /// <summary>The object is there but not shown.</summary>
+    public bool Hidden { get; init; }
+
+    /// <summary>The object is shown on the sheet but not printed.</summary>
+    public bool NotPrinted { get; init; }
+
+    /// <summary>A drawing between two cells that moves with them, but keeps its size when theirs change (Excel's way with pictures).</summary>
+    public bool KeepsSize { get; init; }
+
+    /// <summary>The object's place from back to front where the file counts them (OpenDocument); those without stay in order.</summary>
+    public int Order { get; init; }
 }
 
 /// <summary>A picture on a sheet.</summary>
@@ -457,7 +501,16 @@ internal sealed record SheetPicture(byte[] Data, int Row, int Column, double Off
 
 /// <summary>A chart on a sheet (a graphic frame of a chart part), drawn by ChartDrawer.</summary>
 internal sealed record SheetChart(Charts.Chart Chart, int Row, int Column, double OffsetX, double OffsetY, double Width, double Height)
-    : SheetDrawing(Row, Column, OffsetX, OffsetY, Width, Height);
+    : SheetDrawing(Row, Column, OffsetX, OffsetY, Width, Height)
+{
+    /// <summary>What reads the chart again with the workbook's cells, when the file has no values for some of its references.</summary>
+    public UncachedChart? Uncached { get; init; }
+}
+
+/// <summary>A chart whose file leaves values to the program that opens it.</summary>
+/// <param name="References">The references without values.</param>
+/// <param name="Read">Reads the chart with the cells the workbook gives.</param>
+internal sealed record UncachedChart(IReadOnlyList<string> References, Func<Charts.ChartCellLookup, Charts.Chart?> Read);
 
 /// <summary>A preset shape on a sheet (rectangle, oval, line, arrow, ...), filled and outlined in one colour each.</summary>
 /// <param name="Preset">The a:prstGeom name, one <see cref="Slides.PresetShapes"/> draws.</param>
@@ -478,6 +531,11 @@ internal sealed record SheetShape(string Preset, int Row, int Column, double Off
 
     /// <summary>A dashed outline's dashes and gaps as multiples of its width, or null for a solid one.</summary>
     public float[]? Dash { get; init; }
+
+    /// <summary>The marks at a line's ends; read only for the spreadsheet writers (whole workbooks), the printer draws none.</summary>
+    public Engines.Slides.LineEnd Head { get; init; }
+
+    public Engines.Slides.LineEnd Tail { get; init; }
 
     /// <summary>
     /// An outline of the shape's own (a freeform shape) instead of the preset: the paths for a box of the given width

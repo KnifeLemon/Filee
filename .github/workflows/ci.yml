@@ -149,7 +149,7 @@ jobs:
           esac
 
   # The metadata writer on Linux, with the Perl ExifTool pinned in engines.json (the Windows builds above are its Windows side),
-  # and the exact seeks of the video tools with Ubuntu's FFmpeg (no other job has FFmpeg, so they skip there).
+  # exact seeks of the video tools with Ubuntu's FFmpeg, and STEP conversion with the pinned Mayo AppImage.
   metadata-linux:
     name: metadata (linux-x64)
     needs: changes
@@ -166,7 +166,7 @@ jobs:
       # Ubuntu's FFmpeg pulls in about a hundred packages. The runner's man-db trigger rebuilds the manual index after
       # them (minutes on its own), and a slow mirror has stalled the step past the job's limit, so: no man-db update,
       # no recommends, apt timeouts and retries, and a step limit that fails fast instead of eating the job's.
-      - name: FFmpeg for the video test
+      - name: FFmpeg for the video test, system libraries for Mayo
         timeout-minutes: 12
         run: |
           set -euo pipefail
@@ -174,7 +174,8 @@ jobs:
           apt="-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Dpkg::Use-Pty=0"
           for attempt in 1 2 3; do
             if sudo timeout 240 apt-get $apt update -q &&
-               sudo DEBIAN_FRONTEND=noninteractive timeout 420 apt-get $apt install -y -q --no-install-recommends ffmpeg; then
+               sudo DEBIAN_FRONTEND=noninteractive timeout 420 apt-get $apt install -y -q --no-install-recommends ffmpeg \
+                 libgl1 libx11-6 libfontconfig1 libfreetype6; then
               break
             fi
             [ "$attempt" = 3 ] && exit 1
@@ -221,3 +222,17 @@ jobs:
           tar -xJf "$RUNNER_TEMP/ffmpeg.tar.xz" -C engines/ffmpeg --strip-components=1
           engines/ffmpeg/bin/ffmpeg -hide_banner -version | sed -n 1p
           dotnet test tests/Filee.Engines.Tests -c Release --no-build --filter "FullyQualifiedName~ExactSeekTests"
+
+      # Filee's own installer unpacks the AppImage (Archives/AppImage), so this also tests its SquashFS reader on a real one.
+      - name: Test STEP conversion with Filee's Mayo
+        env:
+          FILEE_TEST_MAYO: required
+        run: |
+          set -euo pipefail
+          url=$(jq -r '.platforms."linux-x64".components.mayo.url' src/Filee.Engines/Infrastructure/engines.json)
+          mkdir "$RUNNER_TEMP/mayo"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/mayo/$(basename "$url")" "$url"
+          FILEE_DATA_DIR="$RUNNER_TEMP/filee" dotnet run --project src/Filee.Cli -c Release -- engines install mayo --from "$RUNNER_TEMP/mayo"
+          mkdir -p engines
+          mv "$RUNNER_TEMP/filee/engines/mayo" engines/mayo
+          dotnet test tests/Filee.Engines.Tests -c Release --no-build --filter "FullyQualifiedName~MayoTests"

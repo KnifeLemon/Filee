@@ -97,7 +97,7 @@ public sealed class LibreOfficeTableTests(EngineFixture fx) : IClassFixture<Engi
     /// <summary>Data, maps and e-mails (a Word backup and an Access database, which are opened first, are like them): their slides, DOC and PPT go through a text that only LibreOffice makes them of.</summary>
     private static readonly HashSet<string> ThroughText =
     [
-        "eml", "msg", "json", "jsonl", "yaml", "toml", "xml", "vcf", "har", "ics", "plist", "geojson", "kml", "kmz", "gpx", "shp", "fit", "osm", "gpkg", "rtz",
+        "eml", "msg", "json", "jsonl", "yaml", "toml", "xml", "vcf", "har", "ics", "ris", "plist", "geojson", "kml", "kmz", "gpx", "shp", "fit", "osm", "gpkg", "rtz",
     ];
 
     [Fact]

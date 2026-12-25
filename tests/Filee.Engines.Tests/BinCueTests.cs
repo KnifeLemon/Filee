@@ -19,12 +19,6 @@ public class BinCueTests(EngineFixture fx) : IClassFixture<EngineFixture>
 
     private static Preset Extract => BuiltInData.CreatePresets().Single(p => p.Id == "extract");
 
-    private void SkipWithout7Zip()
-    {
-        var engine = fx.Converters.Single(c => c.Id == "archive");
-        Assert.SkipUnless(fx.Catalog.StatusOf(engine).IsAvailable, "7-Zip not found (pwsh build/fetch-engines.ps1 -Only 7zip)");
-    }
-
     // ───────── Routes ─────────
 
     [Fact]
@@ -58,7 +52,6 @@ public class BinCueTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [InlineData("MODE2/2336")]
     public async Task Single_data_track_converts_byte_identically_to_iso(string mode)
     {
-        SkipWithout7Zip();
         var dir = fx.NewFolder();
         var (_, originalIso) = await MakeReferenceIsoAsync(dir);
         var binPath = Path.Combine(dir, "disc.bin");
@@ -83,7 +76,6 @@ public class BinCueTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [Fact]
     public async Task Cue_extracts_to_folder_and_repacks_to_zip_through_iso()
     {
-        SkipWithout7Zip();
         var dir = fx.NewFolder();
         var (tree, originalIso) = await MakeReferenceIsoAsync(dir);
         var expected = Snapshot(tree);
@@ -115,7 +107,6 @@ public class BinCueTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [Fact]
     public async Task Nonzero_index_01_skips_pregap_sectors_and_ignores_index_00()
     {
-        SkipWithout7Zip();
         var dir = fx.NewFolder();
         var (_, originalIso) = await MakeReferenceIsoAsync(dir);
         // 00:02:05 = 2 * 75 + 5 = 155 leading sectors before INDEX 01.
@@ -147,7 +138,6 @@ public class BinCueTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [Fact]
     public async Task Unquoted_name_lowercase_keywords_utf8_bom_and_stale_absolute_paths_all_work()
     {
-        SkipWithout7Zip();
         var dir = fx.NewFolder();
         var (_, originalIso) = await MakeReferenceIsoAsync(dir);
         var wrapped = WrapSectors(originalIso, "MODE1/2352");
@@ -284,7 +274,6 @@ public class BinCueTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [Fact]
     public async Task Multi_track_disc_with_audio_is_refused_and_writes_nothing()
     {
-        SkipWithout7Zip();
         var dir = fx.NewFolder();
         var (_, originalIso) = await MakeReferenceIsoAsync(dir);
         await File.WriteAllBytesAsync(Path.Combine(dir, "ps1.bin"), WrapSectors(originalIso, "MODE2/2352"), Ct);
@@ -306,7 +295,6 @@ public class BinCueTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [Fact]
     public async Task Missing_bin_is_refused_and_writes_nothing()
     {
-        SkipWithout7Zip();
         var dir = fx.NewFolder();
         var cuePath = Path.Combine(dir, "missing.cue");
         await File.WriteAllTextAsync(cuePath, """
@@ -325,7 +313,6 @@ public class BinCueTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [InlineData("MODE2/2336", 0)]
     public async Task Mode2_form2_sector_is_refused_and_deletes_output(string mode, int subheaderOffset)
     {
-        SkipWithout7Zip();
         var dir = fx.NewFolder();
         var (_, originalIso) = await MakeReferenceIsoAsync(dir);
         var bin = WrapSectors(originalIso, mode);
@@ -350,7 +337,6 @@ public class BinCueTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [Fact]
     public async Task Non_iso_payload_is_refused_and_deletes_output()
     {
-        SkipWithout7Zip();
         var dir = fx.NewFolder();
         var junk = new byte[20 * 2048];
         new Random(123).NextBytes(junk);
@@ -371,7 +357,6 @@ public class BinCueTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [Fact]
     public async Task A_refused_conversion_leaves_an_image_it_would_overwrite_as_it_was()
     {
-        SkipWithout7Zip();
         var dir = fx.NewFolder();
         var junk = new byte[20 * 2048];
         new Random(7).NextBytes(junk);
@@ -392,7 +377,6 @@ public class BinCueTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [Fact]
     public async Task Truncated_bin_is_refused_and_writes_nothing()
     {
-        SkipWithout7Zip();
         var dir = fx.NewFolder();
         var (_, originalIso) = await MakeReferenceIsoAsync(dir);
         var wrapped = WrapSectors(originalIso, "MODE1/2352");

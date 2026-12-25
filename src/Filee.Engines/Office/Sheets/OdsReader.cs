@@ -10,7 +10,8 @@
 // and the notes on cells (office:annotation: their text, and the box of a shown one) with the page style's print
 // option, for the printer: "annotations" lists them after the sheet, else the shown ones print in their boxes with the
 // drawings (as Calc prints a shown note with the drawing layer; not checked against Calc). Conditional
-// formats and sparklines: OdsConditionalFormats. Other objects are not read.
+// formats and sparklines: OdsConditionalFormats; filters, tables, validations and names for another spreadsheet:
+// OdsSheetData. Other objects are not read.
 //
 // A small file can stand for a huge sheet (repeats of rows, cells and spaces): the cells the repeats expand to, the
 // characters of all cells as repeated, and the merged areas are counted, and a file past a limit is refused.
@@ -57,6 +58,9 @@ internal sealed class OdsReader
 
     /// <summary>Points per character of column width (7 pixels of Calibri 11 at 96 dpi), as in the XLSX writer.</summary>
     internal const double PointsPerCharacter = 5.25;
+
+    /// <summary>Points per level of indent: three spaces of Calibri 11.</summary>
+    internal const double PointsPerIndent = 7.5;
 
     private readonly Dictionary<(string Family, string Name), XElement> _styles = [];
     private readonly Dictionary<string, XElement> _dataStyles = [];
@@ -108,6 +112,9 @@ internal sealed class OdsReader
     /// <summary>The spreadsheet goes to another one: what only spreadsheets keep is read too.</summary>
     private bool _whole;
 
+    /// <summary>Reads what sheets have for working with their cells; for another spreadsheet.</summary>
+    private OdsSheetData? _data;
+
     /// <summary>The sheets' names, for links to a sheet.</summary>
     private HashSet<string> _sheetNames = [];
 
@@ -135,7 +142,9 @@ internal sealed class OdsReader
         if (whole)
         {
             Calculation(spreadsheet.Element(Table + "calculation-settings"), book);
-            book.LeaveOut(SpreadsheetConverter.ValidationPart, spreadsheet.Elements(Table + "content-validations").Elements(Table + "content-validation").Count());
+            reader._data = new OdsSheetData(book, spreadsheet);
+            if (zip.Entries.Any(e => OdsSheetData.IsMacro(e.FullName)))
+                book.LeaveOut(SpreadsheetConverter.MacrosPart);
             reader._sheetNames = [.. spreadsheet.Elements(Table + "table").Select(table => (string?)table.Attribute(Table + "name") ?? "Sheet")];
         }
         if (reader._defaultCellStyle?.Element(Style + "text-properties") is { } font)
@@ -152,6 +161,7 @@ internal sealed class OdsReader
                 && OdsFormula.Reference(address) is { } cells)
                 book.Names[text] = cells;
         }
+        reader._data?.Names(spreadsheet, book.Names, book.HiddenNames);
         var hidden = new List<XElement>();
         foreach (var table in spreadsheet.Elements(Table + "table"))
         {
@@ -169,9 +179,12 @@ internal sealed class OdsReader
             var sheet = reader.ReadTable(table);
             sheet.Visibility = hides ? SheetVisibility.Hidden : SheetVisibility.Visible;
             sheet.PageSetup = reader.PageSetup((string?)tableStyle?.Attribute(Style + "master-page-name") ?? "Default");
+            sheet.RightToLeft = whole && (string?)tableStyle?.Element(Style + "table-properties")?.Attribute(Style + "writing-mode") == "rl-tb";
             sheet.PrintArea.AddRange(PrintRanges((string?)table.Attribute(Table + "print-ranges")));
             book.Sheets.Add(sheet);
+            reader._data?.Names(table, sheet.Names, sheet.HiddenNames);
         }
+        reader._data?.Filters();
         // Each chart goes where it was among the sheet's drawings (the charts placed before it moved that place on).
         var placed = new Dictionary<Worksheet, int>();
         foreach (var (frame, row, column, sheet, position) in reader._chartFrames)
@@ -179,6 +192,18 @@ internal sealed class OdsReader
             var before = placed.GetValueOrDefault(sheet);
             if (reader.PlaceChart(frame, row, column, sheet, Math.Min(position + before, sheet.Drawings.Count)))
                 placed[sheet] = before + 1;
+            else if (whole)
+                book.LeaveOut(frame.Element(Draw + "object") is { } other && reader.IsChart(other) ? SpreadsheetConverter.ChartsPart : SheetDrawingLosses.ObjectsPart);
+        }
+        // The cells' drawings come row by row; what lies over what is in their numbers.
+        foreach (var sheet in whole ? book.Sheets : [])
+        {
+            if (sheet.Drawings.Exists(d => d.Order != 0))
+            {
+                var ordered = sheet.Drawings.OrderBy(d => d.Order).ToList();
+                sheet.Drawings.Clear();
+                sheet.Drawings.AddRange(ordered);
+            }
         }
         // Hidden sheets are read only when a conditional format's formula points to them.
         if (hidden.Count > 0 && ConditionalFormatting.SheetsPointedTo(book) is { Count: > 0 } wanted)
@@ -236,6 +261,10 @@ internal sealed class OdsReader
                 _dataStyles[name] = element;
             else if (element.Name == Draw + "gradient" && (string?)element.Attribute(Draw + "name") is { } gradientName)
                 _gradients[gradientName] = element;
+            else if (_whole && element.Name == Draw + "fill-image" && (string?)element.Attribute(Draw + "name") is { } imageName)
+                _styles[(OdsDrawing.FillImage, imageName)] = element;
+            else if (_whole && element.Name == Text + "list-style" && name is not null)
+                _styles[(OdsDrawing.ListStyle, name)] = element;
         }
     }
 
@@ -311,7 +340,7 @@ internal sealed class OdsReader
     {
         if (!_masterPages.TryGetValue(masterName, out var master)
             || (string?)master.Attribute(Style + "page-layout-name") is not { } layoutName || !_pageLayouts.TryGetValue(layoutName, out var layout))
-            return new SheetPageSetup();
+            return SheetPageSetup.Unset;
         var page = layout.Element(Style + "page-layout-properties");
         double Length(XElement? element, string name, double fallback) => Points((string?)element?.Attribute(Fo + name)) is { } points and >= 0 and < 14_400 ? points : fallback;
         var setup = new SheetPageSetup();
@@ -392,32 +421,61 @@ internal sealed class OdsReader
         };
     }
 
-    /// <summary>The paragraphs of a header region as Excel codes: text (ampersands doubled) and the fields.</summary>
-    private static string? HeaderCode(XElement? region)
+    /// <summary>
+    /// The paragraphs of a header region as Excel codes: text (ampersands doubled) and the fields; for another
+    /// spreadsheet with the fonts too.
+    /// </summary>
+    private string? HeaderCode(XElement? region)
     {
         if (region is null)
             return null;
         var sb = new StringBuilder();
+        var written = new HeaderPiece("", HeaderField.None, 0, false, false, false, false, false, 0, null, null, null);
+        var plain = written;
         var paragraphs = region.Elements(Text + "p").ToList();
         for (var i = 0; i < paragraphs.Count && sb.Length < MaxHeaderCharacters; i++)
         {
             if (i > 0)
                 sb.Append('\n');
-            HeaderInline(paragraphs[i], sb);
+            HeaderInline(paragraphs[i], sb, plain, ref written);
         }
+        HeaderFooterText.Switch(sb, written, plain, _book!.DefaultFontSize); // the next region starts afresh
         if (sb.Length > MaxHeaderCharacters)
             sb.Length = MaxHeaderCharacters;
         return sb.ToString();
     }
 
-    private static void HeaderInline(XElement element, StringBuilder sb)
+    /// <param name="font">The font of the element's text.</param>
+    /// <param name="written">The font the codes so far have switched to.</param>
+    private void HeaderInline(XElement element, StringBuilder sb, HeaderPiece font, ref HeaderPiece written)
     {
+        if (_whole && Find("text", (string?)element.Attribute(Text + "style-name")) is { } style)
+        {
+            var props = new StyleProperties();
+            props.Apply(style);
+            var run = props.ToRun();
+            font = font with
+            {
+                Bold = run.Bold ?? font.Bold,
+                Italic = run.Italic ?? font.Italic,
+                Underline = run.Underline ?? font.Underline,
+                Strike = run.Strike ?? font.Strike,
+                Script = run.Script ?? font.Script,
+                Font = run.FontName ?? font.Font,
+                Size = run.FontSize ?? font.Size,
+                Color = run.Color ?? font.Color,
+            };
+        }
         foreach (var node in element.Nodes())
         {
             if (sb.Length >= MaxHeaderCharacters)
                 return;
-            if (node is XText text)
+            if (node is XText { Value.Length: > 0 } text)
+            {
+                HeaderFooterText.Switch(sb, written, font, _book!.DefaultFontSize);
+                written = font;
                 sb.Append(text.Value.Replace("&", "&&", StringComparison.Ordinal));
+            }
             else if (node is XElement child)
             {
                 var code = child.Name.LocalName switch
@@ -425,7 +483,7 @@ internal sealed class OdsReader
                     "page-number" => "&P",
                     "page-count" => "&N",
                     "sheet-name" => "&A",
-                    "file-name" => (string?)child.Attribute(Text + "display") == "full" ? "&Z&F" : "&F",
+                    "file-name" => (string?)child.Attribute(Text + "display") switch { "full" => "&Z&F", "path" when _whole => "&Z", _ => "&F" },
                     "title" => "&F",
                     "date" => "&D",
                     "time" => "&T",
@@ -434,9 +492,15 @@ internal sealed class OdsReader
                     _ => null,
                 };
                 if (code is not null && child.Name.Namespace == Text)
+                {
+                    HeaderFooterText.Switch(sb, written, font, _book!.DefaultFontSize);
+                    written = font;
                     sb.Append(code);
+                }
                 else
-                    HeaderInline(child, sb);
+                {
+                    HeaderInline(child, sb, font, ref written);
+                }
             }
         }
     }
@@ -622,8 +686,7 @@ internal sealed class OdsReader
             _ => CellVerticalAlign.Bottom,
         };
 
-        // Excel's indent level is three spaces (about 7.5 pt of Calibri 11).
-        private int Indent => _indent is > 0 and < 2000 ? (int)Math.Round(_indent.Value / 7.5) : 0;
+        private int Indent => _indent is > 0 and < 2000 ? (int)Math.Round(_indent.Value / PointsPerIndent) : 0;
 
         public CellStyle ToCellStyle() => new()
         {
@@ -749,7 +812,7 @@ internal sealed class OdsReader
         var name = (string?)table.Attribute(Table + "name") ?? "Sheet";
         var sheet = new Worksheet(name) { WidthsInPoints = true };
         var drawings = new OdsDrawing(_zip!, read: true, styleName => Find("graphic", styleName), _defaultGraphicStyle,
-            (family, styleName) => Find(family, styleName), gradientName => _gradients.GetValueOrDefault(gradientName));
+            (family, styleName) => Find(family, styleName), gradientName => _gradients.GetValueOrDefault(gradientName), _whole ? _book : null);
         // Frames and shapes anchored to the sheet (table:shapes) sit from its top-left corner.
         foreach (var element in table.Element(Table + "shapes")?.Elements() ?? [])
             Drawing(element, 0, 0, sheet, drawings);
@@ -894,7 +957,8 @@ internal sealed class OdsReader
         }
         sheet.Drawings.AddRange(drawings.Drawings);
         _conditional.Finish(table, sheet);
-        sheet.FrozenRows = _frozenRows.TryGetValue(name, out var frozen) ? frozen : headerRows;
+        _data?.Finish(table, sheet);
+        sheet.FrozenRows = _frozenRows.TryGetValue(name, out var frozen) ? frozen : _whole ? 0 : headerRows;
         if (firstHeaderRow is { } firstRow && lastHeaderRow is { } lastRow)
             sheet.TitleRows = (firstRow, lastRow);
         if (firstHeaderColumn is { } firstColumn && lastHeaderColumn is { } lastColumn)
@@ -988,7 +1052,13 @@ internal sealed class OdsReader
             to = (end.Top, end.Left, Math.Clamp(Points((string?)frame.Attribute(Table + "end-x")) ?? 0, 0, 100_000),
                 Math.Clamp(Points((string?)frame.Attribute(Table + "end-y")) ?? 0, 0, 100_000));
         }
-        sheet.Drawings.Insert(position, new SheetChart(chart, row, column, x, y, width, height) { To = to });
+        sheet.Drawings.Insert(position, new SheetChart(chart, row, column, x, y, width, height)
+        {
+            To = to,
+            Name = _whole ? (string?)frame.Attribute(Draw + "name") : null,
+            Description = _whole ? frame.Element(Svg + "desc")?.Value ?? frame.Element(Svg + "title")?.Value : null,
+            Order = _whole ? OdsDrawing.Order(frame) ?? 0 : 0,
+        });
         return true;
     }
 
@@ -1021,6 +1091,23 @@ internal sealed class OdsReader
         catch (InvalidDataException)
         {
             return null; // an object that isn't well-formed XML: left out, as other objects are
+        }
+    }
+
+    /// <summary>Whether an embedded object that wasn't read is a chart.</summary>
+    private bool IsChart(XElement embedded)
+    {
+        if (embedded.Element(Office + "document") is { } inline)
+            return Charts.OdfChartReader.IsChart(inline);
+        var href = (string?)embedded.Attribute(XLink + "href") ?? "";
+        href = (href.StartsWith("./", StringComparison.Ordinal) ? href[2..] : href).TrimEnd('/');
+        try
+        {
+            return _zip is not null && Charts.OdfChartReader.IsChart(Load(_zip, href + "/content.xml")?.Root);
+        }
+        catch (InvalidDataException)
+        {
+            return false;
         }
     }
 
@@ -1077,6 +1164,7 @@ internal sealed class OdsReader
                 var rowSpan = Math.Min(Repeat(element, "number-rows-spanned"), MaxRows);
                 var link = _whole ? LinkOf(element) : null;
                 var formula = _whole ? element.Attribute(Table + "formula") : null;
+                _data?.Cells((string?)element.Attribute(Table + "content-validation-name"), rowIndex, rows, c, count);
                 if (link is not null && formula is not null && !element.Descendants(Text + "a").Any())
                     formula = null; // the formula is the link
                 if (cell is not null || columnSpan > 1 || rowSpan > 1 || formula is not null)

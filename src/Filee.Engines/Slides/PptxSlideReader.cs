@@ -819,7 +819,7 @@ internal sealed partial class PptxSlideReader
                 fill = context.Colors.Color(element, placeholder) is { } color ? new SolidFill(color) : null;
                 return true;
             case "gradFill":
-                fill = Gradient(context, element, placeholder);
+                fill = Gradient(context.Colors, element, placeholder);
                 return true;
             case "blipFill":
                 fill = PictureFill(context, part, element);
@@ -837,10 +837,11 @@ internal sealed partial class PptxSlideReader
         }
     }
 
-    private static GradientFill? Gradient(SlideContext context, XElement gradient, SKColor? placeholder)
+    /// <summary>An a:gradFill; null without stops.</summary>
+    internal static GradientFill? Gradient(DrawingColors colors, XElement gradient, SKColor? placeholder)
     {
         var stops = gradient.Element(A + "gsLst")?.Elements(A + "gs").Take(MaxGradientStops)
-            .Select(gs => new GradientStop((float)Math.Clamp(Number(gs.Attribute("pos")) / 100000, 0, 1), context.Colors.Color(gs, placeholder) ?? SKColors.Black))
+            .Select(gs => new GradientStop((float)Math.Clamp(Number(gs.Attribute("pos")) / 100000, 0, 1), colors.Color(gs, placeholder) ?? SKColors.Black))
             .OrderBy(s => s.Position)
             .ToList() ?? [];
         if (stops.Count == 0)
@@ -1013,7 +1014,7 @@ internal sealed partial class PptxSlideReader
         _ => null,
     };
 
-    private static LineEnd End(XElement? end)
+    internal static LineEnd End(XElement? end)
     {
         var kind = (string?)end?.Attribute("type") switch
         {

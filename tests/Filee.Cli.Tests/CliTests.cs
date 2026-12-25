@@ -2139,7 +2139,7 @@ public sealed class CliTests : IDisposable
     public async Task Engine_hints_exclude_unsupported_and_nonpackage_converters()
     {
         var source = Input("md");
-        foreach (var id in new[] { "archive", "pdfium", "wic", "vision", "7zip", "vcruntime" })
+        foreach (var id in new[] { "archive", "pdfium", "wic", "vision", "vcruntime" })
         {
             var catalog = new ConverterCatalog([new ControlledConverter(id, false, [new("md", "pptx")])]);
             var (_, formats, _) = await RunWith(catalog, "formats", "md", "--json");
@@ -2163,18 +2163,17 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
-    public async Task An_archive_only_7zip_unpacks_names_the_7zip_package()
+    public async Task An_archive_filee_does_not_read_names_the_feature_and_no_package()
     {
         var archive = new ControlledConverter("archive", true, [new("cab", "zip")])
         {
-            Convert = (_, _) => throw new ConversionRefusedException("error.archive_needs_7zip", "Quantum-compressed cabinets"),
+            Convert = (_, _) => throw new ConversionRefusedException("error.archive_unsupported", "LHA method -pm2-"),
         };
         var (_, output, _) = await RunWith(new([archive]), "convert", Input("cab", "MSCF"), "--to", "zip", "--json");
         var file = FileResultOf(output);
-        Assert.Equal("error.archive_needs_7zip", file.GetProperty("errorKey").GetString());
-        Assert.Equal(["7zip"], Strings(file.GetProperty("needsEngines")));
-        Assert.Contains("7-Zip", file.GetProperty("error").GetString());
-        Assert.Contains("Quantum", file.GetProperty("error").GetString());
+        Assert.Equal("error.archive_unsupported", file.GetProperty("errorKey").GetString());
+        Assert.False(file.TryGetProperty("needsEngines", out _));
+        Assert.Contains("-pm2-", file.GetProperty("error").GetString());
     }
 
     [Fact]
@@ -2342,7 +2341,6 @@ public sealed class CliTests : IDisposable
         }
         else
         {
-            // 7-Zip adds no engine of its own (it helps the archive engine), so it has no converter here.
             var catalog = new ConverterCatalog(EngineDownloads.Packages.Where(p => p.ConverterIds.Count > 0).Select(p => Package(p.Id, false)));
             Assert.Equal(packageIds.Order(), catalog.All.Select(c => c.Id).Order());
             Assert.All(catalog.All, c => Assert.False(catalog.StatusOf(c).IsAvailable));
