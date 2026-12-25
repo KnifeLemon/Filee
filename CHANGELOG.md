@@ -25,6 +25,7 @@ ko: 변환이 끝나는 순간 기록 파일을 저장하지 못하면 다음 �
 ko: 포토샵에서 레이어째 저장한 TIFF가 여러 장으로 나뉘지 않고 한 장으로 변환돼요
 ko: PDF 압축이 도면과 벡터 그림이 많은 PDF도 더 작게 줄여요
 ko: 셀을 넘치는 긴 글이나 이모지가 있어도 PDF의 표가 워드에서 표로 남아요
+ko: 우르두어 PDF를 워드나 텍스트로 변환해도 단어 사이 띄어쓰기가 그대로 남아요
 ko: 인쇄용 PDF의 CMYK 색이 JPG와 TIFF에서 그대로 유지돼요
 ko: DPX 이미지와 Y4M, IVF, NUT 동영상을 열고 저장하고, OpenRaster 그림(.ora)을 열 수 있어요
 ko: 리눅스 Hyprland에서 Filee를 켠 뒤 처음 여는 도넛이 화면 구석이 아니라 커서 위치에 열려요
@@ -41,6 +42,7 @@ en: Conversions no longer wait forever after the history could not be saved
 en: A TIFF saved with layers in Photoshop becomes one picture, not one per layer
 en: Compress PDF makes PDFs full of vector drawings smaller
 en: Tables in a PDF stay tables in Word when a cell holds emoji or text too long for it
+en: Urdu PDFs keep the spaces between words when converted to Word or text
 en: CMYK colours of print PDFs stay as they are in JPG and TIFF
 en: Opens and saves DPX pictures and Y4M, IVF and NUT videos, and opens OpenRaster art (.ora)
 en: On Linux with Hyprland, the first donut after Filee starts opens at the cursor, not in the corner of the screen
@@ -57,6 +59,7 @@ zh: 历史记录无法保存后，后续转换不再一直等待
 zh: Photoshop 保存的分层 TIFF 会转换成一张图片，不再每个图层一张
 zh: “压缩 PDF”能把含大量矢量图形的 PDF 压得更小
 zh: 单元格里有表情符号或过长文字时，PDF 中的表格转换到 Word 后仍是表格
+zh: 乌尔都语 PDF 转换为 Word 或文本时会保留词语之间的空格
 zh: 印刷用 PDF 的 CMYK 颜色在 JPG 和 TIFF 中保持不变
 zh: 可打开和保存 DPX 图片以及 Y4M、IVF、NUT 视频，并可打开 OpenRaster 图画（.ora）
 zh: 在 Linux 的 Hyprland 上，启动 Filee 后第一次打开的圆环会出现在光标处，而不是屏幕角落
@@ -176,6 +179,9 @@ zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他�
 
 - **Pictures in a PDF no longer change colour**. A picture with a palette whose first colour is nearly white (red 255,
   green 254) came out in wrong colours after a change to the PDF, such as compressing, merging or rotating it.
+
+- **Urdu PDFs keep the spaces between words** (by @thegr8dooma, #1657). Word and text output preserve spaces even where
+  the words touch in the PDF. English abbreviations in parentheses stay with their surrounding English text.
 
 - **CMYK colours of print PDFs stay as they are** (by @HarryHeYu, #1027). A PDF whose colours name an embedded CMYK
   profile, without an output intent, had its ink values converted on the way to CMYK JPG and TIFF.
