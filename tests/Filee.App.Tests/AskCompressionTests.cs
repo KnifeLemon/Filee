@@ -338,7 +338,7 @@ public class AskCompressionTests
             window.Show();
             await WaitForEstimate(vm);
             Assert.True(window.FindControl<Control>("PdfLevel")!.IsEffectivelyVisible);
-            Assert.Equal([PdfCompression.Screen, PdfCompression.Ebook, PdfCompression.Print], vm.PdfLevels.Select(l => l.Value));
+            Assert.Equal([PdfCompression.Screen, PdfCompression.Ebook, PdfCompression.Print, PdfCompression.Pages], vm.PdfLevels.Select(l => l.Value));
             Assert.Equal(PdfCompression.Ebook, vm.PdfLevel.Value);
             vm.PdfLevel = vm.PdfLevels[0];
             await WaitForEstimate(vm);

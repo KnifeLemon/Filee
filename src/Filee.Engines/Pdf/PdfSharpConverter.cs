@@ -83,6 +83,21 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
         var pages = PageRange.Parse(preset.Pdf.SplitPages ? "" : preset.Pdf.PageRange, source.PageCount);
         if (!preset.Pdf.SplitPages)
             preset.Pdf.PageRange = "";
+        using var document = new PdfDocument();
+        DrawPages(document, source, pdf, pages, dpi, EncodeRasterPage, progress is null ? null : new Part(progress, 0, 0.9), ct);
+        var raster = Path.Combine(step.WorkDirectory, "raster-" + Guid.NewGuid().ToString("N")[..8] + ".pdf");
+        SaveDated(document, raster);
+        return await GrayOrConvert(step with { InputPath = raster, Preset = preset }, progress is null ? null : new Part(progress, 0.9, 0.1), ct);
+    }
+
+    /// <summary>
+    /// Draws <paramref name="pages"/> of <paramref name="source"/> (<paramref name="pdf"/> is the same file) into
+    /// <paramref name="document"/>, each as one picture at the page's own size: "Rasterize PDF", and the
+    /// <see cref="PdfCompression.Pages"/> level of "Compress PDF" (#2405).
+    /// </summary>
+    private static void DrawPages(PdfDocument document, PdfDocument source, byte[] pdf, IReadOnlyList<int> pages, int dpi,
+        Func<SkiaSharp.SKBitmap, MemoryStream> encode, IProgress<double>? progress, CancellationToken ct)
+    {
         // Every page's size is checked before a single picture is rendered. Pages are drawn one at a time, so their
         // number isn't limited here; what their pictures take together is, below.
         foreach (var index in pages)
@@ -100,7 +115,6 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
         }
 
         var options = new PDFtoImage.RenderOptions(Dpi: dpi, WithAnnotations: true, WithFormFill: true, BackgroundColor: SkiaSharp.SKColors.White);
-        using var document = new PdfDocument();
         var number = 0;
         var held = 0L;
         ct.ThrowIfCancellationRequested();
@@ -116,7 +130,7 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
                 var (width, height) = VisibleSize(source.Pages[pages[number]]);
                 target.Width = XUnit.FromPoint(width);
                 target.Height = XUnit.FromPoint(height);
-                using var stream = EncodeRasterPage(bitmap);
+                using var stream = encode(bitmap);
                 held += stream.Length;
                 if (held > MaxRasterBytes)
                     throw new InvalidDataException($"The pages of this PDF are too large to rasterize together at {dpi} DPI. Choose a lower DPI or a page range.");
@@ -125,15 +139,12 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
                 gfx.DrawImage(ximage, new XRect(0, 0, width, height));
             }
             number++;
-            progress?.Report(0.9 * number / pages.Count);
+            progress?.Report((double)number / pages.Count);
         }
         // A short run of pages is a failure, not a smaller document: nothing is saved unless every page was drawn.
         if (number != pages.Count)
             throw new InvalidDataException($"The PDF renderer returned {number} of the {pages.Count} pages to rasterize.");
         ct.ThrowIfCancellationRequested();
-        var raster = Path.Combine(step.WorkDirectory, "raster-" + Guid.NewGuid().ToString("N")[..8] + ".pdf");
-        SaveDated(document, raster);
-        return await GrayOrConvert(step with { InputPath = raster, Preset = preset }, progress is null ? null : new Part(progress, 0.9, 0.1), ct);
     }
 #pragma warning restore CA1416
 
@@ -148,6 +159,16 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
         using var jpeg = image.Encode(SkiaSharp.SKEncodedImageFormat.Jpeg, RasterJpegQuality);
         var stream = new MemoryStream();
         (jpeg.Size < png.Size / 2 ? jpeg : png).SaveTo(stream);
+        stream.Position = 0;
+        return stream;
+    }
+
+    /// <summary>A page as a JPEG, for the <see cref="PdfCompression.Pages"/> level.</summary>
+    private static MemoryStream EncodeJpegPage(SkiaSharp.SKBitmap bitmap, int quality)
+    {
+        using var jpeg = bitmap.Encode(SkiaSharp.SKEncodedImageFormat.Jpeg, quality);
+        var stream = new MemoryStream();
+        jpeg.SaveTo(stream);
         stream.Position = 0;
         return stream;
     }
@@ -640,8 +661,18 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
         var builtIn = Path.Combine(scratch, Guid.NewGuid().ToString("N")[..8] + "-filee.pdf");
         try
         {
-            using var document = OpenForChanges(plain, ct);
-            PdfCompressor.Compress(document, level, preset.Image.KeepMetadata, ct);
+            using var document = level == PdfCompression.Pages ? new PdfDocument() : OpenForChanges(plain, ct);
+            if (level == PdfCompression.Pages)
+            {
+                var (dpi, quality) = PdfCompressor.Settings(level);
+                var pdf = PdfPreflight.Checked(await File.ReadAllBytesAsync(plain, ct), ct);
+                using var source = Open(plain, PdfDocumentOpenMode.Import, ct);
+                DrawPages(document, source, pdf, [.. Enumerable.Range(0, source.PageCount)], dpi, bitmap => EncodeJpegPage(bitmap, quality), null, ct);
+            }
+            else
+            {
+                PdfCompressor.Compress(document, level, preset.Image.KeepMetadata, ct);
+            }
             SaveDated(document, builtIn);
             candidates.Add(builtIn);
         }
