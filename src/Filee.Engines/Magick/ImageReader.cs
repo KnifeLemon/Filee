@@ -25,7 +25,8 @@ internal static class ImageReader
 
     /// <summary>
     /// Reads <paramref name="path"/> as format <paramref name="formatId"/>. Layered formats come back as a single,
-    /// flattened image; other multi-frame formats (TIFF pages, GIF frames, ICO sizes) keep all frames.
+    /// flattened image; other multi-frame formats (TIFF pages, GIF frames, ICO sizes) keep all frames. A TIFF's smaller
+    /// copies and masks aren't pages (<see cref="TiffPages"/>).
     /// </summary>
     /// <param name="cancellationToken">Stops the merge of a GIMP file between rows or the Windows TIFF fallback between pages.</param>
     public static MagickImageCollection Read(string path, string formatId, Preset preset,
@@ -76,6 +77,8 @@ internal static class ImageReader
             images.Read(path, settings);
             if (formatId == "dds")
                 DdsChannelOrder.Correct(path, images);
+            if (formatId == "tiff")
+                TiffPages.Keep(path, images);
         }
         catch (MagickException ex) when (formatId == "tiff" && IsTiffStripReadError(ex.Message))
         {
