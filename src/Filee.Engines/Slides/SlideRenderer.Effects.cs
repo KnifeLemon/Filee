@@ -305,7 +305,7 @@ internal sealed partial class SlideRenderer
                     outline(canvas, color);
                     letters(canvas, color);
                 }
-                : null,
+        : null,
             body.Solid && text.Solid, Union(body.Bounds, text.Bounds), body.Frame, body.Box);
     }
 

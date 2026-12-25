@@ -172,7 +172,8 @@ internal sealed class PageContent(float width, float height)
                 {
                     canvas.Concat(in transform);
                     drawing.Drawing(canvas);
-                }) { Effects = drawing.Effects },
+                })
+                { Effects = drawing.Effects },
                 UrlLinkItem link => new UrlLinkItem(transform.MapRect(link.Area), link.Url),
                 DestinationLinkItem link => new DestinationLinkItem(transform.MapRect(link.Area), link.Name),
                 DestinationItem destination => new DestinationItem(transform.MapPoint(destination.Point), destination.Name),
@@ -198,7 +199,8 @@ internal sealed class PageContent(float width, float height)
                 {
                     canvas.ClipRect(clip, antialias: true);
                     drawing.Drawing(canvas);
-                }) { Effects = drawing.Effects },
+                })
+                { Effects = drawing.Effects },
                 _ => item,
             });
         }

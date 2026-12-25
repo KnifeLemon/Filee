@@ -250,7 +250,11 @@ internal sealed partial class SlideRenderer
         {
             using var paint = new SKPaint
             {
-                Color = three.ContourColor ?? SKColors.Black, IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 2 * Contour + edgeWidth, StrokeJoin = SKStrokeJoin.Round,
+                Color = three.ContourColor ?? SKColors.Black,
+                IsAntialias = true,
+                Style = SKPaintStyle.Stroke,
+                StrokeWidth = 2 * Contour + edgeWidth,
+                StrokeJoin = SKStrokeJoin.Round,
             };
             canvas.Save();
             canvas.Concat(in matrix);
