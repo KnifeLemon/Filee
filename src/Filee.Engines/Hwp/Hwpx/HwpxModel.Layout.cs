@@ -447,7 +447,97 @@ internal sealed record HTransform(double Rotation = 0, bool FlipHorizontal = fal
 /// their height down, whatever its font size.
 /// </param>
 /// <param name="Opacity">Of the text's fill, 0 (invisible) to 1.</param>
-internal sealed record HTextArt(bool Fit, double Opacity = 1);
+internal sealed record HTextArt(bool Fit, double Opacity = 1)
+{
+    /// <summary>
+    /// The text is a drawing of its own (한글 글맵시): it is what its glyphs draw that fills the box, not the lines they
+    /// stand on, with the members below.
+    /// </summary>
+    public bool Ink { get; init; }
+
+    /// <summary>The shape the text is bent into; null = the box.</summary>
+    public HTextWarp? Warp { get; init; }
+
+    /// <summary>The colours over the whole text; null = the text's own colour.</summary>
+    public HGradient? Gradient { get; init; }
+
+    /// <summary>Only its outline is drawn.</summary>
+    public bool Hollow { get; init; }
+
+    /// <summary>The line around each character.</summary>
+    public HBorder Line { get; init; } = HBorder.None;
+
+    public HTextShadow? Shadow { get; init; }
+}
+
+/// <summary>
+/// A shape text is bent into (Typesetting/TextWarp.cs has their curves), as one of each kind that differ only in being
+/// mirrored.
+/// </summary>
+/// <param name="Amount">
+/// How far: the share of the height (of the width for <see cref="HTextWarpKind.Trapezoid"/>) the kind's edge is away from
+/// the box's, 0 to 1.
+/// </param>
+internal sealed record HTextWarp(HTextWarpKind Kind, double Amount, bool FlipHorizontal = false, bool FlipVertical = false);
+
+/// <summary>What the text's top and bottom edges do, without mirroring.</summary>
+internal enum HTextWarpKind
+{
+    /// <summary>The bottom rises to <c>Amount</c> at the right end; the top is straight.</summary>
+    Taper,
+
+    /// <summary>Both edges come together towards the right.</summary>
+    Reduce,
+
+    /// <summary>The top is narrower than the bottom by <c>Amount</c> at each side.</summary>
+    Trapezoid,
+
+    /// <summary>The top goes down in a V in the middle.</summary>
+    Notch,
+
+    /// <summary>Both edges rise to the middle and fall again, straight.</summary>
+    Chevron,
+
+    /// <summary>Both edges come together in the middle, straight.</summary>
+    BowTie,
+
+    /// <summary>Both edges come together at the ends, straight.</summary>
+    Hexagon,
+
+    /// <summary>Both edges down, then up.</summary>
+    Wave,
+
+    /// <summary>Both edges up in the middle.</summary>
+    Hill,
+
+    /// <summary>The top sinks in the middle, curved.</summary>
+    SunkenTop,
+
+    /// <summary>Both edges come together in the middle, curved.</summary>
+    Deflate,
+
+    /// <summary>Both edges come together at the ends, curved.</summary>
+    Inflate,
+
+    /// <summary>The top is round, high in the middle.</summary>
+    RoundTop,
+
+    /// <summary>Low at the left end and as high as the box at the right one, <c>Amount</c> from it halfway.</summary>
+    Grow,
+
+    /// <summary>A part of a ring open to the top, its lower edge much shorter.</summary>
+    Fan,
+
+    /// <summary>A part of a ring open to the top, its edges nearly as long.</summary>
+    Bowl,
+
+    /// <summary>Along the upper half of an ellipse, in a band <c>Amount</c> of its radius wide.</summary>
+    Arch,
+}
+
+/// <summary>A shadow of text: its colour and how far it is, in percent of the text's width and height.</summary>
+/// <param name="Joined">The shadow is joined to the text (한글's 연속), not a copy at its place.</param>
+internal sealed record HTextShadow(string Color, double X, double Y, bool Joined = false);
 
 /// <summary>
 /// Colour changes of a picture, applied to each channel (0..1) as <c>(c - 0.5) × Contrast + 0.5 + Brightness</c>

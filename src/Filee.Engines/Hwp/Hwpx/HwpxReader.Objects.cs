@@ -605,9 +605,9 @@ internal sealed partial class HwpxReader
     }
 
     /// <summary>
-    /// 글맵시 (read for layout) as WordArt that fills its box: its text in its own font and its fill's colour, without the
-    /// fill and outline as a box. A shape other than the plain rectangle (한글's first, PARALLELOGRAM) isn't followed, which
-    /// is counted for the note.
+    /// 글맵시 (read for layout) as WordArt that fills its box: its text in its own font, with its fill, outline and shadow
+    /// and bent into its shape (<see cref="TextArtShape"/>). A shape that isn't known is counted for the note, and the
+    /// text drawn straight.
     /// </summary>
     private HTextBox? TextArt(XElement element, Placement placement)
     {
@@ -615,14 +615,22 @@ internal sealed partial class HwpxReader
         if (string.IsNullOrWhiteSpace(text))
             return null;
         var look = Child(element, "textartPr");
-        if (Attr(look, "textShape") is not (null or "" or "PARALLELOGRAM"))
-            _leftOut.Add(HLeftOutKind.TextArtShape);
+        HTextWarp? warp = null;
+        if (Attr(look, "textShape") is not (null or "" or TextArtShape.Plain) and var name)
+        {
+            warp = TextArtShape.Of(name)?.Drawn(TextArtPoints(element));
+            if (warp is null)
+                _leftOut.Add(HLeftOutKind.TextArtShape);
+        }
         var (fill, gradient) = FillBrush(Child(element, "fillBrush"));
-        var font = Attr(look, "fontName") is { Length: > 0 } name ? name : null;
+        var line = LineShape(Child(element, "lineShape"));
+        var shadow = Child(look, "shadow");
+        var font = Attr(look, "fontName") is { Length: > 0 } face ? face : null;
         var style = Attr(look, "fontStyle") ?? "";
         var format = new HCharFormat(Size: 2000, Font: font, EastAsianFont: font, Color: fill ?? gradient?.Colors[0] ?? "#000000",
             Bold: style.Contains("Bold", StringComparison.OrdinalIgnoreCase) || style.Contains("굵", StringComparison.Ordinal),
-            Italic: style.Contains("Italic", StringComparison.OrdinalIgnoreCase) || style.Contains("기울", StringComparison.Ordinal));
+            Italic: style.Contains("Italic", StringComparison.OrdinalIgnoreCase) || style.Contains("기울", StringComparison.Ordinal),
+            Spacing: Math.Clamp(Int(look, "charSpacing", 100), 50, 500) - 100 is not 0 and var spacing ? spacing : null);
         var align = Attr(look, "align") switch { "CENTER" => HAlign.Center, "RIGHT" => HAlign.Right, _ => HAlign.Left };
         var box = new HTextBox
         {
@@ -633,17 +641,32 @@ internal sealed partial class HwpxReader
             ZOrder = ZOrder(element),
             Line = HBorder.None,
             Padding = default,
-            TextArt = new HTextArt(Fit: true),
+            TextArt = new HTextArt(Fit: true)
+            {
+                Ink = true,
+                Warp = warp,
+                Gradient = gradient,
+                Hollow = fill is null && gradient is null && line.Style != HBorderStyle.None,
+                Line = line,
+                Shadow = Attr(shadow, "type") is null or "NONE" ? null
+                    : new HTextShadow(Color(Attr(shadow, "color")) ?? "#B2B2B2", Math.Clamp(Int(shadow, "offsetX"), -100, 100), Math.Clamp(Int(shadow, "offsetY"), -100, 100),
+                        Joined: Attr(shadow, "type") is "CONTINUOUS" or "CONT"),
+            },
         };
-        foreach (var line in text.Split('\n'))
+        var pitch = new HLineSpacing(HLineSpacingKind.Percent, Math.Clamp(Int(look, "lineSpacing", 120), 50, 500));
+        foreach (var part in text.Split('\n'))
         {
-            var paragraph = new HParagraph { Format = new HParaFormat(Align: align, Left: 0, Right: 0, FirstLine: 0, Before: 0, After: 0), MarkFormat = format };
-            if (line.Length > 0)
-                paragraph.Inlines.Add(new HText(line, format));
+            var paragraph = new HParagraph { Format = new HParaFormat(Align: align, Left: 0, Right: 0, FirstLine: 0, Before: 0, After: 0, LineSpacing: pitch), MarkFormat = format };
+            if (part.Length > 0)
+                paragraph.Inlines.Add(new HText(part, format));
             box.Blocks.Add(paragraph);
         }
         return box;
     }
+
+    /// <summary>The points of a 글맵시's shape (hp:outline), in thousandths of its box; none when they are the shape's own.</summary>
+    internal static List<HPoint> TextArtPoints(XElement art) =>
+        Children(Child(art, "outline"), "pt").Take(TextArtShape.MaxPoints).Select(p => new HPoint(Int(p, "x"), Int(p, "y"))).ToList();
 
     /// <summary>
     /// Members of a group (묶음 개체) become separate objects at their place inside the group. An inline group floats

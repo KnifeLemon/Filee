@@ -410,7 +410,11 @@ internal static class FloatingObjects
         foreach (var piece in pieces)
             piece.Draw(text, inner.Left, top + piece.Top);
         var matrix = SKMatrix.Identity;
-        if (fit && pieces.Count > 0 && Across(text) is var (left, right))
+        if (art is { Ink: true } && inner is { Width: > 0, Height: > 0 })
+        {
+            text = TextArt(text, art, inner);
+        }
+        else if (fit && pieces.Count > 0 && Across(text) is var (left, right))
         {
             var (upper, lower) = (top + pieces.Min(p => p.Top), top + height);
             if (right - left > 0.01f && lower - upper > 0.01f)
@@ -425,6 +429,84 @@ internal static class FloatingObjects
         if (art is { Opacity: < 1 } seeThrough)
             text = Faded(text, seeThrough.Opacity);
         page.Add(text, matrix);
+    }
+
+    /// <summary>
+    /// Text art (한글 글맵시) in <paramref name="area"/>: the outlines of its glyphs stretched over it, bent into its shape
+    /// and drawn with its colours, its line and, below, its shadow. The glyphs themselves stay in the page too, all but
+    /// transparent, so that the PDF has the text; text art that is nothing but its text in one colour is drawn with them.
+    /// </summary>
+    private static PageContent TextArt(PageContent layer, HTextArt art, SKRect area)
+    {
+        var runs = layer.Items.OfType<GlyphItem>().Select(i => i.Run).ToList();
+        var result = new PageContent(layer.Width, layer.Height);
+        var outlines = new SKPath();
+        foreach (var run in runs)
+        {
+            using var outline = MetafileWriter.Outlines(run);
+            outlines.AddPath(outline);
+        }
+        var ink = outlines.TightBounds;
+        if (!(ink.Width > 0.01f))
+            return result;
+        // A dash or an underscore isn't blown up to the box's height.
+        var size = runs.Max(r => r.Size);
+        if (ink.Height < size / 4)
+            ink = new SKRect(ink.Left, ink.MidY - size / 2, ink.Right, ink.MidY + size / 2);
+        var stretch = SKMatrix.CreateTranslation(area.Left, area.Top)
+            .PreConcat(SKMatrix.CreateScale(area.Width / ink.Width, area.Height / ink.Height))
+            .PreConcat(SKMatrix.CreateTranslation(-ink.Left, -ink.Top));
+        if (art is { Warp: null, Gradient: null, Hollow: false, Shadow: null, Line.Style: HBorderStyle.None })
+        {
+            result.Add(layer, stretch);
+            return result;
+        }
+
+        SKPath shape;
+        if (art.Warp is { } warp)
+        {
+            shape = TextWarp.Bend(outlines, ink, warp, area);
+        }
+        else
+        {
+            shape = outlines;
+            shape.Transform(stretch);
+        }
+        var color = runs[0].Color;
+        if (art.Shadow is { } shadow && ParagraphText.Color(shadow.Color) is { } dark)
+        {
+            var (x, y) = ((float)(shadow.X / 100 * area.Width), (float)(shadow.Y / 100 * area.Height));
+            // Joined to the text: copies half a point apart, fewer of a long text.
+            var most = Math.Clamp(200_000 / Math.Max(1, shape.PointCount), 1, 40);
+            var copies = shadow.Joined ? (int)Math.Clamp(Math.Max(Math.Abs(x), Math.Abs(y)) * 2, 1, most) : 1;
+            result.Draw(canvas =>
+            {
+                for (var i = copies; i > 0; i--)
+                {
+                    canvas.Save();
+                    canvas.Translate(x * i / copies, y * i / copies);
+                    if (!art.Hollow)
+                    {
+                        using var paint = new SKPaint { Color = dark, IsAntialias = true };
+                        canvas.DrawPath(shape, paint);
+                    }
+                    Stroke(canvas, art.Line with { Color = shadow.Color }, shape);
+                    canvas.Restore();
+                }
+            });
+        }
+        result.Add(Faded(layer, 1 / 255.0), stretch);
+        result.Draw(canvas =>
+        {
+            if (!art.Hollow)
+            {
+                using var shader = art.Gradient is null ? null : Gradient(art.Gradient, area);
+                using var paint = new SKPaint { Color = color, IsAntialias = true, Shader = shader };
+                canvas.DrawPath(shape, paint);
+            }
+            Stroke(canvas, art.Line, shape);
+        });
+        return result;
     }
 
     /// <summary>The width WordArt that fits its box is laid out in, so that none of its lines wrap.</summary>

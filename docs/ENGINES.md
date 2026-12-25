@@ -1410,8 +1410,8 @@ lays it out and writes the PDF in one step, in-process. It is always there and h
   compares the two. Not looked at, since they aren't on the pages: Word's building blocks (`word/glossary`) and comments,
   the definitions of ODF forms (only `draw:control` shows), objects in tracked deletions. A formula in an ODT's text is
   an equation, so it isn't named; one that floats is. An HWP's videos, unknown objects and form controls of a kind that
-  isn't known aren't in the HWPX package it becomes: `HwpToHwpx.Write` returns them. A 글맵시 along a shape is in the note
-  ("WordArt drawn as plain text") but not named: no other engine draws it. Form controls of OpenOffice.org 1.x files are dropped by
+  isn't known aren't in the HWPX package it becomes: `HwpToHwpx.Write` returns them. A 글맵시 along a shape Filee
+  doesn't know is in the note ("WordArt drawn as plain text") but not named: no other engine draws it. Form controls of OpenOffice.org 1.x files are dropped by
   `StarOfficeXml` and neither named nor counted.
   Tests: `LibreOfficeHandOverTests` (each kind, fine and refused, with LibreOffice, without it and with it failing).
 - Arabic, Hebrew, Indic and Thai documents are shaped by it and need no other engine.
@@ -1659,9 +1659,24 @@ in `src/Filee.Engines/Typesetting`.
     system's list separator (a semicolon in some countries). `DocxReader.Characters.cs` reads both, and the phonetic guide
     of `.doc` files, an EQ field too. A base longer than 40 characters in HTML and ODT, which break it over lines, stays
     text (in HTML with the small text in parentheses, as is a ruby with pictures, links or another ruby in it).
-  - 글맵시 is a text box whose text fills it (`HTextArt.Fit`, as WordArt), in its own font and its fill's colour. The shape
-    it follows (`textShape`) isn't drawn and is noted. What an HWP record holds after the font style isn't in Hancom's
-    document: only the number of the shape is read, to know that there is one.
+  - 글맵시 is a text box whose text fills it (`HTextArt`, as WordArt), in its own font. 한글 stretches what the glyphs draw
+    over the box, not their lines. Its fill (one colour or a gradient over the whole text), its outline and its shadow
+    (`DROP` a copy, `CONTINUOUS` one joined to the text; the offsets are percent of the text's width and height) are drawn
+    as outlines of the glyphs; the glyphs stay on the page all but transparent, for the PDF's text.
+    - **Shapes** (`TextArtShapes.cs`, `TextWarp.cs`): `textShape` bends those outlines: slants, narrowing to one end or the
+      middle, trapezoids, notches, chevrons, bow tie, hexagon, waves, bulging and pinched ones, sectors and arches, as far
+      as the shape's point (`hp:outline`) says.
+    - **What it rests on.** Hancom's document of HWPML numbers the shapes but neither names nor shows them, and the list of
+      names here wasn't checked against a published one. 한글 comes with a file of 25 styles with pictures of them
+      (`textart_preset.hwp`); they use 21 of the numbers, and the picture fits the name at that number in all. `WAVE2`, `WAVE3`, `REDUCE_*`, `INVERTED_DOWNWARD_CASCADE`,
+      `ISOSCELES_TRAPEZOID`, `TOP_WIDE_CYLINDER`, `DEFLATE`, `INFLATE_TOP`, `INFLATE_BOTTOM` and `ARCH_*` are drawn by
+      their names and those they mirror, unchecked, as is the element name `hp:outline`.
+    - Not drawn along their shape, but straight and noted: the parallelograms (which way each leans isn't known), the
+      tilted cylinders, `THIN_CURVE_*`, the fingernails and ginkgo leaves, the circles, and names or numbers after
+      `RECTANGLE` (42), which is the plain box.
+    - **HWP** has the rest of the record after the font style (font type, shape number, line and character spacing,
+      alignment, shadow, points) in the order HWPML has them. Both directions carry it; a shape without a number known here
+      (`ARCH_UP`, …) becomes `RECTANGLE` in an HWP.
   - Direction: a simplified bidirectional algorithm (strong letters and numbers set the levels, neutrals take the
     direction around them, rule L2 reorders). The runs stay in logical order in the page, so the PDF's text reads as
     it was written. Explicit embeddings, isolates and brackets come with the bidi milestone.

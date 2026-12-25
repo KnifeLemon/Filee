@@ -151,8 +151,8 @@ zh: 图片预设可以在每张图片上加上你的标志，并按所在位置�
   drawn with their state, text and colours, as those of HWPX files already were, and stay controls between HWP and HWPX.
   The list boxes and scroll bars of HWPX files are drawn too.
 - **덧말, 글자 겹치기 and 글맵시 are drawn** (HWP and HWPX): the small text above or below, characters over each other or in
-  their circle or square, and text art in its size, font and colour. Text art along a wave or another shape is drawn
-  straight, and the result says so.
+  their circle or square, and text art along its wave, slant, arch or other shape with its colours, outline and shadow.
+  The result says so when a shape isn't known and the text is drawn straight. HWP and HWPX keep the shape between them.
 - **HWP needs no extra program any more.** Filee opens, writes and draws HWP and HWPX itself. The program that did part of
   it (rhwp) no longer comes with Filee, which makes the download smaller, and the switch **Use the Filee renderer** in
   Settings → Engines is gone: Filee's own renderer is always used.
