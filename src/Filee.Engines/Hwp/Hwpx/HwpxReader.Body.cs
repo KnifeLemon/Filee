@@ -135,7 +135,7 @@ internal sealed partial class HwpxReader
             Settle();
             Sink.Add(inline);
             // The layout's text has a character for each of these (Typesetting/ParagraphText.cs).
-            if (inline is HTab or HLineBreak or HImage { Anchor: null } or HShape { Anchor: null } or HTextBox { Anchor: null } or HEquation)
+            if (inline is HTab or HLineBreak or HImage { Anchor: null } or HShape { Anchor: null } or HTextBox { Anchor: null } or HEquation or HTextObject)
                 _model++;
         }
 
@@ -233,8 +233,8 @@ internal sealed partial class HwpxReader
                 return;
             }
             Settle();
-            // Text joins the run before it, not an equation (which is text too).
-            if (sink.Count > 0 && sink[^1] is HText last and not HEquation && Joins(last.Format, format))
+            // Text joins the run before it, not an equation or a ruby (which are text too).
+            if (sink.Count > 0 && sink[^1] is HText last and not (HEquation or HTextObject) && Joins(last.Format, format))
             {
                 _joined.Clear().Append(last.Text).Append(text);
                 _joinedFormat = format;

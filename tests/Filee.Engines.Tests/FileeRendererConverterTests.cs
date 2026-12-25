@@ -1,6 +1,6 @@
-// Filee's renderer as an engine: on (the settings' default), documents and decks → PDF take it, a file with what it
-// doesn't draw yet takes another route (LibreOfficeHandOverTests); off, every route
-// is the HWPX writer and rhwp's again. The engine tests read no settings, so it is off here until a test turns it on.
+// Filee's renderer as an engine: on (the settings' default, and the engine tests': FileeRendererOn), documents and decks
+// → PDF take it, a file with what it doesn't draw yet takes another route (LibreOfficeHandOverTests); off, every route
+// is the HWPX writer and rhwp's again.
 // The sample files are written here.
 
 using System.IO.Compression;
@@ -15,18 +15,14 @@ using PigDocument = UglyToad.PdfPig.PdfDocument;
 
 namespace Filee.Engines.Tests;
 
-[Collection("EngineEnvironment")] // FileeRenderer is process-wide
+[Collection("EngineEnvironment")] // two tests turn the renderer off, which is process-wide
 public sealed class FileeRendererConverterTests(EngineFixture fx) : IClassFixture<EngineFixture>, IDisposable
 {
     private static readonly string[] Documents = ["hwpx", "hwp", "docx", "doc", "txt", "md", "html", "epub"];
 
     private static readonly string[] Decks = ["pptx", "pptm", "potx", "potm", "ppsx"];
 
-    public void Dispose()
-    {
-        EngineEnvironment.FileeRenderer = false;
-        fx.Catalog.Refresh();
-    }
+    public void Dispose() => Use(true);
 
     private void Use(bool renderer)
     {
@@ -34,13 +30,16 @@ public sealed class FileeRendererConverterTests(EngineFixture fx) : IClassFixtur
         fx.Catalog.Refresh();
     }
 
+    /// <summary>The engines without WeasyPrint, which makes the PDFs of web pages and Markdown where it is installed (WeasyPrintTests).</summary>
+    private ConverterCatalog WithoutWeasyPrint { get; } =
+        new(fx.Converters.Where(c => c.Id != "weasyprint")) { Priority = fx.Catalog.Priority };
+
     /// <summary>
     /// The engines with the renderer on and a LibreOffice that is installed (or not), in the default engine order (or
     /// with LibreOffice moved to its top, or to <paramref name="libreOfficeAt"/>).
     /// </summary>
     private RoutePlanner WithLibreOffice(bool installed = true, bool libreOfficeFirst = false, int? libreOfficeAt = null)
     {
-        EngineEnvironment.FileeRenderer = true;
         var renderer = new FileeRendererConverter(() => installed);
         Assert.True(renderer.GetStatus().IsAvailable);
         var converters = fx.Converters.Where(c => c.Id != "libreoffice").Select(c => c.Id == "layout" ? renderer : c).ToList();
@@ -74,8 +73,7 @@ public sealed class FileeRendererConverterTests(EngineFixture fx) : IClassFixtur
     [Fact]
     public void On_documents_go_to_pdf_through_it_and_sheets_and_pdf_keep_their_routes()
     {
-        Use(true);
-        var planner = fx.Catalog.CreatePlanner();
+        var planner = WithoutWeasyPrint.CreatePlanner();
 
         foreach (var format in Documents)
             Assert.Equal("layout", Assert.Single(planner.Plan(format, "pdf")!.Steps).Converter.Id);
@@ -106,9 +104,7 @@ public sealed class FileeRendererConverterTests(EngineFixture fx) : IClassFixtur
     [InlineData("xls", "sheet-print")]
     public void On_each_kind_of_document_goes_to_pdf_in_one_step(string from, string engine)
     {
-        Use(true);
-
-        var step = Assert.Single(fx.Catalog.CreatePlanner().Plan(from, "pdf")!.Steps);
+        var step = Assert.Single(WithoutWeasyPrint.CreatePlanner().Plan(from, "pdf")!.Steps);
         Assert.Equal(engine, step.Converter.Id);
         Assert.Equal(engine == "layout", step.Checked);
     }
@@ -202,7 +198,6 @@ public sealed class FileeRendererConverterTests(EngineFixture fx) : IClassFixtur
     [Fact]
     public async Task On_a_deck_is_drawn_by_it_as_a_pdf_and_a_picture_per_slide()
     {
-        Use(true);
         var dir = fx.NewFolder();
         var deck = new SlideDeckBuilder();
         deck.Slide(deck.Placeholder("ctrTitle", SlideDeckBuilder.Paragraph("Filee draws this deck")), SlideDeckBuilder.Layout.Title)
@@ -257,12 +252,11 @@ public sealed class FileeRendererConverterTests(EngineFixture fx) : IClassFixtur
     [Fact]
     public async Task On_a_document_is_written_by_it()
     {
-        Use(true);
         var dir = fx.NewFolder();
         var source = Path.Combine(dir, "note.md");
         await File.WriteAllTextAsync(source, "# 제목\n\nFilee renders this paragraph itself. 한글 문단입니다.\n", TestContext.Current.CancellationToken);
 
-        var job = await fx.ConvertAsync([source], new Preset { TargetFormat = "pdf" });
+        var job = await fx.ConvertAsync([source], new Preset { TargetFormat = "pdf" }, WithoutWeasyPrint);
 
         Assert.Equal(JobState.Completed, job.State);
         using var pdf = PigDocument.Open(job.Outputs.Single());
@@ -298,7 +292,6 @@ public sealed class FileeRendererConverterTests(EngineFixture fx) : IClassFixtur
     [Fact]
     public async Task On_an_hwp_is_written_by_it_without_rhwp()
     {
-        Use(true);
         var source = Path.Combine(fx.NewFolder(), "note.hwp");
         await File.WriteAllBytesAsync(source, new HwpBuilder { Flags = 1 }.PlainDocInfo().SectionStart().Paragraph("Filee lays out this HWP itself.").Build(),
             TestContext.Current.CancellationToken);
@@ -374,7 +367,6 @@ public sealed class FileeRendererConverterTests(EngineFixture fx) : IClassFixtur
 
         // The conversion is the renderer's whether this PC has LibreOffice or not. Without LibreOffice, before, the file
         // was refused ("needs LibreOffice") rather than drawn unshaped by rhwp.
-        Use(true);
         var builder = new DocxBuilder();
         builder.Paragraph(DocxBuilder.P(DocxBuilder.R("Report: مرحبا بالعالم"), "<w:bidi/>"));
         var source = builder.Save(Path.Combine(fx.NewFolder(), "arabic.docx"));
@@ -390,7 +382,6 @@ public sealed class FileeRendererConverterTests(EngineFixture fx) : IClassFixtur
     [Fact]
     public async Task On_a_csv_is_laid_out_as_a_table()
     {
-        Use(true);
         var source = Path.Combine(fx.NewFolder(), "stock.csv");
         await File.WriteAllLinesAsync(source, ["Item,Count,Price", .. Enumerable.Range(1, 60).Select(i => $"Part {i},{i},{i * 1000}")],
             TestContext.Current.CancellationToken);
@@ -408,7 +399,6 @@ public sealed class FileeRendererConverterTests(EngineFixture fx) : IClassFixtur
     [Fact]
     public async Task On_an_ofd_invoice_keeps_its_text_and_pictures()
     {
-        Use(true);
         var source = OfdTests.MakeInvoice(fx.NewFolder());
         // The drawing engine draws its pages as they are (#2176), with the renderer on or off.
         Assert.Equal(["drawing"], Engines(fx.Catalog.CreatePlanner().Plan("ofd", "pdf")));
@@ -429,7 +419,6 @@ public sealed class FileeRendererConverterTests(EngineFixture fx) : IClassFixtur
     [Fact]
     public async Task On_a_macro_enabled_template_deck_is_drawn_by_it()
     {
-        Use(true);
         var deck = new SlideDeckBuilder();
         deck.Slide(deck.Placeholder("ctrTitle", SlideDeckBuilder.Paragraph("A template deck")), SlideDeckBuilder.Layout.Title);
         var source = deck.Save(Path.Combine(fx.NewFolder(), "deck.potm"));

@@ -710,7 +710,7 @@ public class JobQueueTests
         using var dir = new TempDir();
         var source = dir.File("doc.hwpx");
         var catalog = new ConverterCatalog([
-            new FakeConverter("rhwp", new ConversionEdge("hwpx", "pdf")),
+            new FakeConverter("layout", new ConversionEdge("hwpx", "pdf")),
             new FakeConverter("pdfium", new ConversionEdge("pdf", "png")) { OutputsPerInput = 2 },
         ]);
         await using var queue = new JobQueue(catalog);

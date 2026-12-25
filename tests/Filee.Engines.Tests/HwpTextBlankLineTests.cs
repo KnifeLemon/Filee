@@ -71,7 +71,6 @@ public class HwpTextBlankLineTests(EngineFixture fx) : IClassFixture<EngineFixtu
     public async Task Hwp_text_keeps_each_blank_line_too()
     {
         SkipUnless("hwp-text");
-        SkipUnless("rhwp");
         var hwp = await ConvertAsync(Hwpx(fx.NewFolder()), "hwp");
 
         Assert.Equal(Expected, await TextAsync(hwp));

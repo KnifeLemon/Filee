@@ -166,9 +166,8 @@ public class XlsbRouteTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
-    public async Task Xlsb_to_pdf_when_rhwp_is_available()
+    public async Task Xlsb_to_pdf()
     {
-        Assert.SkipUnless(fx.Converters.Any(c => c.Id == "rhwp" && fx.Catalog.StatusOf(c).IsAvailable), "rhwp not found");
         var pdf = Assert.Single(await ConvertAsync(SampleXlsb(fx.NewFolder()), "pdf"));
 
         Assert.True(new FileInfo(pdf).Length > 0);
@@ -186,12 +185,12 @@ public class XlsbRouteTests(EngineFixture fx) : IClassFixture<EngineFixture>
         // No converter produces XLSB (only envelope openers such as P7M unwrap an existing XLSB payload).
         Assert.DoesNotContain(fx.Converters.Where(c => c is not IEnvelopeOpener).SelectMany(c => c.Edges), e => e.To == "xlsb");
 
-        Assert.Equal(["spreadsheet"], BuiltInPlanner("rhwp").Plan("xlsb", "xlsx")!.Steps.Select(s => s.Converter.Id));
-        Assert.Equal(["hwpx-writer"], BuiltInPlanner("rhwp").Plan("xlsb", "hwpx")!.Steps.Select(s => s.Converter.Id));
-        Assert.Equal(["docx-writer"], BuiltInPlanner("rhwp").Plan("xlsb", "docx")!.Steps.Select(s => s.Converter.Id));
+        Assert.Equal("spreadsheet", Assert.Single(BuiltInPlanner().Plan("xlsb", "xlsx")!.Steps).Converter.Id);
+        Assert.Equal("hwpx-writer", Assert.Single(BuiltInPlanner().Plan("xlsb", "hwpx")!.Steps).Converter.Id);
+        Assert.Equal("docx-writer", Assert.Single(BuiltInPlanner().Plan("xlsb", "docx")!.Steps).Converter.Id);
         // Printed by the built-in sheet printer, which keeps each sheet's page setup (2.x went through the HWPX writer and rhwp).
-        Assert.Equal(["sheet-print"], BuiltInPlanner("rhwp").Plan("xlsb", "pdf")!.Steps.Select(s => s.Converter.Id));
-        Assert.DoesNotContain(fx.Catalog.CreatePlanner(["libreoffice", "rhwp"]).Plan("xlsb", "pdf")!.Steps, s => s.Converter.Id == "libreoffice");
+        Assert.Equal("sheet-print", Assert.Single(BuiltInPlanner().Plan("xlsb", "pdf")!.Steps).Converter.Id);
+        Assert.DoesNotContain(fx.Catalog.CreatePlanner(["libreoffice"]).Plan("xlsb", "pdf")!.Steps, s => s.Converter.Id == "libreoffice");
     }
 
     [Fact]

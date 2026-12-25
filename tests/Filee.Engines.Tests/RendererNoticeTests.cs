@@ -77,9 +77,11 @@ public sealed class RendererNoticeTests(EngineFixture fx) : IClassFixture<Engine
     [InlineData("chart", Objects, "charts 1")]
     [InlineData("ole", Objects, "objects 1")]
     [InlineData("rect", null, "")]
+    [InlineData("textart text=\"물결\"", null, "wordart 0")]
     public async Task What_the_check_names_in_an_hwpx_is_in_the_note(string element, string? named, string note)
     {
-        var xml = $"<hp:{element} id=\"70\" zOrder=\"2\">{Size}</hp:{element}>";
+        var shape = element.StartsWith("textart", StringComparison.Ordinal) ? "<hp:textartPr textShape=\"WAVE1\"/>" : "";
+        var xml = $"<hp:{element} id=\"70\" zOrder=\"2\">{shape}{Size}</hp:{element.Split(' ')[0]}>";
 
         Assert.Equal((named, note), await LookAsync(Hwpx(xml)));
         // In a group too; list boxes and scroll bars don't stand in one, but are named and counted all the same.
@@ -111,6 +113,13 @@ public sealed class RendererNoticeTests(EngineFixture fx) : IClassFixture<Engine
     {
         // What the HWPX package an HWP becomes doesn't have: form controls, videos, kinds of objects Filee doesn't know.
         Assert.Equal((Controls, "form_controls 1"), await LookAsync(Hwp("form")));
+        // A form control whose record says what it is, is drawn.
+        const string Check = "ButtonSet:set:33:Caption:wstring:2:동의 Value:int:1  ";
+        Assert.Equal((null, ""), await LookAsync(Hwp("form",
+            HwpBuilder.Record(91, 2, HwpBuilder.Bytes(HwpBuilder.Id("+cbt"), HwpBuilder.Id("+cbt"), Check.Length, Check)))));
+        // A 글맵시 along a shape is drawn straight: said in the note, but no reason to take another engine.
+        Assert.Equal((null, "wordart 0"), await LookAsync(Hwp("gso ", Component("$tat", 2),
+            HwpBuilder.Record(90, 3, HwpBuilder.Bytes(0, 0, 7200, 0, 7200, 7200, 0, 7200, "글맵시", "맑은 고딕", "보통", 1, 20)))));
         Assert.Equal(("videos", "videos 1"), await LookAsync(Hwp("gso ", Component("$vid", 2), HwpBuilder.Record(98, 3, new byte[8]))));
         Assert.Equal((Objects, "objects 1"), await LookAsync(Hwp("gso ", Component("$xyz", 2))));
         Assert.Equal((Objects, "charts 1"), await LookAsync(Hwp("gso ", Component("$xyz", 2), HwpBuilder.Record(95, 3, new byte[8]))));

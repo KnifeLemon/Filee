@@ -284,7 +284,7 @@ public class ComplexScriptTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
-    public async Task A_gujarati_document_goes_to_libreoffice_or_is_refused_with_the_reason()
+    public async Task With_the_renderer_off_a_gujarati_document_goes_to_libreoffice_or_is_refused_with_the_reason()
     {
         var available = fx.Converters.Where(c => fx.Catalog.StatusOf(c).IsAvailable).Select(c => c.Id).ToHashSet();
         Assert.SkipUnless(available.Contains("rhwp") || available.Contains("libreoffice"), "neither rhwp nor LibreOffice is available");
@@ -292,7 +292,7 @@ public class ComplexScriptTests(EngineFixture fx) : IClassFixture<EngineFixture>
         builder.Paragraph(DocxBuilder.P(DocxBuilder.R("સૌરાષ્ટ્ર ઘરખેડ ગણોત વહીવટ")));
         var docx = builder.Save(Path.Combine(fx.NewFolder(), "gujarati.docx"));
 
-        var job = await fx.ConvertAsync([docx], new Preset { TargetFormat = "pdf" });
+        var job = await fx.ConvertAsync([docx], new Preset { TargetFormat = "pdf" }, fx.RhwpCatalog);
 
         var file = Assert.Single(job.Files);
         if (available.Contains("libreoffice"))

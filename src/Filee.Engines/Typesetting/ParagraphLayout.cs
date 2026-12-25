@@ -731,6 +731,14 @@ internal sealed partial class ParagraphLayouter
             var box = Equation(equation);
             return (box.Width, box.Ascent, box.Descent);
         }
+        if (item is HTextObject set)
+        {
+            var laid = Laid(set);
+            // Composed characters stand upright in vertical text as a whole; ruby's characters one by one, in the line.
+            return set is HCompose && UprightObjects
+                ? (laid.Ascent + laid.Descent, laid.Width, 0)
+                : (laid.Width, laid.Ascent, laid.Descent);
+        }
         if (FloatingObjects.Size(item) is not var (w, h))
             return (0, 0, 0);
         if (item is HObject { BaseLine: { } baseLine } character)
@@ -763,6 +771,8 @@ internal sealed partial class ParagraphLayouter
             TextFlow = flow;
             return Upright(across);
         }
+        if (item is HTextObject set)
+            return TextDrawing(set);
         if (item is HObject { BaseLine: not null, OuterMargin: var margin })
         {
             return (page, area) => FloatingObjects.Draw(page, item, new SKRect(area.Left + margin.Left / 100f, area.Top + margin.Top / 100f,
@@ -1265,7 +1275,8 @@ internal sealed partial class ParagraphLayouter
             if (part.Item.Kind == ItemKind.Object)
             {
                 var (pictureWidth, pictureHeight) = (part.Size.Width * squeeze, part.Size.Height);
-                if (source.Objects.TryGetValue(part.Start, out var item) && pictureWidth > 0)
+                if (source.Objects.TryGetValue(part.Start, out var item) && pictureWidth > 0
+                    && !(item is HTextObject set && PlaceText(set, part.Start, x, pictures, runs, fills, strokes)))
                     pictures.Add(new LineObject(new SKRect(x, -pictureHeight, x + pictureWidth, part.Size.Depth), ObjectDrawing(item, part.Edge)));
                 // Word's equation numbers at the right end of the line (see ParagraphLayout.Equations.cs).
                 if (item is HEquation equation)
@@ -1484,6 +1495,15 @@ internal sealed partial class ParagraphLayouter
                 objectAscent = Math.Max(objectAscent, part.Size.Height);
                 objectDescent = Math.Max(objectDescent, part.Size.Depth);
                 anyObject = true;
+                if (source.Objects.GetValueOrDefault(part.Start) is HTextObject set)
+                {
+                    // Its text counts as the line's text; the room of a small text over it is the object's.
+                    var style = MarkStyle(new HParagraph { MarkFormat = set.Format }, settings.Language);
+                    var (above, below) = Extent(style, Font(style.Family, style.Style, style.Language), fromFont);
+                    textAscent = Math.Max(textAscent, above);
+                    textDescent = Math.Max(textDescent, below);
+                    anyText = true;
+                }
                 if (source.Objects.GetValueOrDefault(part.Start) is HEquation)
                 {
                     mathAscent = Math.Max(mathAscent, part.Size.Height);

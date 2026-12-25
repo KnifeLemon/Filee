@@ -12,7 +12,6 @@ using static Filee.Engines.Tests.MarkupTestKit;
 
 namespace Filee.Engines.Tests;
 
-[Collection("EngineEnvironment")] // the PDF check turns the Filee renderer on, which is process-wide
 public class OrgTests(EngineFixture fx) : IClassFixture<EngineFixture>
 {
     internal const string Notes = """

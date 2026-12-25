@@ -21,15 +21,8 @@ using W = DocumentFormat.OpenXml.Wordprocessing;
 
 namespace Filee.Engines.Tests;
 
-[Collection("EngineEnvironment")] // the Filee renderer switch is process-wide
-public sealed class UyapTests(EngineFixture fx) : IClassFixture<EngineFixture>, IDisposable
+public sealed class UyapTests(EngineFixture fx) : IClassFixture<EngineFixture>
 {
-    public void Dispose()
-    {
-        EngineEnvironment.FileeRenderer = false;
-        fx.Catalog.Refresh();
-    }
-
     // ───────────────────────── Writing UYAP files ─────────────────────────
 
     /// <summary>A paragraph of a UYAP file: its attributes and runs (text, run attributes).</summary>
@@ -384,8 +377,6 @@ public sealed class UyapTests(EngineFixture fx) : IClassFixture<EngineFixture>, 
     [Fact]
     public async Task A_petition_becomes_a_pdf_with_the_filee_renderer()
     {
-        EngineEnvironment.FileeRenderer = true;
-        fx.Catalog.Refresh();
         var folder = fx.NewFolder();
         Assert.Equal(["layout"], fx.Catalog.CreatePlanner().Plan("udf", "pdf")!.Steps.Select(s => s.Converter.Id));
         // Pictures of the pages (#1633) are drawn from that PDF, as a Word document's are.

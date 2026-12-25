@@ -716,14 +716,14 @@ public sealed class SheetPrintTests(EngineFixture fx) : IClassFixture<EngineFixt
     [Fact]
     public void Other_routes_keep_their_engines()
     {
-        var planner = fx.Catalog.CreatePlanner(["rhwp"]);
+        var planner = fx.Catalog.CreatePlanner();
 
-        // CSV has no page setup: it keeps the HWPX writer's fitted tables. Spreadsheet ↔ spreadsheet stays as it was.
-        Assert.Equal(["hwpx-writer", "rhwp"], planner.Plan("csv", "pdf")!.Steps.Select(s => s.Converter.Id));
-        Assert.Equal(["hwpx-writer", "rhwp"], planner.Plan("tsv", "pdf")!.Steps.Select(s => s.Converter.Id));
+        // CSV has no page setup: it is laid out as one table. Spreadsheet ↔ spreadsheet stays as it was.
+        Assert.Equal("layout", Assert.Single(planner.Plan("csv", "pdf")!.Steps).Converter.Id);
+        Assert.Equal("layout", Assert.Single(planner.Plan("tsv", "pdf")!.Steps).Converter.Id);
         Assert.Equal("spreadsheet", Assert.Single(planner.Plan("xlsx", "ods")!.Steps).Converter.Id);
         Assert.Equal(["hwpx-writer"], planner.Plan("xlsx", "hwpx")!.Steps.Select(s => s.Converter.Id));
-        Assert.Equal(["hwpx-writer", "rhwp"], planner.Plan("docx", "pdf")!.Steps.Select(s => s.Converter.Id));
+        Assert.Equal("layout", Assert.Single(planner.Plan("docx", "pdf")!.Steps).Converter.Id);
     }
 
     [Fact]

@@ -618,7 +618,6 @@ public class SpreadsheetFormatTests(EngineFixture fx) : IClassFixture<EngineFixt
     [InlineData("tsv")]
     public async Task Spreadsheets_to_pdf_without_libreoffice(string format)
     {
-        Assert.SkipUnless(fx.Converters.Any(c => c.Id == "rhwp" && fx.Catalog.StatusOf(c).IsAvailable), "rhwp not found");
         var dir = fx.NewFolder();
         var input = format switch
         {
@@ -656,12 +655,12 @@ public class SpreadsheetFormatTests(EngineFixture fx) : IClassFixture<EngineFixt
     [InlineData("tsv", "hwpx", "hwpx-writer")]
     [InlineData("xls", "pdf", "sheet-print")]
     [InlineData("ods", "pdf", "sheet-print")]
-    [InlineData("tsv", "pdf", "hwpx-writer,rhwp")]
-    public void Spreadsheets_convert_without_libreoffice(string from, string to, string engines)
+    [InlineData("tsv", "pdf", "layout")]
+    public void Spreadsheets_convert_without_libreoffice(string from, string to, string engine)
     {
-        Assert.Equal(engines.Split(','), BuiltInPlanner("rhwp").Plan(from, to)!.Steps.Select(s => s.Converter.Id));
+        Assert.Equal(engine, Assert.Single(BuiltInPlanner().Plan(from, to)!.Steps).Converter.Id);
         // Built-in conversions win even when LibreOffice is installed.
-        Assert.DoesNotContain(fx.Catalog.CreatePlanner(["libreoffice", "rhwp"]).Plan(from, to)!.Steps, s => s.Converter.Id == "libreoffice");
+        Assert.DoesNotContain(fx.Catalog.CreatePlanner(["libreoffice"]).Plan(from, to)!.Steps, s => s.Converter.Id == "libreoffice");
     }
 
     [Fact]

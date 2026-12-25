@@ -422,6 +422,8 @@ internal sealed partial class HwpToHwpx
             case "eqed":
                 Equation(control, ref r);
                 return;
+            case "form" when FormControl(control, r):
+                return;
             case "tdut":
                 Dutmal(ref r);
                 return;
@@ -535,7 +537,7 @@ internal sealed partial class HwpToHwpx
                 End();
                 break;
             case "form":
-                _leftOut.Add(HLeftOutKind.FormControl); // a button, a check box, an edit box, ...: not written
+                _leftOut.Add(HLeftOutKind.FormControl); // of a kind that isn't known, or without its properties
                 break;
             default:
                 if (name.StartsWith('%'))

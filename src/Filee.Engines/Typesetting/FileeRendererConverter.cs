@@ -55,6 +55,15 @@ public sealed partial class FileeRendererConverter : IConverter, ICapabilityChec
     /// </summary>
     private const int IntermediateCost = 10;
 
+    /// <summary>
+    /// Cost of a web page, a saved one and Markdown: 30 with the 9 of an engine left out of the priority list. Above
+    /// WeasyPrint wherever it stands there (29 at most, after MHTML → HTML), which follows a page's CSS and is only there
+    /// when the user installed it for these files; below the HWPX writer and rhwp (31).
+    /// </summary>
+    private const int PageCost = 21;
+
+    private static readonly string[] Pages = ["html", "mhtml", "md"];
+
     /// <summary>Package parts read for the check at most, against a file built to make the check slow.</summary>
     private const long MaxScannedBytes = 64 * 1024 * 1024;
 
@@ -112,7 +121,7 @@ public sealed partial class FileeRendererConverter : IConverter, ICapabilityChec
                 return [];
             return Documents.Where(DocumentReaders.BuiltInFormats.Contains)
                 .Concat((_pandoc ??= PandocConverter.Locate() is not null) ? DocumentReaders.PandocFormats : [])
-                .Select(from => new ConversionEdge(from, "pdf", Cost, Checked: true, DrawsNamed: true))
+                .Select(from => new ConversionEdge(from, "pdf", Pages.Contains(from) ? PageCost : Cost, Checked: true, DrawsNamed: true))
                 .Concat(Slides.SelectMany(from => SlideFormats.Targets.Select(to => new ConversionEdge(from, to, 0, Checked: true, DrawsNamed: true))))
                 .Concat(Intermediates.Select(i => new ConversionEdge(i.Format, "pdf", IntermediateCost, Sources: i.Sources)))
                 .ToList();
@@ -420,9 +429,10 @@ public sealed partial class FileeRendererConverter : IConverter, ICapabilityChec
         try
         {
             var leftOut = HwpReader.ToHwpx(sourcePath, hwpx);
-            // What the package doesn't have, then what is in it.
-            return leftOut.IsEmpty ? FirstUnsupported(hwpx, "hwpx")
-                : leftOut.Kinds.First().Kind switch
+            // What the package doesn't have, then what is in it. (A 글맵시's shape is noted, not a reason for another engine.)
+            var missing = leftOut.Kinds.Where(k => k.Kind != HLeftOutKind.TextArtShape).ToList();
+            return missing.Count == 0 ? FirstUnsupported(hwpx, "hwpx")
+                : missing[0].Kind switch
                 {
                     HLeftOutKind.FormControl => "form controls",
                     HLeftOutKind.Video => "videos",
@@ -546,7 +556,7 @@ public sealed partial class FileeRendererConverter : IConverter, ICapabilityChec
         if (document.LeftOut.IsEmpty)
             return null;
         var parts = document.LeftOut.Kinds
-            .Select(kind => new LeftOutPart(LeftOutKey(kind.Kind), kind.Kind == HLeftOutKind.VerticalText ? 0 : kind.Count))
+            .Select(kind => new LeftOutPart(LeftOutKey(kind.Kind), kind.Kind is HLeftOutKind.VerticalText or HLeftOutKind.TextArtShape ? 0 : kind.Count))
             .ToList();
         var key = !HangulFormats.Contains(format) && !(_libreOffice ??= _findLibreOffice())
             ? "notice.renderer_left_out_libreoffice"
@@ -565,6 +575,7 @@ public sealed partial class FileeRendererConverter : IConverter, ICapabilityChec
         HLeftOutKind.FormControlPictured => "form_controls_pictured",
         HLeftOutKind.ChartPictured => "charts_pictured",
         HLeftOutKind.FormulaAsText => "formulas",
+        HLeftOutKind.TextArtShape => "wordart",
         _ => "vertical_text",
     };
 

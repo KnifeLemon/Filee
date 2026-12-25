@@ -126,7 +126,7 @@ internal sealed partial class ParagraphLayouter
         var middle = VerticalText.EmBoxMiddle * (em > 0 ? em : mark.Size);
         foreach (var part in parts)
         {
-            if (part.Item.Kind != ItemKind.Object || part.Edge is not null || source.Objects.GetValueOrDefault(part.Start) is null or HEquation)
+            if (part.Item.Kind != ItemKind.Object || part.Edge is not null || source.Objects.GetValueOrDefault(part.Start) is null or HEquation or HRuby)
                 continue;
             var across = part.Size.Height + part.Size.Depth;
             part.Size = (part.Size.Width, middle + across / 2, across / 2 - middle);

@@ -1419,8 +1419,9 @@ low-level objects (option B).**
 lays it out and writes the PDF in one step, in-process. Settings → Engines → *Use the Filee renderer* turns it on and
 off (`AppSettings.FileeRenderer`, on by default; settings schema 202 turned it on once for everyone, as it had been a
 preview of unreleased builds). Off, it has no edges and is shown as off, and documents → PDF go through the HWPX
-writer and rhwp again. The engine tests read no settings: there `EngineEnvironment.FileeRenderer` is off unless a
-test turns it on.
+writer and rhwp again. The engine tests read no settings: `FileeRendererOn` (EngineFixture.cs) turns
+`EngineEnvironment.FileeRenderer` on for the whole run, and a test of the route through rhwp plans with
+`EngineFixture.RhwpCatalog`, the engines without the renderer.
 
 - **What it takes:** HWPX and HWP (read with 한글's stored line layout; HWP through the [HWP reader](#hwp-reader)),
   Word documents (DOCX, DOCM, DOTX, DOTM, and DOC, DOT, WPS through the [DOC reader](#doc-reader)), ODT, RTF, text,
@@ -1435,7 +1436,8 @@ test turns it on.
 - **What keeps its route:** workbooks ([Spreadsheet printing](#spreadsheet-printing)), other presentations (Keynote,
   WPS Presentation, StarImpress), drawings ([Drawings](#drawings-visio-odg)) and PDF.
 - **Cost 1:** it wins over rhwp and the HWPX writer whatever their place in the priority list (1 + at most 9 against
-  about 31).
+  about 31). HTML, MHTML and Markdown cost 21 (30 with the 9): WeasyPrint, which the user installs for these files, still
+  makes their PDFs (29 at most).
 - **What another engine makes a document of first** (`Intermediates`): data files and maps as CSV, e-mails as HTML,
   TeX, AsciiDoc, Typst and man pages as Pandoc's Markdown, and Word backups (`.wbk`) as DOCX are laid out here too, by
   edges at cost 10 for those sources only (`ConversionEdge.Sources`), so no other file takes a detour through the
@@ -1464,8 +1466,9 @@ test turns it on.
 - **What the check names, the note says.** `RendererNoticeTests` has a small file for each thing the check knows and
   compares the two. Not looked at, since they aren't on the pages: Word's building blocks (`word/glossary`) and comments,
   the definitions of ODF forms (only `draw:control` shows), objects in tracked deletions. A formula in an ODT's text is
-  an equation, so it isn't named; one that floats is. An HWP's form controls, videos and unknown objects aren't in the
-  HWPX package it becomes: `HwpToHwpx.Write` returns them. Form controls of OpenOffice.org 1.x files are dropped by
+  an equation, so it isn't named; one that floats is. An HWP's videos, unknown objects and form controls of a kind that
+  isn't known aren't in the HWPX package it becomes: `HwpToHwpx.Write` returns them. A 글맵시 along a shape is in the note
+  ("WordArt drawn as plain text") but not named: no other engine draws it. Form controls of OpenOffice.org 1.x files are dropped by
   `StarOfficeXml` and neither named nor counted.
   Tests: `LibreOfficeHandOverTests` (each kind, fine and refused, with LibreOffice, without it and with it failing).
 - Its edges aren't `Unshaped`: with it on, Arabic, Hebrew, Indic and Thai documents are shaped by it instead of
@@ -1695,6 +1698,14 @@ in `src/Filee.Engines/Typesetting`. No converter uses it yet; the render quality
     lacks. Synthetic bold (documents, sheets and slides) grows each stroke by 3.1 % of the font size, Skia's own
     amount. Measured for #2346: WPS's PDFs have an outline of 2.9 %, LibreOffice's 3.3 %, DirectWrite's bold simulation
     grows by 2 %, rhwp's outline is 2 %, which `RhwpBold` makes 4 %. Word itself wasn't there to compare with.
+  - Text set as one character (`ParagraphLayout.Characters.cs`, `HTextObject`): 덧말 and Word's `w:ruby`, the small text
+    over or under the main one, half its size unless the file says otherwise, along it as aligned; it makes the line
+    taller. 글자 겹치기 (`hp:compose`): the characters over each other, or in a circle, square, triangle, rhombus … as wide
+    as the text is high (reversed: filled, with white characters), narrowed to fit. The proportions of the frames and the
+    reading of `charSz` (tenths of the text's size up or down) are ours, not compared with a page printed by 한글.
+  - 글맵시 is a text box whose text fills it (`HTextArt.Fit`, as WordArt), in its own font and its fill's colour. The shape
+    it follows (`textShape`) isn't drawn and is noted. What an HWP record holds after the font style isn't in Hancom's
+    document: only the number of the shape is read, to know that there is one.
   - Direction: a simplified bidirectional algorithm (strong letters and numbers set the levels, neutrals take the
     direction around them, rule L2 reorders). The runs stay in logical order in the page, so the PDF's text reads as
     it was written. Explicit embeddings, isolates and brackets come with the bidi milestone.
@@ -4877,7 +4888,8 @@ case of an `hp:switch` with the OLE object in `hp:default`) are drawn by the [ch
 carries the chart; a chart part it doesn't draw (or that is missing or damaged) falls back to that OLE object.
 
 Not kept (the model has no place for them; skipped and counted by the `Read(path, media, skipped)` overload):
-OLE objects, charts the chart drawer doesn't draw, video, form controls, text art (its text is kept),
+OLE objects, charts the chart drawer doesn't draw, video, form controls, text art (its text is kept), the small text of
+덧말 and the frame of 글자 겹치기 (the text is kept),
 master pages, memos, character ratio, relative size and offset, paragraph borders, picture cropping and rotation.
 Password-protected (encrypted) HWPX and DRM-wrapped files stop with a clear error.
 
@@ -4935,6 +4947,10 @@ through the document model like any other format; HWP → PDF takes the Filee re
   and master pages (separate parts like 한글's), columns, headers and footers, footnotes and endnotes, auto numbers,
   new numbers, page hiding and page number position, bookmarks, index marks, hidden comments, fields (`%hlk` and the
   others, with their command and name), 덧말 and 글자 겹침.
+- `HwpToHwpx.Forms.cs`: form controls (push button, check box, radio button, combo box, edit box). The record under the
+  control (tag 91) isn't in Hancom's document: the kind (`+pbt`, `+cbt`, `+rbt`, `+cob`, `+edt`) twice, the length of a text
+  and the text, items like `TabOrder:int:1 ` in sets that say their length (`FormProperties.cs`). The layout was read off
+  files another program wrote, not 한글's own. A combo box's list isn't in the record.
 - `HwpToHwpx.Objects.cs`: tables (cells with spans, sizes, margins and borders, captions), drawing objects (lines,
   rectangles, ellipses, arcs, polygons, curves, text boxes, groups, 글맵시) with outline, fill and transformation
   matrices, pictures from `BinData` (crop against their original size), equations (script, size, colour, baseline)
@@ -4993,6 +5009,8 @@ direction, in `HwpToHwpx`, and an HWPX that 한글 saved goes to HWP without los
   and 글자 겹침.
 - `HwpxToHwp.Objects.cs`: tables, drawing objects (lines, rectangles, ellipses, arcs, polygons, curves, connectors,
   text boxes, groups, 글맵시, OLE objects), pictures and equations.
+- `HwpxToHwp.Forms.cs`: form controls, the inverse of the above; list boxes, scroll bars and a combo box's list are not
+  written.
 
 Values 한글 writes and the HWPX doesn't hold come from the HWP 한글 saves for the same HWPX: the last paragraph of a list
 is marked in its character count, a paragraph of nothing but its end has no text record, a tab control is filled with
@@ -5206,7 +5224,8 @@ never switches engines by itself.
 
 WeasyPrint (BSD-3-Clause, `Text/WeasyPrintConverter.cs`) is an optional download that makes PDFs of HTML the way a
 browser prints it, with Pango and HarfBuzz: headings, tables, bold, links, and Arabic, Hebrew or Indic text shaped and
-in the right order. The built-in route (HWPX writer → rhwp) keeps structure only and draws unshaped text (#1403).
+in the right order. Without it these files are the [Filee renderer](#filee-renderer-pdf-output)'s, which follows less of a page's CSS
+(#1403).
 
 - **Download**: Windows only for now, WeasyPrint's own "onedir" build (`weasyprint-windows-onedir.zip`, pinned in
   `engines.json`): `weasyprint.exe` with an `_internal` folder holding Python, Pango, HarfBuzz, Fontconfig, ... The

@@ -15,7 +15,7 @@ namespace Filee.Engines.Hwp.Hwpx;
 internal sealed partial class HwpxReader
 {
     /// <summary>Drawing objects that may appear in a run or a group.</summary>
-    private static readonly HashSet<string> ShapeNames = ["pic", "rect", "ellipse", "line", "arc", "polygon", "curve", "connectLine", "container"];
+    private static readonly HashSet<string> ShapeNames = ["pic", "rect", "ellipse", "line", "arc", "polygon", "curve", "connectLine", "container", "textart"];
 
     /// <summary>Chart points drawn in the document.</summary>
     private readonly Charts.ChartBudget _charts = new();
@@ -26,7 +26,7 @@ internal sealed partial class HwpxReader
     private void DrawingObject(XElement element, ParagraphBuilder builder, HCharFormat format)
     {
         var name = element.Name.LocalName;
-        if (ShapeNames.Contains(name))
+        if (ShapeNames.Contains(name) && (_forLayout || name != "textart"))
         {
             var placement = PlacementOf(element);
             var margin = Child(element, "outMargin") is { } outMargin
@@ -74,17 +74,26 @@ internal sealed partial class HwpxReader
                 builder.AddText(script, format);
                 break;
             case "textart":
+                // 글맵시, read for the writers: its text (laid out it is a shape, above).
                 if ((Attr(element, "text") ?? Child(element, "text")?.Value) is { Length: > 0 } art)
                     builder.AddText(art, format);
                 break;
             case "compose":
-                // Overlapping characters (글자 겹치기): the characters one after the other.
-                if ((Attr(element, "composeText") ?? Child(element, "composeText")?.Value) is { Length: > 0 } composed)
+                // Overlapping characters (글자 겹치기): read for the writers, the characters one after the other.
+                if ((Attr(element, "composeText") ?? Child(element, "composeText")?.Value) is not { Length: > 0 } composed)
+                    break;
+                if (_forLayout && composed.Length <= HTextObject.MaxLength)
+                    builder.Add(Compose(element, composed, format));
+                else
                     builder.AddText(composed, format);
                 break;
             case "dutmal":
-                // Ruby text (덧말): the main text; the small text above it has no place in the model.
-                if ((Attr(element, "mainText") ?? Child(element, "mainText")?.Value) is { Length: > 0 } main)
+                // Ruby text (덧말): read for the writers, the main text without the small one.
+                if ((Attr(element, "mainText") ?? Child(element, "mainText")?.Value) is not { Length: > 0 } main)
+                    break;
+                if (_forLayout && Ruby(element, main, format) is { } ruby)
+                    builder.Add(ruby);
+                else
                     builder.AddText(main, format);
                 break;
             case "btn" or "checkBtn" or "radioBtn" or "edit" or "comboBox" when _forLayout:
@@ -213,13 +222,28 @@ internal sealed partial class HwpxReader
             }
             paragraph.Inlines.Add(new HText(" ", format));
         }
-        var text = name is "edit" or "comboBox" ? Child(control, "text")?.Value ?? "" : Attr(control, "caption") ?? "";
+        var text = name switch
+        {
+            "edit" => Child(control, "text")?.Value ?? "",
+            "comboBox" => ComboBoxText(control),
+            _ => Attr(control, "caption") ?? "",
+        };
         if (name == "edit" && Attr(control, "passwordChar") is { Length: > 0 } password && text.Length > 0)
             text = new string(password[0], text.Length);
         if (text.Length > 0)
             paragraph.Inlines.Add(new HText(text, format));
         box.Blocks.Add(paragraph);
         return box;
+    }
+
+    /// <summary>What a combo box shows: its text, or the chosen value (selectedValue) as its list words it.</summary>
+    internal static string ComboBoxText(XElement combo)
+    {
+        if (Child(combo, "text")?.Value is { Length: > 0 } text)
+            return text;
+        var value = Attr(combo, "selectedValue") ?? "";
+        var item = value.Length == 0 ? null : combo.Elements().FirstOrDefault(e => e.Name.LocalName == "listItem" && Attr(e, "value") == value);
+        return Attr(item, "displayText") is { Length: > 0 } shown ? shown : value;
     }
 
     /// <summary>
@@ -411,6 +435,10 @@ internal sealed partial class HwpxReader
                     };
                     break;
                 }
+            case "textart" when _forLayout:
+                if (TextArt(element, placement) is { } art)
+                    yield return art;
+                break;
             case "container":
                 foreach (var member in Group(element, placement))
                     yield return member;
@@ -650,6 +678,47 @@ internal sealed partial class HwpxReader
         if (margin is not null)
             box.Padding = new HInsets(Int(margin, "left"), Int(margin, "right"), Int(margin, "top"), Int(margin, "bottom"));
         box.Blocks.AddRange(ReadSubList(subList, turned: true));
+        return box;
+    }
+
+    /// <summary>
+    /// 글맵시 (read for layout) as WordArt that fills its box: its text in its own font and its fill's colour, without the
+    /// fill and outline as a box. A shape other than the plain rectangle (한글's first, PARALLELOGRAM) isn't followed, which
+    /// is counted for the note.
+    /// </summary>
+    private HTextBox? TextArt(XElement element, Placement placement)
+    {
+        var text = (Attr(element, "text") ?? Child(element, "text")?.Value ?? "").Replace("␍", "", StringComparison.Ordinal).Replace('␊', '\n').Trim('\n');
+        if (string.IsNullOrWhiteSpace(text))
+            return null;
+        var look = Child(element, "textartPr");
+        if (Attr(look, "textShape") is not (null or "" or "PARALLELOGRAM"))
+            _leftOut.Add(HLeftOutKind.TextArtShape);
+        var (fill, gradient) = FillBrush(Child(element, "fillBrush"));
+        var font = Attr(look, "fontName") is { Length: > 0 } name ? name : null;
+        var style = Attr(look, "fontStyle") ?? "";
+        var format = new HCharFormat(Size: 2000, Font: font, EastAsianFont: font, Color: fill ?? gradient?.Colors[0] ?? "#000000",
+            Bold: style.Contains("Bold", StringComparison.OrdinalIgnoreCase) || style.Contains("굵", StringComparison.Ordinal),
+            Italic: style.Contains("Italic", StringComparison.OrdinalIgnoreCase) || style.Contains("기울", StringComparison.Ordinal));
+        var align = Attr(look, "align") switch { "CENTER" => HAlign.Center, "RIGHT" => HAlign.Right, _ => HAlign.Left };
+        var box = new HTextBox
+        {
+            Width = placement.Width,
+            Height = placement.Height,
+            Anchor = placement.Anchor,
+            Transform = Transform(element),
+            ZOrder = ZOrder(element),
+            Line = HBorder.None,
+            Padding = default,
+            TextArt = new HTextArt(Fit: true),
+        };
+        foreach (var line in text.Split('\n'))
+        {
+            var paragraph = new HParagraph { Format = new HParaFormat(Align: align, Left: 0, Right: 0, FirstLine: 0, Before: 0, After: 0), MarkFormat = format };
+            if (line.Length > 0)
+                paragraph.Inlines.Add(new HText(line, format));
+            box.Blocks.Add(paragraph);
+        }
         return box;
     }
 

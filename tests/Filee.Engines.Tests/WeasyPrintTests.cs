@@ -63,6 +63,9 @@ public sealed partial class WeasyPrintTests(EngineFixture fx) : IClassFixture<En
             foreach (var from in WeasyPrintConverter.Sources)
                 Assert.Equal("weasyprint", Ids(planner.Plan(from, "pdf")).Last());
         }
+        // Without it these files are the renderer's.
+        foreach (var from in WeasyPrintConverter.Sources)
+            Assert.Equal("layout", Ids(WithoutWeasyPrint().Plan(from, "pdf")).Last());
     }
 
     [Fact]

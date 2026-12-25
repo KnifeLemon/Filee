@@ -203,8 +203,7 @@ public class HwpReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var planner = catalog.CreatePlanner(["rhwp", "libreoffice", "pandoc"]);
         Assert.Equal(["hwpx-writer"], planner.Plan("hwp", "hwpx")!.Steps.Select(s => s.Converter.Id));
         Assert.Equal(["docx-writer"], planner.Plan("hwp", "docx")!.Steps.Select(s => s.Converter.Id));
-        // rhwp stays the HWP → PDF engine.
-        Assert.Equal(["rhwp"], planner.Plan("hwp", "pdf")!.Steps.Select(s => s.Converter.Id));
+        Assert.Equal(["layout"], planner.Plan("hwp", "pdf")!.Steps.Select(s => s.Converter.Id));
     }
 
     [Fact]

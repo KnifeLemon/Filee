@@ -501,10 +501,32 @@ internal sealed partial class HwpToHwpx
                     End();
                     break;
                 }
-            case "rect" or "textart":
+            case "rect":
                 for (var i = 0; i < 4; i++)
                     Point($"pt{i}", ref r);
                 break;
+            case "textart":
+                {
+                    for (var i = 0; i < 4; i++)
+                        Point($"pt{i}", ref r);
+                    r.Text(); // the text, an attribute above
+                    var (font, style) = (r.Text(), r.Text());
+                    Start(Hp, "textartPr");
+                    Attr("fontName", font);
+                    Attr("fontStyle", style);
+                    if (r.Remaining >= 8)
+                    {
+                        // The published format ends before this: the font's type, then the number of the shape the text
+                        // follows, 0 the plain rectangle. The others are counted, their names aren't known for sure.
+                        r.Skip(4);
+                        if (r.U32() == 0)
+                            Attr("textShape", "PARALLELOGRAM");
+                        else
+                            _leftOut.Add(HLeftOutKind.TextArtShape);
+                    }
+                    End();
+                    break;
+                }
             case "ellipse":
                 r.Skip(4);
                 foreach (var element in (string[])["center", "ax1", "ax2", "start1", "end1", "start2", "end2"])

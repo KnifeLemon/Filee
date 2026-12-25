@@ -21,8 +21,6 @@ public class ScriptTextTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [InlineData("App.tsx", "const App = (): JSX.Element => <h1 className=\"title\">Hello</h1>;")]
     public async Task The_code_becomes_a_pdf_of_its_text(string name, string code)
     {
-        var available = fx.Converters.Where(c => fx.Catalog.StatusOf(c).IsAvailable).Select(c => c.Id).ToHashSet();
-        Assert.SkipUnless(available.Contains("rhwp") || available.Contains("libreoffice"), "neither rhwp nor LibreOffice is available");
         var path = Path.Combine(fx.NewFolder(), name);
         await File.WriteAllTextAsync(path, code, TestContext.Current.CancellationToken);
 

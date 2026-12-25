@@ -15,7 +15,6 @@ using static Filee.Engines.Tests.MarkupTestKit;
 
 namespace Filee.Engines.Tests;
 
-[Collection("EngineEnvironment")] // the PDF check turns the Filee renderer on, which is process-wide
 public class NotebookTests(EngineFixture fx) : IClassFixture<EngineFixture>
 {
     private static readonly string Png = Convert.ToBase64String(DocumentFuzzTests.TinyPng(6, 4));

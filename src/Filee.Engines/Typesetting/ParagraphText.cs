@@ -181,7 +181,7 @@ internal sealed class ParagraphText
             {
                 switch (inline)
                 {
-                    case HText run when run is not HEquation:
+                    case HText run when run is not (HEquation or HTextObject):
                         // Paragraph and line feeds inside a run are line breaks; other controls are left out.
                         Add(Clean(run.Text), run.Format, link);
                         break;
@@ -211,7 +211,7 @@ internal sealed class ParagraphText
                         }
                         Insert("\u202C", paragraph.MarkFormat, link); // PDF
                         break;
-                    case HImage { Anchor: null } or HShape { Anchor: null } or HTextBox { Anchor: null } or HEquation:
+                    case HImage { Anchor: null } or HShape { Anchor: null } or HTextBox { Anchor: null } or HEquation or HTextObject:
                         pictures[text.Length] = inline;
                         Add(ObjectReplacement.ToString(), paragraph.MarkFormat, link);
                         break;

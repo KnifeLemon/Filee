@@ -591,7 +591,7 @@ internal enum HLeftOutKind
 
     /// <summary>
     /// A form control the reader doesn't draw (ODT draw:control, a DOCX ActiveX control without a picture, an HWPX list
-    /// box or scroll bar, every form control of an HWP).
+    /// box or scroll bar, an HWP control of a kind that isn't known).
     /// </summary>
     FormControl,
 
@@ -615,6 +615,9 @@ internal enum HLeftOutKind
 
     /// <summary>A chart Filee doesn't draw, drawn from the picture its program saved with it (an ODF chart's replacement).</summary>
     ChartPictured,
+
+    /// <summary>A 한글 글맵시 whose text runs along a shape (a wave, an arch ...), drawn straight in its box. Not counted.</summary>
+    TextArtShape,
 }
 
 /// <summary>

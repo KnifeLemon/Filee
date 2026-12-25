@@ -218,8 +218,10 @@ internal sealed partial class HwpxToHwp
                     default:
                         if (ShapeKinds.ContainsKey(item.Name.LocalName))
                             Extended(11, "gso ", records => writer.DrawingObject(item, level + 1, records));
+                        else if (FormKind(item) is { } kind)
+                            Extended(11, "form", records => writer.FormControl(item, kind, level + 1, records));
                         else
-                            Shift(8, 0); // charts, video, form objects: not written
+                            Shift(8, 0); // charts, video, list boxes, scroll bars: not written
                         break;
                 }
             }
@@ -642,7 +644,7 @@ internal sealed partial class HwpxToHwp
         var data = new RecordData().U32(ControlId("tcps")).Text(text).U8(circle).I8(Int(element, "charSz"))
             .U8(Attr(element, "composeType") == "OVERLAP" ? 1 : 0).U8(shapes.Count);
         foreach (var shape in shapes)
-            data.U32((uint)_charShapes[Attr(shape, "prIDRef")]);
+            data.U32(_charShapes.Contains(Attr(shape, "prIDRef")) ? (uint)_charShapes[Attr(shape, "prIDRef")] : 0xFFFFFFFF); // none: the text's own
         return data;
     }
 

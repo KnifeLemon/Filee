@@ -72,13 +72,13 @@ public class LegacyEbookTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [Fact]
     public void Legacy_formats_take_built_in_routes_without_calibre()
     {
-        var planner = BuiltInCatalog().CreatePlanner(["rhwp"]);
+        var planner = BuiltInCatalog().CreatePlanner();
         foreach (var from in new[] { "chm", "pdb", "pml", "tcr", "rb", "snb", "oeb" })
         {
             foreach (var to in new[] { "epub", "txt", "md", "fb2", "htmlz" })
                 Assert.Equal("ebook", Assert.Single(planner.Plan(from, to)!.Steps).Converter.Id);
             Assert.Equal("hwpx-writer", Assert.Single(planner.Plan(from, "hwpx")!.Steps).Converter.Id);
-            Assert.Equal(["hwpx-writer", "rhwp"], planner.Plan(from, "pdf")!.Steps.Select(s => s.Converter.Id));
+            Assert.Equal("layout", Assert.Single(planner.Plan(from, "pdf")!.Steps).Converter.Id);
             Assert.Equal("docx-writer", Assert.Single(planner.Plan(from, "docx")!.Steps).Converter.Id);
         }
         // Only LIT and LRF still need calibre.
@@ -89,11 +89,11 @@ public class LegacyEbookTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [Fact]
     public void Built_in_readers_win_over_calibre_in_the_default_order()
     {
-        var planner = fx.Catalog.CreatePlanner(["calibre", "rhwp"]);
+        var planner = fx.Catalog.CreatePlanner(["calibre"]);
         foreach (var from in EbookConverter.BookReaders.Intersect(CalibreConverter.Inputs))
         {
             Assert.Equal("ebook", Assert.Single(planner.Plan(from, "epub")!.Steps).Converter.Id);
-            Assert.Equal(["hwpx-writer", "rhwp"], planner.Plan(from, "pdf")!.Steps.Select(s => s.Converter.Id));
+            Assert.Equal("layout", Assert.Single(planner.Plan(from, "pdf")!.Steps).Converter.Id);
         }
         foreach (var from in CalibreConverter.OnlyCalibreReads)
             Assert.Equal("calibre", Assert.Single(planner.Plan(from, "pdf")!.Steps).Converter.Id);

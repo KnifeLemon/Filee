@@ -65,9 +65,6 @@ public class UnreadablePictureTests(EngineFixture fx) : IClassFixture<EngineFixt
     [Fact]
     public async Task The_pdf_keeps_the_text()
     {
-        var rhwp = fx.Converters.Single(c => c.Id == "rhwp");
-        Assert.SkipUnless(fx.Catalog.StatusOf(rhwp).IsAvailable, "rhwp not found (pwsh build/fetch-engines.ps1 -Only rhwp)");
-
         using var pdf = PdfDocument.Open(await ConvertAsync("pdf"));
         var text = string.Concat(pdf.GetPages().Select(p => p.Text));
         Assert.Contains("Before", text);

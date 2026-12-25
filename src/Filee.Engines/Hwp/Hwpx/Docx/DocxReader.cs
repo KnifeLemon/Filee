@@ -1247,7 +1247,12 @@ internal sealed partial class DocxReader
         {
             var before = builder.Sink.Count;
             foreach (var chosen in child.Name == Mc + "AlternateContent" ? ChooseAlternative(child) : [child])
-                RunChild(chosen, builder, format);
+            {
+                if (chosen.Name == W + "ruby")
+                    Ruby(chosen, builder, styleRun);
+                else
+                    RunChild(chosen, builder, format);
+            }
             // The run's w:position moves its pictures and objects too, half points up or down.
             if (props.Position is { } shift and not 0 && child.Name.LocalName is "drawing" or "pict" or "object" or "AlternateContent")
             {

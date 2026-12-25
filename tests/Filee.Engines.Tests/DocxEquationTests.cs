@@ -2,6 +2,7 @@
 // with an equation script instead of its characters run together ("Jdωg-ωrefdt=..."), sized so that rhwp draws it
 // unstretched, and the text after it still arrives. Formats without equations get a linear form ("(a+b)/(2c)").
 
+using System.Text;
 using System.Xml.Linq;
 using Filee.Core.Conversion;
 using Filee.Core.Presets;
@@ -225,20 +226,23 @@ public class DocxEquationTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
-    public async Task Rhwp_draws_the_equations_unstretched_and_keeps_the_text_after_them()
+    public async Task The_pdf_has_the_equations_and_the_text_after_them()
+    {
+        var pdf = await ConvertAsync(SampleDocument(), "equations", "pdf");
+        using var document = PdfDocument.Open(pdf);
+        // Variables are drawn with Unicode's mathematical italic letters (𝛼), as Word does: compared as plain ones.
+        var text = string.Concat(document.GetPages().Select(p => p.Text)).Normalize(NormalizationForm.FormKC);
+        Assert.Contains("sentence", text);
+        Assert.Contains("equations", text); // the paragraph after them
+        foreach (var symbol in new[] { "α", "β", "γ", "Ω", "∑" })
+            Assert.Contains(symbol, text);
+    }
+
+    [Fact]
+    public async Task Rhwp_draws_the_equations_unstretched()
     {
         var rhwp = fx.Converters.Single(c => c.Id == "rhwp");
         Assert.SkipUnless(fx.Catalog.StatusOf(rhwp).IsAvailable, "rhwp not found (pwsh build/fetch-engines.ps1 -Only rhwp)");
-
-        var pdf = await ConvertAsync(SampleDocument(), "equations", "pdf");
-        using (var document = PdfDocument.Open(pdf))
-        {
-            var text = string.Concat(document.GetPages().Select(p => p.Text));
-            Assert.Contains("sentence", text);
-            Assert.Contains("equations", text); // the paragraph after them
-            foreach (var symbol in new[] { "α", "β", "γ", "Ω", "∑" })
-                Assert.Contains(symbol, text);
-        }
 
         // rhwp stretches an equation whose stored width differs from its own layout by more than 1 %.
         var hwpx = await ConvertAsync(SampleDocument(), "equations-svg", "hwpx");

@@ -248,7 +248,7 @@ public class UninstallerTests
         using var _ = bench;
         // A folder the user chose (/DIR=D:\Apps) may run a service or another account's program, which the elevated
         // uninstaller could end. Its own programs are also found below the folder, whatever the case of the path.
-        bench.System.Running.Add(new RunningProgram(11, Path.Combine(bench.InstallFolder, "engines", "rhwp", "RHWP.EXE")));
+        bench.System.Running.Add(new RunningProgram(11, Path.Combine(bench.InstallFolder, "engines", "7zip", "7Z.EXE")));
         bench.System.Running.Add(new RunningProgram(21, Path.Combine(bench.InstallFolder, "other-app.exe")));
         bench.System.Running.Add(new RunningProgram(22, Path.Combine(bench.InstallFolder, "engines", "someone-elses.exe")));
         File.WriteAllText(Path.Combine(bench.InstallFolder, "other-app.exe"), "theirs");
@@ -355,7 +355,7 @@ public class UninstallerTests
     {
         var (bench, record) = Installed();
         using var _ = bench;
-        var names = new[] { "Filee.dll", "filee-cli.exe", "FileeExplorerMenu.dll", "FileeExplorerMenu.msix", @"cli\filee.cmd", @"engines\rhwp\rhwp.exe" };
+        var names = new[] { "Filee.dll", "filee-cli.exe", "FileeExplorerMenu.dll", "FileeExplorerMenu.msix", @"cli\filee.cmd", @"engines\7zip\7z.exe" };
         var locks = names.Select(f => new FileStream(Path.Combine(bench.InstallFolder, f), FileMode.Open, FileAccess.Read, FileShare.None)).ToList();
         try
         {
