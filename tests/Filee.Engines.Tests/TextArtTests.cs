@@ -10,6 +10,8 @@ using Filee.Engines.Typesetting;
 using SkiaSharp;
 using UglyToad.PdfPig;
 
+#pragma warning disable CA1416 // PDFtoImage runs on Windows, Linux and macOS, the platforms the tests run on
+
 namespace Filee.Engines.Tests;
 
 public sealed class TextArtTests(EngineFixture fx) : IClassFixture<EngineFixture>

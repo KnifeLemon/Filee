@@ -124,7 +124,7 @@ public sealed class HangulCharacterOutputTests(EngineFixture fx) : IClassFixture
 
         var (html, odt) = (File("a.html"), File("a.odt"));
         System.IO.File.WriteAllText(html, "<p><ruby>漢<rp>(</rp><rt>かん</rt><rp>)</rp></ruby>。</p>");
-        OdtWriter.Write(document, odt);
+        OdtWriter.Write(document, odt, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal("漢。", PlainTextWriter.Write(HtmlReader.Read(html, File("media"))).Trim());
         Assert.Equal("앞漢字뒤", MarkdownWriter.Write(OdtReader.Read(odt, File("media")), _ => null).Trim());
     }
