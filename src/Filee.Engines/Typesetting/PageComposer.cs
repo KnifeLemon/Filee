@@ -2353,6 +2353,9 @@ internal sealed class PageComposer
                     numberBox = null;
                     yield return resolved;
                     break;
+                case HWordArt art:
+                    yield return art.Box;
+                    break;
                 case HTextObject item:
                     yield return item.In(Format);
                     break;

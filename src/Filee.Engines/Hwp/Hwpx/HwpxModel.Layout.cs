@@ -459,8 +459,8 @@ internal sealed record HTransform(double Rotation = 0, bool FlipHorizontal = fal
 internal sealed record HTextArt(bool Fit, double Opacity = 1)
 {
     /// <summary>
-    /// The text is a drawing of its own (한글 글맵시): it is what its glyphs draw that fills the box, not the lines they
-    /// stand on, with the members below.
+    /// The text is a drawing of its own (한글 글맵시, WordArt with a <see cref="Warp"/>): it is what its glyphs draw that
+    /// fills the box, not the lines they stand on, with the members below.
     /// </summary>
     public bool Ink { get; init; }
 
@@ -479,69 +479,19 @@ internal sealed record HTextArt(bool Fit, double Opacity = 1)
     public HTextShadow? Shadow { get; init; }
 }
 
-/// <summary>
-/// A shape text is bent into (Typesetting/TextWarp.cs has their curves), as one of each kind that differ only in being
-/// mirrored.
-/// </summary>
-/// <param name="Amount">
-/// How far: the share of the height (of the width for <see cref="HTextWarpKind.Trapezoid"/>) the kind's edge is away from
-/// the box's, 0 to 1.
+/// <summary>A shape text is bent into; Typesetting/TextArtBend.cs draws it.</summary>
+/// <param name="Name">
+/// A DrawingML text warp (textWave1 ..., Slides/TextWarps.cs), edges of 한글's text art (<see cref="TextArtShape.Edges"/>)
+/// or one of its circles (Typesetting/TextArtCircles.cs).
 /// </param>
-internal sealed record HTextWarp(HTextWarpKind Kind, double Amount, bool FlipHorizontal = false, bool FlipVertical = false);
-
-/// <summary>What the text's top and bottom edges do, without mirroring.</summary>
-internal enum HTextWarpKind
+/// <param name="Adjust">Its adjust values, by name; those left out keep their defaults.</param>
+internal sealed record HTextWarp(string Name, IReadOnlyDictionary<string, double>? Adjust = null, bool FlipHorizontal = false, bool FlipVertical = false)
 {
-    /// <summary>The bottom rises to <c>Amount</c> at the right end; the top is straight.</summary>
-    Taper,
-
-    /// <summary>Both edges come together towards the right.</summary>
-    Reduce,
-
-    /// <summary>The top is narrower than the bottom by <c>Amount</c> at each side.</summary>
-    Trapezoid,
-
-    /// <summary>The top goes down in a V in the middle.</summary>
-    Notch,
-
-    /// <summary>Both edges rise to the middle and fall again, straight.</summary>
-    Chevron,
-
-    /// <summary>Both edges come together in the middle, straight.</summary>
-    BowTie,
-
-    /// <summary>Both edges come together at the ends, straight.</summary>
-    Hexagon,
-
-    /// <summary>Both edges down, then up.</summary>
-    Wave,
-
-    /// <summary>Both edges up in the middle.</summary>
-    Hill,
-
-    /// <summary>The top sinks in the middle, curved.</summary>
-    SunkenTop,
-
-    /// <summary>Both edges come together in the middle, curved.</summary>
-    Deflate,
-
-    /// <summary>Both edges come together at the ends, curved.</summary>
-    Inflate,
-
-    /// <summary>The top is round, high in the middle.</summary>
-    RoundTop,
-
-    /// <summary>Low at the left end and as high as the box at the right one, <c>Amount</c> from it halfway.</summary>
-    Grow,
-
-    /// <summary>A part of a ring open to the top, its lower edge much shorter.</summary>
-    Fan,
-
-    /// <summary>A part of a ring open to the top, its edges nearly as long.</summary>
-    Bowl,
-
-    /// <summary>Along the upper half of an ellipse, in a band <c>Amount</c> of its radius wide.</summary>
-    Arch,
+    /// <summary>
+    /// A line of letters along a curve is spread over all of it, however long it is (VML fitpath), and the letters are
+    /// this many points large; 0 = as large as the spreading makes them. Null = the letters keep their size.
+    /// </summary>
+    public double? Spread { get; init; }
 }
 
 /// <summary>A shadow of text: its colour and how far it is, in percent of the text's width and height.</summary>

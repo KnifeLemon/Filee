@@ -10,6 +10,7 @@ using System.Globalization;
 using System.Xml.Linq;
 using Filee.Engines.Charts;
 using Filee.Engines.Documents;
+using Filee.Engines.Slides;
 using ImageMagick;
 
 namespace Filee.Engines.Hwp.Hwpx.Docx;
@@ -543,9 +544,17 @@ internal sealed partial class DocxReader
         }.Build();
         box.Transform = Transform(spPr?.Element(A + "xfrm"));
         // WordArt: a text warp other than "no shape" stretches the text over the box.
-        var warp = Attr(bodyPr?.Element(A + "prstTxWarp"), "prst");
-        if (warp is not null || Attr(bodyPr, "fromWordArt") is "1" or "true")
-            box.TextArt = new HTextArt(warp is not (null or "textNoShape"), TextOpacity(content));
+        var warp = bodyPr?.Element(A + "prstTxWarp");
+        var name = Attr(warp, "prst");
+        if (name is not null || Attr(bodyPr, "fromWordArt") is "1" or "true")
+        {
+            box.TextArt = new HTextArt(name is not (null or TextWarps.None), TextOpacity(content));
+            if (warp is not null && PptxSlideReader.Preset(name ?? "", warp) is var preset && TextWarps.Find(name) is not null
+                && !(name == "textPlain" && preset.Adjust is null or { Count: 1 } && preset.Adjust?.Values.First() is null or 50000))
+            {
+                box.TextArt = box.TextArt with { Ink = true, Warp = new HTextWarp(preset.Name, preset.Adjust) };
+            }
+        }
         // Text written top to bottom (turned, or East Asian vertical) is turned into the box.
         box.TextFlow = DrawingTextFlow(Attr(bodyPr, "vert"));
         // Its text doesn't wrap and the shape is resized to it: the stored width is only where Word (or WPS, 144 pt) began.
@@ -902,20 +911,21 @@ internal sealed partial class DocxReader
                 ReadTextBoxContent(content, box.Blocks);
                 yield return box;
             }
-            else if (WordArt(shape, width, height, format) is ({ } text, var fit))
+            else if (WordArt(shape, width, height, format) is ({ } text, var fit, var warp))
             {
-                if (anchor is null)
+                if (anchor is null && (warp is null || width <= 0 || height <= 0))
                 {
                     yield return text;
                 }
                 else
                 {
                     // A floating WordArt (Word's watermarks): its text drawn turned with the shape, as see-through as its
-                    // fill, stretched over the box when the text path fits the shape.
+                    // fill, stretched over the box when the text path fits the shape, or bent into its shape. Bent, it is
+                    // drawn in the line of the text too.
                     var box = new TextBoxBuilder(width, height, anchor) { Line = HBorder.None, Padding = new HInsets(0, 0, 0, 0), VerticalAlign = HVerticalAlign.Center }.Build();
                     (box.Transform, box.ZOrder, box.OuterMargin) = (transform, zOrder, distance);
                     var fill = shape.Element(V + "fill");
-                    box.TextArt = new HTextArt(fit, Math.Clamp(VmlFraction((string?)fill?.Attribute("opacity") ?? (string?)shape.Attribute(O + "opacity")) ?? 1, 0, 1));
+                    box.TextArt = new HTextArt(fit, Math.Clamp(VmlFraction((string?)fill?.Attribute("opacity") ?? (string?)shape.Attribute(O + "opacity")) ?? 1, 0, 1)) { Ink = warp is not null, Warp = warp };
                     // No paragraph spacing: the box holds the text's lines alone.
                     var paragraph = new HParagraph
                     {
@@ -924,7 +934,7 @@ internal sealed partial class DocxReader
                     };
                     paragraph.Inlines.Add(text);
                     box.Blocks.Add(paragraph);
-                    yield return box;
+                    yield return anchor is null ? new HWordArt(text.Text, text.Format, box) : box;
                 }
             }
             else if (VmlConnector(shape, width, height, transform) is { } connector)
@@ -1002,8 +1012,11 @@ internal sealed partial class DocxReader
     /// to the shape (fitpath / fitshape), the font size is chosen so it fills about the same box. The text path's
     /// settings the shape leaves out come from its v:shapetype (Word's watermarks keep on and fitshape there).
     /// </summary>
-    /// <returns>The text, and whether it is stretched over the shape; null when the shape has no text path.</returns>
-    private (HText Text, bool Fit)? WordArt(XElement shape, int width, int height, HCharFormat format)
+    /// <returns>
+    /// The text, whether it is stretched over the shape and, for the built-in WordArt shapes but plain text, what it is
+    /// bent into; null when the shape has no text path.
+    /// </returns>
+    private (HText Text, bool Fit, HTextWarp? Warp)? WordArt(XElement shape, int width, int height, HCharFormat format)
     {
         var path = shape.Element(V + "textpath");
         var typePath = ShapeType(shape)?.Element(V + "textpath");
@@ -1016,6 +1029,9 @@ internal sealed partial class DocxReader
         var family = font.GetValueOrDefault("font-family")?.Trim('"', '\'', ' ');
         var size = HwpxUnits.ParseLength(font.GetValueOrDefault("font-size")) is { } points and > 0 ? points : format.Size ?? 1000;
         var stretched = Setting("fitpath") is "t" or "true" || Setting("fitshape") is "t" or "true";
+        var warp = VmlWarp(shape);
+        if (warp is not null && stretched)
+            warp = warp with { Spread = size > 100 ? size / 100.0 : 0 }; // Word writes 1pt for "as large as fits"
         if (stretched && width > 0 && height > 0)
         {
             // The glyphs fill the shape: capitals and digits are about 0.72 em tall, Han characters about 0.9 em;
@@ -1037,7 +1053,36 @@ internal sealed partial class DocxReader
             Italic = font.GetValueOrDefault("font-style") is { } italic ? italic == "italic" : format.Italic,
             Color = color ?? format.Color,
             Layout = family is null ? format.Layout : (format.Layout ?? new HCharLayout()) with { WordFonts = new HWordFonts(family, family, family, family) },
-        }), stretched);
+        }), stretched, warp);
+    }
+
+    /// <summary>
+    /// The text warp of a VML WordArt shape (TextWarps.OfShapeType). Its adj values count in other units than DrawingML's,
+    /// which no document relates to each other; a value is taken over when the default the file gives in the v:shapetype is
+    /// DrawingML's own default in 1/21600 of the box or, for angles, in 1/65536 of a degree. Else the default stays.
+    /// </summary>
+    private HTextWarp? VmlWarp(XElement shape)
+    {
+        if (!int.TryParse(VmlShapeType(shape), NumberStyles.Integer, CultureInfo.InvariantCulture, out var type)
+            || TextWarps.OfShapeType(type) is not { } name || TextWarps.Find(name) is not { } definition)
+            return null;
+        static double[] Values(XElement? of) =>
+            [.. ((string?)of?.Attribute("adj") ?? "").Split(',', 9).Take(8).Select(v => double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ? value : double.NaN)];
+        var (own, defaults) = (Values(shape), Values(ShapeType(shape)));
+        var adjust = new Dictionary<string, double>(StringComparer.Ordinal);
+        for (var i = 0; i < Math.Min(definition.Adjust.Count, Math.Min(own.Length, defaults.Length)); i++)
+        {
+            var (guide, formula) = definition.Adjust[i];
+            if (!double.IsFinite(own[i]) || !double.IsFinite(defaults[i]))
+                continue;
+            var known = formula.EndsWith("cd2", StringComparison.Ordinal) ? 10800000
+                : double.TryParse(formula.AsSpan(formula.LastIndexOf(' ') + 1), NumberStyles.Float, CultureInfo.InvariantCulture, out var number) ? number : 0;
+            if (known is not 0 && Math.Abs(defaults[i] / 21600 * 100000 - known) <= 10)
+                adjust[guide] = Math.Clamp(own[i] / 21600 * 100000, -1e7, 1e7);
+            else if (known >= 60000 * 90 && Math.Abs(defaults[i] / 65536 * 60000 - known) <= 60000)
+                adjust[guide] = ((own[i] / 65536 * 60000) % 21600000 + 21600000) % 21600000;
+        }
+        return new HTextWarp(name, adjust.Count > 0 ? adjust : null);
     }
 
     /// <summary>

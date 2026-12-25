@@ -706,7 +706,8 @@ internal sealed partial class PptxSlideReader
     }
 
     /// <summary>A preset (a shape or a text warp) with the adjust values its element gives.</summary>
-    private static SlidePreset Preset(string name, XElement preset)
+    /// <summary>A named geometry or text warp with the adjust values of its a:avLst.</summary>
+    internal static SlidePreset Preset(string name, XElement preset)
     {
         var adjust = new Dictionary<string, double>(StringComparer.Ordinal);
         foreach (var (guide, formula) in Adjust(preset.Element(A + "avLst")) ?? [])

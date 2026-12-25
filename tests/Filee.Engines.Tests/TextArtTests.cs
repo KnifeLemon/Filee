@@ -6,6 +6,8 @@ using System.IO.Compression;
 using System.Text.RegularExpressions;
 using Filee.Engines.Hwp.Binary;
 using Filee.Engines.Hwp.Hwpx;
+using Filee.Engines.Rendering;
+using Filee.Engines.Tests.RenderQuality;
 using Filee.Engines.Typesetting;
 using SkiaSharp;
 using UglyToad.PdfPig;
@@ -62,8 +64,8 @@ public sealed class TextArtTests(EngineFixture fx) : IClassFixture<EngineFixture
     [Fact]
     public void Every_numbered_shape_stays_the_same_over_hwp()
     {
-        Assert.Equal(43, TextArtShape.Numbered.Count);
-        Assert.Equal((16, 42), (TextArtShape.Of("WAVE1")!.Number, TextArtShape.Of(TextArtShape.Plain)!.Number));
+        Assert.Equal(55, TextArtShape.Numbered.Count);
+        Assert.Equal((16, 42, 48, 54), (TextArtShape.Of("WAVE1")!.Number, TextArtShape.Of(TextArtShape.Plain)!.Number, TextArtShape.Of("ARCH_UP")!.Number, TextArtShape.Of("DOUBLE_LINE_CIRCLE")!.Number));
         foreach (var shape in TextArtShape.Numbered)
         {
             var section = RoundTrip(Art(shape.Name));
@@ -71,8 +73,8 @@ public sealed class TextArtTests(EngineFixture fx) : IClassFixture<EngineFixture
             // The shape's own points aren't written out.
             Assert.DoesNotContain("hp:outline", section, StringComparison.Ordinal);
         }
-        // One HWP has no number for that is known becomes the plain one.
-        Assert.Contains("textShape=\"RECTANGLE\"", RoundTrip(Art("ARCH_UP")), StringComparison.Ordinal);
+        // One that isn't known becomes the plain one.
+        Assert.Contains("textShape=\"RECTANGLE\"", RoundTrip(Art("SPIRAL")), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -95,7 +97,7 @@ public sealed class TextArtTests(EngineFixture fx) : IClassFixture<EngineFixture
         Assert.Equal((null, null, false, HBorderStyle.None, null), (plain.Warp, plain.Gradient, plain.Hollow, plain.Line.Style, plain.Shadow));
 
         var art = Read(Art("DOWNWARD_CASCADE", Shadow("DROP"), "<hp:outline cnt=\"1\"><hc:pt x=\"0\" y=\"600\"/></hp:outline>", Line), overHwp);
-        Assert.Equal(new HTextWarp(HTextWarpKind.Taper, 0.6, FlipHorizontal: true), art.Warp);
+        Assert.Equal(("taper", 600, true, false), (art.Warp!.Name, art.Warp.Adjust!["a"], art.Warp.FlipHorizontal, art.Warp.FlipVertical));
         Assert.Equal(new HTextShadow("#999999", 4, -12), art.Shadow);
         Assert.Equal(("#CC0000", HBorderStyle.Solid, false), (art.Line.Color, art.Line.Style, art.Hollow));
 
@@ -107,15 +109,12 @@ public sealed class TextArtTests(EngineFixture fx) : IClassFixture<EngineFixture
     [Fact]
     public void Only_shapes_that_are_not_known_are_counted()
     {
-        foreach (var name in TextArtShape.Numbered.Select(s => s.Name).Concat(["ARCH_UP", "ARCH_DOWN", "CIRCLE", "x"]))
+        foreach (var name in TextArtShape.Numbered.Select(s => s.Name).Append("SPIRAL"))
         {
             var document = Document(Art(name));
-            var known = name == TextArtShape.Plain || TextArtShape.Of(name)?.Kind is not null;
-            Assert.Equal((name, known ? 0 : 1), (name, document.LeftOut[HLeftOutKind.TextArtShape]));
+            Assert.Equal((name, name == "SPIRAL" ? 1 : 0), (name, document.LeftOut[HLeftOutKind.TextArtShape]));
+            Assert.True(name is TextArtShape.Plain or "SPIRAL" || TextArtShape.Of(name)!.Drawn([]) is { } warp && (TextArtBend.Map(warp) is not null || TextArtCircles.Knows(warp.Name)), name);
         }
-        Assert.Equal(["PARALLELOGRAM", "INVERTED_PARALLELOGRAM", "LEFT_TILT_CYLINDER", "RIGHT_TILT_CYLINDER", "THIN_CURVE_UP1", "THIN_CURVE_UP2",
-            "THIN_CURVE_DOWN1", "THIN_CURVE_DOWN2", "INVERSED_FINGERNAIL", "FINGERNAIL", "GINKO_LEAF1", "GINKO_LEAF2"],
-            TextArtShape.Numbered.Where(s => s.Kind is null && s.Name != TextArtShape.Plain).Select(s => s.Name));
     }
 
     [Fact]
@@ -125,7 +124,7 @@ public sealed class TextArtTests(EngineFixture fx) : IClassFixture<EngineFixture
         foreach (var shape in TextArtShape.Numbered)
         {
             var art = Read(Art(shape.Name, Shadow("DROP").Replace("offsetX=\"4\"", "offsetX=\"2147483647\"", StringComparison.Ordinal), points));
-            Assert.InRange(art.Warp?.Amount ?? 0, 0, 0.95);
+            Assert.InRange(art.Warp?.Adjust?["a"] ?? 0, 0, 950);
             Assert.Equal(100, art.Shadow!.X);
         }
         Assert.Equal(TextArtShape.MaxPoints, Regex.Count(RoundTrip(Art("WAVE1", points: points)), "<hc:pt x="));
@@ -138,44 +137,129 @@ public sealed class TextArtTests(EngineFixture fx) : IClassFixture<EngineFixture
     [InlineData("INVERTED_UPWARD_CASCADE", 0, 1, 0.354, 1, 0.708, 1)]
     [InlineData("UPWARD_CASCADE", 0, 1, 0, 0.646, 0, 0.292)]
     [InlineData("DOWNWARD_CASCADE", 0, 0.292, 0, 0.646, 0, 1)]
-    [InlineData("REDUCE_RIGHT", 0, 1, 0.125, 0.875, 0.25, 0.75)]
+    [InlineData("REDUCE_RIGHT", 0, 1, 0.17, 0.83, 0.34, 0.66)]
     [InlineData("TOP_RIBBON_RECTANGLE", 0, 1, 0.383, 1, 0, 1)]
     [InlineData("BOTTOM_RIBBON_RECTANGLE", 0, 1, 0, 0.617, 0, 1)]
     [InlineData("CHEVRON", 0.248, 1, 0, 0.752, 0.248, 1)]
     [InlineData("CHEVRON_DOWN", 0, 0.752, 0.248, 1, 0, 0.752)]
     [InlineData("BOW_TIE", 0, 1, 0.383, 0.617, 0, 1)]
     [InlineData("HEXAGON", 0.248, 0.752, 0, 1, 0.248, 0.752)]
-    [InlineData("WAVE1", 0.125, 0.875, 0.125, 0.875, 0.125, 0.875)]
+    [InlineData("WAVE1", 0.25, 0.75, 0.25, 0.75, 0.25, 0.75)]
     [InlineData("WAVE4", 0.25, 1, 0, 0.75, 0.25, 1)]
     [InlineData("DEFLATE_TOP", 0, 1, 0.58, 1, 0, 1)]
     [InlineData("DEFLATE_BOTTOM", 0, 1, 0, 0.421, 0, 1)]
     [InlineData("INFLATE", 0.197, 0.803, 0, 1, 0.197, 0.803)]
     public void A_shape_s_edges_are_where_its_point_puts_them(string name, double leftTop, double leftBottom, double top, double bottom, double rightTop, double rightBottom)
     {
-        var warp = TextArtShape.Of(name)!.Drawn([])!;
-        double[] at = [.. new[] { 0, 0.5, 1 }.SelectMany(u => new[] { TextWarp.Map(warp, u, 0).Y, TextWarp.Map(warp, u, 1).Y })];
+        var map = TextArtBend.Map(TextArtShape.Of(name)!.Drawn([])!)!;
+        double[] at = [.. new[] { 0, 0.5, 1 }.SelectMany(u => new[] { map(u, 0).Y, map(u, 1).Y })];
         Assert.Equal([leftTop, leftBottom, top, bottom, rightTop, rightBottom], at.Select(y => Math.Round(y, 3)));
     }
 
     [Fact]
     public void Every_shape_stays_in_its_box_and_keeps_its_text_the_right_way_round()
     {
-        foreach (var shape in TextArtShape.Numbered.Append(TextArtShape.Of("ARCH_UP")!).Append(TextArtShape.Of("ARCH_DOWN")!).Where(s => s.Kind is not null))
+        foreach (var shape in TextArtShape.Numbered.Where(s => s.Curve is not null))
         {
             foreach (var points in new HPoint[][] { [], [new(0, 0)], [new(1000, 1000)], [new(500, 500)] })
             {
-                var warp = shape.Drawn(points)!;
+                var map = TextArtBend.Map(shape.Drawn(points)!)!;
                 for (var u = 0.0; u <= 1; u += 0.05)
                 {
-                    var ((x, top), (_, bottom)) = (TextWarp.Map(warp, u, 0), TextWarp.Map(warp, u, 1));
-                    Assert.True(top <= bottom + 1e-9 || shape.Name.StartsWith("ARCH", StringComparison.Ordinal), $"{shape.Name} at {u}");
-                    Assert.InRange(x, -1e-9, 1 + 1e-9);
-                    Assert.InRange(top, -1e-9, 1 + 1e-9);
-                    Assert.InRange(bottom, -1e-9, 1 + 1e-9);
-                    Assert.True(u < 0.05 || x > TextWarp.Map(warp, u - 0.05, 0).X, $"{shape.Name} at {u}");
+                    var ((left, top), (right, bottom)) = (map(u, 0), map(u, 1));
+                    Assert.True(top <= bottom + 1e-6, $"{shape.Name} at {u}");
+                    foreach (var at in new[] { left, top, right, bottom })
+                        Assert.True(at is > -0.005 and < 1.005, $"{shape.Name} at {u}: {at}");
+                    Assert.True(u < 0.05 || left >= map(u - 0.05, 0).X, $"{shape.Name} at {u}");
                 }
             }
         }
+    }
+
+    /// <summary>Curved shapes against what 한글 2024 draws: points across and down the text, and where they are in the box.</summary>
+    [Theory]
+    [InlineData("LEFT_TILT_CYLINDER", 0.45, 0.5, 0.473, 0.354)]
+    [InlineData("BOTTOM_WIDE_CYLINDER", 0.655, 0, 0.594, 0.147)]
+    [InlineData("THIN_CURVE_UP1", 0.348, 0, 0.348, 0.455)]
+    [InlineData("THIN_CURVE_DOWN1", 0.348, 0, 0.348, 0.438)]
+    [InlineData("INVERSED_FINGERNAIL", 0.143, 1, 0.226, 0.769)]
+    [InlineData("GINKO_LEAF1", 0.757, 1, 0.859, 0.668)]
+    [InlineData("INFLATE_UP_CONVEX", 0.245, 1, 0.245, 0.888)]
+    [InlineData("CIRCLE", 0.143, 0, 0.253, 0.08)]
+    [InlineData("CURVE_DOWN", 0.552, 0, 0.552, 0.449)]
+    [InlineData("LEFT_CYLINDER", 0.5, 0.5, 0.4, 0.5)]
+    [InlineData("WAVE2", 0.757, 0, 0.757, 0.436)]
+    public void Curves_are_those_of_hangul(string name, double u, double v, double x, double y)
+    {
+        var (left, top) = TextArtBend.Map(TextArtShape.Of(name)!.Drawn([])!)!(u, v);
+        Assert.InRange(left, x - 0.012, x + 0.012);
+        Assert.InRange(top, y - 0.012, y + 0.012);
+    }
+
+    /// <summary>
+    /// Letters on circles: where the first and the last of eight blocks (and those of a second line) are in the box, and
+    /// which way up they stand, as 한글 2024 has them.
+    /// </summary>
+    [Theory]
+    [InlineData("ARCH_UP", 1, 0.087, 0.838, 0.914, 0.838, true)]
+    [InlineData("ARCH_DOWN", 1, 0.048, 0.181, 0.953, 0.181, false)]
+    [InlineData("SINGLE_LINE_CIRCLE1", 1, 0.157, 0.359, 0.156, 0.644, true)]
+    [InlineData("SINGLE_LINE_CIRCLE2", 1, 0.097, 0.669, 0.097, 0.334, false)]
+    [InlineData("DOUBLE_LINE_CIRCLE", 1, 0.087, 0.838, 0.914, 0.838, true)]
+    [InlineData("DOUBLE_LINE_CIRCLE", 2, 0.115, 0.414, 0.941, 0.599, true)]
+    [InlineData("TRIPLE_LINE_CIRCLE1", 3, 0.119, 0.347, 0.938, 0.665, true)]
+    [InlineData("TRIPLE_LINE_CIRCLE2", 3, 0.119, 0.347, 0.119, 0.656, true)]
+    public void Letters_stand_on_circles(string name, int lines, double firstX, double firstY, double lastX, double lastY, bool clockwise)
+    {
+        var bent = Stand(name, [.. Enumerable.Repeat(8, lines)]);
+
+        Assert.Equal(8 * lines, bent.Letters.Count);
+        var (first, second, last) = (Centre(bent.Letters[0]), Centre(bent.Letters[1]), Centre(bent.Letters[^1]));
+        Assert.True(Math.Abs(first.X - firstX) < 0.05 && Math.Abs(first.Y - firstY) < 0.05, $"first {first}");
+        Assert.True(Math.Abs(last.X - lastX) < 0.05 && Math.Abs(last.Y - lastY) < 0.05, $"last {last}");
+        // Clockwise from the left is up.
+        Assert.Equal(clockwise, second.Y < first.Y);
+        foreach (var (path, _) in bent.Shapes)
+            Assert.True(path.TightBounds is { Left: > -4, Top: > -4, Right: < 204, Bottom: < 204 }, $"{path.TightBounds}");
+    }
+
+    [Fact]
+    public void Lines_on_circles_are_dealt_out_as_hangul_does()
+    {
+        // The upper half, the middle, the lower half: lines of one, two, three ... letters say where they went.
+        int Middle(string name, int lines) => Stand(name, [.. Enumerable.Repeat(4, lines)]).Letters.Count(l => l.Transform!.Value is { SkewX: 0, SkewY: 0 }) / 4;
+        Assert.Equal([0, 1, 1, 1, 2, 2], Enumerable.Range(2, 6).Select(n => Middle("TRIPLE_LINE_CIRCLE1", n)));
+        Assert.Equal(0, Middle("DOUBLE_LINE_CIRCLE", 5));
+        // Empty lines and hundreds of them are taken as they come.
+        Assert.Equal(300, Stand("TRIPLE_LINE_CIRCLE2", [.. Enumerable.Repeat(1, 300)]).Letters.Count);
+        Assert.Equal(2, Stand("TRIPLE_LINE_CIRCLE1", [0, 0, 2, 0]).Letters.Count);
+        Assert.Empty(Stand("ARCH_UP", [0, 0]).Letters);
+    }
+
+    /// <summary>The middle of a letter in the 200 × 200 box, as shares of it.</summary>
+    private static SKPoint Centre(GlyphRun letter)
+    {
+        using var outline = Filee.Engines.Metafiles.MetafileWriter.Outlines(letter);
+        return new SKPoint(outline.TightBounds.MidX / 200, outline.TightBounds.MidY / 200);
+    }
+
+    /// <summary>Lines of so many full blocks on a circle in a 200 × 200 box.</summary>
+    private static BentText Stand(string name, int[] lines)
+    {
+        Assert.SkipUnless(RepositoryFonts.Load().Has(RepositoryFonts.Korean), "Noto Sans KR is not in src/Filee.App/Assets/Fonts (build/fetch-fonts.ps1)");
+        using var shaper = new Shaper();
+        var layer = new PageContent(1000, 1000);
+        var rows = new List<TextRow>();
+        var layouter = new ParagraphLayouter(new FontResolver(RepositoryFonts.Load()), shaper);
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var paragraph = new HParagraph();
+            paragraph.Inlines.Add(new HText(new string('■', lines[i]), new HCharFormat(Size: 1000, Font: RepositoryFonts.Korean, EastAsianFont: RepositoryFonts.Korean)));
+            if (lines[i] > 0)
+                layouter.Layout(paragraph, 10000).Lines[0].Draw(layer, 0, i * 12);
+            rows.Add(new TextRow(layer.Items.Count, 0, 0, lines[i] * 10, lines[i] > 0 ? ((GlyphItem)layer.Items[^1]).Run.Positions[0].Y : 0));
+        }
+        return TextArtBend.Bend(layer, rows, new HTextWarp(name), new SKRect(0, 0, 200, 200)) ?? new BentText([], []);
     }
 
     [Fact]
@@ -188,7 +272,8 @@ public sealed class TextArtTests(EngineFixture fx) : IClassFixture<EngineFixture
         path.QuadTo(50, 8, 20, 5);
         path.Close();
 
-        using var bent = TextWarp.Bend(path, new SKRect(0, 0, 100, 10), new HTextWarp(HTextWarpKind.Hill, 0.5), new SKRect(10, 20, 210, 60));
+        // Up by half the height in the middle.
+        using var bent = TextWarp.Bend(path, new SKRect(0, 0, 100, 10), (u, v) => new SKPoint((float)(10 + 200 * u), (float)(20 + 20 * (Math.Pow(2 * u - 1, 2) + v))));
 
         // Both edges rise by half the height, so the text is half as high as its box.
         Assert.Equal(new SKRect(10, 20, 210, 60), Rounded(bent.TightBounds));
