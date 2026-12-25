@@ -2056,7 +2056,8 @@ a slide.
   reflections, blur and fill overlays. A shape without a fill gives its effects to its text, and a reflection shows the
   shape's text too. The text of a filled shape stays sharp under the shape's soft edges and blur. What needs no pixels
   stays vector (hard shadows, reflections, overlays); a blurred part is a picture of its own area only, as fine as
-  the blur needs, at most 6 million pixels, coarser once a deck's pictures came to 4 billion. Letters that are
+  the blur needs, at most 6 million pixels, coarser once a deck's pictures came to 4 billion. Groups
+  with effects inside each other are drawn with them three deep, from the outside in; the note names the rest. Letters that are
   blurred, softened or overlaid are a picture with the text over it, invisible, so it can be searched and copied. The
   standard gives the preset shadows names, not sizes: their scale and lean are Filee's own.
 - **3D** (`SlideRenderer.ThreeD.cs`, `SlideCamera.cs`, 20.1.5): the shape's face turned by its camera (a preset, its own

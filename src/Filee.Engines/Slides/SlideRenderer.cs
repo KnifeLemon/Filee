@@ -106,10 +106,12 @@ internal sealed partial class SlideRenderer : IDisposable
         switch (element)
         {
             case SlideGroup group:
-                if (group.Effects is { IsNone: false } effects)
+                if (group.Effects is { IsNone: false } effects && _effectGroups < MaxEffectGroups)
                 {
                     var together = new PageContent(page.Width, page.Height);
+                    _effectGroups++;
                     Children(together, group, matrix);
+                    _effectGroups--;
                     GroupEffects(page, together, effects, parent.PreConcat(Local(group, mirror: false)), group.Bounds.Size);
                     break;
                 }

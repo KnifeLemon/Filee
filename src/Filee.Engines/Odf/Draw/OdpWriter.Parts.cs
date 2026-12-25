@@ -192,6 +192,9 @@ internal sealed partial class OdpWriter
         return true;
     }
 
+    /// <summary>The groups with effects around what is being written.</summary>
+    private int _effectGroups;
+
     /// <summary>The picture behind a group with effects; nothing for one without.</summary>
     private void BehindGroup(StringBuilder sb, SlideGroup group, SKMatrix parent)
     {

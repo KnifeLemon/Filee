@@ -193,6 +193,7 @@ internal static class SlideCapabilities
                 "effectLst" when element.HasElements && !Effective(element.Parent) => new Finding(null, "effects"),
                 "effectDag" when element.HasElements && !Effective(element.Parent) => new Finding(null, "effects"),
                 "effectDag" when PptxSlideReader.SimpleDag(element) is null => new Finding("shadows and effects", "effects"),
+                "effectLst" or "effectDag" when element.HasElements && IsDeep(element.Parent) => new Finding(null, "effects"),
                 "effectRef" when int.TryParse((string?)element.Attribute("idx"), out var index) && themedEffects.Contains(index) =>
                     new Finding("shadows and effects", "effects"),
                 "sp3d" when (string?)element.Attribute("prstMaterial") == "legacyWireframe" => new Finding("3D effects", "effects"),
@@ -224,6 +225,11 @@ internal static class SlideCapabilities
         "rPr" or "defRPr" or "endParaRPr" => properties.Parent?.Name.Namespace != M,
         _ => false,
     };
+
+    /// <summary>Whether <paramref name="properties"/> are those of a group in so many groups with effects that its own aren't drawn.</summary>
+    private static bool IsDeep(XElement? properties) => properties?.Name.LocalName == "grpSpPr"
+        && properties.Ancestors(P + "grpSp").Skip(1).Count(g => g.Element(P + "grpSpPr")?.Elements().Any(e => e.Name.LocalName is "effectLst" or "effectDag" && e.HasElements) == true)
+            >= SlideRenderer.MaxEffectGroups;
 
     /// <summary>
     /// A graphic frame's content: tables are drawn; charts, SmartArt and objects only with what they store for drawing.

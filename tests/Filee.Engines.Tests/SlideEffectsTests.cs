@@ -367,4 +367,26 @@ public sealed class SlideEffectsTests : IDisposable
         AsOdp(deck);
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), $"took {clock.Elapsed}");
     }
+
+    [Theory(Timeout = 120_000)]
+    [InlineData(3, false)]
+    [InlineData(4, true)]
+    [InlineData(30, true)]
+    public async Task Groups_with_effects_in_each_other_are_drawn_with_them_three_deep(int depth, bool isNamed)
+    {
+        await Task.Yield();
+        const string place = "<a:xfrm><a:off x=\"1270000\" y=\"1270000\"/><a:ext cx=\"2540000\" cy=\"1270000\"/><a:chOff x=\"1270000\" y=\"1270000\"/><a:chExt cx=\"2540000\" cy=\"1270000\"/></a:xfrm>";
+        const string look = $"<a:effectLst><a:glow rad=\"63500\"><a:srgbClr val=\"FF0000\"/></a:glow><a:outerShdw blurRad=\"63500\" dist=\"25400\">{Black}</a:outerShdw><a:reflection stA=\"50000\" endPos=\"60000\" dir=\"5400000\" sy=\"-100000\" algn=\"bl\"/></a:effectLst>";
+        var shapes = Box("");
+        for (var i = 0; i < depth; i++)
+            shapes = $"<p:grpSp><p:nvGrpSpPr><p:cNvPr id=\"{i + 50}\" name=\"Group\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr>{place}{look}</p:grpSpPr>{shapes}</p:grpSp>";
+        var clock = Stopwatch.StartNew();
+        var deck = PptxSlideReader.Read(Save(shapes), cancellationToken: Token, leftOut: true);
+        Assert.Equal(isNamed, deck.LeftOut.Any(p => p.Key == "notice.renderer_left_out.effects"));
+        using (var picture = Picture(deck))
+            Assert.True(Count(picture, new SKRectI(94, 110, 99, 190), c => c.Red > 200 && c.Green < 200) > 100, "no glow");
+        Assert.NotEmpty(SlideOutput.ToPdf(deck, cancellationToken: Token));
+        AsOdp(deck);
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(100), $"took {clock.Elapsed}");
+    }
 }

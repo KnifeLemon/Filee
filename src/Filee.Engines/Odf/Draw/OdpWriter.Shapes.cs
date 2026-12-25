@@ -59,9 +59,14 @@ internal sealed partial class OdpWriter
                     var scaleY = child.Height > 0 ? box.Height / child.Height : 1;
                     var inner = matrix.PreConcat(SKMatrix.CreateScale(scaleX, scaleY)).PreConcat(SKMatrix.CreateTranslation(-child.Left, -child.Top));
                     var children = new StringBuilder();
-                    BehindGroup(children, group, parent);
+                    var isEffective = group.Effects is { IsNone: false };
+                    // As deep as the renderer draws them: each picture draws what is in the group several times.
+                    if (_effectGroups < SlideRenderer.MaxEffectGroups)
+                        BehindGroup(children, group, parent);
+                    _effectGroups += isEffective ? 1 : 0;
                     foreach (var item in group.Children)
                         Element(children, item, inner, depth + 1, onMaster);
+                    _effectGroups -= isEffective ? 1 : 0;
                     _layer = onMaster ? " draw:layer=\"backgroundobjects\"" : "";
                     if (children.Length > 0)
                         sb.Append($"<draw:g{Name(element)}{_layer}>").Append(Description(element)).Append(Events(element)).Append(children).Append("</draw:g>");

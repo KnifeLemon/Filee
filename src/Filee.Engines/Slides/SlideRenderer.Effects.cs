@@ -18,7 +18,7 @@
 // a picture with the real text over it, invisible, so it can still be searched and copied.
 //
 // Hostile input: radii and offsets are bounded, a picture has at most MaxBakePixels, and once a deck's pictures came to
-// MaxTotalPixels the ones after them are coarser.
+// MaxTotalPixels the ones after them are coarser. Groups with effects are drawn with them only MaxEffectGroups deep.
 
 using Filee.Engines.Rendering;
 using SkiaSharp;
@@ -49,6 +49,15 @@ internal sealed partial class SlideRenderer
     /// layer without the layer: what needs one becomes a picture.
     /// </summary>
     public bool Layers { get; init; } = true;
+
+    /// <summary>
+    /// Groups with effects inside each other whose effects are drawn, from the outside in: each draws what is in it
+    /// several times (behind it, mirrored, as it is), so every level more takes about six times as long.
+    /// </summary>
+    internal const int MaxEffectGroups = 3;
+
+    /// <summary>The groups with effects around what is being drawn.</summary>
+    private int _effectGroups;
 
     private long _effectPixels;
 

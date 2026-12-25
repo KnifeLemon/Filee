@@ -80,7 +80,9 @@ internal sealed partial class SlideRenderer
     public SlidePart? Behind(SlideGroup group, SKMatrix parent, SKSize page) => Part(page, () =>
     {
         var drawn = new PageContent(page.Width, page.Height);
+        _effectGroups++;
         Children(drawn, group, parent.PreConcat(Local(group)));
+        _effectGroups--;
         var subject = Drawn(drawn, parent.PreConcat(Local(group, mirror: false)), new SKRect(0, 0, group.Bounds.Width, group.Bounds.Height));
         return canvas =>
         {
