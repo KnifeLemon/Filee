@@ -657,6 +657,8 @@ internal sealed class XlsxReader
         }
 
         var nextRow = 0;
+        if (_whole)
+            _book.LeaveOut(SpreadsheetConverter.ValidationPart, xml.Element(S + "dataValidations")?.Elements(S + "dataValidation").Count() ?? 0);
         Dictionary<string, SheetFormula>? shared = null;
         foreach (var row in xml.Element(S + "sheetData")?.Elements(S + "row") ?? [])
         {

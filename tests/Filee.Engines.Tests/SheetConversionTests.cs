@@ -762,6 +762,94 @@ public class SheetConversionTests(EngineFixture fx) : IClassFixture<EngineFixtur
         Assert.Empty(XlsbReader.Read(path).Sheets[0].Formulas);
     }
 
+    // ───────────────────────── What is left out ─────────────────────────
+
+    private async Task<Core.Conversion.LeftOutNotice?> Convert(string input, string to)
+    {
+        Core.Conversion.LeftOutNotice? leftOut = null;
+        await new SpreadsheetConverter().ConvertAsync(new Core.Conversion.ConversionStep(input, Path.GetExtension(input)[1..], to, new Core.Presets.Preset(),
+            new HwpxAssert.FixedPath(Path.Combine(fx.NewFolder(), "out." + to)), fx.NewFolder(), LeftOut: notice => leftOut = notice), null, Cancel);
+        return leftOut;
+    }
+
+    [Theory]
+    [InlineData("xlsx", 3)]
+    [InlineData("ods", 3)]
+    [InlineData("xls", 11)]
+    [InlineData("csv", 0)]
+    public async Task A_converted_workbook_names_the_formulas_it_lost(string to, int formulas)
+    {
+        var source = FormulaBook();
+        if (to == "xlsx")
+        {
+            var moved = Path.ChangeExtension(source, ".xlsm");
+            File.Move(source, moved);
+            source = moved;
+        }
+        var notice = await Convert(source, to);
+        if (formulas == 0)
+        {
+            Assert.Null(notice);
+            return;
+        }
+        Assert.Equal("notice.sheets_left_out", notice!.Key);
+        Assert.Equal([new("notice.sheets_left_out.formulas", formulas)], notice.Parts);
+    }
+
+    [Fact]
+    public void Everything_the_writers_do_not_have_is_named()
+    {
+        var sheet = new Worksheet("S");
+        var book = new Workbook { Sheets = { sheet } };
+        Assert.Null(SpreadsheetConverter.NotKept(book, "xlsx", 0));
+
+        sheet.PageSetup = new SheetPageSetup { HeaderFooter = new SheetHeaderFooter { OddHeader = "&CHeader" } };
+        Assert.Null(SpreadsheetConverter.NotKept(book, "xls", 0));
+        Assert.Equal([new("notice.sheets_left_out.print_settings", 0)], SpreadsheetConverter.NotKept(book, "ods", 0)!.Parts);
+        book.OpenFormula = true; // Calc writes headers by itself
+        Assert.Null(SpreadsheetConverter.NotKept(book, "xlsx", 0));
+        sheet.PageSetup = new SheetPageSetup { HeaderFooter = new SheetHeaderFooter { FirstHeader = "&CFirst", DifferentFirst = true } };
+        Assert.NotNull(SpreadsheetConverter.NotKept(book, "xls", 0));
+
+        sheet.PageSetup = new SheetPageSetup();
+        sheet.PrintArea.Add(new CellRange(0, 0, 1, 1));
+        sheet.Drawings.Add(new SheetPicture([], 0, 0, 0, 0, 1, 1));
+        sheet.Drawings.Add(new SheetShape("rect", 0, 0, 0, 0, 1, 1));
+        sheet.ConditionalFormats.Add(new ConditionalFormat([new CellRange(0, 0, 1, 1)], "expression", 1));
+        book.LeaveOut("charts", 2);
+        book.LeaveOut("links");
+        book.LeaveOut("comments", 4);
+        book.LeaveOut("validation", 5);
+        Assert.Equal(
+            [
+                new("notice.renderer_left_out.charts", 2), new("notice.renderer_left_out.pictures", 2), new("notice.renderer_left_out.conditional_formats", 1),
+                new("notice.renderer_left_out.shapes_left_out", 1), new("notice.sheets_left_out.links", 1), new("notice.sheets_left_out.comments", 4),
+                new("notice.sheets_left_out.validation", 0), new("notice.sheets_left_out.print_settings", 0),
+            ],
+            SpreadsheetConverter.NotKept(book, "xlsx", 1)!.Parts);
+    }
+
+    [Fact]
+    public async Task Objects_of_an_xls_are_named()
+    {
+        var file = new BiffBuilder(8);
+        var sheet = file.Sheet("S").Number(0, 0, 1);
+        foreach (var kind in new[] { 0x08, 0x08, 0x02, 0x0B, 0x14, 0x00, 0x19 }) // pictures, a rectangle, a check box, a filter's arrow, a group, a note
+            sheet.Record(0x005D, [0x15, 0, 0x12, 0, (byte)kind, 0, 1, 0, 0x11, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        sheet.Record(0x01BE, new byte[20]);
+        var path = file.Save(Path.Combine(fx.NewFolder(), "book.xls"));
+
+        var notice = await Convert(path, "xlsx");
+
+        Assert.Equal(
+            [
+                new("notice.renderer_left_out.pictures", 2), new("notice.renderer_left_out.shapes_left_out", 1), new("notice.renderer_left_out.form_controls", 1),
+                new("notice.sheets_left_out.validation", 0),
+            ],
+            notice!.Parts);
+        Assert.Null(await Convert(path, "csv"));
+    }
+
     [Fact]
     public void Rows_and_columns_before_the_first_are_not_measured()
     {

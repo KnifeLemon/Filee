@@ -133,9 +133,11 @@ internal sealed class OdsReader
         reader.ReadStyles(Load(zip, "styles.xml"), content);
         reader.ReadSettings(Load(zip, "settings.xml"));
         if (whole)
+        {
             Calculation(spreadsheet.Element(Table + "calculation-settings"), book);
-        if (whole)
+            book.LeaveOut(SpreadsheetConverter.ValidationPart, spreadsheet.Elements(Table + "content-validations").Elements(Table + "content-validation").Count());
             reader._sheetNames = [.. spreadsheet.Elements(Table + "table").Select(table => (string?)table.Attribute(Table + "name") ?? "Sheet")];
+        }
         if (reader._defaultCellStyle?.Element(Style + "text-properties") is { } font)
         {
             if (((string?)font.Attribute(Style + "font-name") ?? (string?)font.Attribute(Fo + "font-family")) is { Length: > 0 } name)
@@ -1088,7 +1090,13 @@ internal sealed class OdsReader
     /// <summary>Where the cell links to: its first text:a, or the address written in its HYPERLINK formula.</summary>
     private static (string Target, string? Title)? LinkOf(XElement cell)
     {
-        var link = cell.Elements(Text + "p").Descendants(Text + "a").FirstOrDefault();
+        // Most cells hold one plain paragraph: nothing to look through.
+        XElement? link = null;
+        for (var node = cell.FirstNode; node is not null && link is null; node = node.NextNode)
+        {
+            if (node is XElement { HasElements: true } paragraph && paragraph.Name == Text + "p")
+                link = paragraph.Descendants(Text + "a").FirstOrDefault();
+        }
         if ((string?)link?.Attribute(XLink + "href") is { Length: > 0 } target)
             return (target, (string?)link.Attribute(Office + "title"));
         return (string?)cell.Attribute(Table + "formula") is { } formula && formula.Contains("HYPERLINK", StringComparison.OrdinalIgnoreCase)

@@ -67,6 +67,8 @@ internal static class XlsReader
                     sheet.Formulas.Clear();
                     content.Comments.AddRange(sheet.Notes);
                     book.LeaveOut(SheetNotes.Part, sheet.LostNotes);
+                    foreach (var (kind, count) in sheet.NotRead)
+                        book.LeaveOut(kind, count);
                 }
                 foreach (var (range, address, location, tooltip) in whole ? sheet.Links : [])
                     SheetLinks.Add(book, content, range, address, location, tooltip);

@@ -171,6 +171,13 @@ zh: 图片预设可以在每张图片上加上你的标志，并按所在位置�
   rotation print too, and a shadow or outline Filee can't draw is named in the file's notice.
 - **More conditional formats and sparklines print**. Rules may look values up with VLOOKUP, HLOOKUP, INDEX and MATCH,
   rules in XLS files may use the workbook's names, and sparklines with a date axis have their points where the days are.
+- **Spreadsheets keep more on their way to XLSX, XLS and ODS**: links and their tooltips, hidden sheets, notes with their
+  author, and the fonts of words inside a cell. Hidden rows and columns keep their size for when they are shown again.
+- **Formulas stay formulas in XLSX and ODS**, with the values they had, when Filee is sure they give the same result
+  there. Others, such as those that reach other workbooks or the web, stay values, and so do all formulas in XLS.
+- **A converted spreadsheet says what it lost**: charts, pictures, conditional formats, formulas kept as values, print
+  settings and the like are named in the file's notice.
+- **Columns of ODS files keep their width in XLSX and XLS**, and the other way round.
 - **Pictures placed in cells of XLSB files show**, as they do for XLSX (#2408), and a picture cropped in WPS is cut the
   same way.
 

@@ -100,6 +100,9 @@ internal static class XlsLayout
         public List<SheetComment> Notes { get; } = [];
         public int LostNotes { get; set; }
 
+        /// <summary>What is on the sheet and isn't read, by the names <see cref="Workbook.LeaveOut"/> counts it under; for another spreadsheet.</summary>
+        public Dictionary<string, int> NotRead { get; } = [];
+
         /// <summary>The workbook works out circular formulas (each sheet says so).</summary>
         public bool Iterates { get; set; }
 
@@ -401,6 +404,15 @@ internal static class XlsLayout
 
     /// <param name="charts">The workbook's chart context (BIFF8), or null to read no chart.</param>
     /// <param name="cells">Takes the sheet's cells, or null to read the layout only.</param>
+    /// <summary>What an OBJ record's object counts as when it isn't read; null for charts (read, or counted by <see cref="Sheet.FirstObject"/>), notes, groups and the arrows of filters.</summary>
+    private static string? NotReadKind(int kind, bool chartWithoutData) => chartWithoutData ? SpreadsheetConverter.ChartsPart : kind switch
+    {
+        0x00 or 0x05 or 0x14 or 0x19 => null,
+        0x08 => SpreadsheetConverter.PicturesPart,
+        0x07 or (>= 0x0B and <= 0x13) => SpreadsheetConverter.ControlsPart,
+        _ => SpreadsheetConverter.ShapesPart,
+    };
+
     private static Sheet ReadSheet(XlsFile file, int offset, ChartRecords? charts, XlsCells? cells)
     {
         var biff8 = file.Version == 8;
@@ -438,6 +450,8 @@ internal static class XlsLayout
                             noteBoxes[noteBox] = corners;
                         if (chartObject is { Prints: true })
                             sheet.FirstObject ??= "charts"; // a chart OBJ without its substream
+                        if (cells is { Rich: true } && NotReadKind(kind, chartObject is not null) is { } notRead)
+                            sheet.NotRead[notRead] = sheet.NotRead.GetValueOrDefault(notRead) + 1;
                         chartObject = null;
                         if (kind == 0x05 && charts is not null)
                         {
@@ -461,12 +475,15 @@ internal static class XlsLayout
                 case 0x0809 when start != offset: // an embedded chart's substream, after its OBJ record
                     if (chartObject is { } chart && charts is not null)
                     {
+                        var before = placed.Count;
                         if (charts.Read(file.Substream(start)) is not { } read)
                             sheet.FirstObject ??= "charts";
                         else if (chart.Prints && chart.Anchor is { } where)
                             placed.Add((read, where));
                         else if (chart.Prints)
                             sheet.FirstObject ??= "charts"; // no anchor to place it by
+                        if (placed.Count == before && cells is { Rich: true })
+                            sheet.NotRead[SpreadsheetConverter.ChartsPart] = sheet.NotRead.GetValueOrDefault(SpreadsheetConverter.ChartsPart) + 1;
                     }
                     chartObject = null;
                     break;
@@ -573,6 +590,9 @@ internal static class XlsLayout
                     break;
                 case 0x001C when cells is { Rich: true } && data.Length >= 2 && BinaryPrimitives.ReadUInt16LittleEndian(data) != 0xFFFF: // NOTE, BIFF5 and older (0xFFFF: more of the one before)
                     sheet.LostNotes++;
+                    break;
+                case 0x01BE when cells is { Rich: true }: // DV: a data validation
+                    sheet.NotRead[SpreadsheetConverter.ValidationPart] = 1;
                     break;
                 case 0x0011 when data.Length >= 2 && BinaryPrimitives.ReadUInt16LittleEndian(data) != 0: // CALCITER
                     sheet.Iterates = true;

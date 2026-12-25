@@ -119,6 +119,7 @@ internal sealed partial class XlsbReader
     private const int Brk = 396;
     private const int HLink = 494;
     private const int CalcProp = 157;
+    private const int DVal = 64;
     private const int ShrFmla = 427;
     private const int Margins = 476;
     private const int PrintOptions = 477;
@@ -1125,6 +1126,9 @@ internal sealed partial class XlsbReader
                     var (top, bottom, left, right) = (merge.U32(), merge.U32(), merge.U32(), merge.U32());
                     if (top <= bottom && left <= right && (bottom > top || right > left) && bottom <= SheetPagination.MaxRow && right <= SheetPagination.MaxColumn)
                         sheet.Merges.Add(new CellRange((int)top, (int)left, (int)bottom, (int)right));
+                    break;
+                case DVal when _whole:
+                    _book.LeaveOut(SpreadsheetConverter.ValidationPart);
                     break;
                 case ShrFmla when _whole && _shared is { } group:
                     var formula = records.Fields();
