@@ -131,6 +131,10 @@ zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他�
   To use an existing copy, choose **Use my copy…** there. A preset's new **Mesh quality** sets how closely curves
   are followed. A STEP file that refers to other files is refused.
 
+- **Compress PDF can turn pages into pictures** (by @cre8ive-marketing, #2405). The new level *Pages as pictures* makes
+  each page one picture at 100 dpi, for brochures and drawings the other levels hardly shrink: a 12.4 MB brochure
+  became 2.0 MB. The text can't be selected or searched afterwards, and links and form fields are gone.
+
 ### Fixes
 
 - **The shortcut takes every selected file** (#2509). In File Explorer, **Ctrl + Alt + Space** also deselected the

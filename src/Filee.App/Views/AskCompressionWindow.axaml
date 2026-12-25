@@ -64,7 +64,7 @@
                       AutomationProperties.Name="{DynamicResource presets.pdf_compression}" />
           </StackPanel>
         </Grid>
-        <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource presets.pdf_compression_hint}" />
+        <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding PdfHint}" />
       </StackPanel>
       <!-- About what the files come to: an estimate, and the window says so. -->
       <Border x:Name="EstimateCard" Padding="14,10" CornerRadius="10" BorderThickness="1" BorderBrush="{DynamicResource SubtleBorderBrush}">

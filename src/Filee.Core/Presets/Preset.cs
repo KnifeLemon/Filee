@@ -1562,7 +1562,8 @@ public enum PdfPageSize
 
 /// <summary>
 /// How hard a PDF → PDF conversion shrinks the file: pictures are scaled down to the level's resolution and saved as
-/// JPEG at its quality, the rest is compressed losslessly. Text, fonts and drawings stay as they are.
+/// JPEG at its quality, the rest is compressed losslessly. Text, fonts and drawings stay as they are, except at
+/// <see cref="Pages"/>.
 /// </summary>
 public enum PdfCompression
 {
@@ -1574,6 +1575,8 @@ public enum PdfCompression
     Ebook,
     /// <summary>High quality: pictures at 300 dpi (printing).</summary>
     Print,
+    /// <summary>Each page becomes one JPEG picture at 100 dpi, so its text can't be selected or searched (#2405).</summary>
+    Pages,
 }
 
 /// <summary>A lossless turn applied to every page of a PDF.</summary>

@@ -978,7 +978,7 @@
         </WrapPanel>
         <!-- PDF → PDF: make the file smaller (the level itself is one of the fields above) -->
         <StackPanel Spacing="2" IsVisible="{Binding ShowPdfCompression}">
-          <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource presets.pdf_compression_hint}" />
+          <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding PdfCompressionHint}" />
           <!-- #1353: a small window asks for the level of the PDFs dropped on the donut, with the size they come to. -->
           <StackPanel Spacing="2" Margin="0,6,0,0" IsVisible="{Binding ShowAskCompressionPdf}">
             <CheckBox x:Name="AskCompressionPdf" Content="{DynamicResource presets.ask_compression}" IsChecked="{Binding AskCompression}" />

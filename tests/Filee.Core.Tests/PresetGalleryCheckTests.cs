@@ -54,6 +54,17 @@ public sealed class PresetGalleryCheckTests
             SharedPresetVersions.Of(bundle, new Version(SharedPresetVersions.First)));
     }
 
+    [Theory]
+    [InlineData(PdfCompression.Print, false)]
+    [InlineData(PdfCompression.Pages, true)]
+    public void Pages_as_pictures_needs_the_filee_that_has_it(PdfCompression level, bool pages)
+    {
+        // An older Filee rejects the value (#2405).
+        var bundle = new PresetBundle { Presets = [new Preset { Id = "small", Name = "Small", TargetFormat = "pdf", Pdf = { Compression = level } }] };
+        Assert.Equal(pages ? SharedPresetVersions.PagesCompression : SharedPresetVersions.First,
+            SharedPresetVersions.Of(bundle, new Version(SharedPresetVersions.First)));
+    }
+
     [Fact]
     public void Every_built_in_preset_can_be_shared()
     {
