@@ -23,16 +23,60 @@ internal static class FormulaTokenWriter
     /// </summary>
     private static readonly Dictionary<string, (int Number, int Arguments, string Classes)> Functions = new(StringComparer.Ordinal)
     {
-        ["COUNT"] = (0, -1, "R"), ["IF"] = (1, -1, "VRR"), ["ISNA"] = (2, 1, "V"), ["ISERROR"] = (3, 1, "V"), ["SUM"] = (4, -1, "R"), ["AVERAGE"] = (5, -1, "R"),
-        ["MIN"] = (6, -1, "R"), ["MAX"] = (7, -1, "R"), ["ROW"] = (8, -1, "R"), ["COLUMN"] = (9, -1, "R"), ["ABS"] = (24, 1, "V"), ["INT"] = (25, 1, "V"),
-        ["ROUND"] = (27, 2, "V"), ["INDEX"] = (29, -1, "RV"), ["MID"] = (31, 3, "V"), ["LEN"] = (32, 1, "V"), ["TRUE"] = (34, 0, "V"), ["FALSE"] = (35, 0, "V"),
-        ["AND"] = (36, -1, "R"), ["OR"] = (37, -1, "R"), ["NOT"] = (38, 1, "V"), ["MOD"] = (39, 2, "V"), ["MATCH"] = (64, -1, "VRR"), ["DATE"] = (65, 3, "V"),
-        ["DAY"] = (67, 1, "V"), ["MONTH"] = (68, 1, "V"), ["YEAR"] = (69, 1, "V"), ["WEEKDAY"] = (70, -1, "V"), ["NOW"] = (74, 0, "V"), ["SEARCH"] = (82, -1, "V"),
-        ["HLOOKUP"] = (101, -1, "VRRV"), ["VLOOKUP"] = (102, -1, "VRRV"), ["LOWER"] = (112, 1, "V"), ["UPPER"] = (113, 1, "V"), ["LEFT"] = (115, -1, "V"),
-        ["RIGHT"] = (116, -1, "V"), ["EXACT"] = (117, 2, "V"), ["TRIM"] = (118, 1, "V"), ["FIND"] = (124, -1, "V"), ["ISERR"] = (126, 1, "V"), ["ISTEXT"] = (127, 1, "V"),
-        ["ISNUMBER"] = (128, 1, "V"), ["ISBLANK"] = (129, 1, "V"), ["COUNTA"] = (169, -1, "R"), ["ISNONTEXT"] = (190, 1, "V"), ["ISLOGICAL"] = (198, 1, "V"),
-        ["ROUNDUP"] = (212, 2, "V"), ["ROUNDDOWN"] = (213, 2, "V"), ["TODAY"] = (221, 0, "V"), ["FLOOR"] = (285, 2, "V"), ["LARGE"] = (325, 2, "RV"), ["SMALL"] = (326, 2, "RV"),
-        ["COUNTIF"] = (346, 2, "RV"), ["COUNTBLANK"] = (347, 1, "R"),
+        ["COUNT"] = (0, -1, "R"),
+        ["IF"] = (1, -1, "VRR"),
+        ["ISNA"] = (2, 1, "V"),
+        ["ISERROR"] = (3, 1, "V"),
+        ["SUM"] = (4, -1, "R"),
+        ["AVERAGE"] = (5, -1, "R"),
+        ["MIN"] = (6, -1, "R"),
+        ["MAX"] = (7, -1, "R"),
+        ["ROW"] = (8, -1, "R"),
+        ["COLUMN"] = (9, -1, "R"),
+        ["ABS"] = (24, 1, "V"),
+        ["INT"] = (25, 1, "V"),
+        ["ROUND"] = (27, 2, "V"),
+        ["INDEX"] = (29, -1, "RV"),
+        ["MID"] = (31, 3, "V"),
+        ["LEN"] = (32, 1, "V"),
+        ["TRUE"] = (34, 0, "V"),
+        ["FALSE"] = (35, 0, "V"),
+        ["AND"] = (36, -1, "R"),
+        ["OR"] = (37, -1, "R"),
+        ["NOT"] = (38, 1, "V"),
+        ["MOD"] = (39, 2, "V"),
+        ["MATCH"] = (64, -1, "VRR"),
+        ["DATE"] = (65, 3, "V"),
+        ["DAY"] = (67, 1, "V"),
+        ["MONTH"] = (68, 1, "V"),
+        ["YEAR"] = (69, 1, "V"),
+        ["WEEKDAY"] = (70, -1, "V"),
+        ["NOW"] = (74, 0, "V"),
+        ["SEARCH"] = (82, -1, "V"),
+        ["HLOOKUP"] = (101, -1, "VRRV"),
+        ["VLOOKUP"] = (102, -1, "VRRV"),
+        ["LOWER"] = (112, 1, "V"),
+        ["UPPER"] = (113, 1, "V"),
+        ["LEFT"] = (115, -1, "V"),
+        ["RIGHT"] = (116, -1, "V"),
+        ["EXACT"] = (117, 2, "V"),
+        ["TRIM"] = (118, 1, "V"),
+        ["FIND"] = (124, -1, "V"),
+        ["ISERR"] = (126, 1, "V"),
+        ["ISTEXT"] = (127, 1, "V"),
+        ["ISNUMBER"] = (128, 1, "V"),
+        ["ISBLANK"] = (129, 1, "V"),
+        ["COUNTA"] = (169, -1, "R"),
+        ["ISNONTEXT"] = (190, 1, "V"),
+        ["ISLOGICAL"] = (198, 1, "V"),
+        ["ROUNDUP"] = (212, 2, "V"),
+        ["ROUNDDOWN"] = (213, 2, "V"),
+        ["TODAY"] = (221, 0, "V"),
+        ["FLOOR"] = (285, 2, "V"),
+        ["LARGE"] = (325, 2, "RV"),
+        ["SMALL"] = (326, 2, "RV"),
+        ["COUNTIF"] = (346, 2, "RV"),
+        ["COUNTBLANK"] = (347, 1, "R"),
     };
 
     /// <summary>The operators in the order of their tokens, from 0x03 on.</summary>
@@ -41,10 +85,10 @@ internal static class FormulaTokenWriter
     /// <summary>The tokens of a formula whose value counts; null when BIFF8 can't hold it.</summary>
     /// <param name="origin">The cell its relative references are written for.</param>
     /// <param name="absolute">Only absolute references are allowed.</param>
-    public static byte[]? Write(string text, (int Row, int Column) origin, bool absolute = false)
+    public static byte[]? Write(string text, (int Row, int Column) origin, bool absolute = false, bool value = true)
     {
         var data = new List<byte>();
-        return CellFormula.Parse(text, origin) is { } formula && Add(data, formula, value: true, absolute) && data.Count <= MaxLength ? [.. data] : null;
+        return CellFormula.Parse(text, origin) is { } formula && Add(data, formula, value, absolute) && data.Count <= MaxLength ? [.. data] : null;
     }
 
     /// <summary>How closely a part is bound: one bound less closely than its operator needs brackets, which are a token too.</summary>

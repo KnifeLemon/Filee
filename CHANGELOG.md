@@ -179,8 +179,16 @@ zh: 图片预设可以在每张图片上加上你的标志，并按所在位置�
   author, and the fonts of words inside a cell. Hidden rows and columns keep their size for when they are shown again.
 - **Formulas stay formulas in XLSX and ODS**, with the values they had, when Filee is sure they give the same result
   there. Others, such as those that reach other workbooks or the web, stay values, and so do all formulas in XLS.
-- **A converted spreadsheet says what it lost**: charts, pictures, conditional formats, formulas kept as values, print
-  settings and the like are named in the file's notice.
+- **Pictures, shapes and charts come along to XLSX and ODS**, and charts still follow their cells. Conditional formats
+  and sparklines come along too, conditional formats also to XLS.
+- **Page setup comes along to XLSX and ODS**: paper, margins, scale, print areas and titles, page breaks, and headers and
+  footers with their first and even pages, which XLS now gets as well.
+- **Turned, indented and shrunk text, patterns, gradients and diagonal borders** stay as they were in XLSX, and in ODS as
+  far as it has them.
+- **Filters, tables, data validations and defined names** stay in XLSX and ODS. XLS gets the validations and the names of
+  cells.
+- **A converted spreadsheet says what it lost**: formulas kept as values, pivot tables, macros, protection, what the new
+  format has no place for and the like are named in the file's notice.
 - **Columns of ODS files keep their width in XLSX and XLS**, and the other way round.
 - **Pictures placed in cells of XLSB files show**, as they do for XLSX (#2408), and a picture cropped in WPS is cut the
   same way.

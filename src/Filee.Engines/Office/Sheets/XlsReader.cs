@@ -69,6 +69,12 @@ internal static class XlsReader
                     book.LeaveOut(SheetNotes.Part, sheet.LostNotes);
                     foreach (var (kind, count) in sheet.NotRead)
                         book.LeaveOut(kind, count);
+                    foreach (var validation in sheet.Validations)
+                        SheetValidations.Add(book, content, validation);
+                    if (sheet.HasFilter && sheet.FilterRange is { } filtered && SheetFilters.OnSheet(filtered))
+                        content.Filter = new SheetFilter(filtered, [.. sheet.FilterColumns.Select(c => SheetFilters.Checked(book, c, filtered)).OfType<FilterColumn>()]);
+                    else if (sheet.HasFilter)
+                        book.LeaveOut(SheetFilters.Part);
                 }
                 foreach (var (range, address, location, tooltip) in whole ? sheet.Links : [])
                     SheetLinks.Add(book, content, range, address, location, tooltip);
@@ -79,6 +85,9 @@ internal static class XlsReader
         shown.Add(book.Sheets.Count);
         foreach (var (name, formula) in layout.Names)
             book.Names[name] = formula;
+        book.HiddenNames.UnionWith(layout.HiddenNames);
+        foreach (var (kind, count) in whole ? layout.NotRead : [])
+            book.LeaveOut(kind, count);
         // Hidden sheets are read only when a conditional format's formula points to them (through a name).
         var hidden = layout.Sheets.Where(s => s.Hidden is not null).Select(s => s.Hidden!.Value).ToList();
         if (hidden.Count > 0 && layout.ReadHidden is { } read && ConditionalFormatting.SheetsPointedTo(book) is { Count: > 0 } wanted)

@@ -179,6 +179,9 @@ internal static partial class SheetLinks
     public static string Quote(string sheet) =>
         PlainName().IsMatch(sheet) && !CellLike().IsMatch(sheet) ? sheet : "'" + sheet.Replace("'", "''", StringComparison.Ordinal) + "'";
 
+    /// <summary>Whether a name reads as a cell, a row or a truth value ("AB12", "R1C1", "TRUE").</summary>
+    public static bool IsCellLike(string name) => CellLike().IsMatch(name);
+
     [GeneratedRegex("^[A-Za-z_][A-Za-z0-9_]*$", RegexOptions.CultureInvariant)]
     private static partial Regex PlainName();
 

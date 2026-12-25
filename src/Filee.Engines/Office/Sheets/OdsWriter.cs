@@ -1,8 +1,10 @@
 // Workbook → ODS (OpenDocument spreadsheet) without LibreOffice: one table per sheet with typed cells (numbers,
 // percentages, currencies, dates and times keep their value and number format as a data style, the shown text is
 // the cached text:p), booleans, text with line breaks and repeated spaces, cell styles (font, colour, fill,
-// borders, alignment), pictures that are cells' values in frames of their cells, the drawings on the sheets (OdsWriter.Drawings.cs), merged cells, column widths, row heights, hidden rows and columns, and frozen rows. Opens in
-// LibreOffice, Excel and Google Sheets.
+// borders, alignment), pictures that are cells' values in frames of their cells, merged cells, column widths, row heights,
+// hidden rows and columns, and frozen rows. The page styles are in OdsWriter.Page.cs, conditional formats and sparklines in
+// OdsWriter.Rules.cs, the drawings of sheets in OdsWriter.Drawings.cs, and filters, tables, data validations and defined
+// names in OdsWriter.Data.cs.
 
 using System.Globalization;
 using System.IO.Compression;
@@ -64,27 +66,30 @@ internal static partial class OdsWriter
         var pages = new PageStyles(book);
         var pictures = new CellPictureFiles();
         var body = new StringBuilder();
-        var digit = 0;
         var charts = new Dictionary<Chart, IReadOnlyDictionary<ChartSeries, ChartCells>?>(ReferenceEqualityComparer.Instance);
         using var objects = sheets.Any(s => s.Drawings.Count > 0) ? new OdpWriter.ForSheets(DocumentLimits.Default, chart => charts.GetValueOrDefault(chart)) : null;
-        if (sheets.Any(s => !s.WidthsInPoints))
-        {
-            using var fonts = new SheetFonts();
-            digit = fonts.Pixels(book.DefaultFontName, book.DefaultFontSize).DigitWidth;
-        }
+        using var fonts = new SheetFonts();
+        var defaultFont = fonts.Pixels(book.DefaultFontName, book.DefaultFontSize);
+        var digit = defaultFont.DigitWidth;
         var written = SheetLinks.Names(sheets, names);
         var active = Worksheet.Active(sheets);
+        var ownNames = SheetNames.Of(book, sheets, written, ods: true);
+        var used = ownNames.Select(n => n.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var (databases, validations, validationCount) = (new StringBuilder(), new StringBuilder(), 0);
         for (var i = 0; i < sheets.Count; i++)
         {
             var formulas = new SheetFormulas(book, sheets[i], written, ods: true);
             var drawings = objects is null ? [] : Drawings(book, sheets[i], names[i], objects, charts, written, digit);
-            Table(body, sheets[i], names[i], styles.Table(i != active && sheets[i].Visibility != SheetVisibility.Visible, sheets[i].RightToLeft, pages.Master(sheets[i].PageSetup)), styles, pictures, digit, sheets[i].Formulas.Count > 0 ? formulas : null, Links(book, sheets[i], written), SheetNotes.Of(book, sheets[i]).ToDictionary(n => (n.Row, n.Column)), drawings);
-            body.Append(ConditionalFormats(book, sheets[i], names[i], styles, formulas)).Append(Sparklines(book, sheets[i], names[i], written)).Append("</table:table>");
+            Table(body, sheets[i], names[i], new FittedRows(book, sheets[i], fonts, defaultFont), styles.Table(i != active && sheets[i].Visibility != SheetVisibility.Visible, sheets[i].RightToLeft, pages.Master(sheets[i].PageSetup)), styles, pictures, digit, sheets[i].Formulas.Count > 0 ? formulas : null, Links(book, sheets[i], written), SheetNotes.Of(book, sheets[i]).ToDictionary(n => (n.Row, n.Column)), drawings,
+                DatabaseRanges(databases, book, sheets[i], names[i], i, used), Validations(validations, book, sheets[i], names[i], formulas, ref validationCount));
+            body.Append(Names(ownNames, i, names[0])).Append(ConditionalFormats(book, sheets[i], names[i], styles, formulas)).Append(Sparklines(book, sheets[i], names[i], written)).Append("</table:table>");
         }
 
         var content = Declaration +
                       $"<office:document-content {Namespaces} office:version=\"{Version}\"><office:automatic-styles>{styles.Xml()}{objects?.Styles}</office:automatic-styles>" +
-                      $"<office:body><office:spreadsheet>{(sheets.Any(s => s.Formulas.Count > 0) ? ExcelRules : "")}{body}</office:spreadsheet></office:body></office:document-content>";
+                      $"<office:body><office:spreadsheet>{(sheets.Any(s => s.Formulas.Count > 0) ? ExcelRules : "")}" +
+                      (validations.Length > 0 ? $"<table:content-validations>{validations}</table:content-validations>" : "") + $"{body}{Names(ownNames, null, names[0])}" +
+                      (databases.Length > 0 ? $"<table:database-ranges>{databases}</table:database-ranges>" : "") + "</office:spreadsheet></office:body></office:document-content>";
         var frozen = sheets.Select((s, i) => (Name: names[i], s.FrozenRows)).Where(f => f.FrozenRows > 0).ToList();
 
         using var zip = ZipFile.Open(path, ZipArchiveMode.Create);
@@ -154,10 +159,13 @@ internal static partial class OdsWriter
     private sealed record Link(string Target, string? Tooltip);
 
     /// <summary>A table up to its end tag.</summary>
+    /// <param name="heights">The heights of its rows.</param>
     /// <param name="style">The table style, from <see cref="AutomaticStyles.Table"/>.</param>
     /// <param name="digit">The width of the default font's digits in pixels: Excel counts column widths in them.</param>
-    private static void Table(StringBuilder sb, Worksheet sheet, string name, string style, AutomaticStyles styles, CellPictureFiles pictures, int digit, SheetFormulas? formulas,
-        Dictionary<(int Row, int Column), Link> links, Dictionary<(int Row, int Column), SheetNote> notes, Dictionary<(int Row, int Column), string> drawings)
+    /// <param name="filtered">The rows a filter hides.</param>
+    private static void Table(StringBuilder sb, Worksheet sheet, string name, FittedRows heights, string style, AutomaticStyles styles, CellPictureFiles pictures, int digit, SheetFormulas? formulas,
+        Dictionary<(int Row, int Column), Link> links, Dictionary<(int Row, int Column), SheetNote> notes, Dictionary<(int Row, int Column), string> drawings,
+        HashSet<int> filtered, Validated? validated)
     {
         var standard = SheetPagination.StandardWidth(sheet, digit);
         double Points(int column) => sheet.ColumnWidths.TryGetValue(column, out var own) ? SheetPagination.WidthPoints(sheet, own, digit) : standard;
@@ -171,6 +179,8 @@ internal static partial class OdsWriter
         var (columns, rows) = (new Spans("column", sheet.ColumnBreaks, sheet.TitleColumns, SheetPagination.MaxColumn), new Spans("row", sheet.RowBreaks, sheet.TitleRows, SheetPagination.MaxRow));
         right = Math.Max(right, columns.LastTitle);
         bottom = Math.Max(bottom, rows.LastTitle);
+        if (validated is not null)
+            (right, bottom) = (Math.Max(right, Math.Min(validated.Right, SheetColumns - 1)), Math.Max(bottom, validated.Bottom));
         sb.Append(CultureInfo.InvariantCulture, $"<table:table table:name=\"{Escape(name)}\" table:style-name=\"{style}\"{PrintRanges(sheet, name)}>");
 
         for (var c = 0; c <= right;)
@@ -206,19 +216,24 @@ internal static partial class OdsWriter
         var full = covered.Select(c => c.Item1).Concat(extraRows).ToHashSet(); // rows with something besides their cells
         for (var r = 0; r <= bottom;)
         {
-            var height = sheet.RowHeights.TryGetValue(r, out var points) ? points : (double?)null;
+            var empty = IsEmptyRow(sheet, r, full);
+            var height = heights.Of(r, empty, column => anchors.ContainsKey((r, column)) || covered.Contains((r, column)), Points);
             var collapsed = sheet.HiddenRows.Contains(r);
-            var visibility = collapsed ? " table:visibility=\"collapse\"" : "";
+            var visibility = !collapsed ? "" : filtered.Contains(r) ? " table:visibility=\"filter\"" : " table:visibility=\"collapse\"";
             var (breaks, end) = rows.From(r);
+            if (validated is not null)
+                end = Math.Min(end, validated.Row(r));
             sb.Append(rows.Open(r));
-            if (IsEmptyRow(sheet, r, full))
+            if (empty)
             {
                 // Runs of empty rows alike become one repeated row.
                 var count = 1;
-                while (r + count <= bottom && r + count < end && IsEmptyRow(sheet, r + count, full) && sheet.HiddenRows.Contains(r + count) == collapsed &&
-                       (sheet.RowHeights.TryGetValue(r + count, out var next) ? next : (double?)null) == height)
+                while (r + count <= bottom && r + count < end && IsEmptyRow(sheet, r + count, full) && sheet.HiddenRows.Contains(r + count) == collapsed && filtered.Contains(r + count) == filtered.Contains(r) &&
+                       heights.Of(r + count, true, _ => false, Points) == height)
                     count++;
-                sb.Append(CultureInfo.InvariantCulture, $"<table:table-row table:style-name=\"{styles.Row(height, breaks)}\"{Repeated("rows", count)}{visibility}><table:table-cell{Repeated("columns", right + 1)}/></table:table-row>");
+                sb.Append(CultureInfo.InvariantCulture, $"<table:table-row table:style-name=\"{styles.Row(height, breaks)}\"{Repeated("rows", count)}{visibility}>");
+                EmptyCells(sb, validated, right);
+                sb.Append("</table:table-row>");
                 r += count;
                 sb.Append(rows.Close(r));
                 continue;
@@ -236,12 +251,13 @@ internal static partial class OdsWriter
                     c++;
                     continue;
                 }
+                var (validation, other) = validated is null || isCovered ? ("", int.MaxValue) : validated.At(c);
                 if (isCovered || cell is null && note.Length == 0 && !anchors.ContainsKey((r, c)))
                 {
                     var count = 1;
-                    while (c + count <= right && covered.Contains((r, c + count)) == isCovered && !(extraRows.Contains(r) && extras.Contains((r, c + count))) && (isCovered || sheet.Get(r, c + count) is null && !anchors.ContainsKey((r, c + count))))
+                    while (c + count <= right && c + count < other && covered.Contains((r, c + count)) == isCovered && !(extraRows.Contains(r) && extras.Contains((r, c + count))) && (isCovered || sheet.Get(r, c + count) is null && !anchors.ContainsKey((r, c + count))))
                         count++;
-                    sb.Append(isCovered ? "<table:covered-table-cell" : "<table:table-cell").Append(Repeated("columns", count)).Append("/>");
+                    sb.Append(isCovered ? "<table:covered-table-cell" : "<table:table-cell").Append(validation).Append(Repeated("columns", count)).Append("/>");
                     c += count;
                     continue;
                 }
@@ -249,7 +265,7 @@ internal static partial class OdsWriter
                 var formula = cell is null ? null : formulas?.Of(r, c, cell);
                 if (formula is not null && links.Remove((r, c)))
                     formulas!.LeaveOutLink();
-                Cell(sb, cell, anchors.TryGetValue((r, c), out var merge) ? merge : null, styles, note, frame, links.GetValueOrDefault((r, c)), formula);
+                Cell(sb, cell, anchors.TryGetValue((r, c), out var merge) ? merge : null, styles, note, frame, links.GetValueOrDefault((r, c)), formula, validation);
                 c++;
             }
             sb.Append("</table:table-row>");
@@ -276,10 +292,11 @@ internal static partial class OdsWriter
 
     /// <param name="note">The note on the cell and the drawings that start in it, or "".</param>
     /// <param name="frame">The picture that is the cell's value, or "".</param>
+    /// <param name="validation">The attribute with the name of the cell's validation, or "".</param>
     private static void Cell(StringBuilder sb, SheetCell? cell, CellRange? merge, AutomaticStyles styles, string note, string frame, Link? link,
-        (string Text, CellRange? Array)? formula)
+        (string Text, CellRange? Array)? formula, string validation)
     {
-        sb.Append("<table:table-cell");
+        sb.Append("<table:table-cell").Append(validation);
         if (merge is { } m)
         {
             if (m.Right > m.Left)
@@ -486,7 +503,7 @@ internal static partial class OdsWriter
         private readonly StringBuilder _tables = new();
         private readonly Dictionary<(bool, bool, string?), string> _tableNames = [];
         private readonly Dictionary<(double, bool), string> _columnNames = [];
-        private readonly Dictionary<(double, bool), string> _rowNames = [];
+        private readonly Dictionary<((double, bool), bool), string> _rowNames = [];
         private readonly Dictionary<string, (string? Name, string ValueType)> _dataNames = [];
         private readonly Dictionary<(CellStyle, string?), string?> _cellNames = [];
 
@@ -515,16 +532,16 @@ internal static partial class OdsWriter
             return name;
         }
 
-        /// <summary>A row style: a custom height, or (null) the height that fits the content.</summary>
+        /// <summary>A row style: a height of the row's own, or the one that fits its content, which the program may measure again.</summary>
         /// <param name="breaks">A new page starts at the row.</param>
-        public string Row(double? height, bool breaks = false)
+        public string Row((double Points, bool Own) height, bool breaks = false)
         {
-            var key = (height ?? -1, breaks);
+            var key = (height, breaks);
             if (!_rowNames.TryGetValue(key, out var name))
             {
                 _rowNames[key] = name = "ro" + (_rowNames.Count + 1).ToString(CultureInfo.InvariantCulture);
                 _rows.Append(CultureInfo.InvariantCulture,
-                    $"<style:style style:name=\"{name}\" style:family=\"table-row\"><style:table-row-properties style:row-height=\"{height ?? 15:0.##}pt\" fo:break-before=\"{(breaks ? "page" : "auto")}\" style:use-optimal-row-height=\"{(height is null ? "true" : "false")}\"/></style:style>");
+                    $"<style:style style:name=\"{name}\" style:family=\"table-row\"><style:table-row-properties style:row-height=\"{height.Points:0.##}pt\" fo:break-before=\"{(breaks ? "page" : "auto")}\" style:use-optimal-row-height=\"{(height.Own ? "false" : "true")}\"/></style:style>");
             }
             return name;
         }

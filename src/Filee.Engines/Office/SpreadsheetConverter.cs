@@ -79,6 +79,12 @@ public sealed class SpreadsheetConverter : IConverter
         Add("notice.sheets_left_out.links", Of(SheetLinks.Part));
         Add("notice.sheets_left_out.comments", Of(SheetNotes.Part));
         Say("notice.sheets_left_out.validation", ValidationPart);
+        Say("notice.sheets_left_out.filters", SheetFilters.Part);
+        Add("notice.sheets_left_out.tables", Of(SheetFilters.TablesPart));
+        Add("notice.sheets_left_out.pivots", Of(SheetFilters.PivotsPart));
+        Add("notice.sheets_left_out.names", Of(SheetNames.Part));
+        Say("notice.sheets_left_out.protection", ProtectionPart);
+        Say("notice.sheets_left_out.macros", MacrosPart);
         Say("notice.sheets_left_out.fills", FillsPart);
         Say("notice.sheets_left_out.print_settings", PrintPart);
         return parts.Count == 0 ? null : new("notice.sheets_left_out", parts);
@@ -98,7 +104,7 @@ public sealed class SpreadsheetConverter : IConverter
     }
 
     /// <summary>What readers count under in <see cref="Workbook.LeaveOut"/> for things they don't read.</summary>
-    internal const string ChartsPart = "charts", PicturesPart = "pictures", ShapesPart = "shapes", ControlsPart = "form_controls", ValidationPart = "validation";
+    internal const string ChartsPart = "charts", PicturesPart = "pictures", ShapesPart = "shapes", ControlsPart = "form_controls", ValidationPart = "validation", ProtectionPart = "protection", MacrosPart = "macros";
 
     /// <summary>What readers and writers count print settings under that a file can't say as the source had them (header pictures, odd paper sizes, long headers).</summary>
     internal const string PrintPart = "print_settings";

@@ -1,12 +1,13 @@
 // Workbook → XLS (Excel 97–2003, BIFF8) and XLT, its template, without Excel or LibreOffice, written from [MS-XLS] and
 // [MS-CFB]: a compound file (CompoundFileWriter) holding one "Workbook" stream.
 //  * The globals substream holds the fonts, number formats, cell formats (XF) and the 56-colour palette, the sheets
-//    (BOUNDSHEET), the print areas and titles (built-in NAMEs through a SUPBOOK / EXTERNSHEET to the workbook itself)
+//    (BOUNDSHEET), the print areas and titles and the names of cells (NAMEs through a SUPBOOK / EXTERNSHEET to the workbook itself)
 //    and the shared strings (SST, split over CONTINUE records, with the EXTSST index). A template adds TEMPLATE.
 //  * Each worksheet substream holds the print options and page setup, the column widths (DEFCOLWIDTH, COLINFO,
 //    STANDARDWIDTH), the rows in blocks of 32 with their cells (NUMBER, LABELSST, BOOLERR, BLANK) and a DBCELL each,
-//    located by INDEX, the window (WINDOW2, PANE for frozen header rows) and the merged cells.
-// Cells keep their values (the model holds no formulas): numbers and dates as numbers with their formats, booleans
+//    located by INDEX, the window (WINDOW2, PANE for frozen header rows), the merged cells, conditional formats
+//    (BiffConditionalFormatWriter), links and data validations (XlsSheetData).
+// Cells keep their values (formulas are written as the values they had): numbers and dates as numbers with their formats, booleans
 // and errors as such, text in the SST. Colours become palette entries: 56 distinct ones exactly, others the nearest.
 // Rows the model stores no height for get what Excel's autofit gives (SheetRowHeights), as Excel stores it.
 // BIFF8 holds 65,536 rows, 256 columns, 32,767 characters a cell and about 4,000 cell formats: what doesn't fit is left
@@ -35,6 +36,9 @@ internal static class XlsWriter
 
     /// <summary>Number formats of the workbook's own (FORMAT records past the built-in ones; 218 at most in all).</summary>
     private const int MaxFormats = 200;
+
+    /// <summary>Defined names written at most.</summary>
+    private const int MaxNames = 20_000;
 
     /// <summary>Bytes of data a BIFF8 record holds at most; longer data goes on in CONTINUE records.</summary>
     private const int MaxRecord = 8_224;
@@ -319,9 +323,20 @@ internal static class XlsWriter
             if (titles.Count > 0)
                 printNames.Add((i, 0x07, titles));
         }
-        if (printNames.Count > 0)
+        // The workbook's own names, as far as they stand for one place. Filters and tables are left as cells.
+        var ownNames = new List<(string Name, int? Of, int Sheet, CellRange Area)>();
+        foreach (var name in SheetNames.Of(book, [.. sheets], SheetLinks.Names(sheets, names), ods: false))
         {
-            var referenced = printNames.Select(n => n.Sheet).Distinct().ToList();
+            if (ownNames.Count < MaxNames && SheetNames.Area(name.Formula) is var (target, cells) && Clip(cells) is { } place && names.FindIndex(n => n.Equals(target, StringComparison.OrdinalIgnoreCase)) is >= 0 and var at)
+                ownNames.Add((name.Name, name.Sheet, at, place));
+            else
+                book.LeaveOut(SheetNames.Part);
+        }
+        book.LeaveOut(SheetFilters.Part, sheets.Count(s => s.Filter is not null));
+        book.LeaveOut(SheetFilters.TablesPart, sheets.Sum(s => s.DataTables.Count));
+        if (printNames.Count + ownNames.Count > 0)
+        {
+            var referenced = printNames.Select(n => n.Sheet).Concat(ownNames.Select(n => n.Sheet)).Distinct().ToList();
             w.Record(0x01AE, [.. U16(sheets.Count), 0x01, 0x04]); // SUPBOOK: this workbook
             w.Long(0x0017, [.. U16(referenced.Count), .. referenced.SelectMany(s => (byte[])[.. U16(0), .. U16(s), .. U16(s)])]); // EXTERNSHEET
             foreach (var (sheet, kind, areas) in printNames)
@@ -329,6 +344,15 @@ internal static class XlsWriter
                 var formula = Formula(referenced.IndexOf(sheet), areas);
                 // NAME: built-in, one-character name (Print_Area 0x06, Print_Titles 0x07), local to its sheet.
                 w.Record(0x0018, [0x20, 0x00, 0x00, 0x01, .. U16(formula.Length), 0, 0, .. U16(sheet + 1), 0, 0, 0, 0, 0x00, kind, .. formula]);
+            }
+            foreach (var (name, of, sheet, area) in ownNames)
+            {
+                // One cell is a ptgRef3d.
+                byte[] formula = area.Top == area.Bottom && area.Left == area.Right
+                    ? [0x3A, .. U16(referenced.IndexOf(sheet)), .. U16(area.Top), .. U16(area.Left)] : Formula(referenced.IndexOf(sheet), [area]);
+                var wide = name.Any(ch => ch > 0xFF);
+                w.Record(0x0018, [0x00, 0x00, 0x00, (byte)name.Length, .. U16(formula.Length), 0, 0, .. U16(of + 1 ?? 0), 0, 0, 0, 0,
+                    (byte)(wide ? 1 : 0), .. (wide ? Encoding.Unicode : Encoding.Latin1).GetBytes(name), .. formula]);
             }
         }
 
@@ -553,6 +577,8 @@ internal static class XlsWriter
         foreach (var (id, data) in new BiffConditionalFormatWriter(context.Styles.Palette.Index).Records(book, sheet, new SheetFormulas(book, sheet, names, ods: false), Clip))
             w.Record(id, data);
         Links(w, book, sheet, names);
+        foreach (var (id, data) in XlsSheetData.Records(book, sheet, new SheetFormulas(book, sheet, names, ods: false), Clip))
+            w.Record(id, data);
         w.Record(Eof, []);
 
         // INDEX: the rows with ROW records, where DEFCOLWIDTH is and where each block's DBCELL is.

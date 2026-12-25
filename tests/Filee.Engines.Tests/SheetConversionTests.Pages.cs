@@ -183,7 +183,15 @@ public partial class SheetConversionTests
         var sheet = PageSheet(new SheetHeaderFooter { OddHeader = "&L" + new string('&', 301) + "&\"Arial,Bold\"" + new string('x', 300) + "\u0001<\"" });
         sheet.PageSetup = sheet.PageSetup with
         {
-            PaperWidth = 333, PaperHeight = 777, TopMargin = double.NaN, LeftMargin = -5, RightMargin = double.PositiveInfinity, FitHeight = -7, FitWidth = int.MaxValue, FirstPageNumber = -3, Scale = 0,
+            PaperWidth = 333,
+            PaperHeight = 777,
+            TopMargin = double.NaN,
+            LeftMargin = -5,
+            RightMargin = double.PositiveInfinity,
+            FitHeight = -7,
+            FitWidth = int.MaxValue,
+            FirstPageNumber = -3,
+            Scale = 0,
         };
         sheet.TitleRows = (-4, 3);
         sheet.TitleColumns = (3, int.MaxValue);

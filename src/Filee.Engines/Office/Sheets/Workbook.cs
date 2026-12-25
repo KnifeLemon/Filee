@@ -38,6 +38,9 @@ internal sealed class Workbook
     /// <summary>The workbook's defined names and the formulas they stand for, for the formulas of conditional formats.</summary>
     public Dictionary<string, string> Names { get; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Those of <see cref="Names"/> that nobody sees: other spreadsheets don't get them.</summary>
+    public HashSet<string> HiddenNames { get; } = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Shows values (<see cref="SheetCell.Value"/>) in number formats a conditional format gives them.</summary>
     public NumberFormatter Formatter { get; set; } = new();
 
@@ -179,6 +182,17 @@ internal sealed class Worksheet(string name)
 
     /// <summary>Pictures and shapes placed on the sheet, in drawing order (the last one on top).</summary>
     public List<SheetDrawing> Drawings { get; } = [];
+
+    /// <summary>Those of <see cref="Names"/> that nobody sees.</summary>
+    public HashSet<string> HiddenNames { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The sheet's own filter, its tables (whose looks are in the cells already) and its data validations; read for another spreadsheet.</summary>
+    public SheetFilter? Filter { get; set; }
+    public List<SheetDataTable> DataTables { get; } = [];
+    public List<SheetValidation> Validations { get; } = [];
+
+    /// <summary>The ranges of all of them, as SheetValidations.Add counts them.</summary>
+    public int ValidationRanges { get; set; }
 
     /// <summary>
     /// The notes on cells (Excel's comments, Calc's annotations), in the file's order; printed when

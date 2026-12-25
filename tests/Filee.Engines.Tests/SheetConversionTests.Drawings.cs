@@ -62,6 +62,11 @@ public partial class SheetConversionTests
     {
         using var one = Printed(a);
         using var two = Printed(b);
+        return Difference(one, two);
+    }
+
+    private static double Difference(SKBitmap one, SKBitmap two)
+    {
         Assert.Equal((one.Width, one.Height), (two.Width, two.Height));
         long off = 0, drawn = 0;
         for (var y = 0; y < one.Height; y++)
@@ -164,13 +169,12 @@ public partial class SheetConversionTests
         Assert.Null(SpreadsheetConverter.NotKept(book, format, 0));
         Assert.Null(SpreadsheetConverter.NotKept(back, format, 0));
         var difference = Difference(book, back);
-        if (difference >= 0.02 && Environment.GetEnvironmentVariable("FILEE_TEST_PICTURES") is { Length: > 0 } folder)
+        if (difference >= 0.02)
         {
             foreach (var (one, end) in new[] { (book, "a"), (back, "b") })
             {
                 using var bitmap = Printed(one);
-                using var data = bitmap.Encode(SKEncodedImageFormat.Png, 100);
-                File.WriteAllBytes(Path.Combine(folder, $"{kind} {format} {end}.png"), data.ToArray());
+                Keep(bitmap, $"{kind} {format} {end}");
             }
         }
         Assert.True(difference < 0.02, $"{difference:P1} of the page is another");

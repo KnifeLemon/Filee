@@ -11,6 +11,7 @@
 // (SheetPivots), and the notes on cells (comments parts, shown or not and their boxes from the legacy VML
 // drawing, and threaded comments with their replies: SheetComments) with pageSetup cellComments, and the pictures that
 // are cells' values (CellPictures).
+// For another spreadsheet also filters, tables as such, data validations and defined names (XlsxSheetData).
 // The package is read within DocumentLimits; the charts' points within ChartBudget.
 
 using System.Globalization;
@@ -118,14 +119,17 @@ internal sealed class XlsxReader
         // Print titles and print areas are defined names per sheet, by the sheet's position (hidden sheets count).
         var titles = new Dictionary<int, string>();
         var areas = new Dictionary<int, string>();
-        var ownNames = new Dictionary<int, List<(string Name, string Formula)>>();
+        var ownNames = new Dictionary<int, List<(string Name, string Formula, bool Hidden)>>();
         foreach (var name in workbook.Element(S + "definedNames")?.Elements(S + "definedName") ?? [])
         {
             var text = (string?)name.Attribute("name");
             if (!int.TryParse((string?)name.Attribute("localSheetId"), out var id))
             {
-                if (text is not null)
-                    result.Names[text] = name.Value;
+                if (text is null)
+                    continue;
+                result.Names[text] = name.Value;
+                if (On(name.Attribute("hidden")))
+                    result.HiddenNames.Add(text);
                 continue;
             }
             switch (text)
@@ -139,9 +143,17 @@ internal sealed class XlsxReader
                 case not null:
                     if (!ownNames.TryGetValue(id, out var own))
                         ownNames[id] = own = [];
-                    own.Add((text, name.Value));
+                    own.Add((text, name.Value, On(name.Attribute("hidden"))));
                     break;
             }
+        }
+
+        if (_whole)
+        {
+            if (_package.Relationships(workbookPath).Values.Any(r => r.Type.EndsWith("/vbaProject", StringComparison.Ordinal) || r.Type.EndsWith("Macrosheet", StringComparison.OrdinalIgnoreCase)))
+                result.LeaveOut(SpreadsheetConverter.MacrosPart);
+            if (workbook.Element(S + "workbookProtection") is { } locks && (On(locks.Attribute("lockStructure")) || On(locks.Attribute("lockWindows"))))
+                result.LeaveOut(SpreadsheetConverter.ProtectionPart);
         }
 
         var index = -1;
@@ -180,8 +192,12 @@ internal sealed class XlsxReader
             }
             if (areas.TryGetValue(index, out var area))
                 read.PrintArea.AddRange(References(area));
-            foreach (var (name, formula) in ownNames.GetValueOrDefault(index) ?? [])
+            foreach (var (name, formula, unseen) in ownNames.GetValueOrDefault(index) ?? [])
+            {
                 read.Names[name] = formula;
+                if (unseen)
+                    read.HiddenNames.Add(name);
+            }
             result.Sheets.Add(read);
         }
         XlsxDrawing.LinkTexts(result);
@@ -663,7 +679,10 @@ internal sealed class XlsxReader
         var nextRow = 0;
         if (_whole)
         {
-            _book.LeaveOut(SpreadsheetConverter.ValidationPart, xml.Element(S + "dataValidations")?.Elements(S + "dataValidation").Count() ?? 0);
+            XlsxSheetData.Validations(_book, sheet, xml);
+            sheet.Filter = XlsxSheetData.Filter(_book, xml.Element(S + "autoFilter"));
+            if (On(xml.Element(S + "sheetProtection")?.Attribute("sheet")))
+                _book.LeaveOut(SpreadsheetConverter.ProtectionPart);
             // Each is there twice, for programs that know its properties and for others.
             int Objects(string list, string item) => xml.Elements().Where(e => e.Name == S + list || e.Name.LocalName == "AlternateContent").Descendants(S + item)
                 .Select(e => (string?)e.Attribute("shapeId")).Distinct().Count();
@@ -784,6 +803,14 @@ internal sealed class XlsxReader
                 || _package.Part(target)?.Root is not { } table || table.Name != S + "table" || CellRange.Parse((string?)table.Attribute("ref")) is not { } range)
                 continue;
             var info = table.Element(S + "tableStyleInfo");
+            if (_whole)
+            {
+                sheet.DataTables.Add(new SheetDataTable((string?)table.Attribute("displayName"), range,
+                    (int)Math.Clamp(Number(table.Attribute("headerRowCount")) ?? 1, 0, 1), (int)Math.Clamp(Number(table.Attribute("totalsRowCount")) ?? 0, 0, 1))
+                {
+                    Filter = XlsxSheetData.Filter(_book, table.Element(S + "autoFilter")),
+                });
+            }
             bool Flag(string name) => info?.Attribute(name) is { } flag && On(flag);
             tables.Add(new SheetTable(range, (string?)info?.Attribute("name"))
             {
@@ -812,6 +839,8 @@ internal sealed class XlsxReader
                 || _package.Part(relationship.Target)?.Root is not { } pivot || pivot.Name != S + "pivotTableDefinition"
                 || pivot.Element(S + "location") is not { } location || CellRange.Parse((string?)location.Attribute("ref")) is not { } range)
                 continue;
+            if (_whole)
+                _book.LeaveOut(SheetFilters.PivotsPart);
             var info = pivot.Element(S + "pivotTableStyleInfo");
             bool Flag(string name) => info?.Attribute(name) is { } flag && On(flag);
             int Count(string name) => (int)Math.Clamp(Number(location.Attribute(name)) ?? 0, 0, SheetPagination.MaxRow + 1);

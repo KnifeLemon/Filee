@@ -434,7 +434,7 @@ internal sealed class SheetFormulas(Workbook book, Worksheet sheet, IReadOnlyDic
         return name.ToString();
     }
 
-    /// <summary>A defined name that stands for one place of the workbook, which is written instead: outputs have no names.</summary>
+    /// <summary>A defined name that stands for one place of the workbook, which is written instead: not every output has the name.</summary>
     private void Name(string word)
     {
         if (!sheet.Names.TryGetValue(word, out var meaning) && !book.Names.TryGetValue(word, out meaning))
@@ -491,7 +491,7 @@ internal sealed class SheetFormulas(Workbook book, Worksheet sheet, IReadOnlyDic
                     if (count == 0)
                         width = reference ? _width : 0;
                 }
-                // SUBTOTAL up to 11 counts rows hidden by hand but not those a filter hides, and outputs have no filters.
+                // SUBTOTAL up to 11 counts rows hidden by hand but not those a filter hides, and an output may be without the filter.
                 if (function.Name == "SUBTOTAL" && count == 0 && !(int.TryParse(_text.AsSpan(start, _at - start), NumberStyles.None, CultureInfo.InvariantCulture, out var kind) && kind is >= 101 and <= 111))
                     Fail();
                 // Calc takes the year 20 for 2020 and Excel for 1920.

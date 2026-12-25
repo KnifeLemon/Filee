@@ -307,8 +307,20 @@ public partial class SheetConversionTests
         var sheet = book.Sheets[0];
         var line = new SparklineGroup(SparklineType.Line)
         {
-            Color = "#112233", Markers = "#445566", High = "#00FF00", Low = "#FF0000", First = "#010203", Last = "#040506", Negative = "#777777", Axis = "#000000",
-            Weight = 2.25, Blanks = SparklineBlanks.Span, Hidden = true, MinType = SparklineEnd.Group, MaxType = SparklineEnd.Custom, Max = 12.5,
+            Color = "#112233",
+            Markers = "#445566",
+            High = "#00FF00",
+            Low = "#FF0000",
+            First = "#010203",
+            Last = "#040506",
+            Negative = "#777777",
+            Axis = "#000000",
+            Weight = 2.25,
+            Blanks = SparklineBlanks.Span,
+            Hidden = true,
+            MinType = SparklineEnd.Group,
+            MaxType = SparklineEnd.Custom,
+            Max = 12.5,
         };
         var columns = new SparklineGroup(SparklineType.Column) { Color = "#ABCDEF", Blanks = SparklineBlanks.Gap, RightToLeft = true };
         var dated = new SparklineGroup(SparklineType.WinLoss) { ByDate = true, Dates = "D1:D12" };

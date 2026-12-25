@@ -1,8 +1,9 @@
 // Workbook → XLSX package: every sheet, numbers and dates as numbers with their number formats, booleans, text as
 // inline strings, fonts / fills / borders / alignment, merged cells, column widths, row heights, hidden rows and
 // columns, frozen header rows, and pictures that are cells' values as pictures placed over their cells (every version of
-// Excel shows those). Used for CSV, TSV, XLS and ODS → XLSX; opens in Excel, LibreOffice and Google
-// Sheets.
+// Excel shows those). Used for CSV, TSV, XLS, XLSB and ODS → XLSX. The page setup is in XlsxWriter.Page.cs, conditional
+// formats and sparklines in XlsxWriter.Rules.cs, the drawings of sheets in XlsxWriter.Drawings.cs, and filters, tables,
+// data validations and defined names in XlsxWriter.Data.cs.
 
 using System.Globalization;
 using System.IO.Compression;
@@ -69,18 +70,24 @@ internal static partial class XlsxWriter
         var drawings = sheets.Select(s => Drawing(book, s, pictures, charts, links, digit)).ToList();
         var cluster = 1; // of VML shape ids: each thousand belongs to one drawing
         var headers = sheets.Select(s => HeaderPictures(book, s, pictures, ref cluster)).ToList();
+        var ownNames = SheetNames.Of(book, sheets, links, ods: false);
+        var used = ownNames.Select(n => n.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var tables = sheets.Select(s => Tables(book, s, used)).ToList();
+        var filters = sheets.Select((s, i) => SheetFilters.Of(book, s, tables[i].Select(t => t.Of))).ToList();
         var sheetXml = sheets.Select((s, i) =>
         {
             var formulas = new SheetFormulas(book, s, links, ods: false);
             var (rules, extended) = ConditionalFormats(book, s, styles, formulas);
-            var rest = rules + Links(book, s, links, external[i]) + Page(book, s)
+            var rest = rules + Validations(book, s, formulas) + Links(book, s, links, external[i]) + Page(book, s)
                 + (drawings[i] is null ? "" : "<drawing r:id=\"rId1\"/>") + (notes[i].Count > 0 ? "<legacyDrawing r:id=\"rIdNotes\"/>" : "") + (headers[i] is null ? "" : "<legacyDrawingHF r:id=\"rIdHeaders\"/>")
+                + (tables[i].Count == 0 ? "" : $"<tableParts count=\"{tables[i].Count}\">{string.Concat(tables[i].Select((_, n) => $"<tablePart r:id=\"rIdTable{n + 1}\"/>"))}</tableParts>")
                 + Extensions(extended, Sparklines(book, s, links));
-            return SheetXml(s, styles, digit, selected: i == active, s.Formulas.Count > 0 ? formulas : null, rest);
+            return SheetXml(s, styles, digit, selected: i == active, s.Formulas.Count > 0 ? formulas : null, filters[i] is { } filter ? Filter(filter) : "", rest);
         }).ToList();
         var definedNames = new StringBuilder();
         for (var i = 0; i < sheets.Count; i++)
             PrintNames(definedNames, book, sheets[i], i, names[i]);
+        DefinedNames(definedNames, ownNames, filters.Select((f, i) => (i, names[i], f)));
         var extensions = pictures.Files.Select(f => Path.GetExtension(f.Name)).Distinct();
 
         Add(zip, "[Content_Types].xml",
@@ -89,6 +96,7 @@ internal static partial class XlsxWriter
             string.Concat(extensions.Select(e => $"""<Default Extension="{e[1..]}" ContentType="{CellPictureFiles.MediaType(e)}"/>""")) +
             string.Concat(drawings.Select((d, i) => d is null ? "" : $"""<Override PartName="/xl/drawings/drawing{i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>""")) +
             string.Concat(charts.Parts.Select((_, i) => $"""<Override PartName="/xl/charts/chart{i + 1}.xml" ContentType="{OoxmlChartWriter.ContentType}"/>""")) +
+            string.Concat(Enumerable.Range(1, tables.Sum(t => t.Count)).Select(n => $"""<Override PartName="/xl/tables/table{n}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml"/>""")) +
             (notes.Any(n => n.Count > 0) || headers.Exists(h => h is not null) ? """<Default Extension="vml" ContentType="application/vnd.openxmlformats-officedocument.vmlDrawing"/>""" : "") +
             string.Concat(notes.Select((n, i) => n.Count == 0 ? "" : $"""<Override PartName="/xl/comments{i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml"/>""")) +
             "</Types>");
@@ -111,6 +119,7 @@ internal static partial class XlsxWriter
             SheetVisibility.VeryHidden => " state=\"veryHidden\"",
             _ => "",
         };
+        var tableId = 0;
         for (var i = 0; i < sheets.Count; i++)
         {
             Add(zip, $"xl/worksheets/sheet{i + 1}.xml", sheetXml[i]);
@@ -128,6 +137,11 @@ internal static partial class XlsxWriter
                 relationships += $"""<Relationship Id="rIdHeaders" Type="{RelationshipsNs}/vmlDrawing" Target="../drawings/vmlDrawingHF{i + 1}.vml"/>""";
                 Add(zip, $"xl/drawings/vmlDrawingHF{i + 1}.vml", vml);
                 Add(zip, $"xl/drawings/_rels/vmlDrawingHF{i + 1}.vml.rels", Media(shown));
+            }
+            for (var n = 0; n < tables[i].Count; n++)
+            {
+                relationships += $"""<Relationship Id="rIdTable{n + 1}" Type="{RelationshipsNs}/table" Target="../tables/table{++tableId}.xml"/>""";
+                Add(zip, $"xl/tables/table{tableId}.xml", TablePart(book, sheets[i], tables[i][n], tableId));
             }
             if (relationships.Length > 0)
                 Add(zip, $"xl/worksheets/_rels/sheet{i + 1}.xml.rels", Relationships(relationships));
@@ -228,15 +242,17 @@ internal static partial class XlsxWriter
     }
 
     /// <param name="digit">The width of the default font's digits in pixels, for sheets whose widths are lengths.</param>
-    /// <param name="rest">What follows the merged cells: conditional formats, links, the page setup, drawings and extensions.</param>
-    private static string SheetXml(Worksheet sheet, StyleTable styles, int digit, bool selected, SheetFormulas? formulas, string rest)
+    /// <param name="filter">What comes before the merged cells: the filter.</param>
+    /// <param name="rest">What follows the merged cells: conditional formats, validations, links, the page setup, drawings and extensions.</param>
+    private static string SheetXml(Worksheet sheet, StyleTable styles, int digit, bool selected, SheetFormulas? formulas, string filter, string rest)
     {
         var sb = new StringBuilder("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""");
         sb.Append(CultureInfo.InvariantCulture, $"""<worksheet xmlns="{Main}" xmlns:r="{RelationshipsNs}">{(sheet.PageSetup.FitToPage ? "<sheetPr><pageSetUpPr fitToPage=\"1\"/></sheetPr>" : "")}<sheetViews><sheetView{(sheet.RightToLeft ? " rightToLeft=\"1\"" : "")}{(selected ? " tabSelected=\"1\"" : "")} workbookViewId="0">""");
         if (sheet.FrozenRows > 0)
             sb.Append(CultureInfo.InvariantCulture, $"""<pane ySplit="{sheet.FrozenRows}" topLeftCell="A{sheet.FrozenRows + 1}" activePane="bottomLeft" state="frozen"/>""");
         sb.Append("</sheetView></sheetViews>");
-        sb.Append("""<sheetFormatPr defaultRowHeight="15" """);
+        var standard = sheet.DefaultRowHeight is { } stored and > 0 and <= 409 ? stored : 15;
+        sb.Append(CultureInfo.InvariantCulture, $"<sheetFormatPr defaultRowHeight=\"{standard:0.##}\" {(standard == 15 ? "" : "customHeight=\"1\" ")}");
         if (sheet.WidthsInPoints || Math.Abs(sheet.DefaultColumnWidth - Worksheet.StandardColumnWidth) > 0.005)
             sb.Append(CultureInfo.InvariantCulture, $"""defaultColWidth="{SheetPagination.WidthDigits(sheet, sheet.DefaultColumnWidth, digit):0.####}" """);
         sb.Append("/>");
@@ -245,12 +261,15 @@ internal static partial class XlsxWriter
         sb.Append("<sheetData>");
         var rows = new SortedSet<int>(sheet.Rows.Keys);
         rows.UnionWith(sheet.RowHeights.Keys);
+        rows.UnionWith(sheet.AutoRowHeights.Where(r => r.Value != standard).Select(r => r.Key));
         rows.UnionWith(sheet.HiddenRows);
         foreach (var row in rows)
         {
             sb.Append(CultureInfo.InvariantCulture, $"<row r=\"{row + 1}\"");
             if (sheet.RowHeights.TryGetValue(row, out var height))
                 sb.Append(CultureInfo.InvariantCulture, $" ht=\"{height:0.##}\" customHeight=\"1\"");
+            else if (sheet.AutoRowHeights.TryGetValue(row, out var fitted) && fitted != standard && fitted is > 0 and <= 409.5)
+                sb.Append(CultureInfo.InvariantCulture, $" ht=\"{fitted:0.##}\""); // fits its text: Excel goes on fitting it
             if (sheet.HiddenRows.Contains(row))
                 sb.Append(" hidden=\"1\"");
             sb.Append('>');
@@ -258,7 +277,7 @@ internal static partial class XlsxWriter
                 Cell(sb, ColumnName(column) + (row + 1).ToString(CultureInfo.InvariantCulture), cell, styles, formulas?.Of(row, column, cell));
             sb.Append("</row>");
         }
-        sb.Append("</sheetData>");
+        sb.Append("</sheetData>").Append(filter);
 
         if (sheet.Merges.Count > 0)
         {

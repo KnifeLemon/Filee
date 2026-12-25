@@ -107,8 +107,13 @@ public partial class SheetConversionTests
     {
         var look = new CellStyle
         {
-            Fill = "#112233", FillPattern = "\"/><x", Left = new CellBorder("\" onload=\"x", "#000000"), Rotation = 4000, Indent = 100_000,
-            Gradient = null, DiagonalUp = new CellBorder("<", null),
+            Fill = "#112233",
+            FillPattern = "\"/><x",
+            Left = new CellBorder("\" onload=\"x", "#000000"),
+            Rotation = 4000,
+            Indent = 100_000,
+            Gradient = null,
+            DiagonalUp = new CellBorder("<", null),
         };
         foreach (var format in new[] { "xlsx", "xls", "ods" })
             Assert.Equal("thin", Read(Save(LooksBook([look]), format)).Sheets[0].Get(0, 0)!.Style.Left.Style);

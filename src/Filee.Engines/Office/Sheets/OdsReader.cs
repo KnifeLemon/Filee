@@ -10,7 +10,8 @@
 // and the notes on cells (office:annotation: their text, and the box of a shown one) with the page style's print
 // option, for the printer: "annotations" lists them after the sheet, else the shown ones print in their boxes with the
 // drawings (as Calc prints a shown note with the drawing layer; not checked against Calc). Conditional
-// formats and sparklines: OdsConditionalFormats. Other objects are not read.
+// formats and sparklines: OdsConditionalFormats; filters, tables, validations and names for another spreadsheet:
+// OdsSheetData. Other objects are not read.
 //
 // A small file can stand for a huge sheet (repeats of rows, cells and spaces): the cells the repeats expand to, the
 // characters of all cells as repeated, and the merged areas are counted, and a file past a limit is refused.
@@ -111,6 +112,9 @@ internal sealed class OdsReader
     /// <summary>The spreadsheet goes to another one: what only spreadsheets keep is read too.</summary>
     private bool _whole;
 
+    /// <summary>Reads what sheets have for working with their cells; for another spreadsheet.</summary>
+    private OdsSheetData? _data;
+
     /// <summary>The sheets' names, for links to a sheet.</summary>
     private HashSet<string> _sheetNames = [];
 
@@ -138,7 +142,9 @@ internal sealed class OdsReader
         if (whole)
         {
             Calculation(spreadsheet.Element(Table + "calculation-settings"), book);
-            book.LeaveOut(SpreadsheetConverter.ValidationPart, spreadsheet.Elements(Table + "content-validations").Elements(Table + "content-validation").Count());
+            reader._data = new OdsSheetData(book, spreadsheet);
+            if (zip.Entries.Any(e => OdsSheetData.IsMacro(e.FullName)))
+                book.LeaveOut(SpreadsheetConverter.MacrosPart);
             reader._sheetNames = [.. spreadsheet.Elements(Table + "table").Select(table => (string?)table.Attribute(Table + "name") ?? "Sheet")];
         }
         if (reader._defaultCellStyle?.Element(Style + "text-properties") is { } font)
@@ -155,6 +161,7 @@ internal sealed class OdsReader
                 && OdsFormula.Reference(address) is { } cells)
                 book.Names[text] = cells;
         }
+        reader._data?.Names(spreadsheet, book.Names, book.HiddenNames);
         var hidden = new List<XElement>();
         foreach (var table in spreadsheet.Elements(Table + "table"))
         {
@@ -175,7 +182,9 @@ internal sealed class OdsReader
             sheet.RightToLeft = whole && (string?)tableStyle?.Element(Style + "table-properties")?.Attribute(Style + "writing-mode") == "rl-tb";
             sheet.PrintArea.AddRange(PrintRanges((string?)table.Attribute(Table + "print-ranges")));
             book.Sheets.Add(sheet);
+            reader._data?.Names(table, sheet.Names, sheet.HiddenNames);
         }
+        reader._data?.Filters();
         // Each chart goes where it was among the sheet's drawings (the charts placed before it moved that place on).
         var placed = new Dictionary<Worksheet, int>();
         foreach (var (frame, row, column, sheet, position) in reader._chartFrames)
@@ -948,6 +957,7 @@ internal sealed class OdsReader
         }
         sheet.Drawings.AddRange(drawings.Drawings);
         _conditional.Finish(table, sheet);
+        _data?.Finish(table, sheet);
         sheet.FrozenRows = _frozenRows.TryGetValue(name, out var frozen) ? frozen : _whole ? 0 : headerRows;
         if (firstHeaderRow is { } firstRow && lastHeaderRow is { } lastRow)
             sheet.TitleRows = (firstRow, lastRow);
@@ -1154,6 +1164,7 @@ internal sealed class OdsReader
                 var rowSpan = Math.Min(Repeat(element, "number-rows-spanned"), MaxRows);
                 var link = _whole ? LinkOf(element) : null;
                 var formula = _whole ? element.Attribute(Table + "formula") : null;
+                _data?.Cells((string?)element.Attribute(Table + "content-validation-name"), rowIndex, rows, c, count);
                 if (link is not null && formula is not null && !element.Descendants(Text + "a").Any())
                     formula = null; // the formula is the link
                 if (cell is not null || columnSpan > 1 || rowSpan > 1 || formula is not null)
