@@ -453,7 +453,7 @@ public class SheetConversionTests(EngineFixture fx) : IClassFixture<EngineFixtur
         SheetLinks.Add(book, book.Sheets[0], new CellRange(0, 0, 0, 0), "https://filee.sh", "x", "tip");
         CellRun[] runs = [new("rich "), new("text") { Bold = true }];
         book.Sheets[0].Set(0, 0, new SheetCell("rich text", CellStyle.Default) { Runs = runs });
-        var stream = XlsWriter.Build(book, template: false, out _);
+        var stream = XlsWriter.Build(book, template: false, out _, Cancel);
         var random = new Random(5353);
         for (var i = 0; i < 1500; i++)
         {
