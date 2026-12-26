@@ -1654,6 +1654,9 @@ internal static class SettingsMigrations
                 changed |= AddLikeNewLibrary(presets, "to-mid");
             changed |= LearnExtensions(profiles, out _, ["mxl"]);
         }
+        // v159: raw GSM 06.10 recordings (.gsm, #2595) learn the audio donut; custom claims stay put.
+        if (from < 159)
+            changed |= LearnExtensions(profiles, out _, ["gsm"]);
         return changed;
     }
 
