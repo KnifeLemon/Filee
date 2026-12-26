@@ -98,6 +98,15 @@ public static class ProfileSelector
     /// </summary>
     public static ToolbarProfile? Select(IReadOnlyList<ToolbarProfile> profiles, IEnumerable<string> filePaths)
     {
+        // Extensions shared with pictures, 3D models, split archives and audio are checked by content. When every
+        // such file's header says embroidery, the whole selection goes to the embroidery donut; otherwise those
+        // files must not pick the embroidery donut by extension alone.
+        var ambiguous = filePaths.Where(p => EmbroiderySniff.IsSharedExtension(FormatRegistry.ExtensionOf(p))).ToList();
+        var embroideryByContent = ambiguous.Count > 0 &&
+            ambiguous.All(p => DetectFormats([p]) is [{ } format] && FormatRegistry.IsEmbroidery(format.Id));
+        if (embroideryByContent && profiles.FirstOrDefault(p => p.Id == "embroidery") is { } embroidery)
+            return embroidery;
+
         var extensions = filePaths
             .Select(FormatRegistry.ExtensionOf)
             .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -105,8 +114,11 @@ public static class ProfileSelector
 
         if (extensions.Count > 0)
         {
-            var match = profiles.FirstOrDefault(p => !p.IsFallback && extensions.All(p.Matches))
-                        ?? profiles.FirstOrDefault(p => p.IsFallback && p.Extensions.Count > 0 && extensions.All(p.Matches));
+            var candidates = ambiguous.Count > 0 && !embroideryByContent
+                ? profiles.Where(p => p.Id != "embroidery")
+                : profiles;
+            var match = candidates.FirstOrDefault(p => !p.IsFallback && extensions.All(p.Matches))
+                        ?? candidates.FirstOrDefault(p => p.IsFallback && p.Extensions.Count > 0 && extensions.All(p.Matches));
             if (match is not null)
                 return match;
         }
