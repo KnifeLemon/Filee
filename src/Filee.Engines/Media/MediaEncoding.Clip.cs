@@ -174,6 +174,11 @@ internal static partial class MediaEncoding
                 // sound that starts after the part does is led in by silence first, which is.
                 if (speed != 1)
                     graph.Append(",aresample=first_pts=0");
+                // At the video's own speed, a gap inside the sound's times is filled with silence (#2096), as it is
+                // at any other speed; left as a gap, the clip's and the preview's sound came out shorter than the
+                // picture. Not first_pts=0, which would also lead in a sound that starts late, as #2056 kept it.
+                else
+                    graph.Append(",aresample=async=1");
                 foreach (var tempo in Tempo(speed))
                     graph.Append($",atempo={Seconds(tempo)}");
                 if (part.PlayVolume != 1)

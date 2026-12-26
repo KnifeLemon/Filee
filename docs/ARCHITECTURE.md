@@ -574,7 +574,9 @@ hidden and Save starts the M4R conversion of that part (`AskedRingtone.Apply`).
   copies one plain stretch with `-ss/-to` and `-c copy` (*Fast, no re-encoding*), or encodes the exact cut.
 - Anything else is one filter graph (`MediaEncoding.ClipGraphOf`): the video is read once, `split`/`trim` per piece,
   `setpts` and chained `atempo` for speed, `volume`, `color`/`anullsrc` for gaps, `concat`, the music as one or more
-  inputs (`atrim`, `volume`, `afade`, `adelay`, `amix`), then `fade`/`afade`. It is encoded with the preset's quality,
+  inputs (`atrim`, `volume`, `afade`, `adelay`, `amix`), then `fade`/`afade`. Each part's sound is cut by its times,
+  padded with silence to the part's end (#2029), and at the video's own speed a gap inside its times is filled with
+  silence (#2096). It is encoded with the preset's quality,
   size and codec. A2 holds a list of songs (`ClipMusic.Songs`, #1432; older saved clips with only `Path` / `Length`
   still load as a one-song list): one song plays with `-ss` or `-stream_loop -1` (*Loop music*, `ClipMusic.Loop`, first
   pass cut with `atrim=start=`), several songs play back to back through `MediaJoining.ConcatMusicNodes`, and several
