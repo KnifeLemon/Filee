@@ -237,8 +237,10 @@ internal sealed class MarkdownReader
                 {
                     case ParagraphBlock paragraphBlock:
                         {
+                            // A task list item already starts with its checkbox ("☑" / "☐"): don't add a bullet too.
+                            var isTask = first && paragraphBlock.Inline?.FirstChild is TaskList;
                             var paragraph = Paragraph(paragraphBlock.Inline, context);
-                            paragraph.List = new HListRef(numbering, context.ListLevel, Numbered: first);
+                            paragraph.List = new HListRef(numbering, context.ListLevel, Numbered: first && !isTask);
                             output.Add(paragraph);
                             first = false;
                             break;
