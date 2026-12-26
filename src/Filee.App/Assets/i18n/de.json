@@ -433,6 +433,8 @@
   "engine.midi.description": "Standard-MIDI-Dateien (.mid, .midi) in MusicXML-Noten.\nErmittelt Notensysteme, Akkorde und Haltebögen; Tonart und Taktart kommen aus der Datei. Kein Audio wird synthetisiert.\nMusicXML / MXL → MIDI.",
   "engine.audacity.name": "Audacity-Projekte (integriert)",
   "engine.audacity.description": "Audacity-Projekte (.aup4, .aup3): setzt die Clips an ihren Platz und mischt die Spuren ab.\nEchtzeiteffekte werden nicht angewendet.",
+  "engine.cover-editor.name": "Cover (integriert)",
+  "engine.cover-editor.description": "Fügt das Cover von MP3-, M4A- und FLAC-Dateien hinzu, ersetzt oder entfernt es.\nTags, Liedtexte, Kapitel und Audio bleiben unverändert.",
   "engine.model3d.name": "3D-Modelle (integriert)",
   "engine.model3d.description": "3D-Modelle: Konvertiert GLB, glTF, STL, OBJ, 3MF und PLY untereinander, FBX in jedes dieser Formate und erstellt eine PNG-Vorschau.",
   "engine.image3d.name": "Bilder zu 3D-Relief (integriert)",

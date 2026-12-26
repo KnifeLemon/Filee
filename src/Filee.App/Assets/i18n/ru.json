@@ -440,6 +440,8 @@
   "engine.midi.description": "Стандартные MIDI-файлы (.mid, .midi) в ноты MusicXML.\nОпределяет нотоносцы, аккорды и лиги; тональность и размер берутся из файла. Звук не синтезируется.\nMusicXML / MXL → MIDI.",
   "engine.audacity.name": "Проекты Audacity (встроено)",
   "engine.audacity.description": "Проекты Audacity (.aup4, .aup3): расставляет клипы и сводит дорожки.\nЭффекты реального времени не применяются.",
+  "engine.cover-editor.name": "Обложка (встроено)",
+  "engine.cover-editor.description": "Добавляет, заменяет или удаляет обложку файлов MP3, M4A и FLAC.\nТеги, тексты песен, главы и звук останутся без изменений.",
   "engine.model3d.name": "3D models (built-in)",
   "engine.model3d.description": "3D-модели: GLB, glTF, STL, OBJ, 3MF и PLY друг в друга, FBX — в любой из них, плюс превью в PNG.",
   "engine.image3d.name": "Изображения в 3D-рельеф (встроенный)",

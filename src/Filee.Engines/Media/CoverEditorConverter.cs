@@ -24,7 +24,7 @@ public sealed class CoverEditorConverter : IConverter
     public IReadOnlyList<ConversionEdge> Edges { get; } = [.. Formats.Select(format => new ConversionEdge(format, format, Cover: true))];
 
     /// <inheritdoc />
-    public EngineStatus GetStatus() => EngineStatus.Available();
+    public EngineStatus GetStatus() => EngineStatus.Available(version: EngineVersions.BuiltIn);
 
     /// <inheritdoc />
     public async Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken)

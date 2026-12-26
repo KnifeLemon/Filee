@@ -433,6 +433,8 @@
   "engine.midi.description": "Standart MIDI dosyalarını (.mid, .midi) MusicXML notasına dönüştürür.\nDizekleri, akorları ve bağları kendisi belirler; ton ve ölçü dosyadan alınır. Ses sentezlenmez.\nMusicXML / MXL → MIDI.",
   "engine.audacity.name": "Audacity projeleri (yerleşik)",
   "engine.audacity.description": "Audacity projeleri (.aup4, .aup3): klipleri yerleştirir ve izleri karıştırır.\nGerçek zamanlı efektler uygulanmaz.",
+  "engine.cover-editor.name": "Kapak resmi (yerleşik)",
+  "engine.cover-editor.description": "MP3, M4A ve FLAC dosyalarının kapak resmini ekler, değiştirir veya kaldırır.\nEtiketler, şarkı sözleri, bölümler ve ses olduğu gibi kalır.",
   "engine.model3d.name": "3B modeller (yerleşik)",
   "engine.model3d.description": "3B modeller: GLB, glTF, STL, OBJ, 3MF ve PLY arasında dönüştürme; FBX'ten bunların tümüne ve PNG önizlemesine dönüştürme.",
   "engine.image3d.name": "Resimden 3B kabartma (yerleşik)",

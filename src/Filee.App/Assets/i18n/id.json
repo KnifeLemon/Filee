@@ -433,6 +433,8 @@
   "engine.midi.description": "File MIDI standar (.mid, .midi) ke partitur MusicXML.\nMenentukan paranada, akor, dan ikatan; tangga nada dan birama diambil dari file. Tidak ada audio yang disintesis.\nMusicXML / MXL → MIDI.",
   "engine.audacity.name": "Proyek Audacity (bawaan)",
   "engine.audacity.description": "Proyek Audacity (.aup4, .aup3): menempatkan klip dan mencampur trek.\nEfek waktu nyata tidak diterapkan.",
+  "engine.cover-editor.name": "Sampul album (bawaan)",
+  "engine.cover-editor.description": "Menambahkan, mengganti, atau menghapus sampul file MP3, M4A, dan FLAC.\nTag, lirik, bab, dan suara tetap seperti semula.",
   "engine.model3d.name": "Model 3D (bawaan)",
   "engine.model3d.description": "Model 3D: GLB, glTF, STL, OBJ, 3MF, dan PLY saling konversi, FBX ke format mana pun, serta pratinjau gambar PNG.",
   "engine.image3d.name": "Gambar ke relief 3D (bawaan)",

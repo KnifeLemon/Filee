@@ -432,6 +432,8 @@
   "engine.midi.description": "File MIDI standard (.mid, .midi) in spartiti MusicXML.\nRicava pentagrammi, accordi e legature; tonalità e metro vengono dal file. Non sintetizza audio.\nMusicXML / MXL → MIDI.",
   "engine.audacity.name": "Progetti di Audacity (integrato)",
   "engine.audacity.description": "Progetti di Audacity (.aup4, .aup3): posiziona le clip e mixa le tracce.\nGli effetti in tempo reale non vengono applicati.",
+  "engine.cover-editor.name": "Copertina (integrato)",
+  "engine.cover-editor.description": "Aggiunge, sostituisce o rimuove la copertina dei file MP3, M4A e FLAC.\nTag, testi, capitoli e audio restano invariati.",
 "engine.model3d.name": "Modelli 3D (integrato)",
 "engine.model3d.description": "Modelli 3D: GLB, glTF, STL, OBJ, 3MF e PLY convertibili tra loro, FBX in uno qualsiasi di essi, e un'anteprima PNG.",
 "engine.image3d.name": "Immagini in rilievo 3D (integrato)",

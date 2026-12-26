@@ -440,6 +440,8 @@
   "engine.midi.description": "将标准 MIDI 文件（.mid、.midi）转换为 MusicXML 乐谱。\n自动推测谱表、和弦与延音线，调号和拍号取自文件，不合成音频。\nMusicXML / MXL → MIDI.",
   "engine.audacity.name": "Audacity 项目（内置）",
   "engine.audacity.description": "Audacity 项目（.aup4、.aup3），按位置放置剪辑并混合各轨道。\n不应用实时效果。",
+  "engine.cover-editor.name": "封面（内置）",
+  "engine.cover-editor.description": "添加、更换或移除 MP3、M4A 和 FLAC 文件的封面。\n标签、歌词、章节和音频均保持不变。",
   "engine.model3d.name": "3D models (built-in)",
   "engine.model3d.description": "GLB、glTF、STL、OBJ、3MF 和 PLY 3D 模型互相转换，FBX 可转换为其中任意格式，并可生成 PNG 预览。",
   "engine.image3d.name": "图片转 3D 浮雕（内置）",

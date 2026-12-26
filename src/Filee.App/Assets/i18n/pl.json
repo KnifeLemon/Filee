@@ -440,6 +440,8 @@
   "engine.midi.description": "Standardowe pliki MIDI (.mid, .midi) na nuty MusicXML.\nUstala pięciolinie, akordy i łuki; tonacja i metrum pochodzą z pliku. Dźwięk nie jest syntezowany.\nMusicXML / MXL → MIDI.",
   "engine.audacity.name": "Projekty Audacity (wbudowane)",
   "engine.audacity.description": "Projekty Audacity (.aup4, .aup3): układa klipy i miksuje ścieżki.\nEfekty czasu rzeczywistego nie są stosowane.",
+  "engine.cover-editor.name": "Okładka (wbudowane)",
+  "engine.cover-editor.description": "Dodaje, zastępuje lub usuwa okładkę plików MP3, M4A i FLAC.\nTagi, teksty, rozdziały i dźwięk pozostaną bez zmian.",
   "engine.model3d.name": "3D models (built-in)",
   "engine.model3d.description": "Modele 3D: GLB, glTF, STL, OBJ, 3MF i PLY między sobą, FBX do każdego z nich oraz podgląd PNG.",
   "engine.image3d.name": "Obrazy na płaskorzeźbę 3D (wbudowany)",

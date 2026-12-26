@@ -433,6 +433,8 @@
   "engine.midi.description": "標準MIDIファイル（.mid、.midi）をMusicXML楽譜に変換します。\n譜表、和音、タイを推定し、調号と拍子記号はファイルから読み取ります（音声合成は行いません）。\nMusicXML / MXL → MIDI.",
   "engine.audacity.name": "Audacity プロジェクト (内蔵)",
   "engine.audacity.description": "Audacity プロジェクト (.aup4、.aup3) のクリップを配置してトラックをミックスします。\nリアルタイムエフェクトは適用されません。",
+  "engine.cover-editor.name": "カバーアート (内蔵)",
+  "engine.cover-editor.description": "MP3、M4A、FLAC ファイルのカバーアートを追加、置き換え、削除します。\nタグ、歌詞、チャプター、音声はそのままです。",
   "engine.model3d.name": "3D models (built-in)",
   "engine.model3d.description": "3Dモデル（GLB、glTF、STL、OBJ、3MF、PLY）を相互変換します。FBXから各形式への変換と、PNGプレビューの作成にも対応します。",
   "engine.image3d.name": "画像から3Dレリーフ（内蔵）",

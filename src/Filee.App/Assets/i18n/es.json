@@ -433,6 +433,8 @@
   "engine.midi.description": "Archivos MIDI estándar (.mid, .midi) a partituras MusicXML.\nDeduce pentagramas, acordes y ligaduras; la tonalidad y el compás se toman del archivo. No sintetiza audio.\nMusicXML / MXL → MIDI.",
   "engine.audacity.name": "Proyectos de Audacity (integrado)",
   "engine.audacity.description": "Proyectos de Audacity (.aup4, .aup3): coloca los clips y mezcla las pistas.\nNo se aplican los efectos en tiempo real.",
+  "engine.cover-editor.name": "Portada (integrado)",
+  "engine.cover-editor.description": "Añade, sustituye o quita la portada de archivos MP3, M4A y FLAC.\nLas etiquetas, letras, capítulos y el sonido permanecen igual.",
   "engine.model3d.name": "3D models (built-in)",
   "engine.model3d.description": "Modelos 3D: GLB, glTF, STL, OBJ, 3MF y PLY entre sí, FBX a cualquiera de ellos, además de una vista previa en PNG.",
   "engine.image3d.name": "Imágenes a relieve 3D (integrado)",

@@ -440,6 +440,8 @@
   "engine.midi.description": "Chuyển tệp MIDI chuẩn (.mid, .midi) sang bản nhạc MusicXML.\nTự xác định khuông nhạc, hợp âm và dấu nối; giọng và nhịp lấy từ tệp. Không tổng hợp âm thanh.\nMusicXML / MXL → MIDI.",
   "engine.audacity.name": "Dự án Audacity (tích hợp)",
   "engine.audacity.description": "Dự án Audacity (.aup4, .aup3): đặt các đoạn vào chỗ và trộn các rãnh.\nKhông áp dụng hiệu ứng thời gian thực.",
+  "engine.cover-editor.name": "Ảnh bìa (tích hợp)",
+  "engine.cover-editor.description": "Thêm, thay hoặc xóa ảnh bìa của tệp MP3, M4A và FLAC.\nThẻ, lời bài hát, chương và âm thanh vẫn giữ nguyên.",
   "engine.model3d.name": "Mô hình 3D (tích hợp)",
   "engine.model3d.description": "Mô hình 3D: GLB, glTF, STL, OBJ, 3MF và PLY chuyển đổi qua lại, FBX sang bất kỳ định dạng nào trong số đó, và ảnh xem trước PNG.",
   "engine.image3d.name": "Ảnh sang phù điêu 3D (tích hợp)",

@@ -440,6 +440,8 @@
   "engine.midi.description": "표준 MIDI 파일(.mid, .midi)을 MusicXML 악보로 바꿔요.\n보표, 화음, 붙임줄을 추정하고 조표와 박자표는 파일에서 가져와요. 오디오는 합성하지 않아요.\nMusicXML / MXL → MIDI.",
   "engine.audacity.name": "Audacity 프로젝트 (내장)",
   "engine.audacity.description": "Audacity 프로젝트(.aup4, .aup3)의 클립을 배치하고 트랙을 믹스해요.\n실시간 효과는 적용되지 않아요.",
+  "engine.cover-editor.name": "앨범 커버 (내장)",
+  "engine.cover-editor.description": "MP3, M4A, FLAC 파일의 앨범 커버를 넣거나 바꾸거나 삭제해요.\n태그, 가사, 챕터와 소리는 그대로 유지돼요.",
   "engine.model3d.name": "3D models (built-in)",
   "engine.model3d.description": "3D 모델: GLB, glTF, STL, OBJ, 3MF, PLY를 서로 변환하고, FBX도 이 형식들로 바꾸고, PNG 미리보기도 만들어요.",
   "engine.image3d.name": "이미지를 3D 부조로 (내장)",

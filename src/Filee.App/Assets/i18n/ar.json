@@ -433,6 +433,8 @@
   "engine.midi.description": "تحويل ملفات MIDI القياسية (.mid, .midi) إلى نوتة موسيقية MusicXML.\nيستنتج المدرجات والتآلفات والروابط، ويأخذ المفتاح والميزان من الملف؛ لا يتم توليد صوت.\nMusicXML / MXL → MIDI.",
   "engine.audacity.name": "مشاريع Audacity (مدمج)",
   "engine.audacity.description": "مشاريع Audacity (‏.aup4 و‎.aup3): يضع المقاطع في أماكنها ويمزج المسارات.\nلا تُطبَّق التأثيرات الفورية.",
+  "engine.cover-editor.name": "غلاف الألبوم (مدمج)",
+  "engine.cover-editor.description": "يضيف غلاف ملفات MP3 وM4A وFLAC أو يستبدله أو يزيله.\nتبقى الوسوم وكلمات الأغاني والفصول والصوت كما هي.",
   "engine.model3d.name": "3D models (built-in)",
   "engine.model3d.description": "التحويل بين النماذج ثلاثية الأبعاد: GLB وglTF وSTL وOBJ و3MF وPLY، وتحويل FBX إلى أي منها، وإنشاء معاينة PNG.",
   "engine.image3d.name": "صور إلى نقش بارز ثلاثي الأبعاد (مدمج)",

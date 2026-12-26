@@ -432,6 +432,8 @@
   "engine.midi.description": "Стандарт MIDI файлуудыг (.mid, .midi) MusicXML ноот болгоно.\nНотын шугам, аккорд, холбоосыг тооцоолж, тональность ба хэмжээг файлаас авна; дуу үүсгэхгүй.\nMusicXML / MXL → MIDI.",
   "engine.audacity.name": "Audacity төсөл (суулгагдсан)",
   "engine.audacity.description": "Audacity төсөл (.aup4, .aup3): клипүүдийг байрлуулж, замуудыг холино.\nБодит цагийн эффектүүдийг хэрэглэхгүй.",
+  "engine.cover-editor.name": "Цомгийн зураг (суулгагдсан)",
+  "engine.cover-editor.description": "MP3, M4A болон FLAC файлын цомгийн зургийг нэмж, сольж эсвэл устгана.\nШошго, үг, бүлэг болон дуу өөрчлөгдөхгүй.",
   "engine.model3d.name": "3D загвар (суурилагдсан)",
   "engine.model3d.description": "3D загварууд: GLB, glTF, STL, OBJ, 3MF болон PLY хоорондоо, FBX-ийг эдгээрийн аль руу ч хөрвүүлэх ба PNG урьдчилж харах зураг үүсгэнэ.",
   "engine.image3d.name": "Зургийг 3D рельеф болгох (суурилагдсан)",

@@ -433,6 +433,8 @@
   "engine.midi.description": "मानक MIDI फ़ाइलों (.mid, .midi) को MusicXML शीट संगीत में बदलता है।\nस्टाफ़, कॉर्ड और टाई ख़ुद तय करता है; की और टाइम सिग्नेचर फ़ाइल से लिए जाते हैं। कोई ऑडियो सिंथेसाइज़ नहीं होता।\nMusicXML / MXL → MIDI.",
   "engine.audacity.name": "Audacity प्रोजेक्ट (अंतर्निहित)",
   "engine.audacity.description": "Audacity प्रोजेक्ट (.aup4, .aup3): क्लिप अपनी जगह रखकर ट्रैक मिक्स करता है।\nरियलटाइम इफ़ेक्ट लागू नहीं होते।",
+  "engine.cover-editor.name": "कवर आर्ट (अंतर्निहित)",
+  "engine.cover-editor.description": "MP3, M4A और FLAC फ़ाइलों का कवर जोड़ता, बदलता या हटाता है।\nटैग, बोल, अध्याय और ध्वनि वैसे ही रहेंगे।",
   "engine.model3d.name": "3D models (built-in)",
   "engine.model3d.description": "3D मॉडल: GLB, glTF, STL, OBJ, 3MF और PLY एक-दूसरे में, FBX इनमें से किसी में भी, और PNG प्रीव्यू।",
   "engine.image3d.name": "चित्र से 3D रिलीफ़ (बिल्ट-इन)",

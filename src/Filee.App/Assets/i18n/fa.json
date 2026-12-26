@@ -447,6 +447,8 @@
   "engine.midi.description": "تبدیل فایل‌های استاندارد MIDI (.mid, .midi) به نت موسیقی MusicXML.\nحامل‌ها، آکوردها و خط‌های اتحاد را تشخیص می‌دهد؛ گام و میزان‌نما از فایل خوانده می‌شوند. صدایی تولید نمی‌شود.\nMusicXML / MXL → MIDI.",
   "engine.audacity.name": "پروژه‌های Audacity (داخلی)",
   "engine.audacity.description": "پروژه‌های Audacity (‏.aup4 و ‎.aup3): کلیپ‌ها را سر جایشان می‌گذارد و ترک‌ها را ترکیب می‌کند.\nافکت‌های بلادرنگ اعمال نمی‌شوند.",
+  "engine.cover-editor.name": "جلد آلبوم (داخلی)",
+  "engine.cover-editor.description": "جلد فایل‌های MP3، M4A و FLAC را اضافه، جایگزین یا حذف می‌کند.\nبرچسب‌ها، متن ترانه، فصل‌ها و صدا بدون تغییر می‌مانند.",
   "engine.model3d.name": "مدل‌های سه‌بعدی (داخلی)",
   "engine.model3d.description": "مدل‌های سه‌بعدی: GLB، glTF، STL، OBJ، 3MF و PLY به یکدیگر، FBX به هر یک از آن‌ها، همراه با پیش‌نمایش PNG.",
   "engine.image3d.name": "تبدیل تصاویر به برجسته‌سازی سه‌بعدی (داخلی)",
