@@ -15,7 +15,7 @@ public static class AskedDvd
     /// a tool or a join, which have no single title to show, nor AI captions (speech, not a disc's subtitles).
     /// </summary>
     public static bool Asks(Preset preset) =>
-        !preset.IsGroup && !preset.IsTool && !preset.JoinsIntoOneMedia && !preset.EncodesFrameSequence && preset.Media.Dvd is null
+        !preset.IsGroup && !preset.IsTool && !preset.JoinsIntoOneMedia && !preset.EncodesFrameSequence && !preset.CombinesPictureAndAudio && preset.Media.Dvd is null
         && (FormatRegistry.FindById(preset.TargetFormat) is { Category: FormatCategory.Video } or { IsSound: true }
             || (ReadsSubtitles(preset.TargetFormat) && !preset.Media.Caption));
 

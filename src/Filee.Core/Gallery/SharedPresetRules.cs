@@ -356,6 +356,7 @@ internal static class SharedPresetRules
             ("crossfade", Flag),
             ("frameSequence", Flag),
             ("sequenceFrameRate", new IntRule(MediaOptions.MinSequenceFrameRate, MediaOptions.MaxSequenceFrameRate)),
+            ("pictureAudioVideo", Flag),
             ("copyAudioWhenPossible", Flag),
             ("removeMetadata", Flag),
             ("dvd", new LeftOutRule("the title and tracks of one disc, chosen when it was dropped")))),

@@ -48,8 +48,18 @@ public sealed class PresetAvailability
     /// otherwise a localized reason — naming the optional engine to download when that would help.
     /// </summary>
     public string? Check(Preset preset, IReadOnlyList<FileFormat> formats) =>
+        Check(preset, formats, null, null);
+
+    /// <summary>
+    /// Returns <c>null</c> when the dropped files can be converted with <paramref name="preset"/>, otherwise a
+    /// localized reason. When <paramref name="filePaths"/> is provided, presets that require a specific combination
+    /// of files (such as <see cref="Preset.CombinesPictureAndAudio"/>) validate the exact drop count and kinds.
+    /// </summary>
+    public string? Check(Preset preset, IReadOnlyList<FileFormat> formats, IReadOnlyList<string>? filePaths,
+        IReadOnlySet<string>? folders = null) =>
         Evaluate(preset, formats, _installedPlanner,
-            possible => PackageEnabling(possible, p => _catalog.CreatePlanner(p.Package.ConverterIds))).Reason;
+            possible => PackageEnabling(possible, p => _catalog.CreatePlanner(p.Package.ConverterIds)),
+            filePaths, folders).Reason;
 
     /// <summary>Formats for which this preset is usable, in the input order.</summary>
     public IReadOnlyList<FileFormat> UsableFormats(Preset preset, IReadOnlyList<FileFormat> formats)
@@ -62,6 +72,19 @@ public sealed class PresetAvailability
                 ? planner : packagePlanners[p] = _catalog.CreatePlanner(p.Package.ConverterIds));
 
         var usable = new List<FileFormat>();
+        if (preset.CombinesPictureAndAudio)
+        {
+            var planner = Installed();
+            if (!planner.Includes("ffmpeg"))
+                return usable;
+            foreach (var format in formats)
+            {
+                if (PictureAudioVideo.IsAudio(format)
+                    || (PictureAudioVideo.IsPicture(format) && (format.Id == "png" || planner.CanConvert(format.Id, "png"))))
+                    usable.Add(format);
+            }
+            return usable;
+        }
         foreach (var format in formats)
             if (Evaluate(preset, [format], Installed, Enabling).Use == PresetUse.Usable)
                 usable.Add(format);
@@ -132,7 +155,8 @@ public sealed class PresetAvailability
     }
 
     private PresetJudgement Evaluate(Preset preset, IReadOnlyList<FileFormat> formats,
-        Func<RoutePlanner> installedPlanner, Func<Func<RoutePlanner, bool>, EnginePackageState?> packageEnabling)
+        Func<RoutePlanner> installedPlanner, Func<Func<RoutePlanner, bool>, EnginePackageState?> packageEnabling,
+        IReadOnlyList<string>? filePaths = null, IReadOnlySet<string>? folders = null)
     {
         if (preset.IsCopyToFolder)
             return new(PresetUse.Usable, null);
@@ -333,6 +357,35 @@ public sealed class PresetAvailability
                 return new(PresetUse.Usable, null);
             return packageEnabling(CanTranslate) is { } needed
                 ? new(PresetUse.NeedsPackage, _loc.Format("engine.reason.needs_package", needed.Name))
+                : new(PresetUse.Unusable, _loc["error.no_route"]);
+        }
+
+        if (preset.CombinesPictureAndAudio)
+        {
+            if (filePaths is not null)
+            {
+                var pair = PictureAudioVideo.Plan(filePaths, folders);
+                if (pair is null)
+                    return new(PresetUse.Unusable, _loc[PictureAudioVideo.PairErrorKey]);
+                bool CanCombinePair(RoutePlanner planner) =>
+                    planner.Includes("ffmpeg")
+                    && (pair.PictureFormat.Id == "png" || planner.CanConvert(pair.PictureFormat.Id, "png"));
+                if (CanCombinePair(installedPlanner()))
+                    return new(PresetUse.Usable, null);
+                return packageEnabling(CanCombinePair) is { } needed
+                    ? new(PresetUse.NeedsPackage, _loc.Format("engine.reason.needs_package", needed.Name))
+                    : new(PresetUse.Unusable, _loc["error.no_route"]);
+            }
+            if (!formats.Any(PictureAudioVideo.IsPicture) || !formats.Any(PictureAudioVideo.IsAudio))
+                return new(PresetUse.Unusable, _loc[PictureAudioVideo.PairErrorKey]);
+            bool CanCombine(RoutePlanner planner) =>
+                planner.Includes("ffmpeg")
+                && formats.Any(f => PictureAudioVideo.IsPicture(f) && (f.Id == "png" || planner.CanConvert(f.Id, "png")))
+                && formats.Any(PictureAudioVideo.IsAudio);
+            if (CanCombine(installedPlanner()))
+                return new(PresetUse.Usable, null);
+            return packageEnabling(CanCombine) is { } combiner
+                ? new(PresetUse.NeedsPackage, _loc.Format("engine.reason.needs_package", combiner.Name))
                 : new(PresetUse.Unusable, _loc["error.no_route"]);
         }
 

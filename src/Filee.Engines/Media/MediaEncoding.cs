@@ -1349,7 +1349,7 @@ internal static partial class MediaEncoding
     /// what the codec accepts); otherwise the quality picks a bitrate or VBR level. Lossless and PCM codecs ignore
     /// both. Channel counts the codec cannot store are mixed down.
     /// </summary>
-    private static List<string> AudioCodecArguments(string target, string codec, MediaOptions options, AudioStreamInfo audio, bool inVideo)
+    internal static List<string> AudioCodecArguments(string target, string codec, MediaOptions options, AudioStreamInfo audio, bool inVideo)
     {
         var quality = options.Quality;
         var requested = options.AudioBitrateKbps;

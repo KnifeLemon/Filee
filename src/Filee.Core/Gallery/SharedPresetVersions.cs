@@ -67,6 +67,7 @@ internal static class SharedPresetVersions
         ["presets[].pdf.cleanUp"] = "2.8.0",
         ["presets[].media.frameSequence"] = "2.6.0",
         ["presets[].media.sequenceFrameRate"] = "2.6.0",
+        ["presets[].media.pictureAudioVideo"] = Next,
         ["presets[].media.cropPosition"] = "2.7.0",
         ["presets[].pdf.splitRanges"] = "2.7.0",
         ["presets[].image.raw"] = "2.7.0",
