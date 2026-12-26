@@ -487,6 +487,47 @@ date-only GPS date by a whole day, and doesn't carry a separate date and time ov
   later change.
 - In the gallery the tool can be shared; a preset.json with it needs Filee 2.8.0 (`SharedPresetVersions.Tools`).
 
+## Cover art tool
+
+"Cover art" (`tool-cover-art`, after Shift dates in the library) adds, replaces or removes the embedded cover picture of
+MP3, M4A and FLAC files (#2260). A new library has it on the back of the audio donut, after "Merge audio"; settings
+schema 159 adds it to the palette of an older library, whose donuts stay as they are.
+
+- Byte-level edits (`Engines/Media/CoverEditor.cs`, exposed through `CoverEditorConverter` on `ConversionEdge.Cover`
+  self-edges): only the picture bytes in the tag change; every other tag, lyrics, chapters and the audio stream are
+  copied as they are.
+  - **MP3**: reads an existing ID3v2.2, v2.3 or v2.4 tag (or creates ID3v2.3 when none exists), handles whole-tag
+    unsynchronisation on v2.2/v2.3 and per-frame unsynchronisation on v2.4, drops obsolete extended headers and footers
+    (whose checksums and padding sizes would be stale after editing), and accepts iTunes-style non-syncsafe v2.4 frame
+    sizes. Only `APIC`/`PIC` frames change; all other frames and the MPEG audio bytes are copied verbatim.
+  - **FLAC**: parses metadata blocks after `fLaC`, updates only `PICTURE` blocks (type 6) and the last-block flag, and
+    copies every other metadata block and the audio frames verbatim.
+  - **M4A**: reads `moov` (up to 256 MB), updates only `moov/udta/meta/ilst/covr` (creating `udta`/`meta`/`ilst` with
+    an `mdirappl` handler when missing, and handling QuickTime `meta` without version/flags), shifts every `stco` and
+    `co64` chunk offset pointing at or past `moov` by the movie header's size change, and copies the rest of the file
+    verbatim.
+- Why no FFmpeg: even with stream copy, FFmpeg rewrites tag containers through its own metadata map, moving or dropping
+  tags it does not round-trip (ID3 frames such as `USLT`, `COMM`, `POPM`, `SYLT`, `UFID`, and M4A freeform atoms such as
+  `iTunSMPB`).
+- Refused inputs: damaged or truncated files and tag headers, fragmented M4A files (containing a `moof` box whose
+  internal offsets wouldn't be shifted), `stco` chunk tables that would overflow 32 bits, and mislabelled files (non-MP3s
+  with no valid MPEG Layer III frame sync near the start or RIFF headers, non-FLACs without `fLaC`, non-M4As without a
+  valid `moov`) fail with `error.cover_audio_unreadable`; unsupported formats fail with `error.unsupported_source`.
+- Set vs remove: *Remove cover* (`CoverEdit.Bytes == null`) strips every picture from the file (`APIC`/`PIC` frames,
+  every FLAC `PICTURE` block, or the M4A `covr` atom). Setting a cover replaces only the front cover (picture type 3, or
+  the first `Other` type 0 picture when none is marked as front cover, or the first `data` box in M4A `covr`), leaving
+  other pictures (back cover, artist) intact and placing the new cover first so players display it.
+- Picture preparation (`CoverEditor.PrepareAsync`): accepts JPG, PNG, WebP, BMP, GIF and TIFF (checked by format header
+  so non-raster formats such as SVG or PDF are refused). A JPEG or PNG at most 1500 px on its longest side
+  (`CoverEditor.MaxSide`) and within the FLAC 24-bit block limit is kept as-is; pictures over 1500 px, turned by
+  an orientation tag, in CMYK or in other formats are auto-oriented, flattened onto white, converted from CMYK to sRGB if needed, resized to at most 1500 px and
+  encoded as JPEG (quality 90).
+- Job state and routing: `CoverEdit` is immutable and rides the conversion preset in memory only (`Preset.CoverEdit` is
+  `[JsonIgnore]`, carried across `Preset.Clone()` by reference, never written to `presets.json` or shared bundles).
+  `RoutePlanner` routes `cover: true` exclusively over `ConversionEdge.Cover` self-edges and never uses a `Cover` edge
+  for ordinary same-format audio conversions.
+- In the gallery the tool can be shared; a preset.json with it needs Filee 2.9.0 (`SharedPresetVersions.Tools`).
+
 ## Crop overlay and PDF page editor
 
 The image Crop tool (`tool-crop`) and PDF Crop (`tool-pdf-crop`) open `Views/CropOverlayWindow` instead of running a job:

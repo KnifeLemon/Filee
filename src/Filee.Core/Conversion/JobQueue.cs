@@ -1250,15 +1250,16 @@ public sealed partial class JobQueue : IAsyncDisposable
         // "Metadata": only an engine that writes the metadata and nothing else, never a route that re-encodes the file.
         // An envelope has no such edge: opening it for the file inside would drop the changes without a word.
         var metadata = finalOutput && runWith.EditsMetadata;
+        var cover = finalOutput && runWith.EditsCover;
         // An envelope whose inner video is already the target format (e.g. an fMP4 .m3u8 playlist → MP4) still needs
         // FFmpeg after opening when media options ask to compress, scale, crop, strip metadata, or otherwise re-encode.
         var reprocess = finalOutput && opener is not null && from.Id == target
             && from.Category == FormatCategory.Video && runWith.Media.ReprocessesVideo(target);
         // An electronic invoice becomes a page on its way to a document; other XML stays data (#2555).
         var invoice = opener is null && _catalog.All.OfType<IInvoiceCheck>().Any(c => c.IsInvoice(file.SourcePath, source.Id));
-        var route = opener is null || metadata
+        var route = opener is null || metadata || cover
             ? planner.Plan(source.Id, target, frames, motionPhoto: motionPhoto, livePhoto: livePhoto, ocr: ocr, caption: caption, translate: translate || captionTranslate,
-                metadata: metadata, upscale: upscale, ocrThrough: ocrThrough, invoice: invoice)
+                metadata: metadata, upscale: upscale, ocrThrough: ocrThrough, invoice: invoice, cover: cover)
             : planner.PlanThrough(source.Id, from.Id, target, frames, motionPhoto: motionPhoto, livePhoto: livePhoto, ocr: ocr, caption: caption, translate: translate || captionTranslate,
                 upscale: upscale, reprocess: reprocess);
         // No translator in the planner (Ollama not running): the captions are still written, untranslated, with a note.

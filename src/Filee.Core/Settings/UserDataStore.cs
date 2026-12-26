@@ -1654,6 +1654,9 @@ internal static class SettingsMigrations
                 changed |= AddLikeNewLibrary(presets, "to-mid");
             changed |= LearnExtensions(profiles, out _, ["mxl"]);
         }
+        // v159: "Cover art" (#2260), after "Shift dates" as in a new library; donuts already there stay as they are.
+        if (from < 159 && presets.All(p => p.Id != BuiltInData.CoverArtId))
+            changed |= AddLikeNewLibrary(presets, BuiltInData.CoverArtId);
         return changed;
     }
 

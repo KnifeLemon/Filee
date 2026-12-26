@@ -36,6 +36,7 @@ ko: 참고문헌 파일(.ris)을 CSV와 엑셀 표로 변환할 수 있어요
 ko: MusicXML 악보(.musicxml, .mxl)를 MIDI로 변환할 수 있어요
 ko: 윈도우에서도 복사한 파일이나 이미지를 단축키로 변환할 수 있어요 (설정의 단축키에서 켜세요)
 ko: 선택한 파일 단축키를 RustyFiles, Total Commander 같은 다른 파일 관리자에서도 쓸 수 있어요 (윈도우, 설정에서 켜세요)
+ko: MP3, M4A, FLAC 노래의 앨범 커버를 태그, 가사, 챕터와 소리는 그대로 두고 바꾸거나 지울 수 있어요
 en: In File Explorer, Ctrl + Alt + Space no longer leaves out one of the selected files
 en: Conversions no longer wait forever after the history could not be saved
 en: A TIFF saved with layers in Photoshop becomes one picture, not one per layer
@@ -52,6 +53,7 @@ en: Reference files (.ris) convert to CSV and Excel tables
 en: MusicXML sheet music (.musicxml, .mxl) converts to MIDI
 en: On Windows too, a shortcut can convert the files or picture you copied (turn it on in Settings → Shortcuts)
 en: The shortcut for selected files works in other file managers such as RustyFiles and Total Commander (Windows, turn it on in Settings)
+en: Cover art changes or removes the cover picture of MP3, M4A and FLAC songs without touching tags, lyrics, chapters or the sound
 zh: 在资源管理器中按 Ctrl + Alt + Space 打开圆环时，不再漏掉一个选中的文件
 zh: 历史记录无法保存后，后续转换不再一直等待
 zh: Photoshop 保存的分层 TIFF 会转换成一张图片，不再每个图层一张
@@ -68,6 +70,7 @@ zh: 参考文献文件（.ris）可转换为 CSV 和 Excel 表格
 zh: MusicXML 乐谱（.musicxml、.mxl）可转换为 MIDI
 zh: Windows 上也可以用快捷键转换已复制的文件或图片（在“设置 → 快捷操作”中开启）
 zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他文件管理器（Windows，需在设置中开启）
+zh: 封面工具可更换或移除 MP3、M4A 和 FLAC 歌曲的封面图片，同时保持标签、歌词、章节和音频不变
 -->
 
 ### New formats
@@ -107,6 +110,13 @@ zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他�
   DOI, abstract and more.
 
 ### New tools and features
+
+- **Cover art** (by @kaandgnsh, #2260). A new tool that adds, replaces or removes the cover picture of MP3, M4A and
+  FLAC songs, one song or a whole album at once. The window shows the cover the songs have now; drop a picture in or
+  choose one (JPG, PNG, WebP, BMP, GIF or TIFF). A picture larger than 1500 px is saved as a smaller JPG. Tags, lyrics,
+  chapters and the sound stay as they are, and you get new files unless you tick **Replace the original**. **Remove
+  cover** takes out every picture; a new cover replaces the front cover only. It is on the back of the audio donut in a
+  new installation; in an existing one, add it from the palette's Edit tab.
 
 - **Convert what you copied, on Windows too** (by @YusufMntm, #2504). Copy files in any file manager, press a shortcut
   with **Convert what's on the clipboard** turned on, and the donut opens with them. A copied picture, such as a
