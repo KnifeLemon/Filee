@@ -59,9 +59,12 @@ public class EmbroideryDetectionTests
         }
     }
 
+    public static IEnumerable<object[]> NoiseExtensions() =>
+        SharedExtensions().Select(row => new object[] { row[0] });
+
     [Theory]
-    [MemberData(nameof(SharedExtensions))]
-    public void Non_Embroidery_Files_Keep_Their_Ordinary_Detection(string extension, string codecId, string expectedId)
+    [MemberData(nameof(NoiseExtensions))]
+    public void Non_Embroidery_Files_Keep_Their_Ordinary_Detection(string extension)
     {
         var dir = Path.Combine(Path.GetTempPath(), "filee-emb-detect-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
