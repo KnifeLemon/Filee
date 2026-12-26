@@ -554,4 +554,24 @@ public class MarkdownTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal(JobState.Completed, job.State);
         Assert.Equal("한글 메모\n", await File.ReadAllTextAsync(Assert.Single(job.Outputs), TestContext.Current.CancellationToken));
     }
+
+    // ───────────────────────── Task lists (no bullet beside checkbox) ──────────
+
+    [Fact]
+    public void Task_list_items_omit_the_list_bullet_while_keeping_checkboxes_and_plain_items()
+    {
+        var paragraphs = ReadParagraphs("""
+            - [ ] open task
+            - [x] done task
+            - plain item
+            """, fx.NewFolder());
+
+        Assert.Equal(3, paragraphs.Count);
+        Assert.False(paragraphs[0].List!.Numbered);
+        Assert.Equal("☐ open task", Text(paragraphs[0]));
+        Assert.False(paragraphs[1].List!.Numbered);
+        Assert.Equal("☑ done task", Text(paragraphs[1]));
+        Assert.True(paragraphs[2].List!.Numbered);
+        Assert.Equal("plain item", Text(paragraphs[2]));
+    }
 }
