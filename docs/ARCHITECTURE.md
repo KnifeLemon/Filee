@@ -568,7 +568,9 @@ hidden and Save starts the M4R conversion of that part (`AskedRingtone.Apply`).
   ends rest.
 - Space plays the clip as it will be written: `Engines/Media/ClipPreview` runs the same filter graph as the output,
   the pictures as raw BGRA frames over a pipe and the sound through `ffplay` (when it sits next to Filee's FFmpeg;
-  without it the preview is silent). FFmpeg for the window runs below normal priority.
+  without it the preview is silent). FFmpeg for the window runs below normal priority. A plain stretch saved as a
+  copy or an exact cut doesn't use the graph: the preview still fills a gap inside its sound, or pads a sound that
+  ends early, while the written file keeps the source's sound (#2029, #2096).
 - Save calls `ClipTool.ConversionOf`, which carries the `ClipEdit` in `MediaOptions.Clip`, so the toast, cancel, the
   output rules (`{name}_clip` next to the video) and the history work as for any conversion. `FfmpegConverter`
   copies one plain stretch with `-ss/-to` and `-c copy` (*Fast, no re-encoding*), or encodes the exact cut.

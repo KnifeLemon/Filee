@@ -1420,14 +1420,18 @@ public class ClipTests(EngineFixture fx) : IClassFixture<EngineFixture>
             Assert.Empty(silences);
     }
 
-    [Fact]
-    public async Task The_preview_plays_silence_where_the_videos_sound_has_a_gap()
+    [Theory]
+    [InlineData(0.9)]
+    [InlineData(1)]
+    public async Task The_preview_plays_silence_where_the_videos_sound_has_a_gap(double volume)
     {
         SkipUnlessInstalled();
         var folder = fx.NewFolder();
         var source = await MakeSoundGapAsync(folder);
         var info = await MediaInfo.ProbeAsync(Tools!.Value.Ffprobe, source, CancellationToken.None);
-        var clip = new ClipEdit { Parts = [new ClipPart { Start = 0, End = 6, Volume = 0.9 }] }.Clamped(info.Duration?.TotalSeconds);
+        var clip = new ClipEdit { Parts = [new ClipPart { Start = 0, End = 6, Volume = volume }] }.Clamped(info.Duration?.TotalSeconds);
+        // A full-volume part is a plain cut: Save copies or trims it without the graph, but the preview always runs the graph.
+        Assert.Equal(volume == 1, clip.IsPlainCut);
         // Read from the key frame the clip window finds, as it plays.
         var seek = await KeyFrames.FindAsync(Tools.Value.Ffprobe, source, clip.Start, CancellationToken.None);
         var args = await ClipPreview.PreviewSoundArgumentsAsync(Tools.Value.Ffprobe, source, clip, info.Video!, info.Audio, CancellationToken.None, seek);
