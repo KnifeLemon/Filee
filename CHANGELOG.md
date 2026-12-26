@@ -133,6 +133,10 @@ zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他�
 
 ### Fixes
 
+- **Cut a clip keeps the sound through a gap inside the video's sound**. A recording whose sound skips ahead, such as a
+  camera or MPEG-TS file with dropped sound frames, gave an edited clip and a preview whose sound was shorter than the
+  picture at normal speed. The gap is now filled with silence.
+
 - **The shortcut takes every selected file** (#2509). In File Explorer, **Ctrl + Alt + Space** also deselected the
   file with the focus, the first one after **Ctrl + A**, so the donut opened with one file fewer: merging four PDFs
   gave a PDF of three.

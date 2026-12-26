@@ -399,7 +399,9 @@ public class ClipTests(EngineFixture fx) : IClassFixture<EngineFixture>
             + "fps=30:start_time=0,scale=1920:1080,setsar=1,format=yuv420p,trim=duration=10[v0]", filter);
         Assert.Contains("[vs1]trim=start=19.999999:end=29.999999,settb=AVTB,"
             + "setpts=(PTS-(STARTPTS-(round((STARTPTS*TB-19.999999)*30/2)+0.25)*2/(30*TB)))/2,", filter);
-        Assert.Contains("[as0]atrim=start=0:end=9.999999,asetpts=PTS-0/TB,volume=0.5,", filter);
+        // At the video's own speed a gap inside the sound's times is filled with silence (#2096); a faster part leads
+        // a late sound in by silence and plays it faster.
+        Assert.Contains("[as0]atrim=start=0:end=9.999999,asetpts=PTS-0/TB,aresample=async=1,volume=0.5,", filter);
         Assert.Contains("[as1]atrim=start=19.999999:end=29.999999,asetpts=PTS-19.999999/TB,aresample=first_pts=0,atempo=2,", filter);
         // Each part's sound runs to the part's end, silent where the video's sound has ended (#2029), cut by time.
         Assert.Contains("volume=0.5,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,"
@@ -815,7 +817,7 @@ public class ClipTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.True(graph.HasAudio);
         var filter = graph.Filter;
         // Muted: silent, still there.
-        Assert.Contains("[as0]atrim=start=0:end=9.999999,asetpts=PTS-0/TB,volume=0,", filter);
+        Assert.Contains("[as0]atrim=start=0:end=9.999999,asetpts=PTS-0/TB,aresample=async=1,volume=0,", filter);
         // 17 s of clip, from 2.5 s: 14.5 s of music, faded a second at its ends, 2.5 s late.
         Assert.Contains("[1:a:0]atrim=duration=14.5,asetpts=PTS-STARTPTS,volume=0.5,afade=t=in:st=0:d=1,afade=t=out:st=13.5:d=1,adelay=2500:all=1,", filter);
         var nextTrack = MediaEncoding.ClipGraphOf("in.mp4", edit, audio: true, 1920, 1080, "30", musicTrack: 1).Filter;
@@ -1363,6 +1365,87 @@ public class ClipTests(EngineFixture fx) : IClassFixture<EngineFixture>
         // The tone starts 0.8 s into the clip: tenths of a second, silent before it and loud after.
         var loudness = await ClipPreview.ReadLoudnessAsync(output, 2, 20, Path.GetDirectoryName(output)!, CancellationToken.None);
         Assert.True(loudness[..7].All(l => l < 0.05f) && loudness[9..].All(l => l > 0.5f), string.Join(", ", loudness));
+    }
+
+    // ───────────────────────── A gap inside the sound (#2096) ─────────────────────────
+
+    /// <summary>
+    /// The 10-second test video with a second of its tone missing from 4.5 s: the sound's times jump from 4.5 s to
+    /// 5.5 s, as in a camera or MPEG-TS recording with dropped sound frames.
+    /// </summary>
+    private static Task<string> MakeSoundGapAsync(string folder) =>
+        MakeVideoAsync(folder, "sound-gap.mp4", "-c:v", "libx264", "-g", "25", "-pix_fmt", "yuv420p", "-c:a", "aac",
+            "-af", "asetpts='PTS+gte(T,4.5)/TB'", "-shortest");
+
+    /// <summary>The sound of <paramref name="path"/> decoded to WAV, whose length is the sound that plays.</summary>
+    private static async Task<string> DecodeSoundAsync(string path, string folder)
+    {
+        var wav = Path.Combine(folder, Path.GetFileNameWithoutExtension(path) + ".wav");
+        var result = await ProcessRunner.RunAsync(Tools!.Value.Ffmpeg,
+            ["-hide_banner", "-nostdin", "-v", "error", "-y", "-i", path, "-map", "0:a:0", "-c:a", "pcm_s16le", wav],
+            TimeSpan.FromMinutes(1), CancellationToken.None);
+        Assert.True(result.ExitCode == 0, result.StandardError);
+        return wav;
+    }
+
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(2, true)]
+    [InlineData(0, false)]
+    public async Task A_clip_where_the_videos_sound_has_a_gap_is_silent_to_its_end(int start, bool gap)
+    {
+        SkipUnlessInstalled();
+        var folder = fx.NewFolder();
+        var source = gap ? await MakeSoundGapAsync(folder) : await MakeVideoAsync(folder, "sound-continuous.mp4");
+        var edit = new ClipEdit { Parts = [new ClipPart { Start = start, End = start + 6, Volume = 0.9 }] };
+
+        var (_, output) = await CutAsync(source, "mp4", edit);
+
+        var probed = await ProbeAsync(output);
+        Assert.Equal(("h264", "aac"), (probed.VideoCodec, probed.AudioCodec));
+        Assert.InRange(probed.Duration, edit.Length - 0.05, edit.Length + 0.1);
+        // Decoded, the sound lasts as long as the picture: before, its samples stopped at 5 s of 6 s where the packet
+        // times jumped over the gap, though the stream's own duration still read 6 s.
+        var wav = await DecodeSoundAsync(output, folder);
+        Assert.InRange(new FileInfo(wav).Length, edit.Length * 192000 * 0.95, edit.Length * 192000 * 1.05);
+        var silences = await ClipPreview.FindSilencesAsync(output, 0, edit.Length, CancellationToken.None);
+        if (gap)
+        {
+            // Silent where the sound jumps, from 4.5 s to 5.5 s of the video.
+            var silence = Assert.Single(silences);
+            Assert.InRange(silence.Start, 4.5 - start - 0.2, 4.5 - start + 0.2);
+            Assert.InRange(silence.End, 5.5 - start - 0.2, 5.5 - start + 0.2);
+        }
+        else
+            Assert.Empty(silences);
+    }
+
+    [Theory]
+    [InlineData(0.9)]
+    [InlineData(1)]
+    public async Task The_preview_plays_silence_where_the_videos_sound_has_a_gap(double volume)
+    {
+        SkipUnlessInstalled();
+        var folder = fx.NewFolder();
+        var source = await MakeSoundGapAsync(folder);
+        var info = await MediaInfo.ProbeAsync(Tools!.Value.Ffprobe, source, CancellationToken.None);
+        var clip = new ClipEdit { Parts = [new ClipPart { Start = 0, End = 6, Volume = volume }] }.Clamped(info.Duration?.TotalSeconds);
+        // A full-volume part is a plain cut: Save copies or trims it without the graph, but the preview always runs the graph.
+        Assert.Equal(volume == 1, clip.IsPlainCut);
+        // Read from the key frame the clip window finds, as it plays.
+        var seek = await KeyFrames.FindAsync(Tools.Value.Ffprobe, source, clip.Start, CancellationToken.None);
+        var args = await ClipPreview.PreviewSoundArgumentsAsync(Tools.Value.Ffprobe, source, clip, info.Video!, info.Audio, CancellationToken.None, seek);
+        var wav = Path.Combine(folder, "sound.wav");
+        args[^1] = wav;
+
+        var result = await ProcessRunner.RunAsync(Tools.Value.Ffmpeg, args, TimeSpan.FromMinutes(1), CancellationToken.None);
+
+        Assert.True(result.ExitCode == 0, result.StandardError);
+        // 48 kHz, 16-bit stereo: 192,000 bytes a second, as long as the clip; before, the sound stopped at 5 s.
+        Assert.InRange(new FileInfo(wav).Length, clip.Length * 192000 * 0.95, clip.Length * 192000 * 1.05);
+        var silence = Assert.Single(await ClipPreview.FindSilencesAsync(wav, 0, clip.Length, CancellationToken.None));
+        Assert.InRange(silence.Start, 4.3, 4.7);
+        Assert.InRange(silence.End, 5.3, 5.7);
     }
 
     // ───────────────────────── Sounds ─────────────────────────

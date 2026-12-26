@@ -568,13 +568,17 @@ hidden and Save starts the M4R conversion of that part (`AskedRingtone.Apply`).
   ends rest.
 - Space plays the clip as it will be written: `Engines/Media/ClipPreview` runs the same filter graph as the output,
   the pictures as raw BGRA frames over a pipe and the sound through `ffplay` (when it sits next to Filee's FFmpeg;
-  without it the preview is silent). FFmpeg for the window runs below normal priority.
+  without it the preview is silent). FFmpeg for the window runs below normal priority. A plain stretch saved as a
+  copy or an exact cut doesn't use the graph: the preview still fills a gap inside its sound, or pads a sound that
+  ends early, while the written file keeps the source's sound (#2029, #2096).
 - Save calls `ClipTool.ConversionOf`, which carries the `ClipEdit` in `MediaOptions.Clip`, so the toast, cancel, the
   output rules (`{name}_clip` next to the video) and the history work as for any conversion. `FfmpegConverter`
   copies one plain stretch with `-ss/-to` and `-c copy` (*Fast, no re-encoding*), or encodes the exact cut.
 - Anything else is one filter graph (`MediaEncoding.ClipGraphOf`): the video is read once, `split`/`trim` per piece,
   `setpts` and chained `atempo` for speed, `volume`, `color`/`anullsrc` for gaps, `concat`, the music as one or more
-  inputs (`atrim`, `volume`, `afade`, `adelay`, `amix`), then `fade`/`afade`. It is encoded with the preset's quality,
+  inputs (`atrim`, `volume`, `afade`, `adelay`, `amix`), then `fade`/`afade`. Each part's sound is cut by its times,
+  padded with silence to the part's end (#2029), and at the video's own speed a gap inside its times is filled with
+  silence (#2096). It is encoded with the preset's quality,
   size and codec. A2 holds a list of songs (`ClipMusic.Songs`, #1432; older saved clips with only `Path` / `Length`
   still load as a one-song list): one song plays with `-ss` or `-stream_loop -1` (*Loop music*, `ClipMusic.Loop`, first
   pass cut with `atrim=start=`), several songs play back to back through `MediaJoining.ConcatMusicNodes`, and several
