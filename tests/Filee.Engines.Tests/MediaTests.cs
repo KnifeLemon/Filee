@@ -4109,7 +4109,8 @@ public class MediaTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var nut = Args("nut");
         Assert.Equal("nut", After(nut, "-f"));
         Assert.Equal("ffv1", After(nut, "-c:v"));
-        Assert.Equal("yuv420p", After(nut, "-pix_fmt"));
+        // FFV1 holds 10-bit, 4:2:2, 4:4:4 and alpha formats, so no pixel format is forced: the source's stays.
+        Assert.DoesNotContain("-pix_fmt", nut);
         Assert.Equal("pcm_s16le", After(nut, "-c:a"));
         Assert.DoesNotContain("-ar", nut);
     }
@@ -4192,5 +4193,28 @@ public class MediaTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal(("h264", 160, 120), (probedBack.Video.Codec, probedBack.Video.Width, probedBack.Video.Height));
         Assert.Equal("aac", probedBack.Audio.Codec);
         Assert.True(probedBack.Video.Frames >= 20, $"Expected frames in round-trip MP4, got {probedBack.Video.Frames}");
+    }
+
+    [Fact]
+    public async Task Nut_keeps_the_source_pixel_format_where_ffv1_supports_it()
+    {
+        SkipUnlessInstalled();
+        var folder = fx.NewFolder();
+        // ProRes clips as cameras and editing programs write them: 10-bit 4:2:2, and 12-bit 4:4:4 with alpha.
+        var deep422 = await MakeClipAsync(folder, "deep422.mov", seconds: 1, size: "160x120", audio: false,
+            extra: ["-vf", "format=yuv422p10le", "-c:v", "prores_ks", "-profile:v", "3", "-pix_fmt", "yuv422p10le"]);
+        var deep444 = await MakeClipAsync(folder, "deep444.mov", seconds: 1, size: "160x120", audio: false,
+            extra: ["-vf", "format=yuva444p12le", "-c:v", "prores_ks", "-profile:v", "4", "-pix_fmt", "yuva444p12le"]);
+
+        var nut422 = await ProbeAsync(await ConvertAsync(deep422, "nut"));
+        Assert.Equal(("ffv1", "yuv422p10le"), (nut422.Video?.Codec, nut422.Video?.PixelFormat));
+        var nut444 = await ProbeAsync(await ConvertAsync(deep444, "nut"));
+        Assert.Equal(("ffv1", "yuva444p12le"), (nut444.Video?.Codec, nut444.Video?.PixelFormat));
+
+        // An 8-bit 4:2:0 source stays 4:2:0, as before.
+        var control = await MakeClipAsync(folder, "control.mp4", seconds: 1, size: "160x120", audio: false,
+            extra: ["-c:v", "libx264", "-pix_fmt", "yuv420p"]);
+        var nutControl = await ProbeAsync(await ConvertAsync(control, "nut"));
+        Assert.Equal(("ffv1", "yuv420p"), (nutControl.Video?.Codec, nutControl.Video?.PixelFormat));
     }
 }
