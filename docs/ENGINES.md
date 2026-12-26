@@ -2993,7 +2993,7 @@ an extension of TS, so it goes to every target a `.ts` goes to, with no renaming
   | MXF | OP1a with long-GOP MPEG-2 + 48 kHz PCM |
   | Y4M | YUV4MPEG2 raw 8-bit 4:2:0 frames (`rawvideo`, `yuv420p`), video only |
   | IVF | VP9 (constant quality, speed 4, row multithreading), video only |
-  | NUT | FFV1 lossless video + 16-bit PCM audio |
+  | NUT | FFV1 lossless video (the source's pixel format where FFV1 supports it) + 16-bit PCM audio |
   | GIF | two passes: palettegen over the whole clip, then paletteuse; 15/12/10 fps and at most 640/480/320 px wide (High/Balanced/Small); *Playback speed* adds `setpts=PTS/<speed>` before the frame rate |
   | APNG | one pass with the `apng` encoder (24-bit RGB, mixed prediction) and muxer, looping; the same frame rates, widths and playback speed as GIF |
   | MP4, M4V, MKV with *Video codec* HEVC · MOV with HEVC | x265 (preset medium, `hvc1` tag in MP4/M4V/MOV) + AAC |

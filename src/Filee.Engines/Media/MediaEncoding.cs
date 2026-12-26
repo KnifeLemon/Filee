@@ -56,7 +56,8 @@ internal static partial class MediaEncoding
         ["y4m"] = new("yuv4mpegpipe", "rawvideo", null),
         // On2 IVF container with VP9 (video only): lightweight container for VP8/VP9/AV1 bitstreams.
         ["ivf"] = new("ivf", "libvpx-vp9", null),
-        // FFmpeg's own NUT container with lossless FFV1 video and 16-bit PCM audio.
+        // FFmpeg's own NUT container with lossless FFV1 video (the source's pixel format where FFV1 supports it)
+        // and 16-bit PCM audio.
         ["nut"] = new("nut", "ffv1", "pcm_s16le"),
     };
 
@@ -976,8 +977,9 @@ internal static partial class MediaEncoding
                 // YUV4MPEG2 (y4m): uncompressed 8-bit 4:2:0 frames accepted by every yuv4mpegpipe muxer and reader.
                 return ["-c:v", "rawvideo", "-pix_fmt", "yuv420p"];
             case "ffv1":
-                // Lossless archival video in NUT.
-                return ["-c:v", "ffv1", "-pix_fmt", "yuv420p"];
+                // Lossless archival video in NUT: without -pix_fmt FFmpeg keeps the source's format (10-bit, 4:2:2,
+                // 4:4:4, alpha) where FFV1 has one, and picks the closest supported format for the rest.
+                return ["-c:v", "ffv1"];
             default:
                 throw new NotSupportedException(codec);
         }

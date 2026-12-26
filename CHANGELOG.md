@@ -187,6 +187,10 @@ zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他�
 - **Linux: the first donut opens at the cursor** (by @hemanthexe, #1905). On Hyprland, the
   first donut after Filee started could open in the top left corner of the screen.
 
+- **NUT keeps the source's pixel format** (#2057). A 10-bit, 4:2:2 or 4:4:4 video, or one with transparency, converted
+  to NUT was written as 8-bit 4:2:0, losing bit depth, colour detail and alpha. FFV1 now keeps the source's pixel
+  format where it supports it.
+
 ## 2.8.0
 
 <!-- update
