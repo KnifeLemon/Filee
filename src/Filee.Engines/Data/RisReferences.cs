@@ -113,7 +113,7 @@ internal static partial class RisReferences
     }
 
     /// <summary>An en dash between the pages: spreadsheets read "3-12" with a hyphen as a date.</summary>
-    private static string Pages(string first, string last) =>
+    internal static string Pages(string first, string last) =>
         first.Length == 0 ? last
         : PageRange().Match(first) is { Success: true } range ? $"{range.Groups[1].Value}–{range.Groups[2].Value}"
         : last.Length == 0 || last == first ? first

@@ -1654,6 +1654,9 @@ internal static class SettingsMigrations
                 changed |= AddLikeNewLibrary(presets, "to-mid");
             changed |= LearnExtensions(profiles, out _, ["mxl"]);
         }
+        // v162: BibTeX references (.bib, .bibtex, #2560) learn the data donut; custom claims stay put.
+        if (from < 162)
+            changed |= LearnExtensions(profiles, out _, ["bib", "bibtex"]);
         return changed;
     }
 
