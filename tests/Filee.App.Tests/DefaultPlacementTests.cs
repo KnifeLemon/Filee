@@ -355,6 +355,8 @@ public class DefaultPlacementTests(ITestOutputHelper output)
             jobs.Add(nameof(Preset.JoinsIntoOneMedia));
         if (preset.EncodesFrameSequence)
             jobs.Add(nameof(Preset.EncodesFrameSequence));
+        if (preset.CombinesPictureAndAudio)
+            jobs.Add(nameof(Preset.CombinesPictureAndAudio));
         if (preset.JoinsImages)
             jobs.Add(nameof(Preset.JoinsImages));
         if (preset.Pdf.CombinePages)
@@ -377,7 +379,10 @@ public class DefaultPlacementTests(ITestOutputHelper output)
     private static InputResult Classify(Preset preset, FileFormat input, PresetAvailability availability,
         RoutePlanner planner, ILocalizer loc, string packageReason)
     {
-        var reason = availability.Check(preset, [input]);
+        IReadOnlyList<FileFormat> checkFormats = preset.CombinesPictureAndAudio && (PictureAudioVideo.IsPicture(input) || PictureAudioVideo.IsAudio(input))
+            ? [input, FormatRegistry.Get(PictureAudioVideo.IsPicture(input) ? "mp3" : "png")]
+            : [input];
+        var reason = availability.Check(preset, checkFormats);
         if (reason == loc["engine.reason.unsupported_platform"])
             return new(input, Placement.PlatformLimited, reason);
         if (reason is not null && reason != packageReason)
@@ -389,9 +394,10 @@ public class DefaultPlacementTests(ITestOutputHelper output)
             nameof(Preset.MakesLivePhotoOf) => preset.MakesLivePhotoOf(input.Id),
             nameof(Preset.CaptionsVideo) => preset.CaptionsVideo(input.Id),
             nameof(Preset.RecognizesTextOf) => preset.RecognizesTextOf(input.Id),
-            // Availability already checks the source categories for the joins and frame sequences.
+            // Availability already checks the source categories for the joins, frame sequences and picture + audio.
             nameof(Preset.JoinsIntoOneMedia) => preset.JoinsIntoOneMedia,
             nameof(Preset.EncodesFrameSequence) => preset.EncodesFrameSequence,
+            nameof(Preset.CombinesPictureAndAudio) => preset.CombinesPictureAndAudio,
             nameof(Preset.JoinsImages) => preset.JoinsImages,
             nameof(PdfOptions.CombinePages) => CombinesPagesOf(preset, input, planner),
             _ => throw new InvalidOperationException(job),

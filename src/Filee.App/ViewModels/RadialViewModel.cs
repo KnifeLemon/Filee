@@ -118,6 +118,8 @@ public sealed partial class RadialViewModel(UserDataStore store, ILocalizer loc,
     // missing), so the back is checked after the front is on screen, not before (see Load).
     private IReadOnlyList<string> _backIds = [];
     private IReadOnlyList<FileFormat> _formats = [];
+    private IReadOnlyList<string>? _counted;
+    private IReadOnlySet<string>? _folders;
     // The turned-off fields the last Load hid, already without the dropped files' own fields, so the back face is
     // filtered with the same set as the front.
     private IReadOnlySet<string> _off = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -179,7 +181,7 @@ public sealed partial class RadialViewModel(UserDataStore store, ILocalizer loc,
         };
 
         _front = new Face([connectPreset], [[]], [connectItem]);
-        (_back, _backIds, _formats, _off) = (null, [], [], new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+        (_back, _backIds, _formats, _counted, _folders, _off) = (null, [], [], null, null, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
         Presets = _front.Presets;
         _subPresets = _front.SubPresets;
         Items = _front.Items;
@@ -199,7 +201,7 @@ public sealed partial class RadialViewModel(UserDataStore store, ILocalizer loc,
         ApplyAppearance();
         ReserveSubRing = store.Profiles.Any(profile => HasGroups(profile.PresetIds.Concat(profile.BackPresetIds ?? [])));
         _loads++;
-        (_front, _back, _backIds, _formats) = (Face.Empty, Face.Empty, [], []);
+        (_front, _back, _backIds, _formats, _counted, _folders) = (Face.Empty, Face.Empty, [], [], null, null);
         _off = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         ShowFace(back: false);
         CenterTitle = loc["donut.center_drag"];
@@ -246,8 +248,8 @@ public sealed partial class RadialViewModel(UserDataStore store, ILocalizer loc,
         LabelScale = ToolbarProfile.ClampLabelScale(profile?.LabelScale ?? 1);
         DefaultShow = profile?.LabelShow ?? LabelShow.Auto;
         // Both faces follow the same rule: a slice that can't convert these files is greyed out and says why.
-        _front = BuildFace(profile?.PresetIds ?? [], formats, off);
-        (_back, _backIds, _formats, _off) = (null, [.. profile?.BackPresetIds ?? []], formats, off);
+        _front = BuildFace(profile?.PresetIds ?? [], formats, off, counted, folders);
+        (_back, _backIds, _formats, _counted, _folders, _off) = (null, [.. profile?.BackPresetIds ?? []], formats, counted, folders, off);
         var load = ++_loads;
         if (backFace)
         {
@@ -290,7 +292,7 @@ public sealed partial class RadialViewModel(UserDataStore store, ILocalizer loc,
         var off = TurnedOffBesides(store.Settings.TurnedOffFields, formats);
         _checked = formats.Count > 0;
         _front = BuildFace(profile.PresetIds, formats, off);
-        (_back, _backIds, _formats, _off) = (null, [.. profile.BackPresetIds ?? []], formats, off);
+        (_back, _backIds, _formats, _counted, _folders, _off) = (null, [.. profile.BackPresetIds ?? []], formats, null, null, off);
         var load = ++_loads;
         if (backFace)
             ShowFace(BackFace().Items.Count > 0); // asked for its back (a group held open there): shown, greyed or not
@@ -437,14 +439,15 @@ public sealed partial class RadialViewModel(UserDataStore store, ILocalizer loc,
     }
 
     /// <summary>The back face's slices for the files, checked now if they weren't yet.</summary>
-    private Face BackFace() => _back ??= BuildFace(_backIds, _formats, _off);
+    private Face BackFace() => _back ??= BuildFace(_backIds, _formats, _off, _counted, _folders);
 
     // Slices are judged against the files (LoadPreview for a profile without extensions has none to judge against).
     private bool _checked = true;
 
     private bool HasGroups(IEnumerable<string> presetIds) => presetIds.Any(id => store.FindPreset(id)?.IsGroup == true);
 
-    private Face BuildFace(IEnumerable<string> presetIds, IReadOnlyList<FileFormat> formats, IReadOnlySet<string> off)
+    private Face BuildFace(IEnumerable<string> presetIds, IReadOnlyList<FileFormat> formats, IReadOnlySet<string> off,
+        IReadOnlyList<string>? counted = null, IReadOnlySet<string>? folders = null)
     {
         var presets = presetIds
             .Select(store.FindPreset)
@@ -473,7 +476,7 @@ public sealed partial class RadialViewModel(UserDataStore store, ILocalizer loc,
 
         DonutItem ItemOf(Preset p, bool caption = true)
         {
-            var reason = _checked ? availability.Check(p, formats) : null;
+            var reason = _checked ? availability.Check(p, formats, counted, folders) : null;
             return new DonutItem
             {
                 Id = p.Id,

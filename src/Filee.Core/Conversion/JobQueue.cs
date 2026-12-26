@@ -158,12 +158,16 @@ public sealed partial class JobQueue : IAsyncDisposable
                 var join = job.Preset.JoinsIntoOneMedia && _mediaJoiner is not null;
                 // Numbered image sequences grouped by folder, prefix and extension, into one video per sequence (#2033).
                 var frameSequence = job.Preset.EncodesFrameSequence && _mediaJoiner is not null;
+                // One picture and one audio file combined into one video matching the audio's length (#2562).
+                var pictureAudioVideo = job.Preset.CombinesPictureAndAudio && _mediaJoiner is not null;
                 // Pictures one under another or side by side, in the order they were dropped.
                 var imageJoiner = job.Preset.JoinsImages ? _catalog.All.OfType<IImageJoiner>().FirstOrDefault() : null;
                 // GeoTIFF bands stacked into one multi-band GeoTIFF, in the order they were dropped.
                 var bandStacker = job.Preset.StacksBands ? _catalog.All.OfType<IRasterBandStacker>().FirstOrDefault() : null;
 
-                if (frameSequence)
+                if (pictureAudioVideo)
+                    await RunPictureAudioVideoAsync(job, planner, workDir);
+                else if (frameSequence)
                     await RunFrameSequencesAsync(job, planner, workDir);
                 else if (join)
                     await RunJoinedMediaAsync(job, planner, workDir);
@@ -814,6 +818,141 @@ public sealed partial class JobQueue : IAsyncDisposable
             TryDeleteTempFile(tempOutput);
             allocator.Discard();
             _log.LogWarning(ex, "Encoding {Count} frame(s) into {Output} failed", inputs.Count, output);
+            foreach (var f in joined)
+                FailFile(job, f, "error.conversion_failed", ex.Message);
+        }
+        Notify(job);
+    }
+
+    /// <summary>
+    /// "Picture + audio to video" (#2562): validates that the drop is exactly one picture and one audio file (in
+    /// either order), converts non-PNG pictures to an intermediate upright PNG so EXIF orientation is honoured, and
+    /// encodes to a temporary file in <paramref name="workDir"/> before moving it into the audio-named output path.
+    /// </summary>
+    private async Task RunPictureAudioVideoAsync(ConversionJob job, RoutePlanner planner, string workDir)
+    {
+        var active = job.Files.Where(f => !Stopped(f)).ToList();
+        if (active.Count == 0 || job.CancellationToken.IsCancellationRequested)
+        {
+            Notify(job);
+            return;
+        }
+
+        var folders = active.Where(f => f.IsFolder).Select(f => f.SourcePath).ToHashSet(FileSystemPaths.Comparer);
+        var pair = PictureAudioVideo.Plan(active.Select(f => f.SourcePath).ToList(), folders);
+        if (pair is null)
+        {
+            foreach (var f in active)
+                FailFile(job, f, PictureAudioVideo.PairErrorKey, null);
+            return;
+        }
+
+        var pictureFile = active[pair.PictureIndex];
+        var audioFile = active[pair.AudioIndex];
+
+        var emptyPicture = IsEmptyFile(pictureFile.SourcePath);
+        var emptyAudio = IsEmptyFile(audioFile.SourcePath);
+        if (emptyPicture || emptyAudio)
+        {
+            var detail = emptyPicture && emptyAudio ? null : Path.GetFileName((emptyPicture ? pictureFile : audioFile).SourcePath);
+            FailFile(job, pictureFile, "error.empty_file", emptyPicture ? null : detail);
+            FailFile(job, audioFile, "error.empty_file", emptyAudio ? null : detail);
+            return;
+        }
+
+        string pictureInput;
+        if (pair.PictureFormat.Id == "png" && !job.Preset.Image.ReworksPixels)
+        {
+            pictureInput = pictureFile.SourcePath;
+        }
+        else
+        {
+            var produced = await RunFileAsync(job, pictureFile, 1, planner, workDir, finalOutput: false, intermediate: "png",
+                ceiling: PicturesReadyShare);
+            if (job.CancellationToken.IsCancellationRequested)
+            {
+                foreach (var f in active.Where(f => !Stopped(f)))
+                    f.State = FileState.Cancelled;
+                Notify(job);
+                return;
+            }
+            if (produced.FirstOrDefault() is not { } png || pictureFile.State == FileState.Failed)
+            {
+                if (audioFile.State == FileState.Pending)
+                    FailFile(job, audioFile, pictureFile.ErrorKey ?? "error.conversion_failed", pictureFile.ErrorDetail);
+                Notify(job);
+                return;
+            }
+            pictureInput = png;
+        }
+
+        var target = FormatRegistry.Get(job.Preset.TargetFormat);
+        var extension = target.PrimaryExtension;
+        // Named after the audio file regardless of drop order (consistent with Merge videos naming after the video).
+        List<FileResult> joined = [audioFile, pictureFile];
+        var allocator = CreateFinalAllocator(job, audioFile.SourcePath, 1, oneFile: true);
+        var output = allocator.Allocate(extension);
+        if (output is null)
+        {
+            foreach (var f in joined)
+            {
+                f.State = FileState.Skipped;
+                f.Progress = 1;
+            }
+            Notify(job);
+            return;
+        }
+
+        foreach (var f in joined)
+            f.State = FileState.Running;
+        Notify(job);
+        var floor = joined.Min(f => f.Progress);
+        var progress = new Progress<double>(p =>
+        {
+            var value = floor + (1 - floor) * Math.Clamp(p, 0, 1);
+            if (value <= audioFile.Progress)
+                return;
+            foreach (var f in joined)
+                f.Progress = value;
+            Notify(job);
+        });
+
+        var tempOutput = Path.Combine(workDir, $"pav-{Guid.NewGuid():N}.{extension}");
+        try
+        {
+            await _mediaJoiner!.JoinAsync([pictureInput, audioFile.SourcePath], tempOutput, target.Id, job.Preset, workDir,
+                progress, job.CancellationToken);
+            SizeLimit.Check(job.Preset, [tempOutput], joined.Select(f => f.SourcePath));
+            File.Move(tempOutput, output, overwrite: true);
+            if (SizeLimit.IsUnderMinimum(job.Preset, [output]))
+                audioFile.UnderMinimumSize = true;
+            audioFile.Outputs.Add(output);
+            foreach (var f in joined)
+            {
+                f.State = FileState.Done;
+                f.Progress = 1;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            TryDeleteTempFile(tempOutput);
+            allocator.Discard();
+            foreach (var f in joined)
+                f.State = FileState.Cancelled;
+        }
+        catch (ConversionRefusedException ex)
+        {
+            TryDeleteTempFile(tempOutput);
+            allocator.Discard();
+            _log.LogInformation("Combining picture and audio into {Output} was refused: {Reason}", output, ex.Message);
+            foreach (var f in joined)
+                FailFile(job, f, ex.ErrorKey, ex.Detail);
+        }
+        catch (Exception ex)
+        {
+            TryDeleteTempFile(tempOutput);
+            allocator.Discard();
+            _log.LogWarning(ex, "Combining picture and audio into {Output} failed", output);
             foreach (var f in joined)
                 FailFile(job, f, "error.conversion_failed", ex.Message);
         }

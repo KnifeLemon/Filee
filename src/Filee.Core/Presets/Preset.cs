@@ -321,6 +321,14 @@ public sealed class Preset
         Media.FrameSequence && MediaOptions.FrameSequenceTargets.Contains(TargetFormat);
 
     /// <summary>
+    /// True for "Picture + audio to video" (#2562): exactly one picture and one audio file combined into one video
+    /// as long as the audio (<see cref="MediaOptions.PictureAudioVideo"/>).
+    /// </summary>
+    [JsonIgnore]
+    public bool CombinesPictureAndAudio =>
+        Media.PictureAudioVideo && MediaOptions.PictureAudioVideoTargets.Contains(TargetFormat);
+
+    /// <summary>
     /// True for "Merge images": every dropped picture goes, in order, into one image (<see cref="ImageOptions.JoinIntoOne"/>)
     /// of a picture format, or of the first picture's format for <see cref="BuiltInData.SameAsSource"/>.
     /// </summary>
@@ -495,7 +503,7 @@ public sealed class Preset
     /// target a video format. A clip, a crop, a join or a photo of a video does what it does instead.
     /// </summary>
     public bool SplitsVideoOf(string sourceFormat) =>
-        Media.Splits && !CutsClipOf(sourceFormat) && !CropsVideo && !JoinsIntoOneMedia && !EncodesFrameSequence
+        Media.Splits && !CutsClipOf(sourceFormat) && !CropsVideo && !JoinsIntoOneMedia && !EncodesFrameSequence && !CombinesPictureAndAudio
         && Formats.FormatRegistry.FindById(TargetFormat)?.Category == Formats.FormatCategory.Video
         && Formats.FormatRegistry.FindById(sourceFormat)?.Category == Formats.FormatCategory.Video;
 
@@ -2173,6 +2181,15 @@ public sealed class MediaOptions
 
     /// <summary>Video targets a numbered image sequence can be encoded into (<see cref="FrameSequence"/>).</summary>
     public static readonly IReadOnlyList<string> FrameSequenceTargets = ["mp4", "mov", "mkv", "webm"];
+
+    /// <summary>Video targets a picture + audio pair can be encoded into (<see cref="PictureAudioVideo"/>).</summary>
+    public static readonly IReadOnlyList<string> PictureAudioVideoTargets = ["mp4", "mov", "mkv", "webm"];
+
+    /// <summary>
+    /// Video target (<see cref="PictureAudioVideoTargets"/>): exactly one picture and one audio file are combined
+    /// into one video matching the audio's length (#2562).
+    /// </summary>
+    public bool PictureAudioVideo { get; set; }
 
     /// <summary>
     /// Video target (<see cref="FrameSequenceTargets"/>): dropped numbered images are grouped into sequences by folder,

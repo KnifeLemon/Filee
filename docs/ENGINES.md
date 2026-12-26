@@ -1448,6 +1448,13 @@ in the preset library only). Video and audio need FFmpeg.
   differently sized frames to match), caps each sequence at `MediaOptions.MaxSequenceFrames` (100,000), refuses
   unnumbered or single-frame drops, and attaches a finished-job notice when frame numbers are missing between the first
   and last frame.
+- **Picture + audio to video** (#2562): combines exactly one picture and one audio file (in either order) into one MP4
+  video (MOV, MKV and WebM also supported in the preset editor) matching the audio's length and named after the audio
+  file. Placed on the front of the mixed donut for new installs; non-PNG pictures are first decoded to upright PNG so
+  EXIF orientation is honoured, transparency is composited on black, proportions are kept without cropping (even
+  dimensions, capped like still-picture videos and by `MediaOptions.MaxHeight`), audio is stream-copied when the
+  container and options allow (AAC, MP3 in MP4) or encoded otherwise, and embedded cover art in the audio file is
+  ignored by explicit stream mapping (`0:V:0` and `1:a:<ordinal>`).
 - **Remove metadata** keeps the format. Images lose EXIF, XMP, IPTC, comments and the ICC profile, and a JPEG keeps
   its own quality. Video and audio are copied without global and per-stream tags, chapters and data tracks; an MKV's
   attachments (subtitle fonts) stay, with their file name and type. PDFs lose their document information and every

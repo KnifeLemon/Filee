@@ -488,6 +488,27 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
             duration = MediaJoining.FrameSequenceDuration(inputPaths.Count, media);
             start = 0.05;
         }
+        else if (media.PictureAudioVideo)
+        {
+            if (inputPaths.Count != 2)
+                throw new ConversionRefusedException(PictureAudioVideo.PairErrorKey);
+            if (!MediaEncoding.VideoTargets.TryGetValue(format, out var targetSpec) || targetSpec.VideoCodec is null)
+                throw new InvalidOperationException($"FFmpeg cannot write a picture + audio video as '{format}'.");
+            var picturePath = Path.GetFullPath(inputPaths[0]);
+            var audioFormat = FormatRegistry.Detect(inputPaths[1])?.Id;
+            await RequireDemuxerAsync(ffmpeg, audioFormat);
+            var audioPath = MediaInput.For(inputPaths[1], audioFormat, scratch);
+            var pictureInfo = await MediaInfo.ProbeAsync(ffprobe, picturePath, cancellationToken);
+            var picture = pictureInfo.Video ?? throw new InvalidOperationException($"{Path.GetFileName(inputPaths[0])} has no image stream.");
+            var audioInfo = await MediaInfo.ProbeAsync(ffprobe, audioPath, cancellationToken);
+            if (audioInfo.Audio is null)
+                throw new ConversionRefusedException("error.no_audio");
+            progress?.Report(0.05);
+            var encoder = MediaEncoding.VideoEncoder(format, targetSpec.VideoCodec, media.VideoCodec, await EncodersOfAsync(ffmpeg));
+            args = MediaJoining.PictureAudioVideo(picturePath, picture, audioPath, audioInfo, outputPath, format, media, encoder);
+            duration = audioInfo.Duration ?? TimeSpan.Zero;
+            start = 0.05;
+        }
         else
         {
             // Probing takes the first few percent.

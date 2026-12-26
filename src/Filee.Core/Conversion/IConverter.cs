@@ -385,10 +385,11 @@ public interface ITiffMerger
 }
 
 /// <summary>
-/// Joins several videos or audio files into one, one after the other, turns pictures into one slideshow video, or
-/// encodes a numbered image sequence into one video ("Merge videos", "Merge audio", "Video from images", "Frames to
-/// video"). Implemented by the FFmpeg engine; <see cref="JobQueue"/> uses it for <see cref="Preset.JoinsIntoOneMedia"/>
-/// and <see cref="Preset.EncodesFrameSequence"/>.
+/// Joins several videos or audio files into one, one after the other, turns pictures into one slideshow video,
+/// encodes a numbered image sequence into one video, or combines one picture and one audio file into one video
+/// ("Merge videos", "Merge audio", "Video from images", "Frames to video", "Picture + audio to video").
+/// Implemented by the FFmpeg engine; <see cref="JobQueue"/> uses it for <see cref="Preset.JoinsIntoOneMedia"/>,
+/// <see cref="Preset.EncodesFrameSequence"/> and <see cref="Preset.CombinesPictureAndAudio"/>.
 /// </summary>
 public interface IMediaJoiner
 {
