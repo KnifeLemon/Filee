@@ -244,6 +244,26 @@ public sealed class CoverEditorTests(EngineFixture fx) : IClassFixture<EngineFix
         Assert.Equal([three.Bytes, two.Bytes], await PicturesAsync(Path.Combine(folder, "new.m4a")));
     }
 
+    [Fact]
+    public async Task Removing_takes_out_every_cover_list_of_an_m4a()
+    {
+        Assert.SkipUnless(Tools is not null, "FFmpeg is not installed");
+        var folder = fx.NewFolder();
+        var input = await MakeSongAsync(folder, "m4a", headerFirst: true);
+        var one = await CoverEditor.PrepareAsync(EngineFixture.MakeImage(folder, "1.png", MagickFormat.Png, 64, 64), Ct);
+        var twice = Path.Combine(folder, "twice.m4a");
+        await CoverEditor.SetAsync(input, twice, one, Ct);
+        // The title's box becomes a second "covr" of the same size.
+        var bytes = await File.ReadAllBytesAsync(twice, Ct);
+        byte[] title = [0xA9, .. "nam"u8];
+        "covr"u8.CopyTo(bytes.AsSpan(bytes.AsSpan().IndexOf(title)));
+        await File.WriteAllBytesAsync(twice, bytes, Ct);
+        var removed = Path.Combine(folder, "removed.m4a");
+        await CoverEditor.RemoveAsync(twice, removed, Ct);
+        Assert.Equal(-1, (await File.ReadAllBytesAsync(removed, Ct)).AsSpan().IndexOf("covr"u8));
+        Assert.Equal(await SoundAsync(input), await SoundAsync(removed));
+    }
+
     // ───────── The picture ─────────
 
     [Theory]
@@ -302,6 +322,36 @@ public sealed class CoverEditorTests(EngineFixture fx) : IClassFixture<EngineFix
         var preparedRotated = await CoverEditor.PrepareAsync(rotated, Ct);
         Assert.Equal((1500, 3000, true), (preparedRotated.SourceWidth, preparedRotated.SourceHeight, preparedRotated.Shrunk));
         Assert.Equal((750, 1500), (preparedRotated.Width, preparedRotated.Height));
+    }
+
+    [Fact]
+    public async Task A_small_photo_turned_by_its_orientation_tag_is_written_upright()
+    {
+        var path = Path.Combine(fx.NewFolder(), "phone.jpg");
+        using (var image = new MagickImage(MagickColors.Teal, 1200, 800))
+        {
+            var exif = new ExifProfile();
+            exif.SetValue(ExifTag.Orientation, (ushort)Orientation.RightTop);
+            image.SetProfile(exif);
+            image.Orientation = Orientation.RightTop;
+            await image.WriteAsync(path, MagickFormat.Jpeg, Ct);
+        }
+        var cover = await CoverEditor.PrepareAsync(path, Ct);
+        Assert.Equal((800, 1200, false), (cover.Width, cover.Height, cover.Shrunk));
+        using var written = new MagickImage(cover.Bytes);
+        Assert.Equal((800u, 1200u), (written.Width, written.Height));
+        Assert.True(written.Orientation is Orientation.Undefined or Orientation.TopLeft, written.Orientation.ToString());
+        Assert.True(written.GetExifProfile()?.GetValue(ExifTag.Orientation)?.Value is null or 1);
+    }
+
+    [Fact]
+    public async Task A_small_cmyk_jpg_becomes_rgb()
+    {
+        var path = Path.Combine(fx.NewFolder(), "print.jpg");
+        using (var image = new MagickImage(MagickColors.Teal, 300, 300) { ColorSpace = ColorSpace.CMYK })
+            await image.WriteAsync(path, MagickFormat.Jpeg, Ct);
+        Assert.Equal(ColorSpace.CMYK, new MagickImageInfo(path).ColorSpace);
+        Assert.Equal(ColorSpace.sRGB, new MagickImageInfo((await CoverEditor.PrepareAsync(path, Ct)).Bytes).ColorSpace);
     }
 
     // ───────── Reading ─────────

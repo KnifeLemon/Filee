@@ -50,7 +50,8 @@ public static class CoverEditor
 
     /// <summary>
     /// Reads the picture at <paramref name="picturePath"/>. A JPEG or PNG of up to <see cref="MaxSide"/> pixels stays as it
-    /// is; anything else becomes a JPEG (the first frame, on white where it was transparent), shrunk when it is larger.
+    /// is, unless it is turned by its orientation tag or CMYK; anything else becomes a JPEG (the first frame, on white
+    /// where it was transparent), shrunk when it is larger.
     /// </summary>
     /// <exception cref="ConversionRefusedException">It isn't a picture of a supported type.</exception>
     /// <exception cref="InvalidDataException">The picture is damaged.</exception>
@@ -76,14 +77,10 @@ public static class CoverEditor
     private static PreparedCover Prepare(byte[] source)
     {
         using var image = new MagickImage(source, new MagickReadSettings { FrameIndex = 0, FrameCount = 1 });
-        if (CoverArt.MimeOf(source) is { } mime && Math.Max(image.Width, image.Height) <= MaxSide && source.Length <= MaxBytes)
-        {
-            var (sw, sh) = image.Orientation is Orientation.LeftTop or Orientation.RightTop
-                or Orientation.RightBottom or Orientation.LeftBottom
-                ? ((int)image.Height, (int)image.Width)
-                : ((int)image.Width, (int)image.Height);
-            return new PreparedCover(source, mime, (int)image.Width, (int)image.Height) { SourceWidth = sw, SourceHeight = sh };
-        }
+        // Players often ignore a photo's orientation and can't show CMYK, so such a picture is written anew.
+        if (CoverArt.MimeOf(source) is { } mime && Math.Max(image.Width, image.Height) <= MaxSide && source.Length <= MaxBytes
+            && image.Orientation is (Orientation.Undefined or Orientation.TopLeft) && image.ColorSpace != ColorSpace.CMYK)
+            return new PreparedCover(source, mime, (int)image.Width, (int)image.Height);
         image.AutoOrient();
         image.ResetPage();
         var (sourceWidth, sourceHeight) = ((int)image.Width, (int)image.Height);
@@ -618,8 +615,17 @@ public static class CoverEditor
         if (meta is null && cover is null)
             return null;
         meta ??= [0, 0, 0, 0, .. MovieBoxes.FullBox("hdlr", 0, 0, new byte[4], "mdirappl"u8.ToArray(), new byte[9])];
-        return ReplaceChild(meta, MetaChildOffset(meta), "ilst", ilst => ilst is null && cover is null ? null
-            : ReplaceChild(ilst ?? [], 0, "covr", covr => cover is null ? null : ReplaceFirstPicture(covr ?? [], cover)));
+        return ReplaceChild(meta, MetaChildOffset(meta), "ilst", ilst => cover is not null
+            ? ReplaceChild(ilst ?? [], 0, "covr", covr => ReplaceFirstPicture(covr ?? [], cover))
+            : ilst is null ? null : WithoutPictures(ilst));
+    }
+
+    /// <summary>A list usually has one "covr", but some programs write one per picture.</summary>
+    private static byte[] WithoutPictures(byte[] ilst)
+    {
+        while (FindChild(ilst, 0, "covr") is not null)
+            ilst = ReplaceChild(ilst, 0, "covr", _ => null);
+        return ilst;
     }
 
     /// <summary>"covr" holds one "data" box per picture, without a type: the first one is the cover.</summary>

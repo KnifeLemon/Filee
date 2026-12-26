@@ -519,8 +519,8 @@ schema 159 adds it to the palette of an older library, whose donuts stay as they
   other pictures (back cover, artist) intact and placing the new cover first so players display it.
 - Picture preparation (`CoverEditor.PrepareAsync`): accepts JPG, PNG, WebP, BMP, GIF and TIFF (checked by format header
   so non-raster formats such as SVG or PDF are refused). A JPEG or PNG at most 1500 px on its longest side
-  (`CoverEditor.MaxSide`) and within the FLAC 24-bit block limit is kept as-is; pictures over 1500 px or in other
-  formats are auto-oriented, flattened onto white, converted from CMYK to sRGB if needed, resized to at most 1500 px and
+  (`CoverEditor.MaxSide`) and within the FLAC 24-bit block limit is kept as-is; pictures over 1500 px, turned by
+  an orientation tag, in CMYK or in other formats are auto-oriented, flattened onto white, converted from CMYK to sRGB if needed, resized to at most 1500 px and
   encoded as JPEG (quality 90).
 - Job state and routing: `CoverEdit` is immutable and rides the conversion preset in memory only (`Preset.CoverEdit` is
   `[JsonIgnore]`, carried across `Preset.Clone()` by reference, never written to `presets.json` or shared bundles).
