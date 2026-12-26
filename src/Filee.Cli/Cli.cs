@@ -1,4 +1,4 @@
-// The "filee" commands: convert, watch, formats, presets ('presets check' for the preset gallery), engines. Writes
+// The "filee" commands: convert, watch, formats, presets ('presets check' for the preset gallery), engines, agent. Writes
 // results for people (one line per file) or, with --json, one JSON document for other programs; while it runs,
 // convert --json writes events to stderr and watch --json to stdout, one JSON object per line. Exit codes: 0 nothing
 // failed (skipped files included), 1 some failed or were cancelled, 2 wrong arguments or a missing input, 3 nothing to
@@ -45,6 +45,8 @@ internal static class Cli
             case "version":
                 output.WriteLine($"filee {Help.Version}");
                 return Success;
+            case "agent":
+                return PrintAgentGuide(options, output);
             // Checks files only: no settings, no engines.
             case "presets" when options.Inputs.Count > 0:
                 return PresetsCheckCommand.Run(options, output, errors);
@@ -59,6 +61,31 @@ internal static class Cli
             "engines" => await EnginesCommand.RunAsync(options, host, output, errors, cancellationToken),
             _ => ListPresets(options, host, output),
         };
+    }
+
+    /// <summary>Prints the built-in agent guide from skills/filee/SKILL.md, without settings or engines.</summary>
+    private static int PrintAgentGuide(CliOptions options, TextWriter output)
+    {
+        if (options.Quiet)
+            return Success;
+        using var stream = typeof(Cli).Assembly.GetManifestResourceStream("Filee.Cli.agent.md")
+            ?? throw new InvalidOperationException("The agent guide is missing from the CLI assembly.");
+        using var reader = new StreamReader(stream);
+        var guide = reader.ReadToEnd().Replace("\r\n", "\n");
+        if (!options.Json)
+        {
+            output.Write(guide);
+            return Success;
+        }
+        using var jsonStream = new MemoryStream();
+        using (var json = new Utf8JsonWriter(jsonStream, new JsonWriterOptions { Indented = true }))
+        {
+            json.WriteStartObject();
+            json.WriteString("skill", guide);
+            json.WriteEndObject();
+        }
+        output.WriteLine(System.Text.Encoding.UTF8.GetString(jsonStream.ToArray()));
+        return Success;
     }
 
     private static async Task<int> ConvertAsync(CliOptions options, CliHost host, TextWriter output, TextWriter errors, CancellationToken cancellationToken)

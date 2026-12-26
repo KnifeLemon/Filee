@@ -22,9 +22,10 @@
     <ProjectReference Include="..\Filee.Platform.MacOS\Filee.Platform.MacOS.csproj" />
   </ItemGroup>
 
-  <!-- Error messages and built-in preset names, in English (the app's translation file). -->
+  <!-- Error messages and built-in preset names, in English (the app's translation file), and the agent guide. -->
   <ItemGroup>
     <EmbeddedResource Include="..\Filee.App\Assets\i18n\en.json" LogicalName="Filee.Cli.en.json" />
+    <EmbeddedResource Include="..\..\skills\filee\SKILL.md" LogicalName="Filee.Cli.agent.md" />
   </ItemGroup>
 
   <ItemGroup>

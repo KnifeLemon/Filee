@@ -20,6 +20,7 @@ internal static class Help
                      "\"needsEngines\" the engines each of those needs, keyed by target (install them with 'filee engines').\n",
         "presets" => Presets,
         "engines" => Engines,
+        "agent" => Agent,
         _ => General,
     };
 
@@ -36,6 +37,7 @@ internal static class Help
           filee engines [--json]
           filee engines (install | remove) <engine> [--json]
           filee engines download <engine> -o <folder> [--json]
+          filee agent [--json]
           filee help [<command>]
           filee version
 
@@ -47,6 +49,7 @@ internal static class Help
           filee watch {ExampleFolder("Inbox")} --to pdf --move-originals
           filee engines install pandoc
 
+        AI agents: run 'filee agent' to print the guide for using Filee from an agent.
         Presets and engines are the ones in the Filee app. Exit codes: 0 nothing failed (skipped
         files included), 1 some failed or were cancelled, 2 wrong arguments or a missing input, 3 nothing to
         convert.
@@ -58,6 +61,20 @@ internal static class Help
         """;
 
     private static string ExampleFolder(string name) => OperatingSystem.IsWindows() ? $@"D:\{name}" : $"~/{name}";
+
+    private const string Agent = """
+        Usage: filee agent [--json] [--quiet]
+
+        Prints the guide that teaches AI agents how to use 'filee': what commands to run, what
+        JSON results mean, how to handle missing engines, and what to avoid. The guide is the
+        same text as skills/filee/SKILL.md, built into the command so it works in any install.
+        Save it as SKILL.md to give an agent the guide.
+
+        Options:
+              --json             Print {"skill": "..."} as one JSON document
+              --quiet            Print nothing
+
+        """;
 
     private const string Presets = """
         Usage: filee presets [--json]
