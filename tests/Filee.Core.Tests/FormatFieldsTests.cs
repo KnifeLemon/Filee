@@ -28,7 +28,7 @@ public class FormatFieldsTests
         "3ds", "3g2", "3gp", "3mf", "602", "aab", "ac3", "act", "adoc", "ai", "amr", "ani", "ape", "apks", "arj", "aseprite", "ass", "au", "aup4", "azw",
         "azw4", "bik", "blp", "bsp", "bz2", "cab", "caf", "cal", "cavs", "cdr", "cgm", "chm", "cpio", "cue", "cur", "cwk", "dav", "dbk", "dcm", "dds", "deb",
         "dff", "dna", "dot", "dpx", "dsf", "dss", "dst", "dts", "dv", "dwfx", "dwg", "eac3", "eot", "eps", "exr", "fasta", "fbx", "fcp7xml", "fcpxml", "fit", "fits",
-        "flc", "flv", "fodg", "fodp", "fods", "fodt", "fon", "gb", "gcode", "geojson", "gerber", "glb", "gltf", "gma", "gpkg", "gpl", "gpx", "gz", "h264", "h265", "har",
+        "flc", "flv", "fodg", "fodp", "fods", "fodt", "fon", "gb", "gcode", "geojson", "gerber", "glb", "gltf", "gma", "gpkg", "gpl", "gpx", "gsm", "gz", "h264", "h265", "har",
         "hdr", "hgt", "htmlz", "icns", "ifo", "ilbm", "ipynb", "it", "ivf", "jar", "jef", "jp2", "jsonl", "kml", "kmz", "kra", "lha", "lit", "lrf", "lwp", "lz",
         "lzma", "m3u8", "m4s", "man", "mcaddon", "mcpack", "mctemplate", "mcw", "mcworld", "mdb", "mdl", "mediawiki", "mid", "miff", "mng", "mobi",
         "mod", "mol", "mp2", "mpc", "mrpack", "msi", "msix", "musicxml", "mxf", "mxl", "nex", "nov", "nupkg", "nut", "obj", "oeb", "omv", "ora",
@@ -59,7 +59,7 @@ public class FormatFieldsTests
             ] },
         { "audio-pro", ["ape", "aup4", "dff", "dsf", "dss", "mid", "musicxml", "mxl", "tak", "tta", "w64", "wv"] },
         { "legacy", [
-                "3g2", "3gp", "602", "amr", "arj", "au", "azw", "azw4", "cwk", "dot", "flv", "ifo", "lha", "lit", "lrf",
+                "3g2", "3gp", "602", "amr", "arj", "au", "azw", "azw4", "cwk", "dot", "flv", "gsm", "ifo", "lha", "lit", "lrf",
                 "lwp", "mcw", "mng", "mobi", "mod", "oeb", "pcx", "pdb", "pml", "prc", "psw", "ras", "rb", "rm",
                 "sda", "sdc", "sdw", "sgi", "snb", "spx", "sub", "swf", "tcr", "tz", "vob", "voc", "wbmp", "wmf",
                 "wpd", "wtv", "xlt", "z"
@@ -86,7 +86,7 @@ public class FormatFieldsTests
             ] },
         { "audio-pro", ["ape", "aup4", "caf", "dff", "dsf", "dss", "it", "mid", "mpc", "musicxml", "mxl", "s3m", "tak", "tta", "w64", "wv", "xm"] },
         { "legacy", [
-                "3g2", "3gp", "602", "amr", "arj", "au", "azw", "azw4", "cal", "cwk", "dot", "eot", "flc", "flv", "fon", "ifo", "ilbm", "lha",
+                "3g2", "3gp", "602", "amr", "arj", "au", "azw", "azw4", "cal", "cwk", "dot", "eot", "flc", "flv", "fon", "gsm", "ifo", "ilbm", "lha",
                 "lit", "lrf", "lwp", "mcw", "mng", "mobi", "mod", "mpc", "oeb", "pcd", "pcx", "pdb", "pml", "prc",
                 "psw", "ras", "rb", "rm", "s3m", "sda", "sdc", "sdw", "sgi", "snb", "spx", "sub", "swf", "tcr", "tz",
                 "vob", "voc", "wbmp", "wmf", "wpd", "wtv", "xlt", "z"
@@ -146,7 +146,7 @@ public class FormatFieldsTests
                 [FormatGrade.Everyday] = 19,
                 [FormatGrade.General] = 109,
                 [FormatGrade.Specialist] = 174,
-                [FormatGrade.Legacy] = 55,
+                [FormatGrade.Legacy] = 56,
             },
             counts);
     }

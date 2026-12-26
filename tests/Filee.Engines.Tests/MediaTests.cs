@@ -418,6 +418,39 @@ public class MediaTests(EngineFixture fx) : IClassFixture<EngineFixture>
         }
     }
 
+    [Fact]
+    public void Raw_gsm_goes_to_every_audio_target_in_one_ffmpeg_step()
+    {
+        // #2595: raw GSM 06.10, read through FFmpeg's gsm demuxer; never a target.
+        foreach (var target in MediaEncoding.AudioTargets.Keys)
+        {
+            var route = Planner().Plan("gsm", target);
+            Assert.True(route is not null, target);
+            Assert.Equal("ffmpeg", Assert.Single(route.Steps).Converter.Id);
+        }
+        Assert.DoesNotContain(new FfmpegConverter().Edges, e => e.To == "gsm");
+        Assert.Null(Planner().Plan("mp3", "gsm"));
+    }
+
+    [Fact]
+    public async Task A_raw_gsm_recording_converts_to_audio()
+    {
+        SkipUnlessInstalled();
+        // Raw GSM 06.10: 33-byte frames, 8 kHz mono; 50 frames are one second.
+        var call = Path.Combine(fx.NewFolder(), "call.gsm");
+        await File.WriteAllBytesAsync(call, [.. Enumerable.Range(0, 33 * 50).Select(i => (byte)((i * 37 + 11) % 256))],
+            TestContext.Current.CancellationToken);
+
+        foreach (var target in new[] { "wav", "mp3" })
+        {
+            var probed = await ProbeAsync(await ConvertAsync(call, target));
+            var audio = Assert.Single(probed.Streams, s => s.Type == "audio");
+            Assert.Equal((8000, 1), (audio.SampleRate, audio.Channels));
+            Assert.Equal(target == "wav" ? "pcm_s16le" : "mp3", audio.Codec);
+            Assert.InRange(probed.Duration, 0.9, 1.2);
+        }
+    }
+
     [Theory]
     [InlineData("xm")]
     [InlineData("it")]
@@ -803,6 +836,7 @@ public class MediaTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [InlineData("mp3", "mp3")] // re-encode, e.g. "MP3 128k"
     [InlineData("m4a", "wav")]
     [InlineData("amr", "mp3")]
+    [InlineData("gsm", "mp3")]
     [InlineData("gif", "mp4")]
     [InlineData("gif", "webm")]
     [InlineData("png", "mov")]

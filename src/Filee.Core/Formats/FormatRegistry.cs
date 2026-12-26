@@ -376,6 +376,9 @@ public static class FormatRegistry
         new("aiff", "AIFF", FormatCategory.Audio, ["aiff", "aif", "aifc"]),
         new("ac3", "AC3", FormatCategory.Audio, ["ac3"]),
         new("amr", "AMR", FormatCategory.Audio, ["amr"]),
+        // Raw GSM 06.10 recordings (#2595): call center and VoIP exports, 33-byte frames of 8 kHz mono speech, read by
+        // FFmpeg's gsm demuxer. FFmpeg has no encoder for it.
+        new("gsm", "GSM", FormatCategory.Audio, ["gsm"], Writable: false),
         new("au", "AU", FormatCategory.Audio, ["au", "snd"]),
         new("caf", "CAF", FormatCategory.Audio, ["caf"]),
         new("weba", "WEBA", FormatCategory.Audio, ["weba"]),
