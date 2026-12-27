@@ -771,7 +771,7 @@ public class DonutGroupTests
         Assert.True(center.Y - ringReach >= area.Y && center.Y + ringReach <= area.Bottom, $"y {center.Y}");
     }
 
-    [Fact]
+    [AvaloniaFact] // DonutMenu's statics are Avalonia objects: made on the UI thread like the rest
     public void Away_from_the_edges_the_donut_is_centred_on_the_cursor()
     {
         var side = (int)Math.Ceiling(DonutMenu.SideFor(150, subRing: true));
