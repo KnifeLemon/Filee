@@ -459,6 +459,21 @@ public class MediaTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Theory]
+    [InlineData("wav")]
+    [InlineData("flac")]
+    public async Task A_gsm_recording_cut_inside_its_first_frame_fails(string target)
+    {
+        SkipUnlessInstalled();
+        var cut = Path.Combine(fx.NewFolder(), "cut.gsm");
+        await File.WriteAllBytesAsync(cut, [.. Enumerable.Repeat((byte)0xD5, 32)], TestContext.Current.CancellationToken);
+
+        var job = await fx.ConvertAsync([cut], new Preset { TargetFormat = target });
+
+        Assert.Equal(FileState.Failed, Assert.Single(job.Files).State);
+        Assert.Empty(job.Outputs);
+    }
+
+    [Theory]
     [InlineData("xm")]
     [InlineData("it")]
     [InlineData("s3m")]

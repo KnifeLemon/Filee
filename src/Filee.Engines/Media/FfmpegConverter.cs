@@ -165,6 +165,9 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
     {
         var (ffmpeg, ffprobe) = _tools ?? Locate() ?? throw new InvalidOperationException("FFmpeg was not found.");
         await RequireDemuxerAsync(ffmpeg, step.From);
+        // Raw GSM has no header: from less than one 33-byte frame FFmpeg would write an output without any sound.
+        if (step.From == "gsm" && new FileInfo(step.InputPath).Length < 33)
+            throw new InvalidOperationException("The recording has no complete GSM frame.");
         if (step.MotionPhoto)
             return await ExtractMotionAsync(step, progress, cancellationToken);
         if (step.LivePhoto)
