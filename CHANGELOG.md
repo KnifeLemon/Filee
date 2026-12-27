@@ -187,6 +187,10 @@ zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他�
 - **Linux: the first donut opens at the cursor** (by @hemanthexe, #1905). On Hyprland, the
   first donut after Filee started could open in the top left corner of the screen.
 
+- **Linux: "Convert with Filee" works with custom actions from an old Thunar** (by @cre8ive-marketing, #2608). Older
+  versions of Thunar wrote the first line of their custom actions file in an order Filee couldn't read, so turning on
+  the right-click menu failed in every file manager. Filee now reads such a file and keeps your own actions.
+
 ## 2.8.0
 
 <!-- update

@@ -52,6 +52,20 @@ public sealed class UnixPortableIntegrationTests : IDisposable
     }
 
     [Fact]
+    public void Linux_cleanup_reads_actions_written_by_old_thunar()
+    {
+        var config = Path.Combine(_root, "config");
+        var data = Path.Combine(_root, "data");
+        new LinuxDesktopIntegration(config, data).SetContextMenu(true, Executable, "Convert");
+        var thunar = Path.Combine(config, "Thunar", "uca.xml");
+        File.WriteAllText(thunar, "<?xml encoding=\"UTF-8\" version=\"1.0\"?>\n" + XDocument.Load(thunar).Root);
+
+        new LinuxPortableIntegration(config, data).RemoveOwnedEntries(Executable);
+
+        Assert.Empty(XDocument.Load(thunar).Root!.Elements("action"));
+    }
+
+    [Fact]
     public void Linux_malformed_actions_and_launchers_with_multiple_commands_are_preserved()
     {
         var config = Path.Combine(_root, "config");

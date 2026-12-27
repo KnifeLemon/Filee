@@ -110,7 +110,7 @@ internal sealed class LinuxDesktopIntegration(string configHome, string dataHome
             Path.Combine(dataHome, "kio", "servicemenus", "filee.desktop"),
             Path.Combine(configHome, "flea", "scripts", "Filee"),
         };
-        var thunar = LoadThunarActions(thunarPath);
+        var thunar = LoadThunarActions(thunarPath, Environment.GetEnvironmentVariable("XDG_CONFIG_DIRS") ?? "/etc/xdg");
         UpdateThunarAction(thunar, enabled, executablePath, label);
         // Read before anything is written, like uca.xml: a file Favnyr can't read stops the update instead of being replaced.
         var favnyrPath = FavnyrOpenersPath(dataHome);
@@ -164,19 +164,30 @@ internal sealed class LinuxDesktopIntegration(string configHome, string dataHome
             new XElement("video-files")));
     }
 
-    private static XDocument LoadThunarActions(string path)
+    internal static XDocument LoadThunarActions(string path, string systemDirectories)
     {
         if (File.Exists(path))
-            return XDocument.Load(path, LoadOptions.PreserveWhitespace);
-        var systemDirectories = (Environment.GetEnvironmentVariable("XDG_CONFIG_DIRS") ?? "/etc/xdg")
-            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries);
-        foreach (var directory in systemDirectories.Where(Path.IsPathFullyQualified))
+            return ReadThunarActions(path);
+        foreach (var directory in systemDirectories.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+            .Where(Path.IsPathFullyQualified))
         {
             var defaults = Path.Combine(directory, "Thunar", "uca.xml");
             if (File.Exists(defaults))
-                return XDocument.Load(defaults, LoadOptions.PreserveWhitespace);
+                return ReadThunarActions(defaults);
         }
         return new XDocument(new XElement("actions"));
+    }
+
+    /// <summary>Reads uca.xml. Thunar up to 1.6 wrote <c>encoding</c> before <c>version</c> in the first line and still reads
+    /// it, but XML doesn't allow that order, so it is put right first (#2608).</summary>
+    internal static XDocument ReadThunarActions(string path)
+    {
+        // Latin-1 maps each byte to one character and back, so the parser still sees the file's own encoding.
+        var contents = Regex.Replace(Encoding.Latin1.GetString(File.ReadAllBytes(path)),
+            @"\A((?:\xEF\xBB\xBF)?<\?xml)(\s+encoding\s*=\s*(?:""[^""]*""|'[^']*'))(\s+version\s*=\s*(?:""[^""]*""|'[^']*'))",
+            "$1$3$2", RegexOptions.CultureInvariant);
+        using var stream = new MemoryStream(Encoding.Latin1.GetBytes(contents));
+        return XDocument.Load(stream, LoadOptions.PreserveWhitespace);
     }
 
     internal static string DesktopArgument(string value)

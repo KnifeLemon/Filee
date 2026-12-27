@@ -44,6 +44,44 @@ public sealed class LinuxDesktopIntegrationTests : IDisposable
         Assert.Equal("", File.ReadAllText(favnyr));
     }
 
+    // Thunar up to 1.6 wrote the encoding first, which XML doesn't allow (#2608).
+    [Theory]
+    [InlineData("<?xml encoding=\"UTF-8\" version=\"1.0\"?>", false)]
+    [InlineData("<?xml encoding='UTF-8' version='1.0' standalone='yes' ?>", false)]
+    [InlineData("<?xml encoding=\"UTF-8\" version=\"1.0\"?>", true)]
+    [InlineData("<?xml version=\"1.0\" encoding=\"UTF-8\"?>", false)]
+    public void ActionsWrittenByOldThunarAreKept(string declaration, bool byteOrderMark)
+    {
+        var configuration = Path.Combine(_root, "config");
+        var path = Path.Combine(configuration, "Thunar", "uca.xml");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, declaration + "\n<actions>\n<action><name>열기 é</name><unique-id>other</unique-id><command>echo unchanged</command></action>\n</actions>\n",
+            new System.Text.UTF8Encoding(byteOrderMark));
+        var integration = new LinuxDesktopIntegration(configuration, Path.Combine(_root, "data"));
+
+        integration.SetContextMenu(true, "/opt/Filee.App", "Convert");
+
+        var actions = XDocument.Load(path).Root!.Elements("action").ToList();
+        Assert.Equal(["other", LinuxDesktopIntegration.ThunarActionId], actions.Select(action => action.Element("unique-id")!.Value));
+        Assert.Equal("열기 é", actions[0].Element("name")!.Value);
+        Assert.Equal("echo unchanged", actions[0].Element("command")!.Value);
+
+        integration.SetContextMenu(false, "", "");
+        Assert.Equal("other", Assert.Single(XDocument.Load(path).Root!.Elements("action")).Element("unique-id")!.Value);
+    }
+
+    [Fact]
+    public void SystemDefaultsWrittenByOldThunarAreRead()
+    {
+        var defaults = Path.Combine(_root, "xdg", "Thunar", "uca.xml");
+        Directory.CreateDirectory(Path.GetDirectoryName(defaults)!);
+        File.WriteAllText(defaults, "<?xml encoding=\"UTF-8\" version=\"1.0\"?>\n<actions><action><unique-id>default</unique-id></action></actions>");
+
+        var document = LinuxDesktopIntegration.LoadThunarActions(Path.Combine(_root, "config", "uca.xml"), Path.Combine(_root, "xdg"));
+
+        Assert.Equal("default", Assert.Single(document.Root!.Elements("action")).Element("unique-id")!.Value);
+    }
+
     [Fact]
     public void MalformedThunarConfigurationIsNotOverwritten()
     {
