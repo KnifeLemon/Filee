@@ -203,11 +203,11 @@
           </RadioButton>
           <Border Classes="divider" />
           <Button Classes="tool round" Command="{Binding UndoCommand}" IsEnabled="{Binding CanUndo}"
-                  ToolTip.Tip="{DynamicResource annotate.undo}" AutomationProperties.Name="{DynamicResource annotate.undo}">
+                  ToolTip.Tip="{OnPlatform Default={DynamicResource annotate.undo}, macOS={DynamicResource annotate.undo_macos}}" AutomationProperties.Name="{OnPlatform Default={DynamicResource annotate.undo}, macOS={DynamicResource annotate.undo_macos}}">
             <PathIcon Width="14" Height="14" Data="{StaticResource Icon.Undo}" Foreground="{DynamicResource TextSecondaryBrush}" />
           </Button>
           <Button Classes="tool round" Command="{Binding RedoCommand}" IsEnabled="{Binding CanRedo}"
-                  ToolTip.Tip="{DynamicResource annotate.redo}" AutomationProperties.Name="{DynamicResource annotate.redo}">
+                  ToolTip.Tip="{OnPlatform Default={DynamicResource annotate.redo}, macOS={DynamicResource annotate.redo_macos}}" AutomationProperties.Name="{OnPlatform Default={DynamicResource annotate.redo}, macOS={DynamicResource annotate.redo_macos}}">
             <PathIcon Width="14" Height="14" Data="{StaticResource Ann.Redo}" Foreground="{DynamicResource TextSecondaryBrush}" />
           </Button>
           <Button Classes="tool round" Command="{Binding RemoveSelectedCommand}" IsEnabled="{Binding HasSelection}"
@@ -234,7 +234,7 @@
                    AutomationProperties.Name="{DynamicResource annotate.frame_note_name}" />
         </DockPanel>
       </Border>
-      <TextBlock Classes="caption" HorizontalAlignment="Center" Text="{DynamicResource annotate.keys}" />
+      <TextBlock Classes="caption" HorizontalAlignment="Center" Text="{OnPlatform Default={DynamicResource annotate.keys}, macOS={DynamicResource annotate.keys_macos}}" />
     </StackPanel>
 
     <!-- After the last picture, when a picture could not be opened or saved (as in Pixelate / blur) -->

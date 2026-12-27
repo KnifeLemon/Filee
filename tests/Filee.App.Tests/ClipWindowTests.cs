@@ -346,6 +346,11 @@ public class ClipWindowTests
             Assert.True(vm.HasGaps);
             Press(window, Key.Y, RawInputModifiers.Control);
             Assert.False(vm.HasGaps);
+            // On a Mac, as its key hint says: ⌘Z and ⇧⌘Z (#2450).
+            Press(window, Key.Z, RawInputModifiers.Meta);
+            Assert.True(vm.HasGaps);
+            Press(window, Key.Z, RawInputModifiers.Meta | RawInputModifiers.Shift);
+            Assert.False(vm.HasGaps);
 
             // Saving writes the two pieces.
             Press(window, Key.Enter);
@@ -906,6 +911,11 @@ public class ClipWindowTests
 
             // Ctrl+A everything, Esc back to one, Esc again closes.
             Press(window, Key.A, RawInputModifiers.Control);
+            Assert.Equal([0, 1, 2, 3, 4], vm.SelectedIndices);
+            Press(window, Key.Escape);
+            Assert.Single(vm.SelectedIndices);
+            // ⌘A on a Mac, as its key hint says (#2450).
+            Press(window, Key.A, RawInputModifiers.Meta);
             Assert.Equal([0, 1, 2, 3, 4], vm.SelectedIndices);
             Press(window, Key.Escape);
             Assert.Single(vm.SelectedIndices);

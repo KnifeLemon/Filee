@@ -95,6 +95,12 @@ public class HomeKeysTests
             Pump();
             // After the Delete the selected card is card 3 (index 1); Alt+Down moves it below card 4.
             Assert.Equal(paths[2], model.QueuedPaths[2]);
+
+            // A Mac keyboard's delete key, which arrives as Back, takes the selected card out too (#2450).
+            window.KeyPress(Key.Back, RawInputModifiers.None, PhysicalKey.Backspace, null);
+            Pump();
+            Assert.Equal(4, model.Queue.Count);
+            Assert.DoesNotContain(paths[2], model.QueuedPaths);
         }
         finally
         {
