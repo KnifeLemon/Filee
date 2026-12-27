@@ -436,18 +436,25 @@ public class MediaTests(EngineFixture fx) : IClassFixture<EngineFixture>
     public async Task A_raw_gsm_recording_converts_to_audio()
     {
         SkipUnlessInstalled();
-        // Raw GSM 06.10: 33-byte frames, 8 kHz mono; 50 frames are one second.
+        // Raw GSM 06.10: 33-byte frames that start with the bits 1101, 8 kHz mono; 50 frames are one second.
         var call = Path.Combine(fx.NewFolder(), "call.gsm");
-        await File.WriteAllBytesAsync(call, [.. Enumerable.Range(0, 33 * 50).Select(i => (byte)((i * 37 + 11) % 256))],
+        await File.WriteAllBytesAsync(call, [.. Enumerable.Range(0, 33 * 50).Select(i => (byte)(i % 33 == 0 ? 0xD5 : (i * 37 + 11) % 256))],
             TestContext.Current.CancellationToken);
 
         foreach (var target in new[] { "wav", "mp3" })
         {
-            var probed = await ProbeAsync(await ConvertAsync(call, target));
+            var output = await ConvertAsync(call, target);
+            var probed = await ProbeAsync(output);
             var audio = Assert.Single(probed.Streams, s => s.Type == "audio");
             Assert.Equal((8000, 1), (audio.SampleRate, audio.Channels));
             Assert.Equal(target == "wav" ? "pcm_s16le" : "mp3", audio.Codec);
             Assert.InRange(probed.Duration, 0.9, 1.2);
+            if (target != "wav")
+                continue;
+            // Every frame is 160 samples, and they aren't silence.
+            Assert.Equal(1.0, probed.Duration, 3);
+            var file = await File.ReadAllBytesAsync(output, TestContext.Current.CancellationToken);
+            Assert.Contains(file[^(160 * 50 * 2)..], b => b != 0);
         }
     }
 
