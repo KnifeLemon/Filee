@@ -36,6 +36,7 @@ ko: 참고문헌 파일(.ris)을 CSV와 엑셀 표로 변환할 수 있어요
 ko: MusicXML 악보(.musicxml, .mxl)를 MIDI로 변환할 수 있어요
 ko: 윈도우에서도 복사한 파일이나 이미지를 단축키로 변환할 수 있어요 (설정의 단축키에서 켜세요)
 ko: 선택한 파일 단축키를 RustyFiles, Total Commander 같은 다른 파일 관리자에서도 쓸 수 있어요 (윈도우, 설정에서 켜세요)
+ko: 휴대폰 HDR 동영상을 H.264, GIF, WebP로 바꿔도 색이 흐려지지 않아요(zscale이 있는 FFmpeg 필요). 기존 프리셋에도 적용되고, 동영상 프리셋의 "동영상 색"에서 바꿀 수 있어요
 en: In File Explorer, Ctrl + Alt + Space no longer leaves out one of the selected files
 en: Conversions no longer wait forever after the history could not be saved
 en: A TIFF saved with layers in Photoshop becomes one picture, not one per layer
@@ -52,6 +53,7 @@ en: Reference files (.ris) convert to CSV and Excel tables
 en: MusicXML sheet music (.musicxml, .mxl) converts to MIDI
 en: On Windows too, a shortcut can convert the files or picture you copied (turn it on in Settings → Shortcuts)
 en: The shortcut for selected files works in other file managers such as RustyFiles and Total Commander (Windows, turn it on in Settings)
+en: Phone HDR videos keep their colours as H.264, GIF or WebP, if your FFmpeg has zscale. Existing presets do this too; video presets have a choice under Video colour
 zh: 在资源管理器中按 Ctrl + Alt + Space 打开圆环时，不再漏掉一个选中的文件
 zh: 历史记录无法保存后，后续转换不再一直等待
 zh: Photoshop 保存的分层 TIFF 会转换成一张图片，不再每个图层一张
@@ -68,6 +70,7 @@ zh: 参考文献文件（.ris）可转换为 CSV 和 Excel 表格
 zh: MusicXML 乐谱（.musicxml、.mxl）可转换为 MIDI
 zh: Windows 上也可以用快捷键转换已复制的文件或图片（在“设置 → 快捷操作”中开启）
 zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他文件管理器（Windows，需在设置中开启）
+zh: 手机 HDR 视频转换为 H.264、GIF 或 WebP 时不再发灰（需要带 zscale 的 FFmpeg）。现有预设也会生效，可在视频预设的"视频颜色"中更改
 -->
 
 ### New formats
@@ -130,6 +133,15 @@ zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他�
   PDF. Install Mayo under Settings → Engines on Windows x64, Windows 11 on ARM, or Linux x64 and ARM64.
   To use an existing copy, choose **Use my copy…** there. A preset's new **Mesh quality** sets how closely curves
   are followed. A STEP file that refers to other files is refused.
+
+- **HDR videos keep their colours when they become ordinary ones** (by @lightscape-jm, #2090). An iPhone's or a camera's
+  HDR video converted to H.264, WebM, GIF or WebP looked grey and pale. **Your existing presets change too:** they now
+  turn HDR into SDR wherever the format can't keep it, which takes longer. GIF, animated PNG and WebP always do. A video
+  copied into MP4, MOV or MKV as it is stays HDR, and so do HEVC and AV1, unless you merge clips of different kinds.
+  **Video colour** in a video preset can also make every HDR video SDR, for apps that show HDR wrong (such videos are
+  then encoded again instead of copied), or keep HDR as before. This needs an FFmpeg with the zscale filter: Filee's
+  downloads for Windows and Linux, Debian's and Ubuntu's packages, and `ffmpeg-full` from Homebrew on a Mac. With
+  another FFmpeg the video converts as before and the log says so.
 
 ### Fixes
 

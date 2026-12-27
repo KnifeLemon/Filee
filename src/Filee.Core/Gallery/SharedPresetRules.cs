@@ -309,6 +309,7 @@ internal static class SharedPresetRules
             ("constantBitrate", Flag),
             ("turnUpright", Flag),
             ("readPictureSubtitles", Flag),
+            ("hdrVideo", Enum<HdrVideo>()),
             ("saveEveryFrame", Flag),
             ("extractMotionPhoto", Flag),
             ("caption", Flag),

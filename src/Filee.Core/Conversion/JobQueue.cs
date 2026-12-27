@@ -608,7 +608,8 @@ public sealed partial class JobQueue : IAsyncDisposable
         }
 
         await WriteJoinedAsync(job, joined, inputs.Count, target.PrimaryExtension,
-            (output, progress) => _mediaJoiner!.JoinAsync(inputs, output, target.Id, job.Preset, workDir, progress, job.CancellationToken));
+            (output, progress) => _mediaJoiner!.JoinAsync(inputs, output, target.Id, job.Preset, workDir, progress, job.CancellationToken,
+                key => joined[0].NoticeKey = key));
     }
 
     /// <summary>Image formats FFmpeg decodes directly in a concat manifest without copying or converting to PNG first.</summary>
