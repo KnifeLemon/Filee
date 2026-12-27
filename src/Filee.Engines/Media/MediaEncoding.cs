@@ -978,8 +978,11 @@ internal static partial class MediaEncoding
                 return ["-c:v", "rawvideo", "-pix_fmt", "yuv420p"];
             case "ffv1":
                 // Lossless archival video in NUT: without -pix_fmt FFmpeg keeps the source's format (10-bit, 4:2:2,
-                // 4:4:4, alpha) where FFV1 has one, and picks the closest supported format for the rest.
-                return ["-c:v", "ffv1"];
+                // 4:4:4, alpha) where FFV1 has one, and picks the closest supported format for the rest. Not for 32-bit
+                // float without alpha, which it picks and then refuses as experimental.
+                return video.PixelFormat?.Contains("f32", StringComparison.Ordinal) == true && !video.HasAlpha
+                    ? ["-c:v", "ffv1", "-pix_fmt", "yuv420p"]
+                    : ["-c:v", "ffv1"];
             default:
                 throw new NotSupportedException(codec);
         }

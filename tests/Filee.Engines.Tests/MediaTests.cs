@@ -4216,5 +4216,11 @@ public class MediaTests(EngineFixture fx) : IClassFixture<EngineFixture>
             extra: ["-c:v", "libx264", "-pix_fmt", "yuv420p"]);
         var nutControl = await ProbeAsync(await ConvertAsync(control, "nut"));
         Assert.Equal(("ffv1", "yuv420p"), (nutControl.Video?.Codec, nutControl.Video?.PixelFormat));
+
+        // FFmpeg refuses to write 32-bit float RGB as FFV1: still 4:2:0, as before.
+        var floating = await MakeClipAsync(folder, "float.nut", seconds: 1, size: "160x120", audio: false,
+            extra: ["-c:v", "rawvideo", "-pix_fmt", "gbrpf32le"]);
+        var nutFloat = await ProbeAsync(await ConvertAsync(floating, "nut"));
+        Assert.Equal(("ffv1", "yuv420p"), (nutFloat.Video?.Codec, nutFloat.Video?.PixelFormat));
     }
 }
