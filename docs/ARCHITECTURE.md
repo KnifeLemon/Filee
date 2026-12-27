@@ -566,10 +566,11 @@ hidden and Save starts the M4R conversion of that part (`AskedRingtone.Apply`).
   frames, the loudness, the handles) and the sequence under it (`Controls/ClipSequence`: V1 pictures, A1 the video's
   sound, A2 music). Both are custom-drawn controls; their pictures and loudness are taken again only when the clip's
   ends rest.
-- Space plays the clip as it will be written, but with silence in the gaps of the video's sound, as the player gets no
-  times (#2096): `Engines/Media/ClipPreview` runs the same filter graph as the output,
-  the pictures as raw BGRA frames over a pipe and the sound through `ffplay` (when it sits next to Filee's FFmpeg;
-  without it the preview is silent). FFmpeg for the window runs below normal priority.
+- Space plays the clip: `Engines/Media/ClipPreview` builds the pictures and the sound from the same edit with
+  `MediaEncoding.ClipGraphOf`, the pictures as raw BGRA frames over a pipe and the sound through `ffplay` (when it
+  sits next to Filee's FFmpeg; without it the preview is silent). That sound carries no times, so before the music is
+  mixed in, the preview puts silence where more than 0.1 s of the video's sound is missing (#2096); a clip saved at
+  normal speed gets none. FFmpeg for the window runs below normal priority.
 - Save calls `ClipTool.ConversionOf`, which carries the `ClipEdit` in `MediaOptions.Clip`, so the toast, cancel, the
   output rules (`{name}_clip` next to the video) and the history work as for any conversion. `FfmpegConverter`
   copies one plain stretch with `-ss/-to` and `-c copy` (*Fast, no re-encoding*), or encodes the exact cut.
