@@ -187,6 +187,9 @@ zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他�
 - **Linux: the first donut opens at the cursor** (by @hemanthexe, #1905). On Hyprland, the
   first donut after Filee started could open in the top left corner of the screen.
 
+- **The video codec of a preset stays after saving** (by @cre8ive-marketing, #2611). After **Save**, a preset set to AV1
+  or HAP showed H.264 again (VP9 for WebM), and the next save kept that. A Live Photo set to HEVC did the same.
+
 ## 2.8.0
 
 <!-- update
