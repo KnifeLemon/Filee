@@ -458,19 +458,27 @@ public class MediaTests(EngineFixture fx) : IClassFixture<EngineFixture>
         }
     }
 
-    [Theory]
-    [InlineData("wav")]
-    [InlineData("flac")]
-    public async Task A_gsm_recording_cut_inside_its_first_frame_fails(string target)
+    [Fact]
+    public async Task A_gsm_recording_cut_inside_its_first_frame_fails()
     {
         SkipUnlessInstalled();
-        var cut = Path.Combine(fx.NewFolder(), "cut.gsm");
+        var folder = fx.NewFolder();
+        var cut = Path.Combine(folder, "cut.gsm");
         await File.WriteAllBytesAsync(cut, [.. Enumerable.Repeat((byte)0xD5, 32)], TestContext.Current.CancellationToken);
+        var whole = Path.Combine(folder, "whole.gsm");
+        await File.WriteAllBytesAsync(whole, [.. Enumerable.Repeat((byte)0xD5, 33)], TestContext.Current.CancellationToken);
+        var merge = BuiltInData.CreatePresets().Single(p => p.Id == "merge-audio");
 
-        var job = await fx.ConvertAsync([cut], new Preset { TargetFormat = target });
-
-        Assert.Equal(FileState.Failed, Assert.Single(job.Files).State);
-        Assert.Empty(job.Outputs);
+        foreach (var job in new[]
+        {
+            await fx.ConvertAsync([cut], new Preset { TargetFormat = "wav" }),
+            await fx.ConvertAsync([cut], new Preset { TargetFormat = "flac" }),
+            await fx.ConvertAsync([whole, cut], merge),
+        })
+        {
+            Assert.All(job.Files, f => Assert.Equal((FileState.Failed, "error.no_audio"), (f.State, f.ErrorKey)));
+            Assert.Empty(job.Outputs);
+        }
     }
 
     [Theory]
