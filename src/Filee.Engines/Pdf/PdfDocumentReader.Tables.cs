@@ -425,22 +425,48 @@ internal sealed partial class PdfDocumentReader
         if (rows < 2 || columns < 2 || rows * columns > 2500)
             return null;
 
-        // Units of the grid joined where no rule separates them; each group must be a rectangle (a cell).
+        // Units of the grid joined where no rule separates them; each group must be a rectangle (a cell). A side
+        // table open along part of an edge (the rules of its note column stop above an open area) would join
+        // into an L: the join across the open edge is closed with an invisible rule, so the ruled part keeps its
+        // cells and the open area becomes the cell (or cells) under it. An L that no join crosses stays rejected.
+        var groups = new List<List<int>>();
         var owner = new int[rows, columns];
-        var parent = Enumerable.Range(0, rows * columns).ToArray();
-        int Find(int i) => parent[i] == i ? i : parent[i] = Find(parent[i]);
-        for (var r = 0; r < rows; r++)
+        for (var attempt = 0; ; attempt++)
         {
-            for (var c = 0; c < columns; c++)
+            var parent = Enumerable.Range(0, rows * columns).ToArray();
+            int Find(int i) => parent[i] == i ? i : parent[i] = Find(parent[i]);
+            for (var r = 0; r < rows; r++)
             {
-                if (c + 1 < columns && !VerticalEdge(c + 1, r))
-                    parent[Find(r * columns + c)] = Find(r * columns + c + 1);
-                if (r + 1 < rows && !HorizontalEdge(r + 1, c))
-                    parent[Find(r * columns + c)] = Find((r + 1) * columns + c);
+                for (var c = 0; c < columns; c++)
+                {
+                    if (c + 1 < columns && !VerticalEdge(c + 1, r))
+                        parent[Find(r * columns + c)] = Find(r * columns + c + 1);
+                    if (r + 1 < rows && !HorizontalEdge(r + 1, c))
+                        parent[Find(r * columns + c)] = Find((r + 1) * columns + c);
+                }
             }
+            groups = Enumerable.Range(0, rows * columns).GroupBy(Find).Select(g => g.ToList()).ToList();
+            var bad = groups.FirstOrDefault(g => (g.Max(u => u / columns) - g.Min(u => u / columns) + 1)
+                                               * (g.Max(u => u % columns) - g.Min(u => u % columns) + 1) != g.Count);
+            if (bad is null)
+                break;
+            if (attempt >= 8)
+                return null;
+            var (left, right) = (bad.Min(u => u % columns), bad.Max(u => u % columns));
+            var closed = false;
+            for (var b = bad.Min(u => u / columns) + 1; b <= bad.Max(u => u / columns); b++)
+                for (var c = left; c <= right && c < columns; c++)
+                {
+                    if (!bad.Contains((b - 1) * columns + c) || !bad.Contains(b * columns + c) || HorizontalEdge(b, c))
+                        continue;
+                    horizontalRules.Add(new Rule(true, ys[b], xs[c], xs[c + 1], 0.25, "#000000", false, true));
+                    closed = true;
+                }
+            if (!closed)
+                return null;
         }
         var cells = new List<RuledCell>();
-        foreach (var unit in Enumerable.Range(0, rows * columns).GroupBy(Find))
+        foreach (var unit in groups)
         {
             var (top, bottom) = (unit.Min(u => u / columns), unit.Max(u => u / columns));
             var (left, right) = (unit.Min(u => u % columns), unit.Max(u => u % columns));

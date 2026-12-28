@@ -568,4 +568,52 @@ public class PdfTableTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var paragraphs = ReadBack(docx).Sections.SelectMany(s => s.Blocks).OfType<HParagraph>().Select(p => TextOf(p).Trim()).Where(t => t.Length > 0).ToList();
         Assert.Contains("Goods", paragraphs);
     }
+
+    /// <summary>
+    /// A side table open along part of an edge: the rules of its right half stop above an open signature area, so
+    /// units would join into an L. The join across the open edge is closed with an invisible rule and the table is
+    /// detected: the ruled part keeps its cells, the open area becomes the cell under them.
+    /// </summary>
+    [Fact]
+    public async Task An_L_shaped_open_side_is_closed_and_the_table_is_detected()
+    {
+        var dir = fx.NewFolder();
+        var pdf = new PdfBuilder().NewPage();
+        var body = pdf.Font();
+        pdf.Rule(25, 100, 575, 100);
+        pdf.Rule(180, 100, 180, 200);
+        pdf.Rule(290, 100, 290, 270);
+        pdf.Rule(355, 100, 355, 200);
+        pdf.Rule(465, 100, 465, 200);
+        pdf.Rule(25, 180, 575, 180);
+        pdf.Rule(25, 200, 179, 200);
+        pdf.Rule(290, 200, 575, 200);
+        pdf.Rule(425, 200, 425, 220);
+        pdf.Rule(290, 220, 575, 220);
+        pdf.Rule(25, 270, 290, 270);
+        pdf.Line("Freight", 10, body, 30, 112);
+        pdf.Line("Rate", 10, body, 185, 112);
+        pdf.Line("Unit", 10, body, 295, 112);
+        pdf.Line("Prepaid", 10, body, 360, 112);
+        pdf.Line("Collect", 10, body, 470, 112);
+        pdf.Line("Declared", 10, body, 30, 192);
+        pdf.Line("Note text", 10, body, 185, 192);
+        pdf.Line("Total", 10, body, 295, 192);
+        pdf.Line("fine print clause text running across", 10, body, 30, 210);
+        pdf.Line("Number", 10, body, 295, 210);
+        pdf.Line("Date", 10, body, 430, 210);
+        pdf.Line("Signed", 10, body, 295, 240);
+        var docx = await ConvertAsync(pdf.Save(Path.Combine(dir, "open-side.pdf")), "docx");
+
+        ValidPackage(docx);
+        var table = Assert.Single(ReadBack(docx).Sections.SelectMany(s => s.Blocks).OfType<HTable>());
+        var texts = Texts(table);
+        Assert.Equal(4, texts.Length);
+        Assert.Equal(["Freight", "Rate", "Unit", "Prepaid", "Collect"], texts[0]);
+        Assert.Equal(["Declared", "Note text", "Total", "", ""], texts[1]);
+        Assert.Contains("fine print", texts[2][0]);
+        Assert.Equal("Number", texts[2][1]);
+        Assert.Equal("Date", texts[2][^1]);
+        Assert.Equal("Signed", string.Join(' ', texts[3]).Trim());
+    }
 }
