@@ -544,6 +544,11 @@ internal sealed partial class PdfDocumentReader
         var rest = new List<Item>();
         foreach (var picture in pictures)
         {
+            if (picture.Behind)
+            {
+                rest.Add(picture); // floats behind the page's text; never a cell's picture
+                continue;
+            }
             var box = picture.PictureBounds!.Value;
             var center = new PdfPoint((box.Left + box.Right) / 2, (box.Bottom + box.Top) / 2);
             var cell = tables.SelectMany(t => t.Cells)

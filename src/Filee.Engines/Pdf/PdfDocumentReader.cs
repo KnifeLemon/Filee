@@ -233,6 +233,9 @@ internal sealed partial class PdfDocumentReader
         public List<TextLine> Lines { get; } = [];
         public string? PicturePath { get; init; }
         public PdfRectangle? PictureBounds { get; init; }
+
+        /// <summary>The page's text sits on this picture (a watermark or stamp drawn first): it floats behind the text.</summary>
+        public bool Behind { get; init; }
         public RuledTable? Table { get; init; }
 
         private PdfRectangle? Box => PictureBounds ?? Table?.Bounds;
@@ -837,7 +840,7 @@ internal sealed partial class PdfDocumentReader
                     path = Crop(rendered, bounds, content);
                 }
                 if (path is not null)
-                    result.Add(new Item { PicturePath = path, PictureBounds = bounds });
+                    result.Add(new Item { PicturePath = path, PictureBounds = bounds, Behind = SitsUnderText(bounds, content) });
             }
         }
         finally
@@ -845,6 +848,20 @@ internal sealed partial class PdfDocumentReader
             rendered?.Dispose();
         }
         return result;
+
+        /// <summary>
+        /// True when the page's words sit on the picture (a watermark or a stamp drawn first, the text over it): as an
+        /// inline picture it would push those words apart, so it floats behind the text instead.
+        /// </summary>
+        static bool SitsUnderText(PdfRectangle bounds, PageContent content)
+        {
+            IEnumerable<PdfRectangle> Boxes() => content.Items
+                .SelectMany(i => i.Lines.Select(l => new PdfRectangle(l.Left, l.Bottom, l.Right, l.Top))
+                    .Concat((i.Table?.Cells ?? []).SelectMany(c => c.Words)
+                        .Select(w => new PdfRectangle(w.Left, w.Bottom, w.Right, w.Top))));
+            var covered = Boxes().Sum(l => Intersection(l, bounds));
+            return covered > 200 && covered > 0.15 * bounds.Width * bounds.Height;
+        }
     }
 
     /// <summary>A DCT (JPEG) stream in grey or RGB without a decode array: the bytes are a JPEG file as they are.</summary>
@@ -1027,7 +1044,8 @@ internal sealed partial class PdfDocumentReader
                 Item? previous = null;
                 foreach (var item in page.Items)
                 {
-                    blocks.Add(item.IsPicture ? PictureParagraph(item, previous)
+                    blocks.Add(item.IsPicture ? item.Behind ? BehindPictureParagraph(item, page)
+                                          : PictureParagraph(item, previous)
                         : item.IsTable ? TableBlock(item, lineRatio)
                         : TextParagraph(item, previous, headingLevels, lineRatio));
                     previous = item;
@@ -1113,6 +1131,23 @@ internal sealed partial class PdfDocumentReader
     }
 
     private static HParagraph PictureParagraph(Item item, Item? previous) => PictureParagraph([item], previous, double.MaxValue);
+
+    /// <summary>
+    /// A picture the page's words sit on (a watermark, a stamp drawn first): floats behind the text, anchored to its
+    /// place on the paper from an empty paragraph that pushes nothing.
+    /// </summary>
+    private static HParagraph BehindPictureParagraph(Item item, PageContent page)
+    {
+        var bounds = item.PictureBounds!.Value;
+        var paragraph = new HParagraph { MarkFormat = new HCharFormat(Size: 100) };
+        paragraph.Inlines.Add(new HImage(item.PicturePath!)
+        {
+            Width = Hwp(bounds.Width),
+            Height = Hwp(bounds.Height),
+            Anchor = new HAnchor("PAPER", "LEFT", Hwp(bounds.Left), "PAPER", "TOP", Hwp(page.Height - bounds.Top), "BEHIND_TEXT", AllowOverlap: true),
+        });
+        return paragraph;
+    }
 
     /// <summary>
     /// A paragraph with pictures side by side (one on the page, more in a table cell), shrunk together to fit in

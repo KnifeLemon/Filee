@@ -932,4 +932,39 @@ public class PdfReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [InlineData("T3Font_2", null)]
     public void Font_names_become_families(string postScript, string? family) =>
         Assert.Equal(family, PdfDocumentReader.FontFamily(postScript));
+
+    /// <summary>
+    /// A watermark the page's words sit on (drawn first, the text over it) floats behind the text anchored to its
+    /// place on the paper: as an inline picture it would push the words of the page apart.
+    /// </summary>
+    [Fact]
+    public async Task A_picture_the_text_sits_on_floats_behind_the_text()
+    {
+        var folder = fx.NewFolder();
+        var pdf = new PdfBuilder().NewPage();
+        var body = pdf.Font();
+        pdf.Picture(PdfBuilder.Photo(folder, "watermark.png", MagickFormat.Png, 300, 120), 100, 100, 300, 120);
+        for (var y = 110; y <= 206; y += 12)
+            pdf.Line("Watermarked goods line of text across the picture", 10, body, 110, y);
+        pdf.Line("Text below the picture.", 10, body, 50, 260);
+        var docx = await ConvertAsync(pdf.Save(Path.Combine(folder, "watermark.pdf")), "docx");
+
+        ValidPackage(docx);
+        var model = ReadBack(docx);
+        var pictures = model.Sections.SelectMany(s => s.Blocks).OfType<HParagraph>()
+            .SelectMany(p => p.Inlines).OfType<HImage>().ToList();
+        var watermark = Assert.Single(pictures);
+        var anchor = watermark.Anchor;
+        Assert.NotNull(anchor);
+        Assert.Equal("BEHIND_TEXT", anchor.Wrap);
+        Assert.True(anchor.AllowOverlap);
+        Assert.Equal("PAPER", anchor.HorizontalRelativeTo);
+        Assert.Equal(10000, anchor.HorizontalOffset);
+        Assert.Equal((842 - 742) * 100, anchor.VerticalOffset); // distance from the paper top
+        Assert.Equal((30000, 12000), (watermark.Width, watermark.Height));
+        // The watermark pushes no text: it hangs out of an empty paragraph.
+        Assert.All(model.Sections.SelectMany(s => s.Blocks).OfType<HParagraph>()
+            .Where(p => p.Inlines.OfType<HImage>().Any()), p => Assert.Equal(0, TextOf(p).Trim().Length));
+        Assert.Contains("Text below the picture.", model.Sections.SelectMany(s => s.Blocks).OfType<HParagraph>().Select(TextOf));
+    }
 }
