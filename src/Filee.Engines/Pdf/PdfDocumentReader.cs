@@ -1047,12 +1047,18 @@ internal sealed partial class PdfDocumentReader
             }
             else
             {
+                // The floating pictures hang out of paragraphs at the page's top: the pages flow without explicit
+                // breaks, so from further down they could drift onto the next page (and take their anchored place,
+                // which is relative to the page, with them).
+                var floats = page.Items.Where(i => i.IsPicture && (i.Behind || i.OnTable)).ToList();
+                foreach (var item in floats)
+                    blocks.Add(FloatPictureParagraph(item, page, item.OnTable ? "IN_FRONT_OF_TEXT" : "BEHIND_TEXT"));
                 Item? previous = null;
                 foreach (var item in page.Items)
                 {
-                    blocks.Add(item.IsPicture ? item.OnTable ? FloatPictureParagraph(item, page, "IN_FRONT_OF_TEXT")
-                                          : item.Behind ? FloatPictureParagraph(item, page, "BEHIND_TEXT")
-                                          : PictureParagraph(item, previous)
+                    if (floats.Contains(item))
+                        continue;
+                    blocks.Add(item.IsPicture ? PictureParagraph(item, previous)
                         : item.IsTable ? TableBlock(item, lineRatio)
                         : TextParagraph(item, previous, headingLevels, lineRatio));
                     previous = item;
@@ -1166,10 +1172,14 @@ internal sealed partial class PdfDocumentReader
         var (left, right) = (pictures.Min(p => p.Left), pictures.Max(p => p.Right));
         var first = pictures[0];
         var paragraph = new HParagraph();
+        var containerWidth = first.ContainerRight - first.ContainerLeft;
+        var snug = Math.Max(6, containerWidth * 0.05);
+        var free = right - left < containerWidth * 0.9;
         var containerCenter = (first.ContainerLeft + first.ContainerRight) / 2;
-        var centered = Math.Abs((left + right) / 2 - containerCenter) < Math.Max(6, (first.ContainerRight - first.ContainerLeft) * 0.05)
-                       && right - left < (first.ContainerRight - first.ContainerLeft) * 0.9;
-        paragraph.Format = new HParaFormat(Align: centered ? HAlign.Center : HAlign.Left, Before: SpaceBefore(pictures.MaxBy(p => p.Top)!, previous), After: 0,
+        var centered = Math.Abs((left + right) / 2 - containerCenter) < snug && free;
+        // A picture that hugs the right edge of its container (a stamp, a QR code in a cell's corner) stays there.
+        var righted = !centered && free && Math.Abs(first.ContainerRight - right) < snug;
+        paragraph.Format = new HParaFormat(Align: centered ? HAlign.Center : righted ? HAlign.Right : HAlign.Left, Before: SpaceBefore(pictures.MaxBy(p => p.Top)!, previous), After: 0,
             // Word's single line spacing (130 % in the model): a smaller multiple would cut off the top of the picture.
             LineSpacing: new HLineSpacing(HLineSpacingKind.Percent, 130));
         var widths = pictures.Sum(p => p.Width);

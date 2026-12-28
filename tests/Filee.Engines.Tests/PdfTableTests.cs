@@ -488,6 +488,29 @@ public class PdfTableTests(EngineFixture fx) : IClassFixture<EngineFixture>
         HwpxAssert.RenderWithRhwp(fx, hwpx, "pdf-table-pictures");
     }
 
+    /// <summary>A picture that hugs the right edge of its cell (a stamp, a QR code in the corner) stays right aligned.</summary>
+    [Fact]
+    public async Task A_picture_hugging_the_right_of_its_cell_stays_right_aligned()
+    {
+        var dir = fx.NewFolder();
+        var pdf = new PdfBuilder().NewPage();
+        double[] xs = [50, 300, 545];
+        double[] ys = [100, 240, 380];
+        foreach (var y in ys)
+            pdf.Rule(xs[0], y, xs[^1], y);
+        foreach (var x in xs)
+            pdf.Rule(x, ys[0], x, ys[^1]);
+        Cell(pdf, "Left", xs[0], ys[0]);
+        Cell(pdf, "Mark", xs[1], ys[0]);
+        Cell(pdf, "A", xs[0], ys[1]);
+        pdf.Picture(PdfBuilder.Photo(dir, "qr.png", MagickFormat.Png, 60, 60), 485, 250, 60, 60);
+        var docx = await ConvertAsync(pdf.Save(Path.Combine(dir, "right-picture.pdf")), "docx");
+
+        var table = Assert.Single(ReadBack(docx).Sections.SelectMany(s => s.Blocks).OfType<HTable>());
+        var paragraph = Assert.Single(Paragraphs(table.Rows[1].Cells[^1].Blocks).Where(p => p.Inlines.OfType<HImage>().Any()));
+        Assert.Equal(HAlign.Right, paragraph.Format.Align);
+    }
+
     [Fact]
     public async Task Boxes_underlines_and_empty_grids_stay_text()
     {

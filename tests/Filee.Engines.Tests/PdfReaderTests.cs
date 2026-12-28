@@ -962,9 +962,12 @@ public class PdfReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal(10000, anchor.HorizontalOffset);
         Assert.Equal((842 - 742) * 100, anchor.VerticalOffset); // distance from the paper top
         Assert.Equal((30000, 12000), (watermark.Width, watermark.Height));
-        // The watermark pushes no text: it hangs out of an empty paragraph.
+        // The watermark pushes no text: it hangs out of an empty paragraph at the top of the page, so it stays on
+        // its page however the text flows.
         Assert.All(model.Sections.SelectMany(s => s.Blocks).OfType<HParagraph>()
             .Where(p => p.Inlines.OfType<HImage>().Any()), p => Assert.Equal(0, TextOf(p).Trim().Length));
+        var first = Assert.IsType<HParagraph>(Assert.Single(model.Sections).Blocks[0]);
+        Assert.NotNull(first.Inlines.OfType<HImage>().Single());
         Assert.Contains("Text below the picture.", model.Sections.SelectMany(s => s.Blocks).OfType<HParagraph>().Select(TextOf));
     }
 
@@ -992,7 +995,11 @@ public class PdfReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
 
         ValidPackage(docx);
         var model = ReadBack(docx);
-        var table = Assert.Single(model.Sections.SelectMany(s => s.Blocks).OfType<HTable>());
+        var blocks = model.Sections.SelectMany(s => s.Blocks).ToList();
+        // The stamp hangs from the page's first block, so it stays on its page however the text flows.
+        Assert.NotNull(Assert.IsType<HParagraph>(blocks[0]).Inlines.OfType<HImage>().SingleOrDefault());
+        var table = Assert.IsType<HTable>(blocks[1]);
+        Assert.Single(model.Sections.SelectMany(s => s.Blocks).OfType<HTable>());
         Assert.Equal([["A", "B"], ["C", "D"]], table.Rows
             .Select(r => r.Cells.Select(c => string.Concat(Paragraphs(c.Blocks).Select(TextOf)).Trim()).ToArray()).ToArray());
         var stamp = Assert.Single(model.Sections.SelectMany(s => s.Blocks).OfType<HParagraph>()
