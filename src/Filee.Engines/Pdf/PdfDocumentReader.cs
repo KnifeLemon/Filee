@@ -236,6 +236,12 @@ internal sealed partial class PdfDocumentReader
 
         /// <summary>The page's text sits on this picture (a watermark or stamp drawn first): it floats behind the text.</summary>
         public bool Behind { get; init; }
+
+        /// <summary>
+        /// The picture lies across a ruled table's cells without belonging to one (a stamp set over the table): it
+        /// floats in front of the table at its place on the paper, since any cell would push it out of place.
+        /// </summary>
+        public bool OnTable { get; set; }
         public RuledTable? Table { get; init; }
 
         private PdfRectangle? Box => PictureBounds ?? Table?.Bounds;
@@ -1044,7 +1050,8 @@ internal sealed partial class PdfDocumentReader
                 Item? previous = null;
                 foreach (var item in page.Items)
                 {
-                    blocks.Add(item.IsPicture ? item.Behind ? BehindPictureParagraph(item, page)
+                    blocks.Add(item.IsPicture ? item.OnTable ? FloatPictureParagraph(item, page, "IN_FRONT_OF_TEXT")
+                                          : item.Behind ? FloatPictureParagraph(item, page, "BEHIND_TEXT")
                                           : PictureParagraph(item, previous)
                         : item.IsTable ? TableBlock(item, lineRatio)
                         : TextParagraph(item, previous, headingLevels, lineRatio));
@@ -1133,10 +1140,10 @@ internal sealed partial class PdfDocumentReader
     private static HParagraph PictureParagraph(Item item, Item? previous) => PictureParagraph([item], previous, double.MaxValue);
 
     /// <summary>
-    /// A picture the page's words sit on (a watermark, a stamp drawn first): floats behind the text, anchored to its
-    /// place on the paper from an empty paragraph that pushes nothing.
+    /// A picture that keeps its place on the paper (a watermark the words sit on, a stamp set over a table): floats
+    /// <paramref name="wrap"/>-anchored to its place from an empty paragraph that pushes nothing.
     /// </summary>
-    private static HParagraph BehindPictureParagraph(Item item, PageContent page)
+    private static HParagraph FloatPictureParagraph(Item item, PageContent page, string wrap)
     {
         var bounds = item.PictureBounds!.Value;
         var paragraph = new HParagraph { MarkFormat = new HCharFormat(Size: 100) };
@@ -1144,7 +1151,7 @@ internal sealed partial class PdfDocumentReader
         {
             Width = Hwp(bounds.Width),
             Height = Hwp(bounds.Height),
-            Anchor = new HAnchor("PAPER", "LEFT", Hwp(bounds.Left), "PAPER", "TOP", Hwp(page.Height - bounds.Top), "BEHIND_TEXT", AllowOverlap: true),
+            Anchor = new HAnchor("PAPER", "LEFT", Hwp(bounds.Left), "PAPER", "TOP", Hwp(page.Height - bounds.Top), wrap, AllowOverlap: true),
         });
         return paragraph;
     }

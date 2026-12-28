@@ -554,7 +554,14 @@ internal sealed partial class PdfDocumentReader
             var cell = tables.SelectMany(t => t.Cells)
                 .FirstOrDefault(c => Inside(c.Bounds, center) && Intersection(c.Bounds, box) >= 0.5 * Area(box));
             if (cell is null)
+            {
+                // A stamp set over the table crosses the cells (the SURRENDER stamp of a bill of lading): no cell
+                // holds it, and as a paragraph it would drop out of the table to the reading order's place. It
+                // floats over the table at its place on the paper instead.
+                if (tables.Any(t => Inside(t.Bounds, center)))
+                    picture.OnTable = true;
                 rest.Add(picture);
+            }
             else
                 cell.Pictures.Add(picture);
         }
