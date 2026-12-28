@@ -517,4 +517,55 @@ public class PdfTableTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var texts = blocks.OfType<HParagraph>().Select(p => TextOf(p).Trim()).Where(t => t.Length > 0).ToList();
         Assert.Equal(["Note", "A box drawn around a note is no table, even with a rule under its title line.", "Important words", "Chart axis label"], texts);
     }
+
+    /// <summary>
+    /// A form's goods area: the column rules span only the boxed header band and hang in the air above an open body.
+    /// The band stays a row of its own (with the row under the top rule as its title row), the open body becomes the
+    /// cell (or cells) under it: a hanging rule that no body word runs through is extended to the closing rule, one
+    /// that body text reads across stays where it is, and none of them draws a border in the body, where the PDF
+    /// drew none.
+    /// </summary>
+    [Fact]
+    public async Task A_header_band_of_hanging_rules_bounds_an_open_body()
+    {
+        var dir = fx.NewFolder();
+        var pdf = new PdfBuilder().NewPage();
+        var body = pdf.Font();
+        pdf.Rule(25, 100, 575, 100);
+        pdf.Line("Goods", 10, body, 30, 108);
+        pdf.Rule(25, 110, 575, 110);
+        pdf.Rule(120, 110, 120, 130);
+        pdf.Rule(290, 110, 290, 130);
+        pdf.Rule(450, 110, 450, 130);
+        pdf.Line("Marks", 10, body, 30, 122);
+        pdf.Line("Units", 10, body, 125, 122);
+        pdf.Line("Description", 10, body, 295, 122);
+        pdf.Line("Weight", 10, body, 455, 122);
+        pdf.Line("ABCDEF", 10, body, 105, 140); // runs across the hanging rule at 120
+        pdf.Line("more free text", 10, body, 280, 155); // runs across the hanging rule at 290
+        pdf.Line("1.500", 10, body, 460, 140); // leaves the rule at 450 clear, so it is extended
+        pdf.Rule(25, 200, 575, 200);
+        var docx = await ConvertAsync(pdf.Save(Path.Combine(dir, "hanging.pdf")), "docx");
+
+        ValidPackage(docx);
+        var table = Assert.Single(ReadBack(docx).Sections.SelectMany(s => s.Blocks).OfType<HTable>());
+        var texts = Texts(table);
+        Assert.Equal(2, texts.Length);
+        Assert.Equal(["Marks", "Units", "Description", "Weight"], texts[0]);
+        Assert.Equal(2, texts[1].Length);
+        Assert.Contains("ABCDEF", texts[1][0]);
+        Assert.Contains("more free text", texts[1][0]);
+        Assert.Equal("1.500", texts[1][1]);
+        // The extended rules draw no borders in the body, where the PDF drew none, and the header band keeps the
+        // borders its rules drew.
+        var borders = table.Rows[1].Cells[1].Borders;
+        Assert.Equal(HBorderStyle.None, borders?.Left.Style);
+        Assert.Equal(HBorderStyle.None, borders?.Right.Style);
+        Assert.Equal(HBorderStyle.None, borders?.Top.Style);
+        Assert.Equal(HBorderStyle.Solid, borders?.Bottom.Style);
+        Assert.Equal(HBorderStyle.Solid, table.Rows[0].Cells[1].Borders?.Left.Style);
+        // The row under the top rule keeps its own paragraph above the table.
+        var paragraphs = ReadBack(docx).Sections.SelectMany(s => s.Blocks).OfType<HParagraph>().Select(p => TextOf(p).Trim()).Where(t => t.Length > 0).ToList();
+        Assert.Contains("Goods", paragraphs);
+    }
 }
