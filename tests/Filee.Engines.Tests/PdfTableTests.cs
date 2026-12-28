@@ -507,7 +507,7 @@ public class PdfTableTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var docx = await ConvertAsync(pdf.Save(Path.Combine(dir, "right-picture.pdf")), "docx");
 
         var table = Assert.Single(ReadBack(docx).Sections.SelectMany(s => s.Blocks).OfType<HTable>());
-        var paragraph = Assert.Single(Paragraphs(table.Rows[1].Cells[^1].Blocks).Where(p => p.Inlines.OfType<HImage>().Any()));
+        var paragraph = Assert.Single(Paragraphs(table.Rows[1].Cells[^1].Blocks), p => p.Inlines.OfType<HImage>().Any());
         Assert.Equal(HAlign.Right, paragraph.Format.Align);
     }
 
