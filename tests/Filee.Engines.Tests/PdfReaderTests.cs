@@ -134,6 +134,27 @@ public class PdfReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Contains(Text("Left first") + "\r\n\r\n" + Text("Left second"), text);
     }
 
+    [Fact]
+    public async Task A_tall_glyph_box_in_a_lower_line_does_not_put_it_before_the_line_above()
+    {
+        // #1829: the formula letters of the WPS PDF have font boxes reaching far above their glyphs; the top of the
+        // line box put "(3)" before "(2)" above it.
+        var dir = fx.NewFolder();
+        var pdf = new PdfBuilder().NewPage();
+        var body = pdf.Font();
+        pdf.Line("(1) First question", 12, body, 50, 100);
+        pdf.Line("(2) Second question", 12, body, 50, 120);
+        pdf.Line("(3) Third question with a tall glyph", 12, body, 50, 140);
+        pdf.Line("(", 60, body, 50 + pdf.Width("(3) Third question with a tall glyph", 12, body) + 4, 140);
+        var path = pdf.Save(Path.Combine(dir, "tall.pdf"));
+
+        var text = await File.ReadAllTextAsync(await ConvertAsync(path, "txt"), TestContext.Current.CancellationToken);
+
+        var order = new[] { "(1) First", "(2) Second", "(3) Third" }.Select(s => text.IndexOf(s, StringComparison.Ordinal)).ToList();
+        Assert.All(order, index => Assert.True(index >= 0, text));
+        Assert.Equal(order.OrderBy(i => i), order);
+    }
+
     /// <summary>
     /// Page 5 of the RFP in #38: a schedule laid out with tab stops, an address block of short lines, and a form whose
     /// labels are short and long.
