@@ -598,4 +598,16 @@ public class MarkdownTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.True(paragraphs[2].List!.Numbered);
         Assert.Equal("plain item", Text(paragraphs[2]));
     }
+
+    [Fact]
+    public void Numbered_task_list_items_keep_their_numbers()
+    {
+        var paragraphs = ReadParagraphs("""
+            1. [ ] open task
+            2. [x] done task
+            """, fx.NewFolder());
+
+        Assert.Equal(["☐ open task", "☑ done task"], paragraphs.Select(Text));
+        Assert.All(paragraphs, p => Assert.True(p.List!.Numbered));
+    }
 }
