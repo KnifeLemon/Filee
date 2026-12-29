@@ -1672,6 +1672,9 @@ internal static class SettingsMigrations
         // v164: DVD rips' picture subtitles (.idx, #2057) learn the subtitles donut; custom claims stay put.
         if (from < 164)
             changed |= LearnExtensions(profiles, out _, ["idx"]);
+        // v165: "Cover art" (#2260), after "Shift dates" as in a new library; donuts already there stay as they are.
+        if (from < 165 && presets.All(p => p.Id != BuiltInData.CoverArtId))
+            changed |= AddLikeNewLibrary(presets, BuiltInData.CoverArtId);
         return changed;
     }
 

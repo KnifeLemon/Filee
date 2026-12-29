@@ -193,6 +193,10 @@ public sealed class PresetAvailability
             return formats.Any(f => f.Category == FormatCategory.Image && ExifTool.Writes(f.Id)) ? new(PresetUse.Usable, null)
                 : formats.Any(f => f.Category == FormatCategory.Image) ? new(PresetUse.Unusable, _loc["error.unsupported_source"])
                 : new(PresetUse.Unusable, _loc["error.images_only"]);
+        if (preset.IsCoverArtTool)
+            return formats.Any(f => f.Id is "mp3" or "m4a" or "flac")
+                ? new(PresetUse.Usable, null)
+                : new(PresetUse.Unusable, _loc["error.unsupported_source"]);
 
         if (preset.IsTool)
         {

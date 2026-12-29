@@ -19,7 +19,7 @@ public partial class BackFaceTests
         ["text"] = (["to-pdf", "to-hwpx", "to-hwp", "to-docx", "to-html", "to-txt"], ["translate", "to-md", "to-odt", "merge-pdf", "zip-all"]),
         ["ebooks"] = (["to-pdf", "to-epub", "to-docx", "to-txt", "to-azw3", "to-kepub"], ["translate", "to-md", "zip-all"]),
         ["video"] = (["to-mp4", "mp4-720", "to-mov", "to-gif", "to-mp3", "caption-video"], ["tool-clip", "crop-video", "compress-video", "merge-videos", "remove-metadata", "mp4-av1", "extract-frames-png", "zip-all"]),
-        ["audio"] = (["to-mp3", "mp3-128", "to-m4a", "to-wav", "caption-video"], ["compress-audio", "merge-audio", "remove-metadata", "to-alac", "zip-all"]),
+        ["audio"] = (["to-mp3", "mp3-128", "to-m4a", "to-wav", "caption-video"], ["compress-audio", "merge-audio", "tool-cover-art", "remove-metadata", "to-alac", "zip-all"]),
         ["subtitles"] = (["to-srt", "to-vtt"], ["zip-all"]),
         ["embroidery"] = (["to-dst", "to-jef", "to-pes", "to-png", "to-pdf", "to-svg"], ["to-jpg", "to-webp", "to-tiff", "to-dxf", "zip-all"]),
         ["vector"] = (["to-png", "to-pdf", "to-svg", "to-jpg", "to-webp"], ["to-tiff", "to-ico", "to-icns", "to-dxf", "zip-all"]),
@@ -41,7 +41,7 @@ public partial class BackFaceTests
             "zip-all" => 'B',
             "tool-crop" or "rotate" or "remove-background" or "merge-images" or "compress-image" or "half-size"
                 or "tool-image-edit" or "pdf-edit" or "pdf-split" or "compress-pdf" or "remove-metadata"
-                or "tool-clip" or "compress-video" or "merge-videos" or "compress-audio" or "merge-audio" or "translate" => 'E',
+                or "tool-clip" or "compress-video" or "merge-videos" or "compress-audio" or "merge-audio" or "tool-cover-art" or "translate" => 'E',
             "merge-pdf" when p.Key == "pdf" => 'E',
             _ => 'V',
         });

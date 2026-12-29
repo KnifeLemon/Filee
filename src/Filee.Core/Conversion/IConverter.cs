@@ -72,11 +72,16 @@ namespace Filee.Core.Conversion;
 /// The edge lays an electronic invoice out as a page. It is used only for a file that is one (<see cref="IInvoiceCheck"/>):
 /// other files of the same format are data, and their routes don't know the edge.
 /// </param>
+/// <param name="Cover">
+/// The edge changes a sound file's cover picture in a copy of it, everything else left as it is
+/// (<see cref="Presets.Preset.CoverEdit"/>). It is never part of an ordinary route, and with
+/// <see cref="RoutePlanner.Plan"/> asking for it it is the whole route.
+/// </param>
 public readonly record struct ConversionEdge(
     string From, string To, int Cost = 10, bool ImageSourcesOnly = false, bool NotForImageSources = false,
     bool DirectOnly = false, bool FrameSequence = false, bool Unshaped = false, bool MotionPhoto = false, bool LivePhoto = false,
     bool Ocr = false, bool Caption = false, bool Translate = false, bool Metadata = false, bool Upscale = false,
-    IReadOnlyList<string>? Sources = null, bool Invoice = false);
+    IReadOnlyList<string>? Sources = null, bool Invoice = false, bool Cover = false);
 
 /// <summary>
 /// A conversion an engine refuses with a reason the user can act on, shown in their language (the file's

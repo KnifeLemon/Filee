@@ -1,0 +1,179 @@
+<!-- "Cover art" (#2260): current cover (or stack of up to 3 covers) on the left, drop/choose area or chosen picture on
+     the right, Replace the original + Remove cover / Cancel / Save in the footer. -->
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Filee.App.ViewModels"
+        xmlns:views="using:Filee.App.Views"
+        x:Class="Filee.App.Views.CoverArtWindow"
+        x:DataType="vm:CoverArtViewModel"
+        Title="{DynamicResource preset.cover_art}"
+        Icon="avares://Filee/Assets/Icons/filee.ico"
+        Width="562" MinWidth="562" SizeToContent="Height" CanResize="False"
+        WindowStartupLocation="CenterScreen"
+        DragDrop.AllowDrop="True">
+  <Window.Styles>
+    <Style Selector="Border#DropArea.drag-over">
+      <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+    </Style>
+    <Style Selector="Button.clear-cover">
+      <Setter Property="Background" Value="#99000000" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Foreground" Value="#FFFFFF" />
+      <Setter Property="CornerRadius" Value="999" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Width" Value="26" />
+      <Setter Property="Height" Value="26" />
+    </Style>
+    <Style Selector="Button.clear-cover:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#CC000000" />
+    </Style>
+    <Style Selector="Button.clear-cover:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="#E6000000" />
+    </Style>
+  </Window.Styles>
+
+  <Grid RowDefinitions="Auto,Auto">
+    <StackPanel Grid.Row="0" Margin="20,18,20,16" Spacing="14">
+      <TextBlock Classes="h2" Text="{DynamicResource preset.cover_art}" />
+
+      <!-- First song name + pill with remaining song count. -->
+      <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="10" Padding="14,10">
+        <DockPanel LastChildFill="True">
+          <Border x:Name="SongsPill" DockPanel.Dock="Right" Margin="10,0,0,0"
+                  Background="{DynamicResource SurfaceBrush}" CornerRadius="999" Padding="9,2"
+                  VerticalAlignment="Center"
+                  IsVisible="{Binding SongsText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+            <TextBlock Text="{Binding SongsText}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+          </Border>
+          <TextBlock x:Name="FileNameText" Text="{Binding FileName}" FontWeight="SemiBold"
+                     TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                     ToolTip.Tip="{Binding FilePath}" />
+        </DockPanel>
+      </Border>
+
+      <!-- Now -> New squares and their captions. -->
+      <Grid ColumnDefinitions="240,*,240" RowDefinitions="Auto,240,Auto">
+        <TextBlock Grid.Row="0" Grid.Column="0" Classes="caption" Text="{DynamicResource cover.now}" Margin="0,0,0,6" />
+        <TextBlock Grid.Row="0" Grid.Column="2" Classes="caption" Text="{DynamicResource cover.new}" Margin="0,0,0,6" />
+
+        <!-- Now square: single cover, stacked covers, or muted "No cover". -->
+        <Border x:Name="NowBox" Grid.Row="1" Grid.Column="0" Width="240" Height="240" CornerRadius="10"
+                Background="{DynamicResource SurfaceAltBrush}" ClipToBounds="True"
+                AutomationProperties.Name="{Binding NowAccessibleName}">
+          <Grid>
+            <Image x:Name="NowSingleImage" Source="{Binding NowCover}" Stretch="Uniform"
+                   IsVisible="{Binding HasSingleNowCover}"
+                   AutomationProperties.Name="{Binding NowAccessibleName}" />
+            <ItemsControl x:Name="NowStack" ItemsSource="{Binding StackItems}"
+                          IsVisible="{Binding HasCoverStack}"
+                          Width="{Binding StackSize}" Height="{Binding StackSize}"
+                          HorizontalAlignment="Center" VerticalAlignment="Center">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <Canvas />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.Styles>
+                <Style Selector="ContentPresenter" x:DataType="vm:CoverStackItem">
+                  <Setter Property="Canvas.Left" Value="{Binding Left}" />
+                  <Setter Property="Canvas.Top" Value="{Binding Top}" />
+                </Style>
+              </ItemsControl.Styles>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="vm:CoverStackItem">
+                  <Border Width="130" Height="130" CornerRadius="8" BoxShadow="0 2 8 0 #30000000">
+                    <Border CornerRadius="8" ClipToBounds="True" Background="{DynamicResource SurfaceBrush}">
+                      <Image Source="{Binding Image}" Stretch="UniformToFill" />
+                    </Border>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock x:Name="NoCoverText" Text="{DynamicResource cover.no_cover}" Classes="muted"
+                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                       TextWrapping="Wrap" TextAlignment="Center" Margin="16"
+                       IsVisible="{Binding ShowNoCover}" />
+          </Grid>
+        </Border>
+
+        <TextBlock x:Name="ArrowText" Grid.Row="1" Grid.Column="1" Text="{Binding Arrow}" FontSize="20"
+                   Foreground="{DynamicResource TextSecondaryBrush}"
+                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+
+        <!-- New square: dashed drop area or chosen picture with clear button. -->
+        <Grid x:Name="NewSquare" Grid.Row="1" Grid.Column="2" Width="240" Height="240"
+              AutomationProperties.Name="{Binding NewAccessibleName}">
+          <Border x:Name="DropArea" CornerRadius="10" Background="{DynamicResource AccentFaintBrush}" ClipToBounds="True"
+                  IsVisible="{Binding Picture, Converter={x:Static ObjectConverters.IsNull}}">
+            <Grid>
+              <Rectangle x:Name="DropBorder" RadiusX="10" RadiusY="10" Margin="0.75"
+                         Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.5" StrokeDashArray="4,3"
+                         IsHitTestVisible="False" />
+              <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="10" Margin="16">
+                <PathIcon x:Name="DropIcon" Width="32" Height="32" HorizontalAlignment="Center"
+                          Foreground="{DynamicResource AccentStrongBrush}" />
+                <TextBlock Text="{DynamicResource cover.drop}" TextWrapping="Wrap" TextAlignment="Center" />
+                <Button x:Name="ChooseButton" Content="{DynamicResource cover.choose}"
+                        HorizontalAlignment="Center" Click="ChooseClick" />
+              </StackPanel>
+            </Grid>
+          </Border>
+
+          <Border x:Name="ChosenBox" CornerRadius="10" Background="{DynamicResource SurfaceAltBrush}" ClipToBounds="True"
+                  IsVisible="{Binding Picture, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <Grid>
+              <Image x:Name="NewImage" Source="{Binding Picture}" Stretch="Uniform"
+                     AutomationProperties.Name="{Binding NewAccessibleName}" />
+              <Button x:Name="ClearButton" Classes="clear-cover" HorizontalAlignment="Right" VerticalAlignment="Top"
+                      Margin="8" Command="{Binding ClearPictureCommand}"
+                      ToolTip.Tip="{DynamicResource cover.clear}"
+                      AutomationProperties.Name="{DynamicResource cover.clear}">
+                <PathIcon Data="{StaticResource Icon.Close}" Width="12" Height="12" Foreground="#FFFFFF" />
+              </Button>
+            </Grid>
+          </Border>
+
+          <!-- Highlight when dragging a replacement file over an already chosen picture. -->
+          <Border x:Name="DragOverlay" CornerRadius="10" Background="{DynamicResource AccentSoftBrush}"
+                  IsVisible="False" IsHitTestVisible="False">
+            <Rectangle RadiusX="10" RadiusY="10" Margin="1" Stroke="{DynamicResource AccentBrush}"
+                       StrokeThickness="2" StrokeDashArray="4,3" />
+          </Border>
+        </Grid>
+
+        <!-- Captions below each square. -->
+        <TextBlock x:Name="NowCaptionText" Grid.Row="2" Grid.Column="0" Classes="caption" Margin="0,12,0,0"
+                   Text="{Binding NowCaption}" TextWrapping="Wrap" />
+        <StackPanel Grid.Row="2" Grid.Column="2" Margin="0,12,0,0" Spacing="2">
+          <TextBlock x:Name="NewCaptionText" Classes="caption" Text="{Binding NewCaption}" TextWrapping="Wrap" />
+          <TextBlock x:Name="NewShrunkText" Classes="caption" Text="{Binding NewShrunkCaption}" TextWrapping="Wrap"
+                     IsVisible="{Binding NewShrunkCaption, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        </StackPanel>
+      </Grid>
+
+      <TextBlock Classes="caption" Text="{DynamicResource cover.unchanged}" TextWrapping="Wrap" />
+
+      <TextBlock x:Name="ErrorText" Classes="caption danger" Text="{Binding Error}" TextWrapping="Wrap"
+                 AutomationProperties.LiveSetting="Assertive"
+                 IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+    </StackPanel>
+
+    <!-- Footer: single row when translations fit, wraps buttons to a second row when long. -->
+    <Border x:Name="Footer" Grid.Row="1" Padding="20,12" BorderThickness="0,1,0,0"
+            BorderBrush="{DynamicResource SubtleBorderBrush}" Background="{DynamicResource SurfaceBrush}">
+      <views:CoverFooterPanel ColumnSpacing="12" RowSpacing="10">
+        <CheckBox x:Name="ReplaceBox" Content="{DynamicResource metadata.replace}"
+                  IsChecked="{Binding ReplaceOriginal}"
+                  ToolTip.Tip="{DynamicResource metadata.replace_hint}" />
+        <WrapPanel x:Name="FooterButtons" Orientation="Horizontal" ItemSpacing="8" LineSpacing="8"
+                   HorizontalAlignment="Right">
+          <Button x:Name="RemoveButton" Content="{DynamicResource cover.remove}" Command="{Binding RemoveCommand}" />
+          <Button x:Name="CancelButton" Content="{DynamicResource common.cancel}" IsCancel="True"
+                  Command="{Binding CloseCommand}" />
+          <Button x:Name="SaveButton" Classes="accent" Content="{Binding SaveText}" IsDefault="True"
+                  Command="{Binding SaveCommand}" />
+        </WrapPanel>
+      </views:CoverFooterPanel>
+    </Border>
+  </Grid>
+</Window>
