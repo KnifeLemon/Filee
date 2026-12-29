@@ -97,6 +97,7 @@ internal static class SharedPresetVersions
         ["presets[].pdf.footerRight"] = Next,
         ["presets[].model"] = Next,
         ["presets[].model.meshQuality"] = Next,
+        ["presets[].model.fileUnit"] = Next,
         // The logo watermark (#2093).
         ["presets[].image.watermark"] = Next,
         ["presets[].image.watermark.logo"] = Next,

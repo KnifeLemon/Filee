@@ -200,6 +200,10 @@ zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他�
   runs past its edge, white paper on a white table, a hard shadow across the page, a second bright sheet or window),
   Clean scan works as before and Auto leaves the corners where they are and says so. One page per photo.
 
+- **3D files in inches, centimetres or metres** (by @cre8ive-marketing, #2303). STL, OBJ, PLY and 3DS files don't say
+  their unit, and Filee reads them as millimetres. A 3D preset now has **Unitless files are in**: with inches, an STL
+  made in inches comes out the right size in 3MF, GLB and the other formats.
+
 ### Fixes
 
 - **The shortcut takes every selected file** (#2509). In File Explorer, **Ctrl + Alt + Space** also deselected the
