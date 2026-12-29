@@ -30,7 +30,7 @@ public partial class BackFaceTests
         ["data"] = (["to-json", "to-yaml", "to-xml", "to-csv", "to-xlsx"], ["to-ods", "to-html", "to-md", "zip-all"]),
         ["models"] = (["to-glb", "to-stl", "to-obj", "to-3mf", "to-png"], ["zip-all"]),
         ["geo"] = (["to-geojson", "to-shp", "to-kml", "to-csv", "to-gpx"], ["zip-all"]),
-        ["mixed"] = (["to-pdf", "merge-pdf", "zip-all", "to-png", "to-txt"], ["to-jpg", "to-docx"]),
+        ["mixed"] = (["to-pdf", "merge-pdf", "zip-all", "to-png", "to-txt", BuiltInData.PictureAudioVideoId], ["to-jpg", "to-docx"]),
     };
 
     // Work semantics from the slot table above, not target extensions: merges and the sheet studio depend on input.

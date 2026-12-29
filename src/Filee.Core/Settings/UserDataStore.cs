@@ -1675,6 +1675,10 @@ internal static class SettingsMigrations
         // v165: "Cover art" (#2260), after "Shift dates" as in a new library; donuts already there stay as they are.
         if (from < 165 && presets.All(p => p.Id != BuiltInData.CoverArtId))
             changed |= AddLikeNewLibrary(presets, BuiltInData.CoverArtId);
+        // v166: "Picture + audio to video" (#2562), after "Frames to video" as in a new library; in the palette
+        //       only, the user's donuts stay as they are.
+        if (from < 166 && presets.All(p => p.Id != BuiltInData.PictureAudioVideoId))
+            changed |= AddLikeNewLibrary(presets, BuiltInData.PictureAudioVideoId);
         return changed;
     }
 
@@ -1971,7 +1975,7 @@ internal static class SettingsMigrations
                 changed = true;
                 continue;
             }
-            // Presentations, CAD and mixed have the same front in both layouts, so the front can't tell a new library
+            // Presentations and CAD have the same front in both layouts, so the front can't tell a new library
             // from an existing one. Text: the Filee 1.0.1 front plus HWP from schema 7 is exactly the new text front.
             // Their schema 58 back faces hold every slot of the new ones.
             var isNew = front.SequenceEqual(fresh.PresetIds)
