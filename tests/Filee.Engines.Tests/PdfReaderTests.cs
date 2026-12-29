@@ -953,4 +953,83 @@ public class PdfReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [InlineData("T3Font_2", null)]
     public void Font_names_become_families(string postScript, string? family) =>
         Assert.Equal(family, PdfDocumentReader.FontFamily(postScript));
+
+    /// <summary>
+    /// A watermark the page's words sit on (drawn first, the text over it) floats behind the text anchored to its
+    /// place on the paper: as an inline picture it would push the words of the page apart.
+    /// </summary>
+    [Fact]
+    public async Task A_picture_the_text_sits_on_floats_behind_the_text()
+    {
+        var folder = fx.NewFolder();
+        var pdf = new PdfBuilder().NewPage();
+        var body = pdf.Font();
+        pdf.Picture(PdfBuilder.Photo(folder, "watermark.png", MagickFormat.Png, 300, 120), 100, 100, 300, 120);
+        for (var y = 110; y <= 206; y += 12)
+            pdf.Line("Watermarked goods line of text across the picture", 10, body, 110, y);
+        pdf.Line("Text below the picture.", 10, body, 50, 260);
+        var docx = await ConvertAsync(pdf.Save(Path.Combine(folder, "watermark.pdf")), "docx");
+
+        ValidPackage(docx);
+        var model = ReadBack(docx);
+        var pictures = model.Sections.SelectMany(s => s.Blocks).OfType<HParagraph>()
+            .SelectMany(p => p.Inlines).OfType<HImage>().ToList();
+        var watermark = Assert.Single(pictures);
+        var anchor = watermark.Anchor;
+        Assert.NotNull(anchor);
+        Assert.Equal("BEHIND_TEXT", anchor.Wrap);
+        Assert.True(anchor.AllowOverlap);
+        Assert.Equal("PAPER", anchor.HorizontalRelativeTo);
+        Assert.Equal(10000, anchor.HorizontalOffset);
+        Assert.Equal((842 - 742) * 100, anchor.VerticalOffset); // distance from the paper top
+        Assert.Equal((30000, 12000), (watermark.Width, watermark.Height));
+        // The watermark pushes no text: it hangs out of an empty paragraph at the top of the page, so it stays on
+        // its page however the text flows.
+        Assert.All(model.Sections.SelectMany(s => s.Blocks).OfType<HParagraph>()
+            .Where(p => p.Inlines.OfType<HImage>().Any()), p => Assert.Equal(0, TextOf(p).Trim().Length));
+        var first = Assert.IsType<HParagraph>(Assert.Single(model.Sections).Blocks[0]);
+        Assert.NotNull(first.Inlines.OfType<HImage>().Single());
+        Assert.Contains("Text below the picture.", model.Sections.SelectMany(s => s.Blocks).OfType<HParagraph>().Select(TextOf));
+    }
+
+    /// <summary>
+    /// A stamp set over a ruled table crosses its cells without belonging to one: as a paragraph it would drop out of
+    /// the table to the reading order's place, so it floats in front of the table at its place on the paper.
+    /// </summary>
+    [Fact]
+    public async Task A_stamp_set_over_a_table_floats_in_front_of_it()
+    {
+        var folder = fx.NewFolder();
+        var pdf = new PdfBuilder().NewPage();
+        var body = pdf.Font();
+        pdf.Rule(25, 100, 280, 100);
+        pdf.Rule(25, 150, 280, 150);
+        pdf.Rule(25, 200, 280, 200);
+        pdf.Rule(25, 100, 25, 200);
+        pdf.Rule(240, 100, 240, 200);
+        pdf.Line("A", 10, body, 30, 145);
+        pdf.Line("B", 10, body, 245, 145);
+        pdf.Line("C", 10, body, 30, 195);
+        pdf.Line("D", 10, body, 245, 195);
+        pdf.Picture(PdfBuilder.Photo(folder, "stamp.png", MagickFormat.Png, 120, 30), 200, 130, 120, 30);
+        var docx = await ConvertAsync(pdf.Save(Path.Combine(folder, "over-table.pdf")), "docx");
+
+        ValidPackage(docx);
+        var model = ReadBack(docx);
+        var blocks = model.Sections.SelectMany(s => s.Blocks).ToList();
+        // The stamp hangs from the page's first block, so it stays on its page however the text flows.
+        Assert.NotNull(Assert.IsType<HParagraph>(blocks[0]).Inlines.OfType<HImage>().SingleOrDefault());
+        var table = Assert.IsType<HTable>(blocks[1]);
+        Assert.Single(model.Sections.SelectMany(s => s.Blocks).OfType<HTable>());
+        Assert.Equal([["A", "B"], ["C", "D"]], table.Rows
+            .Select(r => r.Cells.Select(c => string.Concat(Paragraphs(c.Blocks).Select(TextOf)).Trim()).ToArray()).ToArray());
+        var stamp = Assert.Single(model.Sections.SelectMany(s => s.Blocks).OfType<HParagraph>()
+            .SelectMany(p => p.Inlines).OfType<HImage>());
+        var anchor = stamp.Anchor;
+        Assert.NotNull(anchor);
+        Assert.Equal("IN_FRONT_OF_TEXT", anchor.Wrap);
+        Assert.Equal(20000, anchor.HorizontalOffset);
+        Assert.Equal(13000, anchor.VerticalOffset); // distance from the paper top
+        Assert.Equal((12000, 3000), (stamp.Width, stamp.Height));
+    }
 }
