@@ -165,6 +165,7 @@ internal static partial class SliceIcons
         ["pdf-rotate-left"] = "rotate-left",
         ["pdf-rotate-right"] = "rotate-right",
         ["pdf-edit"] = "pencil-outline",
+        ["embroidery-formats"] = "folder-outline",
         ["rotate-left"] = "rotate-left",
         ["rotate-right"] = "rotate-right",
         ["rotate-180"] = "rotate-360",
