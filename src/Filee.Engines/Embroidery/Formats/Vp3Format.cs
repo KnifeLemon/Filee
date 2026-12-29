@@ -69,6 +69,8 @@ internal static class Vp3Format
                 }
                 if (rawY == 0x01)
                 {
+                    if (si + 5 >= blockEnd)
+                        throw new InvalidDataException("VP3: truncated long stitch record.");
                     absX += ReadS16BE(data, si);
                     absY += ReadS16BE(data, si + 2);
                     si += 6;
@@ -132,14 +134,19 @@ internal static class Vp3Format
     private static int SkipString(byte[] data, int pos)
     {
         var len = ReadU16BE(data, pos);
-        return pos + 2 + len;
+        pos += 2;
+        if (len > data.Length - pos)
+            throw new InvalidDataException("VP3: string length out of bounds.");
+        return pos + len;
     }
 
     private static (string Value, int Next) ReadString16(byte[] data, int pos)
     {
         var len = ReadU16BE(data, pos);
         pos += 2;
-        var value = Encoding.UTF8.GetString(data, pos, Math.Min(len, data.Length - pos));
+        if (len > data.Length - pos)
+            throw new InvalidDataException("VP3: string length out of bounds.");
+        var value = Encoding.UTF8.GetString(data, pos, len);
         return (value, pos + len);
     }
 
