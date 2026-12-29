@@ -405,11 +405,11 @@
             <Border Classes="divider" />
 
             <Button Classes="tool round" Command="{Binding UndoCommand}" IsEnabled="{Binding CanUndo}"
-                    ToolTip.Tip="{DynamicResource clip.undo}" AutomationProperties.Name="{DynamicResource clip.undo}">
+                    ToolTip.Tip="{OnPlatform Default={DynamicResource clip.undo}, macOS={DynamicResource clip.undo_macos}}" AutomationProperties.Name="{OnPlatform Default={DynamicResource clip.undo}, macOS={DynamicResource clip.undo_macos}}">
               <PathIcon Width="14" Height="14" Data="{StaticResource Icon.Undo}" Foreground="{DynamicResource TextSecondaryBrush}" />
             </Button>
             <Button Classes="tool round" Command="{Binding RedoCommand}" IsEnabled="{Binding CanRedo}"
-                    ToolTip.Tip="{DynamicResource clip.redo}" AutomationProperties.Name="{DynamicResource clip.redo}">
+                    ToolTip.Tip="{OnPlatform Default={DynamicResource clip.redo}, macOS={DynamicResource clip.redo_macos}}" AutomationProperties.Name="{OnPlatform Default={DynamicResource clip.redo}, macOS={DynamicResource clip.redo_macos}}">
               <PathIcon Width="14" Height="14" Data="{StaticResource Hide.Redo}" Foreground="{DynamicResource TextSecondaryBrush}" />
             </Button>
             <Button x:Name="RemoveButton" Classes="tool round" Command="{Binding RemoveSelectedCommand}" IsEnabled="{Binding HasSelection}"
@@ -441,7 +441,7 @@
             </Button>
           </StackPanel>
         </Border>
-        <TextBlock Text="{DynamicResource hide.hint_keys}" FontSize="11" HorizontalAlignment="Center" TextAlignment="Center"
+        <TextBlock Text="{OnPlatform Default={DynamicResource hide.hint_keys}, macOS={DynamicResource hide.hint_keys_macos}}" FontSize="11" HorizontalAlignment="Center" TextAlignment="Center"
                    TextWrapping="Wrap" MaxWidth="760" Opacity="0.8" Foreground="{DynamicResource TextSecondaryBrush}" />
       </StackPanel>
 

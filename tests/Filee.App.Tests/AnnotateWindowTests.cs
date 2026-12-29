@@ -565,6 +565,11 @@ public sealed class AnnotateWindowTests : IDisposable
             Assert.Equal(2, vm.Marks.Count);
             Key(window, Avalonia.Input.Key.Z, RawInputModifiers.Control);
             Assert.Equal(3, vm.Marks.Count);
+            // On a Mac, as its key hint says: ⇧⌘Z redoes, ⌘Z undoes (#2450).
+            Key(window, Avalonia.Input.Key.Z, RawInputModifiers.Meta | RawInputModifiers.Shift);
+            Assert.Equal(2, vm.Marks.Count);
+            Key(window, Avalonia.Input.Key.Z, RawInputModifiers.Meta);
+            Assert.Equal(3, vm.Marks.Count);
         }
         finally
         {

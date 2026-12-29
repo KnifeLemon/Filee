@@ -364,11 +364,11 @@
                 </StackPanel>
               </Button>
               <Button Classes="tool round" Command="{Binding UndoCommand}" IsEnabled="{Binding CanUndo}"
-                      ToolTip.Tip="{DynamicResource clip.undo}" AutomationProperties.Name="{DynamicResource clip.undo}">
+                      ToolTip.Tip="{OnPlatform Default={DynamicResource clip.undo}, macOS={DynamicResource clip.undo_macos}}" AutomationProperties.Name="{OnPlatform Default={DynamicResource clip.undo}, macOS={DynamicResource clip.undo_macos}}">
                 <PathIcon Width="14" Height="14" Data="{StaticResource Clip.Undo}" Foreground="{DynamicResource TextSecondaryBrush}" />
               </Button>
               <Button Classes="tool round" Command="{Binding RedoCommand}" IsEnabled="{Binding CanRedo}"
-                      ToolTip.Tip="{DynamicResource clip.redo}" AutomationProperties.Name="{DynamicResource clip.redo}">
+                      ToolTip.Tip="{OnPlatform Default={DynamicResource clip.redo}, macOS={DynamicResource clip.redo_macos}}" AutomationProperties.Name="{OnPlatform Default={DynamicResource clip.redo}, macOS={DynamicResource clip.redo_macos}}">
                 <PathIcon Width="14" Height="14" Data="{StaticResource Clip.Redo}" Foreground="{DynamicResource TextSecondaryBrush}" />
               </Button>
               <ToggleButton x:Name="ZoomToggle" Classes="tool round" IsChecked="{Binding IsZoomed}" Width="34" Height="34" Padding="9"
@@ -415,7 +415,7 @@
               <Border Classes="divider" />
 
               <Button Classes="tool" Command="{Binding RemoveSilenceCommand}" Padding="10,8"
-                      ToolTip.Tip="{DynamicResource clip.remove_silence_hint}" AutomationProperties.Name="{DynamicResource clip.remove_silence}">
+                      ToolTip.Tip="{OnPlatform Default={DynamicResource clip.remove_silence_hint}, macOS={DynamicResource clip.remove_silence_hint_macos}}" AutomationProperties.Name="{DynamicResource clip.remove_silence}">
                 <StackPanel Orientation="Horizontal" Spacing="7">
                   <PathIcon Width="14" Height="14" Data="{StaticResource Clip.Silence}" Foreground="{DynamicResource TextSecondaryBrush}" />
                   <TextBlock Text="{DynamicResource clip.remove_silence}" FontSize="13" VerticalAlignment="Center" />
@@ -510,10 +510,10 @@
           <Panel HorizontalAlignment="Center">
             <!-- The keys; F only where there is a frame to mark -->
             <Panel IsVisible="{Binding !HasMessage}">
-              <TextBlock x:Name="KeysHint" Text="{DynamicResource clip.hint_keys}" FontSize="11" HorizontalAlignment="Center"
+              <TextBlock x:Name="KeysHint" Text="{OnPlatform Default={DynamicResource clip.hint_keys}, macOS={DynamicResource clip.hint_keys_macos}}" FontSize="11" HorizontalAlignment="Center"
                          TextAlignment="Center" TextWrapping="Wrap" MaxWidth="820" Opacity="0.8"
                          Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding !ShowsMarkFrame}" />
-              <TextBlock x:Name="FrameKeysHint" Text="{DynamicResource clip.hint_keys_frame}" FontSize="11"
+              <TextBlock x:Name="FrameKeysHint" Text="{OnPlatform Default={DynamicResource clip.hint_keys_frame}, macOS={DynamicResource clip.hint_keys_frame_macos}}" FontSize="11"
                          HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="820" Opacity="0.8"
                          Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding ShowsMarkFrame}" />
             </Panel>

@@ -216,6 +216,18 @@ zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他�
 - **Linux: the first donut opens at the cursor** (by @hemanthexe, #1905). On Hyprland, the
   first donut after Filee started could open in the top left corner of the screen.
 
+- **Mac: the key hints go by Mac names** (by @lightscape-jm, #2450). The key hints of Hide, Clip, Annotate, Metadata,
+  Merge, the Home list, the **Donut toolbar** page's profile order and the PDF page editor, the Undo and Redo tips of
+  Hide, Clip and Annotate, and Clip's Remove silence tip name the keys a Mac uses, such as ⌘Z, ⇧⌘Z and ⌥↑, in every
+  language. On the **Shortcuts** page the modifier buttons stay on one row with their Mac names. On every system,
+  Backspace (the delete key of a Mac keyboard) now removes the selected file in Merge and in the Home list too, as it
+  already removes the selected item in Hide, Clip and Annotate.
+
+- **Mac: a warning when a drag gesture uses ⌘** (by @lightscape-jm, #2449). Finder hands over a file dragged with ⌘
+  held in a way Filee can't take yet, so the donut opens but letting go converts nothing. On the **Shortcuts** page a
+  drag gesture with ⌘ now says so under its modifier keys and suggests ⌥ Option, the Mac default, in its place; the
+  gesture itself is left as it is.
+
 ## 2.8.0
 
 <!-- update
