@@ -73,7 +73,7 @@ public sealed partial class TriggerGestureViewModel : ObservableObject
     public string SystemLabel { get; }
     public string MetaLabel => OperatingSystem.IsMacOS() ? "⌘ Cmd" : GestureText.MetaKey;
     public string CtrlLabel => OperatingSystem.IsMacOS() ? "⌃ Control" : "Ctrl";
-    public string AltLabel => OperatingSystem.IsMacOS() ? "⌥ Option" : "Alt";
+    public string AltLabel => GestureText.AltKey;
     public bool ClipboardAvailable { get; }
     public bool CopySelectionAvailable { get; }
 
@@ -84,13 +84,13 @@ public sealed partial class TriggerGestureViewModel : ObservableObject
 
     [ObservableProperty] private bool _enabled;
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(UsesMouse), nameof(UsesKey), nameof(UsesThreshold), nameof(UsesHold), nameof(UsesClipboard), nameof(UsesCopySelection), nameof(UsesLateModifier), nameof(IsConnectShortcut))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(UsesMouse), nameof(UsesKey), nameof(UsesThreshold), nameof(UsesHold), nameof(UsesClipboard), nameof(UsesCopySelection), nameof(UsesLateModifier), nameof(IsConnectShortcut), nameof(WarnsCmdDrop))]
     private Choice<TriggerKind> _kind = null!;
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(UsesLateModifier))] private bool _ctrl;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(UsesLateModifier))] private bool _alt;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(UsesLateModifier))] private bool _shift;
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(UsesLateModifier))] private bool _meta;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(UsesLateModifier), nameof(WarnsCmdDrop))] private bool _meta;
     [ObservableProperty] private Choice<TriggerMouseButton> _button = null!;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(KeyText))] private string? _key;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ThresholdText))] private int _dragThreshold;
@@ -117,6 +117,12 @@ public sealed partial class TriggerGestureViewModel : ObservableObject
     /// <summary>A drag with modifier keys: they may also be pressed once the drag is under way, unless turned off (#1863).</summary>
     public bool UsesLateModifier => Kind?.Value == TriggerKind.Drag && (Ctrl || Alt || Shift || Meta);
     public bool IsConnectShortcut => Kind?.Value == TriggerKind.Click;
+
+    /// <summary>
+    /// A file drag with ⌘ on macOS: Finder then offers the file only as a "generic" drag, which Avalonia doesn't pass
+    /// on, so the donut opens but never receives the drop (#2449). The page warns under the modifier keys.
+    /// </summary>
+    public bool WarnsCmdDrop => OperatingSystem.IsMacOS() && Kind?.Value == TriggerKind.Drag && Meta;
     public string KeyText => IsRecording ? RecordingLabel : string.IsNullOrEmpty(Key) ? "—" : Key;
     public string ThresholdText => DragThreshold == 0 ? SystemLabel : $"{DragThreshold}px";
     public string Summary => GestureText.Describe(_gesture);
@@ -132,7 +138,7 @@ public sealed partial class TriggerGestureViewModel : ObservableObject
         base.OnPropertyChanged(e);
         if (_loading || e.PropertyName is nameof(IsRecording) or nameof(KeyText) or nameof(ThresholdText) or nameof(Summary)
             or nameof(UsesMouse) or nameof(UsesKey) or nameof(UsesThreshold) or nameof(UsesHold) or nameof(UsesClipboard)
-            or nameof(UsesLateModifier) or nameof(UsesCopySelection))
+            or nameof(UsesLateModifier) or nameof(UsesCopySelection) or nameof(WarnsCmdDrop))
             return;
 
         _gesture.Enabled = Enabled;

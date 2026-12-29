@@ -27,14 +27,18 @@ ko: 지도 TIFF의 축소본이나 미리보기, 마스크가 따로 한 장씩 
 ko: PDF 압축이 도면과 벡터 그림이 많은 PDF도 더 작게 줄여요
 ko: 셀을 넘치는 긴 글이나 이모지가 있어도 PDF의 표가 워드에서 표로 남아요
 ko: 우르두어 PDF를 워드나 텍스트로 변환해도 단어 사이 띄어쓰기가 그대로 남아요
+ko: 우르두어 PDF를 워드나 텍스트로 변환해도 글자 순서가 거꾸로 뒤집히지 않아요
 ko: 인쇄용 PDF의 CMYK 색이 JPG와 TIFF에서 그대로 유지돼요
 ko: DPX 이미지와 Y4M, IVF, NUT 동영상을 열고 저장하고, OpenRaster 그림(.ora)을 열 수 있어요
 ko: 리눅스 Hyprland에서 Filee를 켠 뒤 처음 여는 도넛이 화면 구석이 아니라 커서 위치에 열려요
+ko: 맥 파인더 메뉴로 도넛을 열 때 화면 왼쪽 위가 아니라 커서 위치에 열려요
 ko: STEP 모델(.step, .stp)을 STL, 3MF, 이미지 등으로 변환해요 (윈도우나 리눅스에서 Mayo 설치 필요)
 ko: Excalidraw 그림(.excalidraw)을 SVG, PDF와 이미지로 변환할 수 있어요
 ko: 사진 프리셋에 로고 워터마크를 넣을 수 있어요. 사진이 밝은지 어두운지 보고 로고를 흰색이나 검은색으로 맞춰요
 ko: Audacity 프로젝트(.aup4, .aup3)를 MP3, M4A 등 오디오로 변환할 수 있어요 (실시간 효과는 적용되지 않아요)
 ko: 참고문헌 파일(.ris)을 CSV와 엑셀 표로 변환할 수 있어요
+ko: BibTeX 참고문헌(.bib)도 표로, 콜센터 통화 녹음(.gsm)은 MP3, WAV 등으로 변환할 수 있어요
+ko: 변환 도중 Filee나 컴퓨터가 꺼지면, 홈에서 남은 파일을 이어서 변환할 수 있어요
 ko: 전자 송장(XRechnung, Peppol의 .xml)을 PDF, 워드, 엑셀로 변환할 수 있어요
 ko: MusicXML 악보(.musicxml, .mxl)를 MIDI로 변환할 수 있어요
 ko: 윈도우에서도 복사한 파일이나 이미지를 단축키로 변환할 수 있어요 (설정의 단축키에서 켜세요)
@@ -46,14 +50,18 @@ en: Smaller copies and masks inside a TIFF, such as a map's overviews, no longer
 en: Compress PDF makes PDFs full of vector drawings smaller
 en: Tables in a PDF stay tables in Word when a cell holds emoji or text too long for it
 en: Urdu PDFs keep the spaces between words when converted to Word or text
+en: Urdu PDFs no longer come out backwards when converted to Word or text
 en: CMYK colours of print PDFs stay as they are in JPG and TIFF
 en: Opens and saves DPX pictures and Y4M, IVF and NUT videos, and opens OpenRaster art (.ora)
 en: On Linux with Hyprland, the first donut after Filee starts opens at the cursor, not in the corner of the screen
+en: On Macs, the donut from Finder's menu opens at the pointer, not in the corner of the screen
 en: STEP models (.step, .stp) convert to STL, 3MF, pictures and more, with Mayo installed on Windows or Linux
 en: Excalidraw drawings (.excalidraw) convert to SVG, PDF and pictures
 en: Picture presets can put your logo on every picture, white or black to stand out where it lands
 en: Audacity projects (.aup4, .aup3) convert to MP3, M4A and other audio; realtime effects aren't applied
 en: Reference files (.ris) convert to CSV and Excel tables
+en: BibTeX references (.bib) become tables too, and call recordings (.gsm) convert to MP3, WAV and more
+en: After a crash in the middle of a batch, Home offers to convert the files that were left
 en: Electronic invoices (XRechnung and Peppol .xml) convert to PDF, Word and Excel
 en: MusicXML sheet music (.musicxml, .mxl) converts to MIDI
 en: On Windows too, a shortcut can convert the files or picture you copied (turn it on in Settings → Shortcuts)
@@ -65,14 +73,18 @@ zh: TIFF 内的缩小副本和蒙版（如地图的概览图）不再各自变�
 zh: “压缩 PDF”能把含大量矢量图形的 PDF 压得更小
 zh: 单元格里有表情符号或过长文字时，PDF 中的表格转换到 Word 后仍是表格
 zh: 乌尔都语 PDF 转换为 Word 或文本时会保留词语之间的空格
+zh: 乌尔都语 PDF 转换为 Word 或文本时，文字顺序不再颠倒
 zh: 印刷用 PDF 的 CMYK 颜色在 JPG 和 TIFF 中保持不变
 zh: 可打开和保存 DPX 图片以及 Y4M、IVF、NUT 视频，并可打开 OpenRaster 图画（.ora）
 zh: 在 Linux 的 Hyprland 上，启动 Filee 后第一次打开的圆环会出现在光标处，而不是屏幕角落
+zh: 在 Mac 上，从访达菜单打开的圆环会出现在光标处，而不是屏幕左上角
 zh: STEP 模型（.step、.stp）可转换为 STL、3MF、图片等（Windows 或 Linux 上需安装 Mayo）
 zh: Excalidraw 绘图（.excalidraw）可转换为 SVG、PDF 和图片
 zh: 图片预设可以在每张图片上加上你的标志，并按所在位置的明暗自动用白色或黑色
 zh: Audacity 项目（.aup4、.aup3）可转换为 MP3、M4A 等音频（不应用实时效果）
 zh: 参考文献文件（.ris）可转换为 CSV 和 Excel 表格
+zh: BibTeX 参考文献（.bib）也可转换为表格，电话录音（.gsm）可转换为 MP3、WAV 等
+zh: 如果批量转换中途 Filee 或电脑意外关闭，可在“首页”继续转换剩下的文件
 zh: 电子发票（XRechnung、Peppol 的 .xml）可转换为 PDF、Word 和 Excel
 zh: MusicXML 乐谱（.musicxml、.mxl）可转换为 MIDI
 zh: Windows 上也可以用快捷键转换已复制的文件或图片（在“设置 → 快捷操作”中开启）
@@ -94,7 +106,7 @@ zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他�
 - **Patches (`.patch`, `.diff`) and VBScript (`.vbs`) convert like text** (#2500, #2510): to TXT, PDF, Word and the
   other text targets. Scripts are read as their source and never run.
 
-- **Tekla Structures reports (`.xsr`) convert like text** (#2603): to TXT, PDF, Word and the other text targets.
+- **Tekla Structures reports (`.xsr`) convert like text** (by @clean99, #2603): to TXT, PDF, Word and the other text targets.
 
 - **Excalidraw drawings** (`.excalidraw`, by @HarryHeYu, #2480). `.excalidraw` files convert to SVG, PDF, PNG and the
   other vector targets. Filee draws rectangles, ellipses, diamonds, sticky notes, lines,
@@ -117,6 +129,9 @@ zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他�
   convert to CSV, Excel and the other table formats, one row per reference, with its title, authors, year, publication,
   DOI, abstract and more.
 
+- **BibTeX references (`.bib`, `.bibtex`) become a table too** (by @tamdt131005, #2560): CSV, Excel and the other
+  spreadsheets, one row per reference. LaTeX accents such as `\"{o}` become letters, and `@string` names are filled in.
+
 - **Electronic invoices (XRechnung, Peppol) become a page or a table** (by @clean99, #2555). Invoices that companies in
   the EU send as XML alone convert to PDF, Word, HTML and text as a page to read, and to CSV and Excel with one row per
   item. Amounts stay as the file has them. The page is a copy in English; the XML stays the actual invoice.
@@ -125,6 +140,9 @@ zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他�
 
 - **Camera previews (`.lrv`)** (#2570). The small videos GoPro and Insta360 cameras save next to each recording open
   like MP4.
+
+- **Phone recordings in GSM 06.10 (`.gsm`)** (by @clean99, #2595). Raw `.gsm` files from call centres and Asterisk
+  convert to MP3, WAV, M4A and other audio.
 
 ### New tools and features
 
@@ -153,6 +171,12 @@ zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他�
   PDF. Install Mayo under Settings → Engines on Windows x64, Windows 11 on ARM, or Linux x64 and ARM64.
   To use an existing copy, choose **Use my copy…** there. A preset's new **Mesh quality** sets how closely curves
   are followed. A STEP file that refers to other files is refused.
+
+- **`filee agent`** (by @Fahad090NP, #2582) prints a short guide to the command line for AI agents and scripts: how to
+  find formats and presets, convert many files and read the results as JSON.
+
+- **Pick up an interrupted batch** (by @itzsaad09, #2399). When Filee or the computer stopped in the middle of a batch,
+  **Home** shows a card with the files that weren't converted yet. **Resume** converts them, or dismiss the card.
 
 ### Fixes
 
@@ -202,21 +226,52 @@ zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他�
   text running across a column line goes to its own cells, a single row of fields stays on one line, a line under a
   name becomes its underline, and text that is invisible in the PDF stays so in Word.
 
+- **PDF forms with open tables and stamps come closer in Word** (by @zl2237, #1311). A form whose lines hang above an
+  open box is one table, pictures that words are printed on lie behind the text, and a stamp across several cells keeps
+  its place.
+
+- **PDF text keeps its order around tall letters** (by @abhinaba75, #1829). A letter or symbol that rises above its line
+  no longer moves a paragraph in front of the one before it.
+
 - **Pictures in a PDF no longer change colour**. A picture with a palette whose first colour is nearly white (red 255,
   green 254) came out in wrong colours after a change to the PDF, such as compressing, merging or rotating it.
 
 - **Urdu PDFs keep the spaces between words** (by @thegr8dooma, #1657). Word and text output preserve spaces even where
   the words touch in the PDF. English abbreviations in parentheses stay with their surrounding English text.
 
+- **Urdu PDFs read in the right order** (by @thegr8dooma, #2569). Some Urdu PDFs came out backwards when converted
+  to Word or text. Filee uses Urdu word endings to tell which way to read the page.
+
 - **CMYK colours of print PDFs stay as they are** (by @HarryHeYu, #1027). A PDF whose colours name an embedded CMYK
   profile, without an output intent, had its ink values converted on the way to CMYK JPG and TIFF.
+
+- **CSV files with semicolons and decimal commas open right** (by @jusbenny0). `1,5;2,5`, as Excel writes it in much of
+  Europe, was split at the commas.
+
+- **Markdown lists keep their shape**. Nested lists are indented in TXT (by @clean99), and items of a task list have
+  their checkbox without a bullet beside it (by @tadatrolai).
 
 - **macOS 27.3: Filee names the right permission** (#2554). Apple moved the permission that shortcuts and dragging with
   ⌥ Option need from **Accessibility** to **System & App Protection Override**, and Filee still sent you to the old
   place. The texts on **Home** and **Shortcuts** now name both.
 
+- **Mac: Convert with Filee opens the donut at the pointer** (#2554). Without the permission for shortcuts, the donut from
+  Finder's menu, or from a shortcut given to it in System Settings, opened in the top left corner of the screen.
+
 - **Linux: the first donut opens at the cursor** (by @hemanthexe, #1905). On Hyprland, the
   first donut after Filee started could open in the top left corner of the screen.
+
+- **Mac: the key hints go by Mac names** (by @lightscape-jm, #2450). The key hints of Hide, Clip, Annotate, Metadata,
+  Merge, the Home list, the **Donut toolbar** page's profile order and the PDF page editor, the Undo and Redo tips of
+  Hide, Clip and Annotate, and Clip's Remove silence tip name the keys a Mac uses, such as ⌘Z, ⇧⌘Z and ⌥↑, in every
+  language. On the **Shortcuts** page the modifier buttons stay on one row with their Mac names. On every system,
+  Backspace (the delete key of a Mac keyboard) now removes the selected file in Merge and in the Home list too, as it
+  already removes the selected item in Hide, Clip and Annotate.
+
+- **Mac: a warning when a drag gesture uses ⌘** (by @lightscape-jm, #2449). Finder hands over a file dragged with ⌘
+  held in a way Filee can't take yet, so the donut opens but letting go converts nothing. On the **Shortcuts** page a
+  drag gesture with ⌘ now says so under its modifier keys and suggests ⌥ Option, the Mac default, in its place; the
+  gesture itself is left as it is.
 
 ## 2.8.0
 

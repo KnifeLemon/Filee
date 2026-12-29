@@ -241,6 +241,20 @@ public class HideWindowTests
             Press(window, Key.Y, RawInputModifiers.Control);
             Assert.Equal(1, vm.Areas.Count);
             Press(window, Key.Z, RawInputModifiers.Control);
+            // On a Mac, as its key hint says: ⇧⌘Z removes it again, ⌘Z brings it back (#2450).
+            Press(window, Key.Z, RawInputModifiers.Meta | RawInputModifiers.Shift);
+            Assert.Equal(1, vm.Areas.Count);
+            Press(window, Key.Z, RawInputModifiers.Meta);
+            Assert.Equal(2, vm.Areas.Count);
+            // The Undo and Redo buttons name the keys of this system, in their tips and to a screen reader.
+            var loc = AppHost.Get<ILocalizer>();
+            var system = OperatingSystem.IsMacOS() ? "_macos" : "";
+            foreach (var (command, key) in new (System.Windows.Input.ICommand, string)[] { (vm.UndoCommand, "clip.undo"), (vm.RedoCommand, "clip.redo") })
+            {
+                var button = window.GetVisualDescendants().OfType<Button>().Single(b => b.Command == command);
+                Assert.Equal(loc[key + system], ToolTip.GetTip(button));
+                Assert.Equal(loc[key + system], Avalonia.Automation.AutomationProperties.GetName(button));
+            }
 
             // R clears every frame, undoably.
             Press(window, Key.R);

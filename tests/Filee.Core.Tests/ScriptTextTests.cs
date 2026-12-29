@@ -310,20 +310,20 @@ public class ScriptTextTests
     }
 
     [Fact]
-    public void Version_160_text_donuts_learn_tekla_reports_without_taking_custom_claims()
+    public void Version_162_text_donuts_learn_tekla_reports_without_taking_custom_claims()
     {
         var presets = BuiltInData.CreatePresets();
         var profiles = BuiltInData.CreateProfiles();
         var text = profiles.Single(p => p.Id == "text").Extensions;
         text.Remove("xsr");
 
-        Assert.True(SettingsMigrations.ApplyToLibrary(160, presets, profiles));
+        Assert.True(SettingsMigrations.ApplyToLibrary(162, presets, profiles));
         Assert.Contains("xsr", text);
-        Assert.False(SettingsMigrations.ApplyToLibrary(160, presets, profiles));
+        Assert.False(SettingsMigrations.ApplyToLibrary(162, presets, profiles));
 
         text.Remove("xsr");
         profiles.Insert(0, new ToolbarProfile { Id = "my-reports", Name = "Reports", Extensions = ["XSR"] });
-        Assert.False(SettingsMigrations.ApplyToLibrary(160, presets, profiles));
+        Assert.False(SettingsMigrations.ApplyToLibrary(162, presets, profiles));
         Assert.DoesNotContain("xsr", text); // the user's own donut has it
     }
 }

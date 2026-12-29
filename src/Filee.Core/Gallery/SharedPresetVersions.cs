@@ -165,6 +165,8 @@ internal static class SharedPresetVersions
         ["aup4"] = Next,
         ["ris"] = Next,
         ["sbv"] = Next,
+        ["gsm"] = Next,
+        ["bib"] = Next,
     };
 
     /// <summary>

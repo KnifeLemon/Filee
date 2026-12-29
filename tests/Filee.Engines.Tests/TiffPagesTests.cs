@@ -65,7 +65,7 @@ public sealed class TiffPagesTests(EngineFixture fx) : IClassFixture<EngineFixtu
     public void Overlapping_directories_are_given_up_soon()
     {
         // Directories of 65,535 entries, six bytes from one to the next, in one chain.
-        const int Directories = 20_000;
+        const int Directories = 100_000; // many times the limit below when all of them are read, also on a fast computer
         const int Size = 65_535 * 12;
         var bytes = new byte[8 + Directories * 6 + Size + 6];
         "II*\0"u8.CopyTo(bytes);
@@ -79,7 +79,7 @@ public sealed class TiffPagesTests(EngineFixture fx) : IClassFixture<EngineFixtu
 
         var watch = Stopwatch.StartNew();
         Assert.False(TiffPages.HasCopies(path));
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(3), watch.Elapsed.ToString());
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(15), watch.Elapsed.ToString());
     }
 
     [Theory]

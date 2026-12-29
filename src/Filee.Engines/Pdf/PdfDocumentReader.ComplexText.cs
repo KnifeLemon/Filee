@@ -361,12 +361,17 @@ internal sealed partial class PdfDocumentReader
         return new PageWord(text, box, letters, clusters.OrderBy(c => c.Start).First().Lead, drawnForward);
     }
 
-    /// <summary>Letters that only ever end a word: Arabic ة and ى, the final forms of Hebrew.</summary>
-    private const string WordEndLetters = "ةىךםןףץ";
+    /// <summary>Letters that only ever end a word: Arabic ة and ى, Urdu ے and ں, the final forms of Hebrew.</summary>
+    private const string WordEndLetters = "ةىےںךםןףץ";
 
-    /// <summary>Short words common in Arabic and Persian, and how each reads backwards.</summary>
-    private static readonly HashSet<string> CommonWords = ["في", "من", "على", "إلى", "عن", "أن", "در", "از", "به", "که", "را", "با", "این"];
+    /// <summary>Short words common in Arabic, Persian and Urdu, and how each reads backwards.</summary>
+    private static readonly HashSet<string> CommonWords = ["في", "من", "على", "إلى", "عن", "أن", "در", "از", "به", "که", "را", "با", "این", "تھا"];
     private static readonly HashSet<string> CommonWordsBackwards = [.. CommonWords.Select(w => new string([.. w.Reverse()]))];
+
+    /// <summary>Letters of Urdu that Arabic and Persian do not use.</summary>
+    private const string UrduLetters = "ٹڈڑںےہھ";
+    /// <summary>Words that are another common word backwards, one in Urdu and one in Persian or Arabic.</summary>
+    private static readonly HashSet<string> BothWayWords = ["اب", "با", "نیا", "این", "رد", "در", "نم", "من"];
 
     /// <summary>
     /// Whether the right-to-left words of a page, read from the right, come out backwards: there is more that only fits
@@ -374,15 +379,18 @@ internal sealed partial class PdfDocumentReader
     /// </summary>
     private static bool ReadsBackwards(List<PageWord> words)
     {
+        // On a page with Urdu letters, a word like اب can read as a Persian word from the other side.
+        var hasUrdu = words.Any(word => CleanText(word.Text).AsSpan().IndexOfAny(UrduLetters) >= 0);
         int backwards = 0, forwards = 0;
         foreach (var word in words)
         {
             var text = new string([.. CleanText(word.Text).Where(char.IsLetter)]);
-            if (text.Length < 2 || ComplexScripts.Direction(text) >= 0)
+            if (text.Length < 2 || ComplexScripts.Direction(text) >= 0 || (hasUrdu && BothWayWords.Contains(text)))
                 continue;
             if (WordEndLetters.Contains(text[0]) || CommonWordsBackwards.Contains(text))
                 backwards++;
-            if (WordEndLetters.Contains(text[^1]) || text.StartsWith("ال", StringComparison.Ordinal) || CommonWords.Contains(text))
+            if (WordEndLetters.Contains(text[^1]) || text.StartsWith("ال", StringComparison.Ordinal) || CommonWords.Contains(text)
+                || text == "کام") // common in Urdu; not counted backwards, ماک is a word too
                 forwards++;
         }
         return backwards > forwards;

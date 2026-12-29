@@ -1660,8 +1660,14 @@ internal static class SettingsMigrations
         // v160: camera previews (.lrv, #2570), MP4 inside, learn the video donut; custom claims stay put.
         if (from < 160)
             changed |= LearnExtensions(profiles, out _, ["lrv"]);
-        // v161: Tekla Structures reports (.xsr, #2603) learn the text donut; custom claims stay put.
+        // v161: raw GSM 06.10 recordings (.gsm, #2595) learn the audio donut; custom claims stay put.
         if (from < 161)
+            changed |= LearnExtensions(profiles, out _, ["gsm"]);
+        // v162: BibTeX references (.bib, .bibtex, #2560) learn the data donut; custom claims stay put.
+        if (from < 162)
+            changed |= LearnExtensions(profiles, out _, ["bib", "bibtex"]);
+        // v163: Tekla Structures reports (.xsr, #2603) learn the text donut; custom claims stay put.
+        if (from < 163)
             changed |= LearnExtensions(profiles, out _, ["xsr"]);
         return changed;
     }

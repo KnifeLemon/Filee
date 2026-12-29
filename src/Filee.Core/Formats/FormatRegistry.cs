@@ -265,8 +265,9 @@ public static class FormatRegistry
         new("mdb", "Access database (Jet 4)", FormatCategory.Data, ["mdb"], Writable: false),
         // Sogou Pinyin input-method cell dictionaries, read into a word list (issue #2211).
         new("scel", "Sogou dictionary", FormatCategory.Data, ["scel"], Writable: false),
-        // Reference lists of Zotero, EndNote and journal sites, read into a table (issue #2386).
+        // Reference lists of Zotero, EndNote and journal sites, read into a table (issues #2386, #2560).
         new("ris", "RIS references", FormatCategory.Data, ["ris"], Writable: false),
+        new("bib", "BibTeX references", FormatCategory.Data, ["bib", "bibtex"], Writable: false),
         // Sequence alignments for phylogenetics and bioinformatics (issue #1798).
         new("nex", "NEXUS", FormatCategory.Data, ["nex", "nxs", "nexus"]),
         new("fasta", "FASTA", FormatCategory.Data, ["fasta", "fa", "fas", "fna", "faa"]),
@@ -378,6 +379,9 @@ public static class FormatRegistry
         new("aiff", "AIFF", FormatCategory.Audio, ["aiff", "aif", "aifc"]),
         new("ac3", "AC3", FormatCategory.Audio, ["ac3"]),
         new("amr", "AMR", FormatCategory.Audio, ["amr"]),
+        // Raw GSM 06.10 recordings (#2595): call center and VoIP exports, 33-byte frames of 8 kHz mono speech, read by
+        // FFmpeg's gsm demuxer. FFmpeg has no encoder for it.
+        new("gsm", "GSM", FormatCategory.Audio, ["gsm"], Writable: false),
         new("au", "AU", FormatCategory.Audio, ["au", "snd"]),
         new("caf", "CAF", FormatCategory.Audio, ["caf"]),
         new("weba", "WEBA", FormatCategory.Audio, ["weba"]),
