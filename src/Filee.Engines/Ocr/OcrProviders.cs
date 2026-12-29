@@ -7,6 +7,7 @@ using System.Globalization;
 using System.Runtime.Versioning;
 using Filee.Core.Platform;
 using Filee.Core.Redaction;
+using Filee.Engines.Magick;
 using ImageMagick;
 
 namespace Filee.Engines.Ocr;
@@ -50,7 +51,8 @@ internal sealed class VisionOcrProvider : IOcrProvider
 /// <summary>
 /// A picture as it is shown: turned by its EXIF orientation, as Pixelate / blur and the image engine (AutoOrient) see
 /// it, so the boxes the recognizer gives land where the frames are drawn. A turned picture is a temporary PNG copy in
-/// Filee's work folder, deleted with this; an upright one is the file itself.
+/// Filee's work folder, deleted with this, and so is the page of a TIFF that also holds smaller copies of it, whose words
+/// the recognizer would add at the wrong places; any other picture is the file itself.
 /// </summary>
 internal sealed class OrientedPicture : IDisposable
 {
@@ -70,8 +72,8 @@ internal sealed class OrientedPicture : IDisposable
 
     public static OrientedPicture Of(string imagePath)
     {
-        using var image = new MagickImage(imagePath);
-        if (image.Orientation is Orientation.Undefined or Orientation.TopLeft)
+        using var image = new MagickImage(imagePath, TiffPages.First(imagePath));
+        if (image.Orientation is Orientation.Undefined or Orientation.TopLeft && !TiffPages.HasCopies(imagePath))
             return new OrientedPicture(imagePath, image.Width, image.Height, null);
         image.AutoOrient();
         var folder = System.IO.Path.Combine(WorkFolders.Root, "clean-ocr");

@@ -2391,7 +2391,7 @@ public sealed class CliTests : IDisposable
         public Task MergeAsync(IReadOnlyList<string> inputPaths, string outputPath, ImageOptions options, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("Unexpected TIFF merge");
         public Task JoinAsync(IReadOnlyList<string> inputPaths, string outputPath, string format, Preset preset,
-            string workDirectory, IProgress<double>? progress, CancellationToken cancellationToken) =>
+            string workDirectory, IProgress<double>? progress, CancellationToken cancellationToken, Action<string>? notice = null) =>
             throw new InvalidOperationException("Unexpected media join");
     }
 

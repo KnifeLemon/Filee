@@ -59,6 +59,48 @@ public class PdfFinishingTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public async Task Header_and_footer_texts_sit_left_centre_and_right_on_every_page()
+    {
+        var pdf = BlankPdf(fx.NewFolder(), 2);
+        var job = await fx.ConvertAsync([pdf], new Preset
+        {
+            TargetFormat = "pdf",
+            Pdf = { HeaderLeft = "{file}", HeaderRight = "{date}", FooterCenter = "{page} of {pages}" },
+        });
+
+        Assert.True(job.State == JobState.Completed, string.Join("; ", job.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
+        for (var page = 0; page < 2; page++)
+        {
+            Assert.True(Marked(job.Outputs.Single(), page, 0.03, 0.02, 0.2, 0.06) > 5, "left of the header");
+            Assert.Equal(0, Marked(job.Outputs.Single(), page, 0.4, 0, 0.6, 0.1));
+            Assert.True(Marked(job.Outputs.Single(), page, 0.8, 0.02, 0.97, 0.06) > 5, "right of the header");
+            Assert.True(Marked(job.Outputs.Single(), page, 0.4, 0.94, 0.6, 0.98) > 5, "centre of the footer");
+            Assert.Equal(0, Marked(job.Outputs.Single(), page, 0, 0.9, 0.3, 1));
+        }
+    }
+
+    [Fact]
+    public async Task Long_header_texts_are_made_smaller_instead_of_running_into_each_other()
+    {
+        var text = new string('W', PdfOptions.MaxMarginText);
+        var job = await fx.ConvertAsync([BlankPdf(fx.NewFolder(), 1)], new Preset
+        {
+            TargetFormat = "pdf",
+            Pdf = { HeaderLeft = text, HeaderCenter = text, HeaderRight = text, FooterCenter = "x", PageNumbers = true },
+        });
+
+        Assert.Equal(JobState.Completed, job.State);
+        Assert.Equal(0, Marked(job.Outputs.Single(), 0, 0, 0, 0.04, 1)); // inside the margins
+        Assert.Equal(0, Marked(job.Outputs.Single(), 0, 0.965, 0, 1, 1));
+        using var header = Conversion.ToImage(File.ReadAllBytes(job.Outputs.Single()), 0, options: new RenderOptions(Dpi: 200, BackgroundColor: SKColors.White));
+        var inked = Enumerable.Range(0, header.Width)
+            .Where(x => Enumerable.Range(0, header.Height / 10).Any(y => header.GetPixel(x, y).Red < 200)).ToList();
+        // Two empty gaps (9 pt, 25 pixels) between the three texts.
+        var gaps = inked.Zip(inked.Skip(1)).Count(pair => pair.Second - pair.First > 15);
+        Assert.Equal(2, gaps);
+    }
+
+    [Fact]
     public async Task A_password_locks_the_pdf()
     {
         var pdf = BlankPdf(fx.NewFolder(), 1);
@@ -168,6 +210,20 @@ public class PdfFinishingTests(EngineFixture fx) : IClassFixture<EngineFixture>
 
         Assert.Equal(JobState.Failed, job.State);
         Assert.Empty(Directory.GetFiles(folder, "*.finished", SearchOption.AllDirectories));
+    }
+
+    [Theory]
+    [InlineData("\u05D3\u05E3 17", "17")] // Hebrew, "page 17"
+    [InlineData("\u0635\u0641\u062D\u0629 17", "17")] // Arabic, "page 17"
+    public void Numbers_keep_their_order_in_a_right_to_left_header(string text, string number)
+    {
+        using var glyphs = new GlyphOutlines();
+        using var line = PdfFinishing.LineOutline(glyphs, text, 9);
+        using var expected = new SKPath();
+        Filee.Engines.Annotations.LabelText.Outline(number, 9, bold: false, expected, [], 0, 0);
+        // The number stands left of the words, so it is drawn first, as it is drawn alone.
+        Assert.StartsWith(expected.ToSvgPathData(), line.ToSvgPathData());
+        Assert.True(line.Bounds.Right > expected.Bounds.Right + 5);
     }
 
     [Fact]

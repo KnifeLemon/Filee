@@ -5,7 +5,7 @@ description: Convert files offline with the Filee command-line tool (images, doc
 
 # Filee
 
-Filee converts files offline. The `filee` command shares formats, presets and engines with the Filee app.
+Filee converts files offline. The `filee` command shares formats, presets and engines with the Filee app. Run `filee agent` to print this guide again.
 
 The command is `filee` on every OS. If the shell can't find it, Filee may be installed but not on PATH. On Linux and macOS the installer links it as `$HOME/.local/bin/filee`, so that folder has to be on PATH. On Windows, run `cli\filee.cmd` (or `filee-cli.exe`) from the Filee folder by its full path.
 

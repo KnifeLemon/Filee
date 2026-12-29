@@ -267,13 +267,14 @@ public static class FormatRegistry
 
         // Plain text / markup
         // Text logs (CrossOver's .cxlog too), source code (Arduino and Processing sketches, JavaServer Pages templates,
-        // React components in JavaScript and TypeScript), database schemas (DBML), proxy scripts, style sheets and
-        // settings files are read as plain text, never executed, compiled or translated (issues #273, #284, #254, #388, #368, #607, #536, #630, #661,
-        // #660, #864, #828, #980, #997, #854, #1176, #1383, #1789, #2233, #2500, #2510).
+        // React components in JavaScript and TypeScript), database schemas (DBML), proxy scripts, style sheets,
+        // settings files and Tekla Structures reports (.xsr) are read as plain text, never executed, compiled or
+        // translated (issues #273, #284, #254, #388, #368, #607, #536, #630, #661,
+        // #660, #864, #828, #980, #997, #854, #1176, #1383, #1789, #2233, #2500, #2510, #2603).
         new("txt", "TXT", FormatCategory.Text,
             ["txt", "log", "cxlog", "py", "pac", "bat", "cmd", "command", "lua", "css", "ps1", "sql", "ahk", "ini", "rsc",
              "c", "h", "cpp", "cc", "cxx", "hpp", "hh", "hxx", "cs", "dart", "hql", "dbml", "java", "ino", "pde", "jsp",
-             "jsx", "tsx", "vbs", "patch", "diff"]),
+             "jsx", "tsx", "vbs", "patch", "diff", "xsr"]),
         new("md", "Markdown", FormatCategory.Text, ["md", "markdown"]),
         new("html", "HTML", FormatCategory.Text, ["html", "htm", "xhtml"]),
         // A web page saved with its pictures in one MIME file (Chrome, Edge, Word); read as the page it holds.
@@ -316,8 +317,9 @@ public static class FormatRegistry
         new("mdb", "Access database (Jet 4)", FormatCategory.Data, ["mdb"], Writable: false),
         // Sogou Pinyin input-method cell dictionaries, read into a word list (issue #2211).
         new("scel", "Sogou dictionary", FormatCategory.Data, ["scel"], Writable: false),
-        // Reference lists of Zotero, EndNote and journal sites, read into a table (issue #2386).
+        // Reference lists of Zotero, EndNote and journal sites, read into a table (issues #2386, #2560).
         new("ris", "RIS references", FormatCategory.Data, ["ris"], Writable: false),
+        new("bib", "BibTeX references", FormatCategory.Data, ["bib", "bibtex"], Writable: false),
         // Sequence alignments for phylogenetics and bioinformatics (issue #1798).
         new("nex", "NEXUS", FormatCategory.Data, ["nex", "nxs", "nexus"]),
         new("fasta", "FASTA", FormatCategory.Data, ["fasta", "fa", "fas", "fna", "faa"]),
@@ -360,7 +362,8 @@ public static class FormatRegistry
 
         // Video
         // Some Instagram downloads are saved as ".mpg4" (#1397); MP4 stays the extension Filee writes.
-        new("mp4", "MP4", FormatCategory.Video, ["mp4", "mpg4"]),
+        // GoPro and Insta360 cameras save a small preview of each recording as ".lrv" (#2570), an MP4 inside.
+        new("mp4", "MP4", FormatCategory.Video, ["mp4", "mpg4", "lrv"]),
         new("m4v", "M4V", FormatCategory.Video, ["m4v"]),
         // Some downloaders name video/quicktime files ".quicktime" (#1283); MOV stays the extension Filee writes.
         new("mov", "MOV", FormatCategory.Video, ["mov", "qt", "quicktime"]),
@@ -428,6 +431,9 @@ public static class FormatRegistry
         new("aiff", "AIFF", FormatCategory.Audio, ["aiff", "aif", "aifc"]),
         new("ac3", "AC3", FormatCategory.Audio, ["ac3"]),
         new("amr", "AMR", FormatCategory.Audio, ["amr"]),
+        // Raw GSM 06.10 recordings (#2595): call center and VoIP exports, 33-byte frames of 8 kHz mono speech, read by
+        // FFmpeg's gsm demuxer. FFmpeg has no encoder for it.
+        new("gsm", "GSM", FormatCategory.Audio, ["gsm"], Writable: false),
         new("au", "AU", FormatCategory.Audio, ["au", "snd"]),
         new("caf", "CAF", FormatCategory.Audio, ["caf"]),
         new("weba", "WEBA", FormatCategory.Audio, ["weba"]),
@@ -554,6 +560,7 @@ public static class FormatRegistry
 
         // Subtitles (text)
         new("srt", "SRT", FormatCategory.Subtitle, ["srt"]),
+        new("sbv", "YouTube captions (SBV)", FormatCategory.Subtitle, ["sbv"], Writable: false),
         new("ass", "ASS", FormatCategory.Subtitle, ["ass"]),
         new("ssa", "SSA", FormatCategory.Subtitle, ["ssa"], Writable: false),
         new("vtt", "WebVTT", FormatCategory.Subtitle, ["vtt"]),
@@ -565,6 +572,8 @@ public static class FormatRegistry
         new("scc", "SCC", FormatCategory.Subtitle, ["scc"], Writable: false),
         // Blu-ray picture subtitles (PGS, #1872): read by Filee, text recognized with Tesseract or Apple Vision.
         new("sup", "Blu-ray subtitles (SUP)", FormatCategory.Subtitle, ["sup"], Writable: false),
+        // DVD picture subtitles of a rip (VobSub, #2057): the index, whose pictures are in the .sub next to it.
+        new("idx", "DVD subtitles (IDX)", FormatCategory.Subtitle, ["idx"], Writable: false),
 
         // 3D models
         new("glb", "GLB", FormatCategory.Model3D, ["glb"]),

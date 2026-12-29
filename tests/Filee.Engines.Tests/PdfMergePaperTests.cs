@@ -515,7 +515,7 @@ public class PdfMergePaperTests(EngineFixture fx) : IClassFixture<EngineFixture>
                 "<< /Title (Original) /Dest [4 0 R /Fit] /Parent 6 0 R /F 3 /C [1 0 0] >>",
             ], "/Outlines 6 0 R");
         var path = Merge([input], normalize ? new(PdfSheetPaper.Letter, PdfSheetOrientation.Portrait) : null, bookmarks: bookmarks);
-        await new PdfSharpConverter().FinishAsync(path, new() { Watermark = "QA", PageNumbers = true, Password = "paper-qa" },
+        await new PdfSharpConverter().FinishAsync(path, new() { Watermark = "QA", PageNumbers = true, Password = "paper-qa" }, "source",
             TestContext.Current.CancellationToken);
         using var result = PdfReader.Open(path, "paper-qa", PdfDocumentOpenMode.Import);
         if (normalize)

@@ -174,6 +174,30 @@ public class MarkdownTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public async Task Txt_indents_nested_lists_by_two_spaces_per_level()
+    {
+        var md = Path.Combine(fx.NewFolder(), "nested.md");
+        await File.WriteAllTextAsync(md, """
+            1. 설치
+            2. 로그인
+               1. 설정 열기
+                  - 계정 선택
+               2. 코드 입력
+
+               > 참고
+               > - 인용 속 항목
+            3. 다시 시작
+
+            - 항목
+            """, TestContext.Current.CancellationToken);
+
+        var text = await File.ReadAllTextAsync(await ConvertAsync(md, "txt"), TestContext.Current.CancellationToken);
+
+        Assert.Equal(["1. 설치", "2. 로그인", "  1. 설정 열기", "    계정 선택", "  2. 코드 입력", "참고", "  인용 속 항목", "3. 다시 시작", "항목"],
+            text.ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    [Fact]
     public async Task Txt_writes_a_table_row_per_line_with_tab_separated_cells()
     {
         var md = Path.Combine(fx.NewFolder(), "table.md");
@@ -553,5 +577,37 @@ public class MarkdownTests(EngineFixture fx) : IClassFixture<EngineFixture>
 
         Assert.Equal(JobState.Completed, job.State);
         Assert.Equal("한글 메모\n", await File.ReadAllTextAsync(Assert.Single(job.Outputs), TestContext.Current.CancellationToken));
+    }
+
+    // ───────────────────────── Task lists (no bullet beside checkbox) ──────────
+
+    [Fact]
+    public void Task_list_items_omit_the_list_bullet_while_keeping_checkboxes_and_plain_items()
+    {
+        var paragraphs = ReadParagraphs("""
+            - [ ] open task
+            - [x] done task
+            - plain item
+            """, fx.NewFolder());
+
+        Assert.Equal(3, paragraphs.Count);
+        Assert.False(paragraphs[0].List!.Numbered);
+        Assert.Equal("☐ open task", Text(paragraphs[0]));
+        Assert.False(paragraphs[1].List!.Numbered);
+        Assert.Equal("☑ done task", Text(paragraphs[1]));
+        Assert.True(paragraphs[2].List!.Numbered);
+        Assert.Equal("plain item", Text(paragraphs[2]));
+    }
+
+    [Fact]
+    public void Numbered_task_list_items_keep_their_numbers()
+    {
+        var paragraphs = ReadParagraphs("""
+            1. [ ] open task
+            2. [x] done task
+            """, fx.NewFolder());
+
+        Assert.Equal(["☐ open task", "☑ done task"], paragraphs.Select(Text));
+        Assert.All(paragraphs, p => Assert.True(p.List!.Numbered));
     }
 }

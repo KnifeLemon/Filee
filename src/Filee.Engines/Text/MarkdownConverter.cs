@@ -58,10 +58,10 @@ public sealed class MarkdownConverter : IConverter
     /// blocks, but the renderers of definition lists, figures and GitHub alerts write their tags regardless, so a TXT
     /// held <c>&lt;dl&gt;&lt;dt&gt;…</c>, <c>&lt;figure&gt;&lt;figcaption&gt;…</c> and an alert's title with its SVG
     /// icon. Those three are written here as lines of text: each term and definition, the figure's content and caption,
-    /// and the alert's title ("Note") before its text. Tables are written a row per line, and the items of an ordered
-    /// list keep their numbers. Footnotes keep their numbers too: a reference is written as "[1]" and each footnote
-    /// starts with the same "[1] ", where the HTML-off rendering dropped the reference and left the footnote text
-    /// unnumbered at the end.
+    /// and the alert's title ("Note") before its text. Tables are written a row per line, the items of an ordered list
+    /// keep their numbers and nested lists are indented. Footnotes keep their numbers too: a reference is written as
+    /// "[1]" and each footnote starts with the same "[1] ", where the HTML-off rendering dropped the reference and left
+    /// the footnote text unnumbered at the end.
     /// </summary>
     internal static string ToPlainText(string markdown)
     {
@@ -137,13 +137,17 @@ public sealed class MarkdownConverter : IConverter
     /// A list as Markdig's HTML list renderer writes it with HTML off, except that each item of an ordered list starts
     /// with its number ("3. "), counted from the list's start number. Without HTML the number is otherwise lost, and a
     /// numbered procedure in the TXT can no longer be followed or referred to ("see step 3"). The number is written in
-    /// the list's own style and with its own delimiter, as in the source: "b) ", "C. ", "ii. ".
+    /// the list's own style and with its own delimiter, as in the source: "b) ", "C. ", "ii. ". A list inside an item of
+    /// another list is indented by two spaces per level, so its numbers don't look like steps of the outer list.
     /// </summary>
     private sealed class PlainListRenderer : HtmlObjectRenderer<ListBlock>
     {
         protected override void Write(HtmlRenderer renderer, ListBlock list)
         {
             renderer.EnsureLine();
+            var nested = IsNested(list);
+            if (nested)
+                renderer.PushIndent("  ");
             var number = list.IsOrdered && int.TryParse(list.OrderedStart, out var start) ? start : 1;
             var delimiter = list.OrderedDelimiter == ')' ? ")" : ".";
             foreach (var item in list.OfType<ListItemBlock>())
@@ -158,6 +162,19 @@ public sealed class MarkdownConverter : IConverter
                 renderer.ImplicitParagraph = implicitParagraph;
             }
             renderer.EnsureLine();
+            if (nested)
+                renderer.PopIndent();
+        }
+
+        /// <summary>Whether the list is in an item of another list, directly or inside a quote or other block there.</summary>
+        private static bool IsNested(ListBlock list)
+        {
+            for (var parent = list.Parent; parent is not null; parent = parent.Parent)
+            {
+                if (parent is ListItemBlock)
+                    return true;
+            }
+            return false;
         }
 
         /// <summary>The item number in the list's style: 1, a, A, i or I (Markdig's list extras).</summary>

@@ -657,7 +657,7 @@ public partial class App : Application
         {
             // "Clean with Filee": the files open in Clean, not in the donut.
             _pendingClean = false;
-            var cursor = AppHost.Get<TriggerService>().LastCursor;
+            var cursor = Cursor();
             AppHost.Get<WindowService>().ShowCleanWindow(files, CleanToolOf(AppHost.Get<UserDataStore>()), new PixelPoint(cursor.X, cursor.Y));
             return;
         }
@@ -665,13 +665,20 @@ public partial class App : Application
         // A launch that came after a longer gap belongs with the ones the open donut has: replacing them lost those files.
         if (radial.TryAddFiles(files))
             return;
-        var (x, y) = AppHost.Get<TriggerService>().LastCursor;
+        var (x, y) = Cursor();
         // (0,0): Filee hasn't seen the pointer, as under XWayland with files from a native Wayland file manager.
         var cursorKnown = (x, y) != (0, 0);
         if (!cursorKnown && AppHost.Get<WindowService>().Main is { } main)
             (x, y) = (main.Position.X + 200, main.Position.Y + 200);
         radial.ShowForFiles(x, y, files, forAnotherProcess: true, cursorKnown: cursorKnown);
     }
+
+    /// <summary>
+    /// The pointer for files that came from the file manager's menu. The system's answer comes first: the hook's last
+    /// position stays at (0,0) on a Mac without its permission, and the donut opened in the corner of the screen (#2554).
+    /// </summary>
+    private static (int X, int Y) Cursor() =>
+        AppHost.Get<IPlatformServices>().CursorPosition() ?? AppHost.Get<TriggerService>().LastCursor;
 
     /// <summary>The selection a launch for one file may be part of. Only Windows' menu entry starts one process per file.</summary>
     private static IReadOnlyList<string> ReadSelectionForLaunch()
