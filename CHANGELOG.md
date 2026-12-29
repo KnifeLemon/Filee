@@ -216,6 +216,9 @@ zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他�
 
 ### Fixes
 
+- **The preview of Cut a clip keeps the sound in place after a gap** (#2096). In a video whose sound skips ahead, such
+  as a recording that lost sound frames, the sound after the gap played too early. The preview now has silence in place of the lost sound.
+
 - **The shortcut takes every selected file** (#2509). In File Explorer, **Ctrl + Alt + Space** also deselected the
   file with the focus, the first one after **Ctrl + A**, so the donut opened with one file fewer: merging four PDFs
   gave a PDF of three.

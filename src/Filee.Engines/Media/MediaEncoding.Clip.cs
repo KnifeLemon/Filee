@@ -68,9 +68,13 @@ internal static partial class MediaEncoding
     /// The music files and their probed audio track ordinals (or the prepared FLAC for a looping playlist); null derives
     /// them from <see cref="ClipMusic.Playlist"/> with <paramref name="musicTrack"/>.
     /// </param>
+    /// <param name="fillGaps">
+    /// Gaps in the video's sound become silence, before the music is mixed in: for the preview, whose WAV has no times,
+    /// so what follows a gap would play early (#2096). Only without <paramref name="video"/>.
+    /// </param>
     internal static ClipGraph ClipGraphOf(string input, ClipEdit edit, bool audio, int width, int height, string fps, string pixelFormat = "yuv420p",
         bool video = true, bool music = true, int audioTrack = 0, int musicTrack = 0, SeekPoint? seek = null, double frameRate = 0,
-        IReadOnlyList<(string Path, int Track)>? musicSources = null)
+        IReadOnlyList<(string Path, int Track)>? musicSources = null, bool fillGaps = false)
     {
         var song = music ? edit.Music : null;
         var sources = song is null
@@ -190,7 +194,8 @@ internal static partial class MediaEncoding
 
         for (var i = 0; i < edit.Parts.Count; i++)
             graph.Append(video ? $"[v{i}]" : "").Append(audio ? $"[a{i}]" : "");
-        graph.Append($"concat=n={edit.Parts.Count}:v={(video ? 1 : 0)}:a={(audio ? 1 : 0)}{(video ? "[vc]" : "")}{(audio ? "[ac]" : "")};");
+        graph.Append($"concat=n={edit.Parts.Count}:v={(video ? 1 : 0)}:a={(audio ? 1 : 0)}{(fillGaps && audio ? ",aresample=first_pts=0" : "")}"
+            + $"{(video ? "[vc]" : "")}{(audio ? "[ac]" : "")};");
 
         var total = edit.Length;
         var fadeIn = Math.Min(ClipEdit.Fade(edit.FadeIn), total / 2);
@@ -357,7 +362,7 @@ internal static partial class MediaEncoding
         // A sound has no picture: the graph has none either, so any size will do.
         var (width, height) = video is null ? (2, 2) : ClipSize(video, 90);
         var graph = ClipGraphOf(input, edit, hasAudio, width, height, "10", video: false, audioTrack: audioTrack, musicTrack: musicTrack,
-            seek: seek, musicSources: musicSources);
+            seek: seek, musicSources: musicSources, fillGaps: true);
         return [.. Common, .. graph.Inputs, .. GraphArguments(graph.Filter, workDirectory), "-map", "[a]", "-c:a", "pcm_s16le", "-f", "wav", "pipe:1"];
     }
 
