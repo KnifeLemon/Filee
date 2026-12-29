@@ -1654,6 +1654,19 @@ internal static class SettingsMigrations
                 changed |= AddLikeNewLibrary(presets, "to-mid");
             changed |= LearnExtensions(profiles, out _, ["mxl"]);
         }
+        // v161: the remaining embroidery formats (#397) learn the embroidery donut (custom claims stay put), and the
+        //       Embroidery folder and its six popular targets enter the library without changing existing donuts.
+        //       Schemas 159 and 160 are left free for main.
+        if (from < 161)
+        {
+            foreach (var preset in BuiltInData.EmbroideryFolderPresets().Where(p => presets.All(existing => existing.Id != p.Id)))
+                changed |= AddLikeNewLibrary(presets, preset.Id);
+            var embroideryExtensions = BuiltInData.CreateProfiles()
+                .Single(p => p.Id == "embroidery").Extensions
+                .Where(e => e is not ("dst" or "jef" or "pes"))
+                .ToList();
+            changed |= LearnExtensions(profiles, out _, embroideryExtensions);
+        }
         return changed;
     }
 

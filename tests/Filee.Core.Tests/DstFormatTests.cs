@@ -120,4 +120,27 @@ public class DstFormatTests
         Assert.DoesNotContain("dst", profiles.Single(p => p.Id == "vector").Extensions);
         Assert.Contains("dst", profiles.Single(p => p.Id == "my-cad").Extensions);
     }
+
+    [Fact]
+    public void Version_161_teaches_existing_users_the_new_embroidery_formats_without_changing_their_donut()
+    {
+        var presets = BuiltInData.CreatePresets();
+        var profiles = BuiltInData.CreateProfiles();
+        var addedIds = BuiltInData.EmbroideryFolderPresets().Select(p => p.Id).ToHashSet();
+        presets.RemoveAll(p => addedIds.Contains(p.Id));
+        var embroidery = profiles.Single(p => p.Id == "embroidery");
+        embroidery.Extensions = ["dst", "jef", "pes"];
+        embroidery.PresetIds = ["to-dst", "to-jef", "to-pes", "to-png"];
+        profiles.Insert(0, new ToolbarProfile { Id = "my-exp", Name = "Melco", Extensions = ["exp"] });
+
+        Assert.True(SettingsMigrations.ApplyToLibrary(160, presets, profiles));
+
+        Assert.All(addedIds, id => Assert.Contains(presets, p => p.Id == id));
+        Assert.Equal(["to-dst", "to-jef", "to-pes", "to-png"], embroidery.PresetIds);
+        Assert.Contains("vp3", embroidery.Extensions);
+        Assert.Contains("hus", embroidery.Extensions);
+        Assert.DoesNotContain("exp", embroidery.Extensions);
+        Assert.Contains("exp", profiles.Single(p => p.Id == "my-exp").Extensions);
+        Assert.False(SettingsMigrations.ApplyToLibrary(AppSettings.CurrentSchemaVersion, presets, profiles));
+    }
 }
