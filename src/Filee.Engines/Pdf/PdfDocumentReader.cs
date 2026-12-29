@@ -1012,6 +1012,7 @@ internal sealed partial class PdfDocumentReader
     }
 
     // ───────────────────────── Building the document ─────────────────────────
+
     private HDocument Build(List<PageContent> pages, string? title, Dictionary<HParagraph, int>? paragraphPages = null)
     {
         var document = new HDocument { Title = title };
@@ -1265,9 +1266,9 @@ internal sealed partial class PdfDocumentReader
         }
 
         var pitch = item.Lines.Count >= 2 ? Pitch(item) : size * lineRatio;
-        // Exact only where the PDF's distance holds the font: a word taller than the distance (a superscript aside)
-        // would be cut, so such a line keeps "at least". A single line takes the document's typical distance.
-        var exact = packed && pitch >= size && !item.Lines.SelectMany(l => l.Words).Any(w => w.Size > pitch);
+        // Exact only where the PDF's distance holds the letters: Word cuts off what sticks out of an exact line, so a
+        // line without that room keeps "at least". A single line takes the document's typical distance.
+        var exact = packed && item.Lines.SelectMany(l => l.Words).All(w => pitch >= w.Size * RoomForLetters(w.Text));
         paragraph.Format = new HParaFormat(
             Align: align,
             Left: start,
@@ -1283,6 +1284,24 @@ internal sealed partial class PdfDocumentReader
         paragraph.MarkFormat = new HCharFormat(Size: (int)(Math.Round(size * 2) * 50));
         Runs(item, paragraph.Inlines, rightToLeft, leaders);
         return paragraph;
+    }
+
+    /// <summary>
+    /// The line distance, in font sizes, in which Word shows this text whole: 1 for plain Latin letters, more for
+    /// letters that reach higher (accented capitals, Chinese, Japanese and Korean), and none is sure to be enough for
+    /// scripts that stack marks (Arabic, Thai, the Indic scripts), which depends on the font.
+    /// </summary>
+    internal static double RoomForLetters(string text)
+    {
+        var room = 1.0;
+        foreach (var c in text)
+        {
+            if (c is (>= '\u0590' and < '\u10A0') or (>= '\u1780' and < '\u18B0') or (>= '\uFB1D' and < '\uFE00') or (>= '\uFE70' and < '\uFEFF'))
+                return double.PositiveInfinity;
+            if (c >= '\u00C0' && char.IsLetter(c))
+                room = 1.15;
+        }
+        return room;
     }
 
     /// <summary>

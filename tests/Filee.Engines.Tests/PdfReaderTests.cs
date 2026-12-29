@@ -1085,4 +1085,43 @@ public class PdfReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var tight = Assert.Single(paragraphs, p => TextOf(p).Contains("Tight lines"));
         Assert.Equal(HLineSpacingKind.AtLeast, tight.Format.LineSpacing!.Value.Kind);
     }
+
+    /// <summary>
+    /// A page with room at the bottom keeps "at least" (#2624), next to a full page of the same document that doesn't.
+    /// </summary>
+    [Fact]
+    public async Task A_page_with_room_at_the_bottom_keeps_at_least()
+    {
+        var folder = fx.NewFolder();
+        var pdf = new PdfBuilder().NewPage();
+        var body = pdf.Font();
+        for (var y = 72; y <= 790; y += 24)
+            pdf.Line("A line of a full page", 10, body, 50, y);
+        pdf.NewPage();
+        for (var y = 72; y <= 300; y += 24)
+            pdf.Line("A short last page", 10, pdf.Font(), 50, y);
+        var docx = await ConvertAsync(pdf.Save(Path.Combine(folder, "room.pdf")), "docx");
+
+        var paragraphs = Paragraphs(ReadBack(docx).Sections.SelectMany(s => s.Blocks)).Where(p => TextOf(p).Length > 0).ToList();
+        Assert.All(paragraphs.Where(p => TextOf(p).Contains("full page")), p => Assert.Equal(HLineSpacingKind.Fixed, p.Format.LineSpacing!.Value.Kind));
+        var last = paragraphs.Where(p => TextOf(p).Contains("last page")).ToList();
+        Assert.NotEmpty(last);
+        Assert.All(last, p => Assert.Equal(HLineSpacingKind.AtLeast, p.Format.LineSpacing!.Value.Kind));
+    }
+
+    /// <summary>
+    /// Word cuts off what sticks out of an exact line: letters that need more room than plain Latin ones get an exact
+    /// distance only where it is there.
+    /// </summary>
+    [Theory]
+    [InlineData("Plain letters", 1.0)]
+    [InlineData("naïve", 1.15)]
+    [InlineData("ÉTÉ", 1.15)]
+    [InlineData("한글과 汉字", 1.15)]
+    [InlineData("“Quotes” – and €", 1.0)]
+    [InlineData("ภาษาไทย", double.PositiveInfinity)]
+    [InlineData("العربية", double.PositiveInfinity)]
+    [InlineData("हिन्दी", double.PositiveInfinity)]
+    public void Exact_lines_leave_room_for_tall_letters(string text, double room) =>
+        Assert.Equal(room, PdfDocumentReader.RoomForLetters(text));
 }

@@ -51,7 +51,7 @@
   "home.drop_hint": "Hoặc giữ {0} khi kéo tệp trong Explorer. Menu vòng tròn sẽ mở ngay tại con trỏ.",
   "home.drop_hint_macos": "Hoặc giữ {0} khi kéo tệp trong Finder. Menu vòng tròn sẽ mở ngay tại con trỏ.",
   "home.drop_hint_linux": "Hoặc giữ {0} khi kéo tệp trong trình quản lý tệp. Menu vòng tròn sẽ mở ngay tại con trỏ.",
-  "home.accessibility_needed": "Để mở vòng tròn bằng cách kéo với ⌥ Option, hãy cấp quyền cho Filee trong Trợ năng (System & App Protection Override trên macOS 27.3 trở lên).\nTính năng hoạt động ngay khi bạn bật. Nếu Filee đã có trong danh sách và đang bật, hãy gỡ bỏ bằng − rồi thêm lại bằng +: macOS không tự giữ quyền này khi cập nhật hoặc cài lại Filee.",
+  "home.accessibility_needed": "Để mở vòng tròn bằng cách kéo với ⌥ Option, hãy cấp quyền cho Filee trong Trợ năng (Ghi đè biện pháp bảo vệ hệ thống & ứng dụng trên macOS 27.3 trở lên).\nTính năng hoạt động ngay khi bạn bật. Nếu Filee đã có trong danh sách và đang bật, hãy gỡ bỏ bằng − rồi thêm lại bằng +: macOS không tự giữ quyền này khi cập nhật hoặc cài lại Filee.",
   "home.elevated": "Filee đang chạy với quyền quản trị viên, nên Explorer không thể thả tệp vào hoặc dùng menu của Filee.\nPhím tắt cũng không đọc được vùng chọn trong Explorer.\nHãy khởi động lại Filee không dùng quyền quản trị viên để khắc phục.",
   "home.elevated_restart": "Khởi động lại không dùng quyền quản trị",
   "home.elevated_restart_failed": "Filee không thể tự khởi động lại.\nHãy thoát Filee từ khay hệ thống, rồi mở lại.",
@@ -1010,7 +1010,7 @@
 
   "triggers.title": "Phím tắt",
   "triggers.description": "Chọn cách mở menu vòng tròn. Bạn có thể thêm bao nhiêu cử chỉ tùy thích.",
-  "triggers.macos_permissions": "Cho phép Filee trong Cài đặt hệ thống > Quyền riêng tư & bảo mật > Trợ năng (System & App Protection Override trên macOS 27.3 trở lên).\nNếu Filee đã bật nhưng cử chỉ không hoạt động, hãy gỡ bằng − rồi thêm lại bằng +.\nFinder cũng hỏi quyền Tự động hóa ở lần đầu bạn dùng phím tắt cho vùng chọn.",
+  "triggers.macos_permissions": "Cho phép Filee trong Cài đặt hệ thống > Quyền riêng tư & bảo mật > Trợ năng (Ghi đè biện pháp bảo vệ hệ thống & ứng dụng trên macOS 27.3 trở lên).\nNếu Filee đã bật nhưng cử chỉ không hoạt động, hãy gỡ bằng − rồi thêm lại bằng +.\nFinder cũng hỏi quyền Tự động hóa ở lần đầu bạn dùng phím tắt cho vùng chọn.",
   "triggers.linux_x11": "Cử chỉ kéo hoạt động trên X11.\nKhi bật tích hợp trình quản lý tệp, phím tắt đầu tiên sẽ chạy tác vụ Filee của Thunar (mở lại Thunar sau khi đổi).\nCử chỉ nhấn giữ và phím tắt ở các trình quản lý tệp khác chưa khả dụng. Hãy dùng menu Filee hoặc vùng thả.",
   "triggers.linux_gnome_wayland": "GNOME Wayland: bật “Filee donut at the cursor” trong ứng dụng Tiện ích mở rộng, rồi giữ Ctrl và kéo tệp trong Files.\nSau lần đầu cài hoặc cập nhật tiện ích mở rộng, hãy đăng xuất rồi đăng nhập lại nếu chưa tải được. Không cần quyền quản trị viên hay nhóm input.\nHỗ trợ cử chỉ kéo, phím bổ trợ tùy chỉnh, Tạm dừng và ứng dụng bị loại trừ. Tích hợp này không cung cấp phím tắt toàn cục cho vùng chọn, cử chỉ nhấn giữ, lật bằng Tab hay con lăn chuột khi đang kéo.",
   "triggers.gnome_waiting": "Đang chờ tiện ích mở rộng Filee cho GNOME.\nBật “Filee donut at the cursor” trong Tiện ích mở rộng. Sau khi cài đặt hoặc cập nhật, hãy đăng xuất rồi đăng nhập lại nếu cần. Vùng thả và thao tác trong trình quản lý tệp vẫn dùng được.",
