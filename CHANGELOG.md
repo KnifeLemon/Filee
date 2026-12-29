@@ -251,8 +251,9 @@ zh: 封面工具可更换或移除 MP3、M4A 和 FLAC 歌曲的封面图片，�
 
 ### Fixes
 
-- **The preview of Cut a clip keeps the sound in place after a gap** (#2096). In a video whose sound skips ahead, such
-  as a recording that lost sound frames, the sound after the gap played too early. The preview now has silence in place of the lost sound.
+- **The preview of Cut a clip keeps the sound in place after a gap** (by @clean99, #2096). In a video whose sound skips
+  ahead, such as a recording that lost sound frames, the sound after the gap played too early. The preview now has
+  silence in place of the lost sound.
 
 - **The shortcut takes every selected file** (#2509). In File Explorer, **Ctrl + Alt + Space** also deselected the
   file with the focus, the first one after **Ctrl + A**, so the donut opened with one file fewer: merging four PDFs
@@ -347,9 +348,10 @@ zh: 封面工具可更换或移除 MP3、M4A 和 FLAC 歌曲的封面图片，�
   drag gesture with ⌘ now says so under its modifier keys and suggests ⌥ Option, the Mac default, in its place; the
   gesture itself is left as it is.
 
-- **NUT keeps the source's pixel format** (#2057). A 10-bit, 4:2:2 or 4:4:4 video, or a QuickTime video with transparency,
-  converted to NUT was written as 8-bit 4:2:0, losing bit depth, colour detail and alpha. FFV1 now keeps the source's
-  pixel format where it supports it. A transparent WebM still loses its alpha.
+- **NUT keeps the source's pixel format** (by @clean99, #2057). A 10-bit, 4:2:2 or 4:4:4 video, or a QuickTime video
+  with transparency, converted to NUT was written as 8-bit 4:2:0, losing bit depth, colour detail and alpha. FFV1 now
+  keeps the source's pixel format where it supports it. A transparent WebM still loses its alpha, and an HDR video
+  becomes an ordinary one unless **Video colour** is set to keep HDR.
 
 ## 2.8.0
 
