@@ -193,6 +193,13 @@ zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他�
   the left, centre and right of the top and bottom of each page. `{page}`, `{pages}`, `{date}` and `{file}` are filled
   in.
 
+- **Clean scan finds the page** (by @cre8ive-marketing, #1603). **Clean scan** now finds the four corners of the
+  paper in a photo taken at an angle and makes the page a straight rectangle before it trims and cleans it, so the
+  same photo can give a different result than before. In **Crop**, **Perspective** has an **Auto** button that puts
+  the four corners on the page; you can still move them. When no clear page is found (paper that fills the photo or
+  runs past its edge, white paper on a white table, a hard shadow across the page, a second bright sheet or window),
+  Clean scan works as before and Auto leaves the corners where they are and says so. One page per photo.
+
 ### Fixes
 
 - **The shortcut takes every selected file** (#2509). In File Explorer, **Ctrl + Alt + Space** also deselected the
