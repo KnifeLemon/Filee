@@ -84,8 +84,8 @@
     <DockPanel Margin="20,18,20,14">
       <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="0,0,0,12">
         <TextBlock Classes="h2" Text="{DynamicResource merge.order_title}" />
-        <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource merge.order_hint}" IsVisible="{Binding !MergesImages}" />
-        <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource merge.images_hint}" IsVisible="{Binding MergesImages}" />
+        <TextBlock Classes="caption" TextWrapping="Wrap" Text="{OnPlatform Default={DynamicResource merge.order_hint}, macOS={DynamicResource merge.order_hint_macos}}" IsVisible="{Binding !MergesImages}" />
+        <TextBlock Classes="caption" TextWrapping="Wrap" Text="{OnPlatform Default={DynamicResource merge.images_hint}, macOS={DynamicResource merge.images_hint_macos}}" IsVisible="{Binding MergesImages}" />
       </StackPanel>
       <!-- In the order of FileSortOrder, then "Custom order", which moving a row selects. -->
       <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
