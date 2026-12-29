@@ -49,6 +49,13 @@ internal static class DocumentFonts
 
     public static IReadOnlyList<string> Missing(string path) => Missing(path, Installed, () => RhwpFonts.Refresh());
 
+    /// <summary>
+    /// For LibreOffice, which finds a font on Windows by the names Word uses too ("Arial Narrow"). rhwp doesn't and
+    /// draws another font for them, so its warning stays.
+    /// </summary>
+    public static IReadOnlyList<string> MissingForLibreOffice(string path) =>
+        Missing(path, face => Installed(face) || WindowsFontNames.Has(face), () => RhwpFonts.Refresh());
+
     /// <param name="refresh">
     /// Reads the installed fonts again; called once when a font is missing, since the user may have installed it after
     /// Filee started (the warning sends them to get it), and the font list Filee read then doesn't have it (#2041).

@@ -269,6 +269,11 @@ zh: 封面工具可更换或移除 MP3、M4A 和 FLAC 歌曲的封面图片，�
 
 ### Fixes
 
+- **Fewer wrong warnings about missing fonts** (#2607). On Windows, Filee said that fonts such as **Arial Narrow** were
+  missing although they were installed, because Word uses another name for them than Windows' font settings. The warning
+  is gone for documents LibreOffice converts, such as those in Arabic. In other documents, Filee still draws these
+  fonts with a similar one, so there it stays.
+
 - **The preview of Cut a clip keeps the sound in place after a gap** (by @clean99, #2096). In a video whose sound skips
   ahead, such as a recording that lost sound frames, the sound after the gap played too early. The preview now has
   silence in place of the lost sound.
