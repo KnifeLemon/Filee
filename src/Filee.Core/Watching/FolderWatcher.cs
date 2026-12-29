@@ -172,9 +172,10 @@ public sealed class FolderWatcher : IAsyncDisposable
         try
         {
             var now = _time.GetUtcNow();
-            foreach (var (path, candidate) in _pending)
+            // A file that belongs to another one here (the .sub of an .idx) has its turn with it.
+            foreach (var path in CompanionFiles.WithoutCompanions([.. _pending.Keys]))
             {
-                var current = candidate.Refresh(path, now);
+                var current = _pending[path].Refresh(path, now);
                 // Checked again now: a file can be swapped for a link while it waits, also for its second turn.
                 if (!current.Exists || _results.Contains(path) || IsLinkNow(path))
                 {
@@ -182,10 +183,12 @@ public sealed class FolderWatcher : IAsyncDisposable
                     continue;
                 }
                 _pending[path] = current;
-                if (now - current.StableSince < _settleTime || !CanOpenExclusively(path) || IsBeingCopiedByFinder(path)
-                    || now - current.StableSince < NoDataLimit && !HasDataAtStart(path))
+                string[] files = [path, .. CompanionFiles.Of(path)];
+                if (now - current.StableSince < _settleTime || files.Any(file => !CanOpenExclusively(file) || IsBeingCopiedByFinder(file)
+                    || now - current.StableSince < NoDataLimit && !HasDataAtStart(file)))
                     continue;
-                _pending.TryRemove(path, out _);
+                foreach (var file in files)
+                    _pending.TryRemove(file, out _);
                 // A file that was converted before (same size and time) is not converted again.
                 if (_handled.Add(current.Key(path)))
                 {
@@ -394,7 +397,8 @@ public sealed class FolderWatcher : IAsyncDisposable
 
     /// <summary>
     /// Moves a converted source into the rule's originals folder (keeping its subfolder), numbering it when the name is
-    /// taken. A file outside the watched folder stays where it is.
+    /// taken. Its companion files go with it under the same number: without them it can't be converted again.
+    /// A file outside the watched folder stays where it is.
     /// </summary>
     public static void MoveToOriginals(WatchRule rule, string source, ILogger log)
     {
@@ -402,13 +406,17 @@ public sealed class FolderWatcher : IAsyncDisposable
             return;
         try
         {
-            var target = Path.Combine(rule.OriginalsFolder, Path.GetRelativePath(rule.Folder, source));
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            var name = Path.GetFileNameWithoutExtension(target);
-            var extension = Path.GetExtension(target);
-            for (var n = 2; File.Exists(target); n++)
-                target = Path.Combine(Path.GetDirectoryName(target)!, $"{name} ({n}){extension}");
-            File.Move(source, target);
+            var folder = Path.GetDirectoryName(Path.Combine(rule.OriginalsFolder, Path.GetRelativePath(rule.Folder, source)))!;
+            Directory.CreateDirectory(folder);
+            var nameLength = Path.GetFileNameWithoutExtension(source).Length;
+            // The source last: when another program holds a companion, the source stays with it.
+            string[] files = [.. CompanionFiles.Of(source), source];
+            var number = "";
+            string Target(string file) => Path.Combine(folder, Path.GetFileName(file).Insert(nameLength, number));
+            for (var n = 2; files.Any(file => File.Exists(Target(file))); n++)
+                number = $" ({n})";
+            foreach (var file in files)
+                File.Move(file, Target(file));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -486,14 +494,18 @@ public sealed class FolderWatcher : IAsyncDisposable
         _busy.Release();
     }
 
-    /// <summary>Size and time of a pending file, and since when they have not changed.</summary>
+    /// <summary>
+    /// Size and time of a pending file with its companions, and since when they have not changed: an .idx is there long
+    /// before the last byte of its .sub.
+    /// </summary>
     private readonly record struct Candidate(bool Exists, long Length, DateTime LastWriteUtc, DateTimeOffset StableSince)
     {
         public static Candidate Of(string path, DateTimeOffset now)
         {
             var info = new FileInfo(path);
+            FileInfo[] files = [info, .. CompanionFiles.Of(path).Select(own => new FileInfo(own)).Where(own => own.Exists)];
             return info.Exists
-                ? new Candidate(true, info.Length, info.LastWriteTimeUtc, now)
+                ? new Candidate(true, files.Sum(file => file.Length), files.Max(file => file.LastWriteTimeUtc), now)
                 : new Candidate(false, 0, default, now);
         }
 

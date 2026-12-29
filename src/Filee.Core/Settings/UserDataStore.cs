@@ -1669,6 +1669,9 @@ internal static class SettingsMigrations
         // v163: Tekla Structures reports (.xsr, #2603) learn the text donut; custom claims stay put.
         if (from < 163)
             changed |= LearnExtensions(profiles, out _, ["xsr"]);
+        // v164: DVD rips' picture subtitles (.idx, #2057) learn the subtitles donut; custom claims stay put.
+        if (from < 164)
+            changed |= LearnExtensions(profiles, out _, ["idx"]);
         return changed;
     }
 

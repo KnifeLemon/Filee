@@ -1,6 +1,7 @@
 // Picture subtitles → SRT or plain text via OCR (Tesseract or Apple Vision): Blu-ray ones (.sup, PgsReader), the
-// tracks of a DVD title (.iso, DvdSubtitles and DvdSubtitleReader) and a video's picture track (VideoSubtitleOcr). Each
-// caption's pictures are read as dark text on white, and the text keeps the caption's times.
+// tracks of a DVD title (.iso, DvdSubtitles and DvdSubtitleReader), those of a DVD rip (.idx with its .sub,
+// VobSubReader) and a video's picture track (VideoSubtitleOcr). Each caption's pictures are read as dark text on white,
+// and the text keeps the caption's times.
 
 using System.Runtime.InteropServices;
 using System.Text;
@@ -78,28 +79,78 @@ internal static partial class SubtitleOcr
         const double copied = 0.2;
         var scratch = Path.Combine(step.WorkDirectory, "dvdsub-" + Guid.NewGuid().ToString("N")[..8]);
         var files = await DvdSubtitles.ExtractAsync(ffmpeg, input, chosen, scratch, length, Scaled(progress, 0, copied), cancellationToken);
-        var suffixes = DvdSubtitles.Suffixes(chosen);
-        var outputs = new List<string>();
-        var read = false;
-        for (var i = 0; i < chosen.Count; i++)
+        return await ConvertTracksAsync(step, chosen, async i =>
         {
-            var share = (1 - copied) / chosen.Count;
             var data = await File.ReadAllBytesAsync(files[i], cancellationToken);
             TryDelete(files[i]);
-            var recognize = await recognizerFor(chosen[i].Language, cancellationToken);
-            var written = await ConvertCaptionsAsync(step, DvdSubtitleReader.Read(data, chosen[i].Palette, cancellationToken), null,
-                suffixes[i], recognize, Scaled(progress, copied + i * share, copied + (i + 1) * share), cancellationToken, logger);
+            return DvdSubtitleReader.Read(data, chosen[i].Palette, cancellationToken);
+        }, recognizerFor, Scaled(progress, copied, 1), cancellationToken, logger) ?? throw new ConversionRefusedException("error.dvd_no_subtitles");
+    }
+
+    /// <summary>
+    /// Converts VobSub subtitles (an <c>.idx</c>, with the pictures in the <c>.sub</c> of its name next to it) into
+    /// <see cref="ConversionStep.To"/>: the languages in the preset's OCR languages, or the first one, each into its own
+    /// file as for a DVD title.
+    /// </summary>
+    /// <param name="recognizerFor">The recognizer for a language, as the index gives it (<c>fr</c>).</param>
+    public static async Task<IReadOnlyList<string>> ConvertVobSubAsync(
+        ConversionStep step,
+        Func<string?, CancellationToken, Task<Recognizer>> recognizerFor,
+        IProgress<double>? progress,
+        CancellationToken cancellationToken,
+        ILogger? logger = null)
+    {
+        var languages = new FileInfo(step.InputPath).Length > VobSubReader.MaxIndexBytes ? []
+            : VobSubReader.ReadIndex(await File.ReadAllTextAsync(step.InputPath, cancellationToken));
+        if (languages.Count == 0)
+            throw new ConversionRefusedException("error.idx_no_captions");
+        if (CompanionFiles.Of(step.InputPath) is not [var sub, ..])
+            throw new ConversionRefusedException("error.idx_no_sub");
+        if (new FileInfo(sub).Length > VobSubReader.MaxPictureBytes)
+            throw new ConversionRefusedException("error.idx_no_captions");
+
+        var pictures = await File.ReadAllBytesAsync(sub, cancellationToken);
+        var chosen = DvdSubtitles.Chosen([.. languages.Select(l => l.Track)], null, OcrLanguages.Parse(step.Preset.Pdf.OcrLanguage).Select(l => l.Code));
+        return await ConvertTracksAsync(step, chosen,
+            i => Task.FromResult(VobSubReader.Read(pictures, languages.Single(l => l.Track == chosen[i]), cancellationToken)),
+            recognizerFor, progress, cancellationToken, logger) ?? throw new ConversionRefusedException("error.idx_no_captions");
+    }
+
+    /// <summary>
+    /// Reads each of <paramref name="tracks"/> in its own language into its own file (DvdSubtitles.Suffixes). Returns the
+    /// files written, a track whose pictures hold no text left out; null when that is every track.
+    /// </summary>
+    /// <param name="captions">The captions of the track at an index of <paramref name="tracks"/>.</param>
+    private static async Task<IReadOnlyList<string>?> ConvertTracksAsync(
+        ConversionStep step,
+        IReadOnlyList<DvdSubtitles.Track> tracks,
+        Func<int, Task<IEnumerable<PgsCaption>>> captions,
+        Func<string?, CancellationToken, Task<Recognizer>> recognizerFor,
+        IProgress<double>? progress,
+        CancellationToken cancellationToken,
+        ILogger? logger)
+    {
+        var suffixes = DvdSubtitles.Suffixes(tracks);
+        var outputs = new List<string>();
+        var read = false;
+        for (var i = 0; i < tracks.Count; i++)
+        {
+            var share = 1.0 / tracks.Count;
+            var pictures = await captions(i);
+            var recognize = await recognizerFor(tracks[i].Language, cancellationToken);
+            var written = await ConvertCaptionsAsync(step, pictures, null,
+                suffixes[i], recognize, Scaled(progress, i * share, (i + 1) * share), cancellationToken, logger);
             if (written is null)
             {
                 (logger ?? NullLogger.Instance).LogInformation("Track {Track} of {File} holds no subtitle text; left out",
-                    chosen[i].Index, Path.GetFileName(step.InputPath));
+                    tracks[i].Index, Path.GetFileName(step.InputPath));
                 continue;
             }
             read = true;
             outputs.AddRange(written);
         }
         if (!read)
-            throw new ConversionRefusedException("error.dvd_no_subtitles");
+            return null;
         progress?.Report(1);
         return outputs;
     }
