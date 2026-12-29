@@ -171,6 +171,9 @@ zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他�
   PDF. Install Mayo under Settings → Engines on Windows x64, Windows 11 on ARM, or Linux x64 and ARM64.
   To use an existing copy, choose **Use my copy…** there. A preset's new **Mesh quality** sets how closely curves
   are followed. A STEP file that refers to other files is refused.
+- **Booklets from a PDF** (by @cre8ive-marketing, #2298). In a **Pages per sheet** preset, the page order **Booklet**
+  puts two pages side by side so that the sheets, printed on both sides and folded in the middle, read in order. Blank
+  pages are added at the end when the number of pages isn't a multiple of 4.
 
 - **`filee agent`** (by @Fahad090NP, #2582) prints a short guide to the command line for AI agents and scripts: how to
   find formats and presets, convert many files and read the results as JSON.
