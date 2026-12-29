@@ -174,6 +174,30 @@ public class MarkdownTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public async Task Txt_indents_nested_lists_by_two_spaces_per_level()
+    {
+        var md = Path.Combine(fx.NewFolder(), "nested.md");
+        await File.WriteAllTextAsync(md, """
+            1. 설치
+            2. 로그인
+               1. 설정 열기
+                  - 계정 선택
+               2. 코드 입력
+
+               > 참고
+               > - 인용 속 항목
+            3. 다시 시작
+
+            - 항목
+            """, TestContext.Current.CancellationToken);
+
+        var text = await File.ReadAllTextAsync(await ConvertAsync(md, "txt"), TestContext.Current.CancellationToken);
+
+        Assert.Equal(["1. 설치", "2. 로그인", "  1. 설정 열기", "    계정 선택", "  2. 코드 입력", "참고", "  인용 속 항목", "3. 다시 시작", "항목"],
+            text.ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    [Fact]
     public async Task Txt_writes_a_table_row_per_line_with_tab_separated_cells()
     {
         var md = Path.Combine(fx.NewFolder(), "table.md");
