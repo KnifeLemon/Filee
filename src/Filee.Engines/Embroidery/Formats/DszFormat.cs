@@ -17,7 +17,7 @@ internal static class DszFormat
         var threads = new List<EmbroideryThread>();
         var stitches = new EmbroideryStitchBuffer(Math.Max(1000, (int)Math.Ceiling((data.Length - HeaderSize) / 3.0 * 1.1)));
         ParseDstHeader(data, metadata, threads);
-        DszStitches.ParseStitches(data, stitches, HeaderSize);
+        DszStitches.ParseStitches(data, stitches, HeaderSize, requireEnd: true);
         return new EmbroideryPattern(stitches.ToArray(), stitches.Count, threads, metadata);
     }
 

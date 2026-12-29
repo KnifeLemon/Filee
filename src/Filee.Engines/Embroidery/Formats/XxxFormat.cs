@@ -234,6 +234,8 @@ internal static class XxxFormat
             }
             else if (b2 is 0x7f or 0x18)
             {
+                if ((b2 == 0x7f && b3 != 0x02) || (b2 == 0x18 && (b3 != 0 || b4 != 0)))
+                    throw new InvalidDataException("XXX: invalid end marker.");
                 stitches.Push(absX, absY, EmbroideryCommand.End);
                 return pos;
             }

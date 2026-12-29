@@ -169,6 +169,8 @@ internal static class DstStitches
             y += dy;
             if ((b2 & 0xf3) == 0xf3)
             {
+                if (requireEnd && (b0 != 0 || b1 != 0))
+                    throw new InvalidDataException("DST: invalid end record.");
                 ended = true;
                 break;
             }
