@@ -106,7 +106,7 @@ zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他�
 - **Patches (`.patch`, `.diff`) and VBScript (`.vbs`) convert like text** (#2500, #2510): to TXT, PDF, Word and the
   other text targets. Scripts are read as their source and never run.
 
-- **Tekla Structures reports (`.xsr`) convert like text** (#2603): to TXT, PDF, Word and the other text targets.
+- **Tekla Structures reports (`.xsr`) convert like text** (by @clean99, #2603): to TXT, PDF, Word and the other text targets.
 
 - **Excalidraw drawings** (`.excalidraw`, by @HarryHeYu, #2480). `.excalidraw` files convert to SVG, PDF, PNG and the
   other vector targets. Filee draws rectangles, ellipses, diamonds, sticky notes, lines,
