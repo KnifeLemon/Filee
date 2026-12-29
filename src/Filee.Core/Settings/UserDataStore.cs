@@ -1663,6 +1663,9 @@ internal static class SettingsMigrations
         // v161: raw GSM 06.10 recordings (.gsm, #2595) learn the audio donut; custom claims stay put.
         if (from < 161)
             changed |= LearnExtensions(profiles, out _, ["gsm"]);
+        // v162: BibTeX references (.bib, .bibtex, #2560) learn the data donut; custom claims stay put.
+        if (from < 162)
+            changed |= LearnExtensions(profiles, out _, ["bib", "bibtex"]);
         return changed;
     }
 
