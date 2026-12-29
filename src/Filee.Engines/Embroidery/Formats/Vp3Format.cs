@@ -47,7 +47,7 @@ internal static class Vp3Format
             pos += 4;
             var absX = startX;
             var absY = startY;
-            if (startX != 0 && startY != 0)
+            if (startX != 0 || startY != 0)
                 stitches.Push(absX, absY, EmbroideryCommand.Jump);
             var (thread, next) = ReadThread(data, pos);
             threads.Add(thread);
@@ -240,7 +240,6 @@ internal static class Vp3Format
         buf.WriteU32BE(0);
         buf.WriteBytes([0x0a, 0xf6, 0x00]);
         double lastX = startX, lastY = startY;
-        var trimmed = false;
         foreach (var (x, y, command) in stitches)
         {
             if (command == EmbroideryCommand.End)
@@ -251,20 +250,16 @@ internal static class Vp3Format
             if (command == EmbroideryCommand.Trim)
             {
                 buf.WriteBytes([0x80, 0x03]);
-                trimmed = true;
                 continue;
             }
             if (command == EmbroideryCommand.Jump)
             {
-                if (!trimmed)
-                {
-                    buf.WriteBytes([0x80, 0x03]);
-                    trimmed = true;
-                }
                 var dx = RoundInt(x - lastX);
                 var dy = RoundInt(y - lastY);
                 if (dx == 0 && dy == 0)
                     continue;
+                // The reader clears trim state after each move, so every jump needs its own 0x80 0x03 prefix.
+                buf.WriteBytes([0x80, 0x03]);
                 lastX += dx;
                 lastY += dy;
                 WriteDelta(buf, dx, dy);
@@ -272,7 +267,6 @@ internal static class Vp3Format
             }
             if (command != EmbroideryCommand.Stitch)
                 continue;
-            trimmed = false;
             var sx = RoundInt(x - lastX);
             var sy = RoundInt(y - lastY);
             lastX += sx;
