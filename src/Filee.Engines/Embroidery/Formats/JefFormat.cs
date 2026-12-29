@@ -8,19 +8,27 @@ namespace Filee.Engines.Embroidery.Formats;
 /// <summary>Janome JEF: 116-byte header, colour table and signed 8-bit delta records.</summary>
 internal static class JefFormat
 {
+    private const int ThreadTable = 116;
+    private const int MaxThreads = 256;
+    private const int MaxThreadNumber = 0xFFFF;
+
     public static EmbroideryPattern Read(byte[] data)
     {
+        if (data.Length < ThreadTable)
+            throw new InvalidDataException("The file isn't a Janome JEF embroidery design (it is shorter than its header).");
         var stitchOffset = ReadS32LE(data, 0);
-        if (stitchOffset < 0 || stitchOffset >= data.Length)
-            throw new InvalidDataException("Invalid JEF stitch offset");
         var countColors = ReadS32LE(data, 24);
+        if (countColors is < 0 or > MaxThreads || stitchOffset < ThreadTable + countColors * 4 || stitchOffset >= data.Length)
+            throw new InvalidDataException("The file isn't a Janome JEF embroidery design (its header doesn't add up).");
         var threads = new List<EmbroideryThread?>();
-        var offset = 116;
+        var offset = ThreadTable;
         for (var i = 0; i < countColors; i++)
         {
-            if (offset + 3 >= stitchOffset || offset + 3 >= data.Length)
-                break;
-            var index = Math.Abs(ReadS32LE(data, offset));
+            // Some writers store the number negated; anything far outside the chart isn't a thread number.
+            var entry = ReadS32LE(data, offset);
+            if (entry is < -MaxThreadNumber or > MaxThreadNumber)
+                throw new InvalidDataException("The file isn't a Janome JEF embroidery design (a thread number is out of range).");
+            var index = Math.Abs(entry);
             offset += 4;
             threads.Add(index == 0 ? null : EmbroideryPalettes.Jef[index % EmbroideryPalettes.Jef.Length]);
         }

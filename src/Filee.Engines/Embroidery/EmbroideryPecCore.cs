@@ -186,16 +186,21 @@ internal static class EmbroideryPecCore
     public static void WriteGraphics(EmbroideryByteWriter buf, int threadCount) => buf.WritePadding((1 + threadCount) * IconBytes, 0x00);
 
     // Escape 0xFE 0xB0 marks a colour change; 0xFF ends the stream.
-    public static void ParseStitches(byte[] data, int offset, EmbroideryStitchBuffer stitches, double startX = 0, double startY = 0)
+    public static void ParseStitches(byte[] data, int offset, EmbroideryStitchBuffer stitches, double startX = 0,
+        double startY = 0, bool requireEnd = false)
     {
         double x = startX, y = startY;
+        var ended = false;
         while (offset + 1 < data.Length)
         {
             var val1 = data[offset];
             var val2 = data[offset + 1];
             offset += 2;
             if (val1 == 0xff && (val2 == 0xf0 || val2 == 0x00))
+            {
+                ended = true;
                 break;
+            }
             if (val1 == 0xfe && val2 == 0xb0)
             {
                 offset += 1;
@@ -256,6 +261,10 @@ internal static class EmbroideryPecCore
                 stitches.Push(x, y, EmbroideryCommand.Stitch);
             }
         }
+        if (!ended && offset < data.Length && data[offset] == 0xff)
+            ended = true;
+        if (requireEnd && !ended)
+            throw new InvalidDataException("PEC: end record is missing.");
         stitches.Push(x, y, EmbroideryCommand.End);
     }
 

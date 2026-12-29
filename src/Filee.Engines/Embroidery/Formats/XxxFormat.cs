@@ -13,20 +13,22 @@ internal static class XxxFormat
 
     public static EmbroideryPattern Read(byte[] data)
     {
-        if (data.Length < 0x29)
+        if (data.Length < StitchOffset + 6)
             throw new InvalidDataException("XXX file too short.");
         var numColors = ReadU16LE(data, 0x27);
+        if (numColors > 256)
+            throw new InvalidDataException("XXX: invalid colour count.");
         var metadata = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         var threads = new List<EmbroideryThread>();
         var stitches = new EmbroideryStitchBuffer(50000);
         var endPos = ParseStitches(data, stitches);
 
-        // The colour table follows the END marker as 0x00RRGGBE big-endian words.
+        // The colour table follows the END marker as 0x00RRGGBB big-endian words.
         var colorPos = endPos + 2;
+        if (numColors > 0 && (long)numColors * 4 > data.Length - colorPos)
+            throw new InvalidDataException("XXX: colour table truncated.");
         for (var i = 0; i < numColors; i++)
         {
-            if (colorPos + 3 >= data.Length)
-                break;
             var raw = ReadU32BE(data, colorPos);
             colorPos += 4;
             threads.Add(new EmbroideryThread(RgbToHex((int)(raw >> 16) & 0xff, (int)(raw >> 8) & 0xff, (int)raw & 0xff)));
@@ -178,7 +180,7 @@ internal static class XxxFormat
             if (b1 is 0x7d or 0x7e)
             {
                 if (pos + 3 >= data.Length)
-                    break;
+                    throw new InvalidDataException("XXX: truncated jump record.");
                 var x = ReadS16LE(data, pos);
                 pos += 2;
                 var y = ReadS16LE(data, pos);
@@ -189,7 +191,7 @@ internal static class XxxFormat
                 continue;
             }
             if (pos >= data.Length)
-                break;
+                throw new InvalidDataException("XXX: truncated stitch record.");
             var b2 = ReadU8(data, pos++);
             if (b1 != 0x7f)
             {
@@ -201,7 +203,7 @@ internal static class XxxFormat
                 continue;
             }
             if (pos + 1 >= data.Length)
-                break;
+                throw new InvalidDataException("XXX: truncated control record.");
             var b3 = ReadU8(data, pos++);
             var b4 = ReadU8(data, pos++);
             var sx = b3 > 127 ? b3 - 256 : b3;
@@ -235,8 +237,11 @@ internal static class XxxFormat
                 stitches.Push(absX, absY, EmbroideryCommand.End);
                 return pos;
             }
+            else
+            {
+                throw new InvalidDataException("XXX: unknown control record.");
+            }
         }
-        stitches.Push(absX, absY, EmbroideryCommand.End);
-        return pos;
+        throw new InvalidDataException("XXX: end record is missing.");
     }
 }

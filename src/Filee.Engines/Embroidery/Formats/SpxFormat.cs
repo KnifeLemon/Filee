@@ -11,6 +11,9 @@ internal static class SpxFormat
 
     public static EmbroideryPattern Read(byte[] data)
     {
+        RequireZeroHeader(data, HeaderSkip);
+        if (data.Length <= HeaderSkip + 9 || (data.Length - HeaderSkip) % 9 != 0)
+            throw new InvalidDataException("SPX: invalid record stream.");
         var stitches = new EmbroideryStitchBuffer(Math.Max(1000, (int)Math.Ceiling((data.Length - HeaderSkip) / 9.0 * 1.1)));
         var pos = HeaderSkip;
         int x = 0, y = 0;

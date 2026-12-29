@@ -14,38 +14,48 @@ internal static class ShvFormat
         if (data.Length < 0x60)
             throw new InvalidDataException("SHV file too short.");
         var pos = 0x56;
-        var nameLen = data[pos++];
+        var nameLen = ReadU8(data, pos++);
+        if (pos + nameLen + 2 > data.Length)
+            throw new InvalidDataException("SHV: header too large.");
         var name = ReadString(data, pos, nameLen);
         pos += nameLen;
         var metadata = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         if (name.Length > 0)
             metadata["name"] = name.Trim();
-        var designWidth = data[pos++];
-        var designHeight = data[pos++];
-        pos += (designHeight + 1) / 2 * designWidth + 4;
-        if (pos >= data.Length)
+        var designWidth = ReadU8(data, pos++);
+        var designHeight = ReadU8(data, pos++);
+        var previewSkip = (long)(designHeight + 1) / 2 * designWidth + 4;
+        if (previewSkip > data.Length - pos - 1)
             throw new InvalidDataException("SHV: header too large.");
-        var colorCount = data[pos++];
+        pos += (int)previewSkip;
+        var colorCount = ReadU8(data, pos++);
+        if (colorCount == 0 || data.Length - pos < 18 + colorCount * 14 - 2)
+            throw new InvalidDataException("SHV: invalid colour table.");
         pos += 18;
         var threads = new List<EmbroideryThread>();
         var stitchesPerColor = new int[colorCount];
+        long totalRecords = 0;
         for (var i = 0; i < colorCount; i++)
         {
-            if (pos + 14 >= data.Length)
-                break;
-            stitchesPerColor[i] = CheckedCount(ReadU32BE(data, pos), 2_000_000);
+            if (pos + 14 > data.Length)
+                throw new InvalidDataException("SHV: truncated colour table.");
+            var count = CheckedCount(ReadU32BE(data, pos), 2_000_000);
+            stitchesPerColor[i] = count;
+            totalRecords += count;
             pos += 4;
-            var code = data[pos++];
+            var code = ReadU8(data, pos++);
             threads.Add(EmbroideryPalettes.Shv[code % EmbroideryPalettes.Shv.Length]);
             pos += 9;
         }
         pos -= 2;
+        if (pos < 0 || pos >= data.Length || totalRecords == 0 || totalRecords * 2 > data.Length - pos)
+            throw new InvalidDataException("SHV: stitch counts do not fit in file.");
         var stitches = new EmbroideryStitchBuffer(Math.Max(1000, (int)Math.Ceiling((data.Length - pos) / 2.0 * 1.1)));
         int x = 0, y = 0;
         var inJump = false;
         var stitchesSinceStop = 0;
         var colorIndex = 0;
-        var maxStitches = colorCount > 0 ? stitchesPerColor[0] : 0;
+        var maxStitches = stitchesPerColor[0];
         while (pos + 1 < data.Length)
         {
             if (colorIndex + 1 < colorCount && stitchesSinceStop >= maxStitches)
@@ -70,15 +80,16 @@ internal static class ShvFormat
                 {
                     stitchesSinceStop += 2;
                     if (pos + 3 >= data.Length)
-                        break;
+                        throw new InvalidDataException("SHV: truncated jump record.");
                     x += ReadS16BE(data, pos);
                     pos += 2;
                     y += ReadS16BE(data, pos);
                     pos += 2;
                     inJump = true;
                     stitches.Push(x, y, EmbroideryCommand.Jump);
+                    continue;
                 }
-                continue;
+                throw new InvalidDataException("SHV: unknown control record.");
             }
             x += (sbyte)b0;
             y += (sbyte)b1;

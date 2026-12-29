@@ -17,7 +17,7 @@ internal static class IqpFormat
         var pos = 24;
         double x = 0, y = 0;
         var firstBlock = true;
-        while (pos + 7 < data.Length)
+        while (pos <= data.Length - 8)
         {
             var typeId = ReadS32LE(data, pos);
             pos += 4;
@@ -27,16 +27,16 @@ internal static class IqpFormat
             pos += 4;
             if (typeId is 4 or 8)
             {
-                if (length < 0 || pos + length > data.Length)
-                    break;
+                if (length < 0 || length > data.Length - pos)
+                    throw new InvalidDataException("IQP: block length out of bounds.");
                 pos += length;
                 continue;
             }
             if (typeId == 7)
             {
-                var byteCount = length * 2;
-                if (length < 0 || pos + byteCount > data.Length)
-                    break;
+                var byteCount = (long)length * 2;
+                if (length < 0 || byteCount > data.Length - pos)
+                    throw new InvalidDataException("IQP: block length out of bounds.");
                 if (!firstBlock)
                     stitches.Push(x, y, EmbroideryCommand.ColorChange);
                 firstBlock = false;
@@ -51,11 +51,11 @@ internal static class IqpFormat
                     y = fy;
                     stitches.Push(x, y, EmbroideryCommand.Stitch);
                 }
-                pos += byteCount;
+                pos += (int)byteCount;
                 continue;
             }
-            if (length < 0 || pos + length > data.Length)
-                break;
+            if (length < 0 || length > data.Length - pos)
+                throw new InvalidDataException("IQP: block length out of bounds.");
             pos += length;
         }
         stitches.Push(x, y, EmbroideryCommand.End);

@@ -19,15 +19,15 @@ internal static class ZhsFormat
             throw new InvalidDataException("ZHS file too short.");
         var stitchStart = CheckedOffset(ReadU32LE(data, StitchStartOffset), data.Length - 1);
         var headerStart = CheckedOffset(ReadU32LE(data, ColorHeaderOffsetPosition), data.Length - 1);
-        if (stitchStart < ColorHeaderMin)
+        if (stitchStart < ColorHeaderMin || stitchStart >= headerStart || headerStart >= data.Length)
             throw new InvalidDataException("ZHS: invalid offset.");
         var threads = new List<EmbroideryThread>();
         var hpos = headerStart;
-        var colorCount = data[hpos++];
+        var colorCount = ReadU8(data, hpos++);
+        if (colorCount * 3 > data.Length - hpos)
+            throw new InvalidDataException("ZHS: colour table truncated.");
         for (var i = 0; i < colorCount; i++)
         {
-            if (hpos + 2 >= data.Length)
-                break;
             threads.Add(new EmbroideryThread(RgbToHex(data[hpos], data[hpos + 1], data[hpos + 2])));
             hpos += 3;
         }
@@ -50,10 +50,11 @@ internal static class ZhsFormat
                 }
             }
         }
-        var stitches = new EmbroideryStitchBuffer(Math.Max(1000, (int)Math.Ceiling((data.Length - stitchStart) / 3.0 * 1.1)));
+        var stitches = new EmbroideryStitchBuffer(Math.Max(1000, (int)Math.Ceiling((headerStart - stitchStart) / 3.0 * 1.1)));
         var pos = stitchStart;
         int curX = 0, curY = 0, accX = 0, accY = 0;
-        while (pos + 2 < data.Length)
+        var ended = false;
+        while (pos + 2 < headerStart)
         {
             var ctrl = data[pos];
             var b1 = data[pos + 1];
@@ -61,6 +62,13 @@ internal static class ZhsFormat
             pos += 3;
             if (ctrl == 0x10)
                 continue;
+            if (ctrl == 0x80)
+            {
+                ended = true;
+                break;
+            }
+            if (ctrl is not (0x41 or 0x02 or 0x01 or 0x04))
+                throw new InvalidDataException("ZHS: unknown control record.");
             int xRaw = (b1 & 0x01) | (b2 & 0x02) | (b1 & 0x04) | (b2 & 0x08) |
                        (b1 & 0x10) | (b2 & 0x20) | (b1 & 0x40) | (b2 & 0x80);
             int yRaw = (b2 & 0x01) | (b1 & 0x02) | (b2 & 0x04) | (b1 & 0x08) |
@@ -86,16 +94,12 @@ internal static class ZhsFormat
                 accY = 0;
                 continue;
             }
-            if (ctrl == 0x04)
-            {
-                accX = 0;
-                accY = 0;
-                stitches.Push(curX, -curY, EmbroideryCommand.ColorChange);
-                continue;
-            }
-            if (ctrl == 0x80)
-                break;
+            accX = 0;
+            accY = 0;
+            stitches.Push(curX, -curY, EmbroideryCommand.ColorChange);
         }
+        if (!ended)
+            throw new InvalidDataException("ZHS: end record is missing.");
         stitches.Push(curX, -curY, EmbroideryCommand.End);
         return new EmbroideryPattern(stitches.ToArray(), stitches.Count, threads);
     }

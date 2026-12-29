@@ -13,17 +13,27 @@ internal static class StcFormat
 
     public static EmbroideryPattern Read(byte[] data)
     {
+        if (data.Length < Skip + 3)
+            throw new InvalidDataException("STC file too short.");
         var stitches = new EmbroideryStitchBuffer(Math.Max(1000, (int)Math.Ceiling((data.Length - Skip) / 3.0 * 1.1)));
         var pos = Skip;
         int x = 0, y = 0;
+        var ended = false;
         while (pos + 2 < data.Length)
         {
             var xRaw = data[pos];
             var yRaw = data[pos + 1];
             var ctrl = data[pos + 2];
             pos += 3;
+            if (ctrl > EndMarker)
+                throw new InvalidDataException("STC: unknown control record.");
             if (ctrl == EndMarker)
+            {
+                if (xRaw != 0 || yRaw != 0)
+                    throw new InvalidDataException("STC: invalid end record.");
+                ended = true;
                 break;
+            }
             var dx = (sbyte)xRaw;
             var dy = -(sbyte)yRaw;
             x += dx;
@@ -35,6 +45,8 @@ internal static class StcFormat
                 _ => EmbroideryCommand.ColorChange,
             });
         }
+        if (!ended)
+            throw new InvalidDataException("STC: end record is missing.");
         stitches.Push(x, y, EmbroideryCommand.End);
         return new EmbroideryPattern(stitches.ToArray(), stitches.Count);
     }

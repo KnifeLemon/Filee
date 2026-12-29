@@ -9,35 +9,41 @@ internal static class PhcFormat
 {
     public static EmbroideryPattern Read(byte[] data)
     {
+        if (data.Length < 0x50)
+            throw new InvalidDataException("PHC file too short.");
         var palette = EmbroideryPalettes.Pec;
         var metadata = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         var colorCount = ReadU16LE(data, 0x4d);
+        if (colorCount > 256 || colorCount > data.Length - 0x4f)
+            throw new InvalidDataException("PHC: invalid colour table.");
         var threads = new List<EmbroideryThread>();
         var pos = 0x4f;
         for (var i = 0; i < colorCount; i++)
         {
-            if (pos >= data.Length)
-                break;
             var index = ReadU8(data, pos) % palette.Length;
             threads.Add(palette[index] ?? new EmbroideryThread("#000000", "Unknown"));
             pos++;
         }
         var pecAdd = ReadU8(data, 0x2b);
         var seekPos = (int)(ReadU16LE(data, 0x30) + pecAdd);
-        if (seekPos + 2 > data.Length)
+        if (seekPos < pos || seekPos > data.Length - 2)
             throw new InvalidDataException("PHC: pointer chain out of bounds.");
         var bytesInSection = ReadU16LE(data, seekPos);
         seekPos += 2 + bytesInSection;
-        if (seekPos + 4 > data.Length)
+        if (seekPos > data.Length - 14)
             throw new InvalidDataException("PHC: pointer chain out of bounds.");
         var bytesInSection2 = CheckedCount(ReadU32LE(data, seekPos), data.Length - seekPos - 4 - 10);
         seekPos += 4 + bytesInSection2 + 10;
         if (seekPos >= data.Length)
             throw new InvalidDataException("PHC: pointer chain out of bounds.");
         var colorCount2 = ReadU8(data, seekPos);
+        if (colorCount2 != colorCount)
+            throw new InvalidDataException("PHC: colour counts do not match.");
         seekPos += 1 + colorCount2 + 0x1d;
+        if (seekPos >= data.Length)
+            throw new InvalidDataException("PHC: stitch block out of bounds.");
         var stitches = new EmbroideryStitchBuffer();
-        EmbroideryPecCore.ParseStitches(data, seekPos, stitches);
+        EmbroideryPecCore.ParseStitches(data, seekPos, stitches, requireEnd: true);
         EmbroideryPecCore.InterpolateDuplicateColorAsStop(stitches, threads);
         return new EmbroideryPattern(stitches.ToArray(), stitches.Count, threads, metadata);
     }

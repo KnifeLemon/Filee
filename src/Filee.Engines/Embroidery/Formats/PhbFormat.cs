@@ -9,9 +9,13 @@ internal static class PhbFormat
 {
     public static EmbroideryPattern Read(byte[] data)
     {
+        if (data.Length < 0x73)
+            throw new InvalidDataException("PHB file too short.");
         var palette = EmbroideryPalettes.Pec;
         var metadata = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         var colorCount = ReadU16LE(data, 0x71);
+        if (colorCount > 256 || colorCount > data.Length - 0x73)
+            throw new InvalidDataException("PHB: invalid colour table.");
         var threads = new List<EmbroideryThread>();
         var pos = 0x73;
         for (var i = 0; i < colorCount; i++)
@@ -20,13 +24,26 @@ internal static class PhbFormat
             threads.Add(palette[idx] ?? new EmbroideryThread("#000000", "Unknown"));
             pos++;
         }
-        var fileOffset = (int)(0x52 + ReadU32LE(data, 0x54));
-        fileOffset = (int)(fileOffset + ReadU32LE(data, fileOffset) + 2);
-        fileOffset = (int)(fileOffset + ReadU32LE(data, fileOffset));
+        var rel1 = CheckedOffset(ReadU32LE(data, 0x54), data.Length - 0x52);
+        var fileOffset = 0x52 + rel1;
+        if (fileOffset < pos || fileOffset > data.Length - 4)
+            throw new InvalidDataException("PHB: pointer chain out of bounds.");
+        var rel2 = CheckedOffset(ReadU32LE(data, fileOffset), data.Length - fileOffset - 2);
+        fileOffset += rel2 + 2;
+        if (fileOffset > data.Length - 4)
+            throw new InvalidDataException("PHB: pointer chain out of bounds.");
+        var rel3 = CheckedOffset(ReadU32LE(data, fileOffset), data.Length - fileOffset);
+        fileOffset += rel3;
+        if (fileOffset > data.Length - 15)
+            throw new InvalidDataException("PHB: pointer chain out of bounds.");
         var colorCount2 = ReadU8(data, fileOffset + 14);
+        if (colorCount2 != colorCount)
+            throw new InvalidDataException("PHB: colour counts do not match.");
         var pecOffset = fileOffset + 15 + colorCount2 + 0x15;
+        if (pecOffset >= data.Length)
+            throw new InvalidDataException("PHB: stitch block out of bounds.");
         var stitches = new EmbroideryStitchBuffer();
-        EmbroideryPecCore.ParseStitches(data, pecOffset, stitches);
+        EmbroideryPecCore.ParseStitches(data, pecOffset, stitches, requireEnd: true);
         EmbroideryPecCore.InterpolateDuplicateColorAsStop(stitches, threads);
         return new EmbroideryPattern(stitches.ToArray(), stitches.Count, threads, metadata);
     }
