@@ -534,6 +534,20 @@ public class SpreadsheetFormatTests(EngineFixture fx) : IClassFixture<EngineFixt
         Assert.Equal(expected, CsvFormat.IsNumber(value));
     }
 
+    [Theory]
+    [InlineData("x;y;z\n1,5;2,5;3,5\n4,5;5,5;6,5\n", ';')]
+    [InlineData("Name;Address\r\nJan;1 Main St, Springfield, USA\r\n", ';')]
+    [InlineData("id;price;note;tag\n1;1,5;a;b\n2;2,5;a\n3;3,5\n", ';')]
+    [InlineData("x\ty\n1,5\t2,5\n3,5\t4,5", '\t')]
+    [InlineData("id,tags\n1,a;b;c\n2,d;e;f\n", ',')]
+    [InlineData("id,note\n1,\"a;b\nc;d\ne;f\"\n", ',')]
+    [InlineData("a,b,c", ',')]
+    [InlineData("a", ',')]
+    public void Csv_delimiter_is_the_one_on_the_most_rows(string text, char expected)
+    {
+        Assert.Equal(expected, CsvFormat.DetectDelimiter(text));
+    }
+
     [Fact]
     public async Task Csv_to_xlsx_preserves_nan_infinity_plus_zero_and_padded_tokens_as_text()
     {
