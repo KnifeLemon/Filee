@@ -81,6 +81,7 @@ en: After a crash in the middle of a batch, Home offers to convert the files tha
 en: Electronic invoices (XRechnung and Peppol .xml) convert to PDF, Word and Excel
 en: MusicXML sheet music (.musicxml, .mxl) converts to MIDI
 en: On Windows too, a shortcut can convert the files or picture you copied (turn it on in Settings → Shortcuts)
+en: Embroidery designs convert between 52 machine formats, with six popular formats in the Embroidery folder
 en: The shortcut for selected files works in other file managers such as RustyFiles and Total Commander (Windows, turn it on in Settings)
 en: Phone HDR videos keep their colours as H.264, GIF or WebP, if your FFmpeg has zscale. Existing presets do this too; video presets have a choice under Video colour
 en: Cover art changes or removes the cover picture of MP3, M4A and FLAC songs without touching tags, lyrics, chapters or the sound
@@ -119,6 +120,13 @@ zh: 封面工具可更换或移除 MP3、M4A 和 FLAC 歌曲的封面图片，�
 -->
 
 ### New formats
+
+- **Embroidery designs convert between 52 machine formats** (by @Fahad090NP, #397). On top of DST, JEF and PES,
+  Filee now reads and writes 49 more embroidery formats, including DSB, DSZ, EXP, HUS, PEC, SEW, TBF, U01, VP3,
+  VP4 and XXX. The Embroidery donut has an **Embroidery Formats** folder with nine popular targets (DST, JEF, PES,
+  EXP, VP3, HUS, PEC, XXX, SEW); hold the modifier key and move outward to choose one. The folder is called
+  **Embroidery** on the donut. When every selected file is already in one format, that format is left out of the donut.
+  If you already use Filee, your donut stays as it is; add the folder from the palette.
 
 - **OpenRaster layered art (`.ora`)** (by @clean99, #2057). Layered artwork saved by Krita, MyPaint or GIMP opens as
   its merged picture (`mergedimage.png`), so it converts to PNG, JPG, PDF and the other image formats as its editor

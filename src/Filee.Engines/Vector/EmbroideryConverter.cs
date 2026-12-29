@@ -1,7 +1,8 @@
-// Converts between the embroidery formats Filee reads and writes: DST, JEF and PES.
+// Converts between every embroidery format Filee reads and writes on one shared stitch pipeline.
 
 using Filee.Core.Conversion;
 using Filee.Core.Formats;
+using Filee.Engines.Embroidery;
 using Filee.Engines.Infrastructure;
 
 namespace Filee.Engines.Vector;
@@ -9,7 +10,7 @@ namespace Filee.Engines.Vector;
 /// <summary>Reads one embroidery format and writes another, keeping the stitches and thread colours.</summary>
 public sealed class EmbroideryConverter : IConverter
 {
-    private static readonly string[] Formats = ["dst", "jef", "pes"];
+    private static readonly IReadOnlyList<string> Formats = EmbroideryCatalog.AllIds;
 
     public string Id => "embroidery";
     public string DisplayName => "Embroidery (built-in)";
@@ -26,13 +27,14 @@ public sealed class EmbroideryConverter : IConverter
         Task.Run<IReadOnlyList<string>>(() =>
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var (source, hasSequins) = Read(step.From, File.ReadAllBytes(step.InputPath));
+            var pattern = Read(step.From, File.ReadAllBytes(step.InputPath));
+            var (hasStitches, hasSequins) = Inspect(pattern);
             // A machine file without a stitch helps nobody (a DST may hold nothing but sequins, which JEF and PES don't have).
-            if (!source.Threads.Any(t => t.Any(run => run.Count > 1)))
+            if (!hasStitches)
                 throw new InvalidDataException($"The {step.From.ToUpperInvariant()} file has no stitches.");
-            source = source with { Name = FormatRegistry.NameWithoutExtension(step.InputPath) };
-            var bytes = Write(step.To, source);
-            var output = step.Output.Allocate(step.To);
+            pattern.Name = FormatRegistry.NameWithoutExtension(step.InputPath);
+            var bytes = Write(step.To, pattern);
+            var output = step.Output.Allocate(FormatRegistry.Get(step.To).PrimaryExtension);
             if (output is null)
                 return [];
             File.WriteAllBytes(output, bytes);
@@ -44,35 +46,22 @@ public sealed class EmbroideryConverter : IConverter
             return [output];
         }, cancellationToken);
 
-    private static (EmbroiderySource Source, bool HasSequins) Read(string format, byte[] data)
+    private static (bool HasStitches, bool HasSequins) Inspect(EmbroideryPattern pattern)
     {
-        switch (format)
+        var hasStitches = false;
+        var hasSequins = false;
+        for (var i = 0; i < pattern.StitchCount; i++)
         {
-            case "dst":
-                {
-                    var (threads, sequins) = DstEmbroidery.ReadDesign(data);
-                    return (new(threads, [.. threads.Select((_, t) => EmbroiderySvg.Fallback(t))], ""), sequins.Count > 0);
-                }
-            case "jef":
-                {
-                    var (threads, numbers) = JefEmbroidery.Read(data);
-                    return (new(threads, [.. threads.Select((_, t) => JefEmbroidery.ColorOf(t < numbers.Count ? numbers[t] : 0, t))], ""), false);
-                }
-            case "pes":
-                {
-                    var (threads, numbers) = PesEmbroidery.Read(data);
-                    return (new(threads, [.. threads.Select((_, t) => PesEmbroidery.ColorOf(t < numbers.Count ? numbers[t] : 0, t))], ""), false);
-                }
-            default:
-                throw new InvalidDataException($"Can't read {format} as an embroidery design.");
+            var command = (EmbroideryCommand)pattern.Stitches[i * 3 + 2];
+            if (command == EmbroideryCommand.Stitch)
+                hasStitches = true;
+            else if (command is EmbroideryCommand.SequinEject or EmbroideryCommand.SequinMode)
+                hasSequins = true;
         }
+        return (hasStitches, hasSequins);
     }
 
-    private static byte[] Write(string format, EmbroiderySource source) => format switch
-    {
-        "dst" => DstWriter.Write(source),
-        "jef" => JefWriter.Write(source),
-        "pes" => PesWriter.Write(source),
-        _ => throw new InvalidDataException($"Can't write {format} as an embroidery design."),
-    };
+    private static EmbroideryPattern Read(string format, byte[] data) => EmbroideryCatalog.Read(format, data);
+
+    private static byte[] Write(string format, EmbroideryPattern pattern) => EmbroideryCatalog.Write(format, pattern);
 }
