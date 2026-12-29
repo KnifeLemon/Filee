@@ -7,6 +7,7 @@ using System.Text;
 using Filee.Core.Conversion;
 using Filee.Core.Formats;
 using Filee.Core.Presets;
+using Filee.Engines.Embroidery;
 using Filee.Engines.Vector;
 
 namespace Filee.Engines.Tests;
@@ -236,5 +237,22 @@ public class EmbroideryConversionTests(EngineFixture fx) : IClassFixture<EngineF
         Assert.Equal(JobState.Failed, job.State);
         Assert.Contains("no stitches", job.Files.Single().ErrorDetail);
         Assert.Empty(job.Outputs);
+    }
+
+    [Theory]
+    [InlineData("dst")]
+    [InlineData("jef")]
+    [InlineData("pes")]
+    public void A_design_is_not_turned_upside_down(string format)
+    {
+        // The letter F: its long bar is at the top, where Y is largest.
+        var letter = new EmbroiderySource([[[(0, 0), (0, 100), (0, 200), (100, 200)]], [[(0, 100), (60, 100)]]], ["#FF0000", "#0000FF"], "F");
+
+        var read = EmbroideryBridge.ToSource(EmbroideryCatalog.Read(format, Write(format, letter)));
+
+        var points = read.Threads.SelectMany(t => t).SelectMany(r => r).ToList();
+        var bottom = points.Min(p => p.Y);
+        Assert.Equal(points.Max(p => p.Y), points.MaxBy(p => p.X).Y);
+        Assert.True(points.Max(p => p.X) > points.Where(p => p.Y == bottom).Max(p => p.X));
     }
 }

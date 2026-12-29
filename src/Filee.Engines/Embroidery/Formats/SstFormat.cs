@@ -97,6 +97,9 @@ internal static class SstFormat
             }
             if (command is EmbroideryCommand.ColorChange or EmbroideryCommand.Stop)
             {
+                // The colour change record holds no move: the rest of it goes before, as a jump.
+                if (dx != 0 || dy != 0)
+                    Push(dx, dy, 0x02);
                 px = x;
                 py = y;
                 Push(0, 0, 0x01);

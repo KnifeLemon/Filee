@@ -13,7 +13,7 @@ internal static class EmbroideryBridge
         var path = EmbroideryPath.Build(source);
         var buf = new EmbroideryStitchBuffer(Math.Max(1000, path.Count));
         foreach (var (x, y, move) in path)
-            buf.Push(x, y, move switch
+            buf.Push(x, -y, move switch
             {
                 EmbroideryMove.Stitch => EmbroideryCommand.Stitch,
                 EmbroideryMove.Jump => EmbroideryCommand.Jump,
@@ -39,7 +39,7 @@ internal static class EmbroideryBridge
         {
             var idx = i * StitchStride;
             var nx = RoundInt(pattern.Stitches[idx]);
-            var ny = RoundInt(pattern.Stitches[idx + 1]);
+            var ny = -RoundInt(pattern.Stitches[idx + 1]); // a pattern's Y points down, the drawing's up
             var command = (EmbroideryCommand)pattern.Stitches[idx + 2];
             switch (command)
             {
@@ -96,7 +96,7 @@ internal static class EmbroideryBridge
         {
             var idx = i * StitchStride;
             if ((EmbroideryCommand)pattern.Stitches[idx + 2] == EmbroideryCommand.SequinEject)
-                sequins.Add((RoundInt(pattern.Stitches[idx]), RoundInt(pattern.Stitches[idx + 1])));
+                sequins.Add((RoundInt(pattern.Stitches[idx]), -RoundInt(pattern.Stitches[idx + 1])));
         }
         return EmbroiderySvg.Write(source.Threads,
             t => t < source.Colors.Count ? source.Colors[t] : EmbroiderySvg.Fallback(t),

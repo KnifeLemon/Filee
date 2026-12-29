@@ -183,6 +183,8 @@ internal static class JefFormat
                 case EmbroideryCommand.SequinEject:
                     if (cmd != EmbroideryCommand.Jump || dx != 0 || dy != 0)
                         pointCount += SplitCount(dx, dy);
+                    if (cmd is EmbroideryCommand.ColorChange or EmbroideryCommand.Stop && (dx != 0 || dy != 0))
+                        pointCount++; // its move is a record of its own
                     scanX = x;
                     scanY = y;
                     break;
@@ -287,7 +289,10 @@ internal static class JefFormat
                     break;
                 case EmbroideryCommand.ColorChange:
                 case EmbroideryCommand.Stop:
-                    WriteJefSplit(buf, dx, dy, [0x80, 0x01]);
+                    // Moved there first: not every reader moves the needle by a colour change's own two bytes.
+                    if (dx != 0 || dy != 0)
+                        WriteJefSplit(buf, dx, dy, [0x80, 0x02]);
+                    WriteJefSplit(buf, 0, 0, [0x80, 0x01]);
                     xx = x;
                     yy = y;
                     break;
