@@ -10,6 +10,7 @@
 //    rhwp's PDFs (made by Filee before it routed these documents to LibreOffice) place them anywhere. Marks join the
 //    letter before them in the stream; a vowel sign that is drawn before its consonant in the stream (Word's PDFs)
 //    joins the consonant after it.
+//    Nastaleeq draws the letters of a word at different heights: they go back to their line first (OnTheirLines).
 //    Pieces that touch on a line join again unless a space glyph that draws nothing belongs to their boundary.
 //  * A right-to-left word is read from right to left (its clusters by position), with numbers and Latin words in it
 //    kept left to right; the words of a right-to-left line likewise (Runs), and such a paragraph is marked right to left.
@@ -101,7 +102,7 @@ internal sealed partial class PdfDocumentReader
                 {
                     var letters = new List<Letter>();
                     Collect(element, letters, 0);
-                    if (letters.Count > 0 && letters.Count <= MaxActualTextLetters && OnOneLine(letters))
+                    if (letters.Count > 0 && letters.Count <= MaxActualTextLetters && OnOneLine(letters, ComplexScripts.Direction(text) < 0))
                     {
                         spans ??= new Dictionary<Letter, (MarkedContentElement, string, List<Letter>)>(ReferenceEqualityComparer.Instance);
                         // A space stays a space (a word boundary); other text loses the spaces around it.
@@ -127,13 +128,17 @@ internal sealed partial class PdfDocumentReader
                     Collect(child, letters, depth + 1);
         }
 
-        static bool OnOneLine(List<Letter> letters)
+        // Dots and marks without a width may be drawn far off the line: Nastaleeq places them up to 1.6 em above it.
+        static bool OnOneLine(List<Letter> letters, bool rightToLeft)
         {
-            var y = letters[0].StartBaseLine.Y;
+            var line = rightToLeft ? Base(letters) : letters[0];
             var size = Math.Max(1, letters.Max(LetterSize));
-            return letters.All(l => Math.Abs(l.StartBaseLine.Y - y) <= 0.5 * size);
+            return letters.All(l => Math.Abs(l.StartBaseLine.Y - line.StartBaseLine.Y) <= (rightToLeft && l.Width == 0 && line.Width != 0 ? 2 : 0.5) * size);
         }
     }
+
+    /// <summary>The letter the others sit on: the first with a width, which dots and marks do not have.</summary>
+    private static Letter Base(List<Letter> letters) => letters.Find(l => l.Width != 0) ?? letters[0];
 
     /// <summary>One letter standing for <paramref name="letters"/>: their joint box, the font and colour of the first.</summary>
     private static Letter Merged(string text, List<Letter> letters)
@@ -141,7 +146,7 @@ internal sealed partial class PdfDocumentReader
         var first = letters[0];
         var box = new PdfRectangle(letters.Min(l => l.BoundingBox.Left), letters.Min(l => l.BoundingBox.Bottom),
             letters.Max(l => l.BoundingBox.Right), letters.Max(l => l.BoundingBox.Top));
-        var y = first.StartBaseLine.Y;
+        var y = (ComplexScripts.Direction(text) < 0 ? Base(letters) : first).StartBaseLine.Y;
         var start = new PdfPoint(letters.Min(l => Math.Min(l.StartBaseLine.X, l.EndBaseLine.X)), y);
         var end = new PdfPoint(letters.Max(l => Math.Max(l.StartBaseLine.X, l.EndBaseLine.X)), y);
         return new Letter(text, box, box, start, end, end.X - start.X, first.FontSize, first.FontDetails, first.RenderingMode,
@@ -177,13 +182,63 @@ internal sealed partial class PdfDocumentReader
     private static bool HasComplexText(List<Letter> letters) => letters.Any(l => ComplexScripts.Contains(l.Value));
 
     /// <summary>
+    /// <paramref name="letters"/> with the raised ones of words in Arabic script set down on their line. In Nastaleeq a word
+    /// slopes down to the line, so its first letters are drawn above it. The last letter of a word, its leftmost, sits on
+    /// the line; the others are the letters drawn right behind it, closer than a space. Marks go with their letter.
+    /// </summary>
+    private static List<Letter> OnTheirLines(List<Letter> letters)
+    {
+        var result = new List<Letter>(letters.Count);
+        Letter? previous = null; // the word's letter before this one in the stream, drawn to the left of it
+        double line = 0, raised = 0;
+        for (var i = 0; i < letters.Count; i++)
+        {
+            var letter = letters[i];
+            if (letter.Width != 0)
+            {
+                var size = Math.Max(1, LetterSize(letter));
+                var (x, y) = (letter.StartBaseLine.X, letter.StartBaseLine.Y);
+                if (previous is null || Math.Abs(LetterSize(previous) - LetterSize(letter)) > 0.1
+                    || x < previous.StartBaseLine.X - 0.1 * size || x > previous.EndBaseLine.X + 0.1 * size
+                    || Math.Abs(y - previous.StartBaseLine.Y) > 0.8 * size || (raised == 0 && y - line > 0.3 * size && StartsLabel(previous, i)))
+                    line = y;
+                raised = y - line > 0.05 * size ? y - line : 0; // less is rounding, not a slope
+                previous = letter;
+                if (!IsArabic(letter.Value))
+                    (previous, raised) = (null, 0);
+            }
+            var moves = letter.Width != 0 || (IsMark(letter.Value) && IsArabic(letter.Value) && previous is not null && OnSameBaseline(previous, letter));
+            result.Add(raised > 0 && moves ? Lowered(letter, raised) : letter);
+        }
+        return result;
+
+        // A label that starts above the end of another one, not a word that slopes: its ink is all above that letter, or
+        // there is a gap before it, or its next letter is as high. A letter that joins the one before it mostly draws up to
+        // its start; some of Gulzar's do not, so words with wide letter spacing can still split.
+        bool StartsLabel(Letter before, int i) => letters[i].BoundingBox.Bottom > before.BoundingBox.Top
+            || (letters[i].BoundingBox.Left > letters[i].StartBaseLine.X
+                && letters[i].BoundingBox.Left > before.BoundingBox.Right + 0.01 * LetterSize(before))
+            || (letters.Skip(i + 1).FirstOrDefault(l => l.Width != 0) is { } next && IsArabic(next.Value)
+                && Math.Abs(next.StartBaseLine.Y - letters[i].StartBaseLine.Y) < 0.01);
+    }
+
+    private static bool IsArabic(string text) => text.Any(c => !char.IsDigit(c) && ComplexScripts.ScriptOf(c) == "Arabic");
+
+    private static Letter Lowered(Letter letter, double by) =>
+        new(letter.Value, letter.BoundingBox, letter.GlyphRectangleLoose, new PdfPoint(letter.StartBaseLine.X, letter.StartBaseLine.Y - by),
+            new PdfPoint(letter.EndBaseLine.X, letter.EndBaseLine.Y - by), letter.Width, letter.FontSize, letter.FontDetails, letter.RenderingMode,
+            letter.StrokeColor, letter.FillColor, letter.PointSize, letter.TextSequence);
+
+    /// <summary>
     /// The words of a page with text that needs shaping, from its letters in content-stream order (see the top of this
     /// file): marks joined to their letters, words split at spaces, line changes and gaps, and pieces that touch on
     /// a line (a full stop drawn by another text run) joined again unless a space marks their boundary.
     /// </summary>
     private static List<PageWord> ComplexWords(List<Letter> letters)
     {
-        var horizontal = letters.Where(l => l.TextOrientation == TextOrientation.Horizontal).ToList();
+        var drawn = letters.Where(l => l.TextOrientation == TextOrientation.Horizontal).ToList();
+        var horizontal = OnTheirLines(drawn);
+        var sloped = !horizontal.SequenceEqual(drawn); // compares references: true when a letter was moved
 
         // Letters → clusters.
         var clusters = new List<Cluster>();
@@ -315,8 +370,10 @@ internal sealed partial class PdfDocumentReader
             touching.AddRange(Joined(row, new bool[row.Count]));
         }
         // Short words that a space sets free would mislead ReadsBackwards: رد reads در from the other side.
-        var drawnForward = ReadsBackwards(touching.Select(word => Word(word, drawnForward: false)).ToList());
-        return result.Select(word => Word(word, drawnForward)).ToList();
+        // Letters that slope are shaped, so the page's Arabic script is not drawn in reading order.
+        bool IsShaped(List<Cluster> word) => sloped && word.Any(c => IsArabic(c.Lead.Value));
+        var drawnForward = ReadsBackwards(touching.Where(word => !IsShaped(word)).Select(word => Word(word, drawnForward: false)).ToList());
+        return result.Select(word => Word(word, drawnForward && !IsShaped(word))).ToList();
     }
 
     /// <summary>The pieces of a row, from the left, with those that touch joined unless they are <paramref name="separated"/> from the one before.</summary>
