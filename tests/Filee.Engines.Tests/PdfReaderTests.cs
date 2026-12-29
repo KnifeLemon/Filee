@@ -1032,4 +1032,57 @@ public class PdfReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal(13000, anchor.VerticalOffset); // distance from the paper top
         Assert.Equal((12000, 3000), (stamp.Width, stamp.Height));
     }
+
+    /// <summary>
+    /// A page packed to the bottom keeps the PDF's height in Word: its text lines get their exact distance from the
+    /// PDF, for the flow otherwise takes a little more room than the PDF and the page's last block slips onto the next
+    /// page (#2624). A page with room at the bottom keeps "at least", so its Word file stays easy to edit.
+    /// </summary>
+    [Fact]
+    public async Task A_page_packed_to_the_bottom_gets_exact_line_distances()
+    {
+        var folder = fx.NewFolder();
+        var pdf = new PdfBuilder().NewPage();
+        var body = pdf.Font();
+        // Paragraphs from the top of the page down to its bottom margin (18 points): full to the bottom.
+        for (var y = 72; y <= 790; y += 24)
+            pdf.Line("A line of a page packed to the bottom", 10, body, 50, y);
+        var pdfPath = pdf.Save(Path.Combine(folder, "packed.pdf"));
+        var docx = await ConvertAsync(pdfPath, "docx");
+
+        var paragraphs = Paragraphs(ReadBack(docx).Sections.SelectMany(s => s.Blocks)).ToList();
+        var multi = paragraphs.Where(p => p.Inlines.OfType<HText>().Any() && TextOf(p).Length > 0).ToList();
+        Assert.All(multi, p => Assert.Equal(HLineSpacingKind.Fixed, p.Format.LineSpacing!.Value.Kind));
+        var distances = multi.Select(p => p.Format.LineSpacing!.Value.Value).Distinct().ToList();
+        Assert.Equal([2400], distances);
+    }
+
+    /// <summary>
+    /// Lines whose distance from the PDF is too tight for the font (tall glyphs, a larger word in the line) keep "at
+    /// least" even on a packed page, so nothing is cut off; a single line has no distance to pin, and rows and pictures
+    /// are not lines of a paragraph at all.
+    /// </summary>
+    [Fact]
+    public async Task Tall_letters_and_pictures_on_a_packed_page_are_not_cut()
+    {
+        var folder = fx.NewFolder();
+        var pdf = new PdfBuilder().NewPage();
+        var body = pdf.Font();
+        pdf.Picture(PdfBuilder.Photo(folder, "figure.png", MagickFormat.Png, 200, 60), 100, 100, 200, 60);
+        // A paragraph with a line distance of 10 points at 10 pt: too tight for the font, it keeps "at least".
+        for (var y = 200; y <= 224; y += 8)
+            pdf.Line("Tight lines of text", 10, body, 50, y);
+        for (var y = 300; y <= 790; y += 24)
+            pdf.Line("A line of a page packed to the bottom", 10, body, 50, y);
+        var docx = await ConvertAsync(pdf.Save(Path.Combine(folder, "tight.pdf")), "docx");
+
+        var model = ReadBack(docx);
+        var paragraphs = Paragraphs(model.Sections.SelectMany(s => s.Blocks)).ToList();
+        // The picture keeps its place and is not cut: it stays an inline picture of its own paragraph.
+        Assert.Contains(paragraphs, p => p.Inlines.OfType<HImage>().Any());
+        Assert.DoesNotContain(paragraphs, p => p.Inlines.OfType<HImage>().Any() && p.Format.LineSpacing is { Kind: HLineSpacingKind.Fixed });
+        // The tight paragraph keeps "at least": an exact distance would cut its glyphs.
+        var tight = Assert.Single(paragraphs, p => TextOf(p).Contains("Tight lines"));
+        Assert.Equal(HLineSpacingKind.AtLeast, tight.Format.LineSpacing!.Value.Kind);
+    }
 }
