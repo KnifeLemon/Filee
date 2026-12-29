@@ -324,6 +324,10 @@ zh: 手机 HDR 视频转换为 H.264、GIF 或 WebP 时不再发灰（需要带 
   drag gesture with ⌘ now says so under its modifier keys and suggests ⌥ Option, the Mac default, in its place; the
   gesture itself is left as it is.
 
+- **NUT keeps the source's pixel format** (#2057). A 10-bit, 4:2:2 or 4:4:4 video, or a QuickTime video with transparency,
+  converted to NUT was written as 8-bit 4:2:0, losing bit depth, colour detail and alpha. FFV1 now keeps the source's
+  pixel format where it supports it. A transparent WebM still loses its alpha.
+
 ## 2.8.0
 
 <!-- update
