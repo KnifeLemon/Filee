@@ -212,6 +212,20 @@ public class PdfFinishingTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Empty(Directory.GetFiles(folder, "*.finished", SearchOption.AllDirectories));
     }
 
+    [Theory]
+    [InlineData("\u05D3\u05E3 17", "17")] // Hebrew, "page 17"
+    [InlineData("\u0635\u0641\u062D\u0629 17", "17")] // Arabic, "page 17"
+    public void Numbers_keep_their_order_in_a_right_to_left_header(string text, string number)
+    {
+        using var glyphs = new GlyphOutlines();
+        using var line = PdfFinishing.LineOutline(glyphs, text, 9);
+        using var expected = new SKPath();
+        Filee.Engines.Annotations.LabelText.Outline(number, 9, bold: false, expected, [], 0, 0);
+        // The number stands left of the words, so it is drawn first, as it is drawn alone.
+        Assert.StartsWith(expected.ToSvgPathData(), line.ToSvgPathData());
+        Assert.True(line.Bounds.Right > expected.Bounds.Right + 5);
+    }
+
     [Fact]
     public void Text_in_other_scripts_has_outlines()
     {

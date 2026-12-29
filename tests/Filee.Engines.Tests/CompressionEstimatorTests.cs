@@ -232,6 +232,24 @@ public class CompressionEstimatorTests(EngineFixture fx) : IClassFixture<EngineF
         Assert.Equal(estimator.SourceBytes, await estimator.EstimateAsync(With(preset, pdf: PdfCompression.None), Ct));
     }
 
+    [Fact]
+    public async Task Pages_as_pictures_is_estimated_by_drawing_the_pages()
+    {
+        // Text and a photo below the level's resolution: the other levels hardly change it, a picture of the page does (#2405).
+        var pdf = new PdfBuilder();
+        pdf.NewPage();
+        pdf.Picture(Photo(1200, 1200), 72, 100, 216, 216);
+        var source = pdf.Save(Path.Combine(fx.NewFolder(), "photo.pdf"));
+        var preset = BuiltIn("compress-pdf");
+        preset.Pdf.CompressWithGhostscript = false;
+        using var estimator = await CompressionEstimator.ReadAsync([source], preset, cancellationToken: Ct);
+
+        var estimate = (await estimator.EstimateAsync(With(preset, pdf: PdfCompression.Pages), Ct))!.Value;
+        var written = Written(await fx.ConvertAsync([source], AskedCompression.Apply(preset, With(preset, pdf: PdfCompression.Pages))));
+
+        Assert.InRange(estimate, written * 0.95, written * 1.05);
+    }
+
     private async Task<string> MakeAsync(string name, params string[] arguments)
     {
         var path = Path.Combine(fx.NewFolder(), name);

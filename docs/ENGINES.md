@@ -1378,9 +1378,9 @@ PDFsharp and Magick.NET; nothing has to be installed.
 | Pages as pictures (`Pages`) | each page drawn at 100 dpi | 55 |
 
 - **Pages as pictures**: draws each page into one JPEG with the code of "Rasterize PDF" (`PdfSharpConverter.DrawPages`),
-  at the size the page shows. The text can no longer be selected or searched, and links, bookmarks, form fields and
-  metadata go. It is for drawings and brochures whose vector curves the other levels can't shrink much. Everything
-  below is about the other levels.
+  at the size the page shows. The text can no longer be selected or searched, and links, bookmarks and form fields
+  go; the title, author, subject and keywords stay with "Keep metadata". It is for drawings and brochures whose vector
+  curves the other levels can't shrink much. Everything below is about the other levels.
 
 - **Pictures**: `Pdf/PdfPictureUses.cs` follows the content streams of the pages, of the forms they draw and of
   annotation appearances (`q`/`Q`/`cm`/`Do`) to find the largest size each picture is drawn at. A picture drawn at more

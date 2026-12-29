@@ -163,6 +163,34 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
         return stream;
     }
 
+    /// <summary>
+    /// The PDF at <paramref name="path"/> with each page as one JPEG, not saved yet: the <see cref="PdfCompression.Pages"/>
+    /// level, also for its estimate.
+    /// </summary>
+    /// <param name="keepMetadata">Its title, author, subject and keywords come along.</param>
+    internal static PdfDocument PagesAsPictures(string path, bool keepMetadata, CancellationToken ct)
+    {
+        var (dpi, quality) = PdfCompressor.Settings(PdfCompression.Pages);
+        var pdf = PdfPreflight.Checked(File.ReadAllBytes(path), ct);
+        using var source = Open(path, PdfDocumentOpenMode.Import, ct);
+        var document = new PdfDocument();
+        try
+        {
+            DrawPages(document, source, pdf, [.. Enumerable.Range(0, source.PageCount)], dpi, bitmap => EncodeJpegPage(bitmap, quality), null, ct);
+            if (keepMetadata)
+            {
+                var (from, to) = (source.Info, document.Info);
+                (to.Title, to.Author, to.Subject, to.Keywords) = (from.Title, from.Author, from.Subject, from.Keywords);
+            }
+            return document;
+        }
+        catch
+        {
+            document.Dispose();
+            throw;
+        }
+    }
+
     /// <summary>A page as a JPEG, for the <see cref="PdfCompression.Pages"/> level.</summary>
     private static MemoryStream EncodeJpegPage(SkiaSharp.SKBitmap bitmap, int quality)
     {
@@ -670,18 +698,9 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
         var builtIn = Path.Combine(scratch, Guid.NewGuid().ToString("N")[..8] + "-filee.pdf");
         try
         {
-            using var document = level == PdfCompression.Pages ? new PdfDocument() : OpenForChanges(plain, ct);
-            if (level == PdfCompression.Pages)
-            {
-                var (dpi, quality) = PdfCompressor.Settings(level);
-                var pdf = PdfPreflight.Checked(await File.ReadAllBytesAsync(plain, ct), ct);
-                using var source = Open(plain, PdfDocumentOpenMode.Import, ct);
-                DrawPages(document, source, pdf, [.. Enumerable.Range(0, source.PageCount)], dpi, bitmap => EncodeJpegPage(bitmap, quality), null, ct);
-            }
-            else
-            {
+            using var document = level == PdfCompression.Pages ? PagesAsPictures(plain, preset.Image.KeepMetadata, ct) : OpenForChanges(plain, ct);
+            if (level != PdfCompression.Pages)
                 PdfCompressor.Compress(document, level, preset.Image.KeepMetadata, ct);
-            }
             SaveDated(document, builtIn);
             candidates.Add(builtIn);
         }

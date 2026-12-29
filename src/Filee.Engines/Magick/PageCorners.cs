@@ -22,6 +22,12 @@ internal static class PageCorners
     private const int EdgeStep = 8;
 
     /// <summary>
+    /// The part of what lies around the page that may be fine detail. A table has little; print there means the photo is
+    /// all paper, and the bright area only a white panel on it.
+    /// </summary>
+    private const double MaxDetailAround = 0.02;
+
+    /// <summary>
     /// The page's corners as fractions of the picture (0 to 1), clockwise from the top left; null when no clear page
     /// lies whole inside the photo.
     /// </summary>
@@ -36,6 +42,7 @@ internal static class PageCorners
             small.BackgroundColor = MagickColors.White;
             small.Alpha(AlphaAction.Remove);
         }
+        var printed = Bytes(small);
         // The ink closed away, else a frame printed around the text would split the page into two areas.
         small.Morphology(new MorphologySettings { Method = MorphologyMethod.Close, Kernel = Kernel.Disk, KernelArguments = "4" });
         small.Blur(0, 1.5);
@@ -49,7 +56,8 @@ internal static class PageCorners
         if (LargestArea(bright, width, height) is not { } area || area.Pixels.Count < MinCover * width * height)
             return null;
         var corners = area.Corners;
-        if (!LooksLikeAPage(corners, area.Pixels, width) || !StandsOut(corners, colours, width, height))
+        if (!LooksLikeAPage(corners, area.Pixels, width) || !StandsOut(corners, colours, width, height)
+            || HasPrintAround(corners, printed, width, height))
             return null;
         return [.. corners.Select(c => (c.X / width, c.Y / height))];
     }
@@ -208,6 +216,36 @@ internal static class PageCorners
             for (var c = 0; c < 3; c++)
                 sum[c] += colours[(row * width + column) * 3 + c];
             return true;
+        }
+    }
+
+    /// <summary>
+    /// Whether there is print around the area found: a flyer or a form with a coloured edge that fills the photo, whose
+    /// header and footer would be cut off with it.
+    /// </summary>
+    private static bool HasPrintAround((double X, double Y)[] corners, byte[] printed, int width, int height)
+    {
+        int around = 0, detail = 0;
+        for (var y = 2; y < height - 2; y++)
+        {
+            for (var x = 2; x < width - 2; x++)
+            {
+                var nearest = double.MaxValue;
+                for (var i = 0; i < 4; i++)
+                    nearest = Math.Min(nearest, FromEdge(corners[i], corners[(i + 1) % 4], (x, y)));
+                if (nearest > -EdgeStep)
+                    continue;
+                around++;
+                if (Math.Abs(Light(x + 2, y) - Light(x - 2, y)) > 60 || Math.Abs(Light(x, y + 2) - Light(x, y - 2)) > 60)
+                    detail++;
+            }
+        }
+        return detail > around * MaxDetailAround;
+
+        int Light(int x, int y)
+        {
+            var at = (y * width + x) * 3;
+            return (printed[at] + printed[at + 1] + printed[at + 2]) / 3;
         }
     }
 

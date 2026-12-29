@@ -391,6 +391,23 @@ public class CleanScanTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public void A_white_panel_on_a_printed_page_that_fills_the_photo_is_not_the_page()
+    {
+        using var flyer = new MagickImage(new MagickColor("#1E468C"), 1700, 2200);
+        var draw = new Drawables().FillColor(MagickColors.White).Rectangle(200, 250, 1500, 1950);
+        Assert.NotNull(PageCorners.Find(Drawn())); // without print around it, it could be a page on a blue table
+        for (var x = 200; x < 1500; x += 40)
+            draw.Rectangle(x, 100, x + 22, 160).Rectangle(x, 2050, x + 22, 2110); // the words of its header and footer
+        Assert.Null(PageCorners.Find(Drawn()));
+
+        MagickImage Drawn()
+        {
+            draw.Draw(flyer);
+            return flyer;
+        }
+    }
+
+    [Fact]
     public void A_form_with_a_frame_around_its_text_is_found_whole()
     {
         double[] corners = [420, 300, 1290, 260, 1530, 1950, 180, 1900];

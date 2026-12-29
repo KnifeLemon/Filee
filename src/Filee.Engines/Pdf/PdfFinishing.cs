@@ -5,6 +5,7 @@
 
 using System.Globalization;
 using Filee.Core.Presets;
+using Filee.Engines.Annotations;
 using Filee.Engines.Fonts;
 using Filee.Engines.Vector;
 using PdfSharp.Drawing;
@@ -169,7 +170,7 @@ internal static class PdfFinishing
         {
             if (texts[place].Length == 0)
                 continue;
-            using var outline = Outline(glyphs, texts[place], size, bold: false);
+            using var outline = LineOutline(glyphs, texts[place], size);
             if (outline.IsEmpty)
                 continue;
             var bounds = outline.TightBounds;
@@ -186,6 +187,20 @@ internal static class PdfFinishing
             graphics.DrawPath(new XSolidBrush(XColor.FromArgb(96, 96, 96)), ToXPath(outline));
             graphics.Restore(state);
         }
+    }
+
+    /// <summary>
+    /// A header or footer text's outlines. The file's name, a date and page numbers can stand next to any script, so
+    /// other than Latin text is laid out in parts: each in a font that has it, and numbers and Latin words in their own
+    /// order inside Arabic or Hebrew.
+    /// </summary>
+    internal static SKPath LineOutline(GlyphOutlines glyphs, string text, float size)
+    {
+        if (text.All(c => c <= 0x24F))
+            return Outline(glyphs, text, size, bold: false);
+        var path = new SKPath { FillType = SKPathFillType.Winding };
+        LabelText.Outline(text, size, bold: false, path, pictures: [], x: 0, baseline: 0);
+        return path;
     }
 
     /// <summary>

@@ -224,6 +224,7 @@ public class PdfCompressionTests(EngineFixture fx) : IClassFixture<EngineFixture
                 }
                 page.Rotate = turn;
             }
+            document.Info.Title = "Floor plan";
             document.Save(source);
         }
 
@@ -233,6 +234,7 @@ public class PdfCompressionTests(EngineFixture fx) : IClassFixture<EngineFixture
         var output = job.Outputs.Single();
         Assert.True(new FileInfo(output).Length < new FileInfo(source).Length / 2, $"{new FileInfo(output).Length} of {new FileInfo(source).Length}");
         using var result = PdfReader.Open(output, PdfDocumentOpenMode.Import);
+        Assert.Equal("Floor plan", result.Info.Title);
         // The size each page shows: the second one is turned.
         Assert.Equal([(595, 842), (842, 595)], result.Pages.Cast<PdfPage>().Select(p => (Math.Round(p.Width.Point), Math.Round(p.Height.Point))));
         // 100 dpi.
