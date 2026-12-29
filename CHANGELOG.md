@@ -270,6 +270,9 @@ zh: 封面工具可更换或移除 MP3、M4A 和 FLAC 歌曲的封面图片，�
 - **A disc icon for your slices** (by @Jayant8-crypto, #2616). Search for `iso`, `disc`, `cd` or `dvd` in a preset's icon
   picker, for example for **ISO image**. The icons of existing presets stay as they are.
 
+- **Callouts in Markdown stand out in the HTML** (by @yanglqangela, #2643). Notes, tips and warnings (`> [!NOTE]`,
+  `> [!WARNING]` …) now have a coloured border, a light background and an icon in the same colour.
+
 ### Fixes
 
 - **Fewer wrong warnings about missing fonts** (#2607). On Windows, Filee said that fonts such as **Arial Narrow** were

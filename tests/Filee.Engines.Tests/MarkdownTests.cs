@@ -4,6 +4,7 @@
 using System.Globalization;
 using System.IO.Compression;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Filee.Core.Conversion;
 using Filee.Core.Formats;
@@ -99,6 +100,27 @@ public class MarkdownTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Contains("주간 회의", text);
         Assert.Contains("배포", text);
         Assert.DoesNotContain("**", text);
+    }
+
+    [Theory]
+    [InlineData("NOTE")]
+    [InlineData("TIP")]
+    [InlineData("IMPORTANT")]
+    [InlineData("WARNING")]
+    [InlineData("CAUTION")]
+    public void Html_styles_the_alert_and_its_title_icon(string kind)
+    {
+        var dir = fx.NewFolder();
+        var html = MarkdownConverter.ToHtml($"> [!{kind}]\n> Read this.", Path.Combine(dir, "notes.md"), Path.Combine(dir, "notes.html"));
+
+        var alert = $"markdown-alert-{kind.ToLowerInvariant()}";
+        Assert.Contains($"class=\"markdown-alert {alert}\"", html);
+        Assert.Contains("class=\"markdown-alert-title\"><svg", html);
+        // The border and the title have the same colour, written out: not every program that opens HTML knows CSS variables.
+        var color = Regex.Match(html, $@"\.{alert}\{{border-left:4px solid (#[0-9a-f]{{6}});background:#").Groups[1].Value;
+        Assert.NotEmpty(color);
+        Assert.Contains($".{alert} .markdown-alert-title{{color:{color}}}", html);
+        Assert.Contains("fill:currentColor", html);
     }
 
     [Fact]
