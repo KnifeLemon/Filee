@@ -200,6 +200,7 @@ internal static class SharedPresetVersions
         ["vbs"] = Next,
         ["patch"] = Next,
         ["diff"] = Next,
+        ["xsr"] = Next,
     };
 
     /// <summary>Tools added to <see cref="SharedPresetRules.Tools"/> after <see cref="First"/>, by name.</summary>

@@ -1666,6 +1666,9 @@ internal static class SettingsMigrations
         // v162: BibTeX references (.bib, .bibtex, #2560) learn the data donut; custom claims stay put.
         if (from < 162)
             changed |= LearnExtensions(profiles, out _, ["bib", "bibtex"]);
+        // v163: Tekla Structures reports (.xsr, #2603) learn the text donut; custom claims stay put.
+        if (from < 163)
+            changed |= LearnExtensions(profiles, out _, ["xsr"]);
         return changed;
     }
 
