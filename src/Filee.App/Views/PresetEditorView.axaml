@@ -729,6 +729,19 @@
       </StackPanel>
     </Border>
 
+    <!-- HDR videos: converted to SDR or kept (#2090) -->
+    <Border x:Name="VideoColorCard" Classes="card" IsVisible="{Binding ShowHdrVideo}" Padding="14">
+      <StackPanel Spacing="10">
+        <TextBlock Classes="h2" Text="{DynamicResource presets.group.video_color}" />
+        <StackPanel>
+          <TextBlock Classes="label" Text="{DynamicResource presets.hdr_video}" />
+          <ComboBox x:Name="HdrVideo" ItemsSource="{Binding HdrVideos}" SelectedItem="{Binding HdrVideo}" HorizontalAlignment="Stretch"
+                    AutomationProperties.Name="{DynamicResource presets.hdr_video}" />
+          <TextBlock Classes="caption" Margin="0,4,0,0" TextWrapping="Wrap" Text="{DynamicResource presets.hdr_video_hint}" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+
     <Border Classes="card" IsVisible="{Binding ShowIso}" Padding="14">
       <StackPanel Spacing="10">
         <TextBlock Classes="h2" Text="{DynamicResource presets.iso_filesystem}" />

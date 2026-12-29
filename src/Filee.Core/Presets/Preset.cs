@@ -2034,6 +2034,12 @@ public sealed class MediaOptions
     /// </summary>
     public bool ReadPictureSubtitles { get; set; } = true;
 
+    /// <summary>
+    /// What an HDR video (a phone's HLG or Dolby Vision, HDR10) becomes in a video target (#2090). Automatic for
+    /// presets saved before it existed: written as H.264 or VP9, HDR looked grey and pale.
+    /// </summary>
+    public HdrVideo HdrVideo { get; set; }
+
     /// <summary>Picture formats a video's frames can be saved as (<see cref="SaveEveryFrame"/>).</summary>
     public static readonly IReadOnlyList<string> FrameTargets = ["png", "jpg"];
 
@@ -2312,6 +2318,7 @@ public sealed class MediaOptions
         || VideoCrop.Crops(CropFrame)
         || MediaCodecs.Effective(target.ToLowerInvariant(), VideoCodec) != VideoCodec.Default
         || TurnUpright
+        || HdrVideo == HdrVideo.AlwaysSdr
         || RemoveMetadata
         || Splits
         || Clip is { Parts.Count: > 0 };
@@ -2355,6 +2362,20 @@ public enum VideoCodec
     HapAlpha,
     /// <summary>HAP Q (DXT5-YCoCg, MOV): higher picture quality than HAP, larger files.</summary>
     HapQ,
+}
+
+/// <summary>What an HDR video becomes in a video target (<see cref="MediaOptions.HdrVideo"/>).</summary>
+public enum HdrVideo
+{
+    /// <summary>
+    /// SDR where the video is encoded in any codec but HEVC and AV1, the two Filee writes HDR in, and in these too for
+    /// a join of clips that don't all have the same HDR.
+    /// </summary>
+    Automatic,
+    /// <summary>SDR everywhere, also where the video could have been copied.</summary>
+    AlwaysSdr,
+    /// <summary>The colours as they are, however they are written.</summary>
+    KeepHdr,
 }
 
 /// <summary>Audio codec of an audio target. <see cref="Default"/> is the target's usual codec (AAC for M4A, ...).</summary>

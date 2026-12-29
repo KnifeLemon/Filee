@@ -225,6 +225,17 @@ public sealed class PresetGalleryVersionTests
         Assert.Equal("2.7.0", MinVersion(root));
     }
 
+    [Theory]
+    [InlineData("Automatic")]
+    [InlineData("AlwaysSdr")]
+    [InlineData("KeepHdr")]
+    public void A_preset_with_the_HDR_choice_needs_the_next_version(string choice)
+    {
+        var root = AsTheFirstVersionWroteIt();
+        PresetGalleryCheckTests.Set(root["presets"]![0]!.AsObject(), "media.hdrVideo", JsonValue.Create(choice));
+        Assert.Equal(SharedPresetVersions.Next, MinVersion(root));
+    }
+
     [Fact]
     public void Every_listed_field_format_and_extension_is_one_the_app_knows()
     {

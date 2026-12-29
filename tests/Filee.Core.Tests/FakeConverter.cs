@@ -218,12 +218,17 @@ internal sealed class FakeJoiner : IMediaJoiner
     /// <summary>Called when the join starts, before anything is written.</summary>
     public Action? Joining { get; set; }
 
+    /// <summary>The remark this join leaves on its result.</summary>
+    public string? Notice { get; set; }
+
     public int? OutputLength { get; set; }
 
     public Task JoinAsync(IReadOnlyList<string> inputPaths, string outputPath, string format, Filee.Core.Presets.Preset preset,
-        string workDirectory, IProgress<double>? progress, CancellationToken cancellationToken)
+        string workDirectory, IProgress<double>? progress, CancellationToken cancellationToken, Action<string>? notice = null)
     {
         Joining?.Invoke();
+        if (Notice is not null)
+            notice?.Invoke(Notice);
         if (Throw)
             throw new InvalidOperationException("boom");
         Inputs.AddRange(inputPaths);

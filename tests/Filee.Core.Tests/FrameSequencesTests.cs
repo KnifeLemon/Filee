@@ -176,7 +176,7 @@ public class FrameSequencesTests
         public List<(IReadOnlyList<string> Inputs, string Output, string Format)> Calls { get; } = [];
 
         public Task JoinAsync(IReadOnlyList<string> inputPaths, string outputPath, string format, Preset preset,
-            string workDirectory, IProgress<double>? progress, CancellationToken cancellationToken)
+            string workDirectory, IProgress<double>? progress, CancellationToken cancellationToken, Action<string>? notice = null)
         {
             Calls.Add(([.. inputPaths], outputPath, format));
             if (onJoin is not null)

@@ -168,6 +168,18 @@ public class MediaToolTests
     }
 
     [Fact]
+    public async Task A_remark_on_the_merged_video_reaches_its_first_file()
+    {
+        using var dir = new TempDir();
+        var clips = new[] { dir.File("a.mp4"), dir.File("b.mp4") };
+        await using var queue = new JobQueue(new ConverterCatalog([]), mediaJoiner: new FakeJoiner { Notice = "notice.dolby_vision_colors" });
+
+        var job = await Run(queue, clips, BuiltIn("merge-videos"));
+
+        Assert.Equal(["notice.dolby_vision_colors", null], job.Files.Select(f => f.NoticeKey));
+    }
+
+    [Fact]
     public async Task A_file_that_is_no_video_or_sound_fails_and_the_other_clips_still_join()
     {
         using var dir = new TempDir();

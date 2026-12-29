@@ -3066,13 +3066,13 @@ an extension of TS, so it goes to every target a `.ts` goes to, with no renaming
   existing audio donuts.
 
 - **Rewrapping instead of re-encoding.** When the target container takes the source's codecs as they are
-  (`MediaEncoding.Remuxable`: H.264/HEVC + AAC, ALAC, AC-3, E-AC-3 or MP3 for MP4/M4V/MOV, also ProRes and PCM for
-  MOV; H.264/HEVC/VP9/AV1 with most audio for MKV; VP8/VP9/AV1 + Opus/Vorbis for WebM; H.264/HEVC for TS/M2TS),
-  the streams are copied (`-c copy`). An iPhone MOV becomes an MP4 in seconds, frame for frame, with 10-bit HDR
-  (HLG, Dolby Vision's HLG base), rotation and colour tags kept. HEVC gets the `hvc1` tag Apple players need. Video
-  is copied only in a pixel format players decode (4:2:0, 8 or 10 bits; ProRes as it is) and when no scaling down
-  is needed; audio only when no bitrate or other channel count is set. Quality *Small* always re-encodes (the user
-  asked for a smaller file); *High* and *Balanced* only set how a stream that has to be encoded is encoded. A
+  (`MediaEncoding.Remuxable`: H.264/HEVC + AAC, ALAC, AC-3, E-AC-3 or MP3 for MP4/M4V/MOV, also ProRes and PCM for MOV;
+  H.264/HEVC/VP9/AV1 with most audio for MKV; VP8/VP9/AV1 + Opus/Vorbis for WebM; H.264/HEVC for TS/M2TS), the streams
+  are copied (`-c copy`). An iPhone MOV becomes an MP4 in seconds, frame for frame, with 10-bit HDR (HLG, Dolby Vision's
+  HLG base), rotation and colour tags kept; *Always SDR* encodes an HDR video instead. HEVC gets the `hvc1` tag Apple
+  players need. Video is copied only in a pixel format players decode (4:2:0, 8 or 10 bits; ProRes as it is) and when no
+  scaling down is needed; audio only when no bitrate or other channel count is set. Quality *Small* always re-encodes
+  (the user asked for a smaller file); *High* and *Balanced* only set how a stream that has to be encoded is encoded. A
   stream that can't be copied is encoded as below, the other one is still copied.
 - Preset options (`MediaOptions`): *Quality* picks CRF 18/23/28 (x264), 22/26/30 (x265), 26/32/40 (SVT-AV1 and
   libaom), 24/32/38 (VP9), quantizer 2/4/7 (MPEG-4, WMV, MPEG-2), Theora 8/6/4 and the audio bitrates (e.g. AAC and
@@ -3099,6 +3099,39 @@ an extension of TS, so it goes to every target a `.ts` goes to, with no renaming
   for the rest. The encoders are looked up with `ffmpeg -encoders` once per FFmpeg, so a copy the user picked without
   x265, AV1 or HAP fails with a clear message instead of an FFmpeg error. x265 and SVT-AV1 log only errors
   (`-x265-params log-level=error`, `SVT_LOG=1`).
+- **HDR to SDR** (*Video colour*, `MediaOptions.HdrVideo`, `Media/MediaEncoding.Hdr.cs`, #2090). HLG (phones, Dolby
+  Vision 8.4's base) and PQ (HDR10) written as 8-bit video, GIF, APNG or WebP look grey and pale. *Automatic*, the
+  default for older presets too, converts them wherever the video is encoded in another codec than HEVC or AV1; *Always
+  SDR* converts everywhere, so an HDR video is no longer copied; *Keep HDR* writes the colours as before. GIF, APNG and
+  WebP always convert: Filee writes them in 8 bits, and most viewers show them as ordinary pictures. Each file is
+  decided on its own, so the SDR files of a mixed drop are untouched.
+  - After the cut, crop and size (scaling first took half the time), the frames go to linear light, BT.709's colours, a
+    fixed brightness curve (`tonemap=hable`, as for a Live Photo) and back to 8 bits with ordered dithering, which keeps
+    a dark sky from showing bands. GIF, APNG, WebP and HAP get RGB straight away. The result is encoded and tagged as
+    any BT.709 video, on the graphics chip too, but a converted video is decoded and scaled on the processor. The
+    conversion takes time: a 38 s 1080p60 iPhone video to MP4 took about two to four times as long as with *Keep HDR*
+    in three runs (FFmpeg 6.1, quality Small).
+  - Mastering display, light level, HDR10+, Dolby Vision, HDR Vivid and viewing environment data is removed from the
+    frames first, by type, so closed captions stay. FFmpeg 9 would copy it into the file, and FFmpeg 6.1's `tonemap`
+    reads the light level where 9's doesn't: without it, every PQ video gets the same curve (1,000 nits become white,
+    brighter light is cut off) whatever FFmpeg converts it. FFmpeg 6.1 also copies what the source's container says: the
+    converted file then still carries the mastering display and light level of an HDR10 file that has them there, and in
+    MKV a "DOVI configuration record". The picture and its colour tags are right all the same.
+  - The primaries and matrix are taken from the file where zscale reads them, else as BT.2020; a file with only a
+    transfer tag converts too. FFmpeg 9's `scale` refuses ICtCp and constant-luminance video, so its first filter calls
+    it BT.2020 and zscale gets the real matrix. Colours outside BT.709 are cut off at its edge, not shifted into it.
+  - A cut clip is converted part by part, but a clip that is copied (one stretch, without *Exact cut*) stays HDR with
+    *Automatic*. Joined clips are each converted for H.264; for HEVC and AV1 with *Automatic* only when they don't all
+    have the same HDR, since one file has one set of colour tags. Splitting a video and "Remove metadata" copy the
+    streams, so the choice does nothing there. A separate `.m4s` video and sound pair is only ever copied, so *Always
+    SDR* refuses an HDR one.
+  - Not converted: still pictures and every-frame exports of an HDR video, and the pictures the clip window shows.
+    Making a Live Photo and "Mark this frame" convert on their own, as before.
+  - It needs FFmpeg's `zscale` filter: Filee's downloads for Windows and Linux, Debian's and Ubuntu's packages,
+    Homebrew's `ffmpeg-full`, but not its `ffmpeg`. Without it, the video is written as if *Keep HDR* were set and the
+    log says why.
+  - Dolby Vision without an HLG or HDR10 picture inside (profile 5, AV1's 10.0) can't be converted: encoding or joining
+    one shows a notice that its colours may look wrong. A copy keeps them.
 - **Hardware encoding** (*Hardware acceleration* in the video card, `MediaOptions.HardwareEncoding`; off by default and
   for older presets, so nobody's results change without asking). H.264, HEVC and AV1 encodes (not VP9 and the
   MPEG-style codecs, not stream copies, not pictures → video) go to the graphics chip (`Media/HardwareVideo.cs`,
@@ -3125,20 +3158,20 @@ an extension of TS, so it goes to every target a `.ts` goes to, with no renaming
   take the 0–255 quantizer index, four times that (112/136/168: AMF `-qp_p`/`-qp_b` N, `-qp_i` N−8; VA-API
   `-rc_mode CQP -global_quality N`, as `av1_vaapi` has no `-qp`); Quick Sync's ICQ is 1–51 for AV1 too and gets
   HEVC's 23/27/31. 8-bit video is NV12 (H.264 High, HEVC Main, AV1 Main); 10-bit and HDR sources stay P010 (HEVC Main
-  10, 10-bit AV1 Main) with their colour tags when the encoder passes a 10-bit test encode, otherwise x265 / SVT-AV1
-  encode them. AV1 gets no `-profile:v` (every encoder picks Main; `av1_nvenc` has no such option) and no tag (`av01`
-  in MP4/M4V, as written to MKV and WebM). HEVC keeps the `hvc1` tag in MP4/M4V/MOV. GOP length and B-frames are
-  left to each encoder's defaults, as for H.264 and HEVC. When a hardware encode fails anyway (a picture too large for
-  the chip, a driver error), the partial output is deleted and the file is encoded again — first without the graphics
-  chip's decoder, keeping the encoder, when the chip was decoding it too, and with x264/x265/SVT-AV1 if that fails as
-  well; that is logged, not shown as a failure.
+  10, 10-bit AV1 Main), unless converted to SDR, with their colour tags when the encoder passes a 10-bit test encode,
+  otherwise x265 / SVT-AV1 encode them. AV1 gets no `-profile:v` (every encoder picks Main; `av1_nvenc` has no such
+  option) and no tag (`av01` in MP4/M4V, as written to MKV and WebM). HEVC keeps the `hvc1` tag in MP4/M4V/MOV. GOP
+  length and B-frames are left to each encoder's defaults, as for H.264 and HEVC. When a hardware encode fails anyway (a
+  picture too large for the chip, a driver error), the partial output is deleted and the file is encoded again — first
+  without the graphics chip's decoder, keeping the encoder, when the chip was decoding it too, and with
+  x264/x265/SVT-AV1 if that fails as well; that is logged, not shown as a failure.
 
   On NVIDIA the **decoding is on the chip too** (`HardwareVideo.GpuFrames`): `-hwaccel cuda -hwaccel_output_format
   cuda` before the input hands NVDEC's pictures straight to NVENC, and `scale_cuda` scales them there, so the CPU
   neither decodes nor copies them (1080p HEVC converts about three times faster, and the cores stay free for
   everything else). A phone's rotation note is turned with `transpose_cuda` and the tag dropped (`-display_rotation
   0`), so no player turns the picture again. Where something in between needs system memory the usual path stays — a
-  crop (`crop_cuda` would be needed), 4:2:2 / 4:4:4, anamorphic pictures, a 180° note (this FFmpeg has no
+  crop (`crop_cuda` would be needed), 4:2:2 / 4:4:4, anamorphic pictures, HDR to SDR, a 180° note (this FFmpeg has no
   `hflip_cuda` / `vflip_cuda`) — as it does for every other encoder (Quick Sync, AMF, VideoToolbox, VA-API). H.264
   keeps the software decoder too: it decodes fast enough that the round trip through the chip measured a few percent
   slower, so only HEVC (where the software decoder is the slow part) goes through NVDEC.

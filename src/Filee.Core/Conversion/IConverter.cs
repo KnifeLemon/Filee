@@ -407,8 +407,9 @@ public interface IMediaJoiner
     /// <param name="format">Target format id, e.g. <c>"mp4"</c>, <c>"mov"</c>, <c>"mkv"</c>, <c>"webm"</c> or <c>"m4a"</c>.</param>
     /// <param name="preset">Options, e.g. <see cref="MediaOptions.SlideSeconds"/> or <see cref="MediaOptions.SequenceFrameRate"/>.</param>
     /// <param name="workDirectory">Scratch directory for intermediate files; deleted after the job.</param>
+    /// <param name="notice">Takes the i18n key of a remark on the result (<see cref="ConversionStep.Notice"/>).</param>
     Task JoinAsync(IReadOnlyList<string> inputPaths, string outputPath, string format, Preset preset,
-        string workDirectory, IProgress<double>? progress, CancellationToken cancellationToken);
+        string workDirectory, IProgress<double>? progress, CancellationToken cancellationToken, Action<string>? notice = null);
 }
 
 /// <summary>

@@ -158,7 +158,7 @@ internal static class MediaJoining
     /// <summary>
     /// Clips of any codec and size encoded into one MP4 (H.264, or the preset's codec, and AAC): each is fitted into the
     /// first clip's frame with black bars, at its frame rate. A clip without sound is silent for its length when
-    /// others have sound.
+    /// others have sound. HDR clips become SDR where <see cref="MediaEncoding.JoinWantsSdr"/> says so.
     /// </summary>
     /// <param name="encoder">The video encoder (<see cref="MediaEncoding.VideoEncoder"/>).</param>
     /// <param name="workDirectory">Where a long filter graph is written (<see cref="MediaEncoding.MaxInlineGraph"/>).</param>
@@ -171,6 +171,7 @@ internal static class MediaJoining
         var (width, height) = JoinFrame(first, options.MaxHeight);
         var fps = MediaEncoding.NearestRate(first.FrameRate) ?? "30";
         var withSound = clips.Any(c => c.Info.Audio is not null);
+        var toSdr = MediaEncoding.JoinWantsSdr(options, clips.Select(c => c.Info.Video)) && clips.Any(c => c.Info.Video is { CanToneMap: true });
 
         var graph = new List<string>();
         var segments = "";
@@ -178,7 +179,9 @@ internal static class MediaJoining
         {
             var (path, info) = clips[i];
             var video = info.Video ?? throw new InvalidOperationException($"{Path.GetFileName(path)} has no video stream.");
-            graph.Add($"[{i}:V:0]{MediaEncoding.SquarePixels(video)}{Fit(width, height)},fps={fps},format=yuv420p[v{i}]");
+            var convert = toSdr && video.CanToneMap;
+            graph.Add($"[{i}:V:0]{(convert ? MediaEncoding.BeforeToSdr(video) : "")}{MediaEncoding.SquarePixels(video)}{Fit(width, height)},fps={fps}," +
+                      (convert ? MediaEncoding.ToSdrFilter(video) : "format=yuv420p" + (toSdr && (video.IsHdr || video.DolbyVisionOnly) ? "," + MediaEncoding.CallSdr : "")) + $"[v{i}]");
             segments += $"[v{i}]";
             if (!withSound)
                 continue;
@@ -198,7 +201,8 @@ internal static class MediaJoining
             args.AddRange(MusicInputs(music));
         args.AddRange(MediaEncoding.GraphArguments(string.Join(';', graph), workDirectory));
         args.AddRange(["-map", "[v]"]);
-        args.AddRange(MediaEncoding.VideoCodecArguments("mp4", encoder, options.Quality, first, pal: false));
+        args.AddRange(MediaEncoding.VideoCodecArguments("mp4", encoder, options.Quality,
+            toSdr ? MediaEncoding.AsSdr(first) : first, pal: false));
         if (withSound || music is not null)
             args.AddRange(["-map", "[a]", "-c:a", "aac", "-b:a", Text(AacKbps(options, 2)) + "k"]);
         else
