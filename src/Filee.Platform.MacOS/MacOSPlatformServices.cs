@@ -55,6 +55,8 @@ public sealed class MacOSPlatformServices : IPlatformServices
     // NSEvent.modifierFlags. Drop this once SharpHook reads the flags state itself.
     public ModifierKeys? CurrentModifiers() => NativeMethods.CurrentModifiers();
 
+    public (int X, int Y)? CursorPosition() => NativeMethods.CursorPosition();
+
     public IReadOnlyList<string> RunningAppNames() => IPlatformServices.AppNames(NativeMethods.WindowOwnerNames().ToList());
 
     public IReadOnlyList<string> GetFileManagerSelection()
