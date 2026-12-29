@@ -3,7 +3,8 @@
 // and runs of glyphs can carry an /ActualText. That is how shaping engines leave Indic and Arabic text in a PDF (marks
 // with no width on top of their letter, vowel signs before their consonant, right-to-left glyphs drawn left to right,
 // placeholder glyphs), which the PdfPig writer behind PdfBuilder can't produce. The font is a Type 3 font whose glyphs
-// draw nothing: only the positions, widths and ToUnicode entries matter.
+// draw nothing, except DrawnSpace, a bar named a space: only the positions, widths and ToUnicode entries matter. A space
+// has a box without height, as in real fonts.
 
 using System.Globalization;
 using System.Text;
@@ -14,6 +15,7 @@ namespace Filee.Engines.Tests;
 internal sealed class GlyphPdfBuilder
 {
     private const double Height = 842;
+    private const string Bar = " |bar";
     private readonly StringBuilder _content = new();
     private readonly Dictionary<string, int> _codes = [];
     private readonly Dictionary<int, double> _widths = [];
@@ -22,14 +24,20 @@ internal sealed class GlyphPdfBuilder
     /// One glyph whose ToUnicode text is <paramref name="text"/>, its origin at <paramref name="x"/>, advancing by
     /// <paramref name="width"/> points (0 for a mark drawn on the glyph before it).
     /// </summary>
-    public GlyphPdfBuilder Glyph(string text, double x, double y, double width, double size = 12)
+    public GlyphPdfBuilder Glyph(string text, double x, double y, double width, double size = 12) =>
+        Place(text + "|" + Number(width / size), x, y, width, size);
+
+    /// <summary>A glyph that draws a bar but has a space as its ToUnicode text, a third of an em wide, its middle at <paramref name="x"/>.</summary>
+    public GlyphPdfBuilder DrawnSpace(double x, double y, double size = 12) => Place(Bar, x - size / 6, y, size / 3, size);
+
+    private GlyphPdfBuilder Place(string key, double x, double y, double width, double size)
     {
-        if (!_codes.TryGetValue(text + "|" + Number(width / size), out var code))
+        if (!_codes.TryGetValue(key, out var code))
         {
             code = 0x21 + _codes.Count;
             if (code > 0xFE)
                 throw new InvalidOperationException("Too many different glyphs for one test font.");
-            _codes[text + "|" + Number(width / size)] = code;
+            _codes[key] = code;
             _widths[code] = width / size * 1000;
         }
         _content.Append(CultureInfo.InvariantCulture, $"BT /F1 {Number(size)} Tf 1 0 0 1 {Number(x)} {Number(Height - y)} Tm <{code:X2}> Tj ET\n");
@@ -84,8 +92,10 @@ internal sealed class GlyphPdfBuilder
             "/ToUnicode 6 0 R /Resources << >> >>",
             Stream(content),
             Stream(cmap.ToString()),
-            $"<< {string.Join(' ', Enumerable.Range(first, last - first + 1).Select(c => $"/g{c} 8 0 R"))} >>",
+            $"<< {string.Join(' ', Enumerable.Range(first, last - first + 1).Select(c => $"/g{c} {Shape(c)} 0 R"))} >>",
             Stream("0 0 d0\n"),
+            Stream("333 0 0 200 333 300 d1\n0 200 333 100 re f\n"),
+            Stream("333 0 0 0 333 0 d1\n"),
         ];
 
         var pdf = new StringBuilder("%PDF-1.7\n");
@@ -102,6 +112,13 @@ internal sealed class GlyphPdfBuilder
         pdf.Append(CultureInfo.InvariantCulture, $"trailer\n<< /Size {objects.Length + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n");
         File.WriteAllBytes(path, Encoding.ASCII.GetBytes(pdf.ToString()));
         return path;
+
+        int Shape(int code) => codes.Find(c => c.Value == code).Key switch
+        {
+            Bar => 9,
+            { } key when key.StartsWith(" |", StringComparison.Ordinal) => 10,
+            _ => 8,
+        };
 
         static string Stream(string data) => $"<< /Length {Encoding.ASCII.GetByteCount(data)} >>\nstream\n{data}endstream";
     }
