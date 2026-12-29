@@ -1660,6 +1660,9 @@ internal static class SettingsMigrations
         // v160: camera previews (.lrv, #2570), MP4 inside, learn the video donut; custom claims stay put.
         if (from < 160)
             changed |= LearnExtensions(profiles, out _, ["lrv"]);
+        // v161: raw GSM 06.10 recordings (.gsm, #2595) learn the audio donut; custom claims stay put.
+        if (from < 161)
+            changed |= LearnExtensions(profiles, out _, ["gsm"]);
         return changed;
     }
 
