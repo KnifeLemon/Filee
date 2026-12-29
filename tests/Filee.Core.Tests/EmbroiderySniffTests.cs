@@ -145,4 +145,49 @@ public class EmbroiderySniffTests
         File.WriteAllBytes(path, new byte[4096]);
         Assert.Equal("mixed", ProfileSelector.Select(BuiltInData.CreateProfiles(), [path])?.Id);
     }
+
+    [Fact]
+    public void A_mixed_drop_with_a_shared_embroidery_file_does_not_open_the_embroidery_donut()
+    {
+        using var dir = new TempDir();
+        var photo = Path.Combine(dir.Path, "photo.png");
+        var design = Path.Combine(dir.Path, "design.exp");
+        var dat = Path.Combine(dir.Path, "design.dat");
+        File.WriteAllBytes(photo, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+        File.WriteAllBytes(design, HeaderOf("exp"));
+        File.WriteAllBytes(dat, HeaderOf("dat"));
+
+        Assert.Equal("mixed", ProfileSelector.Select(BuiltInData.CreateProfiles(), [photo, design])?.Id);
+        Assert.Equal("mixed", ProfileSelector.Select(BuiltInData.CreateProfiles(), [photo, dat])?.Id);
+    }
+
+    [Fact]
+    public void A_users_own_donut_for_a_shared_extension_wins_over_embroidery()
+    {
+        using var dir = new TempDir();
+        var design = Path.Combine(dir.Path, "design.exp");
+        File.WriteAllBytes(design, HeaderOf("exp"));
+
+        var profiles = BuiltInData.CreateProfiles();
+        profiles.Insert(0, new ToolbarProfile { Id = "mine", Name = "Mine", Extensions = ["exp"] });
+        Assert.Equal("mine", ProfileSelector.Select(profiles, [design])?.Id);
+
+        // Removing the extension from the embroidery donut also lets a later custom donut take it.
+        var removed = BuiltInData.CreateProfiles();
+        removed.Single(p => p.Id == "embroidery").Extensions.RemoveAll(e => string.Equals(e, "exp", StringComparison.OrdinalIgnoreCase));
+        removed.Add(new ToolbarProfile { Id = "mine-after", Name = "Mine after", Extensions = ["exp"] });
+        Assert.Equal("mine-after", ProfileSelector.Select(removed, [design])?.Id);
+    }
+
+    [Fact]
+    public void A_shared_embroidery_file_paired_with_a_non_embroidery_shared_file_opens_mixed()
+    {
+        using var dir = new TempDir();
+        var design = Path.Combine(dir.Path, "design.exp");
+        var scene = Path.Combine(dir.Path, "scene.max");
+        File.WriteAllBytes(design, HeaderOf("exp"));
+        File.WriteAllBytes(scene, new byte[4096]);
+
+        Assert.Equal("mixed", ProfileSelector.Select(BuiltInData.CreateProfiles(), [design, scene])?.Id);
+    }
 }
