@@ -467,8 +467,8 @@ internal sealed class SliceLabelLayout
     /// The labels of one ring: one name size, one direction for its names, one icon size, and for each slice the best
     /// its Show allows there. The donut's face keeps its names upright; a group's ring (<paramref name="ring"/>) runs
     /// them the way its shape reads best (<see cref="LabelDirection"/>); a preset's own direction keeps its slice.
-    /// Auto: icon above the whole name where every Auto slice of the ring has room for both and loses nothing for it
-    /// (the caption it shows without its icon, its place on the middle), else the whole name alone, else shortened,
+    /// Auto: icon above the whole name where every Auto slice of the ring has room for both without leaving its middle
+    /// for it (a caption it doesn't need gives way to the icon), else the whole name alone, else shortened,
     /// else (last resort) the icon alone. Icon & text: icon above the whole name, else (a slice that needs its caption)
     /// the name and caption alone, else icon above the name shortened to <see cref="MinKept"/> (on as many lines as it
     /// takes), else the icon alone. Text only: the whole name, else shortened, else as far as it takes. Icon only: the
@@ -543,13 +543,9 @@ internal sealed class SliceLabelLayout
                 ? new SliceLabel(SliceLabelKind.Text, block, null, default, 0, zones[i])
                 : null;
 
-        // True when an icon would cost a slice what its name alone shows: a caption, or its place on the middle.
-        bool IconCosts(int i, SliceLabel both, double size, LabelDirection way)
-        {
-            if (Whole(i, size, way, mustKeepNeeded: false) is not { } alone)
-                return false;
-            return (alone.Text!.Caption is not null && both.Text!.Caption is null) || (OnMiddle(alone) && !OnMiddle(both));
-        }
+        // True when an icon would push a slice's name off the middle, where the name alone sits.
+        bool IconMoves(int i, SliceLabel both, double size, LabelDirection way) =>
+            !OnMiddle(both) && Whole(i, size, way, mustKeepNeeded: false) is { } alone && OnMiddle(alone);
 
         // A name shortened by a letter or two ("الفيديوها…" for "الفيديوهات"): that reads as a mistake, so the ring
         // steps down a little rather than cut so little.
@@ -620,12 +616,12 @@ internal sealed class SliceLabelLayout
         // The labels at a size, way and icon placement.
         Pick[] PicksAt(double size, LabelDirection way, IconPlacement placement)
         {
-            // Auto shows icons only where every Auto slice with an icon has room for its icon and name, and loses
-            // nothing for it: the caption it shows without its icon, and its place on the slice's middle. A ring never
-            // has some of its names with an icon and some without.
+            // Auto shows icons only where every Auto slice with an icon has room for its icon and whole name (and a
+            // caption it needs) without leaving the slice's middle for them. A caption it doesn't need is dropped for
+            // the icon. A ring never has some of its names with an icon and some without.
             var autoIcons = Enumerable.Range(0, slices.Count).All(i =>
                 slices[i].Show != LabelShow.Auto || slices[i].IconKey is null || slices[i].Name.Length == 0 ||
-                Both(i, size, shorten: false, way, placement) is { } both && !IconCosts(i, both, size, way));
+                Both(i, size, shorten: false, way, placement) is { } both && !IconMoves(i, both, size, way));
             return Enumerable.Range(0, slices.Count).Select(i => PickFor(i, size, way, autoIcons, placement)).ToArray();
         }
         static int IconsOf(Pick[] picks) => picks.Count(p => p.Label?.Kind == SliceLabelKind.IconAndText);

@@ -400,8 +400,10 @@ letters centred there and moved sideways until it has as much room left of it as
 runs aslant has more on one side); there it drops a caption it doesn't need before it moves. Upright lines wrap at the
 slice's width at its middle less 10 px (`ComfortableWidth`, as today's donut wraps its names), and run longer only where
 no wrapping fits. Only a block that fits nowhere on the middle is tried along the middle line and round from it
-(`Positions`): a three-slice face's slices run aslant. Auto: icon and whole name where every Auto slice of the ring has
-room for both and loses nothing for it (the caption it shows without its icon, and its place on the middle), else the
+(`Positions`): a three-slice face's slices run aslant. Auto: icon and whole name; a caption the slice doesn't need is
+dropped where it doesn't fit with them, and the icon stays. Where even one Auto slice of the ring has no room for its
+icon centred with its whole name (and a caption it needs), none of them shows an icon beside its name, which is better
+than labels that overlap; a name that sits off the middle by itself may do so with its icon too. Without the icon, the
 whole name alone, else shortened to no less than 60 % of its letters and never dropping a word (`MinKept`), else
 shorter, else its icon alone. Icon & text: icon and whole name, else (a slice that needs its caption) the name and
 caption alone, else icon and name shortened to `MinKept` (wrapped as a name alone is: "Remove / metad…"), else the icon

@@ -812,6 +812,40 @@ public class SliceLabelLayoutTests
     }
 
     [AvaloniaFact]
+    public void Auto_keeps_its_icons_when_a_slice_moves_where_its_caption_has_no_room()
+    {
+        // Seven slices, hole 52 %, Label scale 110 % (#2577): with Merge PDF and Trace swapped, Merge PDF has no room
+        // for its icon, name and caption. It drops the caption; once it took the icons of the whole ring with it.
+        var layout = Layout();
+        IReadOnlyList<SliceLabel> Plan(params (string Name, string? Caption)[] last)
+        {
+            (string Name, string? Caption)[] ring = [("PNG", null), ("JPG", null), ("WEBP", null), ("GIF", null), ("PDF", null), .. last];
+            return [.. layout.PlanRing([.. ring.Select((s, i) => new SliceLabelInput(s.Name, s.Caption, s.Caption is null ? null : "crop",
+                    LabelShow.Auto, Shape(i, ring.Length) with { Inner = Outer * 0.52 }))], 1.1, 1, showCaptions: true).Skip(5)];
+        }
+        var before = Plan(("Merge PDF", "PDF"), ("Trace", "SVG"));
+        Assert.All(before, l => Assert.Equal(SliceLabelKind.IconAndText, l.Kind));
+        Assert.Equal(["PDF", "SVG"], before.Select(l => l.Text!.Caption));
+
+        var swapped = Plan(("Trace", "SVG"), ("Merge PDF", "PDF"));
+        Assert.All(swapped, l => Assert.True(l is { Kind: SliceLabelKind.IconAndText, NameWhole: true } && SliceLabelLayout.OnMiddle(l)));
+        Assert.Equal(["SVG", null], swapped.Select(l => l.Text!.Caption));
+    }
+
+    [AvaloniaFact]
+    public void Auto_shows_no_icons_where_one_doesnt_fit_centred_with_its_whole_name()
+    {
+        // Six slices, hole 52 %: "Grayscale" has room for its icon and whole name only off its slice's middle.
+        var layout = Layout();
+        IReadOnlyList<SliceLabel> Plan(LabelShow show) => layout.PlanRing([.. Enumerable.Range(0, 6).Select(i =>
+            Slice(i == 2 ? "Grayscale" : "Crop", i, 6, show, "crop") with { Shape = Shape(i, 6) with { Inner = Outer * 0.52 } })], 1, 1, false);
+        var icons = Plan(LabelShow.IconAndText);
+        Assert.All(icons, l => Assert.True(l is { Kind: SliceLabelKind.IconAndText, NameWhole: true }));
+        Assert.False(SliceLabelLayout.OnMiddle(icons[2]));
+        Assert.All(Plan(LabelShow.Auto), l => Assert.Equal(SliceLabelKind.Text, l.Kind));
+    }
+
+    [AvaloniaFact]
     public void Icon_and_text_on_the_twelve_slice_face_keeps_an_icon_on_every_slice()
     {
         var slices = Face(Back, LabelShow.IconAndText);

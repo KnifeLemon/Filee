@@ -178,8 +178,8 @@ public class SliceLabelReadabilityTests
             {
                 autoKinds.Add(label.Kind);
                 allRoomForName &= Room(zone, line.Width, line.Height, direction, bends, turns) is not null;
-                // Room for the icon beside the name and the caption it shows: Auto gives a slice its icon only where
-                // that costs it nothing.
+                // Room for the icon beside the name and the caption it shows (Show output format is off: one the slice
+                // needs, which Auto doesn't drop for an icon).
                 var caption = label.Text?.Caption is { } shown ? Measure(layout, shown, captionSize) : default;
                 allRoomForBoth &= Room(zone, icon + gap + Math.Max(line.Width, caption.Width), Math.Max(icon, line.Height + caption.Height),
                     direction, bends, turns) is not null;
