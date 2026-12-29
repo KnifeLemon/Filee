@@ -690,6 +690,15 @@ public class ComplexScriptTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [InlineData("البطولة المفتوحة في الرياض")]
     [InlineData("قيمة الفاتورة كاملة")] // no common word: the letters that only end a word tell
     [InlineData("گزارش فروش در این شرکت به ریال")] // Persian: no ة or ى, the common words tell
+    [InlineData("یہ منصوبہ اب مکمل ہو چکا ہے اور سب لوگ بہت خوش ہیں")] // Urdu: اب is Persian با from the other side
+    [InlineData("نیا ہے")]
+    [InlineData("یہ نیا تھا")]
+    [InlineData("ماں")]
+    [InlineData("رد عمل ہے")]
+    [InlineData("موسم نم ہے")]
+    [InlineData("با تو")]
+    [InlineData("این کتاب")]
+    [InlineData("نیا ہے\nبا تو")] // an Urdu and a Persian line on one page
     [InlineData("מרכז הספורט בירושלים הפתוח")] // Hebrew: the final forms tell
     [InlineData("فريق RoboPace يضم 8 مهندسين في المدرسة")]
     public void Text_drawn_left_to_right_in_reading_order_is_not_turned_around(string text)
@@ -697,29 +706,51 @@ public class ComplexScriptTests(EngineFixture fx) : IClassFixture<EngineFixture>
         // rhwp (no right-to-left layout) draws characters left to right as they come: reading them from the right would
         // give ةلوطبلا for البطولة.
         var pdf = new GlyphPdfBuilder();
-        var x = 72.0;
-        foreach (var word in text.Split(' '))
+        var y = 100.0;
+        foreach (var line in text.Split('\n'))
         {
-            pdf.Run(word, x, 100, 6);
-            x += (word.Length + 1) * 6;
+            var x = 72.0;
+            foreach (var word in line.Split(' '))
+            {
+                pdf.Run(word, x, y, 6);
+                x += (word.Length + 1) * 6;
+            }
+            y += 60;
         }
         var path = pdf.Save(Path.Combine(fx.NewFolder(), "forward.pdf"));
 
-        Assert.Equal(text, PlainText(path));
+        Assert.Equal(text.Replace("\n", "\r\n\r\n", StringComparison.Ordinal), PlainText(path));
     }
 
     [Theory]
     [InlineData("البطولة المفتوحة في الرياض")]
     [InlineData("قيمة الفاتورة كاملة")]
     [InlineData("گزارش فروش در این شرکت به ریال")]
+    [InlineData("یہ منصوبہ اب مکمل ہو چکا ہے اور سب لوگ بہت خوش ہیں")]
+    [InlineData("نیا ہے")]
+    [InlineData("یہ نیا تھا")]
+    [InlineData("اب کام بند کرو")] // no letter that only Urdu uses
+    [InlineData("ہوم ورک")] // ورک is کرو backwards: کرو stays out of the common words
+    [InlineData("کامیون ماک")] // ماک is کام backwards: کام never counts backwards
+    [InlineData("ماں")]
+    [InlineData("رد عمل ہے")]
+    [InlineData("موسم نم ہے")]
+    [InlineData("با تو")]
+    [InlineData("این کتاب")]
+    [InlineData("نیا ہے\nبا تو")]
     [InlineData("מרכז הספורט בירושלים הפתוח")]
     public void Text_drawn_visually_is_not_taken_for_text_drawn_forward(string text)
     {
         var pdf = new GlyphPdfBuilder();
-        RightToLeft(pdf, text.Split(' '), 523, 100);
+        var y = 100.0;
+        foreach (var line in text.Split('\n'))
+        {
+            RightToLeft(pdf, line.Split(' '), 523, y);
+            y += 60;
+        }
         var path = pdf.Save(Path.Combine(fx.NewFolder(), "visual.pdf"));
 
-        Assert.Equal(text, PlainText(path));
+        Assert.Equal(text.Replace("\n", "\r\n\r\n", StringComparison.Ordinal), PlainText(path));
     }
 
     [Fact]

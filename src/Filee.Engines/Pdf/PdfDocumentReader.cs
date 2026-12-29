@@ -236,6 +236,15 @@ internal sealed partial class PdfDocumentReader
         public List<TextLine> Lines { get; } = [];
         public string? PicturePath { get; init; }
         public PdfRectangle? PictureBounds { get; init; }
+
+        /// <summary>The page's text sits on this picture (a watermark or stamp drawn first): it floats behind the text.</summary>
+        public bool Behind { get; init; }
+
+        /// <summary>
+        /// The picture lies across a ruled table's cells without belonging to one (a stamp set over the table): it
+        /// floats in front of the table at its place on the paper, since any cell would push it out of place.
+        /// </summary>
+        public bool OnTable { get; set; }
         public RuledTable? Table { get; init; }
 
         private PdfRectangle? Box => PictureBounds ?? Table?.Bounds;
@@ -244,6 +253,13 @@ internal sealed partial class PdfDocumentReader
         public double Right => Box?.Right ?? Lines.Max(l => l.Right);
         public double Top => Box?.Top ?? Lines[0].Top;
         public double Bottom => Box?.Bottom ?? Lines[^1].Bottom;
+
+        /// <summary>
+        /// The top that reading order compares: a text item's first line about 0.95 em above its baseline (as in
+        /// <see cref="SpaceBefore"/>), and a picture or table's own top. A formula's or superscript's font box can reach
+        /// far higher than its glyphs, which would lift a line below the line it follows (#1829).
+        /// </summary>
+        public double ReadingTop => Lines.Count == 0 ? Top : Lines[0].Baseline + 0.95 * Size;
         public double Width => Right - Left;
         public bool IsPicture => PicturePath is not null;
         public bool IsTable => Table is not null;
@@ -840,7 +856,7 @@ internal sealed partial class PdfDocumentReader
                     path = Crop(rendered, bounds, content);
                 }
                 if (path is not null)
-                    result.Add(new Item { PicturePath = path, PictureBounds = bounds });
+                    result.Add(new Item { PicturePath = path, PictureBounds = bounds, Behind = SitsUnderText(bounds, content) });
             }
         }
         finally
@@ -848,6 +864,20 @@ internal sealed partial class PdfDocumentReader
             rendered?.Dispose();
         }
         return result;
+
+        /// <summary>
+        /// True when the page's words sit on the picture (a watermark or a stamp drawn first, the text over it): as an
+        /// inline picture it would push those words apart, so it floats behind the text instead.
+        /// </summary>
+        static bool SitsUnderText(PdfRectangle bounds, PageContent content)
+        {
+            IEnumerable<PdfRectangle> Boxes() => content.Items
+                .SelectMany(i => i.Lines.Select(l => new PdfRectangle(l.Left, l.Bottom, l.Right, l.Top))
+                    .Concat((i.Table?.Cells ?? []).SelectMany(c => c.Words)
+                        .Select(w => new PdfRectangle(w.Left, w.Bottom, w.Right, w.Top))));
+            var covered = Boxes().Sum(l => Intersection(l, bounds));
+            return covered > 200 && covered > 0.15 * bounds.Width * bounds.Height;
+        }
     }
 
     /// <summary>A DCT (JPEG) stream in grey or RGB without a decode array: the bytes are a JPEG file as they are.</summary>
@@ -1027,9 +1057,17 @@ internal sealed partial class PdfDocumentReader
             }
             else
             {
+                // The floating pictures hang out of paragraphs at the page's top: the pages flow without explicit
+                // breaks, so from further down they could drift onto the next page (and take their anchored place,
+                // which is relative to the page, with them).
+                var floats = page.Items.Where(i => i.IsPicture && (i.Behind || i.OnTable)).ToList();
+                foreach (var item in floats)
+                    blocks.Add(FloatPictureParagraph(item, page, item.OnTable ? "IN_FRONT_OF_TEXT" : "BEHIND_TEXT"));
                 Item? previous = null;
                 foreach (var item in page.Items)
                 {
+                    if (floats.Contains(item))
+                        continue;
                     blocks.Add(item.IsPicture ? PictureParagraph(item, previous)
                         : item.IsTable ? TableBlock(item, lineRatio)
                         : TextParagraph(item, previous, headingLevels, lineRatio));
@@ -1118,6 +1156,23 @@ internal sealed partial class PdfDocumentReader
     private static HParagraph PictureParagraph(Item item, Item? previous) => PictureParagraph([item], previous, double.MaxValue);
 
     /// <summary>
+    /// A picture that keeps its place on the paper (a watermark the words sit on, a stamp set over a table): floats
+    /// <paramref name="wrap"/>-anchored to its place from an empty paragraph that pushes nothing.
+    /// </summary>
+    private static HParagraph FloatPictureParagraph(Item item, PageContent page, string wrap)
+    {
+        var bounds = item.PictureBounds!.Value;
+        var paragraph = new HParagraph { MarkFormat = new HCharFormat(Size: 100) };
+        paragraph.Inlines.Add(new HImage(item.PicturePath!)
+        {
+            Width = Hwp(bounds.Width),
+            Height = Hwp(bounds.Height),
+            Anchor = new HAnchor("PAPER", "LEFT", Hwp(bounds.Left), "PAPER", "TOP", Hwp(page.Height - bounds.Top), wrap, AllowOverlap: true),
+        });
+        return paragraph;
+    }
+
+    /// <summary>
     /// A paragraph with pictures side by side (one on the page, more in a table cell), shrunk together to fit in
     /// <paramref name="maxWidth"/> points (a cell's inner width).
     /// </summary>
@@ -1127,10 +1182,14 @@ internal sealed partial class PdfDocumentReader
         var (left, right) = (pictures.Min(p => p.Left), pictures.Max(p => p.Right));
         var first = pictures[0];
         var paragraph = new HParagraph();
+        var containerWidth = first.ContainerRight - first.ContainerLeft;
+        var snug = Math.Max(6, containerWidth * 0.05);
+        var free = right - left < containerWidth * 0.9;
         var containerCenter = (first.ContainerLeft + first.ContainerRight) / 2;
-        var centered = Math.Abs((left + right) / 2 - containerCenter) < Math.Max(6, (first.ContainerRight - first.ContainerLeft) * 0.05)
-                       && right - left < (first.ContainerRight - first.ContainerLeft) * 0.9;
-        paragraph.Format = new HParaFormat(Align: centered ? HAlign.Center : HAlign.Left, Before: SpaceBefore(pictures.MaxBy(p => p.Top)!, previous), After: 0,
+        var centered = Math.Abs((left + right) / 2 - containerCenter) < snug && free;
+        // A picture that hugs the right edge of its container (a stamp, a QR code in a cell's corner) stays there.
+        var righted = !centered && free && Math.Abs(first.ContainerRight - right) < snug;
+        paragraph.Format = new HParaFormat(Align: centered ? HAlign.Center : righted ? HAlign.Right : HAlign.Left, Before: SpaceBefore(pictures.MaxBy(p => p.Top)!, previous), After: 0,
             // Word's single line spacing (130 % in the model): a smaller multiple would cut off the top of the picture.
             LineSpacing: new HLineSpacing(HLineSpacingKind.Percent, 130));
         var widths = pictures.Sum(p => p.Width);
