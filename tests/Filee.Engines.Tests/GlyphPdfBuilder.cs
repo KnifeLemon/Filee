@@ -3,8 +3,8 @@
 // and runs of glyphs can carry an /ActualText. That is how shaping engines leave Indic and Arabic text in a PDF (marks
 // with no width on top of their letter, vowel signs before their consonant, right-to-left glyphs drawn left to right,
 // placeholder glyphs), which the PdfPig writer behind PdfBuilder can't produce. The font is a Type 3 font whose glyphs
-// draw nothing, except DrawnSpace, a bar named a space: only the positions, widths and ToUnicode entries matter. A space
-// has a box without height, as in real fonts.
+// draw nothing, except DrawnSpace, a bar named a space, and Clear, which has a box of its own: only the positions,
+// widths and ToUnicode entries matter. A space has a box without height, as in real fonts.
 
 using System.Globalization;
 using System.Text;
@@ -16,6 +16,7 @@ internal sealed class GlyphPdfBuilder
 {
     private const double Height = 842;
     private const string Bar = " |bar";
+    private const string ClearKey = "|clear";
     private readonly StringBuilder _content = new();
     private readonly Dictionary<string, int> _codes = [];
     private readonly Dictionary<int, double> _widths = [];
@@ -29,6 +30,9 @@ internal sealed class GlyphPdfBuilder
 
     /// <summary>A glyph that draws a bar but has a space as its ToUnicode text, a third of an em wide, its middle at <paramref name="x"/>.</summary>
     public GlyphPdfBuilder DrawnSpace(double x, double y, double size = 12) => Place(Bar, x - size / 6, y, size / 3, size);
+
+    /// <summary>A glyph whose box starts a third of an em after <paramref name="x"/> (the others have one that starts there).</summary>
+    public GlyphPdfBuilder Clear(string text, double x, double y, double width, double size = 12) => Place(text + ClearKey, x, y, width, size);
 
     private GlyphPdfBuilder Place(string key, double x, double y, double width, double size)
     {
@@ -96,6 +100,7 @@ internal sealed class GlyphPdfBuilder
             Stream("0 0 d0\n"),
             Stream("333 0 0 200 333 300 d1\n0 200 333 100 re f\n"),
             Stream("333 0 0 0 333 0 d1\n"),
+            Stream("1000 0 333 0 666 300 d1\n333 0 333 300 re f\n"),
         ];
 
         var pdf = new StringBuilder("%PDF-1.7\n");
@@ -116,6 +121,7 @@ internal sealed class GlyphPdfBuilder
         int Shape(int code) => codes.Find(c => c.Value == code).Key switch
         {
             Bar => 9,
+            { } key when key.EndsWith(ClearKey, StringComparison.Ordinal) => 11,
             { } key when key.StartsWith(" |", StringComparison.Ordinal) => 10,
             _ => 8,
         };
