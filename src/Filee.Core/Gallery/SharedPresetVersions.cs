@@ -164,6 +164,7 @@ internal static class SharedPresetVersions
         ["excalidraw"] = Next,
         ["aup4"] = Next,
         ["ris"] = Next,
+        ["sbv"] = Next,
     };
 
     /// <summary>

@@ -1654,6 +1654,9 @@ internal static class SettingsMigrations
                 changed |= AddLikeNewLibrary(presets, "to-mid");
             changed |= LearnExtensions(profiles, out _, ["mxl"]);
         }
+        // v159: YouTube captions (.sbv, #2057) learn the subtitles donut; custom claims stay put.
+        if (from < 159)
+            changed |= LearnExtensions(profiles, out _, ["sbv"]);
         return changed;
     }
 
