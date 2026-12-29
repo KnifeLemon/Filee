@@ -308,7 +308,8 @@ public static class FormatRegistry
 
         // Video
         // Some Instagram downloads are saved as ".mpg4" (#1397); MP4 stays the extension Filee writes.
-        new("mp4", "MP4", FormatCategory.Video, ["mp4", "mpg4"]),
+        // GoPro and Insta360 cameras save a small preview of each recording as ".lrv" (#2570), an MP4 inside.
+        new("mp4", "MP4", FormatCategory.Video, ["mp4", "mpg4", "lrv"]),
         new("m4v", "M4V", FormatCategory.Video, ["m4v"]),
         // Some downloaders name video/quicktime files ".quicktime" (#1283); MOV stays the extension Filee writes.
         new("mov", "MOV", FormatCategory.Video, ["mov", "qt", "quicktime"]),
