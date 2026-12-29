@@ -1654,8 +1654,14 @@ internal static class SettingsMigrations
                 changed |= AddLikeNewLibrary(presets, "to-mid");
             changed |= LearnExtensions(profiles, out _, ["mxl"]);
         }
-        // v159: Tekla Structures reports (.xsr, #2603) learn the text donut; custom claims stay put.
+        // v159: YouTube captions (.sbv, #2057) learn the subtitles donut; custom claims stay put.
         if (from < 159)
+            changed |= LearnExtensions(profiles, out _, ["sbv"]);
+        // v160: camera previews (.lrv, #2570), MP4 inside, learn the video donut; custom claims stay put.
+        if (from < 160)
+            changed |= LearnExtensions(profiles, out _, ["lrv"]);
+        // v161: Tekla Structures reports (.xsr, #2603) learn the text donut; custom claims stay put.
+        if (from < 161)
             changed |= LearnExtensions(profiles, out _, ["xsr"]);
         return changed;
     }

@@ -129,6 +129,39 @@ public class CropServiceTests
         }
     }
 
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_tiff_with_a_smaller_copy_of_its_picture_is_cropped_and_covered_at_full_size(bool copyFirst)
+    {
+        TestServices.EnsureInitialized("en");
+        var folder = Directory.CreateTempSubdirectory("filee-crop-copies-").FullName;
+        try
+        {
+            var source = Path.Combine(folder, "map.tif");
+            (int, int, uint)[] pictures = [(400, 300, 0), (100, 75, 1)];
+            File.WriteAllBytes(source, Filee.Engines.Tests.GraphicsBuilders.Tiff(copyFirst ? [.. pictures.Reverse()] : pictures));
+
+            var preview = await CropService.LoadPreviewAsync(source);
+            using (preview.Bitmap)
+                Assert.Equal((400, 300), (preview.Width, preview.Height));
+            var preset = BuiltInData.CreatePresets().Single(p => p.Id == "tool-crop");
+            var result = await CropService.CropFileAsync(source, 150, 100, 200, 150, preset,
+                AppHost.Get<UserDataStore>(), AppHost.Get<ILocalizer>());
+            Assert.Equal(CropStatus.Success, result.Status);
+            using (var cropped = new MagickImageCollection(result.OutputPath!))
+                Assert.Equal((200u, 150u), (Assert.Single(cropped).Width, cropped[0].Height));
+
+            var hide = await HideService.LoadPreviewAsync(source, new Preset { TargetFormat = "tiff" });
+            using (hide.Preview)
+                Assert.Equal((400, 300), (hide.Width, hide.Height));
+        }
+        finally
+        {
+            try { Directory.Delete(folder, true); } catch (IOException) { }
+        }
+    }
+
     [AvaloniaFact]
     public async Task A_perspective_crop_follows_the_pictures_orientation()
     {

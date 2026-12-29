@@ -31,7 +31,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | **E-books** | built in | **EPUB, MOBI/AZW/AZW3/PRC, FB2, HTMLZ, TXTZ → EPUB, HWPX (→ PDF), TXT, HTML, Markdown, FB2, HTMLZ, TXTZ**; HTML, Markdown, TXT, DOCX → EPUB/FB2/HTMLZ/TXTZ; HTML → TXT; comics CBZ/CBR/CB7/CBT/CBC → PDF, EPUB, CBZ; PDF → CBZ; ZIP → CBZ, RAR → CBR (copied as they are); AZW4 → PDF; **EPUB ↔ KEPUB** (Kobo) |
 | CAD (ACadSharp + built-in renderer) | built in (library) | **DWG ↔ DXF**; DWG/DXF → **PDF** (vector), **SVG**, PNG, JPG, WEBP, TIFF, BMP, GIF, ICO, AVIF |
 | G-code | built in | **G-code (3D printers, CNC machines) → PDF** (vector), **SVG**, PNG, JPG, WEBP, TIFF, …: the toolpath from above or isometric, or the preview the slicer saved in the file |
-| **Subtitles** | built in | **SRT, ASS/SSA, WebVTT, SAMI (SMI), LRC, KuGou KRC, TTML, MicroDVD, SCC → SRT, ASS, WebVTT, SAMI, LRC, TTML, MicroDVD, TXT**, always UTF-8 (Korean CP949 / EUC-KR files read correctly); **Blu-ray picture subtitles (`.sup`)** read by Filee's own PGS reader, and **the subtitles of a DVD image or folder (`.iso`, `.ifo`)** by its DVD subpicture reader, text recognized with Tesseract or Apple Vision (see *Text recognition (OCR)*) |
+| **Subtitles** | built in | **SRT, YouTube SBV, ASS/SSA, WebVTT, SAMI (SMI), LRC, KuGou KRC, TTML, MicroDVD, SCC → SRT, ASS, WebVTT, SAMI, LRC, TTML, MicroDVD, TXT**, always UTF-8 (Korean CP949 / EUC-KR files read correctly); **Blu-ray picture subtitles (`.sup`)** read by Filee's own PGS reader, and **the subtitles of a DVD image or folder (`.iso`, `.ifo`)** by its DVD subpicture reader, text recognized with Tesseract or Apple Vision (see *Text recognition (OCR)*) |
 | Color palettes | built in | **PAL (RIFF, JASC-PAL or a raw 768-byte palette), GIMP GPL, Adobe ACT → GPL, ACT**, a list of HEX codes (**TXT, JSON**) or a **swatch (SVG**; → PNG, JPG, PDF from there), see [below](#color-palettes-pal-gpl-act) |
 | **MIDI** | built in | **Standard MIDI files (`.mid`, `.midi`, format 0 and 1, or RIFF RMID) → MusicXML 4.0 partwise (`.musicxml`); MusicXML (`.musicxml`) and compressed MusicXML (`.mxl`) → Standard MIDI format 1 (`.mid`)**, see [below](#midi--musicxml--mxl) |
 | **Audacity projects** | built in | **Audacity 3 and 4 projects (`.aup3`, `.aup4`) → 32-bit float WAV**, then FFmpeg to the other audio formats, see [below](#audacity-projects) |
@@ -426,7 +426,9 @@ so a separate ARM64 one would break their updates.
     every other picture target.
 - **GeoTIFF** (`Magick/GeoTiff.cs`, `Magick/RasterColouring.cs`, `Magick/GeoTiffBands.cs`): 16/32-bit integer and
   32/64-bit float GeoTIFF bands are read by Filee and stretched linearly to grayscale (1–2 bands) or RGB (3+ bands)
-  pictures, with `GDAL_NODATA` and NaN cells drawn black; ordinary 8-bit TIFFs stay on ImageMagick. With
+  pictures, with `GDAL_NODATA` and NaN cells drawn black; ordinary 8-bit TIFFs stay on ImageMagick.
+  Smaller copies (overviews, a preview) and masks inside a TIFF aren't pages: `Magick/TiffPages.cs` knows them by
+  tag 254, and the readers leave them out. With
   `ImageOptions.RasterColours` (`Terrain` or `Viridis`, built-in **Elevation colours** and **Value colours** presets in
   the Maps field) and a PNG target, single-band GeoTIFFs (including 8-bit unsigned) and SRTM `.hgt` tiles render onto a
   5-stop sRGB colour ramp with no-data / NaN cells transparent (multi-band TIFFs and other formats are refused). With
@@ -2846,6 +2848,7 @@ SRT or SAMI file in CP949 comes out as UTF-8).
 | Format | Read | Written |
 |---|---|---|
 | SRT | numbers optional, blank lines inside cues and missing between them, `,` or `.` before the milliseconds, `{\an8}` codes dropped | UTF-8 with BOM, CRLF, tags kept |
+| SBV (`.sbv`, read only) | YouTube captions: `h:mm:ss.fff,h:mm:ss.fff` timing lines with any number of decimals, plain text, blank lines inside cues and missing between them, SubViewer's `[br]` as a line break, a cue number after a blank line dropped | — |
 | ASS / SSA | `Dialogue:` lines in the order of the `Format:` line; `\i \b \u \c`, bold/italic/underline styles, `\N`; drawings (`\p1`) and comments left out, shadow layers merged | ASS v4.00+ for 1920 × 1080, one "Default" style, override codes (SSA is read only) |
 | WebVTT | NOTE / STYLE / REGION blocks skipped, cue settings ignored, `<i> <b> <u>`, the colour classes (`<c.yellow>`), entities; voices and timestamps dropped | UTF-8, the basic colour classes, text escaped |
 | SAMI (SMI) | hand-made HTML: unquoted attributes, unclosed `<SYNC>` / `<P>`, `&nbsp` with or without `;`; of several languages (KRCC, ENCC, …) the one with the most lines | one class from the text's language (KRCC for Korean), `&nbsp;` where the screen goes blank, UTF-8 with BOM |

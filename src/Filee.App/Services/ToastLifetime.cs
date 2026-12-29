@@ -7,10 +7,11 @@ internal sealed class ToastLifetime<T>(Action<T> dismiss, Func<Action, TimeSpan,
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly Dictionary<T, Entry> _entries = [];
 
-    internal void Finished(T job, TimeSpan keep, bool visible)
+    internal bool Finished(T job, TimeSpan keep, bool visible)
     {
-        if (!_entries.TryGetValue(job, out var entry)) _entries[job] = entry = new Entry { Remaining = keep };
+        var first = _entries.TryAdd(job, new Entry { Remaining = keep });
         SetVisible(job, visible);
+        return first;
     }
 
     internal void SetVisible(T job, bool visible)

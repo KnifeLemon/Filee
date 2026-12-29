@@ -10,10 +10,11 @@
 //    rhwp's PDFs (made by Filee before it routed these documents to LibreOffice) place them anywhere. Marks join the
 //    letter before them in the stream; a vowel sign that is drawn before its consonant in the stream (Word's PDFs)
 //    joins the consonant after it.
+//    Pieces that touch on a line join again unless a space glyph that draws nothing belongs to their boundary.
 //  * A right-to-left word is read from right to left (its clusters by position), with numbers and Latin words in it
 //    kept left to right; the words of a right-to-left line likewise (Runs), and such a paragraph is marked right to left.
 //    Punctuation at the edges of those numbers and Latin words goes to the side the text around them puts it on
-//    (MoveEdgeNeutrals: ")1(" → "(1)").
+//    (MoveEdgeNeutrals: ")1(" → "(1)"); a matched trailing group in a Latin run keeps its own direction.
 //  * An engine without right-to-left layout (rhwp) draws such text left to right in reading order, its letters unjoined.
 //    Read from the right it would come out backwards, so the words themselves tell: letters that only end a word
 //    standing first, and short common words backwards (ReadsBackwards), make the page read from the left.
@@ -178,7 +179,7 @@ internal sealed partial class PdfDocumentReader
     /// <summary>
     /// The words of a page with text that needs shaping, from its letters in content-stream order (see the top of this
     /// file): marks joined to their letters, words split at spaces, line changes and gaps, and pieces that touch on
-    /// a line (a full stop drawn by another text run) joined again.
+    /// a line (a full stop drawn by another text run) joined again unless a space marks their boundary.
     /// </summary>
     private static List<PageWord> ComplexWords(List<Letter> letters)
     {
@@ -245,40 +246,106 @@ internal sealed partial class PdfDocumentReader
         }
 
         // Pieces of one word drawn apart in the stream (a run per direction, a full stop in another font) join again
-        // where they touch.
-        var rows = new List<List<List<Cluster>>>();
+        // where they touch, unless a space glyph that draws nothing stands between them, even one without a width.
+        var rows = new List<(List<List<Cluster>> Words, List<Cluster> Spaces)>();
         foreach (var word in words)
         {
-            var row = rows.FirstOrDefault(r => OnSameBaseline(r[0][0].Lead, word[0].Lead));
-            if (row is null)
-                rows.Add(row = []);
-            row.Add(word);
+            var row = rows.FindIndex(r => OnSameBaseline(r.Words[0][0].Lead, word[0].Lead));
+            if (row < 0)
+                rows.Add(([word], []));
+            else
+                rows[row].Words.Add(word);
         }
+        foreach (var space in clusters.Where(c => c.IsSpace && !DrawsInk(c.Lead)))
+        {
+            var row = rows.FindIndex(r => OnSameBaseline(r.Words[0][0].Lead, space.Lead));
+            if (row >= 0)
+                rows[row].Spaces.Add(space);
+        }
+
         var result = new List<List<Cluster>>(words.Count);
-        foreach (var row in rows)
+        var touching = new List<List<Cluster>>(words.Count); // the words as if no space stood between touching ones
+        foreach (var (row, spaces) in rows)
         {
             row.Sort((a, b) => a.Min(c => c.Start).CompareTo(b.Min(c => c.Start)));
-            var joined = new List<Cluster>(row[0]);
-            for (var w = 1; w <= row.Count; w++)
+            // Without the marks: a wide one would move the boundary.
+            var edges = row.Select(word => (Left: word.Min(c => c.Start), Right: word.Max(c => c.Lead.EndBaseLine.X))).ToList();
+            // How far right the pieces up to each one reach: with it a space only looks at the boundaries near it.
+            var reach = new double[row.Count];
+            for (var w = 0; w < row.Count; w++)
+                reach[w] = w == 0 ? edges[0].Right : Math.Max(reach[w - 1], edges[w].Right);
+            var rowRight = reach[^1];
+            var near = 0.1 * row.Max(word => word.Max(c => c.Size)); // no boundary's Touching is more
+            var separated = new bool[row.Count];
+            foreach (var space in spaces)
             {
-                if (w < row.Count)
+                if (space.Center <= edges[0].Left || space.Center >= rowRight)
+                    continue; // at the end of the line, between no two pieces
+                // Nastaleeq overhangs can put a space near two boundaries: it belongs to the nearer one. One drawn
+                // under a sign with a gap beside it (Word does that under a full stop) stands for that gap.
+                var nearest = 0;
+                var distance = (Outside: double.PositiveInfinity, Middle: 0.0);
+                var first = Array.BinarySearch(reach, space.Center - near);
+                if (first < 0)
+                    first = ~first;
+                while (first > 0 && reach[first - 1] >= space.Center - near)
+                    first--;
+                for (var w = Math.Max(1, first); w < row.Count && edges[w - 1].Left <= space.Center + near; w++)
                 {
-                    var right = joined.Max(c => c.End);
-                    var left = row[w].Min(c => c.Start);
-                    if (left - right < 0.1 * Math.Min(joined[^1].Size, row[w][0].Size))
-                    {
-                        joined.AddRange(row[w]);
+                    var right = edges[w - 1].Right;
+                    var left = edges[w].Left;
+                    var outside = Math.Max(0, Math.Max(Math.Min(left, right) - space.Center, space.Center - Math.Max(left, right)));
+                    if (outside > Touching(w))
                         continue;
-                    }
+                    var offset = (outside, Math.Abs(space.Center - (left + right) / 2));
+                    if (offset.CompareTo(distance) < 0)
+                        (nearest, distance) = (w, offset);
                 }
-                result.Add(joined);
-                if (w < row.Count)
-                    joined = [.. row[w]];
+                if (nearest > 0 && !(UnderSign(nearest - 1) && Gap(nearest - 1)) && !(UnderSign(nearest) && Gap(nearest + 1)))
+                    separated[nearest] = true;
+
+                bool UnderSign(int piece) => !row[piece].Any(c => c.Text.ToString().Any(char.IsLetterOrDigit))
+                    && edges[piece].Left >= space.Start - 0.02 * space.Size && edges[piece].Right <= space.End + 0.02 * space.Size;
             }
+
+            double Touching(int w) => 0.1 * Math.Min(row[w - 1][^1].Size, row[w][0].Size);
+            bool Gap(int w) => w == 0 || w == row.Count || edges[w].Left - edges[w - 1].Right >= Touching(w);
+
+            result.AddRange(Joined(row, separated));
+            touching.AddRange(Joined(row, new bool[row.Count]));
         }
-        var read = result.Select(word => Word(word, drawnForward: false)).ToList();
-        return ReadsBackwards(read) ? result.Select(word => Word(word, drawnForward: true)).ToList() : read;
+        // Short words that a space sets free would mislead ReadsBackwards: رد reads در from the other side.
+        var drawnForward = ReadsBackwards(touching.Select(word => Word(word, drawnForward: false)).ToList());
+        return result.Select(word => Word(word, drawnForward)).ToList();
     }
+
+    /// <summary>The pieces of a row, from the left, with those that touch joined unless they are <paramref name="separated"/> from the one before.</summary>
+    private static List<List<Cluster>> Joined(List<List<Cluster>> row, bool[] separated)
+    {
+        var result = new List<List<Cluster>>(row.Count);
+        var right = 0.0;
+        for (var w = 0; w < row.Count; w++)
+        {
+            if (w > 0 && !separated[w]
+                && row[w].Min(c => c.Start) - right < 0.1 * Math.Min(result[^1][^1].Size, row[w][0].Size))
+            {
+                result[^1].AddRange(row[w]);
+                right = Math.Max(right, row[w].Max(c => c.End));
+                continue;
+            }
+            result.Add([.. row[w]]);
+            right = row[w].Max(c => c.End);
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// Whether a glyph named a space draws something: Word names glyphs without a character of their own (a joining
+    /// stroke, a hamza or vowel sign) U+0020, also inside a word. A real space has no height; one whose box is not
+    /// its own (a font without glyph boxes, ActualText) tells nothing.
+    /// </summary>
+    private static bool DrawsInk(Letter space) =>
+        space.BoundingBox.Height > 0 && space.BoundingBox.Height < space.GlyphRectangleLoose.Height;
 
     /// <summary>A word of clusters: its characters in logical order and its box.</summary>
     private static PageWord Word(List<Cluster> clusters, bool drawnForward)

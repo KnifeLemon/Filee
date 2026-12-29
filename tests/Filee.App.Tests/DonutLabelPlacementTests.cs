@@ -89,7 +89,7 @@ public class DonutLabelPlacementTests
     }
 
     /// <summary>A Korean word stays on one line: a word joiner goes between its syllables.</summary>
-    [Fact]
+    [AvaloniaFact] // DonutMenu's statics are Avalonia objects: made on the UI thread like the rest
     public void A_korean_word_is_kept_together()
     {
         Assert.Equal("ZIP 하\u2060나\u2060로", DonutMenu.KeepKoreanWords("ZIP 하나로"));

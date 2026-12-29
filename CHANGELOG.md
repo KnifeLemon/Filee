@@ -23,8 +23,10 @@ level: required
 ko: 탐색기에서 Ctrl + Alt + Space로 도넛을 열 때 선택한 파일 하나가 빠지던 문제를 고쳤어요
 ko: 변환이 끝나는 순간 기록 파일을 저장하지 못하면 다음 변환이 모두 멈춰 있던 문제를 고쳤어요
 ko: 포토샵에서 레이어째 저장한 TIFF가 여러 장으로 나뉘지 않고 한 장으로 변환돼요
+ko: 지도 TIFF의 축소본이나 미리보기, 마스크가 따로 한 장씩 변환되지 않아요
 ko: PDF 압축이 도면과 벡터 그림이 많은 PDF도 더 작게 줄여요
 ko: 셀을 넘치는 긴 글이나 이모지가 있어도 PDF의 표가 워드에서 표로 남아요
+ko: 우르두어 PDF를 워드나 텍스트로 변환해도 단어 사이 띄어쓰기가 그대로 남아요
 ko: 인쇄용 PDF의 CMYK 색이 JPG와 TIFF에서 그대로 유지돼요
 ko: DPX 이미지와 Y4M, IVF, NUT 동영상을 열고 저장하고, OpenRaster 그림(.ora)을 열 수 있어요
 ko: 리눅스 Hyprland에서 Filee를 켠 뒤 처음 여는 도넛이 화면 구석이 아니라 커서 위치에 열려요
@@ -33,14 +35,17 @@ ko: Excalidraw 그림(.excalidraw)을 SVG, PDF와 이미지로 변환할 수 있
 ko: 사진 프리셋에 로고 워터마크를 넣을 수 있어요. 사진이 밝은지 어두운지 보고 로고를 흰색이나 검은색으로 맞춰요
 ko: Audacity 프로젝트(.aup4, .aup3)를 MP3, M4A 등 오디오로 변환할 수 있어요 (실시간 효과는 적용되지 않아요)
 ko: 참고문헌 파일(.ris)을 CSV와 엑셀 표로 변환할 수 있어요
+ko: 전자 송장(XRechnung, Peppol의 .xml)을 PDF, 워드, 엑셀로 변환할 수 있어요
 ko: MusicXML 악보(.musicxml, .mxl)를 MIDI로 변환할 수 있어요
 ko: 윈도우에서도 복사한 파일이나 이미지를 단축키로 변환할 수 있어요 (설정의 단축키에서 켜세요)
 ko: 선택한 파일 단축키를 RustyFiles, Total Commander 같은 다른 파일 관리자에서도 쓸 수 있어요 (윈도우, 설정에서 켜세요)
 en: In File Explorer, Ctrl + Alt + Space no longer leaves out one of the selected files
 en: Conversions no longer wait forever after the history could not be saved
 en: A TIFF saved with layers in Photoshop becomes one picture, not one per layer
+en: Smaller copies and masks inside a TIFF, such as a map's overviews, no longer become extra pictures or pages
 en: Compress PDF makes PDFs full of vector drawings smaller
 en: Tables in a PDF stay tables in Word when a cell holds emoji or text too long for it
+en: Urdu PDFs keep the spaces between words when converted to Word or text
 en: CMYK colours of print PDFs stay as they are in JPG and TIFF
 en: Opens and saves DPX pictures and Y4M, IVF and NUT videos, and opens OpenRaster art (.ora)
 en: On Linux with Hyprland, the first donut after Filee starts opens at the cursor, not in the corner of the screen
@@ -49,14 +54,17 @@ en: Excalidraw drawings (.excalidraw) convert to SVG, PDF and pictures
 en: Picture presets can put your logo on every picture, white or black to stand out where it lands
 en: Audacity projects (.aup4, .aup3) convert to MP3, M4A and other audio; realtime effects aren't applied
 en: Reference files (.ris) convert to CSV and Excel tables
+en: Electronic invoices (XRechnung and Peppol .xml) convert to PDF, Word and Excel
 en: MusicXML sheet music (.musicxml, .mxl) converts to MIDI
 en: On Windows too, a shortcut can convert the files or picture you copied (turn it on in Settings → Shortcuts)
 en: The shortcut for selected files works in other file managers such as RustyFiles and Total Commander (Windows, turn it on in Settings)
 zh: 在资源管理器中按 Ctrl + Alt + Space 打开圆环时，不再漏掉一个选中的文件
 zh: 历史记录无法保存后，后续转换不再一直等待
 zh: Photoshop 保存的分层 TIFF 会转换成一张图片，不再每个图层一张
+zh: TIFF 内的缩小副本和蒙版（如地图的概览图）不再各自变成单独的图片或页面
 zh: “压缩 PDF”能把含大量矢量图形的 PDF 压得更小
 zh: 单元格里有表情符号或过长文字时，PDF 中的表格转换到 Word 后仍是表格
+zh: 乌尔都语 PDF 转换为 Word 或文本时会保留词语之间的空格
 zh: 印刷用 PDF 的 CMYK 颜色在 JPG 和 TIFF 中保持不变
 zh: 可打开和保存 DPX 图片以及 Y4M、IVF、NUT 视频，并可打开 OpenRaster 图画（.ora）
 zh: 在 Linux 的 Hyprland 上，启动 Filee 后第一次打开的圆环会出现在光标处，而不是屏幕角落
@@ -65,6 +73,7 @@ zh: Excalidraw 绘图（.excalidraw）可转换为 SVG、PDF 和图片
 zh: 图片预设可以在每张图片上加上你的标志，并按所在位置的明暗自动用白色或黑色
 zh: Audacity 项目（.aup4、.aup3）可转换为 MP3、M4A 等音频（不应用实时效果）
 zh: 参考文献文件（.ris）可转换为 CSV 和 Excel 表格
+zh: 电子发票（XRechnung、Peppol 的 .xml）可转换为 PDF、Word 和 Excel
 zh: MusicXML 乐谱（.musicxml、.mxl）可转换为 MIDI
 zh: Windows 上也可以用快捷键转换已复制的文件或图片（在“设置 → 快捷操作”中开启）
 zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他文件管理器（Windows，需在设置中开启）
@@ -108,7 +117,19 @@ zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他�
   convert to CSV, Excel and the other table formats, one row per reference, with its title, authors, year, publication,
   DOI, abstract and more.
 
+- **Electronic invoices (XRechnung, Peppol) become a page or a table** (by @clean99, #2555). Invoices that companies in
+  the EU send as XML alone convert to PDF, Word, HTML and text as a page to read, and to CSV and Excel with one row per
+  item. Amounts stay as the file has them. The page is a copy in English; the XML stays the actual invoice.
+
+- **YouTube captions (`.sbv`)** (by @tamdt131005, #2057) convert to SRT, VTT and the other subtitle formats.
+
+- **Camera previews (`.lrv`)** (#2570). The small videos GoPro and Insta360 cameras save next to each recording open
+  like MP4.
+
 ### New tools and features
+
+- **The update shows its progress inside the main window** (by @adnan-bhaldar), as a card instead of a window of its
+  own.
 
 - **Convert what you copied, on Windows too** (by @YusufMntm, #2504). Copy files in any file manager, press a shortcut
   with **Convert what's on the clipboard** turned on, and the donut opens with them. A copied picture, such as a
@@ -165,6 +186,11 @@ zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他�
   became one JPG (or PNG, …) per layer, and a PDF a page per layer. It now becomes one picture of the whole image, as
   Photoshop shows it; the pages of a multi-page TIFF are still converted one by one.
 
+- **Smaller copies inside a TIFF are no longer pages** (by @clean99). Map programs (GDAL) keep reduced copies of a
+  map in its TIFF, and some other programs a preview. Each became one more picture or PDF page, and so did a transparency
+  mask; Crop and Pixelate / blur refused the file. Only the pages are read now, also when the preview comes first. A
+  TIFF saved as TIFF no longer has the copies.
+
 - **Word text with a phonetic guide no longer disappears**. Words with small letters over them, such as Japanese kanji
   with furigana, went missing when Filee converted a DOCX. The words are there now; the small letters over them are still
   left out.
@@ -178,6 +204,9 @@ zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他�
 
 - **Pictures in a PDF no longer change colour**. A picture with a palette whose first colour is nearly white (red 255,
   green 254) came out in wrong colours after a change to the PDF, such as compressing, merging or rotating it.
+
+- **Urdu PDFs keep the spaces between words** (by @thegr8dooma, #1657). Word and text output preserve spaces even where
+  the words touch in the PDF. English abbreviations in parentheses stay with their surrounding English text.
 
 - **CMYK colours of print PDFs stay as they are** (by @HarryHeYu, #1027). A PDF whose colours name an embedded CMYK
   profile, without an output intent, had its ink values converted on the way to CMYK JPG and TIFF.
