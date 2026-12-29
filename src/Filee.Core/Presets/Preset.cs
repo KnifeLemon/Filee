@@ -1562,7 +1562,8 @@ public enum PdfPageSize
 
 /// <summary>
 /// How hard a PDF → PDF conversion shrinks the file: pictures are scaled down to the level's resolution and saved as
-/// JPEG at its quality, the rest is compressed losslessly. Text, fonts and drawings stay as they are.
+/// JPEG at its quality, the rest is compressed losslessly. Text, fonts and drawings stay as they are, except at
+/// <see cref="Pages"/>.
 /// </summary>
 public enum PdfCompression
 {
@@ -1574,6 +1575,8 @@ public enum PdfCompression
     Ebook,
     /// <summary>High quality: pictures at 300 dpi (printing).</summary>
     Print,
+    /// <summary>Each page becomes one JPEG picture at 100 dpi, so its text can't be selected or searched (#2405).</summary>
+    Pages,
 }
 
 /// <summary>A lossless turn applied to every page of a PDF.</summary>
@@ -1611,6 +1614,11 @@ public enum PdfSheetOrder
     AcrossFirst,
     /// <summary>Top to bottom, then the next column.</summary>
     DownFirst,
+    /// <summary>
+    /// Two pages side by side in the order of a folded booklet (#2298): printed on both sides and folded in the middle,
+    /// the pages follow each other. Always 2 per sheet, landscape.
+    /// </summary>
+    Booklet,
 }
 
 /// <summary>PDF related options.</summary>
@@ -1624,6 +1632,12 @@ public sealed class PdfOptions
 
     /// <summary>Insert a blank page between each source file when merging several files into one PDF.</summary>
     public bool InsertBlankPageBetweenFiles { get; set; }
+
+    /// <summary>
+    /// The merged files are the two passes of a one-sided scanner (#2298): the fronts, then the backs with the last sheet
+    /// first. Their pages take turns. Exactly two files with as many pages; no source bookmarks or blank pages between.
+    /// </summary>
+    public bool InterleaveBacks { get; set; }
 
     /// <summary>Fit every merged page to one paper size after input conversions and before PDF finishing.</summary>
     public bool NormalizeMergePaper { get; set; }
@@ -1794,6 +1808,25 @@ public sealed class PdfOptions
     /// <summary>"1 / 5" at the bottom of every page of a PDF.</summary>
     public bool PageNumbers { get; set; }
 
+    /// <summary>The most characters of each header and footer text.</summary>
+    public const int MaxMarginText = 100;
+
+    /// <summary>
+    /// Small text at the top and bottom of every page of a PDF (#2298); empty for none. <c>{page}</c>, <c>{pages}</c>,
+    /// <c>{date}</c> and <c>{file}</c> are filled in.
+    /// </summary>
+    public string HeaderLeft { get; set; } = "";
+    public string HeaderCenter { get; set; } = "";
+    public string HeaderRight { get; set; } = "";
+    public string FooterLeft { get; set; } = "";
+    public string FooterCenter { get; set; } = "";
+    public string FooterRight { get; set; } = "";
+
+    /// <summary>A header or footer text is set.</summary>
+    [JsonIgnore]
+    public bool HasMarginText =>
+        !string.IsNullOrWhiteSpace(HeaderLeft + HeaderCenter + HeaderRight + FooterLeft + FooterCenter + FooterRight);
+
     /// <summary>
     /// A password the PDF opens with (AES-256); empty for none. Saved with the preset in the settings file, like the
     /// rest of it.
@@ -1807,11 +1840,11 @@ public sealed class PdfOptions
     public bool PasswordLeftOut { get; set; }
 
     /// <summary>
-    /// A PDF this preset writes is cleaned up, or gets a watermark, page numbers or a password
+    /// A PDF this preset writes is cleaned up, or gets a watermark, page numbers, a header, a footer or a password
     /// (<see cref="Conversion.IPdfFinisher"/>).
     /// </summary>
     [JsonIgnore]
-    public bool FinishesPdf => CleanUp || !string.IsNullOrWhiteSpace(Watermark) || PageNumbers || Password.Length > 0 || PasswordLeftOut;
+    public bool FinishesPdf => CleanUp || !string.IsNullOrWhiteSpace(Watermark) || PageNumbers || HasMarginText || Password.Length > 0 || PasswordLeftOut;
 
     /// <summary>Formats text read from scans can go into (<see cref="Ocr"/>): those Filee writes from a PDF's text itself.</summary>
     public static readonly IReadOnlyList<string> OcrTargets = ["pdf", "docx", "txt", "md", "hwpx"];

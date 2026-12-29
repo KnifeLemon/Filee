@@ -35,6 +35,9 @@ ko: 맥 파인더 메뉴로 도넛을 열 때 화면 왼쪽 위가 아니라 커
 ko: STEP 모델(.step, .stp)을 STL, 3MF, 이미지 등으로 변환해요 (윈도우나 리눅스에서 Mayo 설치 필요)
 ko: Excalidraw 그림(.excalidraw)을 SVG, PDF와 이미지로 변환할 수 있어요
 ko: 사진 프리셋에 로고 워터마크를 넣을 수 있어요. 사진이 밝은지 어두운지 보고 로고를 흰색이나 검은색으로 맞춰요
+ko: PDF 모든 쪽에 머리말과 꼬리말을 넣고, 소책자 순서로 배치하고, 앞면과 뒷면을 따로 스캔한 PDF를 순서대로 합칠 수 있어요
+ko: “깨끗한 스캔”이 비스듬히 찍은 사진에서 종이를 찾아 똑바로 펴요
+ko: PDF 압축에 페이지를 그림으로 바꾸는 단계가 생겼어요 (글자는 선택할 수 없게 돼요)
 ko: Audacity 프로젝트(.aup4, .aup3)를 MP3, M4A 등 오디오로 변환할 수 있어요 (실시간 효과는 적용되지 않아요)
 ko: 참고문헌 파일(.ris)을 CSV와 엑셀 표로 변환할 수 있어요
 ko: BibTeX 참고문헌(.bib)도 표로, 콜센터 통화 녹음(.gsm)은 MP3, WAV 등으로 변환할 수 있어요
@@ -58,6 +61,9 @@ en: On Macs, the donut from Finder's menu opens at the pointer, not in the corne
 en: STEP models (.step, .stp) convert to STL, 3MF, pictures and more, with Mayo installed on Windows or Linux
 en: Excalidraw drawings (.excalidraw) convert to SVG, PDF and pictures
 en: Picture presets can put your logo on every picture, white or black to stand out where it lands
+en: PDFs can get a header and footer on every page, booklet order, and fronts and backs merged from a one-sided scanner
+en: Clean scan finds the page in a photo taken at an angle and straightens it
+en: Compress PDF can turn pages into pictures when nothing else makes the file smaller (text can't be selected then)
 en: Audacity projects (.aup4, .aup3) convert to MP3, M4A and other audio; realtime effects aren't applied
 en: Reference files (.ris) convert to CSV and Excel tables
 en: BibTeX references (.bib) become tables too, and call recordings (.gsm) convert to MP3, WAV and more
@@ -81,6 +87,9 @@ zh: 在 Mac 上，从访达菜单打开的圆环会出现在光标处，而不�
 zh: STEP 模型（.step、.stp）可转换为 STL、3MF、图片等（Windows 或 Linux 上需安装 Mayo）
 zh: Excalidraw 绘图（.excalidraw）可转换为 SVG、PDF 和图片
 zh: 图片预设可以在每张图片上加上你的标志，并按所在位置的明暗自动用白色或黑色
+zh: PDF 可在每页加页眉和页脚、按小册子顺序排版，并可合并单面扫描的正面和背面
+zh: “清晰扫描”会在斜着拍的照片中找到纸张并拉正
+zh: “压缩 PDF”新增把页面转为图片的级别（之后无法选择文字）
 zh: Audacity 项目（.aup4、.aup3）可转换为 MP3、M4A 等音频（不应用实时效果）
 zh: 参考文献文件（.ris）可转换为 CSV 和 Excel 表格
 zh: BibTeX 参考文献（.bib）也可转换为表格，电话录音（.gsm）可转换为 MP3、WAV 等
@@ -172,11 +181,38 @@ zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他�
   To use an existing copy, choose **Use my copy…** there. A preset's new **Mesh quality** sets how closely curves
   are followed. A STEP file that refers to other files is refused.
 
+- **Booklets from a PDF** (by @cre8ive-marketing, #2298). In a **Pages per sheet** preset, the page order **Booklet**
+  puts two pages side by side so that the sheets, printed on both sides and folded in the middle, read in order. Blank
+  pages are added at the end when the number of pages isn't a multiple of 4.
+
 - **`filee agent`** (by @Fahad090NP, #2582) prints a short guide to the command line for AI agents and scripts: how to
   find formats and presets, convert many files and read the results as JSON.
 
 - **Pick up an interrupted batch** (by @itzsaad09, #2399). When Filee or the computer stopped in the middle of a batch,
   **Home** shows a card with the files that weren't converted yet. **Resume** converts them, or dismiss the card.
+
+- **Compress PDF can turn pages into pictures** (by @cre8ive-marketing, #2405). The new level *Pages as pictures* makes
+  each page one picture at 100 dpi, for brochures and drawings the other levels hardly shrink: a 12.4 MB brochure
+  became 2.0 MB. The text can't be selected or searched afterwards, and links and form fields are gone.
+
+- **Fronts and backs from a one-sided scanner** (by @cre8ive-marketing, #2298). A switch in **Merge PDF** puts two
+  scans, the fronts and then the backs of the turned-over stack, together in page order. It needs exactly two files with
+  the same number of pages and says so when they don't match.
+
+- **Header and footer on every page of a PDF** (by @cre8ive-marketing, #2298). A preset that makes PDFs can put a text at
+  the left, centre and right of the top and bottom of each page. `{page}`, `{pages}`, `{date}` and `{file}` are filled
+  in.
+
+- **Clean scan finds the page** (by @cre8ive-marketing, #1603). **Clean scan** now finds the four corners of the
+  paper in a photo taken at an angle and makes the page a straight rectangle before it trims and cleans it, so the
+  same photo can give a different result than before. In **Crop**, **Perspective** has an **Auto** button that puts
+  the four corners on the page; you can still move them. When no clear page is found (paper that fills the photo or
+  runs past its edge, white paper on a white table, a hard shadow across the page, a second bright sheet or window),
+  Clean scan works as before and Auto leaves the corners where they are and says so. One page per photo.
+
+- **3D files in inches, centimetres or metres** (by @cre8ive-marketing, #2303). STL, OBJ, PLY and 3DS files don't say
+  their unit, and Filee reads them as millimetres. A 3D preset now has **Unitless files are in**: with inches, an STL
+  made in inches comes out the right size in 3MF, GLB and the other formats.
 
 ### Fixes
 

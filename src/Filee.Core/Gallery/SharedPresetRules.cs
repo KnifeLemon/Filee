@@ -250,6 +250,7 @@ internal static class SharedPresetRules
             ("jpegAboveWidth", new LeftOutRule("set by the app on one export of marked video frames")),
             ("sourceBookmarks", Flag),
             ("insertBlankPageBetweenFiles", Flag),
+            ("interleaveBacks", Flag),
             ("normalizeMergePaper", Flag),
             ("mergePaper", Enum<PdfSheetPaper>()),
             ("mergeOrientation", Enum<PdfSheetOrientation>()),
@@ -281,6 +282,12 @@ internal static class SharedPresetRules
             ("cleanUp", Flag),
             ("watermark", new StringRule(100)),
             ("pageNumbers", Flag),
+            ("headerLeft", new StringRule(PdfOptions.MaxMarginText)),
+            ("headerCenter", new StringRule(PdfOptions.MaxMarginText)),
+            ("headerRight", new StringRule(PdfOptions.MaxMarginText)),
+            ("footerLeft", new StringRule(PdfOptions.MaxMarginText)),
+            ("footerCenter", new StringRule(PdfOptions.MaxMarginText)),
+            ("footerRight", new StringRule(PdfOptions.MaxMarginText)),
             ("password", new LeftOutRule("a password is never shared")),
             ("passwordLeftOut", Flag),
             ("ocr", Flag),
@@ -374,7 +381,8 @@ internal static class SharedPresetRules
             ("version", Enum<CadVersion>()),
             ("colors", Enum<CadColors>()))),
         ("model", Obj(
-            ("meshQuality", Enum<MeshQuality>()))),
+            ("meshQuality", Enum<MeshQuality>()),
+            ("fileUnit", Enum<ModelUnit>()))),
         ("gcode", Obj(
             ("view", Enum<GcodeView>()))),
         ("translate", Obj(

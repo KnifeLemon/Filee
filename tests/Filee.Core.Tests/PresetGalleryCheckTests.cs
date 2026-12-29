@@ -54,6 +54,17 @@ public sealed class PresetGalleryCheckTests
             SharedPresetVersions.Of(bundle, new Version(SharedPresetVersions.First)));
     }
 
+    [Theory]
+    [InlineData(PdfCompression.Print, false)]
+    [InlineData(PdfCompression.Pages, true)]
+    public void Pages_as_pictures_needs_the_filee_that_has_it(PdfCompression level, bool pages)
+    {
+        // An older Filee rejects the value (#2405).
+        var bundle = new PresetBundle { Presets = [new Preset { Id = "small", Name = "Small", TargetFormat = "pdf", Pdf = { Compression = level } }] };
+        Assert.Equal(pages ? SharedPresetVersions.PagesCompression : SharedPresetVersions.First,
+            SharedPresetVersions.Of(bundle, new Version(SharedPresetVersions.First)));
+    }
+
     [Fact]
     public void Every_built_in_preset_can_be_shared()
     {
@@ -404,6 +415,8 @@ public sealed class PresetGalleryCheckTests
     [InlineData("pdf.watermark", "~/Documents", "text.personal_path")]
     [InlineData("pdf.watermark", "%USERPROFILE%", "text.personal_path")]
     [InlineData("pdf.watermark", "\\\\server\\share", "text.personal_path")]
+    [InlineData("pdf.headerLeft", "C:\\Users\\kim\\stamp", "text.personal_path")]
+    [InlineData("pdf.footerRight", "see www.example.com", "text.url")]
     [InlineData("name", "evil\u202Egpj.exe", "text.character")]
     [InlineData("name", "line\nbreak", "text.character")]
     [InlineData("shortName", "zero\u200Bwidth", "text.character")]

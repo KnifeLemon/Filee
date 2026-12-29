@@ -88,8 +88,16 @@ internal static class SharedPresetVersions
         ["presets[].trace.limitPathCommands"] = "2.7.0",
         ["presets[].pdf.editableSlides"] = "2.7.0",
         ["presets[].media.readPictureSubtitles"] = "2.8.0",
+        ["presets[].pdf.interleaveBacks"] = Next,
+        ["presets[].pdf.headerLeft"] = Next,
+        ["presets[].pdf.headerCenter"] = Next,
+        ["presets[].pdf.headerRight"] = Next,
+        ["presets[].pdf.footerLeft"] = Next,
+        ["presets[].pdf.footerCenter"] = Next,
+        ["presets[].pdf.footerRight"] = Next,
         ["presets[].model"] = Next,
         ["presets[].model.meshQuality"] = Next,
+        ["presets[].model.fileUnit"] = Next,
         // The logo watermark (#2093).
         ["presets[].image.watermark"] = Next,
         ["presets[].image.watermark.logo"] = Next,
@@ -184,8 +192,14 @@ internal static class SharedPresetVersions
     /// <summary>The first Filee that reads <c>odd</c>, <c>even</c> and <c>reverse</c> in a page range (#2298).</summary>
     public const string PageRangeWords = "2.7.0";
 
+    /// <summary>The first Filee that makes booklets (<see cref="Presets.PdfSheetOrder.Booklet"/>, #2298).</summary>
+    public const string BookletOrder = Next;
+
     /// <summary>The first Filee that reads the HAP video codecs (<see cref="Presets.VideoCodec.Hap"/>, …; #2331).</summary>
     public const string HapVideoCodec = "2.7.0";
+
+    /// <summary>The first Filee that reads the <see cref="PdfCompression.Pages"/> compression level (#2405).</summary>
+    public const string PagesCompression = Next;
 
     /// <summary>Extensions added after <see cref="First"/> to a format it already knew (a new format's come with it).</summary>
     public static readonly IReadOnlyDictionary<string, string> Extensions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -252,9 +266,15 @@ internal static class SharedPresetVersions
             // An older Filee reads "odd", "even" or "reverse" as every page (#2298)
             if (Conversion.PageRange.UsesWords(preset.Pdf.PageRange))
                 needed = Newest(needed, PageRangeWords);
+            // An older Filee puts a booklet's pages in reading order (#2298)
+            if (preset.Pdf.SheetOrder == Presets.PdfSheetOrder.Booklet)
+                needed = Newest(needed, BookletOrder);
             // An older Filee rejects the HAP video codec values (#2331)
             if (Presets.MediaCodecs.IsHap(preset.Media.VideoCodec))
                 needed = Newest(needed, HapVideoCodec);
+            // An older Filee rejects the "Pages" compression level (#2405)
+            if (preset.Pdf.Compression == PdfCompression.Pages)
+                needed = Newest(needed, PagesCompression);
             if (preset.Tool is { } tool)
                 needed = Newest(needed, Tools.GetValueOrDefault(tool));
         }

@@ -93,8 +93,14 @@ public sealed partial class AskCompressionViewModel : ObservableObject, IDisposa
 
     public IReadOnlyList<Choice<PdfCompression>> PdfLevels { get; }
 
-    [ObservableProperty]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(PdfHint))]
     private Choice<PdfCompression> _pdfLevel;
+
+    public string PdfHint => _loc[HintKey(PdfLevel.Value)];
+
+    /// <summary>What a level does to the text, which only <see cref="PdfCompression.Pages"/> gives up.</summary>
+    internal static string HintKey(PdfCompression level) =>
+        level == PdfCompression.Pages ? "presets.pdf_compression_hint.Pages" : "presets.pdf_compression_hint";
 
     /// <summary>"About 30.0 MB (70% smaller)", "Estimating the size…", or why there is none.</summary>
     [ObservableProperty]

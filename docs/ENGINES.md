@@ -258,7 +258,14 @@ so a separate ARM64 one would break their updates.
 ## Images and vector graphics
 
 - **Clean scan** (preset *Clean scan*, `ImageOptions.CleanScan`, #1512) cleans a phone photo of a paper page with
-  ImageMagick alone (`Magick/ScanCleaner.cs`): no model and no download. Before the picture is resized, a border
+  ImageMagick alone (`Magick/ScanCleaner.cs`): no model and no download. First the page's four corners are looked for
+  on an 800 px copy (`Magick/PageCorners.cs`, #1603): the ink is closed away, Otsu splits bright from dark, and the
+  outermost points of the largest bright area along both diagonals are the corners. They count only when the area
+  covers 20 % of the photo, lies whole inside it, fills a shape of four 45° to 135° corners, has no second bright area
+  a fifth its size, and is clearly brighter than one even surrounding on every side and past the corners (a shadow's
+  edge isn't). Then a perspective warp makes them the whole picture and 0.5 % is shaved off each side; otherwise, or
+  when the page is already upright and square, this step does nothing. Crop's **Perspective → Auto** uses the same
+  search and warp. Next, before the picture is resized, a border
   darker than the middle of the page in all four corner patches (a table, a scanner lid) is trimmed with a 12 % fuzz
   and its colour noted; a shadow across paper that fills the photo leaves a corner light, is not a border and stays.
   After resizing, a page that had such a border is turned straight first, the uncovered corners filled with the
@@ -1368,6 +1375,12 @@ PDFsharp and Magick.NET; nothing has to be installed.
 | Smallest (`Screen`) | 72 dpi | 55 |
 | Balanced (`Ebook`, the preset's) | 150 dpi | 65 |
 | High quality (`Print`) | 300 dpi | 85 |
+| Pages as pictures (`Pages`) | each page drawn at 100 dpi | 55 |
+
+- **Pages as pictures**: draws each page into one JPEG with the code of "Rasterize PDF" (`PdfSharpConverter.DrawPages`),
+  at the size the page shows. The text can no longer be selected or searched, and links, bookmarks and form fields
+  go; the title, author, subject and keywords stay with "Keep metadata". It is for drawings and brochures whose vector
+  curves the other levels can't shrink much. Everything below is about the other levels.
 
 - **Pictures**: `Pdf/PdfPictureUses.cs` follows the content streams of the pages, of the forms they draw and of
   annotation appearances (`q`/`Q`/`cm`/`Do`) to find the largest size each picture is drawn at. A picture drawn at more
@@ -1482,10 +1495,21 @@ preset whose range has a word needs Filee 2.7.0 in the gallery: an older Filee r
   larger. The long side of the sheet takes more pages (4-up 2 × 2, 6-up 2 × 3, 8-up 2 × 4, 9-up 3 × 3).
 - Options: order (across then down, or down then across), margin and gap in mm (cut down when too large for the
   sheet), a thin grey border around each page. The page range applies, in its order (`reverse` too).
+- **Booklet** (#2298, `PdfSheetOrder.Booklet`): two pages side by side on a landscape sheet, in the order of a folded
+  booklet, the outermost sheet first: last and first page on its front, second and last but one on its back. Blank
+  pages fill up to a multiple of 4. Pages per sheet and the orientation are fixed (2, landscape). Print on both sides,
+  flipped on the short edge. The fold is on the left of the front page; right-to-left booklets are not made.
 - Only the page content comes along (as in any N-up): the values of filled form fields, link and comment
   annotations and bookmarks of the source are not on the sheets.
 
-## PDF watermark, page numbers and password
+## Fronts and backs from a one-sided scanner
+
+A switch of a merging preset (#2298, `PdfOptions.InterleaveBacks`; `PdfSharpConverter.Merge`): the first file has the
+fronts, the second the backs of the turned-over stack, so its last page belongs to the first sheet. The pages take
+turns. `JobQueue` refuses anything but two files, and the merger two files with different page counts, telling both
+counts. Source bookmarks, blank pages between files and the page labels of the two scans are left out.
+
+## PDF watermark, page numbers, header, footer and password
 
 A preset that writes PDF can finish every PDF it makes (`PdfOptions.Watermark`, `PageNumbers`, `Password`;
 `Pdf/PdfFinishing.cs`, PDFsharp only). `JobQueue` runs it (`IPdfFinisher`) on each PDF a file became, whichever engine
@@ -1494,7 +1518,11 @@ wrote it (PDFsharp, rhwp, LibreOffice, Ghostscript …), and once on a merged PD
 - **Watermark**: the text in light grey (22 % opacity), bold, along the page's diagonal over the content, at 70 % of
   the diagonal and at most a quarter of the short side high.
 - **Page numbers**: "3 / 10", 9 pt dark grey, centred 10 mm above the bottom edge.
-- Both go on the page as it is shown: centred in its crop box (the media box when it has none), the right way up
+- **Header and footer** (#2298, `HeaderLeft` … `FooterRight`): up to 100 characters each at the left, centre and right,
+  drawn like the page number, 10 mm from the edges. `{page}`, `{pages}`, `{date}` (today, yyyy-MM-dd) and `{file}`
+  (the source's name without its extension; a merged PDF's own name) are filled in. A text too wide for its part of the
+  line (all, half or a third of it) is made smaller. Page numbers follow a footer in the centre on the same line.
+- All go on the page as it is shown: centred in its crop box (the media box when it has none), the right way up
   for its `/Rotate`. The page is drawn on unturned and its `/Rotate` put back.
 - Text is drawn as glyph outlines (`Vector/GlyphOutlines.cs`, HarfBuzz shaping, shared with SVG text in PDFs). Any
   script works with a font the PC has for it (Skia's font fallback, else Arial or the default face), and no font is
@@ -2113,7 +2141,9 @@ to 15 minutes with 4 GB of memory and a 512 MB GLB limit.
 - **Units**: STL, OBJ, PLY and 3DS have none; they are read and written as **millimetres**, as slicers and CAD programs
   treat them (3DS's `0x0100` master scale has no unit tag and is skipped). 3MF has a `unit` attribute (micron to metre)
   and is written in millimetres. glTF is metres. So a 20 mm STL cube is 0.02 m in GLB and 20 mm again in STL. FBX has
-  `UnitScaleFactor` (centimetres per unit, 1 when missing). There is no preset option for another unit.
+  `UnitScaleFactor` (centimetres per unit, 1 when missing). The preset option **Unitless files are in** (millimetres by
+  default; centimetres, metres or inches; #2303) scales STL, OBJ, PLY and 3DS as they are read, so an inch STL is
+  25.4 times larger in 3MF or GLB. Files that say their unit are not touched.
 - **Axes** follow Blender's defaults: STL, 3MF, PLY and 3DS are Z up, OBJ and glTF Y up, so a part standing on a printer's
   bed stands upright in a glTF viewer and comes back on its base. FBX says which axis is up (`UpAxis`, `CoordAxis`
   and their signs in GlobalSettings; the front axis follows, as FBX is right-handed), so 3ds Max's Z-up files stand

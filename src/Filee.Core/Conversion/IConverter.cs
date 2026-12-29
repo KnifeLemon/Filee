@@ -315,7 +315,11 @@ public interface IAudioCopyTarget
 /// <param name="PdfPath">The PDF path, possibly produced by conversion or OCR.</param>
 /// <param name="SourceName">The original source's basename, including its extension, without directories.</param>
 /// <param name="BlankPageAfter">Whether to put a blank page after this source in the merged PDF.</param>
-public sealed record PdfMergeInput(string PdfPath, string SourceName, bool BlankPageAfter = false);
+/// <param name="Backs">
+/// The backs of the pages merged so far, the last sheet first (#2298): each goes after its front. The merger refuses a
+/// source with another number of pages.
+/// </param>
+public sealed record PdfMergeInput(string PdfPath, string SourceName, bool BlankPageAfter = false, bool Backs = false);
 
 /// <summary>The paper size and orientation shared by every page of a merged PDF.</summary>
 /// <param name="Paper">The target paper, or the visible physical size of the first imported page.</param>
@@ -336,14 +340,14 @@ public interface IPdfMerger
 }
 
 /// <summary>
-/// Adds a watermark and page numbers to a finished PDF and locks it with a password
+/// Adds a watermark, page numbers, a header and a footer to a finished PDF and locks it with a password
 /// (<see cref="Presets.PdfOptions.FinishesPdf"/>). Implemented by the PDF engine; <see cref="JobQueue"/> runs it on
 /// every PDF a job writes, whichever engine made it, and on a merged PDF once, after merging.
 /// </summary>
 public interface IPdfFinisher
 {
-    /// <summary>Rewrites <paramref name="path"/> in place.</summary>
-    Task FinishAsync(string path, Presets.PdfOptions options, CancellationToken cancellationToken);
+    /// <summary>Rewrites <paramref name="path"/> in place; <paramref name="fileName"/> is what <c>{file}</c> in a header stands for.</summary>
+    Task FinishAsync(string path, Presets.PdfOptions options, string fileName, CancellationToken cancellationToken);
 }
 
 /// <summary>

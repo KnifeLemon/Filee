@@ -147,7 +147,7 @@ public sealed partial class JobQueue : IAsyncDisposable
                 var planner = _catalog.CreatePlanner();
                 var merge = job.Preset.Pdf.MergeIntoSingle
                             && job.Preset.TargetFormat == "pdf"
-                            && job.Files.Count > 1
+                            && (job.Files.Count > 1 || job.Preset.Pdf.InterleaveBacks)
                             && _pdfMerger is not null;
                 // Any files, one of them or many, archives or not: they go into the archive as they are.
                 var combine = job.Preset.PacksIntoOneArchive && _combiner is not null;
@@ -318,7 +318,7 @@ public sealed partial class JobQueue : IAsyncDisposable
     }
 
     /// <summary>Applies the preset's PDF finishing (<see cref="PdfOptions.FinishesPdf"/>) to the PDFs among <paramref name="outputs"/>.</summary>
-    private async Task FinishPdfsAsync(Preset preset, IReadOnlyList<string> outputs, CancellationToken ct)
+    private async Task FinishPdfsAsync(Preset preset, IReadOnlyList<string> outputs, string named, CancellationToken ct)
     {
         // A retry from history whose preset (and so its password) is gone: no PDF without the password it was meant to have.
         if (preset.Pdf.PasswordLeftOut && preset.Pdf.Password.Length == 0)
@@ -326,7 +326,7 @@ public sealed partial class JobQueue : IAsyncDisposable
         if (!preset.Pdf.FinishesPdf || _catalog.All.OfType<IPdfFinisher>().FirstOrDefault() is not { } finisher)
             return;
         foreach (var pdf in outputs.Where(o => FormatRegistry.Detect(o)?.Id == "pdf"))
-            await finisher.FinishAsync(pdf, preset.Pdf, ct);
+            await finisher.FinishAsync(pdf, preset.Pdf, Path.GetFileNameWithoutExtension(named), ct);
     }
 
     /// <summary>
@@ -363,6 +363,13 @@ public sealed partial class JobQueue : IAsyncDisposable
     /// <summary>Converts every file to PDF in the work directory, then merges them into one output.</summary>
     private async Task RunMergedAsync(ConversionJob job, RoutePlanner planner, string workDir)
     {
+        var interleave = job.Preset.Pdf.InterleaveBacks;
+        if (interleave && job.Files.Count != 2)
+        {
+            foreach (var f in job.Files)
+                FailFile(job, f, "error.interleave_two_files", null);
+            return;
+        }
         var parts = new PdfMergeInput?[job.Files.Count];
         await Parallel.ForEachAsync(Enumerable.Range(0, job.Files.Count),
             new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount },
@@ -391,7 +398,18 @@ public sealed partial class JobQueue : IAsyncDisposable
         if (inputs.Count == 0 || job.CancellationToken.IsCancellationRequested)
             return;
 
-        if (job.Preset.Pdf.InsertBlankPageBetweenFiles)
+        if (interleave)
+        {
+            // One of the two failed: the other alone is not the document.
+            if (inputs.Count != 2)
+            {
+                foreach (var f in job.Files.Where(f => !Stopped(f)))
+                    FailFile(job, f, "error.interleave_two_files", null);
+                return;
+            }
+            inputs[1] = inputs[1] with { Backs = true };
+        }
+        else if (job.Preset.Pdf.InsertBlankPageBetweenFiles)
         {
             for (var i = 0; i < inputs.Count - 1; i++)
                 inputs[i] = inputs[i] with { BlankPageAfter = true };
@@ -410,9 +428,9 @@ public sealed partial class JobQueue : IAsyncDisposable
         {
             var pdf = job.Preset.Pdf;
             PdfMergePaper? paper = pdf.NormalizeMergePaper ? new(pdf.MergePaper, pdf.MergeOrientation) : null;
-            await _pdfMerger!.MergeAsync(inputs, output, pdf.SourceBookmarks, paper, job.CancellationToken);
+            await _pdfMerger!.MergeAsync(inputs, output, pdf.SourceBookmarks && !interleave, paper, job.CancellationToken);
             // Once for the merged PDF, so its pages are numbered through. PDFsharp wrote it, so it is no PDF/A yet.
-            await FinishPdfsAsync(job.Preset, [output], job.CancellationToken);
+            await FinishPdfsAsync(job.Preset, [output], output, job.CancellationToken);
             await ArchivePdfsAsync(job.Preset, [output], first, workDir, changed: true, job.CancellationToken);
         }
         catch (ConversionRefusedException ex)
@@ -1534,10 +1552,10 @@ public sealed partial class JobQueue : IAsyncDisposable
                 && CopyIfNotSmaller(file.SourcePath, inputs[0]);
             if (copiedSource)
                 file.NoticeKey = "notice.pdf_not_smaller";
-            // Watermark, page numbers, password, then PDF/A: on every PDF this file became, from whichever engine.
+            // Watermark, page numbers, header, footer, password, then PDF/A: on every PDF this file became, from whichever engine.
             if (finalOutput && runWith.TargetFormat == "pdf")
             {
-                await FinishPdfsAsync(runWith, inputs, ct);
+                await FinishPdfsAsync(runWith, inputs, file.SourcePath, ct);
                 await ArchivePdfsAsync(runWith, inputs, file, workDir, changed: runWith.Pdf.FinishesPdf, ct);
             }
             // The size limit (#553): a result the engine couldn't fit (HEIC, a render, an animation) isn't handed over.

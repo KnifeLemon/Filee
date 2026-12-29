@@ -1533,6 +1533,8 @@ public class RenderTests
         Assert.True(vm.ShowPdfBuild);
         vm.Watermark = "  DRAFT ";
         vm.PageNumbers = true;
+        vm.HeaderLeft = " {file} ";
+        vm.FooterRight = "{date}";
         vm.PdfPassword = "1234";
 
         var window = new PresetEditorWindow { DataContext = vm, Height = 1400 };
@@ -1543,6 +1545,7 @@ public class RenderTests
 
         Assert.True(vm.Apply());
         Assert.Equal(("DRAFT", true, "1234"), (preset.Pdf.Watermark, preset.Pdf.PageNumbers, preset.Pdf.Password));
+        Assert.Equal(("{file}", "{date}"), (preset.Pdf.HeaderLeft, preset.Pdf.FooterRight));
         Assert.True(preset.Pdf.FinishesPdf);
 
         // Not for other targets: nothing is kept behind them.
@@ -2040,7 +2043,12 @@ public class RenderTests
         Assert.True(vm.ShowPdfCompression);
         Assert.True(vm.ShowPdfCompressionOptions);
         Assert.Equal(Filee.Core.Presets.PdfCompression.Ebook, vm.CompressionLevel.Value);
-        Assert.Equal(["None", "Screen", "Ebook", "Print"], vm.CompressionLevels.Select(c => c.Value.ToString()));
+        Assert.Equal(["None", "Screen", "Ebook", "Print", "Pages"], vm.CompressionLevels.Select(c => c.Value.ToString()));
+        // Only "Pages as pictures" loses the text, and its hint says so (#2405).
+        var hint = vm.PdfCompressionHint;
+        vm.CompressionLevel = vm.CompressionLevels[^1];
+        Assert.NotEqual(hint, vm.PdfCompressionHint);
+        vm.CompressionLevel = vm.CompressionLevels.Single(c => c.Value == Filee.Core.Presets.PdfCompression.Ebook);
         var window = new PresetEditorWindow { DataContext = vm, Height = 900 };
         window.Show();
         Pump();
