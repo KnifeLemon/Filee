@@ -55,6 +55,7 @@ en: Tables in a PDF stay tables in Word when a cell holds emoji or text too long
 en: Urdu PDFs keep the spaces between words when converted to Word or text
 en: Urdu PDFs no longer come out backwards when converted to Word or text
 en: CMYK colours of print PDFs stay as they are in JPG and TIFF
+en: Numbers in Excel files that end in 5 are rounded as Excel shows them, no longer one too low
 en: Opens and saves DPX pictures and Y4M, IVF and NUT videos, and opens OpenRaster art (.ora)
 en: On Linux with Hyprland, the first donut after Filee starts opens at the cursor, not in the corner of the screen
 en: On Macs, the donut from Finder's menu opens at the pointer, not in the corner of the screen
@@ -230,6 +231,10 @@ zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他�
 - **Conversions no longer stop until Filee is restarted**. When a program such as a virus scanner held Filee's history
   file, or the disk was full, just as a conversion ended, every conversion after it waited forever. They now run, and
   only that one entry is missing from the history.
+
+- **Numbers in XLSX and XLS files are rounded as Excel shows them** (by @MaxUaLLM). A number ending in 5 often came out
+  one too low in CSV, PDF, Word and the other outputs: 2.5 without decimals became 2 and 1.005 with two decimals became
+  1.00, where Excel shows 3 and 1.01. Formats that hide negative numbers or zeros (`0.00;;`) now hide them, too.
 
 - **Compress PDF makes drawings smaller** (by @cre8ive-marketing, #2405). Design programs write the curves of a
   drawing with up to 6 decimals, which is most of the size of a brochure of vector art, and Compress PDF left them as
