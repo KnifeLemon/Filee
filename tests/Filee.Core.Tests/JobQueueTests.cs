@@ -682,6 +682,36 @@ public class JobQueueTests
     }
 
     [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public async Task Fronts_and_backs_are_merged_from_exactly_two_files(int count)
+    {
+        using var dir = new TempDir();
+        var merger = new FakeMerger();
+        var catalog = new ConverterCatalog([new FakeConverter("pdfsharp", new ConversionEdge("jpg", "pdf"))]);
+        await using var queue = new JobQueue(catalog, merger);
+
+        var job = await Run(queue, [.. Enumerable.Range(1, count).Select(i => dir.File($"{i}.pdf"))], new Preset
+        {
+            TargetFormat = "pdf",
+            Pdf = { MergeIntoSingle = true, InterleaveBacks = true, InsertBlankPageBetweenFiles = true, SourceBookmarks = true },
+            Output = { FileNamePattern = "{name}_merged" },
+        });
+
+        if (count == 2)
+        {
+            Assert.Equal(JobState.Completed, job.State);
+            Assert.Equal([(false, false), (true, false)], merger.MergeInputs.Select(input => (input.Backs, input.BlankPageAfter)));
+            Assert.False(merger.SourceBookmarks);
+            return;
+        }
+        Assert.Equal(JobState.Failed, job.State);
+        Assert.All(job.Files, file => Assert.Equal("error.interleave_two_files", file.ErrorKey));
+        Assert.Empty(merger.MergeInputs);
+    }
+
+    [Theory]
     [InlineData(false, false)]
     [InlineData(false, true)]
     [InlineData(true, false)]

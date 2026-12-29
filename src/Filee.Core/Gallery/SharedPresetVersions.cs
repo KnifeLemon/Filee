@@ -88,6 +88,7 @@ internal static class SharedPresetVersions
         ["presets[].trace.limitPathCommands"] = "2.7.0",
         ["presets[].pdf.editableSlides"] = "2.7.0",
         ["presets[].media.readPictureSubtitles"] = "2.8.0",
+        ["presets[].pdf.interleaveBacks"] = Next,
         ["presets[].model"] = Next,
         ["presets[].model.meshQuality"] = Next,
         // The logo watermark (#2093).

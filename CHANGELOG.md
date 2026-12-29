@@ -185,6 +185,10 @@ zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他�
   each page one picture at 100 dpi, for brochures and drawings the other levels hardly shrink: a 12.4 MB brochure
   became 2.0 MB. The text can't be selected or searched afterwards, and links and form fields are gone.
 
+- **Fronts and backs from a one-sided scanner** (by @cre8ive-marketing, #2298). A switch in **Merge PDF** puts two
+  scans, the fronts and then the backs of the turned-over stack, together in page order. It needs exactly two files with
+  the same number of pages and says so when they don't match.
+
 ### Fixes
 
 - **The shortcut takes every selected file** (#2509). In File Explorer, **Ctrl + Alt + Space** also deselected the
