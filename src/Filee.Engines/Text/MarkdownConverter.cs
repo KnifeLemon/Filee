@@ -307,7 +307,18 @@ public sealed class MarkdownConverter : IConverter
         <head>
         <meta charset="utf-8">
         <title>{{WebUtility.HtmlEncode(title)}}</title>
-        <style>body{font-family:'Noto Sans KR','Malgun Gothic','Microsoft YaHei',sans-serif;max-width:860px;margin:2rem auto;line-height:1.7;padding:0 1rem}table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:4px 8px}pre,code{background:#f4f3f8;border-radius:4px}pre{padding:.6rem .8rem;overflow:auto}img{max-width:100%}blockquote{margin-left:0;padding-left:1rem;border-left:3px solid #ccc;color:#555}</style>
+        <style>body{font-family:'Noto Sans KR','Malgun Gothic','Microsoft YaHei',sans-serif;max-width:860px;margin:2rem auto;line-height:1.7;padding:0 1rem}table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:4px 8px}pre,code{background:#f4f3f8;border-radius:4px}pre{padding:.6rem .8rem;overflow:auto}img{max-width:100%}blockquote{margin-left:0;padding-left:1rem;border-left:3px solid #ccc;color:#555}
+        .markdown-alert{margin:1em 0;padding:.75em 1em;border-left:4px solid var(--alert-color)}
+        .markdown-alert-note{--alert-color:#095bb5;background:#eef6ff}
+        .markdown-alert-tip{--alert-color:#16703e;background:#edf9f0}
+        .markdown-alert-important{--alert-color:#6b3bb5;background:#f5f0ff}
+        .markdown-alert-warning{--alert-color:#855600;background:#fff8df}
+        .markdown-alert-caution{--alert-color:#b52536;background:#fff0f1}
+        .markdown-alert-title{margin:0;color:var(--alert-color);font-weight:600}
+        .markdown-alert-title svg{fill:currentColor;margin-right:.4em;vertical-align:-.125em}
+        .markdown-alert-title+*{margin-top:.35em}
+        .markdown-alert>:last-child{margin-bottom:0}
+        </style>
         </head>
         <body>
         {{body}}

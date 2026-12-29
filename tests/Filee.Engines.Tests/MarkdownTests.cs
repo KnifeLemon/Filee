@@ -101,6 +101,25 @@ public class MarkdownTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.DoesNotContain("**", text);
     }
 
+    [Theory]
+    [InlineData("NOTE")]
+    [InlineData("TIP")]
+    [InlineData("IMPORTANT")]
+    [InlineData("WARNING")]
+    [InlineData("CAUTION")]
+    public void Html_styles_the_alert_and_its_title_icon(string kind)
+    {
+        var dir = fx.NewFolder();
+        var html = MarkdownConverter.ToHtml($"> [!{kind}]\n> Read this.", Path.Combine(dir, "notes.md"), Path.Combine(dir, "notes.html"));
+
+        var alert = $"markdown-alert-{kind.ToLowerInvariant()}";
+        Assert.Contains($"class=\"markdown-alert {alert}\"", html);
+        Assert.Contains("class=\"markdown-alert-title\"><svg", html);
+        Assert.Matches($@"\.{alert}\s*\{{[^}}]*background:", html);
+        Assert.Contains("solid var(--alert-color)", html);
+        Assert.Contains("fill:currentColor", html);
+    }
+
     [Fact]
     public async Task Txt_has_no_html_tags_from_definition_lists_figures_or_alerts()
     {
