@@ -549,6 +549,17 @@ public class SpreadsheetFormatTests(EngineFixture fx) : IClassFixture<EngineFixt
     }
 
     [Fact]
+    public void Csv_delimiter_ignores_the_row_cut_at_the_end_of_the_sample()
+    {
+        const string header = "xxxxxxxx;y;z\n";
+        const string row = "1,5;2,5;3,5\n";
+        // The first 4096 characters end between the first comma and the first semicolon of a row.
+        Assert.Equal(3, (4096 - header.Length) % row.Length);
+
+        Assert.Equal(';', CsvFormat.DetectDelimiter(header + string.Concat(Enumerable.Repeat(row, 400))));
+    }
+
+    [Fact]
     public async Task Csv_to_xlsx_preserves_nan_infinity_plus_zero_and_padded_tokens_as_text()
     {
         var dir = fx.NewFolder();

@@ -167,6 +167,9 @@ internal static class CsvFormat
     internal static char DetectDelimiter(string text)
     {
         var sample = text.Length > 4096 ? text[..4096] : text;
+        // A row cut in half can lack its delimiter.
+        if (sample.Length < text.Length && sample.LastIndexOfAny(['\r', '\n']) is > 0 and var end)
+            sample = sample[..end];
         var counts = new Dictionary<char, int> { [','] = 0, [';'] = 0, ['\t'] = 0 };
         var rows = new Dictionary<char, int> { [','] = 0, [';'] = 0, ['\t'] = 0 };
         var inRow = new HashSet<char>();
