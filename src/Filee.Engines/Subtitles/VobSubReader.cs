@@ -105,11 +105,11 @@ internal static partial class VobSubReader
     private static long Number(Match match, string group) => long.Parse(match.Groups[group].Value, CultureInfo.InvariantCulture);
 
     /// <summary><c>id: en, index: 0</c>: the language of the entries that follow, and its number in the .sub. "--" is no language.</summary>
-    [GeneratedRegex(@"^\s*id:\s*(?<code>[a-z]{2,3})?[^,]*,\s*index:\s*(?<index>[0-9]{1,4})", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^\s*id:(?>\s*)(?<code>[a-z]{2,3})?[^,]*,\s*index:\s*(?<index>[0-9]{1,4})", RegexOptions.IgnoreCase)]
     private static partial Regex IdLine();
 
     /// <summary><c>delay: -00:01:02:500</c>: added to the times that follow in this language, on top of earlier ones.</summary>
-    [GeneratedRegex(@"^\s*delay:\s*(?<sign>[+-]?)\s*(?<h>[0-9]{1,4}):(?<m>[0-9]{1,2}):(?<s>[0-9]{1,2}):(?<ms>[0-9]{1,3})", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^\s*delay:(?>\s*)(?<sign>[+-]?)(?>\s*)(?<h>[0-9]{1,4}):(?<m>[0-9]{1,2}):(?<s>[0-9]{1,2}):(?<ms>[0-9]{1,3})", RegexOptions.IgnoreCase)]
     private static partial Regex DelayLine();
 
     /// <summary><c>timestamp: 00:00:05:171, filepos: 000001800</c>: the time, and the position in hexadecimal.</summary>

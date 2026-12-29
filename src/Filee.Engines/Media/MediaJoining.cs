@@ -563,12 +563,15 @@ internal static class MediaJoining
             ? (effectiveCodec == VideoCodec.HapAlpha ? "" : "premultiply=inplace=1,")
               + $"{MediaEncoding.ScaleFilter(options.MaxHeight, 4)}:flags=lanczos,format=rgba,setsar=1"
             : $"premultiply=inplace=1,{MediaEncoding.StillScale(displayPicture, options.MaxHeight)}:out_color_matrix=bt709:out_range=tv,format=yuv420p,setsar=1";
+        // Repeated after the filters: "-loop 1" would decode and scale the picture again for every frame, which for a big
+        // photo takes minutes.
+        filter += $",loop=loop=-1:size=1:start=0,setpts=N/{Text(PictureAudioFps)}/TB";
 
         List<string> args =
         [
             .. MediaEncoding.Common,
             "-flags2", "+icc_profiles",
-            "-loop", "1", "-framerate", Text(PictureAudioFps), "-i", picture,
+            "-framerate", Text(PictureAudioFps), "-i", picture,
             "-i", audioPath,
             "-map", "0:V:0",
             "-map", $"1:a:{audio.Ordinal}",

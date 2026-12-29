@@ -4,6 +4,7 @@
 
 using System.Text.Json;
 using Filee.Core.Conversion;
+using Filee.Core.History;
 using Filee.Core.Presets;
 using Filee.Core.Profiles;
 using Filee.Core.Settings;
@@ -132,5 +133,13 @@ public class CoverArtToolTests
         Assert.Empty(ffmpeg.Presets);
         var received = Assert.Single(coverEditor.Presets);
         Assert.Same(edit, received.CoverEdit);
+    }
+
+    [Fact]
+    public void A_failed_cover_change_offers_no_retry_that_would_encode_the_song_again()
+    {
+        var job = new ConversionJob(["song.mp3"], CoverArtTool.ConversionOf(Tool(), new CoverEdit { Bytes = [1] }, replaceOriginal: true), "Cover art");
+        job.Files[0].State = FileState.Failed;
+        Assert.Null(HistoryEntry.From(job).Preset);
     }
 }

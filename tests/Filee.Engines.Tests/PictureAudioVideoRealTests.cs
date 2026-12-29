@@ -79,8 +79,8 @@ public class PictureAudioVideoRealTests(EngineFixture fx) : IClassFixture<Engine
         static string After(IReadOnlyList<string> args, string option) => args[args.ToList().IndexOf(option) + 1];
 
         var wavArgs = MediaJoining.PictureAudioVideo("cover.png", picture, "voice.wav", wavAudio, "out.mp4", "mp4", new MediaOptions(), "libx264");
-        Assert.Contains("-loop", wavArgs);
-        Assert.Equal("1", After(wavArgs, "-loop"));
+        Assert.DoesNotContain("-loop", wavArgs); // decoded once, repeated by the filter
+        Assert.Contains(",loop=loop=-1:size=1:start=0,", After(wavArgs, "-vf"));
         Assert.Equal(MediaJoining.PictureAudioFps.ToString(CultureInfo.InvariantCulture), After(wavArgs, "-framerate"));
         Assert.Contains("0:V:0", wavArgs);
         Assert.Contains("1:a:0", wavArgs);

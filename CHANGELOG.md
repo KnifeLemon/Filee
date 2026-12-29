@@ -41,6 +41,8 @@ ko: PDF 압축에 페이지를 그림으로 바꾸는 단계가 생겼어요 (�
 ko: Audacity 프로젝트(.aup4, .aup3)를 MP3, M4A 등 오디오로 변환할 수 있어요 (실시간 효과는 적용되지 않아요)
 ko: 참고문헌 파일(.ris)을 CSV와 엑셀 표로 변환할 수 있어요
 ko: BibTeX 참고문헌(.bib)도 표로, 콜센터 통화 녹음(.gsm)은 MP3, WAV 등으로 변환할 수 있어요
+ko: DVD에서 뽑은 그림 자막(.idx와 .sub)을 글자로 읽어 SRT 등으로 변환해요 (글자 인식 엔진 필요)
+ko: 사진 한 장과 음악 파일을 합쳐 동영상으로 만들 수 있어요
 ko: 변환 도중 Filee나 컴퓨터가 꺼지면, 홈에서 남은 파일을 이어서 변환할 수 있어요
 ko: 전자 송장(XRechnung, Peppol의 .xml)을 PDF, 워드, 엑셀로 변환할 수 있어요
 ko: MusicXML 악보(.musicxml, .mxl)를 MIDI로 변환할 수 있어요
@@ -70,6 +72,8 @@ en: Compress PDF can turn pages into pictures when nothing else makes the file s
 en: Audacity projects (.aup4, .aup3) convert to MP3, M4A and other audio; realtime effects aren't applied
 en: Reference files (.ris) convert to CSV and Excel tables
 en: BibTeX references (.bib) become tables too, and call recordings (.gsm) convert to MP3, WAV and more
+en: Picture subtitles of DVD rips (.idx with .sub) are read as text and convert to SRT and more (with a text recognition engine)
+en: One picture and one audio file become a video
 en: After a crash in the middle of a batch, Home offers to convert the files that were left
 en: Electronic invoices (XRechnung and Peppol .xml) convert to PDF, Word and Excel
 en: MusicXML sheet music (.musicxml, .mxl) converts to MIDI
@@ -99,6 +103,8 @@ zh: “压缩 PDF”新增把页面转为图片的级别（之后无法选择文
 zh: Audacity 项目（.aup4、.aup3）可转换为 MP3、M4A 等音频（不应用实时效果）
 zh: 参考文献文件（.ris）可转换为 CSV 和 Excel 表格
 zh: BibTeX 参考文献（.bib）也可转换为表格，电话录音（.gsm）可转换为 MP3、WAV 等
+zh: DVD 图形字幕（.idx 和 .sub）可识别为文字并转换为 SRT 等格式（需要文字识别引擎）
+zh: 可把一张图片和一个音频文件合成视频
 zh: 如果批量转换中途 Filee 或电脑意外关闭，可在“首页”继续转换剩下的文件
 zh: 电子发票（XRechnung、Peppol 的 .xml）可转换为 PDF、Word 和 Excel
 zh: MusicXML 乐谱（.musicxml、.mxl）可转换为 MIDI
@@ -156,6 +162,10 @@ zh: 封面工具可更换或移除 MP3、M4A 和 FLAC 歌曲的封面图片，�
 
 - **YouTube captions (`.sbv`)** (by @tamdt131005, #2057) convert to SRT, VTT and the other subtitle formats.
 
+- **DVD rips' subtitles (`.idx` with `.sub`)** (by @clean99, #2057). VobSub subtitles are pictures; Filee reads them
+  with text recognition (OCR) and writes SRT, ASS, VTT and the other subtitle formats. Drop the `.idx`, with the `.sub`
+  of the same name next to it.
+
 - **Camera previews (`.lrv`)** (#2570). The small videos GoPro and Insta360 cameras save next to each recording open
   like MP4.
 
@@ -191,6 +201,9 @@ zh: 封面工具可更换或移除 MP3、M4A 和 FLAC 歌曲的封面图片，�
   colour stays as it is, also on a black-and-white preset. Filee keeps its own copy of the logo, so the preset works
   from the donut, watch folders and the command line. A preset shared in the gallery comes without the logo, and
   you choose your own. PDFs keep their own text watermark.
+
+- **Picture + audio to video** (by @YusufMntm, #2562). Drop one picture and one audio file on the new preset, and get a
+  video as long as the sound, for a song or a podcast on a video site. It's in the palette.
 
 - **Convert STEP models (.step, .stp)** (by @thegr8dooma, #793) to STL, 3MF, OBJ, PLY, GLB, glTF, SMD, a picture or
   PDF. Install Mayo under Settings → Engines on Windows x64, Windows 11 on ARM, or Linux x64 and ARM64.
