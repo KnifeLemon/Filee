@@ -460,7 +460,46 @@ public class EmbroideryStrictTests
         var pattern = PatternOf(points.ToArray(),
             [new EmbroideryThread("#ff0000"), new EmbroideryThread("#00ff00"), new EmbroideryThread("#0000ff")]);
         var back = RoundTrip(id, pattern);
-        Assert.True(Width(back) is >= 580 and <= 750, $"{id} width {Width(back)}");
-        Assert.True(Height(back) is >= 920 and <= 1190, $"{id} height {Height(back)}");
+        Assert.InRange(Width(back), 580, 620);
+        Assert.InRange(Height(back), 930, 970);
+    }
+
+    [Theory]
+    [MemberData(nameof(AllIds))]
+    public void Forty_Random_Designs_With_Long_Color_Change_Moves_Keep_Their_Size(string id)
+    {
+        for (var seed = 1; seed <= 40; seed++)
+        {
+            var rng = new Random(seed * 7919);
+            var colors = 2 + seed % 3;
+            var points = new List<(int X, int Y, EmbroideryCommand Command)>();
+            int x = 0, y = 0;
+            for (var c = 0; c < colors; c++)
+            {
+                if (c > 0)
+                {
+                    x = rng.Next(-400, 401);
+                    y = rng.Next(-500, 501);
+                    points.Add((x, y, EmbroideryCommand.ColorChange));
+                }
+                var stitches = 10 + rng.Next(25);
+                for (var i = 0; i < stitches; i++)
+                {
+                    x = Math.Clamp(x + rng.Next(-45, 46), -600, 600);
+                    y = Math.Clamp(y + rng.Next(-45, 46), -700, 700);
+                    points.Add((x, y, EmbroideryCommand.Stitch));
+                }
+            }
+            points.Add((x, y, EmbroideryCommand.End));
+            var threads = Enumerable.Range(0, colors)
+                .Select(i => new EmbroideryThread(EmbroideryHelpers.DefaultThreadColors[i % EmbroideryHelpers.DefaultThreadColors.Length]))
+                .ToList();
+            var design = PatternOf(points.ToArray(), threads);
+            var back = RoundTrip(id, design);
+            var dw = Math.Abs(Width(back) - Width(design));
+            var dh = Math.Abs(Height(back) - Height(design));
+            Assert.True(dw <= 20, $"{id} seed {seed}: width {Width(back):0.#} vs {Width(design):0.#} (diff {dw / 10:0.#} mm)");
+            Assert.True(dh <= 20, $"{id} seed {seed}: height {Height(back):0.#} vs {Height(design):0.#} (diff {dh / 10:0.#} mm)");
+        }
     }
 }

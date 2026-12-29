@@ -239,10 +239,10 @@ public class EmbroideryConversionTests(EngineFixture fx) : IClassFixture<EngineF
         Assert.Empty(job.Outputs);
     }
 
+    public static IEnumerable<object[]> AllEmbroideryIds() => EmbroideryCatalog.AllIds.Select(id => new object[] { id });
+
     [Theory]
-    [InlineData("dst")]
-    [InlineData("jef")]
-    [InlineData("pes")]
+    [MemberData(nameof(AllEmbroideryIds))]
     public void A_design_is_not_turned_upside_down(string format)
     {
         // The letter F: its long bar is at the top, where Y is largest.
