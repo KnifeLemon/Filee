@@ -2040,7 +2040,12 @@ public class RenderTests
         Assert.True(vm.ShowPdfCompression);
         Assert.True(vm.ShowPdfCompressionOptions);
         Assert.Equal(Filee.Core.Presets.PdfCompression.Ebook, vm.CompressionLevel.Value);
-        Assert.Equal(["None", "Screen", "Ebook", "Print"], vm.CompressionLevels.Select(c => c.Value.ToString()));
+        Assert.Equal(["None", "Screen", "Ebook", "Print", "Pages"], vm.CompressionLevels.Select(c => c.Value.ToString()));
+        // Only "Pages as pictures" loses the text, and its hint says so (#2405).
+        var hint = vm.PdfCompressionHint;
+        vm.CompressionLevel = vm.CompressionLevels[^1];
+        Assert.NotEqual(hint, vm.PdfCompressionHint);
+        vm.CompressionLevel = vm.CompressionLevels.Single(c => c.Value == Filee.Core.Presets.PdfCompression.Ebook);
         var window = new PresetEditorWindow { DataContext = vm, Height = 900 };
         window.Show();
         Pump();

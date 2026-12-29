@@ -1080,7 +1080,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
 
     [ObservableProperty] private int _groupSize;
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowPdfCompressionOptions))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowPdfCompressionOptions), nameof(PdfCompressionHint))]
     private Choice<PdfCompression> _compressionLevel;
 
     [ObservableProperty] private bool _compressWithGhostscript;
@@ -1526,6 +1526,8 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         && (TargetId == BuiltInData.SameAsSource || AskedCompression.LossyImageTargets.Contains(TargetId));
     public bool ShowAskCompressionMedia => !IsTool && ShowMediaQuality && !_original.JoinsIntoOneMedia && !_original.EncodesFrameSequence;
     public bool ShowAskCompressionPdf => ShowPdfCompression && !Merge;
+
+    public string PdfCompressionHint => _loc[AskCompressionViewModel.HintKey(CompressionLevel.Value)];
 
     /// <summary>Compression is for PDF → PDF; Ghostscript and metadata only matter while it is on.</summary>
     public bool ShowPdfCompression => TargetId == "pdf" && !Recognizes;

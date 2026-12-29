@@ -201,6 +201,48 @@ public class PdfCompressionTests(EngineFixture fx) : IClassFixture<EngineFixture
         }
     }
 
+    [Fact]
+    public async Task Pages_as_pictures_turns_each_page_into_one_jpeg()
+    {
+        var source = Path.Combine(fx.NewFolder(), "drawing.pdf");
+        using (var document = new PdfDocument())
+        {
+            var random = new Random(3);
+            foreach (var turn in new[] { 0, 90 })
+            {
+                var page = document.AddPage();
+                (page.Width, page.Height) = (XUnit.FromPoint(595), XUnit.FromPoint(842));
+                using (var graphics = XGraphics.FromPdfPage(page))
+                {
+                    // Short strokes on white, like a drawing: a lot of path data, little ink.
+                    double Near(double at) => at + random.NextDouble() * 12;
+                    for (var i = 0; i < 3000; i++)
+                    {
+                        var (x, y) = (60 + random.NextDouble() * 120, 60 + random.NextDouble() * 120);
+                        graphics.DrawBezier(XPens.DarkBlue, x, y, Near(x), Near(y), Near(x), Near(y), Near(x), Near(y));
+                    }
+                }
+                page.Rotate = turn;
+            }
+            document.Save(source);
+        }
+
+        var job = await fx.ConvertAsync([source], Compress(PdfCompression.Pages));
+
+        AssertDone(job);
+        var output = job.Outputs.Single();
+        Assert.True(new FileInfo(output).Length < new FileInfo(source).Length / 2, $"{new FileInfo(output).Length} of {new FileInfo(source).Length}");
+        using var result = PdfReader.Open(output, PdfDocumentOpenMode.Import);
+        // The size each page shows: the second one is turned.
+        Assert.Equal([(595, 842), (842, 595)], result.Pages.Cast<PdfPage>().Select(p => (Math.Round(p.Width.Point), Math.Round(p.Height.Point))));
+        // 100 dpi.
+        var widths = ImagesOf(result).Select(i => i.Elements.GetInteger("/Width")).Order().ToList();
+        Assert.Equal(2, widths.Count);
+        Assert.InRange(widths[0], 825, 828);
+        Assert.InRange(widths[1], 1168, 1171);
+        Assert.All(ImagesOf(result), i => Assert.Equal("/DCTDecode", i.Elements.GetName("/Filter")));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)] // the file claims 60000 x 60000 pixels: seen in its header, so it isn't decoded and stays

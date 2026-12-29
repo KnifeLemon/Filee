@@ -178,6 +178,10 @@ zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他�
 - **Pick up an interrupted batch** (by @itzsaad09, #2399). When Filee or the computer stopped in the middle of a batch,
   **Home** shows a card with the files that weren't converted yet. **Resume** converts them, or dismiss the card.
 
+- **Compress PDF can turn pages into pictures** (by @cre8ive-marketing, #2405). The new level *Pages as pictures* makes
+  each page one picture at 100 dpi, for brochures and drawings the other levels hardly shrink: a 12.4 MB brochure
+  became 2.0 MB. The text can't be selected or searched afterwards, and links and form fields are gone.
+
 ### Fixes
 
 - **The shortcut takes every selected file** (#2509). In File Explorer, **Ctrl + Alt + Space** also deselected the
