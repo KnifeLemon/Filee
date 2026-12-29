@@ -30,6 +30,23 @@
   </Window.Resources>
 
   <Window.Styles>
+    <!-- The picture and its hint keep clear of Clean's card (CleanPanel: 300 wide, 14 from the edge). The canvas is always
+         left to right, so in Arabic, where the card is on the left, it needs the room on the other side. -->
+    <Style Selector="c|HideCanvas">
+      <Setter Property="ImagePadding" Value="36,70,36,118" />
+    </Style>
+    <Style Selector="c|HideCanvas.clean">
+      <Setter Property="ImagePadding" Value="36,70,328,118" />
+    </Style>
+    <Style Selector="Window[FlowDirection=RightToLeft] c|HideCanvas.clean">
+      <Setter Property="ImagePadding" Value="328,70,36,118" />
+    </Style>
+    <Style Selector="Border#EmptyHint">
+      <Setter Property="Margin" Value="36,70,36,118" />
+    </Style>
+    <Style Selector="Border#EmptyHint.clean">
+      <Setter Property="Margin" Value="36,70,328,118" />
+    </Style>
     <!-- The frame of the window; none when maximized -->
     <Style Selector="Border#Shell">
       <Setter Property="Margin" Value="12" />
@@ -194,21 +211,20 @@
           BoxShadow="{DynamicResource CardShadow}">
     <Grid x:Name="Stage">
       <!-- The picture, the frames and the backdrop -->
-      <c:HideCanvas x:Name="Canvas"
+      <c:HideCanvas x:Name="Canvas" Classes.clean="{Binding IsClean}"
                     SourceImage="{Binding PreviewImage}"
                     CoverImage="{Binding CoverImage}"
                     BlurCoverImage="{Binding BlurCoverImage}"
                     Areas="{Binding Areas}"
                     PixelSize="{Binding PixelSize}"
-                    ImagePadding="36,70,36,118"
                     AccentBrush="{DynamicResource AccentBrush}"
                     StageBrush="{DynamicResource PageBrush}"
                     ChipBackground="{DynamicResource SurfaceBrush}"
                     ChipForeground="{DynamicResource TextPrimaryBrush}" />
 
       <!-- A picture without frames: what to do, in the middle of the picture (it never takes a click) -->
-      <Border x:Name="EmptyHint" Classes="float" Classes.shown="{Binding ShowEmptyHint}" IsHitTestVisible="False"
-              HorizontalAlignment="Center" VerticalAlignment="Center" Margin="36,70,36,118" Padding="8,7,16,7" MaxWidth="460">
+      <Border x:Name="EmptyHint" Classes="float" Classes.shown="{Binding ShowEmptyHint}" Classes.clean="{Binding IsClean}" IsHitTestVisible="False"
+              HorizontalAlignment="Center" VerticalAlignment="Center" Padding="8,7,16,7" MaxWidth="460">
         <StackPanel Orientation="Horizontal" Spacing="10">
           <Border Width="28" Height="28" CornerRadius="999" Background="{DynamicResource AccentSoftBrush}" VerticalAlignment="Center">
             <PathIcon Width="13" Height="13" Data="{StaticResource Icon.Pixelate}" Foreground="{DynamicResource AccentBrush}" />

@@ -187,6 +187,9 @@ zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他�
 - **Linux: the first donut opens at the cursor** (by @hemanthexe, #1905). On Hyprland, the
   first donut after Filee started could open in the top left corner of the screen.
 
+- **Clean: the settings no longer cover the picture** (by @cre8ive-marketing, #2636). The picture now keeps clear of the
+  card with **Auto**, **Manual** and **Shrink to**, so every part of it can be seen and boxed.
+
 ## 2.8.0
 
 <!-- update

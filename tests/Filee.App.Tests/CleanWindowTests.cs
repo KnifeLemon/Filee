@@ -6,6 +6,7 @@ using System.IO;
 using Avalonia;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Filee.App.Controls;
 using Filee.App.Services;
 using Filee.App.ViewModels;
@@ -19,6 +20,7 @@ using Filee.Core.Settings;
 using Filee.Core.Shrink;
 using ImageMagick;
 using static Filee.App.Tests.RenderTests;
+using Border = Avalonia.Controls.Border;
 
 namespace Filee.App.Tests;
 
@@ -148,6 +150,30 @@ public class CleanWindowTests
             vm.FindCommand.Execute(null);
             WaitFor(() => !vm.IsFinding && vm.Findings.Count == 2);
             Assert.Equal(1, ocr.Reads);
+        });
+    }
+
+    [AvaloniaTheory]
+    [InlineData("en", CleanMode.Manual, 1040, 720)]
+    [InlineData("en", CleanMode.Auto, 680, 500)]
+    [InlineData("ar", CleanMode.Manual, 1040, 720)] // the card is on the left
+    [InlineData("ar", CleanMode.Auto, 680, 500)]
+    public void The_card_leaves_the_whole_picture_free(string language, CleanMode mode, double width, double height)
+    {
+        WithWindow(language, mode, (window, vm, _, _) =>
+        {
+            window.Width = width;
+            window.Height = height;
+            Dispatcher.UIThread.RunJobs();
+            var card = window.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "CleanPanel");
+            Assert.True(card.IsEffectivelyVisible);
+            var canvas = window.HideCanvas;
+            Rect InWindow(Visual visual, Rect place) => place.TransformToAABB(visual.TransformToVisual(window)!.Value);
+            var picture = InWindow(canvas, canvas.CalculateImageBounds());
+            var panel = InWindow(card, new Rect(card.Bounds.Size));
+            Assert.False(picture.Intersects(panel), $"picture {picture}, card {panel}");
+            Assert.True(picture.Width > 250, $"picture {picture}");
+            Save(window, $"clean-card-{language}-{mode}-{width}.png");
         });
     }
 
