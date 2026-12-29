@@ -29,6 +29,8 @@ ko: 셀을 넘치는 긴 글이나 이모지가 있어도 PDF의 표가 워드�
 ko: 우르두어 PDF를 워드나 텍스트로 변환해도 단어 사이 띄어쓰기가 그대로 남아요
 ko: 우르두어 PDF를 워드나 텍스트로 변환해도 글자 순서가 거꾸로 뒤집히지 않아요
 ko: 인쇄용 PDF의 CMYK 색이 JPG와 TIFF에서 그대로 유지돼요
+ko: 엑셀 파일에서 5로 끝나는 숫자를 엑셀과 똑같이 반올림해요 (2.5 → 3)
+ko: 꽉 찬 PDF 쪽을 워드로 바꿀 때 마지막 부분이 다음 쪽으로 밀리는 일이 줄었어요
 ko: DPX 이미지와 Y4M, IVF, NUT 동영상을 열고 저장하고, OpenRaster 그림(.ora)을 열 수 있어요
 ko: 리눅스 Hyprland에서 Filee를 켠 뒤 처음 여는 도넛이 화면 구석이 아니라 커서 위치에 열려요
 ko: 맥 파인더 메뉴로 도넛을 열 때 화면 왼쪽 위가 아니라 커서 위치에 열려요
@@ -59,6 +61,8 @@ en: Tables in a PDF stay tables in Word when a cell holds emoji or text too long
 en: Urdu PDFs keep the spaces between words when converted to Word or text
 en: Urdu PDFs no longer come out backwards when converted to Word or text
 en: CMYK colours of print PDFs stay as they are in JPG and TIFF
+en: Numbers in Excel files that end in 5 are rounded as Excel shows them, no longer one too low
+en: The end of a full PDF page slips onto the next page in Word less often
 en: Opens and saves DPX pictures and Y4M, IVF and NUT videos, and opens OpenRaster art (.ora)
 en: On Linux with Hyprland, the first donut after Filee starts opens at the cursor, not in the corner of the screen
 en: On Macs, the donut from Finder's menu opens at the pointer, not in the corner of the screen
@@ -77,6 +81,7 @@ en: After a crash in the middle of a batch, Home offers to convert the files tha
 en: Electronic invoices (XRechnung and Peppol .xml) convert to PDF, Word and Excel
 en: MusicXML sheet music (.musicxml, .mxl) converts to MIDI
 en: On Windows too, a shortcut can convert the files or picture you copied (turn it on in Settings → Shortcuts)
+en: Embroidery designs convert between 52 machine formats, with six popular formats in the Embroidery folder
 en: The shortcut for selected files works in other file managers such as RustyFiles and Total Commander (Windows, turn it on in Settings)
 en: Phone HDR videos keep their colours as H.264, GIF or WebP, if your FFmpeg has zscale. Existing presets do this too; video presets have a choice under Video colour
 en: Cover art changes or removes the cover picture of MP3, M4A and FLAC songs without touching tags, lyrics, chapters or the sound
@@ -89,6 +94,8 @@ zh: 单元格里有表情符号或过长文字时，PDF 中的表格转换到 Wo
 zh: 乌尔都语 PDF 转换为 Word 或文本时会保留词语之间的空格
 zh: 乌尔都语 PDF 转换为 Word 或文本时，文字顺序不再颠倒
 zh: 印刷用 PDF 的 CMYK 颜色在 JPG 和 TIFF 中保持不变
+zh: Excel 文件中以 5 结尾的数字按 Excel 的方式四舍五入，不再偏小
+zh: 排满的 PDF 页面转换为 Word 后，末尾内容滑到下一页的情况减少了
 zh: 可打开和保存 DPX 图片以及 Y4M、IVF、NUT 视频，并可打开 OpenRaster 图画（.ora）
 zh: 在 Linux 的 Hyprland 上，启动 Filee 后第一次打开的圆环会出现在光标处，而不是屏幕角落
 zh: 在 Mac 上，从访达菜单打开的圆环会出现在光标处，而不是屏幕左上角
@@ -113,6 +120,13 @@ zh: 封面工具可更换或移除 MP3、M4A 和 FLAC 歌曲的封面图片，�
 -->
 
 ### New formats
+
+- **Embroidery designs convert between 52 machine formats** (by @Fahad090NP, #397). On top of DST, JEF and PES,
+  Filee now reads and writes 49 more embroidery formats, including DSB, DSZ, EXP, HUS, PEC, SEW, TBF, U01, VP3,
+  VP4 and XXX. The Embroidery donut has an **Embroidery Formats** folder with nine popular targets (DST, JEF, PES,
+  EXP, VP3, HUS, PEC, XXX, SEW); hold the modifier key and move outward to choose one. The folder is called
+  **Embroidery** on the donut. When every selected file is already in one format, that format is left out of the donut.
+  If you already use Filee, your donut stays as it is; add the folder from the palette.
 
 - **OpenRaster layered art (`.ora`)** (by @clean99, #2057). Layered artwork saved by Krita, MyPaint or GIMP opens as
   its merged picture (`mergedimage.png`), so it converts to PNG, JPG, PDF and the other image formats as its editor
@@ -200,7 +214,8 @@ zh: 封面工具可更换或移除 MP3、M4A 和 FLAC 歌曲的封面图片，�
   you choose your own. PDFs keep their own text watermark.
 
 - **Picture + audio to video** (by @YusufMntm, #2562). Drop one picture and one audio file on the new preset, and get a
-  video as long as the sound, for a song or a podcast on a video site. It's in the palette.
+  video as long as the sound, for a song or a podcast on a video site. In a new installation it's on the donut for
+  mixed files; in an existing one, add it from the palette.
 
 - **Convert STEP models (.step, .stp)** (by @thegr8dooma, #793) to STL, 3MF, OBJ, PLY, GLB, glTF, SMD, a picture or
   PDF. Install Mayo under Settings → Engines on Windows x64, Windows 11 on ARM, or Linux x64 and ARM64.
@@ -249,6 +264,9 @@ zh: 封面工具可更换或移除 MP3、M4A 和 FLAC 歌曲的封面图片，�
   downloads for Windows and Linux, Debian's and Ubuntu's packages, and `ffmpeg-full` from Homebrew on a Mac. With
   another FFmpeg the video converts as before and the log says so.
 
+- **A disc icon for your slices** (by @Jayant8-crypto, #2616). Search for `iso`, `disc`, `cd` or `dvd` in a preset's icon
+  picker, for example for **ISO image**. The icons of existing presets stay as they are.
+
 ### Fixes
 
 - **The preview of Cut a clip keeps the sound in place after a gap** (by @clean99, #2096). In a video whose sound skips
@@ -269,6 +287,18 @@ zh: 封面工具可更换或移除 MP3、M4A 和 FLAC 歌曲的封面图片，�
 - **Conversions no longer stop until Filee is restarted**. When a program such as a virus scanner held Filee's history
   file, or the disk was full, just as a conversion ended, every conversion after it waited forever. They now run, and
   only that one entry is missing from the history.
+
+- **Numbers in XLSX and XLS files are rounded as Excel shows them** (by @MaxUaLLM). A number ending in 5 often came out
+  one too low in CSV, PDF, Word and the other outputs: 2.5 without decimals became 2 and 1.005 with two decimals became
+  1.00, where Excel shows 3 and 1.01. Formats that hide negative numbers or zeros (`0.00;;`) now hide them, too.
+
+- **A full PDF page keeps to one page in Word more often** (by @zl2237, #2624). Every line could take a little more room in Word than in
+  the PDF, so on a page filled to the bottom the last table or paragraph slipped onto the next page. On such pages,
+  lines now keep the PDF's exact distance. Lines with letters that need more room, such as accented capitals set
+  tight, Arabic or Thai, stay flexible, so nothing is cut off, and pages with room at the bottom are unchanged.
+
+- **Vietnamese: more natural texts** (by @ngan18030700-cpu). About 250 texts are reworded, and one word is used for
+  each term.
 
 - **Compress PDF makes drawings smaller** (by @cre8ive-marketing, #2405). Design programs write the curves of a
   drawing with up to 6 decimals, which is most of the size of a brochure of vector art, and Compress PDF left them as

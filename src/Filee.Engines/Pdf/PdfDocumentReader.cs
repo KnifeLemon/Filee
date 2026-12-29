@@ -1064,13 +1064,18 @@ internal sealed partial class PdfDocumentReader
                 foreach (var item in floats)
                     blocks.Add(FloatPictureParagraph(item, page, item.OnTable ? "IN_FRONT_OF_TEXT" : "BEHIND_TEXT"));
                 Item? previous = null;
+                // A page packed to the bottom: the flow of a Word processor takes a little more room than the PDF
+                // (every line at least its distance, nothing takes the surplus back), so the page's last block
+                // slips onto the next page. Its text lines get their exact distance, enough for the font whenever
+                // the PDF's distance is; rows, pictures and lines taller than their distance stay as they are (#2624).
+                var packed = page.Items.Count > 0 && page.Items.Min(i => i.Bottom) <= bottom + 18;
                 foreach (var item in page.Items)
                 {
                     if (floats.Contains(item))
                         continue;
                     blocks.Add(item.IsPicture ? PictureParagraph(item, previous)
-                        : item.IsTable ? TableBlock(item, lineRatio)
-                        : TextParagraph(item, previous, headingLevels, lineRatio));
+                        : item.IsTable ? TableBlock(item, lineRatio, packed)
+                        : TextParagraph(item, previous, headingLevels, lineRatio, packed));
                     previous = item;
                 }
                 if (blocks.Count == first)
@@ -1205,7 +1210,12 @@ internal sealed partial class PdfDocumentReader
     }
 
     /// <param name="leaders">A table-of-contents entry's dot leader becomes a tab with a dot leader; off, the dots stay text (slides).</param>
-    private static HParagraph TextParagraph(Item item, Item? previous, Dictionary<double, int> headingLevels, double lineRatio, bool leaders = true)
+    /// <param name="packed">
+    /// The page is full to the bottom (#2624): the lines get their exact distance from the PDF, so the page keeps the
+    /// PDF's height in Word — but only where that distance holds the font (a taller line keeps "at least", so nothing
+    /// is cut off).
+    /// </param>
+    private static HParagraph TextParagraph(Item item, Item? previous, Dictionary<double, int> headingLevels, double lineRatio, bool packed = false, bool leaders = true)
     {
         var size = item.Size;
         var paragraph = new HParagraph();
@@ -1256,19 +1266,42 @@ internal sealed partial class PdfDocumentReader
         }
 
         var pitch = item.Lines.Count >= 2 ? Pitch(item) : size * lineRatio;
+        // Exact only where the PDF's distance holds the letters: Word cuts off what sticks out of an exact line, so a
+        // line without that room keeps "at least". A single line takes the document's typical distance.
+        var exact = packed && item.Lines.SelectMany(l => l.Words).All(w => pitch >= w.Size * RoomForLetters(w.Text));
         paragraph.Format = new HParaFormat(
             Align: align,
             Left: start,
             FirstLine: firstLine,
             Tabs: tabs.Count > 0 ? tabs : null,
-            Before: SpaceBefore(item, previous, lineRatio),
+            Before: SpaceBefore(item, previous, exact ? pitch / size : lineRatio),
             After: 0,
             // "At least" the PDF's line distance: close to the original and never cuts off a larger font.
-            LineSpacing: new HLineSpacing(HLineSpacingKind.AtLeast, Hwp(Math.Clamp(pitch, size, size * 3))),
+            LineSpacing: exact
+                ? new HLineSpacing(HLineSpacingKind.Fixed, Hwp(Math.Clamp(pitch, size, size * 3)))
+                : new HLineSpacing(HLineSpacingKind.AtLeast, Hwp(Math.Clamp(pitch, size, size * 3))),
             RightToLeft: rightToLeft ? true : null);
         paragraph.MarkFormat = new HCharFormat(Size: (int)(Math.Round(size * 2) * 50));
         Runs(item, paragraph.Inlines, rightToLeft, leaders);
         return paragraph;
+    }
+
+    /// <summary>
+    /// The line distance, in font sizes, in which Word shows this text whole: 1 for plain Latin letters, more for
+    /// letters that reach higher (accented capitals, Chinese, Japanese and Korean), and none is sure to be enough for
+    /// scripts that stack marks (Arabic, Thai, the Indic scripts), which depends on the font.
+    /// </summary>
+    internal static double RoomForLetters(string text)
+    {
+        var room = 1.0;
+        foreach (var c in text)
+        {
+            if (c is (>= '\u0590' and < '\u10A0') or (>= '\u1780' and < '\u18B0') or (>= '\uFB1D' and < '\uFE00') or (>= '\uFE70' and < '\uFEFF'))
+                return double.PositiveInfinity;
+            if (c >= '\u00C0' && char.IsLetter(c))
+                room = 1.15;
+        }
+        return room;
     }
 
     /// <summary>

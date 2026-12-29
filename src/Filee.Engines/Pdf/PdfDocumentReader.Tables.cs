@@ -581,7 +581,7 @@ internal sealed partial class PdfDocumentReader
     /// The table of a ruled table item: column widths and row heights from the PDF, each cell's text read like a page
     /// (paragraphs, alignment within the cell, fonts), borders and shading per cell.
     /// </summary>
-    private static HTable TableBlock(Item item, double lineRatio)
+    private static HTable TableBlock(Item item, double lineRatio, bool packed = false)
     {
         var grid = item.Table!;
         var padding = grid.Padding;
@@ -623,7 +623,7 @@ internal sealed partial class PdfDocumentReader
                 (part.ContainerLeft, part.ContainerRight) = (innerLeft, innerRight);
                 if (!part.IsPicture)
                 {
-                    hcell.Blocks.Add(TextParagraph(part, previous, noHeadings, lineRatio));
+                    hcell.Blocks.Add(TextParagraph(part, previous, noHeadings, lineRatio, packed));
                     previous = part;
                     continue;
                 }

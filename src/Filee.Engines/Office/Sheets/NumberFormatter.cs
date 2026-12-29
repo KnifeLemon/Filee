@@ -124,7 +124,7 @@ internal sealed class NumberFormatter(bool date1904 = false, CultureInfo? cultur
             return General(value);
         if (SystemDateTime(value, format!) is { } system)
             return system;
-        var code = EastAsianTokens(format!, ref value);
+        var code = EastAsianTokens(WithoutSystemDate(format!), ref value);
         if (Parse(code) is not { } parsed)
             return General(value);
         try
@@ -177,6 +177,20 @@ internal sealed class NumberFormatter(bool date1904 = false, CultureInfo? cultur
         {
             return null; // outside the culture's calendar
         }
+    }
+
+    /// <summary>
+    /// The pattern stored after [$-F800] or [$-x-sysdate], for when <see cref="SystemDateTime"/> has no long date:
+    /// ExcelNumberFormat would write the invariant culture's own long date instead of it. Other formats are unchanged.
+    /// </summary>
+    private static string WithoutSystemDate(string format)
+    {
+        foreach (var prefix in new[] { "[$-F800]", "[$-x-sysdate]" })
+        {
+            if (format.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                return format[prefix.Length..];
+        }
+        return format;
     }
 
     /// <summary>The date and time of a serial, rounded to the second as Excel shows it; null outside 1900–9999.</summary>
