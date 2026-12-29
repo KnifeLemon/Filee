@@ -108,4 +108,50 @@ public class EmbroideryDetectionTests
             Directory.Delete(dir, true);
         }
     }
+
+    [Theory]
+    [MemberData(nameof(SharedExtensions))]
+    public void Small_Designs_With_Early_Color_Changes_And_Ends_Are_Detected(string extension, string codecId, string expectedId)
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "filee-emb-small-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var rng = new Random(42);
+            for (var sample = 0; sample < 40; sample++)
+            {
+                var stitchCount = 4 + sample % 24;
+                var data = new float[(stitchCount + 2) * EmbroideryHelpers.StitchStride];
+                int x = 0, y = 0, pos = 0;
+                var colorAt = Math.Max(1, stitchCount / 2);
+                for (var i = 0; i < stitchCount; i++)
+                {
+                    x += rng.Next(-40, 41);
+                    y += rng.Next(-40, 41);
+                    data[pos++] = x;
+                    data[pos++] = y;
+                    data[pos++] = (int)EmbroideryCommand.Stitch;
+                    if (i == colorAt)
+                    {
+                        data[pos++] = x;
+                        data[pos++] = y;
+                        data[pos++] = (int)EmbroideryCommand.ColorChange;
+                    }
+                }
+                data[pos++] = x;
+                data[pos++] = y;
+                data[pos++] = (int)EmbroideryCommand.End;
+                var pattern = new EmbroideryPattern(data, pos / EmbroideryHelpers.StitchStride,
+                    [new EmbroideryThread("#FF0000"), new EmbroideryThread("#0000FF")]);
+
+                var path = Path.Combine(dir, $"small-{sample}.{extension}");
+                File.WriteAllBytes(path, EmbroideryCatalog.Write(codecId, pattern));
+                Assert.Equal(expectedId, FormatRegistry.Detect(path)?.Id);
+            }
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
 }

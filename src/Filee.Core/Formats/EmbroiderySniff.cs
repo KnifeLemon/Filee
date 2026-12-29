@@ -106,13 +106,26 @@ internal static class EmbroiderySniff
         if (length < 14 || head.Length < 14 || head[0] != 0x83 || head[1] != 0)
             return false;
         var checkedRecords = 0;
+        var ended = false;
         for (var pos = 4; pos + 3 < head.Length && checkedRecords < 64; pos += 4)
         {
-            if (head[pos + 1] != 0 || head[pos] is not (0x81 or 0x82 or 0x83 or 0x84 or 0x1f))
+            var ctrl = head[pos];
+            if (head[pos + 1] != 0 || ctrl is not (0x81 or 0xa1 or 0xc1 or 0xe1 or 0x82 or 0x83 or 0x84 or 0x1f))
                 return false;
             checkedRecords++;
+            if (ctrl == 0x1f)
+            {
+                if (head.Length == length)
+                {
+                    for (var tail = pos + 4; tail < head.Length; tail++)
+                        if (head[tail] != 0)
+                            return false;
+                }
+                ended = true;
+                break;
+            }
         }
-        return checkedRecords >= 4;
+        return (ended && checkedRecords >= 2) || checkedRecords >= 4;
     }
 
     private static readonly byte[] CsdSignature = [0x7c, 0x4b, 0xc3, 0x74, 0xe1, 0xc8, 0x53, 0xa4];
@@ -121,33 +134,60 @@ internal static class EmbroiderySniff
     private static bool Csd(byte[] head) =>
         head.Length >= 8 && head.AsSpan(0, 8).SequenceEqual(CsdSignature);
 
-    // Barudan DAT: every third byte is a control record with bit 7 set and a low command of 0..0x17.
+    // Barudan DAT: every third byte is a control record with bit 7 set and a low command of 0..0x18 (0x18 is End).
     private static bool Barudan(byte[] head, long length)
     {
         if (length < 12 || length % 3 != 0 || (head[0] & 0x80) == 0)
             return false;
         var checkedRecords = 0;
+        var hasStitch = false;
+        var ended = false;
         for (var pos = 0; pos + 2 < head.Length && checkedRecords < 64; pos += 3)
         {
-            if ((head[pos] & 0x80) == 0 || (head[pos] & 0x1f) > 0x17)
+            var ctrl = head[pos];
+            var cmd = ctrl & 0x1f;
+            if ((ctrl & 0x80) == 0 || cmd > 0x18)
                 return false;
+            if (cmd == 0x18)
+            {
+                if (head[pos + 1] != 0 || head[pos + 2] != 0)
+                    return false;
+                if (head.Length == length)
+                {
+                    for (var tail = pos + 3; tail < head.Length; tail++)
+                        if (head[tail] != 0)
+                            return false;
+                }
+                checkedRecords++;
+                ended = true;
+                break;
+            }
+            hasStitch |= cmd is 0x00 or 0x02 or 0x04;
             checkedRecords++;
         }
-        return checkedRecords >= 4;
+        return (ended && hasStitch && checkedRecords >= 2) || checkedRecords >= 4;
     }
 
-    // DST-family records share the low two bits of the third byte; control commands occupy the upper bits.
-    private static bool DstRecord(byte b2) =>
-        (b2 & 0x03) == 0x03 && (b2 & 0xf3) is not (0xf3 or 0xc3 or 0x43);
+    // DST-family records always set the low two bits of the third byte (stitch, jump, colour change 0xC3,
+    // sequin mode 0x43, and end 0xF3).
+    private static bool DstRecord(byte b2) => (b2 & 0x03) == 0x03;
 
     private static bool DstRecords(byte[] head, int start, int count)
     {
-        if (head.Length < start + count * 3)
+        if (head.Length < start + 6)
             return false;
-        for (var i = 0; i < count; i++)
-            if (!DstRecord(head[start + i * 3 + 2]))
+        var checkedRecords = 0;
+        for (var i = 0; i < count && start + i * 3 + 2 < head.Length; i++)
+        {
+            var pos = start + i * 3;
+            var b2 = head[pos + 2];
+            if (!DstRecord(b2))
                 return false;
-        return true;
+            checkedRecords++;
+            if ((b2 & 0xf3) == 0xf3)
+                return head[pos] == 0 && head[pos + 1] == 0 && checkedRecords >= 2;
+        }
+        return checkedRecords >= count;
     }
 
     // EXY / E00-E02: zero-filled 256-byte header followed by DST records.
@@ -190,11 +230,21 @@ internal static class EmbroiderySniff
     private static bool DszAfterZeroHeader(byte[] head, long length, int headerSize)
     {
         if (length <= headerSize + 3 || !ZeroFilled(head, headerSize) ||
-            head.Length < headerSize + 12)
+            head.Length < headerSize + 6)
             return false;
+        var checkedRecords = 0;
         for (var i = 0; i < 4; i++)
-            if (!DszRecord(head[headerSize + i * 3 + 2]))
+        {
+            var pos = headerSize + i * 3;
+            if (pos + 2 >= head.Length)
                 return false;
+            var ctrl = head[pos + 2];
+            if (ctrl == 0x90 && head[pos] == 0 && head[pos + 1] == 0 && pos + 3 < head.Length && head[pos + 3] == 0x1a)
+                return checkedRecords >= 1;
+            if (!DszRecord(ctrl))
+                return false;
+            checkedRecords++;
+        }
         return true;
     }
 
@@ -252,14 +302,21 @@ internal static class EmbroiderySniff
         if (length < 5 || (length - 2) % 3 != 0 || head.Length < 5 || head[0] != 0 || head[1] != 0)
             return false;
         var checkedRecords = 0;
+        var ended = false;
         for (var pos = 2; pos + 2 < head.Length && checkedRecords < 64; pos += 3)
         {
             var ctrl = head[pos + 2];
-            if ((ctrl & ~0x77) != 0 || (ctrl & 0x1f) is not (0x00 or 0x01 or 0x02 or 0x11))
+            var cmd = ctrl & 0x1f;
+            if ((ctrl & ~0x77) != 0 || cmd is not (0x00 or 0x01 or 0x02 or 0x11))
                 return false;
             checkedRecords++;
+            if (cmd == 0x11)
+            {
+                ended = true;
+                break;
+            }
         }
-        return checkedRecords >= 4;
+        return (ended && checkedRecords >= 2) || checkedRecords >= 4;
     }
 
     // Pfaff PCD: 0x32 0x?? 0x10 0x00 header, shared by our files and machine exports.
@@ -286,28 +343,46 @@ internal static class EmbroiderySniff
         while (start + 2 < head.Length && start < 9 && head[start] == 0 && head[start + 1] == 0 && head[start + 2] == 0)
             start += 3;
         var checkedRecords = 0;
+        var hasStitch = false;
+        var ended = false;
         for (var pos = start; pos + 2 < head.Length && checkedRecords < 64; pos += 3)
         {
-            if (!DstRecord(head[pos + 2]))
+            var b2 = head[pos + 2];
+            if (!DstRecord(b2))
                 return false;
             checkedRecords++;
+            if ((b2 & 0xf3) == 0xf3)
+            {
+                if (head[pos] != 0 || head[pos + 1] != 0)
+                    return false;
+                ended = true;
+                break;
+            }
+            if ((b2 & 0x83) == 0x03 && (b2 & 0x43) != 0x43)
+                hasStitch = true;
         }
-        return checkedRecords >= 4;
+        return (ended && hasStitch && checkedRecords >= 2) || checkedRecords >= 4;
     }
 
     // Barudan U01: ASCII-padded 256-byte header followed by 0x80-prefixed three-byte records.
     private static bool U01(byte[] head, long length)
     {
-        if (length < 0x100 + 3 || (length - 0x100) % 3 != 0 || head.Length < 0x100 + 12 ||
+        if (length < 0x100 + 6 || (length - 0x100) % 3 != 0 || head.Length < 0x100 + 6 ||
             head[0] is not (0x20 or 0x30))
             return false;
-        for (var i = 0; i < 4; i++)
+        var checkedRecords = 0;
+        for (var i = 0; i < 4 && 0x100 + i * 3 + 2 < head.Length; i++)
         {
-            var ctrl = head[0x100 + i * 3];
-            if ((ctrl & 0x80) == 0 || (ctrl & 0x1f) > 0x18)
+            var pos = 0x100 + i * 3;
+            var ctrl = head[pos];
+            var cmd = ctrl & 0x1f;
+            if ((ctrl & 0x80) == 0 || cmd > 0x18)
                 return false;
+            checkedRecords++;
+            if (cmd == 0x18)
+                return head[pos + 1] == 0 && head[pos + 2] == 0 && checkedRecords >= 2;
         }
-        return true;
+        return checkedRecords >= 4;
     }
 
     // Zangs ZXY: three-byte header with stitch start distance, then signed three-byte records.
