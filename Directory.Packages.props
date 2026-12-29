@@ -59,12 +59,12 @@
     <PackageVersion Include="PdfPig" Version="0.1.16" />
     <PackageVersion Include="MimeKitLite" Version="4.18.1" />
     <PackageVersion Include="ACadSharp" Version="3.8.67" />
-    <PackageVersion Include="AngleSharp" Version="1.11.3" />
+    <PackageVersion Include="AngleSharp" Version="1.11.4" />
     <PackageVersion Include="YamlDotNet" Version="18.1.2" />
     <PackageVersion Include="Tomlyn" Version="2.11.6" />
     <!-- 6.2 no longer reads files an attachment only links to (ATTACH_BY_REFERENCE) and caps nested messages and
          stream sizes of untrusted .msg files; brings OpenMcdf (MPL-2.0), RtfPipe and UTF.Unknown (MPL-1.1). -->
-    <PackageVersion Include="MsgReader" Version="6.2.2" />
+    <PackageVersion Include="MsgReader" Version="6.2.3" />
     <PackageVersion Include="SharpGLTF.Core" Version="1.0.7" />
   </ItemGroup>
 
