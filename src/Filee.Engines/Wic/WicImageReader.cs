@@ -9,6 +9,7 @@
 
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using Filee.Engines.Magick;
 using ImageMagick;
 using static Filee.Engines.Wic.WicNative;
 
@@ -69,12 +70,13 @@ internal static class WicImageReader
             var count = decoder.GetFrameCount();
             if (count == 0)
                 throw new InvalidDataException("The TIFF holds no picture.");
-            if (!FitsBudget(PageSizes(decoder, count, cancellationToken)))
+            var pages = TiffPages.Of(path, checked((int)count));
+            if (!FitsBudget(PageSizes(decoder, pages, cancellationToken)))
                 throw new InvalidDataException("This TIFF is too large to convert.");
-            for (uint index = 0; index < count; index++)
+            foreach (var index in pages)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                images.Add(ReadFrame(factory, decoder, index));
+                images.Add(ReadFrame(factory, decoder, (uint)index));
             }
             cancellationToken.ThrowIfCancellationRequested();
             return images;
@@ -109,13 +111,13 @@ internal static class WicImageReader
     }
 
     /// <summary>The size of each page, from its header only: nothing is decoded.</summary>
-    private static IEnumerable<(uint Width, uint Height)> PageSizes(IWICBitmapDecoder decoder, uint count,
+    private static IEnumerable<(uint Width, uint Height)> PageSizes(IWICBitmapDecoder decoder, IReadOnlyList<int> pages,
         CancellationToken cancellationToken)
     {
-        for (uint index = 0; index < count; index++)
+        foreach (var index in pages)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var frame = decoder.GetFrame(index);
+            var frame = decoder.GetFrame((uint)index);
             uint width, height;
             try
             {

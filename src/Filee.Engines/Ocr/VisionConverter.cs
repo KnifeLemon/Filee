@@ -242,6 +242,7 @@ public sealed class VisionConverter : IConverter
         }
         using var frames = new MagickImageCollection();
         frames.Read(path, ImageReader.WithoutTiffLayers(new MagickReadSettings { FrameIndex = format == "tiff" ? null : 0u }));
+        TiffPages.Keep(path, frames);
         var index = 0;
         foreach (var frame in frames)
         {
