@@ -189,6 +189,10 @@ zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他�
   scans, the fronts and then the backs of the turned-over stack, together in page order. It needs exactly two files with
   the same number of pages and says so when they don't match.
 
+- **Header and footer on every page of a PDF** (by @cre8ive-marketing, #2298). A preset that makes PDFs can put a text at
+  the left, centre and right of the top and bottom of each page. `{page}`, `{pages}`, `{date}` and `{file}` are filled
+  in.
+
 ### Fixes
 
 - **The shortcut takes every selected file** (#2509). In File Explorer, **Ctrl + Alt + Space** also deselected the

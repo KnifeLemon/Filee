@@ -1,8 +1,9 @@
 // The last touch on a PDF a preset writes (PdfOptions.FinishesPdf): a watermark across every page, page numbers at
-// the bottom, and a password it opens with. Text is drawn as glyph outlines (GlyphOutlines, HarfBuzz), so any
+// the bottom, a header and a footer, and a password it opens with. Text is drawn as glyph outlines (GlyphOutlines, HarfBuzz), so any
 // language works with the fonts on the PC and no font is embedded; the password encrypts with AES-256.
 // Runs after whichever engine made the PDF (JobQueue), once for a merged PDF.
 
+using System.Globalization;
 using Filee.Core.Presets;
 using Filee.Engines.Fonts;
 using Filee.Engines.Vector;
@@ -20,10 +21,10 @@ internal static class PdfFinishing
     public const int MaxPasswordBytes = 127;
 
     /// <summary>
-    /// Rewrites <paramref name="path"/> cleaned up (PdfCleanUp), then with the watermark, page numbers and password
-    /// <paramref name="options"/> ask for.
+    /// Rewrites <paramref name="path"/> cleaned up (PdfCleanUp), then with the watermark, page numbers, header, footer
+    /// and password <paramref name="options"/> ask for.
     /// </summary>
-    public static void Finish(string path, PdfOptions options, CancellationToken ct)
+    public static void Finish(string path, PdfOptions options, string fileName, CancellationToken ct)
     {
         if (System.Text.Encoding.UTF8.GetByteCount(options.Password) > MaxPasswordBytes)
             throw new ArgumentException($"The PDF password is longer than {MaxPasswordBytes} bytes, so PDF readers couldn't open the file with it.");
@@ -31,7 +32,7 @@ internal static class PdfFinishing
         if (options.CleanUp)
         {
             PdfCleanUp.Clean(path, options.RemoveSignatures, ct);
-            if (string.IsNullOrWhiteSpace(options.Watermark) && !options.PageNumbers && options.Password.Length == 0)
+            if (string.IsNullOrWhiteSpace(options.Watermark) && !options.PageNumbers && !options.HasMarginText && options.Password.Length == 0)
                 return;
         }
         var finished = path + ".finished";
@@ -44,10 +45,20 @@ internal static class PdfFinishing
                 if (options.CleanUp)
                     document.Internals.Catalog.Elements.Remove("/Metadata");
                 var watermark = options.Watermark.Trim();
+                var date = DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
                 for (var i = 0; i < document.PageCount; i++)
                 {
                     ct.ThrowIfCancellationRequested();
-                    Stamp(document.Pages[i], glyphs, watermark, options.PageNumbers ? $"{i + 1} / {document.PageCount}" : null);
+                    var number = options.PageNumbers ? $"{i + 1} / {document.PageCount}" : "";
+                    // Page numbers and a footer in the middle share its place.
+                    var middle = string.Join("   ", new[] { Fill(options.FooterCenter), number }.Where(t => t.Length > 0));
+                    Stamp(document.Pages[i], glyphs, watermark,
+                        [Fill(options.HeaderLeft), Fill(options.HeaderCenter), Fill(options.HeaderRight)],
+                        [Fill(options.FooterLeft), middle, Fill(options.FooterRight)]);
+
+                    // The file's name last: what looks like a field in it stays as it is.
+                    string Fill(string text) => text.Trim().Replace("{pages}", $"{document.PageCount}").Replace("{page}", $"{i + 1}")
+                        .Replace("{date}", date).Replace("{file}", fileName);
                 }
                 if (options.Password.Length > 0)
                 {
@@ -74,9 +85,9 @@ internal static class PdfFinishing
     /// Draws the stamps on one page as it is shown: inside its crop box and the right way up for its /Rotate. The page
     /// is drawn on unturned (PDFsharp's own handling of turned pages puts the stamps elsewhere) and turned back.
     /// </summary>
-    private static void Stamp(PdfPage page, GlyphOutlines glyphs, string watermark, string? number)
+    private static void Stamp(PdfPage page, GlyphOutlines glyphs, string watermark, string[] header, string[] footer)
     {
-        if (watermark.Length == 0 && number is null)
+        if (watermark.Length == 0 && header.Concat(footer).All(t => t.Length == 0))
             return;
         var media = page.MediaBox;
         var crop = page.Elements.ContainsKey("/CropBox") ? page.CropBox : media;
@@ -107,8 +118,8 @@ internal static class PdfFinishing
             };
             if (watermark.Length > 0)
                 DrawWatermark(graphics, glyphs, watermark, shownWidth, shownHeight);
-            if (number is not null)
-                DrawPageNumber(graphics, glyphs, number, shownWidth, shownHeight);
+            DrawLine(graphics, glyphs, header, shownWidth, shownHeight, atTop: true);
+            DrawLine(graphics, glyphs, footer, shownWidth, shownHeight, atTop: false);
         }
         finally
         {
@@ -143,17 +154,38 @@ internal static class PdfFinishing
         graphics.Restore(state);
     }
 
-    /// <summary>"3 / 10" centred 10 mm above the bottom edge, 9 pt dark grey.</summary>
-    private static void DrawPageNumber(XGraphics graphics, GlyphOutlines glyphs, string text, double width, double height)
+    /// <summary>
+    /// The left, centre and right text of a header or footer, 9 pt dark grey, 10 mm from the edges ("3 / 10" is the
+    /// footer's centre). A text too wide for its part of the line is made smaller, so none runs into another.
+    /// </summary>
+    private static void DrawLine(XGraphics graphics, GlyphOutlines glyphs, string[] texts, double width, double height, bool atTop)
     {
-        using var outline = Outline(glyphs, text, 9, bold: false);
-        if (outline.IsEmpty)
-            return;
-        var bounds = outline.TightBounds;
-        var state = graphics.Save();
-        graphics.TranslateTransform(width / 2 - bounds.MidX, height - 10 * PointsPerMm);
-        graphics.DrawPath(new XSolidBrush(XColor.FromArgb(96, 96, 96)), ToXPath(outline));
-        graphics.Restore(state);
+        const float size = 9;
+        var margin = Math.Min(10 * PointsPerMm, width / 10);
+        var parts = texts[1].Length > 0 && (texts[0].Length > 0 || texts[2].Length > 0) ? 3
+            : texts[0].Length > 0 && texts[2].Length > 0 ? 2 : 1;
+        var room = (width - 2 * margin - (parts - 1) * size) / parts;
+        for (var place = 0; place < 3; place++)
+        {
+            if (texts[place].Length == 0)
+                continue;
+            using var outline = Outline(glyphs, texts[place], size, bold: false);
+            if (outline.IsEmpty)
+                continue;
+            var bounds = outline.TightBounds;
+            var scale = Math.Min(1, room / bounds.Width);
+            var x = place switch
+            {
+                0 => margin - bounds.Left * scale,
+                1 => width / 2 - bounds.MidX * scale,
+                _ => width - margin - bounds.Right * scale,
+            };
+            var state = graphics.Save();
+            graphics.TranslateTransform(x, atTop ? 10 * PointsPerMm + size * 0.75 : height - 10 * PointsPerMm);
+            graphics.ScaleTransform(scale);
+            graphics.DrawPath(new XSolidBrush(XColor.FromArgb(96, 96, 96)), ToXPath(outline));
+            graphics.Restore(state);
+        }
     }
 
     /// <summary>
