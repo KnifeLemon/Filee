@@ -141,6 +141,8 @@ internal static partial class SubtitleReader
     /// <summary>
     /// WebVTT: a <c>WEBVTT</c> header, then blocks separated by blank lines. NOTE, STYLE and REGION blocks are skipped;
     /// a cue is an optional id line, <c>[hh:]mm:ss.ttt --> [hh:]mm:ss.ttt [settings]</c> and its text.
+    /// A line of spaces is part of the cue (YouTube's automatic captions hold an empty row with one), unless a cue or a
+    /// note starts right after it, as in some hand-made files.
     /// </summary>
     private static SubtitleDocument ReadVtt(string text)
     {
@@ -501,7 +503,7 @@ internal static partial class SubtitleReader
     [GeneratedRegex(@"^\s*(?:(?<sh>\d+):)?(?<sm>\d{1,2}):(?<ss>\d{2})[.,](?<sf>\d{1,3})\s+-->\s+(?:(?<eh>\d+):)?(?<em>\d{1,2}):(?<es>\d{2})[.,](?<ef>\d{1,3})")]
     private static partial Regex VttTiming();
 
-    [GeneratedRegex(@"\n[ \t]*\n+")]
+    [GeneratedRegex(@"\n\n[ \t\n]*|\n[ \t]+\n(?=NOTE\s|(?:[^\n]*\n)?[^\n]*-->)")]
     private static partial Regex BlankLines();
 
     [GeneratedRegex(@"^(?<h>\d+):(?<m>\d{1,2}):(?<s>\d{1,2})(?:[.:](?<f>\d{1,3}))?$")]
