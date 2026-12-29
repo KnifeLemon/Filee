@@ -16,6 +16,8 @@ internal static class MaxFormat
             throw new InvalidDataException("MAX file too short.");
         var maxPossible = (data.Length - HeaderOffset - 4) / 8;
         var stitchCount = CheckedCount(ReadU32LE(data, HeaderOffset), maxPossible);
+        if (stitchCount == 0)
+            throw new InvalidDataException("MAX: design has no stitches.");
         var stitches = new EmbroideryStitchBuffer(Math.Max(1000, Math.Min(stitchCount, maxPossible) + 8));
         var pos = HeaderOffset + 4;
         double x = 0, y = 0;

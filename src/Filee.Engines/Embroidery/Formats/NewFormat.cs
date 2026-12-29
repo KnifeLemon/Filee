@@ -12,7 +12,7 @@ internal static class NewFormat
 
     public static EmbroideryPattern Read(byte[] data)
     {
-        if (data.Length < Skip + 3 || (data.Length - Skip) % 3 != 0)
+        if (data.Length < Skip + 3 || (data.Length - Skip) % 3 != 0 || data[0] != 0 || data[1] != 0)
             throw new InvalidDataException("NEW: invalid record stream.");
         var stitches = new EmbroideryStitchBuffer(Math.Max(1000, (data.Length - Skip) / 3 + 8));
         var pos = Skip;

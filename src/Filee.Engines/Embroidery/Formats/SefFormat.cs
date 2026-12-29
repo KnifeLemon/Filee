@@ -34,18 +34,22 @@ internal static class SefFormat
         var stitches = new EmbroideryStitchBuffer(Math.Max(1024, (data.Length - tokenStart) / 2 + 8));
         var pos = tokenStart;
         int x = 0, y = 0;
+        var ended = false;
         while (pos + 1 < data.Length)
         {
             if (data[pos] == 0x80)
             {
                 if (pos + 3 >= data.Length)
-                    break;
+                    throw new InvalidDataException("SEF: truncated control record.");
                 var code = data[pos + 1];
                 var dx = (sbyte)data[pos + 2];
                 var dy = (sbyte)data[pos + 3];
                 pos += 4;
                 if (code == CmdEnd)
+                {
+                    ended = true;
                     break;
+                }
                 x += dx;
                 y += dy;
                 if (code == CmdJump)
@@ -66,6 +70,8 @@ internal static class SefFormat
             pos += 2;
             stitches.Push(x, y, EmbroideryCommand.Stitch);
         }
+        if (!ended)
+            throw new InvalidDataException("SEF: end record is missing.");
         stitches.Push(x, y, EmbroideryCommand.End);
         return new EmbroideryPattern(stitches.ToArray(), stitches.Count, threads);
     }

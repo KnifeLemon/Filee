@@ -11,6 +11,8 @@ internal static class MitFormat
 
     public static EmbroideryPattern Read(byte[] data)
     {
+        if (data.Length < 4 || data.Length % 2 != 0)
+            throw new InvalidDataException("MIT: invalid record stream.");
         var stitches = new EmbroideryStitchBuffer(Math.Max(1000, (int)Math.Ceiling(data.Length / 2.0 * 1.1)));
         var previousCtrl = -1;
         double absX = 0, absY = 0;

@@ -151,6 +151,8 @@ internal static class EmbroideryCatalog
         }
         if (maxCoord > 20_000)
             throw new InvalidDataException("Embroidery coordinates outside the plausible design area.");
+        if (stitches == 0)
+            throw new InvalidDataException("Embroidery file has no stitches.");
         // Tiny motifs are allowed; anything with enough records to be a real design must mostly stitch.
         if (pattern.StitchCount >= 20 && stitches < 10)
             throw new InvalidDataException("Embroidery file has almost no stitches.");

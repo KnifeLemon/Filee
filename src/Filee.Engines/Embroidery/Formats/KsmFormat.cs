@@ -18,6 +18,7 @@ internal static class KsmFormat
         var stitches = new EmbroideryStitchBuffer(Math.Max(1000, (int)Math.Ceiling((data.Length - StitchOffset) / 3.0 * 1.1)));
         var pos = StitchOffset;
         var trimmed = false;
+        var justUntrimmed = true;
         var stitchedYet = false;
         var ended = false;
         int x = 0, y = 0;
@@ -40,7 +41,7 @@ internal static class KsmFormat
                 break;
             }
 
-            // Zero-length moves are dropped, keeping only real displacement.
+            // Zero-length moves are dropped except the first stitch right after an untrim, which anchors a colour-change corner.
             if (dx != 0 || dy != 0)
             {
                 x += dx;
@@ -54,6 +55,13 @@ internal static class KsmFormat
                     stitches.Push(x, y, EmbroideryCommand.Stitch);
                     stitchedYet = true;
                 }
+                justUntrimmed = false;
+            }
+            else if (ctrl == 0x00 && justUntrimmed)
+            {
+                stitches.Push(x, y, EmbroideryCommand.Stitch);
+                stitchedYet = true;
+                justUntrimmed = false;
             }
 
             if (ctrl == 0x00)
@@ -63,11 +71,13 @@ internal static class KsmFormat
                 if (stitchedYet)
                     stitches.Push(x, y, EmbroideryCommand.Trim);
                 trimmed = true;
+                justUntrimmed = false;
                 continue;
             }
             if (ctrl is >= 0x17 and <= 0x19 or 0x1b)
             {
                 trimmed = false;
+                justUntrimmed = true;
                 continue;
             }
             if (ctrl is >= 0x0b and <= 0x12)
@@ -75,11 +85,13 @@ internal static class KsmFormat
                 if (stitchedYet)
                     stitches.Push(x, y, EmbroideryCommand.ColorChange);
                 trimmed = true;
+                justUntrimmed = false;
                 continue;
             }
             if (ctrl == 0x05)
             {
                 stitches.Push(x, y, EmbroideryCommand.Stop);
+                justUntrimmed = false;
                 continue;
             }
             throw new InvalidDataException("KSM: unknown control record.");

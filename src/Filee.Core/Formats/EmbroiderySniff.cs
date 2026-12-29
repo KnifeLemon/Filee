@@ -319,9 +319,11 @@ internal static class EmbroiderySniff
         return (ended && checkedRecords >= 2) || checkedRecords >= 4;
     }
 
-    // Pfaff PCD: 0x32 0x?? 0x10 0x00 header, shared by our files and machine exports.
+    // Pfaff PCD: 0x32 0x?? 0x10 0x00 header, 16 RGBA colour slots, U16LE count, then 9-byte padded records.
     private static bool Pcd(byte[] head) =>
-        head.Length >= 0x100 && head[0] == 0x32 && head[2] == 0x10 && head[3] == 0x00;
+        head.Length >= 4 + 16 * 4 + 2 + 9
+        && head[0] == 0x32 && head[2] == 0x10 && head[3] == 0x00
+        && head[70] == 0 && head[74] == 0;
 
     // Singer SPX: 0x11E zero-filled header followed by 9-byte records.
     private static bool Spx(byte[] head, long length)

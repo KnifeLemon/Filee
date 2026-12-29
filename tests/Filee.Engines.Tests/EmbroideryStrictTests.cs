@@ -481,6 +481,11 @@ public class EmbroideryStrictTests
                     x = rng.Next(-400, 401);
                     y = rng.Next(-500, 501);
                     points.Add((x, y, EmbroideryCommand.ColorChange));
+                    points.Add((x, y, EmbroideryCommand.Stitch));
+                }
+                else
+                {
+                    points.Add((0, 0, EmbroideryCommand.Stitch));
                 }
                 var stitches = 10 + rng.Next(25);
                 for (var i = 0; i < stitches; i++)
