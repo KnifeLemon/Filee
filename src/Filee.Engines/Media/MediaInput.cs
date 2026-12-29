@@ -28,6 +28,7 @@ internal static class MediaInput
     /// a localization key (a .nov export's other recordings left out). Refuses a protected .nov export or one without a
     /// recording (<see cref="ConversionRefusedException"/>), and throws <see cref="InvalidDataException"/> for a damaged
     /// one. Refuses every .m3u8 playlist: only the segments <see cref="HlsPlaylistConverter"/> joined are for FFmpeg.
+    /// Refuses a .gsm recording without one whole frame.
     /// </summary>
     /// <param name="dvdTitle">For a DVD-Video disc image, the title chosen (<see cref="Filee.Core.Presets.DvdChoice"/>); null for the longest.</param>
     public static string For(string path, string? format = null, string? workDirectory = null, Action<string>? notice = null,
@@ -39,6 +40,9 @@ internal static class MediaInput
         // other computers. HlsPlaylistConverter checks every segment first (#689).
         if (format == "m3u8")
             throw new ConversionRefusedException("error.m3u8_unsupported");
+        // Raw GSM has no header: from less than one 33-byte frame FFmpeg would write an output without any sound.
+        if (format == "gsm" && new FileInfo(full).Length < 33)
+            throw new ConversionRefusedException("error.no_audio");
         if (format == "nov")
             return NovExport.InputFor(full, notice);
         if (DvdVideoIso.IsFormat(format))

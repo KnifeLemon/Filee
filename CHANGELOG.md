@@ -23,52 +23,94 @@ level: required
 ko: 탐색기에서 Ctrl + Alt + Space로 도넛을 열 때 선택한 파일 하나가 빠지던 문제를 고쳤어요
 ko: 변환이 끝나는 순간 기록 파일을 저장하지 못하면 다음 변환이 모두 멈춰 있던 문제를 고쳤어요
 ko: 포토샵에서 레이어째 저장한 TIFF가 여러 장으로 나뉘지 않고 한 장으로 변환돼요
+ko: 지도 TIFF의 축소본이나 미리보기, 마스크가 따로 한 장씩 변환되지 않아요
 ko: PDF 압축이 도면과 벡터 그림이 많은 PDF도 더 작게 줄여요
 ko: 셀을 넘치는 긴 글이나 이모지가 있어도 PDF의 표가 워드에서 표로 남아요
+ko: 우르두어 PDF를 워드나 텍스트로 변환해도 단어 사이 띄어쓰기가 그대로 남아요
+ko: 우르두어 PDF를 워드나 텍스트로 변환해도 글자 순서가 거꾸로 뒤집히지 않아요
 ko: 인쇄용 PDF의 CMYK 색이 JPG와 TIFF에서 그대로 유지돼요
 ko: DPX 이미지와 Y4M, IVF, NUT 동영상을 열고 저장하고, OpenRaster 그림(.ora)을 열 수 있어요
 ko: 리눅스 Hyprland에서 Filee를 켠 뒤 처음 여는 도넛이 화면 구석이 아니라 커서 위치에 열려요
+ko: 맥 파인더 메뉴로 도넛을 열 때 화면 왼쪽 위가 아니라 커서 위치에 열려요
 ko: STEP 모델(.step, .stp)을 STL, 3MF, 이미지 등으로 변환해요 (윈도우나 리눅스에서 Mayo 설치 필요)
 ko: Excalidraw 그림(.excalidraw)을 SVG, PDF와 이미지로 변환할 수 있어요
 ko: 사진 프리셋에 로고 워터마크를 넣을 수 있어요. 사진이 밝은지 어두운지 보고 로고를 흰색이나 검은색으로 맞춰요
+ko: PDF 모든 쪽에 머리말과 꼬리말을 넣고, 소책자 순서로 배치하고, 앞면과 뒷면을 따로 스캔한 PDF를 순서대로 합칠 수 있어요
+ko: “깨끗한 스캔”이 비스듬히 찍은 사진에서 종이를 찾아 똑바로 펴요
+ko: PDF 압축에 페이지를 그림으로 바꾸는 단계가 생겼어요 (글자는 선택할 수 없게 돼요)
 ko: Audacity 프로젝트(.aup4, .aup3)를 MP3, M4A 등 오디오로 변환할 수 있어요 (실시간 효과는 적용되지 않아요)
 ko: 참고문헌 파일(.ris)을 CSV와 엑셀 표로 변환할 수 있어요
+ko: BibTeX 참고문헌(.bib)도 표로, 콜센터 통화 녹음(.gsm)은 MP3, WAV 등으로 변환할 수 있어요
+ko: DVD에서 뽑은 그림 자막(.idx와 .sub)을 글자로 읽어 SRT 등으로 변환해요 (글자 인식 엔진 필요)
+ko: 사진 한 장과 음악 파일을 합쳐 동영상으로 만들 수 있어요
+ko: 변환 도중 Filee나 컴퓨터가 꺼지면, 홈에서 남은 파일을 이어서 변환할 수 있어요
+ko: 전자 송장(XRechnung, Peppol의 .xml)을 PDF, 워드, 엑셀로 변환할 수 있어요
 ko: MusicXML 악보(.musicxml, .mxl)를 MIDI로 변환할 수 있어요
 ko: 윈도우에서도 복사한 파일이나 이미지를 단축키로 변환할 수 있어요 (설정의 단축키에서 켜세요)
 ko: 선택한 파일 단축키를 RustyFiles, Total Commander 같은 다른 파일 관리자에서도 쓸 수 있어요 (윈도우, 설정에서 켜세요)
+ko: 휴대폰 HDR 동영상을 H.264, GIF, WebP로 바꿔도 색이 흐려지지 않아요(zscale이 있는 FFmpeg 필요). 기존 프리셋에도 적용되고, 동영상 프리셋의 "동영상 색"에서 바꿀 수 있어요
+ko: MP3, M4A, FLAC 노래의 앨범 커버를 태그, 가사, 챕터와 소리는 그대로 두고 바꾸거나 지울 수 있어요
 en: In File Explorer, Ctrl + Alt + Space no longer leaves out one of the selected files
 en: Conversions no longer wait forever after the history could not be saved
 en: A TIFF saved with layers in Photoshop becomes one picture, not one per layer
+en: Smaller copies and masks inside a TIFF, such as a map's overviews, no longer become extra pictures or pages
 en: Compress PDF makes PDFs full of vector drawings smaller
 en: Tables in a PDF stay tables in Word when a cell holds emoji or text too long for it
+en: Urdu PDFs keep the spaces between words when converted to Word or text
+en: Urdu PDFs no longer come out backwards when converted to Word or text
 en: CMYK colours of print PDFs stay as they are in JPG and TIFF
 en: Opens and saves DPX pictures and Y4M, IVF and NUT videos, and opens OpenRaster art (.ora)
 en: On Linux with Hyprland, the first donut after Filee starts opens at the cursor, not in the corner of the screen
+en: On Macs, the donut from Finder's menu opens at the pointer, not in the corner of the screen
 en: STEP models (.step, .stp) convert to STL, 3MF, pictures and more, with Mayo installed on Windows or Linux
 en: Excalidraw drawings (.excalidraw) convert to SVG, PDF and pictures
 en: Picture presets can put your logo on every picture, white or black to stand out where it lands
+en: PDFs can get a header and footer on every page, booklet order, and fronts and backs merged from a one-sided scanner
+en: Clean scan finds the page in a photo taken at an angle and straightens it
+en: Compress PDF can turn pages into pictures when nothing else makes the file smaller (text can't be selected then)
 en: Audacity projects (.aup4, .aup3) convert to MP3, M4A and other audio; realtime effects aren't applied
 en: Reference files (.ris) convert to CSV and Excel tables
+en: BibTeX references (.bib) become tables too, and call recordings (.gsm) convert to MP3, WAV and more
+en: Picture subtitles of DVD rips (.idx with .sub) are read as text and convert to SRT and more (with a text recognition engine)
+en: One picture and one audio file become a video
+en: After a crash in the middle of a batch, Home offers to convert the files that were left
+en: Electronic invoices (XRechnung and Peppol .xml) convert to PDF, Word and Excel
 en: MusicXML sheet music (.musicxml, .mxl) converts to MIDI
 en: On Windows too, a shortcut can convert the files or picture you copied (turn it on in Settings → Shortcuts)
 en: Embroidery designs convert between 52 machine formats, with six popular formats in the Embroidery folder
 en: The shortcut for selected files works in other file managers such as RustyFiles and Total Commander (Windows, turn it on in Settings)
+en: Phone HDR videos keep their colours as H.264, GIF or WebP, if your FFmpeg has zscale. Existing presets do this too; video presets have a choice under Video colour
+en: Cover art changes or removes the cover picture of MP3, M4A and FLAC songs without touching tags, lyrics, chapters or the sound
 zh: 在资源管理器中按 Ctrl + Alt + Space 打开圆环时，不再漏掉一个选中的文件
 zh: 历史记录无法保存后，后续转换不再一直等待
 zh: Photoshop 保存的分层 TIFF 会转换成一张图片，不再每个图层一张
+zh: TIFF 内的缩小副本和蒙版（如地图的概览图）不再各自变成单独的图片或页面
 zh: “压缩 PDF”能把含大量矢量图形的 PDF 压得更小
 zh: 单元格里有表情符号或过长文字时，PDF 中的表格转换到 Word 后仍是表格
+zh: 乌尔都语 PDF 转换为 Word 或文本时会保留词语之间的空格
+zh: 乌尔都语 PDF 转换为 Word 或文本时，文字顺序不再颠倒
 zh: 印刷用 PDF 的 CMYK 颜色在 JPG 和 TIFF 中保持不变
 zh: 可打开和保存 DPX 图片以及 Y4M、IVF、NUT 视频，并可打开 OpenRaster 图画（.ora）
 zh: 在 Linux 的 Hyprland 上，启动 Filee 后第一次打开的圆环会出现在光标处，而不是屏幕角落
+zh: 在 Mac 上，从访达菜单打开的圆环会出现在光标处，而不是屏幕左上角
 zh: STEP 模型（.step、.stp）可转换为 STL、3MF、图片等（Windows 或 Linux 上需安装 Mayo）
 zh: Excalidraw 绘图（.excalidraw）可转换为 SVG、PDF 和图片
 zh: 图片预设可以在每张图片上加上你的标志，并按所在位置的明暗自动用白色或黑色
+zh: PDF 可在每页加页眉和页脚、按小册子顺序排版，并可合并单面扫描的正面和背面
+zh: “清晰扫描”会在斜着拍的照片中找到纸张并拉正
+zh: “压缩 PDF”新增把页面转为图片的级别（之后无法选择文字）
 zh: Audacity 项目（.aup4、.aup3）可转换为 MP3、M4A 等音频（不应用实时效果）
 zh: 参考文献文件（.ris）可转换为 CSV 和 Excel 表格
+zh: BibTeX 参考文献（.bib）也可转换为表格，电话录音（.gsm）可转换为 MP3、WAV 等
+zh: DVD 图形字幕（.idx 和 .sub）可识别为文字并转换为 SRT 等格式（需要文字识别引擎）
+zh: 可把一张图片和一个音频文件合成视频
+zh: 如果批量转换中途 Filee 或电脑意外关闭，可在“首页”继续转换剩下的文件
+zh: 电子发票（XRechnung、Peppol 的 .xml）可转换为 PDF、Word 和 Excel
 zh: MusicXML 乐谱（.musicxml、.mxl）可转换为 MIDI
 zh: Windows 上也可以用快捷键转换已复制的文件或图片（在“设置 → 快捷操作”中开启）
 zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他文件管理器（Windows，需在设置中开启）
+zh: 手机 HDR 视频转换为 H.264、GIF 或 WebP 时不再发灰（需要带 zscale 的 FFmpeg）。现有预设也会生效，可在视频预设的"视频颜色"中更改
+zh: 封面工具可更换或移除 MP3、M4A 和 FLAC 歌曲的封面图片，同时保持标签、歌词、章节和音频不变
 -->
 
 ### New formats
@@ -77,8 +119,8 @@ zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他�
   Filee now reads and writes 49 more embroidery formats, including DSB, DSZ, EXP, HUS, PEC, SEW, TBF, U01, VP3,
   VP4 and XXX. The Embroidery donut has an **Embroidery Formats** folder with nine popular targets (DST, JEF, PES,
   EXP, VP3, HUS, PEC, XXX, SEW); hold the modifier key and move outward to choose one. The folder is called
-  **Embroidery** on the donut. When every selected file is
-  already in one format, that same-format target is left out of the donut instead of shown disabled.
+  **Embroidery** on the donut. When every selected file is already in one format, that format is left out of the donut.
+  If you already use Filee, your donut stays as it is; add the folder from the palette.
 
 - **OpenRaster layered art (`.ora`)** (by @clean99, #2057). Layered artwork saved by Krita, MyPaint or GIMP opens as
   its merged picture (`mergedimage.png`), so it converts to PNG, JPG, PDF and the other image formats as its editor
@@ -92,6 +134,8 @@ zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他�
 
 - **Patches (`.patch`, `.diff`) and VBScript (`.vbs`) convert like text** (#2500, #2510): to TXT, PDF, Word and the
   other text targets. Scripts are read as their source and never run.
+
+- **Tekla Structures reports (`.xsr`) convert like text** (by @clean99, #2603): to TXT, PDF, Word and the other text targets.
 
 - **Excalidraw drawings** (`.excalidraw`, by @HarryHeYu, #2480). `.excalidraw` files convert to SVG, PDF, PNG and the
   other vector targets. Filee draws rectangles, ellipses, diamonds, sticky notes, lines,
@@ -114,7 +158,36 @@ zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他�
   convert to CSV, Excel and the other table formats, one row per reference, with its title, authors, year, publication,
   DOI, abstract and more.
 
+- **BibTeX references (`.bib`, `.bibtex`) become a table too** (by @tamdt131005, #2560): CSV, Excel and the other
+  spreadsheets, one row per reference. LaTeX accents such as `\"{o}` become letters, and `@string` names are filled in.
+
+- **Electronic invoices (XRechnung, Peppol) become a page or a table** (by @clean99, #2555). Invoices that companies in
+  the EU send as XML alone convert to PDF, Word, HTML and text as a page to read, and to CSV and Excel with one row per
+  item. Amounts stay as the file has them. The page is a copy in English; the XML stays the actual invoice.
+
+- **YouTube captions (`.sbv`)** (by @tamdt131005, #2057) convert to SRT, VTT and the other subtitle formats.
+
+- **DVD rips' subtitles (`.idx` with `.sub`)** (by @clean99, #2057). VobSub subtitles are pictures; Filee reads them
+  with text recognition (OCR) and writes SRT, ASS, VTT and the other subtitle formats. Drop the `.idx`, with the `.sub`
+  of the same name next to it.
+
+- **Camera previews (`.lrv`)** (#2570). The small videos GoPro and Insta360 cameras save next to each recording open
+  like MP4.
+
+- **Phone recordings in GSM 06.10 (`.gsm`)** (by @clean99, #2595). Raw `.gsm` files from call centres and Asterisk
+  convert to MP3, WAV, M4A and other audio.
+
 ### New tools and features
+
+- **The update shows its progress inside the main window** (by @adnan-bhaldar), as a card instead of a window of its
+  own.
+
+- **Cover art** (by @kaandgnsh, #2260). A new tool that adds, replaces or removes the cover picture of MP3, M4A and
+  FLAC songs, one song or a whole album at once. The window shows the cover the songs have now; drop a picture in or
+  choose one (JPG, PNG, WebP, BMP, GIF or TIFF). A picture larger than 1500 px is saved as a smaller JPG. Tags, lyrics,
+  chapters and the sound stay as they are, and you get new files unless you tick **Replace the original**. **Remove
+  cover** takes out every picture; a new cover replaces the front cover only. It is on the back of the audio donut in a
+  new installation; in an existing one, add it from the palette's Edit tab.
 
 - **Convert what you copied, on Windows too** (by @YusufMntm, #2504). Copy files in any file manager, press a shortcut
   with **Convert what's on the clipboard** turned on, and the donut opens with them. A copied picture, such as a
@@ -134,12 +207,61 @@ zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他�
   from the donut, watch folders and the command line. A preset shared in the gallery comes without the logo, and
   you choose your own. PDFs keep their own text watermark.
 
+- **Picture + audio to video** (by @YusufMntm, #2562). Drop one picture and one audio file on the new preset, and get a
+  video as long as the sound, for a song or a podcast on a video site. It's in the palette.
+
 - **Convert STEP models (.step, .stp)** (by @thegr8dooma, #793) to STL, 3MF, OBJ, PLY, GLB, glTF, SMD, a picture or
   PDF. Install Mayo under Settings → Engines on Windows x64, Windows 11 on ARM, or Linux x64 and ARM64.
   To use an existing copy, choose **Use my copy…** there. A preset's new **Mesh quality** sets how closely curves
   are followed. A STEP file that refers to other files is refused.
 
+- **Booklets from a PDF** (by @cre8ive-marketing, #2298). In a **Pages per sheet** preset, the page order **Booklet**
+  puts two pages side by side so that the sheets, printed on both sides and folded in the middle, read in order. Blank
+  pages are added at the end when the number of pages isn't a multiple of 4.
+
+- **`filee agent`** (by @Fahad090NP, #2582) prints a short guide to the command line for AI agents and scripts: how to
+  find formats and presets, convert many files and read the results as JSON.
+
+- **Pick up an interrupted batch** (by @itzsaad09, #2399). When Filee or the computer stopped in the middle of a batch,
+  **Home** shows a card with the files that weren't converted yet. **Resume** converts them, or dismiss the card.
+
+- **Compress PDF can turn pages into pictures** (by @cre8ive-marketing, #2405). The new level *Pages as pictures* makes
+  each page one picture at 100 dpi, for brochures and drawings the other levels hardly shrink: a 12.4 MB brochure
+  became 2.0 MB. The text can't be selected or searched afterwards, and links and form fields are gone.
+
+- **Fronts and backs from a one-sided scanner** (by @cre8ive-marketing, #2298). A switch in **Merge PDF** puts two
+  scans, the fronts and then the backs of the turned-over stack, together in page order. It needs exactly two files with
+  the same number of pages and says so when they don't match.
+
+- **Header and footer on every page of a PDF** (by @cre8ive-marketing, #2298). A preset that makes PDFs can put a text at
+  the left, centre and right of the top and bottom of each page. `{page}`, `{pages}`, `{date}` and `{file}` are filled
+  in.
+
+- **Clean scan finds the page** (by @cre8ive-marketing, #1603). **Clean scan** now finds the four corners of the
+  paper in a photo taken at an angle and makes the page a straight rectangle before it trims and cleans it, so the
+  same photo can give a different result than before. In **Crop**, **Perspective** has an **Auto** button that puts
+  the four corners on the page; you can still move them. When no clear page is found (paper that fills the photo or
+  runs past its edge, white paper on a white table, a hard shadow across the page, a second bright sheet or window),
+  Clean scan works as before and Auto leaves the corners where they are and says so. One page per photo.
+
+- **3D files in inches, centimetres or metres** (by @cre8ive-marketing, #2303). STL, OBJ, PLY and 3DS files don't say
+  their unit, and Filee reads them as millimetres. A 3D preset now has **Unitless files are in**: with inches, an STL
+  made in inches comes out the right size in 3MF, GLB and the other formats.
+
+- **HDR videos keep their colours when they become ordinary ones** (by @lightscape-jm, #2090). An iPhone's or a camera's
+  HDR video converted to H.264, WebM, GIF or WebP looked grey and pale. **Your existing presets change too:** they now
+  turn HDR into SDR wherever the format can't keep it, which takes longer. GIF, animated PNG and WebP always do. A video
+  copied into MP4, MOV or MKV as it is stays HDR, and so do HEVC and AV1, unless you merge clips of different kinds.
+  **Video colour** in a video preset can also make every HDR video SDR, for apps that show HDR wrong (such videos are
+  then encoded again instead of copied), or keep HDR as before. This needs an FFmpeg with the zscale filter: Filee's
+  downloads for Windows and Linux, Debian's and Ubuntu's packages, and `ffmpeg-full` from Homebrew on a Mac. With
+  another FFmpeg the video converts as before and the log says so.
+
 ### Fixes
+
+- **The preview of Cut a clip keeps the sound in place after a gap** (by @clean99, #2096). In a video whose sound skips
+  ahead, such as a recording that lost sound frames, the sound after the gap played too early. The preview now has
+  silence in place of the lost sound.
 
 - **The shortcut takes every selected file** (#2509). In File Explorer, **Ctrl + Alt + Space** also deselected the
   file with the focus, the first one after **Ctrl + A**, so the donut opened with one file fewer: merging four PDFs
@@ -171,6 +293,11 @@ zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他�
   became one JPG (or PNG, …) per layer, and a PDF a page per layer. It now becomes one picture of the whole image, as
   Photoshop shows it; the pages of a multi-page TIFF are still converted one by one.
 
+- **Smaller copies inside a TIFF are no longer pages** (by @clean99). Map programs (GDAL) keep reduced copies of a
+  map in its TIFF, and some other programs a preview. Each became one more picture or PDF page, and so did a transparency
+  mask; Crop and Pixelate / blur refused the file. Only the pages are read now, also when the preview comes first. A
+  TIFF saved as TIFF no longer has the copies.
+
 - **Word text with a phonetic guide no longer disappears**. Words with small letters over them, such as Japanese kanji
   with furigana, went missing when Filee converted a DOCX. The words are there now; the small letters over them are still
   left out.
@@ -182,18 +309,57 @@ zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他�
   text running across a column line goes to its own cells, a single row of fields stays on one line, a line under a
   name becomes its underline, and text that is invisible in the PDF stays so in Word.
 
+- **PDF forms with open tables and stamps come closer in Word** (by @zl2237, #1311). A form whose lines hang above an
+  open box is one table, pictures that words are printed on lie behind the text, and a stamp across several cells keeps
+  its place.
+
+- **PDF text keeps its order around tall letters** (by @abhinaba75, #1829). A letter or symbol that rises above its line
+  no longer moves a paragraph in front of the one before it.
+
 - **Pictures in a PDF no longer change colour**. A picture with a palette whose first colour is nearly white (red 255,
   green 254) came out in wrong colours after a change to the PDF, such as compressing, merging or rotating it.
 
+- **Urdu PDFs keep the spaces between words** (by @thegr8dooma, #1657). Word and text output preserve spaces even where
+  the words touch in the PDF. English abbreviations in parentheses stay with their surrounding English text.
+
+- **Urdu PDFs read in the right order** (by @thegr8dooma, #2569). Some Urdu PDFs came out backwards when converted
+  to Word or text. Filee uses Urdu word endings to tell which way to read the page.
+
 - **CMYK colours of print PDFs stay as they are** (by @HarryHeYu, #1027). A PDF whose colours name an embedded CMYK
   profile, without an output intent, had its ink values converted on the way to CMYK JPG and TIFF.
+
+- **CSV files with semicolons and decimal commas open right** (by @jusbenny0). `1,5;2,5`, as Excel writes it in much of
+  Europe, was split at the commas.
+
+- **Markdown lists keep their shape**. Nested lists are indented in TXT (by @clean99), and items of a task list have
+  their checkbox without a bullet beside it (by @tadatrolai).
 
 - **macOS 27.3: Filee names the right permission** (#2554). Apple moved the permission that shortcuts and dragging with
   ⌥ Option need from **Accessibility** to **System & App Protection Override**, and Filee still sent you to the old
   place. The texts on **Home** and **Shortcuts** now name both.
 
+- **Mac: Convert with Filee opens the donut at the pointer** (#2554). Without the permission for shortcuts, the donut from
+  Finder's menu, or from a shortcut given to it in System Settings, opened in the top left corner of the screen.
+
 - **Linux: the first donut opens at the cursor** (by @hemanthexe, #1905). On Hyprland, the
   first donut after Filee started could open in the top left corner of the screen.
+
+- **Mac: the key hints go by Mac names** (by @lightscape-jm, #2450). The key hints of Hide, Clip, Annotate, Metadata,
+  Merge, the Home list, the **Donut toolbar** page's profile order and the PDF page editor, the Undo and Redo tips of
+  Hide, Clip and Annotate, and Clip's Remove silence tip name the keys a Mac uses, such as ⌘Z, ⇧⌘Z and ⌥↑, in every
+  language. On the **Shortcuts** page the modifier buttons stay on one row with their Mac names. On every system,
+  Backspace (the delete key of a Mac keyboard) now removes the selected file in Merge and in the Home list too, as it
+  already removes the selected item in Hide, Clip and Annotate.
+
+- **Mac: a warning when a drag gesture uses ⌘** (by @lightscape-jm, #2449). Finder hands over a file dragged with ⌘
+  held in a way Filee can't take yet, so the donut opens but letting go converts nothing. On the **Shortcuts** page a
+  drag gesture with ⌘ now says so under its modifier keys and suggests ⌥ Option, the Mac default, in its place; the
+  gesture itself is left as it is.
+
+- **NUT keeps the source's pixel format** (by @clean99, #2057). A 10-bit, 4:2:2 or 4:4:4 video, or a QuickTime video
+  with transparency, converted to NUT was written as 8-bit 4:2:0, losing bit depth, colour detail and alpha. FFV1 now
+  keeps the source's pixel format where it supports it. A transparent WebM still loses its alpha, and an HDR video
+  becomes an ordinary one unless **Video colour** is set to keep HDR.
 
 ## 2.8.0
 

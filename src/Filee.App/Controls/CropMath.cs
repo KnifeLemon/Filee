@@ -4,6 +4,7 @@
 // the corners still form a plain rectangle.
 
 using Avalonia;
+using Filee.Engines.Magick;
 
 namespace Filee.App.Controls;
 
@@ -32,6 +33,10 @@ public readonly record struct CropQuad(Point TopLeft, Point TopRight, Point Bott
         3 => this with { BottomLeft = p },
         _ => throw new ArgumentOutOfRangeException(nameof(corner)),
     };
+
+    /// <summary>The corners as plain numbers, for <see cref="PageCorners"/>.</summary>
+    internal (double X, double Y)[] ToCorners() =>
+        [(TopLeft.X, TopLeft.Y), (TopRight.X, TopRight.Y), (BottomRight.X, BottomRight.Y), (BottomLeft.X, BottomLeft.Y)];
 }
 
 public static class CropMath
@@ -80,12 +85,8 @@ public static class CropMath
     /// <summary>Output size from the longer opposing sides in original pixels, at least 1 by 1.</summary>
     public static PixelSize PerspectiveSize(CropQuad q, int width, int height)
     {
-        double Length(Point a, Point b) =>
-            Math.Sqrt(Math.Pow((a.X - b.X) * width, 2) + Math.Pow((a.Y - b.Y) * height, 2));
-
-        return new PixelSize(
-            Math.Max(1, (int)Math.Round(Math.Max(Length(q.TopLeft, q.TopRight), Length(q.BottomLeft, q.BottomRight)))),
-            Math.Max(1, (int)Math.Round(Math.Max(Length(q.TopLeft, q.BottomLeft), Length(q.TopRight, q.BottomRight)))));
+        var size = PageCorners.Size(q.ToCorners(), width, height);
+        return new PixelSize(size.Width, size.Height);
     }
 
     /// <summary>

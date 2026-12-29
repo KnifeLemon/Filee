@@ -1,7 +1,8 @@
 // Lua, PowerShell, AutoHotkey and batch scripts, SQL and HiveQL, DBML database schemas, INI files, RouterOS exports, CSS
 // style sheets, C, C++, C#, Dart and Java source files, Arduino / Processing sketches, JavaServer Pages templates and
 // React components are plain text (issues #388, #368, #442, #607, #536, #630, #661, #660, #864, #828, #980, #997, #854,
-// #1176, #1789, #2233, #2510), patches (#2500), and so are CrossOver logs (#1383): recognised, and learnt by existing text donuts.
+// #1176, #1789, #2233, #2510), patches (#2500) and Tekla Structures reports (#2603), and so are CrossOver logs (#1383):
+// recognised, and learnt by existing text donuts.
 
 using Filee.Core.Formats;
 using Filee.Core.Presets;
@@ -48,6 +49,8 @@ public class ScriptTextTests
     [InlineData("logon.vbs")]
     [InlineData("0001-fix.patch")]
     [InlineData("changes.DIFF")]
+    [InlineData("report.xsr")]
+    [InlineData("REPORT.XSR")]
     public void Scripts_and_style_sheets_are_text(string name) => Assert.Equal("txt", FormatRegistry.Detect(name)?.Id);
 
     [Fact]
@@ -304,5 +307,23 @@ public class ScriptTextTests
         Assert.Contains("diff", text);
         Assert.DoesNotContain("patch", text);
         Assert.False(SettingsMigrations.ApplyToLibrary(152, presets, profiles));
+    }
+
+    [Fact]
+    public void Version_162_text_donuts_learn_tekla_reports_without_taking_custom_claims()
+    {
+        var presets = BuiltInData.CreatePresets();
+        var profiles = BuiltInData.CreateProfiles();
+        var text = profiles.Single(p => p.Id == "text").Extensions;
+        text.Remove("xsr");
+
+        Assert.True(SettingsMigrations.ApplyToLibrary(162, presets, profiles));
+        Assert.Contains("xsr", text);
+        Assert.False(SettingsMigrations.ApplyToLibrary(162, presets, profiles));
+
+        text.Remove("xsr");
+        profiles.Insert(0, new ToolbarProfile { Id = "my-reports", Name = "Reports", Extensions = ["XSR"] });
+        Assert.False(SettingsMigrations.ApplyToLibrary(162, presets, profiles));
+        Assert.DoesNotContain("xsr", text); // the user's own donut has it
     }
 }

@@ -122,7 +122,7 @@ public class DstFormatTests
     }
 
     [Fact]
-    public void Version_161_teaches_existing_users_the_new_embroidery_formats_without_changing_their_donut()
+    public void Version_167_teaches_existing_users_the_new_embroidery_formats_without_changing_their_donut()
     {
         var presets = BuiltInData.CreatePresets();
         var profiles = BuiltInData.CreateProfiles();
@@ -133,7 +133,7 @@ public class DstFormatTests
         embroidery.PresetIds = ["to-dst", "to-jef", "to-pes", "to-png"];
         profiles.Insert(0, new ToolbarProfile { Id = "my-exp", Name = "Melco", Extensions = ["exp"] });
 
-        Assert.True(SettingsMigrations.ApplyToLibrary(160, presets, profiles));
+        Assert.True(SettingsMigrations.ApplyToLibrary(166, presets, profiles));
 
         Assert.All(addedIds, id => Assert.Contains(presets, p => p.Id == id));
         Assert.Equal(["to-dst", "to-jef", "to-pes", "to-png"], embroidery.PresetIds);

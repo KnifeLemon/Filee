@@ -4,6 +4,7 @@
 // command lines are unit tested without FFmpeg. FfmpegConverter runs them.
 
 using System.Globalization;
+using Filee.Core.Conversion;
 using Filee.Core.Presets;
 
 namespace Filee.Engines.Media;
@@ -21,6 +22,12 @@ internal static class MediaJoining
 {
     /// <summary>Frames per second of a slideshow: smooth fades, and what every player plays.</summary>
     public const int SlideshowFps = 30;
+
+    /// <summary>
+    /// Low constant frame rate for a still picture paired with audio (#2562): tiny P-frames under x264 stillimage,
+    /// universal player compatibility, and 0.1 s frame granularity so video length matches any audio duration closely.
+    /// </summary>
+    public const int PictureAudioFps = 10;
 
     /// <summary>The rate every clip's sound is brought to before the clips are joined (what video uses most).</summary>
     private const int JoinSampleRate = 48000;
@@ -158,7 +165,7 @@ internal static class MediaJoining
     /// <summary>
     /// Clips of any codec and size encoded into one MP4 (H.264, or the preset's codec, and AAC): each is fitted into the
     /// first clip's frame with black bars, at its frame rate. A clip without sound is silent for its length when
-    /// others have sound.
+    /// others have sound. HDR clips become SDR where <see cref="MediaEncoding.JoinWantsSdr"/> says so.
     /// </summary>
     /// <param name="encoder">The video encoder (<see cref="MediaEncoding.VideoEncoder"/>).</param>
     /// <param name="workDirectory">Where a long filter graph is written (<see cref="MediaEncoding.MaxInlineGraph"/>).</param>
@@ -171,6 +178,7 @@ internal static class MediaJoining
         var (width, height) = JoinFrame(first, options.MaxHeight);
         var fps = MediaEncoding.NearestRate(first.FrameRate) ?? "30";
         var withSound = clips.Any(c => c.Info.Audio is not null);
+        var toSdr = MediaEncoding.JoinWantsSdr(options, clips.Select(c => c.Info.Video)) && clips.Any(c => c.Info.Video is { CanToneMap: true });
 
         var graph = new List<string>();
         var segments = "";
@@ -178,7 +186,9 @@ internal static class MediaJoining
         {
             var (path, info) = clips[i];
             var video = info.Video ?? throw new InvalidOperationException($"{Path.GetFileName(path)} has no video stream.");
-            graph.Add($"[{i}:V:0]{MediaEncoding.SquarePixels(video)}{Fit(width, height)},fps={fps},format=yuv420p[v{i}]");
+            var convert = toSdr && video.CanToneMap;
+            graph.Add($"[{i}:V:0]{(convert ? MediaEncoding.BeforeToSdr(video) : "")}{MediaEncoding.SquarePixels(video)}{Fit(width, height)},fps={fps}," +
+                      (convert ? MediaEncoding.ToSdrFilter(video) : "format=yuv420p" + (toSdr && (video.IsHdr || video.DolbyVisionOnly) ? "," + MediaEncoding.CallSdr : "")) + $"[v{i}]");
             segments += $"[v{i}]";
             if (!withSound)
                 continue;
@@ -198,7 +208,8 @@ internal static class MediaJoining
             args.AddRange(MusicInputs(music));
         args.AddRange(MediaEncoding.GraphArguments(string.Join(';', graph), workDirectory));
         args.AddRange(["-map", "[v]"]);
-        args.AddRange(MediaEncoding.VideoCodecArguments("mp4", encoder, options.Quality, first, pal: false));
+        args.AddRange(MediaEncoding.VideoCodecArguments("mp4", encoder, options.Quality,
+            toSdr ? MediaEncoding.AsSdr(first) : first, pal: false));
         if (withSound || music is not null)
             args.AddRange(["-map", "[a]", "-c:a", "aac", "-b:a", Text(AacKbps(options, 2)) + "k"]);
         else
@@ -524,6 +535,76 @@ internal static class MediaJoining
             args.AddRange(["-r", Text(fps), "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-an"]);
         args.AddRange(MediaEncoding.ContainerArguments(format));
         args.AddRange(["-f", target.Muxer, "-progress", "pipe:1", output]);
+        return args;
+    }
+
+    // ───────────────────────── Picture + audio ─────────────────────────
+
+    /// <summary>
+    /// Combines one still picture (<paramref name="picture"/>) and one audio file (<paramref name="audioPath"/>) into
+    /// one video matching the audio's length (#2562). Maps the picture and the audio's chosen audio track explicitly so
+    /// embedded cover art in the audio file is never used as video; keeps proportions without cropping, rounds to even
+    /// dimensions (and caps oversized photos) via <see cref="MediaEncoding.StillScale"/>, composites transparency on
+    /// black, copies compatible audio when options allow, and passes both the probed duration and <c>-shortest</c> so
+    /// the looped still never overruns and the end of the audio is never truncated.
+    /// </summary>
+    /// <exception cref="ConversionRefusedException">The audio file has no audio track.</exception>
+    public static List<string> PictureAudioVideo(string picture, VideoStreamInfo pictureInfo, string audioPath,
+        MediaInfo audioInfo, string output, string format, MediaOptions options, string encoder)
+    {
+        var audio = audioInfo.Audio ?? throw new ConversionRefusedException("error.no_audio");
+        var target = MediaEncoding.VideoTargets[format];
+        var effectiveCodec = MediaCodecs.Effective(format, options.VideoCodec);
+        var hap = MediaCodecs.IsHap(effectiveCodec);
+        var displayPicture = pictureInfo.IsRotated
+            ? pictureInfo with { Width = pictureInfo.Height, Height = pictureInfo.Width, Rotation = 0 }
+            : pictureInfo;
+        var filter = hap
+            ? (effectiveCodec == VideoCodec.HapAlpha ? "" : "premultiply=inplace=1,")
+              + $"{MediaEncoding.ScaleFilter(options.MaxHeight, 4)}:flags=lanczos,format=rgba,setsar=1"
+            : $"premultiply=inplace=1,{MediaEncoding.StillScale(displayPicture, options.MaxHeight)}:out_color_matrix=bt709:out_range=tv,format=yuv420p,setsar=1";
+        // Repeated after the filters: "-loop 1" would decode and scale the picture again for every frame, which for a big
+        // photo takes minutes.
+        filter += $",loop=loop=-1:size=1:start=0,setpts=N/{Text(PictureAudioFps)}/TB";
+
+        List<string> args =
+        [
+            .. MediaEncoding.Common,
+            "-flags2", "+icc_profiles",
+            "-framerate", Text(PictureAudioFps), "-i", picture,
+            "-i", audioPath,
+            "-map", "0:V:0",
+            "-map", $"1:a:{audio.Ordinal}",
+            "-vf", filter,
+        ];
+        // Still pictures cost an encoder little: one step above the preset's quality, as PlanStill and Slideshow do.
+        var videoQuality = options.Quality == MediaQuality.Small ? MediaQuality.Balanced : MediaQuality.High;
+        var frame = new VideoStreamInfo(displayPicture.Width, displayPicture.Height, 1, 0, PictureAudioFps, PixelFormat: hap ? "rgba" : "yuv420p");
+        args.AddRange(MediaEncoding.VideoCodecArguments(format, encoder, videoQuality, frame, pal: false, videoCodec: effectiveCodec));
+        if (encoder == "libx264")
+            args.AddRange(["-tune", "stillimage"]);
+        if (hap)
+            args.AddRange(["-r", Text(PictureAudioFps)]);
+        else
+            args.AddRange(["-r", Text(PictureAudioFps), "-colorspace", "bt709"]);
+
+        if (!hap && MediaEncoding.CanCopyAudio(format, audio, options))
+        {
+            args.AddRange(["-c:a", "copy"]);
+        }
+        else
+        {
+            var audioEncoder = hap ? "pcm_s16le" : target.AudioCodec!;
+            args.AddRange(MediaEncoding.AudioCodecArguments(format, audioEncoder, options, audio, inVideo: true));
+            args.AddRange(MediaEncoding.ChannelAndRateArguments(format, audioEncoder, options, audio.SampleRate));
+        }
+
+        if (audioInfo.Duration is { TotalSeconds: > 0 } duration)
+            args.AddRange(["-t", duration.TotalSeconds.ToString("0.######", CultureInfo.InvariantCulture)]);
+        args.Add("-shortest");
+        args.AddRange(MediaEncoding.MetadataArguments(1));
+        args.AddRange(MediaEncoding.ContainerArguments(format));
+        args.AddRange(["-max_muxing_queue_size", "4096", "-f", target.Muxer, "-progress", "pipe:1", output]);
         return args;
     }
 

@@ -25,8 +25,7 @@ internal static class LivePhotoWriter
     /// HDR (PQ or HLG) to SDR BT.709: phones show a Live / Motion Photo's video as SDR next to an SDR photo. Needs
     /// FFmpeg's zscale filter (zimg).
     /// </summary>
-    internal const string ToneMap =
-        "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p,";
+    internal static readonly string ToneMap = MediaEncoding.ToneMapLinear() + ",zscale=t=bt709:m=bt709:r=tv,format=yuv420p,";
 
     public static async Task<IReadOnlyList<string>> ConvertAsync(string ffmpeg, string ffprobe, ConversionStep step,
         IReadOnlySet<string>? encoders, Func<string, bool> hasFilter, IProgress<double>? progress, CancellationToken ct)

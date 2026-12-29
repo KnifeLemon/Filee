@@ -177,7 +177,7 @@ public sealed class CompressionEstimator : IDisposable
     /// </summary>
     internal static MagickImage ReadTile(string path, ImageOptions options, out double pixelFactor)
     {
-        var image = new MagickImage(path, new MagickReadSettings { FrameIndex = 0, FrameCount = 1 });
+        var image = new MagickImage(path, TiffPages.First(path, new MagickReadSettings { FrameIndex = 0, FrameCount = 1 }));
         try
         {
             double width = image.Width, height = image.Height;
@@ -262,8 +262,11 @@ public sealed class CompressionEstimator : IDisposable
             return entry.Bytes;
         if (!entry.PdfCache.TryGetValue(level, out var compressed))
         {
-            using var document = PdfSharpConverter.OpenForChanges(entry.Path, cancellationToken);
-            PdfCompressor.Compress(document, level, keepMetadata: true, cancellationToken);
+            using var document = level == PdfCompression.Pages
+                ? PdfSharpConverter.PagesAsPictures(entry.Path, keepMetadata: true, cancellationToken)
+                : PdfSharpConverter.OpenForChanges(entry.Path, cancellationToken);
+            if (level != PdfCompression.Pages)
+                PdfCompressor.Compress(document, level, keepMetadata: true, cancellationToken);
             using var counter = new CountingStream();
             PdfSharpConverter.SaveDated(document, counter, closeStream: false);
             compressed = counter.Length;

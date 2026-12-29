@@ -24,6 +24,26 @@ internal static class NativeMethods
     private static nint CoreFoundationConstant(string name) =>
         Marshal.ReadIntPtr(NativeLibrary.GetExport(NativeLibrary.Load(CoreFoundation), name));
 
+    /// <summary>
+    /// The pointer in global display coordinates (points from the top left of the main display), as the hook's events
+    /// have it. A new event carries the current location, and asking for it needs no Accessibility permission.
+    /// </summary>
+    internal static (int X, int Y)? CursorPosition()
+    {
+        var @event = CGEventCreate(0);
+        if (@event == 0)
+            return null;
+        try
+        {
+            var point = CGEventGetLocation(@event);
+            return ((int)Math.Floor(point.X), (int)Math.Floor(point.Y));
+        }
+        finally
+        {
+            CFRelease(@event);
+        }
+    }
+
     /// <summary>The modifier keys held now (kCGEventSourceStateCombinedSessionState: every keyboard, including posted keys).</summary>
     internal static ModifierKeys CurrentModifiers()
     {
@@ -451,6 +471,12 @@ internal static class NativeMethods
         public double X, Y, Width, Height;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct CGPoint
+    {
+        public double X, Y;
+    }
+
 
     [DllImport(ApplicationServices)]
     [return: MarshalAs(UnmanagedType.I1)]
@@ -491,6 +517,12 @@ internal static class NativeMethods
 
     [DllImport(CoreGraphics)]
     private static extern ulong CGEventSourceFlagsState(int stateId);
+
+    [DllImport(CoreGraphics)]
+    private static extern nint CGEventCreate(nint source);
+
+    [DllImport(CoreGraphics)]
+    private static extern CGPoint CGEventGetLocation(nint @event);
 
     [DllImport(CoreGraphics)]
     [return: MarshalAs(UnmanagedType.I1)]

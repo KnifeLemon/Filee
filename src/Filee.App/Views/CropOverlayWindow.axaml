@@ -277,7 +277,7 @@
                   CornerRadius="{DynamicResource SoftRadius}" MaxWidth="420">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <PathIcon Width="13" Height="13" Data="{StaticResource Icon.Alert}" Foreground="{DynamicResource WarningBrush}" VerticalAlignment="Center" />
-              <TextBlock Text="{Binding StatusNotice}" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+              <TextBlock Text="{Binding StatusNotice}" AutomationProperties.LiveSetting="Polite" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                          Foreground="{DynamicResource TextSecondaryBrush}" MaxWidth="380" />
             </StackPanel>
           </Border>
@@ -361,8 +361,12 @@
                           AutomationProperties.Name="{DynamicResource crop.circle}">
               <PathIcon Width="16" Height="16" Data="{StaticResource Crop.Circle}" Foreground="{DynamicResource AccentBrush}" />
             </ToggleButton>
+            <Button x:Name="AutoCornersButton" Classes="tool" Command="{Binding FindPageCommand}" IsVisible="{Binding IsPerspectiveOn}"
+                    ToolTip.Tip="{DynamicResource crop.auto_tip}" AutomationProperties.Name="{DynamicResource crop.auto_tip}">
+              <TextBlock Text="{DynamicResource crop.auto}" FontSize="13" VerticalAlignment="Center" />
+            </Button>
             <!-- The custom ratio: W × H, only while it's the one in use. -->
-            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" IsVisible="{Binding IsCustomAspect}">
+            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" IsVisible="{Binding ShowsCustomRatio}">
               <NumericUpDown x:Name="CustomWidthBox" Value="{Binding CustomWidth}" Minimum="1" Maximum="99999" Increment="1"
                              IsEnabled="{Binding CanUseAspect}"
                              FormatString="0" Width="64" ShowButtonSpinner="False" HorizontalContentAlignment="Center" AutomationProperties.Name="{DynamicResource crop.custom_width}"

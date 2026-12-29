@@ -161,8 +161,10 @@ public sealed class PresetGalleryVersionTests
     [Fact]
     public void A_tool_added_after_2_5_0_needs_the_filee_it_came_with()
     {
-        // Clean came with 2.7.0, Shift dates (#2094) with 2.8.0: an older Filee fails a tool it doesn't know
-        // (preset.tool_not_allowed).
+        // Clean came with 2.7.0, Shift dates (#2094) with 2.8.0 and Cover art (#2260) with 2.9.0: an older Filee fails
+        // a tool it doesn't know (preset.tool_not_allowed).
+        var coverArt = BuiltInData.CreatePresets().Single(p => p.Id == BuiltInData.CoverArtId);
+        Assert.Equal("2.9.0", MinVersion(AsTheFirstVersionWroteIt(preset: coverArt)));
         var shiftDates = BuiltInData.CreatePresets().Single(p => p.Id == BuiltInData.ShiftDatesId);
         Assert.Equal("2.8.0", MinVersion(AsTheFirstVersionWroteIt(preset: shiftDates)));
         var clean = BuiltInData.CreatePresets().Single(p => p.IsCleanTool);
@@ -197,6 +199,22 @@ public sealed class PresetGalleryVersionTests
         Assert.Equal("2.7.0", MinVersion(root));
     }
 
+    [Fact]
+    public void A_booklet_preset_needs_the_next_version()
+    {
+        var root = AsTheFirstVersionWroteIt();
+        PresetGalleryCheckTests.Set(root["presets"]![0]!.AsObject(), "pdf.sheetOrder", JsonValue.Create("Booklet"));
+        Assert.Equal(SharedPresetVersions.BookletOrder, MinVersion(root));
+    }
+
+    [Fact]
+    public void A_preset_that_interleaves_backs_needs_the_next_version()
+    {
+        var root = AsTheFirstVersionWroteIt();
+        PresetGalleryCheckTests.Set(root["presets"]![0]!.AsObject(), "pdf.interleaveBacks", JsonValue.Create(true));
+        Assert.Equal(SharedPresetVersions.Fields["presets[].pdf.interleaveBacks"], MinVersion(root));
+    }
+
     [Theory]
     [InlineData("Hap")]
     [InlineData("HapAlpha")]
@@ -207,6 +225,17 @@ public sealed class PresetGalleryVersionTests
         root["presets"]![0]!["targetFormat"] = "mov";
         PresetGalleryCheckTests.Set(root["presets"]![0]!.AsObject(), "media.videoCodec", JsonValue.Create(codec));
         Assert.Equal("2.7.0", MinVersion(root));
+    }
+
+    [Theory]
+    [InlineData("Automatic")]
+    [InlineData("AlwaysSdr")]
+    [InlineData("KeepHdr")]
+    public void A_preset_with_the_HDR_choice_needs_the_next_version(string choice)
+    {
+        var root = AsTheFirstVersionWroteIt();
+        PresetGalleryCheckTests.Set(root["presets"]![0]!.AsObject(), "media.hdrVideo", JsonValue.Create(choice));
+        Assert.Equal(SharedPresetVersions.Next, MinVersion(root));
     }
 
     [Fact]

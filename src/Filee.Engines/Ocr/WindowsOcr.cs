@@ -9,6 +9,7 @@
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Filee.Core.Redaction;
+using Filee.Engines.Magick;
 using ImageMagick;
 
 namespace Filee.Engines.Ocr;
@@ -31,7 +32,7 @@ public sealed class WindowsOcr : IOcrProvider
 
     public Task<RecognizedPage> RecognizeAsync(string imagePath, CancellationToken ct) => Task.Run(() =>
     {
-        using var image = new MagickImage(imagePath);
+        using var image = new MagickImage(imagePath, TiffPages.First(imagePath));
         image.AutoOrient();
         double width = image.Width, height = image.Height;
         var scale = Math.Max(image.Width, image.Height) <= EnlargeBelow ? 2.0 : 1.0;

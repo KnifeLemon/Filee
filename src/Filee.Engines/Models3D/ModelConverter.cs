@@ -5,6 +5,7 @@
 // and an isometric preview picture.
 // See docs/ENGINES.md, "3D models", for units, axes and what each format keeps.
 
+using System.Numerics;
 using Filee.Core.Conversion;
 using Filee.Core.Formats;
 using Filee.Core.Presets;
@@ -63,6 +64,10 @@ public sealed class ModelConverter(ILogger? logger = null) : IConverter, IImageT
                 return Decompile(step, cancellationToken);
             var reading = progress is null ? null : new SubProgress(progress, 0, 0.6);
             var model = Read(step.InputPath, step.From, reading, cancellationToken);
+            // A file without a unit, in another one than millimetres as the preset says (#2303).
+            if (step.From is "stl" or "obj" or "ply" or "3ds" && MillimetresPer(step.Preset.Model.FileUnit) is var scale and not 1)
+                foreach (var part in model.Parts)
+                    part.Transform(Matrix4x4.CreateScale(scale));
             _logger.LogDebug("{File}: {Parts} parts, {Vertices} vertices, {Triangles} triangles, {Materials} materials",
                 step.InputPath, model.Parts.Count, model.VertexCount, model.TriangleCount, model.Materials.Count);
             progress?.Report(0.6);
@@ -81,6 +86,14 @@ public sealed class ModelConverter(ILogger? logger = null) : IConverter, IImageT
             progress?.Report(1);
             return outputs;
         }, cancellationToken);
+
+    private static float MillimetresPer(ModelUnit unit) => unit switch
+    {
+        ModelUnit.Centimetre => 10,
+        ModelUnit.Metre => 1000,
+        ModelUnit.Inch => 25.4f,
+        _ => 1,
+    };
 
     /// <summary>Reads a model of format <paramref name="format"/> and checks it.</summary>
     internal static Model3D Read(string path, string format, IProgress<double>? progress, CancellationToken cancellationToken)

@@ -90,12 +90,11 @@ public sealed class ConversionService
     /// </param>
     /// <param name="toClipboard">The results go on the clipboard when the job has finished (the clipboard shortcut).</param>
     /// <param name="recoverable">
-    /// The batch's progress is saved, to be resumed after a restart (#2399). Off until the Home page can offer to resume or
-    /// dismiss one: until then nobody could get rid of the record.
+    /// Save eligible local batches for recovery on Home (#2399). Watch folders opt out.
     /// </param>
     /// <returns>The job's view model, or null when there was nothing to convert.</returns>
     public JobViewModel? Start(IReadOnlyList<string> files, Preset preset, bool showInToast = true, WebDrop? web = null,
-        bool toClipboard = false, bool recoverable = false)
+        bool toClipboard = false, bool recoverable = true)
     {
         if (files.Count == 0 || preset.IsGroup || preset.IsTool && !preset.IsCopyToFolder || preset.IsCopyToFolder && preset.Output.AskEveryTime)
         {
@@ -138,6 +137,30 @@ public sealed class ConversionService
             if (job.State is not (JobState.Queued or JobState.Running) && _clipboardJobs.TryRemove(job.Id, out _))
                 Dispatcher.UIThread.Post(() => CopyResults(job));
         }
+        return Track(job, showInToast);
+    }
+
+    /// <summary>Reads recovery records off the UI thread, without starting a conversion.</summary>
+    internal Task<IReadOnlyList<InterruptedBatch>> ReadInterruptedBatchesAsync() => Task.Run(_queue.GetInterruptedBatches);
+
+    /// <summary>Starts the pending files in a saved batch and shows the normal conversion toast.</summary>
+    internal async Task<bool> ResumeBatchAsync(Guid id)
+    {
+        if (await Task.Run(() => _queue.ResumeBatch(id)) is not { } job)
+            return false;
+
+        var vm = Track(job, showInToast: true);
+        // A small batch can finish while Resume is returning to the UI thread.
+        if (!vm.IsRunning)
+            FinishToast(vm);
+        return true;
+    }
+
+    /// <summary>Forgets a saved batch and cleans up its staging files off the UI thread.</summary>
+    internal Task<bool> DismissBatchAsync(Guid id) => Task.Run(() => _queue.DismissBatch(id));
+
+    private JobViewModel Track(ConversionJob job, bool showInToast)
+    {
         var vm = new JobViewModel(job, _loc, _platform, Remove, RetryFailed);
         _byId[job.Id] = vm;
         Jobs.Insert(0, vm);
@@ -192,7 +215,7 @@ public sealed class ConversionService
             _ = watchRetry(watchRuleId, files, preset);
             return null;
         }
-        return Start(files, preset);
+        return Start(files, preset, recoverable: watchRuleId is null);
     }
 
     /// <summary>
@@ -276,7 +299,7 @@ public sealed class ConversionService
     {
         var vm = await Dispatcher.UIThread.InvokeAsync(() =>
         {
-            var started = Start(files, preset);
+            var started = Start(files, preset, recoverable: watchRuleId is null);
             if (started is not null && watchRuleId is not null)
                 _watchJobs[started.Job.Id] = watchRuleId;
             return started;
@@ -357,11 +380,16 @@ public sealed class ConversionService
             if (!_byId.TryGetValue(job.Id, out var vm))
                 return;
             vm.Refresh();
-            var keep = vm.HasErrors ? KeepErrors : KeepSuccess;
-            _toastLifetime.Finished(vm, keep, _visibleToasts.Contains(vm) || !ToastJobs.Contains(vm));
-            if (!vm.HasErrors && CountSuccess(job))
-                _feedbackAfterDismiss.Add(vm);
+            FinishToast(vm);
         });
+    }
+
+    private void FinishToast(JobViewModel vm)
+    {
+        var keep = vm.HasErrors ? KeepErrors : KeepSuccess;
+        if (_toastLifetime.Finished(vm, keep, _visibleToasts.Contains(vm) || !ToastJobs.Contains(vm)) &&
+            !vm.HasErrors && CountSuccess(vm.Job))
+            _feedbackAfterDismiss.Add(vm);
     }
 
     /// <summary>

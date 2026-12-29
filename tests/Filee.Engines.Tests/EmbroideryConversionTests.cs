@@ -248,7 +248,7 @@ public class EmbroideryConversionTests(EngineFixture fx) : IClassFixture<EngineF
         // The letter F: its long bar is at the top, where Y is largest.
         var letter = new EmbroiderySource([[[(0, 0), (0, 100), (0, 200), (100, 200)]], [[(0, 100), (60, 100)]]], ["#FF0000", "#0000FF"], "F");
 
-        var read = EmbroideryBridge.ToSource(EmbroideryCatalog.Read(format, Write(format, letter)));
+        var read = EmbroideryBridge.ToSource(EmbroideryCatalog.Read(format, EmbroideryCatalog.Write(format, EmbroideryBridge.FromSource(letter))));
 
         var points = read.Threads.SelectMany(t => t).SelectMany(r => r).ToList();
         var bottom = points.Min(p => p.Y);

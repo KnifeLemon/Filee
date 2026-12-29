@@ -42,6 +42,7 @@ internal static class PdfCompressor
     {
         PdfCompression.Screen => (72, 55),
         PdfCompression.Print => (300, 85),
+        PdfCompression.Pages => (100, 55),
         _ => (150, 65),
     };
 

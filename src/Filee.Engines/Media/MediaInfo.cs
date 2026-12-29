@@ -48,6 +48,19 @@ internal sealed record VideoStreamInfo(int Width, int Height, double SampleAspec
     /// <summary>True for HDR video: PQ (HDR10, Dolby Vision) or HLG transfer.</summary>
     public bool IsHdr => Color?.Transfer is "smpte2084" or "arib-std-b67";
 
+    /// <summary>
+    /// Dolby Vision without a picture other decoders can show (profile 5, AV1's 10.0): its colours are in Dolby's own
+    /// space, which FFmpeg decodes as if they were ordinary ones, so they can't be converted. An iPhone's (8.4) has an
+    /// HLG picture inside and isn't one.
+    /// </summary>
+    public bool DolbyVisionOnly { get; init; }
+
+    /// <summary>
+    /// The FFmpeg in use can turn this video's HDR into SDR (<see cref="MediaEncoding.ToSdrFilter"/>); false for an SDR
+    /// video. Set by <see cref="MediaInfo.ProbeAsync"/>.
+    /// </summary>
+    public bool CanToneMap { get; init; }
+
     /// <summary>True when the picture is shown turned by 90° (FFmpeg rotates it upright while decoding).</summary>
     public bool IsRotated => Math.Abs(Rotation % 180) == 90;
 
@@ -165,8 +178,18 @@ internal sealed record MediaInfo(TimeSpan? Duration, VideoStreamInfo? Video, Aud
         if (info is { WithoutContainer: true, Video: { } video }
             && await KeyFrames.RawRateAsync(ffmpeg, ffprobe, input, cancellationToken).ConfigureAwait(false) is var ((num, den), paced, ticks))
             info = info with { Video = video with { FrameRate = num / (double)den }, ReadRate = paced ? (num, den) : null, StreamTimeBase = ticks };
-        return info;
+        return info.Video is { IsHdr: true } ? info.WithToneMapping(await FfmpegConverter.FiltersOfAsync(ffmpeg).ConfigureAwait(false)) : info;
     }
+
+    /// <summary>
+    /// This file with <see cref="VideoStreamInfo.CanToneMap"/> set for an HDR video, where <paramref name="filters"/>,
+    /// the filters of the FFmpeg in use, can convert it. Not when they couldn't be read (null): the video is then
+    /// written as by an FFmpeg without them, where a missing filter would stop the conversion.
+    /// </summary>
+    internal MediaInfo WithToneMapping(IReadOnlySet<string>? filters) =>
+        Video is { IsHdr: true, DolbyVisionOnly: false } hdr && filters is not null && filters.Contains("zscale") && filters.Contains("tonemap")
+            ? this with { Video = hdr with { CanToneMap = true } }
+            : this;
 
     /// <summary>
     /// The audio track Filee maps for the file (the first one FFmpeg can decode); 0 when it can't be probed,
@@ -247,7 +270,8 @@ internal sealed record MediaInfo(TimeSpan? Duration, VideoStreamInfo? Video, Aud
                             Text(stream, "codec_name"),
                             Text(stream, "pix_fmt"),
                             ColorOf(stream),
-                            Text(stream, "extradata_hash"));
+                            Text(stream, "extradata_hash"))
+                        { DolbyVisionOnly = IsDolbyVisionOnly(stream) };
                         break;
                     case "audio":
                         var sound = new AudioStreamInfo((int)Number(stream, "channels"), (int)Number(stream, "sample_rate"),
@@ -321,6 +345,14 @@ internal sealed record MediaInfo(TimeSpan? Duration, VideoStreamInfo? Video, Aud
         var color = new VideoColor(Known("color_primaries"), Known("color_transfer"), Known("color_space"), Known("color_range"));
         return color is { Primaries: null, Transfer: null, Matrix: null, Range: null } ? null : color;
     }
+
+    /// <summary>
+    /// <see cref="VideoStreamInfo.DolbyVisionOnly"/>: profile 5, or AV1's 10 with no compatible picture.
+    /// </summary>
+    private static bool IsDolbyVisionOnly(JsonElement stream) =>
+        stream.TryGetProperty("side_data_list", out var sideData) && sideData.ValueKind == JsonValueKind.Array
+        && sideData.EnumerateArray().Any(item => Number(item, "dv_profile") is var profile
+            && (profile == 5 || profile == 10 && Number(item, "dv_bl_signal_compatibility_id") == 0));
 
     private static bool IsAttachedPicture(JsonElement stream) => Disposition(stream, "attached_pic");
 
