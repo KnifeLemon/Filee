@@ -67,6 +67,7 @@ internal static class SharedPresetVersions
         ["presets[].pdf.cleanUp"] = "2.8.0",
         ["presets[].media.frameSequence"] = "2.6.0",
         ["presets[].media.sequenceFrameRate"] = "2.6.0",
+        ["presets[].media.pictureAudioVideo"] = Next,
         ["presets[].media.cropPosition"] = "2.7.0",
         ["presets[].pdf.splitRanges"] = "2.7.0",
         ["presets[].image.raw"] = "2.7.0",
@@ -95,6 +96,7 @@ internal static class SharedPresetVersions
         ["presets[].pdf.footerLeft"] = Next,
         ["presets[].pdf.footerCenter"] = Next,
         ["presets[].pdf.footerRight"] = Next,
+        ["presets[].media.hdrVideo"] = Next,
         ["presets[].model"] = Next,
         ["presets[].model.meshQuality"] = Next,
         ["presets[].model.fileUnit"] = Next,
@@ -175,6 +177,7 @@ internal static class SharedPresetVersions
         ["sbv"] = Next,
         ["gsm"] = Next,
         ["bib"] = Next,
+        ["idx"] = Next,
     };
 
     /// <summary>
@@ -222,6 +225,7 @@ internal static class SharedPresetVersions
     {
         [Preset.CleanTool] = "2.7.0",
         [Preset.ShiftDatesTool] = "2.8.0",
+        [Preset.CoverArtTool] = "2.9.0",
     };
 
     /// <summary>The first Filee that knows every field written in <paramref name="root"/>, a preset.json that passed the allow-list.</summary>

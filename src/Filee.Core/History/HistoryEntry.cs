@@ -72,9 +72,10 @@ public sealed class HistoryEntry
             // history.json isn't the place for a PDF password: a retry takes it from the preset again. No Retry for
             // parts of a picture to hide, marks drawn on it, a background set behind it or metadata changes: a Filee
             // from before them would write the file as it is. Nor for a marked video frame's copy: its note and video
-            // aren't kept in the history, and the frame is gone once Filee quits.
+            // aren't kept in the history, and the frame is gone once Filee quits. Nor for a cover: the picture isn't
+            // kept either, and without it the retry would encode the song again.
             Preset = failures.Count > 0 && !job.Preset.Image.HidesAreas && !job.Preset.Image.HasAnnotations && !job.Preset.Image.HasFrame
-                     && !job.Preset.Image.AddsBackdrop && !job.Preset.EditsMetadata
+                     && !job.Preset.Image.AddsBackdrop && !job.Preset.EditsMetadata && !job.Preset.EditsCover
                 ? job.Preset.Clone().WithoutPassword(mark: true)
                 : null,
             Undoable = UndoableOutputs(job),

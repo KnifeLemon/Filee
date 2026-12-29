@@ -41,11 +41,15 @@ ko: PDF 압축에 페이지를 그림으로 바꾸는 단계가 생겼어요 (�
 ko: Audacity 프로젝트(.aup4, .aup3)를 MP3, M4A 등 오디오로 변환할 수 있어요 (실시간 효과는 적용되지 않아요)
 ko: 참고문헌 파일(.ris)을 CSV와 엑셀 표로 변환할 수 있어요
 ko: BibTeX 참고문헌(.bib)도 표로, 콜센터 통화 녹음(.gsm)은 MP3, WAV 등으로 변환할 수 있어요
+ko: DVD에서 뽑은 그림 자막(.idx와 .sub)을 글자로 읽어 SRT 등으로 변환해요 (글자 인식 엔진 필요)
+ko: 사진 한 장과 음악 파일을 합쳐 동영상으로 만들 수 있어요
 ko: 변환 도중 Filee나 컴퓨터가 꺼지면, 홈에서 남은 파일을 이어서 변환할 수 있어요
 ko: 전자 송장(XRechnung, Peppol의 .xml)을 PDF, 워드, 엑셀로 변환할 수 있어요
 ko: MusicXML 악보(.musicxml, .mxl)를 MIDI로 변환할 수 있어요
 ko: 윈도우에서도 복사한 파일이나 이미지를 단축키로 변환할 수 있어요 (설정의 단축키에서 켜세요)
 ko: 선택한 파일 단축키를 RustyFiles, Total Commander 같은 다른 파일 관리자에서도 쓸 수 있어요 (윈도우, 설정에서 켜세요)
+ko: 휴대폰 HDR 동영상을 H.264, GIF, WebP로 바꿔도 색이 흐려지지 않아요(zscale이 있는 FFmpeg 필요). 기존 프리셋에도 적용되고, 동영상 프리셋의 "동영상 색"에서 바꿀 수 있어요
+ko: MP3, M4A, FLAC 노래의 앨범 커버를 태그, 가사, 챕터와 소리는 그대로 두고 바꾸거나 지울 수 있어요
 en: In File Explorer, Ctrl + Alt + Space no longer leaves out one of the selected files
 en: Conversions no longer wait forever after the history could not be saved
 en: A TIFF saved with layers in Photoshop becomes one picture, not one per layer
@@ -67,11 +71,15 @@ en: Compress PDF can turn pages into pictures when nothing else makes the file s
 en: Audacity projects (.aup4, .aup3) convert to MP3, M4A and other audio; realtime effects aren't applied
 en: Reference files (.ris) convert to CSV and Excel tables
 en: BibTeX references (.bib) become tables too, and call recordings (.gsm) convert to MP3, WAV and more
+en: Picture subtitles of DVD rips (.idx with .sub) are read as text and convert to SRT and more (with a text recognition engine)
+en: One picture and one audio file become a video
 en: After a crash in the middle of a batch, Home offers to convert the files that were left
 en: Electronic invoices (XRechnung and Peppol .xml) convert to PDF, Word and Excel
 en: MusicXML sheet music (.musicxml, .mxl) converts to MIDI
 en: On Windows too, a shortcut can convert the files or picture you copied (turn it on in Settings → Shortcuts)
 en: The shortcut for selected files works in other file managers such as RustyFiles and Total Commander (Windows, turn it on in Settings)
+en: Phone HDR videos keep their colours as H.264, GIF or WebP, if your FFmpeg has zscale. Existing presets do this too; video presets have a choice under Video colour
+en: Cover art changes or removes the cover picture of MP3, M4A and FLAC songs without touching tags, lyrics, chapters or the sound
 zh: 在资源管理器中按 Ctrl + Alt + Space 打开圆环时，不再漏掉一个选中的文件
 zh: 历史记录无法保存后，后续转换不再一直等待
 zh: Photoshop 保存的分层 TIFF 会转换成一张图片，不再每个图层一张
@@ -93,11 +101,15 @@ zh: “压缩 PDF”新增把页面转为图片的级别（之后无法选择文
 zh: Audacity 项目（.aup4、.aup3）可转换为 MP3、M4A 等音频（不应用实时效果）
 zh: 参考文献文件（.ris）可转换为 CSV 和 Excel 表格
 zh: BibTeX 参考文献（.bib）也可转换为表格，电话录音（.gsm）可转换为 MP3、WAV 等
+zh: DVD 图形字幕（.idx 和 .sub）可识别为文字并转换为 SRT 等格式（需要文字识别引擎）
+zh: 可把一张图片和一个音频文件合成视频
 zh: 如果批量转换中途 Filee 或电脑意外关闭，可在“首页”继续转换剩下的文件
 zh: 电子发票（XRechnung、Peppol 的 .xml）可转换为 PDF、Word 和 Excel
 zh: MusicXML 乐谱（.musicxml、.mxl）可转换为 MIDI
 zh: Windows 上也可以用快捷键转换已复制的文件或图片（在“设置 → 快捷操作”中开启）
 zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他文件管理器（Windows，需在设置中开启）
+zh: 手机 HDR 视频转换为 H.264、GIF 或 WebP 时不再发灰（需要带 zscale 的 FFmpeg）。现有预设也会生效，可在视频预设的"视频颜色"中更改
+zh: 封面工具可更换或移除 MP3、M4A 和 FLAC 歌曲的封面图片，同时保持标签、歌词、章节和音频不变
 -->
 
 ### New formats
@@ -147,6 +159,10 @@ zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他�
 
 - **YouTube captions (`.sbv`)** (by @tamdt131005, #2057) convert to SRT, VTT and the other subtitle formats.
 
+- **DVD rips' subtitles (`.idx` with `.sub`)** (by @clean99, #2057). VobSub subtitles are pictures; Filee reads them
+  with text recognition (OCR) and writes SRT, ASS, VTT and the other subtitle formats. Drop the `.idx`, with the `.sub`
+  of the same name next to it.
+
 - **Camera previews (`.lrv`)** (#2570). The small videos GoPro and Insta360 cameras save next to each recording open
   like MP4.
 
@@ -157,6 +173,13 @@ zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他�
 
 - **The update shows its progress inside the main window** (by @adnan-bhaldar), as a card instead of a window of its
   own.
+
+- **Cover art** (by @kaandgnsh, #2260). A new tool that adds, replaces or removes the cover picture of MP3, M4A and
+  FLAC songs, one song or a whole album at once. The window shows the cover the songs have now; drop a picture in or
+  choose one (JPG, PNG, WebP, BMP, GIF or TIFF). A picture larger than 1500 px is saved as a smaller JPG. Tags, lyrics,
+  chapters and the sound stay as they are, and you get new files unless you tick **Replace the original**. **Remove
+  cover** takes out every picture; a new cover replaces the front cover only. It is on the back of the audio donut in a
+  new installation; in an existing one, add it from the palette's Edit tab.
 
 - **Convert what you copied, on Windows too** (by @YusufMntm, #2504). Copy files in any file manager, press a shortcut
   with **Convert what's on the clipboard** turned on, and the donut opens with them. A copied picture, such as a
@@ -175,6 +198,9 @@ zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他�
   colour stays as it is, also on a black-and-white preset. Filee keeps its own copy of the logo, so the preset works
   from the donut, watch folders and the command line. A preset shared in the gallery comes without the logo, and
   you choose your own. PDFs keep their own text watermark.
+
+- **Picture + audio to video** (by @YusufMntm, #2562). Drop one picture and one audio file on the new preset, and get a
+  video as long as the sound, for a song or a podcast on a video site. It's in the palette.
 
 - **Convert STEP models (.step, .stp)** (by @thegr8dooma, #793) to STL, 3MF, OBJ, PLY, GLB, glTF, SMD, a picture or
   PDF. Install Mayo under Settings → Engines on Windows x64, Windows 11 on ARM, or Linux x64 and ARM64.
@@ -214,7 +240,20 @@ zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他�
   their unit, and Filee reads them as millimetres. A 3D preset now has **Unitless files are in**: with inches, an STL
   made in inches comes out the right size in 3MF, GLB and the other formats.
 
+- **HDR videos keep their colours when they become ordinary ones** (by @lightscape-jm, #2090). An iPhone's or a camera's
+  HDR video converted to H.264, WebM, GIF or WebP looked grey and pale. **Your existing presets change too:** they now
+  turn HDR into SDR wherever the format can't keep it, which takes longer. GIF, animated PNG and WebP always do. A video
+  copied into MP4, MOV or MKV as it is stays HDR, and so do HEVC and AV1, unless you merge clips of different kinds.
+  **Video colour** in a video preset can also make every HDR video SDR, for apps that show HDR wrong (such videos are
+  then encoded again instead of copied), or keep HDR as before. This needs an FFmpeg with the zscale filter: Filee's
+  downloads for Windows and Linux, Debian's and Ubuntu's packages, and `ffmpeg-full` from Homebrew on a Mac. With
+  another FFmpeg the video converts as before and the log says so.
+
 ### Fixes
+
+- **The preview of Cut a clip keeps the sound in place after a gap** (by @clean99, #2096). In a video whose sound skips
+  ahead, such as a recording that lost sound frames, the sound after the gap played too early. The preview now has
+  silence in place of the lost sound.
 
 - **The shortcut takes every selected file** (#2509). In File Explorer, **Ctrl + Alt + Space** also deselected the
   file with the focus, the first one after **Ctrl + A**, so the donut opened with one file fewer: merging four PDFs
@@ -308,6 +347,11 @@ zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他�
   held in a way Filee can't take yet, so the donut opens but letting go converts nothing. On the **Shortcuts** page a
   drag gesture with ⌘ now says so under its modifier keys and suggests ⌥ Option, the Mac default, in its place; the
   gesture itself is left as it is.
+
+- **NUT keeps the source's pixel format** (by @clean99, #2057). A 10-bit, 4:2:2 or 4:4:4 video, or a QuickTime video
+  with transparency, converted to NUT was written as 8-bit 4:2:0, losing bit depth, colour detail and alpha. FFV1 now
+  keeps the source's pixel format where it supports it. A transparent WebM still loses its alpha, and an HDR video
+  becomes an ordinary one unless **Video colour** is set to keep HDR.
 
 ## 2.8.0
 

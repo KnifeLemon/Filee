@@ -483,6 +483,8 @@ public sealed class HlsPlaylistTests(EngineFixture fx) : IClassFixture<EngineFix
         Assert.True(new MediaOptions { VideoCodec = VideoCodec.Hevc }.ReprocessesVideo("mp4"));
         Assert.True(new MediaOptions { VideoCodec = VideoCodec.Av1 }.ReprocessesVideo("mp4"));
         Assert.True(new MediaOptions { TurnUpright = true }.ReprocessesVideo("mp4"));
+        Assert.True(new MediaOptions { HdrVideo = HdrVideo.AlwaysSdr }.ReprocessesVideo("mp4"));
+        Assert.False(new MediaOptions { HdrVideo = HdrVideo.KeepHdr }.ReprocessesVideo("mp4"));
         Assert.True(new MediaOptions { RemoveMetadata = true }.ReprocessesVideo("mp4"));
         Assert.True(new MediaOptions { SplitParts = 2 }.ReprocessesVideo("mp4"));
     }

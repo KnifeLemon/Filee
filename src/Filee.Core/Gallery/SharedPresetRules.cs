@@ -86,6 +86,7 @@ internal static class SharedPresetRules
     [
         null, Preset.CropTool, Preset.ClipTool, Preset.ImageEditTool, Preset.HideTool, Preset.AnnotateTool,
         Preset.BackgroundTool, Preset.MetadataTool, Preset.UpscaleTool, Preset.CleanTool, Preset.ShiftDatesTool,
+        Preset.CoverArtTool,
     ];
 
     /// <summary>
@@ -316,6 +317,7 @@ internal static class SharedPresetRules
             ("constantBitrate", Flag),
             ("turnUpright", Flag),
             ("readPictureSubtitles", Flag),
+            ("hdrVideo", Enum<HdrVideo>()),
             ("saveEveryFrame", Flag),
             ("extractMotionPhoto", Flag),
             ("caption", Flag),
@@ -363,6 +365,7 @@ internal static class SharedPresetRules
             ("crossfade", Flag),
             ("frameSequence", Flag),
             ("sequenceFrameRate", new IntRule(MediaOptions.MinSequenceFrameRate, MediaOptions.MaxSequenceFrameRate)),
+            ("pictureAudioVideo", Flag),
             ("copyAudioWhenPossible", Flag),
             ("removeMetadata", Flag),
             ("dvd", new LeftOutRule("the title and tracks of one disc, chosen when it was dropped")))),

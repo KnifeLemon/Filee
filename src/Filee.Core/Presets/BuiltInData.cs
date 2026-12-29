@@ -35,6 +35,9 @@ public static class BuiltInData
     /// <summary>The "Frames to video" preset (#2033): numbered image sequences into one video per sequence.</summary>
     public const string FramesToVideoId = "frames-to-video";
 
+    /// <summary>The "Picture + audio to video" preset (#2562): one picture and one audio file into one video.</summary>
+    public const string PictureAudioVideoId = "picture-audio-video";
+
     /// <summary>The "Sign PDF" tool (#2290): drawn, typed or photographed signatures put on a copy of a PDF.</summary>
     public const string PdfSignId = "tool-pdf-sign";
 
@@ -114,6 +117,7 @@ public static class BuiltInData
         .. MetadataPresets(),
         .. UpscalePresets(),
         .. ShiftDatesPresets(),
+        .. CoverArtPresets(),
         new()
         {
             Id = "tool-sheet-studio", NameKey = "preset.sheet_studio", TargetFormat = "pdf",
@@ -195,6 +199,7 @@ public static class BuiltInData
         .. CropVideoPresets(),
         .. MediaToolPresets(),
         .. FrameSequencePresets(),
+        .. PictureAudioVideoPresets(),
         .. MergeImagesPresets(),
         new() { Id = "to-docx", Name = "DOCX", TargetFormat = "docx" },
         new() { Id = "to-hwpx", Name = "HWPX", TargetFormat = "hwpx" },
@@ -490,6 +495,23 @@ public static class BuiltInData
         },
     ];
 
+    /// <summary>Id of the built-in "Cover art" tool (settings schema 165): on the back of the audio donut.</summary>
+    public const string CoverArtId = "tool-cover-art";
+
+    /// <summary>
+    /// "Cover art" (settings schema 165, #2260): replaces or removes the cover picture of MP3, M4A and FLAC files
+    /// without touching the rest of the file. After Shift dates in the library, and on the back of the audio donut
+    /// after "Merge audio".
+    /// </summary>
+    public static List<Preset> CoverArtPresets() =>
+    [
+        new()
+        {
+            Id = CoverArtId, NameKey = "preset.cover_art", TargetFormat = SameAsSource,
+            Kind = PresetKind.Tool, Tool = Preset.CoverArtTool, Output = { FileNamePattern = "{name}_cover" },
+        },
+    ];
+
     /// <summary>
     /// "Trim transparent borders" (issue #332, added in settings schema 33): a copy cropped to the visible pixels, in the
     /// same format. On the images donut's back face after "Remove background".
@@ -571,6 +593,20 @@ public static class BuiltInData
         {
             Id = FramesToVideoId, NameKey = "preset.frames_to_video", TargetFormat = "mp4",
             Media = { FrameSequence = true },
+        },
+    ];
+
+    /// <summary>
+    /// "Picture + audio to video" (#2562, added in settings schema 166): one picture and one audio file combined into
+    /// one MP4 video matching the audio's length. On the front of the mixed donut for new installs; existing libraries
+    /// receive it in the palette only.
+    /// </summary>
+    public static List<Preset> PictureAudioVideoPresets() =>
+    [
+        new()
+        {
+            Id = PictureAudioVideoId, NameKey = "preset.picture_audio_video", TargetFormat = "mp4",
+            Media = { PictureAudioVideo = true },
         },
     ];
 
@@ -1026,7 +1062,7 @@ public static class BuiltInData
                 "video" => (["to-mp4", "mp4-720", "to-mov", "to-gif", "to-mp3", "caption-video"],
                     ["tool-clip", "crop-video", "compress-video", "merge-videos", "remove-metadata", "mp4-av1", "extract-frames-png", "zip-all"]),
                 "audio" => (["to-mp3", "mp3-128", "to-m4a", "to-wav", "caption-video"],
-                    ["compress-audio", "merge-audio", "remove-metadata", "to-alac", "zip-all"]),
+                    ["compress-audio", "merge-audio", CoverArtId, "remove-metadata", "to-alac", "zip-all"]),
                 "subtitles" => (["to-srt", "to-vtt"], ["zip-all"]),
                 "vector" => (["to-png", "to-pdf", "to-svg", "to-jpg", "to-webp"], ["to-tiff", "to-ico", "to-icns", "to-dxf", "zip-all"]),
                 "archives" => (["extract", "zip-all", "to-zip", "to-7z"], []),
@@ -1035,7 +1071,7 @@ public static class BuiltInData
                 "data" => (["to-json", "to-yaml", "to-xml", "to-csv", "to-xlsx"], ["to-ods", "to-html", "to-md", "zip-all"]),
                 "models" => (["to-glb", "to-stl", "to-obj", "to-3mf", "to-png"], ["zip-all"]),
                 "geo" => (["to-geojson", "to-shp", "to-kml", "to-csv", "to-gpx"], ["zip-all"]),
-                "mixed" => (["to-pdf", "merge-pdf", "zip-all", "to-png", "to-txt"], ["to-jpg", "to-docx"]),
+                "mixed" => (["to-pdf", "merge-pdf", "zip-all", "to-png", "to-txt", PictureAudioVideoId], ["to-jpg", "to-docx"]),
                 _ => throw new InvalidOperationException(
                     $"The donut \"{profile.Id}\" of ProfilesSchema58() has no new-install layout here. " +
                     "A donut added later goes into CreateProfiles(), not into ProfilesSchema58()."),

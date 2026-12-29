@@ -31,10 +31,11 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | **E-books** | built in | **EPUB, MOBI/AZW/AZW3/PRC, FB2, HTMLZ, TXTZ → EPUB, HWPX (→ PDF), TXT, HTML, Markdown, FB2, HTMLZ, TXTZ**; HTML, Markdown, TXT, DOCX → EPUB/FB2/HTMLZ/TXTZ; HTML → TXT; comics CBZ/CBR/CB7/CBT/CBC → PDF, EPUB, CBZ; PDF → CBZ; ZIP → CBZ, RAR → CBR (copied as they are); AZW4 → PDF; **EPUB ↔ KEPUB** (Kobo) |
 | CAD (ACadSharp + built-in renderer) | built in (library) | **DWG ↔ DXF**; DWG/DXF → **PDF** (vector), **SVG**, PNG, JPG, WEBP, TIFF, BMP, GIF, ICO, AVIF |
 | G-code | built in | **G-code (3D printers, CNC machines) → PDF** (vector), **SVG**, PNG, JPG, WEBP, TIFF, …: the toolpath from above or isometric, or the preview the slicer saved in the file |
-| **Subtitles** | built in | **SRT, YouTube SBV, ASS/SSA, WebVTT, SAMI (SMI), LRC, KuGou KRC, TTML, MicroDVD, SCC → SRT, ASS, WebVTT, SAMI, LRC, TTML, MicroDVD, TXT**, always UTF-8 (Korean CP949 / EUC-KR files read correctly); **Blu-ray picture subtitles (`.sup`)** read by Filee's own PGS reader, and **the subtitles of a DVD image or folder (`.iso`, `.ifo`)** by its DVD subpicture reader, text recognized with Tesseract or Apple Vision (see *Text recognition (OCR)*) |
+| **Subtitles** | built in | **SRT, YouTube SBV, ASS/SSA, WebVTT, SAMI (SMI), LRC, KuGou KRC, TTML, MicroDVD, SCC → SRT, ASS, WebVTT, SAMI, LRC, TTML, MicroDVD, TXT**, always UTF-8 (Korean CP949 / EUC-KR files read correctly); **Blu-ray picture subtitles (`.sup`)** read by Filee's own PGS reader, and **the subtitles of a DVD image or folder (`.iso`, `.ifo`) or a DVD rip (VobSub, `.idx` with its `.sub`)** by its DVD subpicture reader, text recognized with Tesseract or Apple Vision (see *Text recognition (OCR)*) |
 | Color palettes | built in | **PAL (RIFF, JASC-PAL or a raw 768-byte palette), GIMP GPL, Adobe ACT → GPL, ACT**, a list of HEX codes (**TXT, JSON**) or a **swatch (SVG**; → PNG, JPG, PDF from there), see [below](#color-palettes-pal-gpl-act) |
 | **MIDI** | built in | **Standard MIDI files (`.mid`, `.midi`, format 0 and 1, or RIFF RMID) → MusicXML 4.0 partwise (`.musicxml`); MusicXML (`.musicxml`) and compressed MusicXML (`.mxl`) → Standard MIDI format 1 (`.mid`)**, see [below](#midi--musicxml--mxl) |
 | **Audacity projects** | built in | **Audacity 3 and 4 projects (`.aup3`, `.aup4`) → 32-bit float WAV**, then FFmpeg to the other audio formats, see [below](#audacity-projects) |
+| **Cover editor** | built in (ImageMagick for pictures) | **the Cover art tool**: adds, replaces or removes the embedded cover picture of **MP3, M4A and FLAC** files directly in their tags (ID3v2.2–2.4 `APIC`/`PIC`, M4A `covr` with `stco`/`co64` offsets shifted, FLAC `PICTURE` blocks) without FFmpeg, keeping every other tag, lyrics, chapters and the sound untouched (see ARCHITECTURE.md, *Cover art tool*) |
 | 3D models (SharpGLTF for glTF) | built in (library) | **GLB, glTF, STL, OBJ (+ MTL), 3MF, PLY ↔ each other**; FBX, 3DS → each of them; → PNG, JPG, … (an isometric preview) |
 | Pictures to 3D relief | built in | **PNG, JPG, WEBP, … (every picture ImageMagick reads) → GLB, glTF, STL, OBJ, 3MF, PLY**: a relief, brighter areas higher |
 | **Geospatial vector data** | built in | **GeoJSON, KML, KMZ, GPX, RTZ, Shapefile ↔ each other and CSV** (longitude / latitude or WKT); Garmin FIT (activities), OpenStreetMap XML (`.osm`) and OGC GeoPackage vector tables (`.gpkg`), all read only, → each of them and CSV; projected Shapefiles and GeoPackages (UTM, Web Mercator, Lambert, Albers) are converted to WGS 84; through CSV to XLSX, JSON, … (see below) |
@@ -43,7 +44,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | LibreOffice + H2Orestart + Java | **optional download** (~420 MB, 1.3 GB on disk) | older and rare formats only: DOC, XLS, PPT, RTF and OpenDocument → PDF and to each other, output as DOCX/ODT/ODS/ODP; HWP/HWPX → DOCX/ODT; read-only formats (see below) → PDF and their kind's editable formats; FODT, OpenDocument templates (OTT, OTS, OTP) and XLT out; SVG → EMF/WMF/ODG, a PDF page → SVG |
 | Pandoc | **optional download** (~42 MB, 240 MB on disk) | Markdown ↔ DOCX/ODT/RTF, DOCX/ODT/HTML/RTF → Markdown, HTML ↔ DOCX/ODT, markup languages (reStructuredText, LaTeX, Org, AsciiDoc, Typst, MediaWiki, DocBook, Jupyter, Textile, man, OPML) ↔ Markdown/HTML/DOCX/ODT and each other (and → RTF, EPUB, TXT), Markdown and markup → PPTX slides |
 | Ghostscript | **optional download** (~20 MB, 31 MB on disk) | EPS/PS → PDF, PDF → EPS/PS, PostScript-based AI/AIT → PDF (images through PDF and PDFium); smaller PDFs when a preset asks for it; PDF/A-2b for PDF/A presets; gray PDFs for the Grayscale preset; renders CMYK PDF/AI pages for CMYK JPG/TIFF |
-| Tesseract | **optional download** (~50 MB, 160 MB on disk; each language 0.4–10 MB when first used) | **text recognition (OCR)**: scans and pictures → searchable PDF, and their text into DOCX, TXT, Markdown and HWPX ("Recognize text" in the preset, see below); **Blu-ray (`.sup`) and DVD (`.iso`, `.ifo`) picture subtitles, and a video's (MKV, TS …), → SRT, ASS, WebVTT, … and TXT** |
+| Tesseract | **optional download** (~50 MB, 160 MB on disk; each language 0.4–10 MB when first used) | **text recognition (OCR)**: scans and pictures → searchable PDF, and their text into DOCX, TXT, Markdown and HWPX ("Recognize text" in the preset, see below); **Blu-ray (`.sup`) and DVD (`.iso`, `.ifo`, `.idx`) picture subtitles, and a video's (MKV, TS …), → SRT, ASS, WebVTT, … and TXT** |
 | Windows text recognition | part of Windows 10 and 11 (Windows only) | **text with word boxes for Clean** (Windows.Media.Ocr, the languages of the user's profile, no download; pictures only; see *Clean tool* in ARCHITECTURE.md) |
 | Apple Vision | part of macOS (Mac only) | **text recognition (OCR) on a Mac**, the same step as Tesseract without a download (scans, pictures, Blu-ray `.sup` and DVD subtitles); Tesseract reads the languages Vision doesn't (see "Apple Vision on macOS") |
 | FFmpeg | **optional download** (~100 MB, 272 MB on disk) | **all video and audio**: video ↔ video (H.264, HEVC, AV1), video → animated GIF / APNG / WebP, a still frame or every frame, audio and subtitle extraction, audio ↔ audio (also APE, WavPack, TTA, DSD, DTS, ALAC, …), GIF, APNG and photos → MP4/WEBM/MOV, Live / Motion Photos → their video, a clip of a video → an iPhone Live Photo or Android Motion Photo (experimental), images → HEIC, clips or audio files joined into one, pictures → a slideshow MP4, numbered image sequences → video (MP4/MOV/MKV/WebM), a video split into parts every so often or into equal parts (copied, not encoded), copies without metadata (see "Media tools") |
@@ -1463,6 +1464,13 @@ in the preset library only). Video and audio need FFmpeg.
   differently sized frames to match), caps each sequence at `MediaOptions.MaxSequenceFrames` (100,000), refuses
   unnumbered or single-frame drops, and attaches a finished-job notice when frame numbers are missing between the first
   and last frame.
+- **Picture + audio to video** (#2562): combines exactly one picture and one audio file (in either order) into one MP4
+  video (MOV, MKV and WebM also supported in the preset editor) matching the audio's length and named after the audio
+  file. Placed on the front of the mixed donut for new installs; non-PNG pictures are first decoded to upright PNG so
+  EXIF orientation is honoured, transparency is composited on black, proportions are kept without cropping (even
+  dimensions, capped like still-picture videos and by `MediaOptions.MaxHeight`), audio is stream-copied when the
+  container and options allow (AAC, MP3 in MP4) or encoded otherwise, and embedded cover art in the audio file is
+  ignored by explicit stream mapping (`0:V:0` and `1:a:<ordinal>`).
 - **Remove metadata** keeps the format. Images lose EXIF, XMP, IPTC, comments and the ICC profile, and a JPEG keeps
   its own quality. Video and audio are copied without global and per-stream tags, chapters and data tracks; an MKV's
   attachments (subtitle fonts) stay, with their file name and type. PDFs lose their document information and every
@@ -2896,7 +2904,7 @@ SRT or SAMI file in CP949 comes out as UTF-8).
 | LRC | `[mm:ss.xx]` (several per line), `[ti:]`, `[offset:]`, enhanced word times dropped; a line lasts until the next one | plain text, lines joined, an empty time line where the screen goes blank |
 | KRC (`.krc`, read only, #1296) | KuGou Music lyrics: after the `krc1` header, zlib data behind the fixed XOR layer every KuGou file shares (packing, no key or account), unpacked to at most 16 MB of text. One cue per `[start,duration]` line (milliseconds), so it lasts as long as the file says; the word times (`<offset,duration,0>`) are dropped. `[ti:]` and `[offset:]` as in LRC; other tags, and the translations in `[language:]`, are skipped. A file without the header, or whose packed text doesn't unpack, fails with a clear message | — |
 | TTML / DFXP | TTML 1 and the 2006 DFXP namespace; times relative to their parents; clock, frames (`ttp:frameRate`), ticks and offset times; spans and referenced styles | TTML 1 with a bottom region and tts: spans |
-| MicroDVD (.sub) | `{frame}{frame}text` with the rate of a `{1}{1}25` first line (else 23.976), `\|` between lines, `{y:i}` / `{c:$BBGGRR}`; VobSub `.sub` (pictures) and SubViewer fail with a clear message | 23.976 fps, first line states it, plain text, `{Y:i}` for all-italic cues |
+| MicroDVD (.sub) | `{frame}{frame}text` with the rate of a `{1}{1}25` first line (else 23.976), `\|` between lines, `{y:i}` / `{c:$BBGGRR}`; VobSub `.sub` (pictures, read through their `.idx`) and SubViewer fail with a clear message | 23.976 fps, first line states it, plain text, `{Y:i}` for all-italic cues |
 | SCC | CEA-608 caption channel 1: pop-on, paint-on and roll-up captions, row preambles, italics, special and extended characters, doubled control codes, drop-frame time codes | — |
 | TXT | — | the spoken text only (#1274): a line per cue with its lines joined, no times or styles, a line the same as the one before left out; UTF-8 with BOM, CRLF. Only straight from a subtitle file, never from a video's subtitle track |
 
@@ -3037,7 +3045,7 @@ an extension of TS, so it goes to every target a `.ts` goes to, with no renaming
   | MXF | OP1a with long-GOP MPEG-2 + 48 kHz PCM |
   | Y4M | YUV4MPEG2 raw 8-bit 4:2:0 frames (`rawvideo`, `yuv420p`), video only |
   | IVF | VP9 (constant quality, speed 4, row multithreading), video only |
-  | NUT | FFV1 lossless video + 16-bit PCM audio |
+  | NUT | FFV1 lossless video (the source's pixel format where FFV1 supports it; 8-bit 4:2:0 for 32-bit float without alpha, edited clips, animated pictures and a transparent WebM) + 16-bit PCM audio |
   | GIF | two passes: palettegen over the whole clip, then paletteuse; 15/12/10 fps and at most 640/480/320 px wide (High/Balanced/Small); *Playback speed* adds `setpts=PTS/<speed>` before the frame rate |
   | APNG | one pass with the `apng` encoder (24-bit RGB, mixed prediction) and muxer, looping; the same frame rates, widths and playback speed as GIF |
   | MP4, M4V, MKV with *Video codec* HEVC · MOV with HEVC | x265 (preset medium, `hvc1` tag in MP4/M4V/MOV) + AAC |
@@ -3066,13 +3074,13 @@ an extension of TS, so it goes to every target a `.ts` goes to, with no renaming
   existing audio donuts.
 
 - **Rewrapping instead of re-encoding.** When the target container takes the source's codecs as they are
-  (`MediaEncoding.Remuxable`: H.264/HEVC + AAC, ALAC, AC-3, E-AC-3 or MP3 for MP4/M4V/MOV, also ProRes and PCM for
-  MOV; H.264/HEVC/VP9/AV1 with most audio for MKV; VP8/VP9/AV1 + Opus/Vorbis for WebM; H.264/HEVC for TS/M2TS),
-  the streams are copied (`-c copy`). An iPhone MOV becomes an MP4 in seconds, frame for frame, with 10-bit HDR
-  (HLG, Dolby Vision's HLG base), rotation and colour tags kept. HEVC gets the `hvc1` tag Apple players need. Video
-  is copied only in a pixel format players decode (4:2:0, 8 or 10 bits; ProRes as it is) and when no scaling down
-  is needed; audio only when no bitrate or other channel count is set. Quality *Small* always re-encodes (the user
-  asked for a smaller file); *High* and *Balanced* only set how a stream that has to be encoded is encoded. A
+  (`MediaEncoding.Remuxable`: H.264/HEVC + AAC, ALAC, AC-3, E-AC-3 or MP3 for MP4/M4V/MOV, also ProRes and PCM for MOV;
+  H.264/HEVC/VP9/AV1 with most audio for MKV; VP8/VP9/AV1 + Opus/Vorbis for WebM; H.264/HEVC for TS/M2TS), the streams
+  are copied (`-c copy`). An iPhone MOV becomes an MP4 in seconds, frame for frame, with 10-bit HDR (HLG, Dolby Vision's
+  HLG base), rotation and colour tags kept; *Always SDR* encodes an HDR video instead. HEVC gets the `hvc1` tag Apple
+  players need. Video is copied only in a pixel format players decode (4:2:0, 8 or 10 bits; ProRes as it is) and when no
+  scaling down is needed; audio only when no bitrate or other channel count is set. Quality *Small* always re-encodes
+  (the user asked for a smaller file); *High* and *Balanced* only set how a stream that has to be encoded is encoded. A
   stream that can't be copied is encoded as below, the other one is still copied.
 - Preset options (`MediaOptions`): *Quality* picks CRF 18/23/28 (x264), 22/26/30 (x265), 26/32/40 (SVT-AV1 and
   libaom), 24/32/38 (VP9), quantizer 2/4/7 (MPEG-4, WMV, MPEG-2), Theora 8/6/4 and the audio bitrates (e.g. AAC and
@@ -3099,6 +3107,39 @@ an extension of TS, so it goes to every target a `.ts` goes to, with no renaming
   for the rest. The encoders are looked up with `ffmpeg -encoders` once per FFmpeg, so a copy the user picked without
   x265, AV1 or HAP fails with a clear message instead of an FFmpeg error. x265 and SVT-AV1 log only errors
   (`-x265-params log-level=error`, `SVT_LOG=1`).
+- **HDR to SDR** (*Video colour*, `MediaOptions.HdrVideo`, `Media/MediaEncoding.Hdr.cs`, #2090). HLG (phones, Dolby
+  Vision 8.4's base) and PQ (HDR10) written as 8-bit video, GIF, APNG or WebP look grey and pale. *Automatic*, the
+  default for older presets too, converts them wherever the video is encoded in another codec than HEVC or AV1; *Always
+  SDR* converts everywhere, so an HDR video is no longer copied; *Keep HDR* writes the colours as before. GIF, APNG and
+  WebP always convert: Filee writes them in 8 bits, and most viewers show them as ordinary pictures. Each file is
+  decided on its own, so the SDR files of a mixed drop are untouched.
+  - After the cut, crop and size (scaling first took half the time), the frames go to linear light, BT.709's colours, a
+    fixed brightness curve (`tonemap=hable`, as for a Live Photo) and back to 8 bits with ordered dithering, which keeps
+    a dark sky from showing bands. GIF, APNG, WebP and HAP get RGB straight away. The result is encoded and tagged as
+    any BT.709 video, on the graphics chip too, but a converted video is decoded and scaled on the processor. The
+    conversion takes time: a 38 s 1080p60 iPhone video to MP4 took about two to four times as long as with *Keep HDR*
+    in three runs (FFmpeg 6.1, quality Small).
+  - Mastering display, light level, HDR10+, Dolby Vision, HDR Vivid and viewing environment data is removed from the
+    frames first, by type, so closed captions stay. FFmpeg 9 would copy it into the file, and FFmpeg 6.1's `tonemap`
+    reads the light level where 9's doesn't: without it, every PQ video gets the same curve (1,000 nits become white,
+    brighter light is cut off) whatever FFmpeg converts it. FFmpeg 6.1 also copies what the source's container says: the
+    converted file then still carries the mastering display and light level of an HDR10 file that has them there, and in
+    MKV a "DOVI configuration record". The picture and its colour tags are right all the same.
+  - The primaries and matrix are taken from the file where zscale reads them, else as BT.2020; a file with only a
+    transfer tag converts too. FFmpeg 9's `scale` refuses ICtCp and constant-luminance video, so its first filter calls
+    it BT.2020 and zscale gets the real matrix. Colours outside BT.709 are cut off at its edge, not shifted into it.
+  - A cut clip is converted part by part, but a clip that is copied (one stretch, without *Exact cut*) stays HDR with
+    *Automatic*. Joined clips are each converted for H.264; for HEVC and AV1 with *Automatic* only when they don't all
+    have the same HDR, since one file has one set of colour tags. Splitting a video and "Remove metadata" copy the
+    streams, so the choice does nothing there. A separate `.m4s` video and sound pair is only ever copied, so *Always
+    SDR* refuses an HDR one.
+  - Not converted: still pictures and every-frame exports of an HDR video, and the pictures the clip window shows.
+    Making a Live Photo and "Mark this frame" convert on their own, as before.
+  - It needs FFmpeg's `zscale` filter: Filee's downloads for Windows and Linux, Debian's and Ubuntu's packages,
+    Homebrew's `ffmpeg-full`, but not its `ffmpeg`. Without it, the video is written as if *Keep HDR* were set and the
+    log says why.
+  - Dolby Vision without an HLG or HDR10 picture inside (profile 5, AV1's 10.0) can't be converted: encoding or joining
+    one shows a notice that its colours may look wrong. A copy keeps them.
 - **Hardware encoding** (*Hardware acceleration* in the video card, `MediaOptions.HardwareEncoding`; off by default and
   for older presets, so nobody's results change without asking). H.264, HEVC and AV1 encodes (not VP9 and the
   MPEG-style codecs, not stream copies, not pictures → video) go to the graphics chip (`Media/HardwareVideo.cs`,
@@ -3125,20 +3166,20 @@ an extension of TS, so it goes to every target a `.ts` goes to, with no renaming
   take the 0–255 quantizer index, four times that (112/136/168: AMF `-qp_p`/`-qp_b` N, `-qp_i` N−8; VA-API
   `-rc_mode CQP -global_quality N`, as `av1_vaapi` has no `-qp`); Quick Sync's ICQ is 1–51 for AV1 too and gets
   HEVC's 23/27/31. 8-bit video is NV12 (H.264 High, HEVC Main, AV1 Main); 10-bit and HDR sources stay P010 (HEVC Main
-  10, 10-bit AV1 Main) with their colour tags when the encoder passes a 10-bit test encode, otherwise x265 / SVT-AV1
-  encode them. AV1 gets no `-profile:v` (every encoder picks Main; `av1_nvenc` has no such option) and no tag (`av01`
-  in MP4/M4V, as written to MKV and WebM). HEVC keeps the `hvc1` tag in MP4/M4V/MOV. GOP length and B-frames are
-  left to each encoder's defaults, as for H.264 and HEVC. When a hardware encode fails anyway (a picture too large for
-  the chip, a driver error), the partial output is deleted and the file is encoded again — first without the graphics
-  chip's decoder, keeping the encoder, when the chip was decoding it too, and with x264/x265/SVT-AV1 if that fails as
-  well; that is logged, not shown as a failure.
+  10, 10-bit AV1 Main), unless converted to SDR, with their colour tags when the encoder passes a 10-bit test encode,
+  otherwise x265 / SVT-AV1 encode them. AV1 gets no `-profile:v` (every encoder picks Main; `av1_nvenc` has no such
+  option) and no tag (`av01` in MP4/M4V, as written to MKV and WebM). HEVC keeps the `hvc1` tag in MP4/M4V/MOV. GOP
+  length and B-frames are left to each encoder's defaults, as for H.264 and HEVC. When a hardware encode fails anyway (a
+  picture too large for the chip, a driver error), the partial output is deleted and the file is encoded again — first
+  without the graphics chip's decoder, keeping the encoder, when the chip was decoding it too, and with
+  x264/x265/SVT-AV1 if that fails as well; that is logged, not shown as a failure.
 
   On NVIDIA the **decoding is on the chip too** (`HardwareVideo.GpuFrames`): `-hwaccel cuda -hwaccel_output_format
   cuda` before the input hands NVDEC's pictures straight to NVENC, and `scale_cuda` scales them there, so the CPU
   neither decodes nor copies them (1080p HEVC converts about three times faster, and the cores stay free for
   everything else). A phone's rotation note is turned with `transpose_cuda` and the tag dropped (`-display_rotation
   0`), so no player turns the picture again. Where something in between needs system memory the usual path stays — a
-  crop (`crop_cuda` would be needed), 4:2:2 / 4:4:4, anamorphic pictures, a 180° note (this FFmpeg has no
+  crop (`crop_cuda` would be needed), 4:2:2 / 4:4:4, anamorphic pictures, HDR to SDR, a 180° note (this FFmpeg has no
   `hflip_cuda` / `vflip_cuda`) — as it does for every other encoder (Quick Sync, AMF, VideoToolbox, VA-API). H.264
   keeps the software decoder too: it decodes fast enough that the round trip through the chip measured a few percent
   slower, so only HEVC (where the software decoder is the slow part) goes through NVDEC.
@@ -3356,6 +3397,19 @@ languages in the text" says to add only what the text has.
   a dropped image (`Sources`), not from a `.cue` that becomes one. A caption preset (Whisper) refuses an `.iso`. A DVD
   folder (`VIDEO_TS.IFO` or `VTS_nn_0.IFO`, #2192) has the same two edges, `ifo → srt` also limited to a dropped IFO,
   and FFmpeg reads its `VIDEO_TS` folder the same way; an `.ifo` is a video, so a caption preset refuses it too.
+- **A DVD rip's subtitles (VobSub, `.idx` with its `.sub` → SRT / TXT, refs #2057)**: the `.sub` holds the pictures of
+  every language as an MPEG program stream, and the `.idx` is text with the palette, the languages (`id: en, index: 0`,
+  sub-stream 0x20 + index) and a line per caption (`timestamp: 00:00:05:171, filepos: 000001800`).
+  `Subtitles/VobSubReader.cs` reads the `.idx`, `DvdSubtitleReader` the pictures, without FFmpeg. The times are the
+  index's, since the `.sub` keeps the disc's clock (25 to 75 minutes off in some rips); a caption lasts as long as its
+  picture says. `delay:` lines add up within their language; `time offset:` is ignored, as players do. An entry that
+  points into a picture or past the end is passed over, and a picture without an entry was deleted. Languages are chosen
+  and named as for a DVD title (`Film.en.srt`). The `.sub` must lie next to the `.idx` with the same name
+  (`error.idx_no_sub`) and is part of it like a Shapefile's `.dbf` (`CompanionFiles`): dropped together they are one
+  file, "Overwrite" never writes a MicroDVD `.sub` over the pictures, "Move the original to the Recycle Bin" leaves
+  the pair alone, and a watch folder moves both to its originals folder. Another program's `.idx` (Git's, a database's)
+  is refused (`error.idx_no_captions`); an `.idx` over 16 MB and a `.sub` over 512 MB aren't read. Custom colours
+  (`custom colors: ON`) are ignored.
 - **A video's picture subtitles (MKV, TS, M2TS, VOB … → SRT / ASS / WebVTT / TXT)**: FFmpeg's video → SRT step takes
   out a text track as before. A video with no text track but a Blu-ray (PGS) or DVD subtitle track (a Blu-ray or DVD
   rip) has that track read with OCR instead (`Ocr/VideoSubtitleOcr.cs`): the track in the preset's OCR language, else

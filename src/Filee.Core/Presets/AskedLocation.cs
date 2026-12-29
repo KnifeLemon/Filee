@@ -16,6 +16,7 @@ public static class AskedLocation
         || preset.Image.MultiPageTiff && preset.TargetFormat == "tiff"
         || preset.PacksIntoOneArchive
         || preset.JoinsIntoOneMedia
+        || preset.CombinesPictureAndAudio
         || preset.JoinsImages
         || preset.StacksBands;
 

@@ -23,6 +23,7 @@ internal static class GallerySummaries
         [Preset.BackgroundTool] = "preset.background",
         [Preset.UpscaleTool] = "preset.upscale",
         [Preset.ShiftDatesTool] = "preset.shift_dates",
+        [Preset.CoverArtTool] = "preset.cover_art",
     };
 
     private static readonly HashSet<string> LossyPictures = ["jpg", "webp", "avif", "heic", "jxl"];
@@ -119,6 +120,8 @@ internal static class GallerySummaries
                 yield return loc["presets.remove_audio"];
             if (category == FormatCategory.Video && media.TurnUpright)
                 yield return loc["presets.turn_upright"];
+            if (category == FormatCategory.Video && media.HdrVideo != HdrVideo.Automatic)
+                yield return $"{loc["presets.hdr_video"]}: {loc[$"presets.hdr_video.{media.HdrVideo}"]}";
         }
 
         if (preset.Translate.Enabled || (preset.Media.Caption && preset.Media.TranslateCaptions))
