@@ -1,4 +1,4 @@
-// RIS references (.ris, #2386): a read-only specialist data format (writing and science fields) on the data donut,
+// RIS references (.ris, #2386): a specialist data format (writing and science fields) on the data donut,
 // learned by existing libraries on schema 157 without taking custom claims.
 
 using Filee.Core.Formats;
@@ -13,11 +13,11 @@ public class RisFormatTests
     [Theory]
     [InlineData("library.ris")]
     [InlineData("ARCHIVE.RIS")]
-    public void Ris_references_are_read_only_specialist_data_files(string name)
+    public void Ris_references_are_specialist_data_files(string name)
     {
         var format = FormatRegistry.Detect(name);
         Assert.NotNull(format);
-        Assert.Equal(("ris", FormatCategory.Data, false), (format.Id, format.Category, format.Writable));
+        Assert.Equal(("ris", FormatCategory.Data, true), (format.Id, format.Category, format.Writable));
         Assert.Equal(FormatGrade.Specialist, FormatFields.GradeOf(format));
         Assert.Equal(["writing", "science"], FormatFields.Of(format).Select(f => f.Id));
         Assert.Equal("data", ProfileSelector.Select(BuiltInData.CreateProfiles(), [name])?.Id);

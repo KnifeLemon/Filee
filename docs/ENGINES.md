@@ -26,7 +26,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | E-mail | built in (MimeKit, MsgReader) | **EML, Outlook MSG → HTML** (headers + body, inline pictures), **TXT**, **ZIP** (the attachments); **MSG → EML**; **Outlook PST → ZIP / folder** (one EML per message, in its PST folders); **MHTML → HTML** (the saved page in one file, pictures inlined; on to PDF, DOCX, HWPX, TXT, Markdown, EPUB from there) |
 | Signed files | built in (System.Security.Cryptography.Pkcs) | **P7M → the signed file inside** (CMS / PKCS #7, CAdES: Italian e-invoices `*.xml.p7m`, signed PDFs `*.pdf.p7m`), then on from its format (P7M → PDF → JPG); the signature isn't checked |
 | HLS playlists | built in | **M3U8 → TS or MP4** (local, unencrypted HLS playlists whose MPEG-TS or fragmented MP4 segments sit in the same folder), joined by byte-concatenation without FFmpeg, then converted on through FFmpeg's video/audio routes |
-| Data | built in (System.Text.Json, YamlDotNet, Tomlyn, System.Xml) | **JSON, JSON Lines, YAML, TOML, XML, CSV ↔ each other** (CSV for tables); **vCard, iCalendar ↔ CSV**; **RIS and BibTeX references (.ris, .bib) → CSV**; **electronic invoices (UBL, CII `.xml`) → CSV, and a page for Word, PDF, HTML …**; **property lists (.plist, XML and binary) → each of them and TXT**; **Access Jet 4 databases (.mdb) → JSON**; **Sogou Pinyin dictionaries (.scel) → TXT, Rime YAML**; **NEXUS, FASTA, PHYLIP sequence alignments ↔ each other**; **SnapGene DNA (.dna) → FASTA, GenBank (.gb)**; FreeMASTER oscilloscope TXT → CSV; spreadsheets, contacts and events reach JSON / YAML / TOML / XML through CSV |
+| Data | built in (System.Text.Json, YamlDotNet, Tomlyn, System.Xml) | **JSON, JSON Lines, YAML, TOML, XML, CSV ↔ each other** (CSV for tables); **vCard, iCalendar ↔ CSV**; **RIS and BibTeX references (.ris, .bib) ↔ each other and → CSV**; **electronic invoices (UBL, CII `.xml`) → CSV, and a page for Word, PDF, HTML …**; **property lists (.plist, XML and binary) → each of them and TXT**; **Access Jet 4 databases (.mdb) → JSON**; **Sogou Pinyin dictionaries (.scel) → TXT, Rime YAML**; **NEXUS, FASTA, PHYLIP sequence alignments ↔ each other**; **SnapGene DNA (.dna) → FASTA, GenBank (.gb)**; FreeMASTER oscilloscope TXT → CSV; spreadsheets, contacts and events reach JSON / YAML / TOML / XML through CSV |
 | Final Cut Pro XML | built in | **Final Cut Pro X timelines (`.fcpxml`, 1.6–1.11) → Final Cut Pro 7 XML (`.xml`, `<xmeml version="4">`)** for Adobe Premiere Pro and DaVinci Resolve: sequence frame rate and timecode, spine clips, gaps, connected clips on higher video / extra audio tracks, synchronized clips (`sync-clip`) with their video and separate sound trimmed to the sync clip's window, disabled clips, stereo audio tracks linked to picture; clips with only their picture or only their sound on (`srcEnable`), the picked clip of an audition; transitions become cuts, speed changes stay normal speed, and the first project sequence is converted. Titles, generators and multicam (`mc-clip`) are left out, with a notice; clips connected to a title or a multicam clip are kept |
 | **E-books** | built in | **EPUB, MOBI/AZW/AZW3/PRC, FB2, HTMLZ, TXTZ → EPUB, HWPX (→ PDF), TXT, HTML, Markdown, FB2, HTMLZ, TXTZ**; HTML, Markdown, TXT, DOCX → EPUB/FB2/HTMLZ/TXTZ; HTML → TXT; comics CBZ/CBR/CB7/CBT/CBC → PDF, EPUB, CBZ; PDF → CBZ; ZIP → CBZ, RAR → CBR (copied as they are); AZW4 → PDF; **EPUB ↔ KEPUB** (Kobo) |
 | CAD (ACadSharp + built-in renderer) | built in (library) | **DWG ↔ DXF**; DWG/DXF → **PDF** (vector), **SVG**, PNG, JPG, WEBP, TIFF, BMP, GIF, ICO, AVIF |
@@ -1806,16 +1806,17 @@ Start (or End when no Start); offsets in other years, including past years, may 
 VTIMEZONE definition is not preserved, and only these columns are supported rather than arbitrary calendar data.
 VALARM, X-properties, VJOURNAL, VFREEBUSY, binary attachments and other unsupported properties are lost.
 
-**RIS references** (`Data/RisReferences.cs`, own parser, read only, #2386): the lists Zotero, EndNote, Mendeley and
+**RIS references** (`Data/RisReferences.cs`, own parser, #2386): the lists Zotero, EndNote, Mendeley and
 journal sites export → CSV, one row per reference, with these 19 columns: `Type`, `Title`, `Authors`, `Editors`,
 `Year`, `Date`, `Publication`, `Volume`, `Issue`, `Pages`, `Publisher`, `Place`, `DOI`, `ISSN / ISBN`, `URL`,
 `Language`, `Keywords`, `Abstract`, `Notes`. Where programs use different tags for the same thing (`TI` / `T1`,
 `PY` / `Y1`, `JF` / `T2` / `JO`), the first one with a value counts; repeated authors, keywords, notes and links are
 joined with `; `. `Type` keeps the RIS code (`JOUR`, `BOOK`, …), dates are written as ISO 8601, and page ranges with an
-en dash, since spreadsheets read `3-12` as a date. Values that go on over several lines are joined, and a missing `ER`
-line is tolerated. Other tags (accession numbers, attachments, custom fields) are left out.
+en dash, since spreadsheets read `3-12` as a date. Values that go on over several lines are joined, but after `KW` every
+line is a keyword, as EndNote writes them. A missing `ER` line is tolerated. Other tags (accession numbers, attachments,
+custom fields) are left out.
 
-**BibTeX references** (`Data/BibReferences.cs`, own parser, read only, #2560): `.bib` and `.bibtex` files of LaTeX
+**BibTeX references** (`Data/BibReferences.cs`, own parser, #2560): `.bib` and `.bibtex` files of LaTeX
 users, Zotero, Mendeley, JabRef and publishers → CSV, one row per reference, with the citation key (`Key`) and then
 the columns of RIS files. `Type` keeps the entry type (`article`, `book`, …). BibTeX's and BibLaTeX's names for the
 same field count alike (`journal` / `journaltitle`, `address` / `location`). `@string` abbreviations, `#` and month
@@ -1825,6 +1826,57 @@ become `Last, First`, months and days ISO 8601 (what is no date, such as `May 12
 accents, special characters, quotes and dashes plain text without formatting commands; formulas and unknown commands
 stay (`Data/LatexText.cs`). `@comment` blocks and lines after `%` are skipped, and a missing brace costs its entry,
 not the rest of the file. Fields without a column (file paths, `eprint`, `series`, `edition`) are left out.
+
+**RIS ↔ BibTeX** (`Data/ReferenceConversion.cs`, #2560): directly, not through the table, so nothing else becomes a list
+of references. Types and fields go where Zotero and JabRef look for them.
+
+| `.bib` type | `.ris` type | Also read from `.ris` |
+|---|---|---|
+| `article` | `JOUR` | `EJOUR`, `MGZN`, `NEWS`, `INPR`, `ABST` |
+| `book`, `manual`, `collection`, `reference` | `BOOK` | `EBOOK`, `EDBOOK`, `CLSWK`, `SER` |
+| `incollection`, `inbook`, `inreference` | `CHAP` | `ECHAP`, `ENCYC`, `DICT` |
+| `inproceedings`, `conference` | `CONF` | `CPAPER` |
+| `proceedings` | `CONF` | `CONF` without authors and a book title |
+| `phdthesis`, `mastersthesis`, `thesis` | `THES`, the kind in `M3` | |
+| `techreport`, `report` | `RPRT` | `GOVDOC`, `STAND` |
+| `booklet` | `PAMP` | |
+| `unpublished` | `UNPB` | `UNPD`, `MANSCPT` |
+| `online`, `electronic`, `www` | `ELEC` | `WEB`, `BLOG` |
+| `patent` | `PAT` | |
+| `software` | `COMP` | |
+| `dataset` | `DATA` | |
+| `misc` and all others | `GEN` | all others |
+
+From `.ris` the first name of a row is written, but `mastersthesis` where `M3` says so. `DATA` becomes `misc`, since
+Zotero skips `.bib` entries of a type it doesn't know, and `dataset` is one.
+
+| `.ris` | `.bib` | |
+|---|---|---|
+| `ID` | citation key | Else author and year: `Lovelace1843`, then `Lovelace1843a` |
+| `AU` | `author` | A name without a comma is an organization and gets braces |
+| `A2`, `ED` | `editor` | `ED` first in books, also `A3`, where Zotero writes it; in an `EDBOOK` without them, `AU` |
+| `TI` | `title` | With `subtitle` |
+| `T2` | `journal`, `booktitle` | `series` in books and reports, `howpublished` in types with none of these; `C3` first in `CONF` |
+| `T3` | `series` | In the other types |
+| `VL`, `IS`, `ET` | `volume`, `number`, `edition` | |
+| `SP`, `EP` | `pages` | `SP` alone in a book, thesis or report is its length: `pagetotal` |
+| `PB` | `publisher` | `school` in theses, `institution` in reports |
+| `CY` | `address` | |
+| `PY`, `DA` | `year`, `month`, `day` | |
+| `SN` | `issn`, `isbn` | `number` in reports and patents |
+| `DO` | `doi` | Without the address in front; also from `M3` or a link to doi.org |
+| `UR`, `Y2` | `url`, `urldate` | The first link; an arXiv `eprint` if there is none |
+| `LA`, `KW`, `AB` | `language`, `keywords`, `abstract` | |
+| `N1` | `annote` | Not `note`, which most styles print; from `.bib` both |
+
+- **Text**: characters LaTeX takes for commands are escaped (`\&`), accents stay UTF-8, and words with a capital letter in
+  a title get braces (`{DNA}`), because many styles write titles in lowercase. Formulas in a `.bib` file stay as they are
+  written.
+- **Left out from `.ris`**: attachments (`L1` to `L4`), database, accession and call numbers, custom fields, series editors
+  and translators, and every link after the first.
+- **Left out from `.bib`**: file paths, groups, time stamps, `translator`, `version`, and what a `month` says that isn't a
+  date. `@string` and `crossref` are resolved first.
+- **Files**: UTF-8 without a byte order mark; `.ris` with CRLF line ends.
 
 **Electronic invoices** (`Data/EInvoice.cs`, own reader, read only, #2555): the XML that companies in the EU send as the
 invoice itself (XRechnung, Peppol BIS). A file is one by the name and namespace of its root element: UBL `Invoice` and

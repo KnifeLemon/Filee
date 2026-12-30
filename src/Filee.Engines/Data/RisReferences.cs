@@ -18,11 +18,15 @@ internal static partial class RisReferences
     internal sealed class Reference
     {
         private readonly Dictionary<string, List<string>> _values = new(StringComparer.Ordinal);
+        private readonly List<(string Tag, int Index)> _order = [];
 
-        internal List<string> ValuesOf(string tag)
+        /// <summary>Adds a value and returns all of the same tag.</summary>
+        internal List<string> Add(string tag, string value)
         {
             if (!_values.TryGetValue(tag, out var values))
                 _values[tag] = values = [];
+            _order.Add((tag, values.Count));
+            values.Add(value);
             return values;
         }
 
@@ -36,8 +40,24 @@ internal static partial class RisReferences
         }
 
         /// <summary>Every different value of all <paramref name="tags"/>, joined like the other tables of this engine.</summary>
-        public string All(params string[] tags) =>
-            string.Join("; ", tags.SelectMany(tag => _values.GetValueOrDefault(tag, [])).Where(v => v.Length > 0).Distinct());
+        public string All(params string[] tags) => string.Join("; ", Each(tags).Distinct());
+
+        /// <summary>
+        /// The values of all <paramref name="tags"/> in the order of the file, since some programs write one list of authors
+        /// to two tags. What a second tag repeats counts once.
+        /// </summary>
+        public List<string> Each(params string[] tags)
+        {
+            Dictionary<string, string> firstTags = new(StringComparer.Ordinal);
+            List<string> each = [];
+            foreach (var (tag, index) in _order)
+            {
+                if (tags.Contains(tag) && _values[tag][index] is { Length: > 0 } value
+                    && (firstTags.TryAdd(value, tag) || firstTags[value] == tag))
+                    each.Add(value);
+            }
+            return each;
+        }
     }
 
     /// <summary>The references of a RIS file; empty when it has none.</summary>
@@ -46,14 +66,19 @@ internal static partial class RisReferences
         var references = new List<Reference>();
         Reference? current = null;
         List<string>? last = null;
+        var isKeyword = false;
         var more = new List<string>(); // the lines after the last tag's, joined once: a file can have very many
         foreach (var raw in text.TrimStart('\uFEFF').ReplaceLineEndings("\n").Split('\n'))
         {
             var match = TagLine().Match(raw);
             if (!match.Success)
             {
-                // A long abstract or note may go on over several lines without a tag.
-                if (last is not null && raw.Trim() is { Length: > 0 } line)
+                // A long abstract or note may go on over several lines without a tag; EndNote writes one keyword on each.
+                if (last is null || raw.Trim() is not { Length: > 0 } line)
+                    continue;
+                if (isKeyword)
+                    current!.Add("KW", line);
+                else
                     more.Add(line);
                 continue;
             }
@@ -63,8 +88,8 @@ internal static partial class RisReferences
                 references.Add(current = new Reference()); // also ends a reference whose ER line is missing
             else if (tag == "ER")
                 current = null;
-            last = current?.ValuesOf(tag);
-            last?.Add(match.Groups["value"].Value.Trim());
+            last = current?.Add(tag, match.Groups["value"].Value.Trim());
+            isKeyword = tag == "KW";
         }
         Join();
         return references;
@@ -82,40 +107,54 @@ internal static partial class RisReferences
 
     private static string[] Row(Reference r)
     {
-        var title = r.First("TI", "T1", "CT");
-        var publication = r.First("JF", "T2", "JO", "BT", "JA", "J2");
-        // BT is the book a chapter is in, but the title itself when the reference is the whole book.
-        if (title.Length == 0 && (title = r.First("BT")) == publication)
-            publication = "";
+        var (title, publication) = Titles(r);
         return
         [
-            r.First("TY"), title, r.All("AU", "A1"), r.All("A2", "ED"), Year(r.First("PY", "Y1", "DA")),
+            r.First("TY"), title, r.All("AU", "A1"), r.All("A2", "ED"), Year(r),
             Date(r), publication, r.First("VL"), r.First("IS"), Pages(r.First("SP"), r.First("EP")),
             r.First("PB"), r.First("CY", "PP"), r.First("DO"), r.All("SN"), r.All("UR"), r.First("LA"),
             r.All("KW"), r.First("AB", "N2"), r.All("N1"),
         ];
     }
 
-    private static string Year(string date) => date.Split('/', '-')[0].Trim();
+    /// <summary>The title, and the journal or book it is in.</summary>
+    internal static (string Title, string Publication) Titles(Reference r)
+    {
+        var title = r.First("TI", "T1", "CT");
+        var publication = r.First("JF", "T2", "JO", "BT", "JA", "J2");
+        // BT is the book a chapter is in, but the title itself when the reference is the whole book.
+        return title.Length == 0 && (title = r.First("BT")) == publication ? (title, "") : (title, publication);
+    }
 
-    /// <summary>The first date that says more than the year. RIS writes YYYY/MM/DD/other, with parts left empty.</summary>
-    private static string Date(Reference r)
+    internal static string Year(Reference r) => r.First("PY", "Y1", "DA").Split('/', '-')[0].Trim();
+
+    /// <summary>The first date that says more than the year.</summary>
+    internal static string Date(Reference r)
     {
         foreach (var tag in (string[])["DA", "PY", "Y1"])
-        {
-            var match = RisDate().Match(r.First(tag));
-            if (!match.Success)
-                continue;
-            var month = $"{match.Groups["y"].Value}-{match.Groups["m"].Value.PadLeft(2, '0')}";
-            return match.Groups["d"].Success ? $"{month}-{match.Groups["d"].Value.PadLeft(2, '0')}" : month;
-        }
+            if (IsoDate(r.First(tag)) is { Length: > 0 } date)
+                return date;
         return "";
     }
 
-    /// <summary>An en dash between the pages: spreadsheets read "3-12" with a hyphen as a date.</summary>
+    /// <summary>A date with a month as ISO 8601, else an empty string. RIS writes YYYY/MM/DD/other, with parts left empty.</summary>
+    internal static string IsoDate(string date)
+    {
+        var match = RisDate().Match(date);
+        if (!match.Success)
+            return "";
+        var month = $"{match.Groups["y"].Value}-{match.Groups["m"].Value.PadLeft(2, '0')}";
+        return match.Groups["d"].Success ? $"{month}-{match.Groups["d"].Value.PadLeft(2, '0')}" : month;
+    }
+
+    /// <summary>
+    /// An en dash between the pages: spreadsheets read "3-12" with a hyphen as a date. The first page may hold the whole
+    /// range; in handbooks, "4-1" is a page.
+    /// </summary>
     internal static string Pages(string first, string last) =>
         first.Length == 0 ? last
-        : PageRange().Match(first) is { Success: true } range ? $"{range.Groups[1].Value}–{range.Groups[2].Value}"
+        : PageRange().Match(first) is { Success: true } range && (last.Length == 0 || last == range.Groups[2].Value)
+            ? $"{range.Groups[1].Value}–{range.Groups[2].Value}"
         : last.Length == 0 || last == first ? first
         : $"{first}–{last}";
 

@@ -218,6 +218,7 @@ public static class BuiltInData
         // GenBank target from SnapGene .dna (#2259, added in settings schema 142): in the palette only, in the
         // Science & medical field (off in a new install).
         new() { Id = "to-gb", Name = "GenBank", TargetFormat = "gb" },
+        .. ReferencePresets(),
         .. TimelinePresets(),
         .. CodecAndSubtitlePresets(),
         .. ModelPresets(),
@@ -1040,6 +1041,16 @@ public static class BuiltInData
         new() { Id = "to-fasta", Name = "FASTA", TargetFormat = "fasta" },
         new() { Id = "to-phy", Name = "PHYLIP", TargetFormat = "phy" },
         new() { Id = "to-nex", Name = "NEXUS", TargetFormat = "nex" },
+    ];
+
+    /// <summary>
+    /// Reference list targets (#2560, added in settings schema 169): in the palette only, in the Technical writing and
+    /// Science &amp; medical fields (both off in a new install).
+    /// </summary>
+    public static List<Preset> ReferencePresets() =>
+    [
+        new() { Id = "to-ris", Name = "RIS", TargetFormat = "ris" },
+        new() { Id = "to-bib", Name = "BibTeX", TargetFormat = "bib" },
     ];
 
     /// <summary>

@@ -15,7 +15,7 @@ internal static partial class BibReferences
     /// <summary>More text than this doesn't come from abbreviations people use; stops a small file from growing without end.</summary>
     private const int MaxExpandedText = 32 * 1024 * 1024;
 
-    private static readonly string[] Months =
+    internal static readonly string[] Months =
         ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
 
     /// <summary>What a paper has in common with its book, alternatives together. A link or an abstract there is about the whole book.</summary>
@@ -74,14 +74,11 @@ internal static partial class BibReferences
 
     private static string[] Row(Reference r)
     {
-        var title = r.First("title", "booktitle");
-        var fullTitle = r.First("subtitle") is { Length: > 0 } subtitle ? $"{title}: {subtitle}" : title;
-        var book = r.First("booktitle");
-        var publication = r.First("journal", "journaltitle") is { Length: > 0 } journal ? journal : book == title ? "" : book;
+        var (title, publication) = Titles(r);
         return
         [
-            r.Key, r.Type, LatexText.ToPlain(fullTitle), Names(r.First("author")), Names(r.First("editor")), Year(r), Date(r),
-            LatexText.ToPlain(publication), r.All("volume"), LatexText.ToPlain(r.First("number", "issue")),
+            r.Key, r.Type, title, string.Join("; ", Names(r.First("author"))), string.Join("; ", Names(r.First("editor"))), Year(r), Date(r),
+            publication, r.All("volume"), LatexText.ToPlain(r.First("number", "issue")),
             Pages(r.First("pages")), LatexText.ToPlain(r.First("publisher", "institution", "school", "organization")),
             LatexText.ToPlain(r.First("address", "location")), LatexText.ToLink(r.First("doi")), r.All("issn", "isbn"), Url(r),
             LatexText.ToPlain(r.First("language", "langid")), LatexText.ToPlain(r.First("keywords", "keyword")), r.All("abstract"),
@@ -89,8 +86,18 @@ internal static partial class BibReferences
         ];
     }
 
+    /// <summary>The title with its subtitle, and the journal or book it is in.</summary>
+    internal static (string Title, string Publication) Titles(Reference r)
+    {
+        var title = r.First("title", "booktitle");
+        var fullTitle = r.First("subtitle") is { Length: > 0 } subtitle ? $"{title}: {subtitle}" : title;
+        var book = r.First("booktitle");
+        var publication = r.First("journal", "journaltitle") is { Length: > 0 } journal ? journal : book == title ? "" : book;
+        return (LatexText.ToPlain(fullTitle), LatexText.ToPlain(publication));
+    }
+
     /// <summary>The link of the url field, or the first one written into another field.</summary>
-    private static string Url(Reference r)
+    internal static string Url(Reference r)
     {
         if (r.First("url") is { Length: > 0 } url)
             return LatexText.ToLink(url);
@@ -100,14 +107,14 @@ internal static partial class BibReferences
         return "";
     }
 
-    private static string Year(Reference r)
+    internal static string Year(Reference r)
     {
         var year = LatexText.ToPlain(r.First("year", "date"));
         return r.First("year").Length == 0 && IsoYear().IsMatch(year) ? year[..4] : year;
     }
 
     /// <summary>The date as far as it says more than the year: ISO 8601 for a month or a day, else as it is written.</summary>
-    private static string Date(Reference r)
+    internal static string Date(Reference r)
     {
         var date = LatexText.ToPlain(r.First("date"));
         if (date.Length > 0)
@@ -125,7 +132,7 @@ internal static partial class BibReferences
         return int.TryParse(day, out var d) && d is >= 1 and <= 31 ? $"{year}-{number:00}-{d:00}" : $"{year}-{number:00}";
     }
 
-    private static string Pages(string latex)
+    internal static string Pages(string latex)
     {
         var pages = LatexText.ToPlain(latex);
         return pages.Contains('–') ? SpacedDash().Replace(pages, "–") : RisReferences.Pages(pages, "");
@@ -135,7 +142,7 @@ internal static partial class BibReferences
     /// The names, last name first, as RIS files have them. BibTeX writes "First von Last", "von Last, First" or
     /// "von Last, Jr, First" with "and" in between; what stands in braces is one word, such as an organization.
     /// </summary>
-    private static string Names(string latex) => latex.Length == 0 ? "" : string.Join("; ", Split(latex, NameSeparator()).Select(Name).Where(n => n.Length > 0));
+    internal static IEnumerable<string> Names(string latex) => Split(latex, NameSeparator()).Select(Name).Where(n => n.Length > 0);
 
     private static string Name(string latex)
     {
@@ -163,7 +170,7 @@ internal static partial class BibReferences
         && LatexText.ToPlain(word) is { Length: > 0 } plain && char.IsLower(plain.FirstOrDefault(char.IsLetter));
 
     /// <summary>Splits at every match of <paramref name="separator"/> that isn't in braces.</summary>
-    private static List<string> Split(string latex, Regex separator)
+    internal static List<string> Split(string latex, Regex separator)
     {
         List<string> parts = [];
         int start = 0, depth = 0, counted = 0;
