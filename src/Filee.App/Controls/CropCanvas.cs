@@ -185,7 +185,61 @@ public sealed class CropCanvas : Control
     private static readonly Cursor TopLeftCursor = new(StandardCursorType.TopLeftCorner);
     private static readonly Cursor TopRightCursor = new(StandardCursorType.TopRightCorner);
     private static readonly Cursor CrossCursor = new(StandardCursorType.Cross);
-    private static readonly Cursor HandCursor = new(StandardCursorType.Hand);
+
+    private static readonly Cursor?[] RotateCursors = new Cursor?[4];
+
+    /// <summary>
+    /// CorelDRAW's rotation cursor for the corner the pointer is on: a curved, two-headed arrow bulging outwards. No
+    /// system cursor looks like it, so it is drawn (once for each of the four directions).
+    /// </summary>
+    private static Cursor RotateCursor(Point pointer, Point centre)
+    {
+        var right = pointer.X >= centre.X;
+        var down = pointer.Y >= centre.Y;
+        var index = (down ? 2 : 0) + (right ? 1 : 0);
+        return RotateCursors[index] ??= CreateRotateCursor(down ? (right ? 45 : 135) : (right ? -45 : -135));
+    }
+
+    private static Cursor CreateRotateCursor(double facing)
+    {
+        const int size = 24;
+        const double radius = 9;
+        const double head = 3.5; // half the width of an arrowhead
+        static Point Polar(Point from, double degrees, double r) => new(
+            from.X + r * Math.Cos(degrees * Math.PI / 180), from.Y + r * Math.Sin(degrees * Math.PI / 180));
+        // The circle's centre is set back, so that the arc itself sits in the middle of the cursor.
+        var centre = Polar(new Point(size / 2.0, size / 2.0), facing + 180, radius * 0.85);
+
+        var arc = new StreamGeometry();
+        using (var path = arc.Open())
+        {
+            path.BeginFigure(Polar(centre, facing - 45, radius), false);
+            path.ArcTo(Polar(centre, facing + 45, radius), new Size(radius, radius), 0, false, SweepDirection.Clockwise);
+            path.EndFigure(false);
+        }
+        var heads = new StreamGeometry();
+        using (var path = heads.Open())
+        {
+            foreach (var (end, along) in new[] { (facing - 45, -1), (facing + 45, 1) })
+            {
+                path.BeginFigure(Polar(centre, end, radius - head), true);
+                path.LineTo(Polar(centre, end + 28 * along, radius));
+                path.LineTo(Polar(centre, end, radius + head));
+                path.EndFigure(true);
+            }
+        }
+
+        // Black with a white edge, so it shows on light and dark pictures.
+        var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(new PixelSize(size, size));
+        using (var context = bitmap.CreateDrawingContext())
+        {
+            context.DrawGeometry(null, new Pen(Brushes.White, 4.5), arc);
+            context.DrawGeometry(null, new Pen(Brushes.White, 2.5), heads);
+            context.DrawGeometry(null, new Pen(Brushes.Black, 2), arc);
+            context.DrawGeometry(Brushes.Black, null, heads);
+        }
+        return new Cursor(bitmap, new PixelPoint(size / 2, size / 2));
+    }
 
     internal static readonly IPen FrameShadowPen = new Pen(new SolidColorBrush(Color.FromArgb(70, 0, 0, 0)), 4);
     private static readonly IPen GridPen = new Pen(new SolidColorBrush(Color.FromArgb(170, 255, 255, 255)), 1);
@@ -999,7 +1053,7 @@ public sealed class CropCanvas : Control
                 CropHandle.Left or CropHandle.Right => SizeWestEastCursor,
                 CropHandle.Body => SizeAllCursor,
                 CropHandle.CreateNew => CrossCursor,
-                CropHandle.Rotate => HandCursor,
+                CropHandle.Rotate => RotateCursor(pt, crop.Center),
                 _ => ArrowCursor,
             };
             _hoverHandle = h;
