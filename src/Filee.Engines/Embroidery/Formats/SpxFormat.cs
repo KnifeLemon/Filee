@@ -44,8 +44,11 @@ internal static class SpxFormat
             var idx = i * StitchStride;
             var x = RoundInt(pattern.Stitches[idx]);
             var y = RoundInt(pattern.Stitches[idx + 1]);
-            if ((EmbroideryCommand)pattern.Stitches[idx + 2] == EmbroideryCommand.End)
+            var command = (EmbroideryCommand)pattern.Stitches[idx + 2];
+            if (command == EmbroideryCommand.End)
                 break;
+            if (command is not (EmbroideryCommand.Stitch or EmbroideryCommand.SequinEject))
+                continue;
             var dx = x - xx;
             var dy = y - yy;
 

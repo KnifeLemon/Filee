@@ -507,4 +507,62 @@ public class EmbroideryStrictTests
             Assert.True(dh <= 20, $"{id} seed {seed}: height {Height(back):0.#} vs {Height(design):0.#} (diff {dh / 10:0.#} mm)");
         }
     }
+
+    [Theory]
+    [InlineData("pes", false)]
+    [InlineData("pec", false)]
+    [InlineData("phb", false)]
+    [InlineData("phc", false)]
+    [InlineData("iqp", false)]
+    [InlineData("emb-spx", false)]
+    [InlineData("max", false)]
+    [InlineData("pes", true)]
+    [InlineData("pec", true)]
+    [InlineData("phb", true)]
+    [InlineData("phc", true)]
+    [InlineData("iqp", true)]
+    [InlineData("emb-spx", true)]
+    [InlineData("max", true)]
+    public void Moving_at_a_color_change_without_an_anchor_stitch_keeps_the_design_size(string id, bool jumpBeforeChange)
+    {
+        for (var seed = 1; seed <= 40; seed++)
+        {
+            var rng = new Random(seed * 7919);
+            var colors = 2 + seed % 3;
+            var points = new List<(int X, int Y, EmbroideryCommand Command)>();
+            int x = 0, y = 0;
+            for (var c = 0; c < colors; c++)
+            {
+                if (c > 0)
+                {
+                    x = rng.Next(-400, 401);
+                    y = rng.Next(-500, 501);
+                    if (jumpBeforeChange)
+                        points.Add((x, y, EmbroideryCommand.Jump));
+                    points.Add((x, y, EmbroideryCommand.ColorChange));
+                }
+                else
+                {
+                    points.Add((0, 0, EmbroideryCommand.Stitch));
+                }
+                var stitches = 10 + rng.Next(25);
+                for (var i = 0; i < stitches; i++)
+                {
+                    x = Math.Clamp(x + rng.Next(-45, 46), -600, 600);
+                    y = Math.Clamp(y + rng.Next(-45, 46), -700, 700);
+                    points.Add((x, y, EmbroideryCommand.Stitch));
+                }
+            }
+            points.Add((x, y, EmbroideryCommand.End));
+            var threads = Enumerable.Range(0, colors)
+                .Select(i => new EmbroideryThread(EmbroideryHelpers.DefaultThreadColors[i % EmbroideryHelpers.DefaultThreadColors.Length]))
+                .ToList();
+            var design = PatternOf(points.ToArray(), threads);
+            var back = RoundTrip(id, design);
+            var dw = Math.Abs(Width(back) - Width(design));
+            var dh = Math.Abs(Height(back) - Height(design));
+            Assert.True(dw <= 20, $"{id} seed {seed}: width {Width(back):0.#} vs {Width(design):0.#} (diff {dw / 10:0.#} mm)");
+            Assert.True(dh <= 20, $"{id} seed {seed}: height {Height(back):0.#} vs {Height(design):0.#} (diff {dh / 10:0.#} mm)");
+        }
+    }
 }

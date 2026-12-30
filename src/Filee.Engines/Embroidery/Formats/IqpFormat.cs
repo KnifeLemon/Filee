@@ -85,7 +85,7 @@ internal static class IqpFormat
                     current = [];
                 }
             }
-            else if (command is EmbroideryCommand.Stitch or EmbroideryCommand.Jump or EmbroideryCommand.Trim or EmbroideryCommand.SequinEject)
+            else if (command is EmbroideryCommand.Stitch or EmbroideryCommand.SequinEject)
             {
                 current.Add((pattern.Stitches[idx], pattern.Stitches[idx + 1]));
             }

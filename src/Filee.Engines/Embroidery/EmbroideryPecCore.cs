@@ -122,9 +122,19 @@ internal static class EmbroideryPecCore
                 case EmbroideryCommand.Stitch:
                     if (jumping)
                     {
-                        if (dx != 0 && dy != 0)
-                            WritePecStitch(buf, 0, 0);
+                        if (dx != 0 || dy != 0)
+                        {
+                            if (trimmed)
+                                WritePecTrimJump(buf, dx, dy);
+                            else
+                                WritePecJump(buf, dx, dy);
+                        }
+                        WritePecStitch(buf, 0, 0);
                         jumping = false;
+                        trimmed = false;
+                        xx = x;
+                        yy = y;
+                        break;
                     }
                     trimmed = false;
                     WritePecStitch(buf, dx, dy);
@@ -156,11 +166,6 @@ internal static class EmbroideryPecCore
                             WritePecJump(buf, dx, dy);
                         xx = x;
                         yy = y;
-                    }
-                    if (jumping)
-                    {
-                        WritePecStitch(buf, 0, 0);
-                        jumping = false;
                     }
 
                     // Colour changes carry a 0xFE 0xB0 marker and alternate colour slot.

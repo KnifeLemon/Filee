@@ -41,14 +41,14 @@ internal static class MaxFormat
         buf.WritePadding(HeaderOffset);
         var count = 0;
         for (var i = 0; i < pattern.StitchCount; i++)
-            if ((EmbroideryCommand)pattern.Stitches[i * StitchStride + 2] is not (EmbroideryCommand.End or EmbroideryCommand.SequinMode))
+            if ((EmbroideryCommand)pattern.Stitches[i * StitchStride + 2] is EmbroideryCommand.Stitch or EmbroideryCommand.SequinEject)
                 count++;
         buf.WriteU32LE(count);
         for (var i = 0; i < pattern.StitchCount; i++)
         {
             var idx = i * StitchStride;
             var command = (EmbroideryCommand)pattern.Stitches[idx + 2];
-            if (command is EmbroideryCommand.End or EmbroideryCommand.SequinMode)
+            if (command is not (EmbroideryCommand.Stitch or EmbroideryCommand.SequinEject))
                 continue;
 
             // Absolute coordinates convert from tenths of mm by dividing by MaxScale.
