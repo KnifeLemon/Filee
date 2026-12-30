@@ -235,6 +235,13 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
         // Album art prepared on the side for Ogg/Matroska, or recovered when FFmpeg couldn't decode or read the source's.
         var cover = !still ? await PrepareCoverAsync(ffmpeg, step, input, info, cancellationToken) : null;
 
+        // "Crop video" that copies the video (#2575): options that would encode it are left out from here on.
+        var cropCopy = !still && media.CropWithoutEncoding && VideoCrop.Crops(media.CropFrame) && MediaEncoding.VideoTargets.ContainsKey(step.To)
+            && info.Video is not null;
+        if (cropCopy)
+            media = MediaEncoding.CropCopyOptions(step.To, media, info)
+                ?? throw new ConversionRefusedException("error.crop_needs_copy", $"{info.Video!.Codec} {info.Video.PixelFormat} → {step.To}");
+
         // The size limit (#553, #680): refused before anything is encoded when not even a low bitrate fits, else one encode with
         // the bitrate capped at what fits (MediaEncoding.ForSizeLimit), and another at that bitrate only if it missed.
         // HAP has no rate control, so size limits and bitrates are ignored for it (#2331).
@@ -275,9 +282,13 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
         }
 
         // "Crop video" (#830): the box inside the black bars is found before anything is encoded.
-        var crop = !still && VideoCrop.Crops(media.CropFrame) && MediaEncoding.VideoTargets.ContainsKey(step.To) && info.Video is { } shown
-            ? await CropFilterAsync(ffmpeg, input, media.CropFrame, media.CropPosition, shown, info.Duration, cancellationToken)
+        CropBox? box = !still && VideoCrop.Crops(media.CropFrame) && MediaEncoding.VideoTargets.ContainsKey(step.To) && info.Video is { } shown
+            ? await CropBoxAsync(ffmpeg, input, media.CropFrame, media.CropPosition, shown, info.Duration, cancellationToken)
             : null;
+        var crop = box is { } kept && !cropCopy ? MediaEncoding.CropFilter(info.Video!, kept) : null;
+        var hide = box is { } shownPart && cropCopy ? await HideFilterAsync(ffmpeg, input, info, shownPart, media.CropFrame, cancellationToken) : null;
+        // In the job's work directory; deleted as soon as the video is written, since it is as large.
+        var cropped = Path.Combine(step.WorkDirectory, $"cropped-{Guid.NewGuid():N}{Path.GetExtension(output)}");
 
         var encoders = still ? null : await EncodersOfAsync(ffmpeg);
         if (crop is not null)
@@ -296,6 +307,7 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
         var speed = step.To is "gif" or "apng" or "webp" ? step.Preset.Image.PlaybackSpeed : 1;
         IReadOnlyList<FfmpegPass> Plan(HardwareEncoder? encoder, bool subtitles, bool decodeOnGpu = true) => still
             ? MediaEncoding.PlanStill(input, output, step.To, media, info)
+            : hide is not null ? MediaEncoding.CropCopy(input, cropped, output, step.To, media, info, hide, subtitles)
             : MediaEncoding.Plan(input, output, step.To, media, info, step.WorkDirectory, cover, encoders, encoder, speed, crop: crop,
                 subtitles: subtitles, image: step.Preset.Image, decodeOnGpu: decodeOnGpu);
         IReadOnlyList<FfmpegPass> Capped(bool subtitles, bool decodeOnGpu = true) =>
@@ -338,6 +350,11 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
             // Never leave a half-written file where the user expects a finished one.
             TryDelete(output);
             throw;
+        }
+        finally
+        {
+            if (hide is not null)
+                TryDelete(cropped);
         }
 
         // MP3 lyrics as the USLT frame players read (#2077); the file is fine without, so a failure only leaves them as they are.
@@ -418,12 +435,12 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
     }
 
     /// <summary>
-    /// The filters that crop the frame for "Crop video": to the ratio, or (<see cref="VideoCrop.Auto"/>) to the largest
+    /// The part of the frame "Crop video" keeps: the ratio's, or (<see cref="VideoCrop.Auto"/>) the largest
     /// box cropdetect ends a few stretches of the video with. Refuses when that is the whole frame, rather than encode
     /// the video again as it was. A ratio box sits at <paramref name="position"/> (<see cref="VideoCrop.Positions"/>).
     /// </summary>
     /// <exception cref="InvalidOperationException">cropdetect failed, or wrote nothing, on every stretch.</exception>
-    private static async Task<string> CropFilterAsync(string ffmpeg, string input, string frame, string position, VideoStreamInfo video, TimeSpan? duration,
+    private static async Task<CropBox> CropBoxAsync(string ffmpeg, string input, string frame, string position, VideoStreamInfo video, TimeSpan? duration,
         CancellationToken cancellationToken)
     {
         if (VideoCrop.TryParseRatio(frame, out var width, out var height))
@@ -433,7 +450,7 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
             var ratio = MediaEncoding.RatioBox(video, width, height, fx, fy);
             return MediaEncoding.IsWholeFrame(ratio, video)
                 ? throw new ConversionRefusedException("error.crop_same_frame", frame)
-                : MediaEncoding.CropFilter(video, ratio);
+                : ratio;
         }
         var boxes = new List<CropBox?>();
         var detected = false;
@@ -454,7 +471,25 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
             throw new InvalidOperationException($"FFmpeg could not look for black bars: {failure}");
         if (MediaEncoding.LargestCrop(boxes) is not { } box || MediaEncoding.IsWholeFrame(box, video) || MediaEncoding.IsTooSmall(box, video))
             throw new ConversionRefusedException("error.no_black_bars");
-        return MediaEncoding.CropFilter(video, box);
+        return box;
+    }
+
+    /// <summary>
+    /// The bitstream filter that leaves <paramref name="box"/> of the video without encoding it (#2575), from the edges its
+    /// header hides already. Refuses a crop too small for the steps the stream can be cut in.
+    /// </summary>
+    private static async Task<string> HideFilterAsync(string ffmpeg, string input, MediaInfo info, CropBox box, string frame,
+        CancellationToken cancellationToken)
+    {
+        var video = info.Video!;
+        // Not through FfmpegRunner, which keeps only the last lines.
+        var result = await ProcessRunner.RunAsync(ffmpeg, MediaEncoding.StreamHeader(input, info), TimeSpan.FromMinutes(1), cancellationToken);
+        if (result.ExitCode != 0 || MediaEncoding.HiddenNow(video.Codec!, result.StandardError.Split('\n')) is not var (hidden, rowStep))
+            throw new InvalidOperationException($"FFmpeg could not read the video's header: {FfmpegRunner.Summarize(result.StandardError)}");
+        var edges = MediaEncoding.Hide(video, box, hidden, rowStep);
+        if (edges == hidden)
+            throw frame == VideoCrop.Auto ? new ConversionRefusedException("error.no_black_bars") : new ConversionRefusedException("error.crop_same_frame", frame);
+        return MediaEncoding.HideFilter(video.Codec!, edges);
     }
 
     /// <remarks>

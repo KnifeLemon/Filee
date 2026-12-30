@@ -1333,6 +1333,78 @@ public class MediaTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public void A_crop_without_encoding_adds_to_the_edges_the_stream_hides_already()
+    {
+        // #2575: 1080 rows are coded as 1088, with 8 hidden at the bottom.
+        var coded = new HiddenEdges(0, 0, 0, 8);
+        var bars = new CropBox(1920, 800, 0, 140);
+        Assert.Equal(new HiddenEdges(0, 0, 140, 148), MediaEncoding.Hide(Hd, bars, coded, rowStep: 2));
+        Assert.Equal("h264_metadata=crop_left=0:crop_right=0:crop_top=140:crop_bottom=148",
+            MediaEncoding.HideFilter("h264", new HiddenEdges(0, 0, 140, 148)));
+
+        // A box at the top of an upright picture, in the picture as it is stored.
+        var top = new CropBox(1080, 1080, 0, 0);
+        Assert.Equal(new HiddenEdges(0, 840, 0, 8), MediaEncoding.Hide(Hd with { Rotation = -90 }, top, coded, 2));
+        Assert.Equal(new HiddenEdges(840, 0, 0, 8), MediaEncoding.Hide(Hd with { Rotation = 90 }, top, coded, 2));
+        Assert.Equal(new HiddenEdges(0, 840, 0, 8), MediaEncoding.Hide(Hd with { Rotation = 180 }, new CropBox(1080, 1080, 840, 0), coded, 2));
+
+        // 720 stored pixels shown as 1024, and rows that go in fours in an interlaced video.
+        var dvd = new VideoStreamInfo(720, 576, 64 / 45.0, 0, 25);
+        Assert.Equal(new HiddenEdges(90, 90, 0, 0), MediaEncoding.Hide(dvd, new CropBox(768, 576, 128, 0), default, 2));
+        Assert.Equal(new HiddenEdges(0, 0, 68, 68), MediaEncoding.Hide(dvd, new CropBox(1024, 436, 0, 70), default, 4));
+    }
+
+    [Fact]
+    public void The_edges_a_stream_hides_are_read_from_its_header()
+    {
+        static string Line(string name, int value) => $"[trace_headers @ 000002009d607900] 67          {name}      00101 = {value}";
+        Assert.Equal((new HiddenEdges(0, 4, 0, 8), 2), MediaEncoding.HiddenNow("h264",
+            [Line("frame_mbs_only_flag", 1), Line("frame_crop_right_offset", 2), Line("frame_crop_bottom_offset", 4)]));
+        // Fields: a step of four rows.
+        Assert.Equal((new HiddenEdges(0, 0, 0, 8), 4), MediaEncoding.HiddenNow("h264",
+            [Line("frame_mbs_only_flag", 0), Line("frame_crop_bottom_offset", 2)]));
+        Assert.Equal((new HiddenEdges(2, 0, 0, 8), 2), MediaEncoding.HiddenNow("hevc",
+            [Line("conformance_window_flag", 1), Line("conf_win_left_offset", 1), Line("conf_win_bottom_offset", 4)]));
+        Assert.Null(MediaEncoding.HiddenNow("h264", ["Input #0, mov, from 'in.mp4':"]));
+    }
+
+    [Fact]
+    public void A_crop_without_encoding_copies_the_streams_and_leaves_out_the_options_that_encode()
+    {
+        var info = Episode;
+        var options = new MediaOptions
+        {
+            CropFrame = "1:1",
+            CropWithoutEncoding = true,
+            Quality = MediaQuality.Small,
+            MaxHeight = 480,
+            MaxSizeMb = 5,
+            VideoBitrateKbps = 900,
+            VideoCodec = VideoCodec.Av1,
+            HardwareEncoding = true,
+            TurnUpright = true,
+            RemoveAudio = true,
+        };
+        var copied = MediaEncoding.CropCopyOptions("mkv", options, info)!;
+        Assert.True(copied.RemoveAudio);
+        Assert.True(MediaEncoding.CanCopyVideo("mkv", info.Video!, copied));
+        Assert.Equal(480, options.MaxHeight);
+
+        var passes = MediaEncoding.CropCopy("in.mkv", "work/cropped.mkv", "out.mkv", "mkv", new MediaOptions(), info, "h264_metadata=crop_left=2");
+        Assert.Equal(2, passes.Count);
+        Assert.Equal(("copy", "h264_metadata=crop_left=2"), (After(passes[0].Arguments, "-c:v"), After(passes[0].Arguments, "-bsf:v")));
+        Assert.Contains("0:4", passes[0].Arguments);
+        Assert.Equal(("work/cropped.mkv", "copy"), (After(passes[1].Arguments, "-i"), After(passes[1].Arguments, "-c")));
+        Assert.Equal(("work/cropped.mkv", "out.mkv"), (passes[0].Arguments[^1], passes[1].Arguments[^1]));
+        Assert.DoesNotContain("-bsf:v", passes[1].Arguments);
+
+        // Only H.264 and HEVC say which edges are hidden, and only where the format takes the video as it is.
+        Assert.NotNull(MediaEncoding.CropCopyOptions("mp4", options, info with { Video = info.Video! with { Codec = "hevc" } }));
+        Assert.Null(MediaEncoding.CropCopyOptions("mkv", options, info with { Video = info.Video! with { Codec = "av1" } }));
+        Assert.Null(MediaEncoding.CropCopyOptions("webm", options, info));
+    }
+
+    [Fact]
     public void Cropdetect_reads_a_few_stretches_of_a_long_video_and_the_start_of_a_short_one()
     {
         Assert.Equal([(6.0, 1.0), (18.0, 1.0), (30.0, 1.0), (42.0, 1.0), (54.0, 1.0)], MediaEncoding.CropDetectStretches(60).ToList());
@@ -2229,6 +2301,80 @@ public class MediaTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var probed = await ProbeAsync(Assert.Single(job.Outputs));
         Assert.Equal((240, 180), (probed.Video!.Width, probed.Video.Height));
         Assert.Equal(("hevc", "yuv420p10le"), (probed.Video.Codec, probed.Video.PixelFormat));
+    }
+
+    /// <summary>The MD5 of every decoded frame, after <paramref name="filter"/>.</summary>
+    private static async Task<string> FramesAsync(string path, string filter = "null")
+    {
+        var result = await ProcessRunner.RunAsync(Tools!.Value.Ffmpeg,
+            ["-hide_banner", "-nostdin", "-v", "error", "-i", path, "-map", "0:V:0", "-vf", filter + ",format=yuv420p", "-f", "framemd5", "-"],
+            TimeSpan.FromMinutes(1), CancellationToken.None);
+        Assert.True(result.ExitCode == 0, result.StandardError);
+        return string.Join('\n', result.StandardOutput.Split('\n').Where(line => !line.StartsWith('#')).Select(line => line.Split(',')[^1].Trim()));
+    }
+
+    /// <summary>Width and height in the MP4's own sample description, which some players go by.</summary>
+    private static (int Width, int Height) SizeInMp4(string path, string codecTag)
+    {
+        var bytes = File.ReadAllBytes(path);
+        var at = bytes.AsSpan().LastIndexOf(System.Text.Encoding.ASCII.GetBytes(codecTag)) + 28;
+        return (bytes[at] << 8 | bytes[at + 1], bytes[at + 2] << 8 | bytes[at + 3]);
+    }
+
+    [Theory]
+    [InlineData("libx264", "h264", "mp4", null)]
+    [InlineData("libx264", "h264", "mkv", null)]
+    [InlineData("libx264", "h264", "ts", null)]
+    [InlineData("libx265", "hevc", "mp4", null)]
+    [InlineData("libx264", "h264", "mp4", "90")]
+    [InlineData("libx265", "hevc", "mov", "-90")]
+    public async Task Crop_video_without_encoding_shows_the_very_same_pixels(string encoder, string codec, string format, string? rotation)
+    {
+        SkipUnlessInstalled();
+        // #2575: 180 rows are coded as 192, so the stream hides 12 of them already.
+        var folder = fx.NewFolder();
+        var video = Path.Combine(folder, "clip." + format);
+        await RunAsync(Tools!.Value.Ffmpeg, ["-hide_banner", "-nostdin", "-v", "error", "-y",
+            "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=25:duration=1", "-f", "lavfi", "-i", "sine=duration=1",
+            "-c:v", encoder, "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", video]);
+        if (rotation is not null)
+        {
+            var phone = Path.Combine(folder, "phone." + format);
+            await RunAsync(Tools!.Value.Ffmpeg, ["-hide_banner", "-nostdin", "-v", "error", "-y", "-display_rotation", rotation, "-i", video, "-c", "copy", phone]);
+            video = phone;
+        }
+
+        var job = await fx.ConvertAsync([video], new Preset
+        {
+            TargetFormat = BuiltInData.SameAsSource,
+            Media = { CropFrame = "1:1", CropPosition = "top-left", CropWithoutEncoding = true },
+        });
+        Assert.True(job.State == JobState.Completed, string.Join("; ", job.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
+        var output = Assert.Single(job.Outputs);
+        var probed = await ProbeAsync(output);
+        Assert.Equal((180, 180, codec), (probed.Video!.Width, probed.Video.Height, probed.Video.Codec));
+        Assert.Equal("aac", probed.Audio?.Codec);
+        Assert.Equal(await FramesAsync(video, "crop=180:180:0:0"), await FramesAsync(output));
+        if (format is "mp4" or "mov")
+            Assert.Equal((180, 180), SizeInMp4(output, codec == "hevc" ? "hvc1" : "avc1"));
+    }
+
+    [Fact]
+    public async Task Crop_video_without_encoding_removes_black_bars_and_refuses_other_codecs()
+    {
+        SkipUnlessInstalled();
+        var folder = fx.NewFolder();
+        Preset Lossless(string frame) => new() { TargetFormat = BuiltInData.SameAsSource, Media = { CropFrame = frame, CropWithoutEncoding = true } };
+
+        var boxed = await MakeBarsAsync(folder, "boxed.mkv", "240x180", "pad=240:320:0:70:black");
+        var job = await fx.ConvertAsync([boxed], Lossless(VideoCrop.Auto));
+        Assert.True(job.State == JobState.Completed, string.Join("; ", job.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
+        var probed = await ProbeAsync(Assert.Single(job.Outputs));
+        Assert.Equal((240, 180), (probed.Video!.Width, probed.Video.Height));
+
+        var vp9 = await MakeBarsAsync(folder, "web.mkv", "320x240", null, "libvpx-vp9");
+        var refused = Assert.Single((await fx.ConvertAsync([vp9], Lossless("1:1"))).Files);
+        Assert.Equal((FileState.Failed, "error.crop_needs_copy"), (refused.State, refused.ErrorKey));
     }
 
     [Fact]

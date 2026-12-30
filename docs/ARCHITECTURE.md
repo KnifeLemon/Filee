@@ -679,7 +679,11 @@ stretch the crop back: `VideoCrop.TargetFor`) and sets `MediaOptions.CropFrame` 
   the video (the first five seconds of a short one), takes each stretch's final box and the largest of those
   (`MediaEncoding.FinalCrop`, `LargestCrop`); no black bars, or a box under a quarter of the picture, refuses the file
   (`error.no_black_bars`), and cropdetect failing everywhere is an error with FFmpeg's message.
-- The crop goes before the scale filter, so the video is always encoded: an HEVC or AV1 source stays in its codec where
+- `MediaOptions.CropWithoutEncoding` (#2575) copies an H.264 or HEVC video instead and has it hide the edges
+  (`MediaEncoding.CropCopy`): the numbers in the stream's header are read with `trace_headers` and written back larger
+  with `h264_metadata` / `hevc_metadata`. A second copy puts the new size into the file's own header. The options that
+  encode don't apply, and any other video is refused (`error.crop_needs_copy`).
+- Else the crop goes before the scale filter, and the video is encoded: an HEVC or AV1 source stays in its codec where
   the target and FFmpeg allow it (keeping 10 bits and HDR tags), the sound is copied where the container takes it, and the
   subtitle tracks stay as in any video conversion (see *FFmpeg* in `docs/ENGINES.md`).
 

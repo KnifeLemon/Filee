@@ -1,5 +1,6 @@
 // "Crop video" (#830): the frame of a video cut to an aspect ratio, centred, or to the picture inside its black bars
-// (MediaOptions.CropFrame). FFmpeg does the cutting (MediaEncoding.CropFilter); the video is always encoded again.
+// (MediaOptions.CropFrame). FFmpeg does the cutting (MediaEncoding.CropFilter) and the video is encoded again, or its
+// edges are only hidden and it is copied (MediaOptions.CropWithoutEncoding).
 
 namespace Filee.Core.Presets;
 

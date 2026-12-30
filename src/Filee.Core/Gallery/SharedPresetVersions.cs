@@ -97,6 +97,7 @@ internal static class SharedPresetVersions
         ["presets[].pdf.footerCenter"] = Next,
         ["presets[].pdf.footerRight"] = Next,
         ["presets[].media.hdrVideo"] = Next,
+        ["presets[].media.cropWithoutEncoding"] = Next,
         ["presets[].model"] = Next,
         ["presets[].model.meshQuality"] = Next,
         ["presets[].model.fileUnit"] = Next,

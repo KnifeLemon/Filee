@@ -111,6 +111,14 @@ public class VideoCropTests
     }
 
     [Fact]
+    public void Cropping_without_encoding_is_off_by_default_and_a_clone_keeps_it()
+    {
+        Assert.False(new Preset().Media.CropWithoutEncoding);
+        Assert.All(BuiltInData.CreatePresets(), p => Assert.False(p.Media.CropWithoutEncoding, p.Id));
+        Assert.True(new Preset { Media = { CropFrame = "4:5", CropWithoutEncoding = true } }.Clone().Media.CropWithoutEncoding);
+    }
+
+    [Fact]
     public void A_crop_of_a_vob_or_dv_video_is_saved_as_mp4()
     {
         // Their fixed frame sizes would stretch the crop back to the whole frame.
