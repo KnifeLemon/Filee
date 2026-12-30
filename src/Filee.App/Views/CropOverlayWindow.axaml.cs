@@ -40,6 +40,18 @@ public partial class CropOverlayWindow : Window
         DataContextChanged += OnDataContextChanged;
         AddHandler(KeyDownEvent, OnKeyDownFirst, RoutingStrategies.Tunnel);
         ResizeGrip.PointerPressed += OnGripPressed;
+        AngleBox.GotFocus += (_, _) =>
+        {
+            if (_vm is not null)
+                _vm.IsTypingAngle = true;
+        };
+        // Left empty, the box shows 0 again.
+        AngleBox.LostFocus += (_, _) =>
+        {
+            AngleBox.Value ??= 0;
+            if (_vm is not null)
+                _vm.IsTypingAngle = false;
+        };
         Stage.SizeChanged += (_, _) => PlaceDial();
         Canvas.SizeChanged += (_, _) => PlaceCorners();
         var corners = CornerButtons;

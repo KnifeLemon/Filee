@@ -548,6 +548,7 @@
   "crop.state_skipped": "Pulado",
   "crop.state_failed": "Falhou",
   "crop.circle": "Círculo",
+  "crop.angle": "Ângulo de rotação",
   "crop.circle_png_notice": "Esta imagem será salva como PNG para preservar a transparência.",
   "crop.perspective": "Perspectiva",
   "crop.perspective_tip": "Perspectiva: mova cada canto separadamente para endireitar uma imagem inclinada",

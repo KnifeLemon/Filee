@@ -240,6 +240,9 @@
       <c:CropCanvas x:Name="Canvas"
                     IsPerspective="{Binding IsPerspectiveOn}"
                     IsCircle="{Binding IsCircleOn}"
+                    AllowsRotation="{Binding CanRotate}"
+                    CropAngle="{Binding CropAngle, Mode=TwoWay}"
+                    IsRotating="{Binding IsRotating, Mode=TwoWay}"
                     SourceImage="{Binding PreviewImage}"
                     SizeText="{Binding DimensionsText}"
                     PixelSize="{Binding PixelSize}"
@@ -377,6 +380,12 @@
                              FormatString="0" Width="64" ShowButtonSpinner="False" HorizontalContentAlignment="Center" AutomationProperties.Name="{DynamicResource crop.custom_height}"
                              ToolTip.Tip="{DynamicResource crop.custom_height}" />
             </StackPanel>
+
+            <!-- The frame's tilt, typed or set by dragging a rotation handle. -->
+            <NumericUpDown x:Name="AngleBox" Value="{Binding AngleInput}" Minimum="-180" Maximum="180" Increment="1"
+                           IsVisible="{Binding ShowsAngle}" FormatString="0.#'°'" Width="64" ShowButtonSpinner="False"
+                           HorizontalContentAlignment="Center" VerticalAlignment="Center"
+                           AutomationProperties.Name="{DynamicResource crop.angle}" ToolTip.Tip="{DynamicResource crop.angle}" />
 
             <Border Width="1" Height="22" Margin="3,0" Background="{DynamicResource SubtleBorderBrush}" VerticalAlignment="Center" />
 

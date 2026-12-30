@@ -57,14 +57,44 @@ public sealed partial class CropOverlayViewModel : ObservableObject, IDisposable
     [ObservableProperty] private double _aspectRatio;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsPerspectiveOn), nameof(CanUseAspect), nameof(ShowsCustomRatio))]
+    [NotifyPropertyChangedFor(nameof(IsPerspectiveOn), nameof(CanUseAspect), nameof(ShowsCustomRatio),
+        nameof(CanRotate), nameof(ShowsAngle))]
     private bool _isPerspective;
 
     private bool _isCircle;
 
+    /// <summary>The frame's clockwise tilt in degrees; the saved picture is straightened.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsAngle), nameof(AngleInput))]
+    private double _cropAngle;
+
+    /// <summary>The angle box's value. An emptied box means 0.</summary>
+    public decimal? AngleInput
+    {
+        get => (decimal)Math.Round(CropAngle, 2);
+        set => CropAngle = (double)(value ?? 0);
+    }
+
+    /// <summary>Keeps the box on screen while it is typed in, also when the angle passes through 0.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsAngle))]
+    private bool _isTypingAngle;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsAngle))]
+    private bool _isRotating;
+
+    public bool CanRotate => !IsPdf && !IsPerspectiveOn && !IsCircleOn && IsEditing;
+
+    /// <summary>The angle box: while rotating, and for as long as the frame stays tilted.</summary>
+    public bool ShowsAngle => CanRotate && (IsRotating || IsTypingAngle || CropAngle != 0);
+
+    partial void OnCropAngleChanged(double value) => UpdateDimensions(CurrentCropRect);
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsPerspectiveOn), nameof(CanUsePerspective), nameof(PerspectiveToolTip), nameof(ShowsCustomRatio),
-        nameof(IsCircleOn), nameof(CanUseAspect), nameof(ShowsCirclePngNotice))]
+        nameof(IsCircleOn), nameof(CanUseAspect), nameof(ShowsCirclePngNotice),
+        nameof(CanRotate), nameof(ShowsAngle))]
     private bool _isPdf;
 
     public bool IsPerspectiveOn => IsPerspective && !IsPdf && IsEditing;
@@ -91,6 +121,8 @@ public sealed partial class CropOverlayViewModel : ObservableObject, IDisposable
             UpdateDimensions(CurrentCropRect);
             OnPropertyChanged(nameof(CanUseAspect));
             OnPropertyChanged(nameof(ShowsCirclePngNotice));
+            OnPropertyChanged(nameof(CanRotate));
+            OnPropertyChanged(nameof(ShowsAngle));
         }
     }
 
@@ -178,7 +210,8 @@ public sealed partial class CropOverlayViewModel : ObservableObject, IDisposable
     /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsEditing))]
-    [NotifyPropertyChangedFor(nameof(IsPerspectiveOn), nameof(IsCircleOn), nameof(CanUseAspect), nameof(ShowsCirclePngNotice))]
+    [NotifyPropertyChangedFor(nameof(IsPerspectiveOn), nameof(IsCircleOn), nameof(CanUseAspect), nameof(ShowsCirclePngNotice),
+        nameof(CanRotate), nameof(ShowsAngle))]
     private bool _isFinished;
 
     public bool IsEditing => !IsFinished;
@@ -344,7 +377,8 @@ public sealed partial class CropOverlayViewModel : ObservableObject, IDisposable
         var size = CropMath.PixelSize(norm, OriginalWidth, OriginalHeight);
         if (IsCircleOn)
             size = new PixelSize(Math.Min(size.Width, size.Height), Math.Min(size.Width, size.Height));
-        DimensionsText = $"{size.Width} × {size.Height} px";
+        var tilt = CropAngle == 0 || !CanRotate ? "" : $" · {CropAngle:0.#}°";
+        DimensionsText = $"{size.Width} × {size.Height} px{tilt}";
     }
 
     public void UpdateCorners(CropQuad corners)
@@ -373,10 +407,15 @@ public sealed partial class CropOverlayViewModel : ObservableObject, IDisposable
         var w = (int)Math.Round(CurrentCropRect.Width * OriginalWidth);
         var h = (int)Math.Round(CurrentCropRect.Height * OriginalHeight);
 
+        // A tilted frame is saved like a perspective crop: its four corners become the upright picture.
+        CropQuad? corners = IsPerspectiveOn ? CurrentCorners
+            : CanRotate && CropAngle != 0 ? CropRotation.Quad(CurrentCropRect, CropAngle, OriginalWidth, OriginalHeight)
+            : null;
+
         try
         {
             var result = await CropService.CropFileAsync(path, x, y, w, h, _preset, _store, _loc, _log,
-                OriginalWidth, OriginalHeight, corners: IsPerspectiveOn ? CurrentCorners : null, circle: IsCircleOn,
+                OriginalWidth, OriginalHeight, corners: corners, circle: IsCircleOn,
                 protectedPaths: _files.Concat(_outputs));
             if (result.Status == CropStatus.Success && result.OutputPath is not null)
             {

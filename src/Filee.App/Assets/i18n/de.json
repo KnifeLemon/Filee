@@ -524,6 +524,7 @@
   "crop.state_skipped": "Übersprungen",
   "crop.state_failed": "Fehlgeschlagen",
   "crop.circle": "Kreis",
+  "crop.angle": "Drehwinkel",
   "crop.circle_png_notice": "Dieses Bild wird als PNG gespeichert, damit die Transparenz erhalten bleibt.",
   "crop.perspective": "Perspektive",
   "crop.perspective_tip": "Perspektive: jede Ecke einzeln verschieben, um ein schräges Bild gerade zu ziehen",

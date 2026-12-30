@@ -193,6 +193,91 @@ public class CropOverlayTests
         });
     }
 
+    [AvaloniaFact]
+    public void A_click_inside_the_frame_swaps_resizing_and_rotating()
+    {
+        WithOverlay("en", false, ["harbour.jpg"], (window, vm, _suffix) =>
+        {
+            var canvas = window.CropCanvas;
+            canvas.NormalizedCropRect = new Rect(0.25, 0.25, 0.5, 0.5);
+            Settle(window);
+            var image = canvas.CalculateImageBounds();
+            var origin = (Vector)canvas.TranslatePoint(default, window)!.Value;
+            var frame = canvas.GetScreenCropRect(image);
+            var centre = frame.Center + origin;
+
+            Assert.False(vm.ShowsAngle);
+            window.MouseDown(centre, MouseButton.Left);
+            window.MouseUp(centre, MouseButton.Left);
+            Assert.True(vm.IsRotating);
+            Assert.True(vm.ShowsAngle);
+            Assert.Equal(new Rect(0.25, 0.25, 0.5, 0.5), canvas.NormalizedCropRect);
+
+            // A corner now turns the frame; its size stays.
+            var corner = frame.BottomRight + origin;
+            Drag(window, corner, CropRotation.Turn(corner, centre, 20));
+            Assert.Equal(20, vm.CropAngle);
+            Assert.Equal("800 × 500 px · 20°", vm.DimensionsText);
+            Save(window, "crop-rotate-en.png");
+
+            // Dragging inside still moves, and doesn't leave the mode.
+            Drag(window, centre, centre + new Vector(20, 15));
+            Assert.True(vm.IsRotating);
+            Assert.Equal(20, vm.CropAngle);
+
+            centre = canvas.GetScreenCropRect(image).Center + origin;
+            window.MouseDown(centre, MouseButton.Left);
+            window.MouseUp(centre, MouseButton.Left);
+            Assert.False(vm.IsRotating);
+            Assert.Equal(20, vm.CropAngle);
+
+            vm.Reset();
+            Assert.Equal(0, vm.CropAngle);
+            Assert.False(vm.ShowsAngle);
+            Assert.Equal(new Rect(0, 0, 1, 1), canvas.NormalizedCropRect);
+        });
+    }
+
+    [AvaloniaFact]
+    public void Turning_the_whole_picture_shrinks_the_frame_and_turning_back_restores_it()
+    {
+        WithOverlay("en", false, ["harbour.jpg"], (window, vm, _suffix) =>
+        {
+            vm.CropAngle = 10;
+            var tilted = window.CropCanvas.NormalizedCropRect;
+            Assert.True(tilted.Width < 1 && tilted.Height < 1);
+
+            vm.CropAngle = 0;
+            Assert.Equal(new Rect(0, 0, 1, 1), window.CropCanvas.NormalizedCropRect);
+
+            vm.CropAngle = 10;
+            vm.IsCircleOn = true;
+            Assert.Equal(0, vm.CropAngle);
+            Assert.False(vm.CanRotate);
+        });
+    }
+
+    [AvaloniaFact]
+    public void An_emptied_angle_box_means_zero()
+    {
+        WithOverlay("en", false, ["harbour.jpg"], (window, vm, _suffix) =>
+        {
+            var box = window.FindControl<NumericUpDown>("AngleBox")!;
+            vm.CropAngle = 10;
+            Settle(window);
+            box.Focus();
+            box.Value = null;
+            Pump();
+            Assert.Equal(0, vm.CropAngle);
+            Assert.True(vm.ShowsAngle);
+
+            window.CropCanvas.Focusable = true;
+            window.CropCanvas.Focus();
+            Pump();
+            Assert.Equal(0m, box.Value);
+        });
+    }
+
     [AvaloniaTheory]
     [InlineData("en", false)]
     [InlineData("en", true)]
