@@ -273,6 +273,9 @@ zh: 封面工具可更换或移除 MP3、M4A 和 FLAC 歌曲的封面图片，�
 - **Callouts in Markdown stand out in the HTML** (by @yanglqangela, #2643). Notes, tips and warnings (`> [!NOTE]`,
   `> [!WARNING]` …) now have a coloured border, a light background and an icon in the same colour.
 
+- **Our first sponsor: OneMira.** Its logo is on the About page and in the Sponsor window, marked **Device provided**,
+  because OneMira gave us a recorder, not money. The logo opens the [sponsors page](https://filee.sh/sponsors/).
+
 ### Fixes
 
 - **Fewer wrong warnings about missing fonts** (#2607). On Windows, Filee said that fonts such as **Arial Narrow** were

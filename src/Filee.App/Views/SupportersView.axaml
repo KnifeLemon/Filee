@@ -7,7 +7,6 @@
   <UserControl.Styles>
     <Style Selector="Button.supporter">
       <Setter Property="Padding" Value="10,6" />
-      <Setter Property="Margin" Value="0,0,6,6" />
       <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
       <Setter Property="BorderThickness" Value="0" />
     </Style>
@@ -29,14 +28,19 @@
       </ItemsControl.ItemsPanel>
       <ItemsControl.ItemTemplate>
         <DataTemplate x:DataType="v:SupporterItem">
-          <Button Classes="supporter" Classes.lightOnly="{Binding LightOnly}" Click="OnOpen" Tag="{Binding Url}" ToolTip.Tip="{Binding Name}">
-            <Panel>
-              <Image Source="{Binding Logo}" Height="{Binding $parent[v:SupportersView].LogoHeight}" MaxWidth="200" Stretch="Uniform"
-                     IsVisible="{Binding Logo, Converter={x:Static ObjectConverters.IsNotNull}}" />
-              <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center"
-                         IsVisible="{Binding Logo, Converter={x:Static ObjectConverters.IsNull}}" />
-            </Panel>
-          </Button>
+          <StackPanel Spacing="4" Margin="0,0,6,6">
+            <Button Classes="supporter" Classes.lightOnly="{Binding LightOnly}" Click="OnOpen" Tag="{Binding Url}" ToolTip.Tip="{Binding Name}"
+                    AutomationProperties.Name="{Binding Name}">
+              <Panel>
+                <Image Source="{Binding Logo}" Height="{Binding $parent[v:SupportersView].LogoHeight}" MaxWidth="200" Stretch="Uniform"
+                       IsVisible="{Binding Logo, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center"
+                           IsVisible="{Binding Logo, Converter={x:Static ObjectConverters.IsNull}}" />
+              </Panel>
+            </Button>
+            <TextBlock Classes="caption" Text="{DynamicResource sponsor.gave.device}" HorizontalAlignment="Center"
+                       IsVisible="{Binding GaveDevice}" />
+          </StackPanel>
         </DataTemplate>
       </ItemsControl.ItemTemplate>
     </ItemsControl>

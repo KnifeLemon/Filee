@@ -41,9 +41,9 @@ public class SupportersTests
         var folder = Path.Combine(RepoRoot, "src", "Filee.App", "Assets", "Sponsors");
         var list = Supporters.Parse(File.ReadAllText(Path.Combine(folder, "sponsors.json")));
 
-        foreach (var readme in new[] { "README.md", "docs/readme/README.ko.md", "docs/readme/README.zh-CN.md", "docs/readme/README.pt-BR.md", "docs/readme/README.fr.md" })
+        foreach (var readme in Directory.GetFiles(Path.Combine(RepoRoot, "docs", "readme"), "README.*.md").Append(Path.Combine(RepoRoot, "README.md")))
         {
-            var text = File.ReadAllText(Path.Combine(RepoRoot, readme));
+            var text = File.ReadAllText(readme);
             Assert.Contains("<!-- sponsors: src/Filee.App/Assets/Sponsors/sponsors.json -->", text);
             Assert.All(list.Sponsors.Concat(list.Backers), s => Assert.Contains(s.Name, text));
         }
@@ -65,6 +65,29 @@ public class SupportersTests
         var acme = Assert.IsAssignableFrom<IEnumerable<SupporterItem>>(view.Logos.ItemsSource).Single();
         Assert.Null(acme.Logo); // a missing logo shows the name instead
         Assert.Equal("Kim · Lee", view.Names.Text);
+    }
+
+    [AvaloniaFact]
+    public void A_sponsor_who_gave_a_device_is_marked_as_one()
+    {
+        TestServices.EnsureInitialized("en");
+        var view = new SupportersView();
+        view.Show(Supporters.Parse("""{ "sponsors": [ { "name": "Acme", "gave": "device" }, { "name": "Globex" } ], "backers": [] }"""), _ => null);
+
+        var items = Assert.IsAssignableFrom<IEnumerable<SupporterItem>>(view.Logos.ItemsSource).ToList();
+        Assert.True(items[0].GaveDevice);
+        Assert.False(items[1].GaveDevice);
+    }
+
+    [AvaloniaFact]
+    public void The_bundled_logos_open()
+    {
+        TestServices.EnsureInitialized("en");
+        var view = new SupportersView();
+
+        Assert.Equal(!Supporters.Bundled.IsEmpty, view.IsVisible);
+        var items = Assert.IsAssignableFrom<IEnumerable<SupporterItem>>(view.Logos.ItemsSource).ToList();
+        Assert.All(items.Zip(Supporters.Bundled.Sponsors), x => Assert.Equal(x.Second.Logo is not null, x.First.Logo is not null));
     }
 
     [AvaloniaFact]
