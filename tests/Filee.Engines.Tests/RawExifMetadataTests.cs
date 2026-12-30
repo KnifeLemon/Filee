@@ -515,7 +515,8 @@ public class RawExifMetadataTests(EngineFixture fx) : IClassFixture<EngineFixtur
 
         AssertDone(job);
         Assert.Equal(0, asked);
-        Assert.Null(job.Files.Single().NoticeKey);
+        // A photo in a Word document has no text to edit, and that is all the note says.
+        Assert.Equal(target == "docx" ? "notice.only_pictures_ocr" : null, job.Files.Single().NoticeKey);
     }
 
     /// <summary>The animated formats ImageMagick writes a JPEG's EXIF into get a RAW's too.</summary>

@@ -3370,6 +3370,27 @@ languages in the text" says to add only what the text has.
 - DOCX, Markdown and HWPX read the OCR layer as the page's text (`PdfDocumentReader.ReadWithOcrLayer`): the words
   become paragraphs, the scan behind them is left out, and Tesseract's placeholder font is dropped. Without OCR an
   OCR layer stays invisible there and the page stays a picture, as before. TXT always reads it.
+- **A result without text says why** (issue #2451). Before a conversion to a document, slide, text or e-book format
+  writes anything, `JobQueue` asks `IPictureCheck` (`Infrastructure/PictureFiles.cs`) whether the file is made of
+  pictures (or drawn lines and shapes) alone. The result then carries `notice.only_pictures_ocr`, which points to
+  "Recognize text", or `notice.only_pictures` where the preset has no such option (HTML, RTF, PPTX, EPUB, or a source
+  that isn't a PDF or a picture) or where it is on and found nothing. `PdfTextConverter` refuses with `error.no_text`
+  when there is no text to write. Without recognition the queue turns that into `error.only_pictures_ocr` or
+  `error.only_pictures` for a file made of pictures. The donut opens the toast for these notes (not for a comic),
+  which would go unseen otherwise, and the card stays as long as an error's.
+  - Looked into are PDFs, comics, and Word and PowerPoint files in the Office Open XML formats, at each step of the
+    route until one gives an answer. ODT, EPUB, HWP, DOC and PPT files get no note unless their route passes through
+    one of these. A Word or PowerPoint file with more than 256 MB of XML, or laid out in other folders than Office's,
+    isn't looked into either.
+  - Text counts where the conversion keeps it, and in doubt it counts, so that the note is never on a result with text.
+    In a PDF: horizontal text, but not what repeats at the edge of the pages (a scanner app's stamp, page numbers), as
+    the readers leave both sideways text and running heads out; the invisible text of a searchable scan where it is
+    read; for slides all text. In Word files: headers and footers only for HWPX, comments never. In PowerPoint files:
+    also the slide numbers and what a master or a layout adds, but not the page number of the notes. The description of
+    a picture counts where it is written out as text, such as in TXT, RTF, ODT and PPTX. So a few results without text
+    get no note, such as a TXT from slides of pictures with the company's name on the master.
+  - Blank pages get no note, nor do 3D models, slides that stay slides or a Word file that stays a document (ODT,
+    RTF). A drawing (SVG) does: its text is drawn as shapes on the way.
 - PDFs merged into one ("Merge PDF" with OCR) are recognized before they are merged.
 - Pictures without a resolution are read at 300 dpi; Tesseract would otherwise assume 70 dpi and make a huge page.
 - The language data is copied into the job's folder and passed with `--tessdata-dir`, so a system Tesseract reads

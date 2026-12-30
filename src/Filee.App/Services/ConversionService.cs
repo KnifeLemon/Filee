@@ -326,6 +326,9 @@ public sealed class ConversionService
         _waiting.TryRemove(vm.Job.Id, out _);
     }
 
+    /// <summary>How long the card of a finished job stays.</summary>
+    internal static TimeSpan KeepTime(JobViewModel vm) => vm.HasErrors || vm.Job.Files.Any(f => f.LacksText) ? KeepErrors : KeepSuccess;
+
     /// <summary>Moves a job into the toast window (no-op if it is already there or gone).</summary>
     public void ShowInToast(JobViewModel vm)
     {
@@ -386,8 +389,7 @@ public sealed class ConversionService
 
     private void FinishToast(JobViewModel vm)
     {
-        var keep = vm.HasErrors ? KeepErrors : KeepSuccess;
-        if (_toastLifetime.Finished(vm, keep, _visibleToasts.Contains(vm) || !ToastJobs.Contains(vm)) &&
+        if (_toastLifetime.Finished(vm, KeepTime(vm), _visibleToasts.Contains(vm) || !ToastJobs.Contains(vm)) &&
             !vm.HasErrors && CountSuccess(vm.Job))
             _feedbackAfterDismiss.Add(vm);
     }

@@ -1490,6 +1490,8 @@ public sealed partial class JobQueue : IAsyncDisposable
         // The last step's allocator: how many paths it handed out tells a single output from several, and what a
         // failed or cancelled conversion started there is undone through it.
         FinalAllocator? final = null;
+        // What a refusal is missing an engine for, if that is why.
+        RouteRequest? missing = null;
 
         try
         {
@@ -1506,6 +1508,10 @@ public sealed partial class JobQueue : IAsyncDisposable
                 file.NoticeKey = "notice.captions_not_translated";
             if (scanWithoutText)
                 file.NoticeKey = "notice.scan_without_text";
+            // A result made of pictures alone says why it has no text (#2451). A clean scan whose text couldn't be
+            // recognized has said so above.
+            var looksForText = !scanWithoutText && LosesText(from, target);
+            bool? onlyPictures = null;
             for (var s = 0; s < route.Steps.Count; s++)
             {
                 var step = route.Steps[s];
@@ -1521,6 +1527,11 @@ public sealed partial class JobQueue : IAsyncDisposable
                     && WhisperLanguages.All.Any(l => l.Code == runWith.Translate.TargetLanguage)
                     ? new SuffixAllocator(plainAllocator, "." + runWith.Translate.TargetLanguage)
                     : plainAllocator;
+
+                // The first file on the way that an engine can look into decides. It is asked before the step writes,
+                // so that Cancel meanwhile leaves nothing behind and no file overwritten.
+                if (looksForText)
+                    onlyPictures ??= HoldsOnlyPictures(step, inputs, runWith, ct);
 
                 var outputs = new List<string>();
                 foreach (var input in inputs)
@@ -1592,6 +1603,17 @@ public sealed partial class JobQueue : IAsyncDisposable
                             // "name (2)", and isn't skipped as taken.
                             final?.Release(except: outputs);
                             return ex;
+                        }
+                        // A file without text to write: a scan or a comic is told apart from an empty one (#2451). A
+                        // clean scan not recognized for want of an engine fails like any other scan without one.
+                        catch (ConversionRefusedException ex) when (ex.ErrorKey == "error.no_text" && scanWithoutText)
+                        {
+                            missing = new RouteRequest(from.Id, target, Ocr: true);
+                            throw new ConversionRefusedException("error.no_route", $"{from.Id} → {target}");
+                        }
+                        catch (ConversionRefusedException ex) when (ex.ErrorKey == "error.no_text" && !ocr && onlyPictures == true)
+                        {
+                            throw new ConversionRefusedException(OnlyPicturesKey("error", runWith, from.Id));
                         }
                         catch (ConversionRefusedException ex) when (translatesCaptions && CaptionTranslationUnavailable(ex.ErrorKey))
                         {
@@ -1682,6 +1704,9 @@ public sealed partial class JobQueue : IAsyncDisposable
                     captionOutputs = outputs;
             }
 
+            if (onlyPictures == true && inputs.Count > 0) // not for a file skipped
+                file.NoticeKey = OnlyPicturesKey("notice", runWith, from.Id);
+
             // "Keep the original subtitles": Whisper's own files go next to the translated ones.
             if (finalOutput && runWith.Media.KeepOriginalCaptions && !untranslated && route.Steps[^1].Translate && captionOutputs is { Count: > 0 })
                 inputs = [.. KeepOriginalCaptions(captionOutputs, zipResult ? null : final), .. inputs];
@@ -1756,7 +1781,7 @@ public sealed partial class JobQueue : IAsyncDisposable
         {
             final?.Discard();
             _log.LogInformation("Converting {File} was refused: {Reason}", file.SourcePath, ex.Message);
-            return Fail(file, ex.ErrorKey, ex.Detail);
+            return Fail(file, ex.ErrorKey, ex.Detail, missing);
         }
         catch (Exception ex)
         {
@@ -1815,6 +1840,55 @@ public sealed partial class JobQueue : IAsyncDisposable
         errorKey is "error.translation_needs_engine" or "engines.package.translator.no_model"
         or "error.translation_needs_server" or "error.ai_server_no_model" // the same with an OpenAI-compatible server (#1722)
         or "error.ai_server_timeout"; // a model too slow for the time set (#2222)
+
+    /// <summary>
+    /// People expect text in <paramref name="to"/> (a document, slides or an e-book, but not a comic), and a file of
+    /// pictures becomes one. Slides that stay slides lose nothing, nor does a Word file that stays a document. A 3D
+    /// model isn't made of pictures.
+    /// </summary>
+    private static bool LosesText(FileFormat from, string to) => FormatRegistry.FindById(to)?.Category switch
+    {
+        _ when from.Category == FormatCategory.Model3D => false,
+        FormatCategory.Presentation => from.Category != FormatCategory.Presentation,
+        FormatCategory.Document => from.Id is not ("docx" or "docm" or "dotx" or "dotm"),
+        FormatCategory.Hwp or FormatCategory.Text => true,
+        FormatCategory.Ebook => to is not ("cbz" or "cbr"),
+        _ => false,
+    };
+
+    /// <summary>
+    /// The text for a file of pictures, as an "error" or a "notice": with a pointer to "Recognize text (OCR)" where
+    /// that would read the pictures and the preset has it off.
+    /// </summary>
+    private static string OnlyPicturesKey(string kind, Preset preset, string format) =>
+        !preset.Pdf.Ocr && preset.CanRecognizeTextOf(format) ? $"{kind}.only_pictures_ocr" : $"{kind}.only_pictures";
+
+    /// <summary>
+    /// True when every file <paramref name="step"/> read is made of pictures alone, false when one has text or is
+    /// empty, null when no engine can tell. A step that only makes a PDF is passed over: the PDF is asked about when
+    /// the next step reads it, recognized by then.
+    /// </summary>
+    private bool? HoldsOnlyPictures(RouteStep step, IReadOnlyList<string> files, Preset preset, CancellationToken ct)
+    {
+        if (step.To == "pdf" || _catalog.All.OfType<IPictureCheck>().FirstOrDefault() is not { } check)
+            return null;
+        try
+        {
+            bool? answer = null;
+            foreach (var file in files)
+            {
+                answer = check.HoldsOnlyPictures(file, step.From, step.To, preset, ct);
+                if (answer != true)
+                    break; // text in one of them is enough
+            }
+            return answer;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _log.LogWarning(ex, "Could not check {Format} for text", step.From);
+            return null;
+        }
+    }
 
     /// <summary>
     /// Whisper's untranslated captions as results: copied to names of the output rule, or, for a ZIP

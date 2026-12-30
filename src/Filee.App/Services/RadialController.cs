@@ -1087,7 +1087,7 @@ public sealed class RadialController(
 
     // ───────── Progress ring ─────────
 
-    private void ShowProgress(JobViewModel job)
+    internal void ShowProgress(JobViewModel job)
     {
         var donut = _window!.DonutControl;
         _dropped = true;
@@ -1122,8 +1122,10 @@ public sealed class RadialController(
             JobState.Cancelled => DonutProgressOutcome.Cancelled,
             _ => DonutProgressOutcome.Failed,
         };
-        if (outcome == DonutProgressOutcome.Failed)
-            conversions.ShowInToast(job); // the toast explains what went wrong
+        // The toast explains what went wrong, or why the result has no text. The files are asked: IsRunning changes
+        // before the card's own texts are up to date.
+        if (outcome == DonutProgressOutcome.Failed || job.Job.Files.Any(f => f.LacksText))
+            conversions.ShowInToast(job);
         DetachProgress();
         donut.CompleteProgress(outcome, HideWindow);
     }

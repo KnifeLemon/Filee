@@ -155,9 +155,14 @@ public sealed class HistoryFailure
     public string? ErrorDetail { get; set; }
 
     /// <summary>
-    /// Retried with the preset its job ran with, it fails again: a watermark with no logo chosen (#2093). The logo is
-    /// chosen in the preset, then the file converted again.
+    /// Retried with the preset its job ran with, it fails again: a watermark with no logo chosen (#2093), or a file
+    /// made of pictures (#2451). The logo is chosen, or "Recognize text (OCR)" turned on, in the preset, then the file
+    /// converted again.
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore]
-    public bool FailsAgainAsItWas => ErrorKey == "error.watermark_no_logo";
+    public bool FailsAgainAsItWas => FailsAgain(ErrorKey);
+
+    /// <inheritdoc cref="FailsAgainAsItWas"/>
+    public static bool FailsAgain(string? errorKey) =>
+        errorKey is "error.watermark_no_logo" or "error.only_pictures" or "error.only_pictures_ocr";
 }

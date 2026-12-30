@@ -32,6 +32,9 @@ internal sealed class FakeConverter(string id, params ConversionEdge[] edges) : 
     /// <summary>Thrown instead of converting, when set.</summary>
     public Exception? Failure { get; set; }
 
+    /// <summary>Thrown instead of converting to one format, when set.</summary>
+    public (string To, Exception Failure)? FailureTo { get; set; }
+
     /// <summary>A notice this test engine leaves on the file (<see cref="ConversionStep.Notice"/>), when set.</summary>
     public string? Notice { get; set; }
 
@@ -65,6 +68,8 @@ internal sealed class FakeConverter(string id, params ConversionEdge[] edges) : 
             throw new InvalidOperationException("boom");
         if (Failure is not null)
             throw Failure;
+        if (FailureTo is { } to && to.To == step.To)
+            throw to.Failure;
         if (FontsToReport.Count > 0)
             step.MissingFonts?.Invoke(FontsToReport);
         if (Notice is not null)
