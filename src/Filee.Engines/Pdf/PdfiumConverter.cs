@@ -100,6 +100,19 @@ public sealed class PdfiumConverter : IConverter, IImageTransformer
         var collected = new List<IMagickImage<byte>>();
         var (format, extension) = ImageEncoder.OutputFormat(step.To, step.Preset.Image);
         var stack = step.Preset.Pdf.CombinePages && pages.Count > 1 && !MultiPageTargets.Contains(step.To);
+        // A multi-page TIFF is assembled from single-page files on disk, so every rendered page can be let go before the next.
+        var streamTiff = step.To == "tiff" && pages.Count > 1;
+        List<(string Path, uint Width, uint Height, Density? Density)>? stackPages = stack ? [] : null;
+        var tiffPages = new List<string>();
+        string? scratch = null;
+        var tempIndex = 0;
+
+        string TempPage()
+        {
+            scratch ??= Path.Combine(step.WorkDirectory, "pdf-pages-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(scratch);
+            return Path.Combine(scratch, $"{tempIndex++}.tif");
+        }
 
         // The watermark's logo (#2093), read once for all pages.
         using var logo = step.Preset.Image.Watermark is { } watermark ? Watermarker.Logo.Open(watermark) : null;
@@ -118,13 +131,31 @@ public sealed class PdfiumConverter : IConverter, IImageTransformer
                     ImageEncoder.Turn(frame, step.Preset.Image);
                     if (step.Preset.Pdf.TrimPageMargins)
                         TrimVertically(frame, dpi);
-                    collected.Add(frame); // stacked after the loop; the image options apply to the tall image
+                    var path = TempPage();
+                    var (width, height, density) = (frame.Width, frame.Height, frame.Density);
+                    using (frame)
+                    {
+                        frame.Settings.Compression = CompressionMethod.LZW;
+                        frame.Write(path, MagickFormat.Tiff);
+                    }
+                    stackPages!.Add((path, width, height, density));
                     progress?.Report((double)index / pages.Count * 0.8);
                     continue;
                 }
                 ImageEncoder.ApplyOptions(frame, step.Preset.Image, step.To, logo);
 
-                if (MultiPageTargets.Contains(step.To))
+                if (streamTiff)
+                {
+                    var path = TempPage();
+                    using (frame)
+                    {
+                        if (frame.Depth > 8)
+                            frame.Depth = 8;
+                        frame.Write(path, format);
+                    }
+                    tiffPages.Add(path);
+                }
+                else if (MultiPageTargets.Contains(step.To))
                 {
                     collected.Add(frame); // one multi-page file, written after the loop
                 }
@@ -148,16 +179,33 @@ public sealed class PdfiumConverter : IConverter, IImageTransformer
                 var unturned = step.Preset.Image.Clone(); // the pages are turned already
                 unturned.Rotation = ImageRotation.None;
                 unturned.Flip = ImageFlip.None;
-                var parts = step.Preset.Pdf.SplitTallImage ? Split(collected, step.To, unturned) : [collected];
+                var pagesOnDisk = stackPages!;
+                List<List<int>> parts;
+                if (step.Preset.Pdf.SplitTallImage)
+                    parts = SplitRuns([.. pagesOnDisk.Select(p => (p.Width, p.Height))], step.To, unturned);
+                else
+                    parts = [Enumerable.Range(0, pagesOnDisk.Count).ToList()];
                 for (var part = 0; part < parts.Count; part++)
                 {
-                    using var tall = Stack(parts[part]);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var run = parts[part];
+                    var paths = run.Select(i => pagesOnDisk[i].Path).ToList();
+                    var sizes = run.Select(i => (pagesOnDisk[i].Width, pagesOnDisk[i].Height)).ToList();
+                    using var tall = StackFiles(sizes, paths, pagesOnDisk[run[0]].Density);
                     ImageEncoder.ApplyOptions(tall, unturned, step.To, logo); // also scales it to fit the format
                     if (step.Output.Allocate(extension, parts.Count > 1 ? $"_{part + 1}" : null) is { } path)
                     {
                         tall.Write(path, format);
                         written.Add(path);
                     }
+                }
+            }
+            else if (streamTiff)
+            {
+                if (step.Output.Allocate(extension) is { } path)
+                {
+                    JoinTiff(tiffPages, path, cancellationToken);
+                    written.Add(path);
                 }
             }
             else if (collected.Count > 0)
@@ -169,8 +217,34 @@ public sealed class PdfiumConverter : IConverter, IImageTransformer
         {
             foreach (var frame in collected)
                 frame.Dispose();
+            if (scratch is not null)
+            {
+                try { Directory.Delete(scratch, recursive: true); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
         }
         return written;
+    }
+
+    /// <summary>Writes the single-page TIFFs into one file, falling back to ImageMagick for a page TiffJoiner cannot move.</summary>
+    private static void JoinTiff(IReadOnlyList<string> pages, string path, CancellationToken cancellationToken)
+    {
+        try
+        {
+            TiffJoiner.Join(pages, path, cancellationToken);
+        }
+        catch (Exception ex) when (ex is NotSupportedException or InvalidDataException)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            using var collection = new MagickImageCollection();
+            foreach (var page in pages)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                collection.Add(new MagickImage(page));
+            }
+            collection.Write(path, MagickFormat.Tiff);
+        }
     }
 
     /// <summary>
@@ -180,23 +254,56 @@ public sealed class PdfiumConverter : IConverter, IImageTransformer
     /// </summary>
     internal static IMagickImage<byte> Stack(IReadOnlyList<IMagickImage<byte>> pages)
     {
-        double width = pages.Max(p => p.Width);
-        double height = pages.Sum(p => (double)p.Height);
+        var sizes = pages.Select(p => (p.Width, p.Height)).ToList();
+        return StackImages(sizes, i => pages[i].Clone(), pages[0].Density);
+    }
+
+    /// <summary>The same stack as <see cref="Stack"/>, reading each page from its file as it is composited.</summary>
+    private static IMagickImage<byte> StackFiles(IReadOnlyList<(uint Width, uint Height)> sizes, IReadOnlyList<string> paths, Density? density) =>
+        StackImages(sizes, i => new MagickImage(paths[i]), density);
+
+    /// <summary>Builds the tall image by compositing one page at a time, so only the finished picture is held in memory.</summary>
+    private static IMagickImage<byte> StackImages(IReadOnlyList<(uint Width, uint Height)> sizes, Func<int, IMagickImage<byte>> load, Density? density)
+    {
+        double width = sizes.Max(s => (double)s.Width);
+        double height = sizes.Sum(s => (double)s.Height);
         var scale = Math.Min(1, Math.Sqrt(MaxStackedPixels / (width * height)));
         var stripWidth = (uint)Math.Max(1, Math.Floor(width * scale));
-        using var strip = new MagickImageCollection();
-        foreach (var page in pages)
+        var stripHeight = (uint)sizes.Sum(s => (long)(scale < 1 ? Math.Max(1, Math.Floor(s.Height * scale)) : s.Height));
+        var tall = load(0);
+        try
         {
-            var copy = page.Clone();
             if (scale < 1)
-                copy.Resize((uint)Math.Max(1, Math.Floor(copy.Width * scale)), (uint)Math.Max(1, Math.Floor(copy.Height * scale)));
-            copy.BackgroundColor = MagickColors.White;
-            copy.Extent(stripWidth, copy.Height, Gravity.North);
-            strip.Add(copy);
+                tall.Resize((uint)Math.Max(1, Math.Floor(tall.Width * scale)), (uint)Math.Max(1, Math.Floor(tall.Height * scale)));
+            tall.BackgroundColor = MagickColors.White;
+            tall.Extent(stripWidth, tall.Height, Gravity.North);
+            var y = (int)tall.Height;
+            if (tall.Height < stripHeight)
+                tall.Extent(stripWidth, stripHeight, Gravity.North);
+            for (var i = 1; i < sizes.Count; i++)
+            {
+                using var page = load(i);
+                if (scale < 1)
+                    page.Resize((uint)Math.Max(1, Math.Floor(page.Width * scale)), (uint)Math.Max(1, Math.Floor(page.Height * scale)));
+                page.BackgroundColor = MagickColors.White;
+                page.Extent(stripWidth, page.Height, Gravity.North);
+                tall.Composite(page, 0, y, CompositeOperator.Over);
+                y += (int)page.Height;
+            }
+            if ((uint)y != tall.Height)
+            {
+                tall.Crop(new MagickGeometry(0, 0, stripWidth, (uint)y));
+                tall.ResetPage();
+            }
+            if (density is not null)
+                tall.Density = density;
+            return tall;
         }
-        var tall = strip.AppendVertically();
-        tall.Density = pages[0].Density;
-        return tall;
+        catch
+        {
+            tall.Dispose();
+            throw;
+        }
     }
 
     /// <summary>
@@ -206,23 +313,29 @@ public sealed class PdfiumConverter : IConverter, IImageTransformer
     /// </summary>
     internal static List<IReadOnlyList<IMagickImage<byte>>> Split(IReadOnlyList<IMagickImage<byte>> pages, string target, ImageOptions options)
     {
-        double width = pages.Max(p => p.Width);
-        double height = pages.Sum(p => (double)p.Height);
+        var runs = SplitRuns([.. pages.Select(p => (p.Width, p.Height))], target, options);
+        return runs.Select(run => (IReadOnlyList<IMagickImage<byte>>)run.Select(i => pages[i]).ToList()).ToList();
+    }
+
+    private static List<List<int>> SplitRuns(IReadOnlyList<(uint Width, uint Height)> sizes, string target, ImageOptions options)
+    {
+        double width = sizes.Max(s => (double)s.Width);
+        double height = sizes.Sum(s => (double)s.Height);
         var scale = ImageEncoder.ResizeScale(width, height, options) * Math.Min(1, Math.Sqrt(MaxStackedPixels / (width * height)));
         var limit = ImageEncoder.MaxSide(target) / scale;
-        var parts = new List<IReadOnlyList<IMagickImage<byte>>>();
-        var run = new List<IMagickImage<byte>>();
+        var parts = new List<List<int>>();
+        var run = new List<int>();
         double runHeight = 0;
-        foreach (var page in pages)
+        for (var i = 0; i < sizes.Count; i++)
         {
-            if (run.Count > 0 && runHeight + page.Height > limit)
+            if (run.Count > 0 && runHeight + sizes[i].Height > limit)
             {
                 parts.Add(run);
                 run = [];
                 runHeight = 0;
             }
-            run.Add(page);
-            runHeight += page.Height;
+            run.Add(i);
+            runHeight += sizes[i].Height;
         }
         parts.Add(run);
         return parts;
