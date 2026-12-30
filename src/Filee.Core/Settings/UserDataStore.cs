@@ -1691,6 +1691,9 @@ internal static class SettingsMigrations
                 .ToList();
             changed |= LearnExtensions(profiles, out _, embroideryExtensions);
         }
+        // v168: SketchUp COLLADA exports (#2639) open the 3D models donut unless another donut claims them.
+        if (from < 168)
+            changed |= LearnExtensions(profiles, out _, ["dae"]);
         return changed;
     }
 

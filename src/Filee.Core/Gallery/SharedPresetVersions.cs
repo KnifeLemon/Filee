@@ -137,6 +137,7 @@ internal static class SharedPresetVersions
         ["smd"] = "2.6.0",
         ["wbk"] = "2.6.0",
         ["3ds"] = "2.6.0",
+        ["dae"] = Next,
         ["step"] = Next,
         ["ppsm"] = "2.6.0",
         ["omv"] = "2.6.0",

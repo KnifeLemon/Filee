@@ -30,7 +30,7 @@ public class FormatFieldsTests
         "pcq", "pcs", "pec", "phb", "phc", "pmu", "pum", "sef", "sew", "shv", "sst", "stc", "stx", "tbf", "u01",
         "vip", "vp3", "vp4", "xxx", "z01", "zhs", "zxy",
         "3ds", "3g2", "3gp", "3mf", "602", "aab", "ac3", "act", "adoc", "ai", "amr", "ani", "ape", "apks", "arj", "aseprite", "ass", "au", "aup4", "azw",
-        "azw4", "bib", "bik", "blp", "bsp", "bz2", "cab", "caf", "cal", "cavs", "cdr", "cgm", "chm", "cpio", "cue", "cur", "cwk", "dav", "dbk", "dcm", "dds", "deb",
+        "azw4", "bib", "bik", "blp", "bsp", "bz2", "cab", "caf", "cal", "cavs", "cdr", "cgm", "chm", "cpio", "cue", "cur", "cwk", "dae", "dav", "dbk", "dcm", "dds", "deb",
         "dff", "dna", "dot", "dpx", "dsf", "dss", "dst", "dts", "dv", "dwfx", "dwg", "eac3", "eot", "eps", "exr", "fasta", "fbx", "fcp7xml", "fcpxml", "fit", "fits",
         "flc", "flv", "fodg", "fodp", "fods", "fodt", "fon", "gb", "gcode", "geojson", "gerber", "glb", "gltf", "gma", "gpkg", "gpl", "gpx", "gsm", "gz", "h264", "h265", "har",
         "hdr", "hgt", "htmlz", "icns", "idx", "ifo", "ilbm", "ipynb", "it", "ivf", "jar", "jef", "jp2", "jsonl", "kml", "kmz", "kra", "lha", "lit", "lrf", "lwp", "lz",
@@ -46,7 +46,7 @@ public class FormatFieldsTests
     public static TheoryData<string, string[]> HiddenWithOneFieldOff => new()
     {
         { "cad", ["dwfx", "dwg", "gerber"] },
-        { "model3d", ["3ds", "fbx", "glb", "gltf", "ply"] },
+        { "model3d", ["3ds", "dae", "fbx", "glb", "gltf", "ply"] },
         { "geo", ["fit", "geojson", "gpkg", "gpx", "hgt", "kml", "kmz", "osm", "rtz", "shp"] },
         { "font", ["otf", "ttc", "ttf", "woff", "woff2"] },
         { "game", ["bik", "blp", "bsp", "cue", "dds", "gma", "mcaddon", "mcpack", "mctemplate", "mcworld", "mdl", "mrpack", "smd", "usm", "vpk", "vtf"] },
@@ -76,7 +76,7 @@ public class FormatFieldsTests
     public static TheoryData<string, string[]> FieldMembers => new()
     {
         { "cad", ["3mf", "cal", "dwfx", "dwg", "dxf", "gcode", "gerber", "obj", "step", "stl"] },
-        { "model3d", ["3ds", "3mf", "fbx", "gcode", "glb", "gltf", "obj", "ply", "step", "stl"] },
+        { "model3d", ["3ds", "3mf", "dae", "fbx", "gcode", "glb", "gltf", "obj", "ply", "step", "stl"] },
         { "geo", ["fit", "geojson", "gpkg", "gpx", "hgt", "kml", "kmz", "osm", "rtz", "shp"] },
         { "font", ["eot", "fon", "otf", "ttc", "ttf", "woff", "woff2"] },
         { "game", ["aseprite", "bik", "blp", "bsp", "cue", "dds", "flc", "gma", "ilbm", "it", "mcaddon", "mcpack", "mctemplate", "mcworld", "mdl", "mrpack", "pal", "smd", "tga", "usm", "vpk", "vtf", "xm"] },
@@ -155,7 +155,7 @@ public class FormatFieldsTests
             {
                 [FormatGrade.Everyday] = 19,
                 [FormatGrade.General] = 110,
-                [FormatGrade.Specialist] = 225,
+                [FormatGrade.Specialist] = 226,
                 [FormatGrade.Legacy] = 56,
             },
             counts);
