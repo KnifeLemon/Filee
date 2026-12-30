@@ -136,7 +136,8 @@ internal static class Help
         Options:
           -t, --to <format>      Target format, e.g. jpg, png, pdf, docx, mp4 (see 'filee formats'); same-audio
                                  takes a video's sound out as it is (AAC → M4A, Opus → OPUS, DTS → MKA, …)
-          -p, --preset <preset>  A preset from the app, by id or name (see 'filee presets')
+          -p, --preset <preset>  A preset from the app, by id or name (see 'filee presets'), with all its options, such
+                                 as "Recognize text (OCR)" for scans
               --iso-filesystem <joliet|udf201>
                                  ISO filesystem; an explicit choice overrides the preset (default: Joliet).
               --iso-label <label>
@@ -182,7 +183,8 @@ internal static class Help
 
         Options:
           -t, --to <format>      Target format, or same-audio (a video's sound as it is)
-          -p, --preset <preset>  A preset from the app, by id or name
+          -p, --preset <preset>  A preset from the app, by id or name, with all its options, such as "Recognize text
+                                 (OCR)" for scans
           -o, --output <folder>  Where converted files go (default: <folder>{{Path.DirectorySeparatorChar}}converted)
           -r, --recursive        Also watch sub folders (their files keep the sub folder in the output)
               --move-originals   Move converted sources to <folder>{{Path.DirectorySeparatorChar}}originals; files already waiting are

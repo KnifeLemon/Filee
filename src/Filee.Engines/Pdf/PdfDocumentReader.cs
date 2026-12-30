@@ -115,6 +115,9 @@ internal sealed partial class PdfDocumentReader
     private readonly string _mediaFolder;
     private readonly bool _textOnly;
     private readonly bool _ocrLayer;
+
+    /// <summary>Only asks which text stays (<see cref="KeepsText"/>): no pictures, scans or colours.</summary>
+    private bool TextCheck { get; init; }
     private byte[]? _pdfBytes;
 
     /// <summary>What pictures PdfPig can't decode are cut out of instead of the PDF itself (the slides' PDF without its text).</summary>
@@ -323,13 +326,14 @@ internal sealed partial class PdfDocumentReader
     /// Opens <paramref name="path"/> with PdfPig. A file PdfPig can't parse but PDFsharp opens without a password is
     /// read from a copy of its pages that PDFsharp writes without encryption (#2470: RC4 files that keep the objects
     /// PdfPig needs first in encrypted object streams, as Aspose.Pdf writes them). The file on disk is never changed.
+    /// With <paramref name="stream"/>, that file opened, PdfPig reads what it needs from it, not all into memory.
     /// </summary>
-    internal static PdfDocument Open(string path)
+    internal static PdfDocument Open(string path, Stream? stream = null)
     {
         var options = new ParsingOptions { UseLenientParsing = true, SkipMissingFonts = true };
         try
         {
-            return PdfDocument.Open(path, options);
+            return stream is null ? PdfDocument.Open(path, options) : PdfDocument.Open(stream, options);
         }
         catch (PdfDocumentEncryptedException)
         {
@@ -400,6 +404,47 @@ internal sealed partial class PdfDocumentReader
         }
     }
 
+    /// <summary>
+    /// The page has text that is read from it, away from the edges where running heads and feet are: horizontal, or in
+    /// a script that needs shaping. Invisible text (an OCR layer) only with <paramref name="invisible"/>.
+    /// <paramref name="atEdge"/>: it has such text at an edge.
+    /// </summary>
+    internal static bool HasText(Page page, bool invisible, out bool atEdge)
+    {
+        var letters = Levelled(ContentLetters(page), new PdfPoint(page.Width / 2, page.Height / 2));
+        var complex = HasComplexText(letters);
+        atEdge = false;
+        foreach (var letter in letters)
+        {
+            if (string.IsNullOrWhiteSpace(letter.Value) || !(complex || letter.TextOrientation == TextOrientation.Horizontal)
+                || (!invisible && letter.RenderingMode == TextRenderingMode.Neither))
+                continue;
+            if (!AtEdge(letter.BoundingBox.Top, letter.BoundingBox.Bottom, page.Height))
+                return true;
+            atEdge = true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Some text of <paramref name="pdf"/> is left without its running heads and feet, such as the stamp a scanner app
+    /// puts on every page, when it is read as <see cref="ReadText"/> (<paramref name="textOnly"/>),
+    /// <see cref="ReadWithOcrLayer"/> (<paramref name="ocrLayer"/>) or <see cref="Read"/> would. Every page is read, so
+    /// this is for files with text at the edges alone (<see cref="HasText"/>).
+    /// </summary>
+    internal static bool KeepsText(PdfDocument pdf, string path, bool textOnly, bool ocrLayer, CancellationToken cancellationToken)
+    {
+        var reader = new PdfDocumentReader(path, "", textOnly, ocrLayer) { _pdf = pdf, TextCheck = true };
+        var pages = new List<PageContent>();
+        for (var number = 1; number <= pdf.NumberOfPages; number++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            pages.Add(reader.ReadPage(pdf.GetPage(number)));
+        }
+        RemoveRepeatedHeadersAndFooters(pages);
+        return pages.Any(p => p.Items.Count > 0);
+    }
+
     private PageContent ReadPage(Page page)
     {
         // PdfPig gives every position (letters, lines, pictures, links) on the page as it is shown: turned by its
@@ -420,7 +465,7 @@ internal sealed partial class PdfDocumentReader
             // A scan, a page of drawings, or a page whose text runs sideways as shown (a portrait page turned by
             // /Rotate): the rendered page keeps everything.
             content.Scanned = true;
-            if (!_textOnly)
+            if (!_textOnly && !TextCheck)
                 content.ScanPath = RenderScan(page.Number - 1);
             return content;
         }
@@ -428,8 +473,9 @@ internal sealed partial class PdfDocumentReader
         // Plain text (TXT, page texts for slides) keeps table cells as paragraphs in reading order.
         List<RuledTable> tables = [];
         if (!_textOnly)
-        {
             tables = RuledTables(rules, shades, words);
+        if (!_textOnly && !TextCheck)
+        {
             var backgrounds = new Lazy<List<PdfRectangle>>(() => Backgrounds(page));
             DarkenLightText(words, backgrounds);
             // A cell without a fill is as white as the page (its table lay on a band or a page-wide background).
@@ -440,7 +486,7 @@ internal sealed partial class PdfDocumentReader
         content.Items = words.Count > 0 ? TextItems(words) : [];
         content.Items.AddRange(tables.Select(t => new Item { Table = t }));
         // A picture in a table cell goes into that cell, the others stay pictures of the page.
-        if (!_textOnly)
+        if (!_textOnly && !TextCheck)
             content.Items.AddRange(PlacePictures(tables, Pictures(page, content)));
         return content;
     }
@@ -481,7 +527,7 @@ internal sealed partial class PdfDocumentReader
                 continue;
             // Invisible text is the OCR layer of a scan: part of the text, not of the page's look (unless OCR was asked for).
             var invisible = letters.All(l => l.RenderingMode == TextRenderingMode.Neither);
-            if (!_textOnly && !_ocrLayer && invisible)
+            if (invisible && !_textOnly && !_ocrLayer)
                 continue;
 
             void Add(List<Letter> part, string text, bool wholeWord, (int, int)? piece = null)
@@ -611,7 +657,7 @@ internal sealed partial class PdfDocumentReader
     /// <summary>
     /// The letters with the invisible ones that are turned by a small angle turned back about <paramref name="center"/>,
     /// so they lie level. Tesseract writes each line of a skewed scan along its slanted baseline (a turned text matrix,
-    /// #1538): read as they lie, its words are not horizontal and were all left out ("The PDF contains no text"), and
+    /// #1538): read as they lie, its words are not horizontal and were all left out (TXT failed for want of text), and
     /// even if they were taken, a line falling by a few degrees drifts by more than its height from one end to the
     /// other and would break into a line per word. Visible text keeps its place, so born-digital pages read as before.
     /// </summary>
@@ -952,6 +998,9 @@ internal sealed partial class PdfDocumentReader
         "^[\\s\\-–—(\\[]*(?=[ivxlcdm])m{0,3}(cm|cd|d?c{0,3})(xc|xl|l?x{0,3})(ix|iv|v?i{0,3})[\\s\\-–—)\\]]*$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
+    /// <summary>In the top or bottom tenth of the page.</summary>
+    private static bool AtEdge(double top, double bottom, double pageHeight) => top > pageHeight * 0.9 || bottom < pageHeight * 0.1;
+
     /// <summary>
     /// Leaves out what sits at the top or bottom edge of the pages only because it is a page (running heads, footers,
     /// page numbers), so text exports read on without it:
@@ -968,11 +1017,10 @@ internal sealed partial class PdfDocumentReader
         var textPages = pages.Where(p => !p.Scanned).ToList();
         if (textPages.Count < 2)
             return;
-        bool AtEdge(Item item, PageContent page) => item.Top > page.Height * 0.9 || item.Bottom < page.Height * 0.1;
         static string Key(Item item) => Regex.Replace(item.Text, "\\d+", "#").Trim();
         static (string Key, long Top) Place(Item item) => (Key(item), (long)Math.Round(item.Top / 2));
 
-        var edgeText = textPages.SelectMany(p => p.Items.Where(i => !i.IsPicture && AtEdge(i, p)).Select(i => (Page: p.Index, Item: i))).ToList();
+        var edgeText = textPages.SelectMany(p => p.Items.Where(i => !i.IsPicture && AtEdge(i.Top, i.Bottom, p.Height)).Select(i => (Page: p.Index, Item: i))).ToList();
         var counts = edgeText.Select(x => (x.Page, Key: Key(x.Item))).Distinct()
             .GroupBy(x => x.Key)
             .ToDictionary(g => g.Key, g => g.Count());
@@ -988,7 +1036,7 @@ internal sealed partial class PdfDocumentReader
                 || (placeCounts.GetValueOrDefault(Place(item)) >= 3 && item.Size <= bodySize + 0.5)
                 || PageNumber.IsMatch(item.Text) || RomanPageNumber.IsMatch(item.Text));
 
-        var pictureKeys = textPages.SelectMany(p => p.Items.Where(i => i.IsPicture && AtEdge(i, p))).ToDictionary(i => i, PictureKey);
+        var pictureKeys = textPages.SelectMany(p => p.Items.Where(i => i.IsPicture && AtEdge(i.Top, i.Bottom, p.Height))).ToDictionary(i => i, PictureKey);
         var pictureCounts = textPages
             .SelectMany(p => p.Items.Where(pictureKeys.ContainsKey).Select(i => (Page: p.Index, Key: pictureKeys[i])).Distinct())
             .GroupBy(x => x.Key)
@@ -996,7 +1044,7 @@ internal sealed partial class PdfDocumentReader
 
         foreach (var page in textPages)
         {
-            page.Items.RemoveAll(i => AtEdge(i, page) && (i.IsPicture
+            page.Items.RemoveAll(i => AtEdge(i.Top, i.Bottom, page.Height) && (i.IsPicture
                 ? pictureCounts.GetValueOrDefault(pictureKeys[i]) >= needed
                 : RunningText(i)));
         }

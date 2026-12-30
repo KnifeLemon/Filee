@@ -30,7 +30,7 @@ public sealed class EbookConverter : IConverter
 
     private static readonly string[] EbookWriters = ["epub", "fb2", "htmlz", "txtz"];
 
-    private static readonly string[] Comics = ["cbz", "cbr", "cb7", "cbt", "cbc"];
+    internal static readonly string[] Comics = ["cbz", "cbr", "cb7", "cbt", "cbc"];
 
     public string Id => "ebook";
     public string DisplayName => "E-books (built-in)";

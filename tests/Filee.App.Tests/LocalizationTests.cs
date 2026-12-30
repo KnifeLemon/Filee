@@ -91,6 +91,17 @@ public partial class LocalizationTests
         }
     }
 
+    [Fact]
+    public void Messages_that_point_to_recognize_text_name_the_option_as_the_preset_editor_does()
+    {
+        foreach (var code in LocalizationService.Languages.Select(l => l.Code))
+        {
+            var texts = Load(code);
+            Assert.Contains(texts["presets.ocr"], texts["notice.only_pictures_ocr"]);
+            Assert.Contains(texts["presets.ocr"], texts["error.only_pictures_ocr"]);
+        }
+    }
+
     [Theory]
     [MemberData(nameof(Languages))]
     public void Every_language_has_exactly_the_english_keys(string code)

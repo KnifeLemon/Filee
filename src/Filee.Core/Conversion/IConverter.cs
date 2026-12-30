@@ -286,6 +286,23 @@ public interface IInvoiceCheck
 }
 
 /// <summary>
+/// An engine that tells files made of pictures alone (a scan, a comic, a Word file of page pictures) from files with
+/// text. <see cref="JobQueue"/> asks before converting to a format people expect text in, to say why there is none
+/// (#2451).
+/// </summary>
+public interface IPictureCheck
+{
+    /// <summary>
+    /// True when the file has pictures and no text a conversion to <paramref name="to"/> would read, false when it has
+    /// text or is empty, null for a format the engine doesn't look into. Stops at the first page or part with text; a
+    /// PDF is checked for safety first.
+    /// </summary>
+    /// <param name="from">Format id of the file.</param>
+    /// <param name="to">Format id it is converted to.</param>
+    bool? HoldsOnlyPictures(string path, string from, string to, Preset preset, CancellationToken cancellationToken);
+}
+
+/// <summary>
 /// An engine that opens envelopes: files that wrap one file of another format, such as a signed .p7m around a PDF or
 /// an XML invoice. Which format is inside is known only from the file, so <see cref="JobQueue"/> asks before planning
 /// and plans the route from that format, with the engine's step to it first (<see cref="RoutePlanner.PlanThrough"/>).

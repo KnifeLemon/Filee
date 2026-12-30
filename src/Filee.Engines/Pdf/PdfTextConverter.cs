@@ -11,6 +11,7 @@
 
 using System.Text;
 using Filee.Core.Conversion;
+using Filee.Core.Presets;
 using Filee.Engines.Hwp.Hwpx;
 using Filee.Engines.Infrastructure;
 using Filee.Engines.Text;
@@ -18,7 +19,7 @@ using Filee.Engines.Text;
 namespace Filee.Engines.Pdf;
 
 /// <summary>Extracts the text of PDF files, as plain text or Markdown.</summary>
-public sealed class PdfTextConverter : IConverter
+public sealed class PdfTextConverter : IConverter, IPictureCheck
 {
     public string Id => "pdf-text";
     public string DisplayName => "PDF text (built-in)";
@@ -36,6 +37,9 @@ public sealed class PdfTextConverter : IConverter
 
     public Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken) =>
         Task.Run(() => step.To == "md" ? Markdown(step, progress, cancellationToken) : Text(step, progress, cancellationToken), cancellationToken);
+
+    public bool? HoldsOnlyPictures(string path, string from, string to, Preset preset, CancellationToken cancellationToken) =>
+        PictureFiles.HoldsOnlyPictures(path, from, to, preset, cancellationToken);
 
     private static IReadOnlyList<string> Text(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken)
     {
@@ -117,6 +121,6 @@ public sealed class PdfTextConverter : IConverter
         }
     }
 
-    private static InvalidOperationException NoText() =>
-        new("The PDF contains no text (it may be scanned; Filee does not recognise text in images).");
+    /// <summary>Nothing to write. JobQueue says why, and what would read a file of pictures (#2451).</summary>
+    private static ConversionRefusedException NoText() => new("error.no_text");
 }

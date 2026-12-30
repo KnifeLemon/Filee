@@ -1,5 +1,6 @@
 // State of one "drop" — a batch of files converted with one preset.
 
+using Filee.Core.Formats;
 using Filee.Core.Presets;
 
 namespace Filee.Core.Conversion;
@@ -80,6 +81,15 @@ public sealed class FileResult
 
     /// <summary>There is a note to show: <see cref="NoticeKey"/>, <see cref="UnderMinimumSize"/> or both.</summary>
     public bool HasNotice => NoticeKey is not null || UnderMinimumSize;
+
+    /// <summary>
+    /// The note says why the result has no text (#2451). Unlike the other notes it is about what the user converted the
+    /// file for, so the donut opens the toast for it, and for as long as an error. Not for an e-book, such as a
+    /// comic, where nobody misses text.
+    /// </summary>
+    public bool LacksText => State == FileState.Done
+        && NoticeKey is ("notice.only_pictures" or "notice.only_pictures_ocr")
+        && FormatRegistry.Detect(SourcePath)?.Category != FormatCategory.Ebook;
 
     /// <summary>"Replace the original" sent the source to the Recycle Bin / Trash (its path may now hold the result).</summary>
     public bool OriginalInTrash { get; set; }

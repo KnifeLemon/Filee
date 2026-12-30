@@ -6,6 +6,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Filee.App.Services;
 using Filee.Core.Conversion;
+using Filee.Core.History;
 using Filee.Core.Localization;
 using Filee.Core.Platform;
 
@@ -100,10 +101,11 @@ public sealed partial class JobViewModel : ObservableObject
     public bool CanRequestFormat => UnknownExtensions.Count > 0;
 
     /// <summary>
-    /// The failed files Retry converts again: not those that failed for want of a watermark logo (#2093).
+    /// The failed files Retry converts again: not those that would only fail again
+    /// (<see cref="HistoryFailure.FailsAgainAsItWas"/>).
     /// </summary>
     public IEnumerable<string> FailedSources => Job.Files
-        .Where(f => f.State == FileState.Failed && f.ErrorKey != "error.watermark_no_logo").Select(f => f.SourcePath);
+        .Where(f => f.State == FileState.Failed && !HistoryFailure.FailsAgain(f.ErrorKey)).Select(f => f.SourcePath);
 
     /// <summary>Marks a refresh as pending; returns false if one is already queued (coalesces UI updates).</summary>
     internal bool TryMarkPending() => Interlocked.Exchange(ref _refreshPending, 1) == 0;
@@ -121,13 +123,14 @@ public sealed partial class JobViewModel : ObservableObject
         ErrorDetails = failed.Count == 0 ? null : string.Join(Environment.NewLine,
             failed.Select(f => $"{Path.GetFileName(f.SourcePath)} — {FailureText.Reason(_loc, f.ErrorKey, f.ErrorDetail)}"));
         // A file from a browser that couldn't be saved, or whose original wasn't kept, is gone: nothing to retry with.
-        // Not for a picture behind changed since Add background showed it, a photo changed since Shift dates read it,
-        // nor a watermark with no logo chosen yet: retried with the same settings, it is refused again (the look is to
-        // be added again, the window opened again, the logo chosen in the preset and the files converted again).
+        // Not for a picture behind changed since Add background showed it, a photo changed since Shift dates read it, a
+        // watermark with no logo chosen yet, nor a file made of pictures: retried with the same settings, it is refused
+        // again (the look is to be added again, the window opened again, the logo chosen or text recognition turned on
+        // in the preset and the files converted again).
         CanRetry = _retry is not null && !IsRunning && failed.Count > 0
                    && (Job.Fetcher is null || failed.Any(f => File.Exists(f.SourcePath)))
-                   && failed.Any(f => f.ErrorKey is not ("error.background_picture_changed" or "error.file_changed"
-                                                         or "error.watermark_no_logo"));
+                   && failed.Any(f => f.ErrorKey is not ("error.background_picture_changed" or "error.file_changed")
+                                      && !HistoryFailure.FailsAgain(f.ErrorKey));
         IReadOnlyList<string> unknown = IsRunning ? [] : FormatRequest.UnknownExtensions(
             failed.Where(f => f.ErrorKey == "error.unsupported_source").Select(f => f.SourcePath));
         if (!unknown.SequenceEqual(UnknownExtensions))

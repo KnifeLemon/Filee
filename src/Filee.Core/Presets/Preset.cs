@@ -297,11 +297,16 @@ public sealed class Preset
 
     /// <summary>
     /// True if converting a <paramref name="sourceFormat"/> file recognizes its text first (<see cref="PdfOptions.Ocr"/>):
-    /// the file is a PDF or a picture and the target one of <see cref="PdfOptions.OcrTargets"/>.
+    /// the option is on and <see cref="CanRecognizeTextOf"/> the file.
     /// </summary>
-    public bool RecognizesTextOf(string sourceFormat) =>
-        Pdf.Ocr
-        && PdfOptions.OcrTargets.Contains(TargetFormat)
+    public bool RecognizesTextOf(string sourceFormat) => Pdf.Ocr && CanRecognizeTextOf(sourceFormat);
+
+    /// <summary>
+    /// True if <see cref="PdfOptions.Ocr"/> applies to a <paramref name="sourceFormat"/> file, on or off: the file is a
+    /// PDF or a picture and the target one of <see cref="PdfOptions.OcrTargets"/>.
+    /// </summary>
+    public bool CanRecognizeTextOf(string sourceFormat) =>
+        PdfOptions.OcrTargets.Contains(TargetFormat)
         && (sourceFormat == "pdf" || Formats.FormatRegistry.FindById(sourceFormat)?.Category == Formats.FormatCategory.Image);
 
     /// <summary>

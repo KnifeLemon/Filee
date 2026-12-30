@@ -190,6 +190,11 @@ internal sealed partial class PdfDocumentReader
         return backgrounds;
     }
 
+    /// <summary>The path leaves a mark on white paper: it is painted, not only a clip, and not in white.</summary>
+    internal static bool IsVisible(PdfPath path) =>
+        (path.IsStroked && !IsWhite(Color(path.StrokeColor) ?? "#000000"))
+        || (path.IsFilled && !IsWhite(Color(path.FillColor) ?? "#000000"));
+
     private static bool IsWhite(string color) =>
         Convert.ToInt32(color[1..3], 16) >= 242 && Convert.ToInt32(color[3..5], 16) >= 242 && Convert.ToInt32(color[5..7], 16) >= 242;
 
