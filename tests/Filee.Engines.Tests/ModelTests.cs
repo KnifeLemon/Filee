@@ -64,6 +64,25 @@ public class ModelTests(EngineFixture fx) : IClassFixture<EngineFixture>
         }
     }
 
+    [Theory]
+    [InlineData("obj")]
+    [InlineData("stl")]
+    [InlineData("3mf")]
+    [InlineData("ply")]
+    [InlineData("glb")]
+    [InlineData("gltf")]
+    public async Task Collada_input_keeps_the_size_in_the_file(string target)
+    {
+        var source = Path.Combine(fx.NewFolder(), "square.dae");
+        File.WriteAllText(source, ColladaTests.Scene());
+        var job = await RunAsync(source, target);
+        var output = job.Outputs.Single(o => o.EndsWith("." + target, StringComparison.OrdinalIgnoreCase));
+        var actual = ModelBuilders.Load(output, target);
+        Assert.Equal(2, actual.TriangleCount);
+        var (min, max) = actual.Bounds();
+        Assert.True(Vector3.Distance(new Vector3(10, 0, 10), max - min) < 0.001f);
+    }
+
     // ───────────────────────── Every format pair ─────────────────────────
 
     [Theory]
