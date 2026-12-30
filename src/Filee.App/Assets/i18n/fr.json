@@ -533,6 +533,7 @@
   "crop.state_skipped": "Ignoré",
   "crop.state_failed": "Échec",
   "crop.circle": "Cercle",
+  "crop.angle": "Angle de rotation",
   "crop.circle_png_notice": "Cette image sera enregistrée en PNG pour conserver la transparence.",
   "crop.perspective": "Perspective",
   "crop.perspective_tip": "Perspective : déplacez chaque coin séparément pour redresser une image de biais",

@@ -3,7 +3,8 @@
 // accent colour with round handles, a rule-of-thirds grid that fades in while dragging and a size chip that follows
 // the frame. Programmatic changes (reset, ratio, a new picture) ease in; dragging follows the pointer directly. In the
 // perspective mode the frame gives way to four corners that move on their own (by pointer or keyboard), joined by the
-// outline of the quadrilateral to straighten, with the size chip showing the straightened size.
+// outline of the quadrilateral to straighten, with the size chip showing the straightened size. A click inside the frame
+// swaps the resize handles for rotation handles, and back (as CorelDRAW's Crop tool does); see CropRotation.
 
 using System.Diagnostics;
 using System.Globalization;
@@ -30,6 +31,7 @@ public enum CropHandle
     Bottom,
     BottomLeft,
     Left,
+    Rotate,
 }
 
 public sealed class CropCanvas : Control
@@ -48,6 +50,22 @@ public sealed class CropCanvas : Control
 
     public static readonly StyledProperty<bool> IsCircleProperty =
         AvaloniaProperty.Register<CropCanvas, bool>(nameof(IsCircle));
+
+    /// <summary>The frame's clockwise tilt in degrees.</summary>
+    public static readonly StyledProperty<double> CropAngleProperty =
+        AvaloniaProperty.Register<CropCanvas, double>(nameof(CropAngle));
+
+    /// <summary>True while the corners turn the frame instead of resizing it.</summary>
+    public static readonly StyledProperty<bool> IsRotatingProperty =
+        AvaloniaProperty.Register<CropCanvas, bool>(nameof(IsRotating));
+
+    /// <summary>False where a tilted frame means nothing (PDF, circle, perspective).</summary>
+    public static readonly StyledProperty<bool> AllowsRotationProperty =
+        AvaloniaProperty.Register<CropCanvas, bool>(nameof(AllowsRotation), true);
+
+    public double CropAngle { get => GetValue(CropAngleProperty); set => SetValue(CropAngleProperty, value); }
+    public bool IsRotating { get => GetValue(IsRotatingProperty); set => SetValue(IsRotatingProperty, value); }
+    public bool AllowsRotation { get => GetValue(AllowsRotationProperty); set => SetValue(AllowsRotationProperty, value); }
 
     public static readonly StyledProperty<CropQuad> NormalizedCornersProperty =
         AvaloniaProperty.Register<CropCanvas, CropQuad>(nameof(NormalizedCorners), CropQuad.Full);
@@ -125,6 +143,11 @@ public sealed class CropCanvas : Control
     private Point _dragStartPoint;
     private Rect _dragStartCrop;
     private CropQuad _dragStartCorners;
+    private double _dragStartAngle;
+    private bool _dragMoved;               // false while a press is still only a click
+    private Rect _untilted = new(0.1, 0.1, 0.8, 0.8); // the frame as last sized, restored when it is turned back
+    private bool _fitting;
+    private const double ClickSlop = 3;
 
     // The frame being moved sits on the picture's vertical / horizontal centre line: its guide is drawn.
     private bool _snappedX, _snappedY;
@@ -162,6 +185,7 @@ public sealed class CropCanvas : Control
     private static readonly Cursor TopLeftCursor = new(StandardCursorType.TopLeftCorner);
     private static readonly Cursor TopRightCursor = new(StandardCursorType.TopRightCorner);
     private static readonly Cursor CrossCursor = new(StandardCursorType.Cross);
+    private static readonly Cursor HandCursor = new(StandardCursorType.Hand);
 
     internal static readonly IPen FrameShadowPen = new Pen(new SolidColorBrush(Color.FromArgb(70, 0, 0, 0)), 4);
     private static readonly IPen GridPen = new Pen(new SolidColorBrush(Color.FromArgb(170, 255, 255, 255)), 1);
@@ -178,7 +202,8 @@ public sealed class CropCanvas : Control
     {
         AffectsRender<CropCanvas>(SourceImageProperty, NormalizedCropRectProperty, AspectRatioProperty, ImagePaddingProperty,
             SizeTextProperty, AccentBrushProperty, StageBrushProperty, ChipBackgroundProperty, ChipForegroundProperty,
-            IsPerspectiveProperty, IsCircleProperty, NormalizedCornersProperty, SelectedCornerProperty);
+            IsPerspectiveProperty, IsCircleProperty, NormalizedCornersProperty, SelectedCornerProperty,
+            CropAngleProperty, IsRotatingProperty);
         FocusableProperty.OverrideDefaultValue<CropCanvas>(false);
     }
 
@@ -188,6 +213,7 @@ public sealed class CropCanvas : Control
     /// <summary>Starts the frame over: the whole picture, or <paramref name="frame"/> (a ratio carried from the last picture).</summary>
     public void ResetCrop(Rect? frame = null)
     {
+        StopRotating();
         SetRect(frame ?? new Rect(0, 0, 1, 1), animate: true);
     }
 
@@ -277,7 +303,10 @@ public sealed class CropCanvas : Control
         var size = PixelSize;
         if (SourceImage is null || size.Width <= 0 || size.Height <= 0)
             return;
-        SetRect(CropMath.Nudge(NormalizedCropRect, dx, dy, size.Width, size.Height), animate: false);
+        var frame = CropAngle == 0
+            ? CropMath.Nudge(NormalizedCropRect, dx, dy, size.Width, size.Height)
+            : NormalizedCropRect.Translate(new Vector((double)dx / size.Width, (double)dy / size.Height));
+        SetRect(frame, animate: false);
     }
 
     /// <summary>The picture's place: as large as fits inside <see cref="ImagePadding"/>, centred.</summary>
@@ -313,6 +342,14 @@ public sealed class CropCanvas : Control
         if (imgBounds.Width <= 0 || imgBounds.Height <= 0)
             return;
 
+        // A tilted frame has its own limits (SetRect): its upright form may well reach past the picture.
+        if (CropAngle != 0)
+        {
+            SetRect(new Rect((screenCrop.X - imgBounds.X) / imgBounds.Width, (screenCrop.Y - imgBounds.Y) / imgBounds.Height,
+                screenCrop.Width / imgBounds.Width, screenCrop.Height / imgBounds.Height), animate);
+            return;
+        }
+
         if (IsCircle)
         {
             var side = Math.Max(MinSizePx, Math.Min(screenCrop.Width, screenCrop.Height));
@@ -340,6 +377,8 @@ public sealed class CropCanvas : Control
 
     private void SetRect(Rect normalized, bool animate)
     {
+        if (CropAngle != 0)
+            normalized = Fitted(normalized, CropAngle);
         _animateNextRect = animate;
         var same = NormalizedCropRect == normalized;
         NormalizedCropRect = normalized;
@@ -347,6 +386,26 @@ public sealed class CropCanvas : Control
         if (same)
             CropRectChanged?.Invoke(normalized); // told again: the view model may have moved on (a new picture)
         InvalidateVisual();
+    }
+
+    /// <summary>The frame (in parts of the picture) kept on the picture when tilted by <paramref name="angle"/>.</summary>
+    private Rect Fitted(Rect normalized, double angle)
+    {
+        var size = PixelSize.Width > 0 && PixelSize.Height > 0
+            ? new Size(PixelSize.Width, PixelSize.Height) : SourceImage?.Size ?? default;
+        if (size.Width <= 0 || size.Height <= 0)
+            return normalized;
+        var fit = CropRotation.Fit(new Rect(normalized.X * size.Width, normalized.Y * size.Height,
+            normalized.Width * size.Width, normalized.Height * size.Height), angle, size);
+        return new Rect(fit.X / size.Width, fit.Y / size.Height, fit.Width / size.Width, fit.Height / size.Height);
+    }
+
+    private void StopRotating()
+    {
+        SetCurrentValue(IsRotatingProperty, false);
+        _fitting = true; // the caller decides the frame: don't bring the old one back
+        SetCurrentValue(CropAngleProperty, 0d);
+        _fitting = false;
     }
 
     /// <summary>Ends every running animation (tests capture the settled picture).</summary>
@@ -370,8 +429,23 @@ public sealed class CropCanvas : Control
             && _activeHandle != CropHandle.None)
             _dragPointer?.Capture(null);
 
-        if (change.Property == NormalizedCropRectProperty)
+        if (change.Property == IsPerspectiveProperty || change.Property == IsCircleProperty
+            || change.Property == SourceImageProperty || change.Property == AllowsRotationProperty)
         {
+            if (IsPerspective || IsCircle || !AllowsRotation || change.Property == SourceImageProperty)
+                StopRotating();
+        }
+
+        if (change.Property == CropAngleProperty && !_fitting)
+        {
+            _fitting = true;
+            SetRect(Fitted(_untilted, change.GetNewValue<double>()), animate: false);
+            _fitting = false;
+        }
+        else if (change.Property == NormalizedCropRectProperty)
+        {
+            if (!_fitting)
+                _untilted = change.GetNewValue<Rect>();
             var now = Now();
             var appearing = _appear.Value(now) < 1;
             if (_animateNextRect && PlayAnimations && !appearing && IsEffectivelyVisible)
@@ -513,7 +587,11 @@ public sealed class CropCanvas : Control
 
         // Inside: the picture itself.
         var crop = ToScreen(IsCircle ? NormalizedCropRect : ShownCropRect, imgBounds);
-        using (IsCircle ? context.PushGeometryClip(new EllipseGeometry(crop)) : context.PushClip(crop))
+        var tilt = Matrix.CreateTranslation(-crop.Center.X, -crop.Center.Y)
+            * Matrix.CreateRotation(CropAngle * Math.PI / 180)
+            * Matrix.CreateTranslation(crop.Center.X, crop.Center.Y);
+        Geometry shape = IsCircle ? new EllipseGeometry(crop) : new RectangleGeometry(crop) { Transform = new MatrixTransform(tilt) };
+        using (context.PushGeometryClip(shape))
         using (context.PushRenderOptions(new RenderOptions { BitmapInterpolationMode = BitmapInterpolationMode.HighQuality }))
             context.DrawImage(SourceImage, source, imgBounds);
         if (IsCircle)
@@ -523,12 +601,16 @@ public sealed class CropCanvas : Control
         }
         else
         {
+            using var turned = context.PushTransform(tilt);
             DrawGrid(context, crop, _grid.Value(now));
         }
 
         DrawCentreGuides(context, imgBounds);
-        DrawFrame(context, crop, now);
-        DrawSizeChip(context, crop, imgBounds, bounds);
+        using (context.PushTransform(IsCircle ? Matrix.Identity : tilt))
+            DrawFrame(context, crop, now);
+        var box = CropRotation.Extent(crop.Size, CropAngle);
+        DrawSizeChip(context, new Rect(crop.Center.X - box.Width / 2, crop.Center.Y - box.Height / 2, box.Width, box.Height),
+            imgBounds, bounds);
     }
 
     private bool IsDark => ActualThemeVariant == ThemeVariant.Dark;
@@ -614,6 +696,14 @@ public sealed class CropCanvas : Control
             }
         }
 
+        if (IsRotating)
+        {
+            var corners = new[] { crop.TopLeft, crop.TopRight, crop.BottomRight, crop.BottomLeft };
+            for (var i = 0; i < 4; i++)
+                DrawTurnArrow(context, accent, corners[i], 45 + 90 * ((i + 2) % 4));
+            return;
+        }
+
         // Pills on the edges, where the frame is long enough for them to stay apart from the corners.
         foreach (var handle in EdgeHandles)
         {
@@ -624,6 +714,41 @@ public sealed class CropCanvas : Control
             else if (IsCircle)
                 DrawDot(context, accent, HandlePoint(crop, handle), 4 + 2 * grow);
         }
+    }
+
+    /// <summary>A rotation handle: a curved, two-headed arrow set off from the corner towards <paramref name="facing"/> degrees.</summary>
+    private static void DrawTurnArrow(DrawingContext context, IBrush accent, Point corner, double facing)
+    {
+        const double radius = 7.5;
+        const double head = 3; // half the width of an arrowhead
+        const double gap = 6;    // how far the arrow sits out from the corner dot
+        static Point Polar(Point from, double degrees, double r) => new(
+            from.X + r * Math.Cos(degrees * Math.PI / 180), from.Y + r * Math.Sin(degrees * Math.PI / 180));
+        var centre = Polar(corner, facing, gap);
+        var arc = new StreamGeometry();
+        using (var path = arc.Open())
+        {
+            path.BeginFigure(Polar(centre, facing - 55, radius), false);
+            path.ArcTo(Polar(centre, facing + 55, radius), new Size(radius, radius), 0, false, SweepDirection.Clockwise);
+            path.EndFigure(false);
+        }
+        var heads = new StreamGeometry();
+        using (var path = heads.Open())
+        {
+            foreach (var (end, along) in new[] { (facing - 55, -1), (facing + 55, 1) })
+            {
+                path.BeginFigure(Polar(centre, end, radius - head), true);
+                path.LineTo(Polar(centre, end + 30 * along, radius));
+                path.LineTo(Polar(centre, end, radius + head));
+                path.EndFigure(true);
+            }
+        }
+        // The white outline first, then the accent on top. The arc is only stroked, so it isn't filled into a blob.
+        context.DrawGeometry(null, new Pen(Brushes.White, 3.5), arc);
+        context.DrawGeometry(null, new Pen(Brushes.White, 2), heads);
+        context.DrawGeometry(null, new Pen(accent, 1.5), arc);
+        context.DrawGeometry(accent, null, heads);
+        DrawDot(context, accent, corner, 1.5);
     }
 
     /// <summary>A handle on the middle of an edge: a pill in the accent colour with a white ring.</summary>
@@ -820,6 +945,22 @@ public sealed class CropCanvas : Control
         return CropHandle.None;
     }
 
+    /// <summary>What the pointer is over, taking the frame's tilt and the rotate mode into account.</summary>
+    private CropHandle HandleAt(Point pt, Rect crop, Rect imgBounds)
+    {
+        if (IsPerspective || IsCircle)
+            return HitTestHandle(pt, crop, imgBounds);
+        var local = CropRotation.Turn(pt, crop.Center, -CropAngle);
+        var handle = HitTestHandle(local, crop, imgBounds);
+        if (IsRotating && handle is CropHandle.TopLeft or CropHandle.TopRight or CropHandle.BottomLeft or CropHandle.BottomRight)
+            return CropHandle.Rotate;
+        if (IsRotating && handle is CropHandle.Top or CropHandle.Bottom or CropHandle.Left or CropHandle.Right)
+            handle = CropHandle.Body;
+        if (handle is CropHandle.CreateNew or CropHandle.None)
+            return imgBounds.Contains(pt) ? CropHandle.CreateNew : CropHandle.None;
+        return handle;
+    }
+
     private static double Distance(Point a, Point b) => Math.Sqrt(Math.Pow(a.X - b.X, 2) + Math.Pow(a.Y - b.Y, 2));
 
     private static CropHandle CornerHandle(int corner) => corner switch
@@ -849,7 +990,7 @@ public sealed class CropCanvas : Control
 
         if (_activeHandle == CropHandle.None)
         {
-            var h = HitTestHandle(pt, crop, imgBounds);
+            var h = HandleAt(pt, crop, imgBounds);
             Cursor = h switch
             {
                 CropHandle.TopLeft or CropHandle.BottomRight => TopLeftCursor,
@@ -858,6 +999,7 @@ public sealed class CropCanvas : Control
                 CropHandle.Left or CropHandle.Right => SizeWestEastCursor,
                 CropHandle.Body => SizeAllCursor,
                 CropHandle.CreateNew => CrossCursor,
+                CropHandle.Rotate => HandCursor,
                 _ => ArrowCursor,
             };
             _hoverHandle = h;
@@ -878,9 +1020,24 @@ public sealed class CropCanvas : Control
             return;
         }
 
+        // Until it has travelled a little, a press is a click (which swaps resize and rotate), not a drag.
+        if (!_dragMoved && Distance(pt, _dragStartPoint) < ClickSlop)
+            return;
+        _dragMoved = true;
+
+        if (_activeHandle == CropHandle.Rotate)
+        {
+            SetCurrentValue(CropAngleProperty, CropRotation.Dragged(_dragStartAngle, _dragStartCrop.Center,
+                _dragStartPoint, pt, e.KeyModifiers.HasFlag(KeyModifiers.Shift)));
+            return;
+        }
+
         // Active manual selection drag
         if (_activeHandle == CropHandle.CreateNew)
         {
+            if (CropAngle != 0 || IsRotating)
+                StopRotating(); // a new frame starts upright
+
             var p1 = new Point(
                 SafeClamp(_dragStartPoint.X, imgBounds.Left, imgBounds.Right),
                 SafeClamp(_dragStartPoint.Y, imgBounds.Top, imgBounds.Bottom));
@@ -945,8 +1102,24 @@ public sealed class CropCanvas : Control
         }
 
         // Active handle resizing
-        var dxRes = pt.X - _dragStartPoint.X;
-        var dyRes = pt.Y - _dragStartPoint.Y;
+        // A tilted frame is resized as if upright (the pointer's travel turned back with it), without the picture's
+        // edges in the way; CropRotation.Resize then puts it back and stops it at those edges.
+        var travel = CropRotation.Turn((Point)(pt - _dragStartPoint), default, -CropAngle);
+        var dxRes = travel.X;
+        var dyRes = travel.Y;
+        var limit = CropAngle == 0 ? imgBounds : imgBounds.Inflate(imgBounds.Width + imgBounds.Height);
+
+        void Apply(Rect frame)
+        {
+            if (CropAngle == 0)
+            {
+                SetCropFromScreen(frame, imgBounds);
+                return;
+            }
+            var offset = -(Vector)imgBounds.TopLeft;
+            var placed = CropRotation.Resize(_dragStartCrop.Translate(offset), frame.Translate(offset), CropAngle, imgBounds.Size);
+            SetCropFromScreen(placed.Translate((Vector)imgBounds.TopLeft), imgBounds);
+        }
 
         // Ctrl or Alt resizes the circle about its centre. Both, because some Linux desktops take Alt+drag to move
         // the window and macOS reads Ctrl+click as a right click.
@@ -960,9 +1133,9 @@ public sealed class CropCanvas : Control
                 CropHandle.Bottom => dyRes,
                 _ => -dyRes,
             };
-            var max = 2 * Math.Min(Math.Min(c.X - imgBounds.Left, imgBounds.Right - c.X), Math.Min(c.Y - imgBounds.Top, imgBounds.Bottom - c.Y));
+            var max = 2 * Math.Min(Math.Min(c.X - limit.Left, limit.Right - c.X), Math.Min(c.Y - limit.Top, limit.Bottom - c.Y));
             var d = SafeClamp(_dragStartCrop.Width + 2 * grow, MinSizePx, Math.Max(MinSizePx, max));
-            SetCropFromScreen(new Rect(c.X - d / 2, c.Y - d / 2, d, d), imgBounds);
+            Apply(new Rect(c.X - d / 2, c.Y - d / 2, d, d));
             return;
         }
 
@@ -977,36 +1150,36 @@ public sealed class CropCanvas : Control
             switch (_activeHandle)
             {
                 case CropHandle.TopLeft:
-                    left = SafeClamp(_dragStartCrop.Left + dxRes, imgBounds.Left, right - MinSizePx);
-                    top = SafeClamp(_dragStartCrop.Top + dyRes, imgBounds.Top, bottom - MinSizePx);
+                    left = SafeClamp(_dragStartCrop.Left + dxRes, limit.Left, right - MinSizePx);
+                    top = SafeClamp(_dragStartCrop.Top + dyRes, limit.Top, bottom - MinSizePx);
                     break;
                 case CropHandle.TopRight:
-                    right = SafeClamp(_dragStartCrop.Right + dxRes, left + MinSizePx, imgBounds.Right);
-                    top = SafeClamp(_dragStartCrop.Top + dyRes, imgBounds.Top, bottom - MinSizePx);
+                    right = SafeClamp(_dragStartCrop.Right + dxRes, left + MinSizePx, limit.Right);
+                    top = SafeClamp(_dragStartCrop.Top + dyRes, limit.Top, bottom - MinSizePx);
                     break;
                 case CropHandle.BottomLeft:
-                    left = SafeClamp(_dragStartCrop.Left + dxRes, imgBounds.Left, right - MinSizePx);
-                    bottom = SafeClamp(_dragStartCrop.Bottom + dyRes, top + MinSizePx, imgBounds.Bottom);
+                    left = SafeClamp(_dragStartCrop.Left + dxRes, limit.Left, right - MinSizePx);
+                    bottom = SafeClamp(_dragStartCrop.Bottom + dyRes, top + MinSizePx, limit.Bottom);
                     break;
                 case CropHandle.BottomRight:
-                    right = SafeClamp(_dragStartCrop.Right + dxRes, left + MinSizePx, imgBounds.Right);
-                    bottom = SafeClamp(_dragStartCrop.Bottom + dyRes, top + MinSizePx, imgBounds.Bottom);
+                    right = SafeClamp(_dragStartCrop.Right + dxRes, left + MinSizePx, limit.Right);
+                    bottom = SafeClamp(_dragStartCrop.Bottom + dyRes, top + MinSizePx, limit.Bottom);
                     break;
                 case CropHandle.Top:
-                    top = SafeClamp(_dragStartCrop.Top + dyRes, imgBounds.Top, bottom - MinSizePx);
+                    top = SafeClamp(_dragStartCrop.Top + dyRes, limit.Top, bottom - MinSizePx);
                     break;
                 case CropHandle.Bottom:
-                    bottom = SafeClamp(_dragStartCrop.Bottom + dyRes, top + MinSizePx, imgBounds.Bottom);
+                    bottom = SafeClamp(_dragStartCrop.Bottom + dyRes, top + MinSizePx, limit.Bottom);
                     break;
                 case CropHandle.Left:
-                    left = SafeClamp(_dragStartCrop.Left + dxRes, imgBounds.Left, right - MinSizePx);
+                    left = SafeClamp(_dragStartCrop.Left + dxRes, limit.Left, right - MinSizePx);
                     break;
                 case CropHandle.Right:
-                    right = SafeClamp(_dragStartCrop.Right + dxRes, left + MinSizePx, imgBounds.Right);
+                    right = SafeClamp(_dragStartCrop.Right + dxRes, left + MinSizePx, limit.Right);
                     break;
             }
 
-            SetCropFromScreen(new Rect(left, top, right - left, bottom - top), imgBounds);
+            Apply(new Rect(left, top, right - left, bottom - top));
         }
         else
         {
@@ -1019,10 +1192,10 @@ public sealed class CropCanvas : Control
                     {
                         var anchor = _dragStartCrop.TopLeft;
                         var delta = (dxRes + dyRes * R) / 2.0;
-                        var maxW = Math.Min(imgBounds.Right - anchor.X, (imgBounds.Bottom - anchor.Y) * R);
+                        var maxW = Math.Min(limit.Right - anchor.X, (limit.Bottom - anchor.Y) * R);
                         var w = SafeClamp(_dragStartCrop.Width + delta, MinSizePx, Math.Max(MinSizePx, maxW));
                         var h = w / R;
-                        SetCropFromScreen(new Rect(anchor.X, anchor.Y, w, h), imgBounds);
+                        Apply(new Rect(anchor.X, anchor.Y, w, h));
                         break;
                     }
                 case CropHandle.BottomLeft:
@@ -1030,10 +1203,10 @@ public sealed class CropCanvas : Control
                         var anchorX = _dragStartCrop.Right;
                         var anchorY = _dragStartCrop.Top;
                         var delta = (-dxRes + dyRes * R) / 2.0;
-                        var maxW = Math.Min(anchorX - imgBounds.Left, (imgBounds.Bottom - anchorY) * R);
+                        var maxW = Math.Min(anchorX - limit.Left, (limit.Bottom - anchorY) * R);
                         var w = SafeClamp(_dragStartCrop.Width + delta, MinSizePx, Math.Max(MinSizePx, maxW));
                         var h = w / R;
-                        SetCropFromScreen(new Rect(anchorX - w, anchorY, w, h), imgBounds);
+                        Apply(new Rect(anchorX - w, anchorY, w, h));
                         break;
                     }
                 case CropHandle.TopRight:
@@ -1041,10 +1214,10 @@ public sealed class CropCanvas : Control
                         var anchorX = _dragStartCrop.Left;
                         var anchorY = _dragStartCrop.Bottom;
                         var delta = (dxRes - dyRes * R) / 2.0;
-                        var maxW = Math.Min(imgBounds.Right - anchorX, (anchorY - imgBounds.Top) * R);
+                        var maxW = Math.Min(limit.Right - anchorX, (anchorY - limit.Top) * R);
                         var w = SafeClamp(_dragStartCrop.Width + delta, MinSizePx, Math.Max(MinSizePx, maxW));
                         var h = w / R;
-                        SetCropFromScreen(new Rect(anchorX, anchorY - h, w, h), imgBounds);
+                        Apply(new Rect(anchorX, anchorY - h, w, h));
                         break;
                     }
                 case CropHandle.TopLeft:
@@ -1052,50 +1225,50 @@ public sealed class CropCanvas : Control
                         var anchorX = _dragStartCrop.Right;
                         var anchorY = _dragStartCrop.Bottom;
                         var delta = (-dxRes - dyRes * R) / 2.0;
-                        var maxW = Math.Min(anchorX - imgBounds.Left, (anchorY - imgBounds.Top) * R);
+                        var maxW = Math.Min(anchorX - limit.Left, (anchorY - limit.Top) * R);
                         var w = SafeClamp(_dragStartCrop.Width + delta, MinSizePx, Math.Max(MinSizePx, maxW));
                         var h = w / R;
-                        SetCropFromScreen(new Rect(anchorX - w, anchorY - h, w, h), imgBounds);
+                        Apply(new Rect(anchorX - w, anchorY - h, w, h));
                         break;
                     }
                 case CropHandle.Right:
                     {
                         var anchorLeft = _dragStartCrop.Left;
-                        var maxW = Math.Min(imgBounds.Right - anchorLeft, imgBounds.Height * R);
+                        var maxW = Math.Min(limit.Right - anchorLeft, limit.Height * R);
                         var w = SafeClamp(_dragStartCrop.Width + dxRes, MinSizePx, Math.Max(MinSizePx, maxW));
                         var h = w / R;
-                        var y = SafeClamp(_dragStartCrop.Center.Y - h / 2.0, imgBounds.Top, imgBounds.Bottom - h);
-                        SetCropFromScreen(new Rect(anchorLeft, y, w, h), imgBounds);
+                        var y = SafeClamp(_dragStartCrop.Center.Y - h / 2.0, limit.Top, limit.Bottom - h);
+                        Apply(new Rect(anchorLeft, y, w, h));
                         break;
                     }
                 case CropHandle.Left:
                     {
                         var anchorRight = _dragStartCrop.Right;
-                        var maxW = Math.Min(anchorRight - imgBounds.Left, imgBounds.Height * R);
+                        var maxW = Math.Min(anchorRight - limit.Left, limit.Height * R);
                         var w = SafeClamp(_dragStartCrop.Width - dxRes, MinSizePx, Math.Max(MinSizePx, maxW));
                         var h = w / R;
-                        var y = SafeClamp(_dragStartCrop.Center.Y - h / 2.0, imgBounds.Top, imgBounds.Bottom - h);
-                        SetCropFromScreen(new Rect(anchorRight - w, y, w, h), imgBounds);
+                        var y = SafeClamp(_dragStartCrop.Center.Y - h / 2.0, limit.Top, limit.Bottom - h);
+                        Apply(new Rect(anchorRight - w, y, w, h));
                         break;
                     }
                 case CropHandle.Bottom:
                     {
                         var anchorTop = _dragStartCrop.Top;
-                        var maxH = Math.Min(imgBounds.Bottom - anchorTop, imgBounds.Width / R);
+                        var maxH = Math.Min(limit.Bottom - anchorTop, limit.Width / R);
                         var h = SafeClamp(_dragStartCrop.Height + dyRes, MinSizePx, Math.Max(MinSizePx, maxH));
                         var w = h * R;
-                        var x = SafeClamp(_dragStartCrop.Center.X - w / 2.0, imgBounds.Left, imgBounds.Right - w);
-                        SetCropFromScreen(new Rect(x, anchorTop, w, h), imgBounds);
+                        var x = SafeClamp(_dragStartCrop.Center.X - w / 2.0, limit.Left, limit.Right - w);
+                        Apply(new Rect(x, anchorTop, w, h));
                         break;
                     }
                 case CropHandle.Top:
                     {
                         var anchorBottom = _dragStartCrop.Bottom;
-                        var maxH = Math.Min(anchorBottom - imgBounds.Top, imgBounds.Width / R);
+                        var maxH = Math.Min(anchorBottom - limit.Top, limit.Width / R);
                         var h = SafeClamp(_dragStartCrop.Height - dyRes, MinSizePx, Math.Max(MinSizePx, maxH));
                         var w = h * R;
-                        var x = SafeClamp(_dragStartCrop.Center.X - w / 2.0, imgBounds.Left, imgBounds.Right - w);
-                        SetCropFromScreen(new Rect(x, anchorBottom - h, w, h), imgBounds);
+                        var x = SafeClamp(_dragStartCrop.Center.X - w / 2.0, limit.Left, limit.Right - w);
+                        Apply(new Rect(x, anchorBottom - h, w, h));
                         break;
                     }
             }
@@ -1110,7 +1283,7 @@ public sealed class CropCanvas : Control
 
         var pt = e.GetPosition(this);
         var crop = GetScreenCropRect(imgBounds);
-        _activeHandle = HitTestHandle(pt, crop, imgBounds);
+        _activeHandle = HandleAt(pt, crop, imgBounds);
 
         if (_activeHandle != CropHandle.None)
         {
@@ -1123,6 +1296,8 @@ public sealed class CropCanvas : Control
             _dragStartPoint = pt;
             _dragStartCrop = crop;
             _dragStartCorners = NormalizedCorners;
+            _dragStartAngle = CropAngle;
+            _dragMoved = IsPerspective || IsCircle;
             _snappedX = _snappedY = false;
             e.Pointer.Capture(this);
             _dragPointer = e.Pointer;
@@ -1142,6 +1317,9 @@ public sealed class CropCanvas : Control
         base.OnPointerReleased(e);
         if (_activeHandle != CropHandle.None)
         {
+            // A click inside the frame, without a drag, swaps between resizing and rotating.
+            if (_activeHandle == CropHandle.Body && !_dragMoved && AllowsRotation && e.InitialPressMouseButton == MouseButton.Left)
+                SetCurrentValue(IsRotatingProperty, !IsRotating);
             _activeHandle = CropHandle.None;
             _dragPointer = null;
             e.Pointer.Capture(null);

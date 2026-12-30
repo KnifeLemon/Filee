@@ -533,6 +533,7 @@
   "crop.state_skipped": "Đã bỏ qua",
   "crop.state_failed": "Thất bại",
   "crop.circle": "Hình tròn",
+  "crop.angle": "Góc xoay",
   "crop.circle_png_notice": "Ảnh này sẽ được lưu dưới dạng PNG để giữ độ trong suốt.",
   "crop.perspective": "Phối cảnh",
   "crop.perspective_tip": "Phối cảnh: di chuyển riêng từng góc để làm thẳng ảnh bị nghiêng",
