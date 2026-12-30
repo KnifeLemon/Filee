@@ -581,6 +581,10 @@
           <TextBlock Classes="label" Text="{DynamicResource presets.crop_position}" />
           <ComboBox ItemsSource="{Binding CropPositions}" SelectedItem="{Binding CropPosition}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.crop_position}" />
         </StackPanel>
+        <StackPanel Spacing="2" IsVisible="{Binding ShowCropFrame}">
+          <CheckBox Content="{DynamicResource presets.crop_without_encoding}" IsChecked="{Binding CropWithoutEncoding}" />
+          <TextBlock Classes="caption" TextWrapping="Wrap" Margin="28,0,0,0" Text="{DynamicResource presets.crop_without_encoding_hint}" />
+        </StackPanel>
         <!-- Video → video: one video, or parts every so many seconds or minutes, or equal parts, copied as they are (#1259) -->
         <StackPanel x:Name="VideoOutputPanel" Spacing="8" IsVisible="{Binding ShowVideoSplit}">
           <StackPanel>

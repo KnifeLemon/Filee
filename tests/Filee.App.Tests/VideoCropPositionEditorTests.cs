@@ -108,6 +108,24 @@ public class VideoCropPositionEditorTests
     }
 
     [AvaloniaFact]
+    public void Cropping_without_encoding_is_offered_for_a_crop_only_saved_and_loaded_back()
+    {
+        var (preset, vm) = CropEditor();
+        Assert.False(vm.CropWithoutEncoding);
+        vm.CropWithoutEncoding = true;
+        Assert.True(vm.Apply());
+        Assert.True(preset.Media.CropWithoutEncoding);
+        Assert.True(new PresetEditorViewModel(preset, AppHost.Get<ILocalizer>()).CropWithoutEncoding);
+
+        var other = BuiltInData.CreatePresets().Single(p => p.Id == "to-mp4");
+        other.Media.CropWithoutEncoding = true;
+        var plain = new PresetEditorViewModel(other, AppHost.Get<ILocalizer>());
+        Assert.False(plain.ShowCropFrame);
+        Assert.True(plain.Apply());
+        Assert.False(other.Media.CropWithoutEncoding);
+    }
+
+    [AvaloniaFact]
     public void The_position_box_follows_the_frame_in_the_window()
     {
         var (_, vm) = CropEditor();

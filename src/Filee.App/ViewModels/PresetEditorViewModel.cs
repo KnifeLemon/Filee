@@ -327,6 +327,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         }
         _cropFrame = CropFrames.FirstOrDefault(c => c.Value == _edit.Media.CropFrame) ?? CropFrames[0];
         _cropPosition = CropPositions.FirstOrDefault(c => c.Value == _edit.Media.CropPosition) ?? CropPositions[0];
+        _cropWithoutEncoding = _edit.Media.CropWithoutEncoding;
         _pagesPerSheet = SheetLayouts.FirstOrDefault(c => c.Value == (_edit.Pdf.SheetOrder == PdfSheetOrder.Booklet ? 2 : _edit.Pdf.PagesPerSheet)) ?? SheetLayouts.First(c => c.Value == 4);
         _sheetPaper = SheetPapers.FirstOrDefault(c => c.Value == _edit.Pdf.SheetPaper) ?? SheetPapers[0];
         _sheetOrientation = SheetOrientations.FirstOrDefault(c => c.Value == _edit.Pdf.SheetOrientation) ?? SheetOrientations[0];
@@ -1270,6 +1271,8 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowCropPosition))]
     private Choice<string> _cropFrame;
     [ObservableProperty] private Choice<string> _cropPosition;
+    /// <summary>"Crop video": hide the edges and copy the video (MediaOptions.CropWithoutEncoding).</summary>
+    [ObservableProperty] private bool _cropWithoutEncoding;
 
     /// <summary>"Pages per sheet" (#737), for the presets that make sheets (<see cref="ShowSheets"/>).</summary>
     [ObservableProperty] private Choice<int> _pagesPerSheet;
@@ -1916,6 +1919,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         if (ShowCropFrame)
             media.CropFrame = CropFrame.Value;
         media.CropPosition = ShowCropPosition ? CropPosition.Value : "";
+        media.CropWithoutEncoding = ShowCropFrame && CropWithoutEncoding;
         if (ShowVideoMaxSize)
         {
             if (VideoSizeUnitChoice.Value == VideoSizeUnit.Percent)

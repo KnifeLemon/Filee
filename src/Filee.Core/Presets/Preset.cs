@@ -1996,7 +1996,8 @@ public sealed class MediaOptions
 
     /// <summary>
     /// "Crop video" (#830): the frame cut to a "width:height" ratio, centred, or to <see cref="VideoCrop.Auto"/> (the
-    /// picture inside black bars); empty keeps the whole frame. The video is encoded again, the sound copied.
+    /// picture inside black bars); empty keeps the whole frame. The video is encoded again (unless
+    /// <see cref="CropWithoutEncoding"/>), the sound copied.
     /// </summary>
     public string CropFrame { get; set; } = "";
 
@@ -2006,6 +2007,13 @@ public sealed class MediaOptions
     /// is the centre. It does nothing for "auto".
     /// </summary>
     public string CropPosition { get; set; } = "";
+
+    /// <summary>
+    /// <see cref="CropFrame"/> without encoding the video again (#2575): an H.264 or HEVC stream is told to hide the edges
+    /// and copied, so nothing is lost and the cut edges stay in the file. Other videos are refused, and the options that
+    /// would encode (quality, size, codec, …) don't apply. Off by default.
+    /// </summary>
+    public bool CropWithoutEncoding { get; set; }
 
     /// <summary>Audio channels of an audio file: 0 keeps the source's, 1 mono, 2 stereo.</summary>
     public int AudioChannels { get; set; }

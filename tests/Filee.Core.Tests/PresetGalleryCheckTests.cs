@@ -340,6 +340,7 @@ public sealed class PresetGalleryCheckTests
     [InlineData("media.hdrVideo", "\"Sometimes\"", "field.value")]
     [InlineData("media.cropPosition", "\"middle\"", "field.value")]
     [InlineData("media.cropPosition", "\"x=0\"", "field.value")]
+    [InlineData("media.cropWithoutEncoding", "\"yes\"", "field.type")]
     [InlineData("translate.targetLanguage", "\"en; drop\"", "field.value")]
     [InlineData("kind", "\"RunProgram\"", "field.value")]
     [InlineData("translate.model", "\"http://evil.example/m\"", "text.url")]
