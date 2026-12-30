@@ -1,5 +1,6 @@
 // The LaTeX people write in BibTeX fields → plain text: accents, special characters, quotes and dashes, and formatting
-// commands without their formatting. Formulas and commands it doesn't know stay as they are written.
+// commands without their formatting. Formulas and commands it doesn't know stay as they are written. The other way only
+// what LaTeX would take for a command is escaped; accents stay UTF-8.
 
 using System.Text;
 using System.Text.RegularExpressions;
@@ -22,7 +23,8 @@ internal static partial class LatexText
         ("TH", "Þ"), ("S", "§"), ("P", "¶"), ("copyright", "©"), ("pounds", "£"), ("dots", "…"), ("ldots", "…"),
         ("textellipsis", "…"), ("textendash", "–"), ("textemdash", "—"), ("textquoteleft", "‘"), ("textquoteright", "’"),
         ("textquotedblleft", "“"), ("textquotedblright", "”"), ("textquotesingle", "'"), ("textquotedbl", "\""),
-        ("textbackslash", "\\"), ("textasciitilde", "~"), ("textasciicircum", "^"), ("textless", "<"),
+        ("textbackslash", "\\"), ("textbraceleft", "{"), ("textbraceright", "}"),
+        ("textasciitilde", "~"), ("textasciicircum", "^"), ("textless", "<"),
         ("textgreater", ">"), ("textbar", "|"), ("textunderscore", "_"), ("textdollar", "$"), ("textregistered", "®"),
         ("textcopyright", "©"), ("texttrademark", "™"), ("textdegree", "°"), ("textsection", "§"),
         ("textperiodcentered", "·"), ("textbullet", "•"), ("texteuro", "€"), ("texttimes", "×"), ("textmu", "µ"),
@@ -98,6 +100,38 @@ internal static partial class LatexText
             }
         }
         return Spaces().Replace(sb.ToString(), " ").Trim();
+    }
+
+    /// <summary>
+    /// <paramref name="plain"/> as LaTeX. A brace is written by its name, since BibTeX counts <c>\{</c> as one that has to
+    /// be closed.
+    /// </summary>
+    public static string FromPlain(string plain) => SpecialCharacter().Replace(plain, match => match.Value switch
+    {
+        "\\" => @"{\textbackslash}",
+        "{" => @"{\textbraceleft}",
+        "}" => @"{\textbraceright}",
+        "~" => @"{\textasciitilde}",
+        "^" => @"{\textasciicircum}",
+        "<" => @"{\textless}",
+        ">" => @"{\textgreater}",
+        "|" => @"{\textbar}",
+        var character => "\\" + character,
+    });
+
+    /// <summary>
+    /// A title as LaTeX, with braces around the words that have a capital letter, such as <c>{DNA}</c>: many styles write
+    /// a title in lowercase, but for its first letter.
+    /// </summary>
+    public static string FromTitle(string plain)
+    {
+        var start = 1;
+        return Word().Replace(FromPlain(plain), match =>
+        {
+            var protect = match.Value.Skip(start).Any(char.IsUpper);
+            start = 0;
+            return protect ? $"{{{match.Value}}}" : match.Value;
+        });
     }
 
     /// <summary>A link as it is typed into a browser: in one, <c>~</c> and <c>--</c> are ordinary characters.</summary>
@@ -216,6 +250,12 @@ internal static partial class LatexText
 
     [GeneratedRegex(@"\s+")]
     private static partial Regex Spaces();
+
+    [GeneratedRegex(@"[\\{}~^<>|&%$#_]")]
+    private static partial Regex SpecialCharacter();
+
+    [GeneratedRegex(@"[\p{L}\p{M}\p{N}]+(?:['’.\-‐‑/]+[\p{L}\p{M}\p{N}]+)*")]
+    private static partial Regex Word();
 
     [GeneratedRegex(@"\\([^A-Za-z\s])")]
     private static partial Regex EscapedCharacter();

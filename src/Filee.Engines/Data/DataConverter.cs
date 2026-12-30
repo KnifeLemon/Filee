@@ -10,7 +10,7 @@
 // Sogou Pinyin dictionaries (.scel) are read by SogouScel and written as a word list (TXT) or a Rime dictionary (YAML).
 // SnapGene DNA files (.dna) are read by SnapGeneDna and written as FASTA (sequence only) or GenBank (.gb, with features).
 // RIS and BibTeX reference lists (.ris, .bib) are read by RisReferences and BibReferences and written as a CSV table, one
-// row per reference.
+// row per reference, or as each other by ReferenceConversion.
 // Electronic invoices (UBL and CII XML) are read by EInvoice and written as a CSV table, one row per line of the invoice.
 
 using System.Text;
@@ -21,7 +21,7 @@ using Filee.Engines.Office.Sheets;
 
 namespace Filee.Engines.Data;
 
-/// <summary>JSON, JSON Lines, YAML, TOML, XML and CSV into each other; vCard and iCalendar ↔ CSV; RIS and BibTeX references → CSV; electronic invoices (UBL, CII) → CSV; HAR and property lists → all of them; Access Jet 4 (.mdb) → JSON; Sogou dictionaries (.scel) → TXT and Rime; NEXUS, FASTA and PHYLIP alignments ↔ each other; SnapGene DNA (.dna) → FASTA and GenBank.</summary>
+/// <summary>JSON, JSON Lines, YAML, TOML, XML and CSV into each other; vCard and iCalendar ↔ CSV; RIS and BibTeX references ↔ each other and → CSV; electronic invoices (UBL, CII) → CSV; HAR and property lists → all of them; Access Jet 4 (.mdb) → JSON; Sogou dictionaries (.scel) → TXT and Rime; NEXUS, FASTA and PHYLIP alignments ↔ each other; SnapGene DNA (.dna) → FASTA and GenBank.</summary>
 public sealed class DataConverter : IConverter, IInvoiceCheck
 {
     private static readonly string[] Trees = ["json", "jsonl", "yaml", "toml", "xml"];
@@ -48,6 +48,8 @@ public sealed class DataConverter : IConverter, IInvoiceCheck
         new("csv", "ics"),
         new("ris", "csv"),
         new("bib", "csv"),
+        new("ris", "bib"),
+        new("bib", "ris"),
         new("txt", "csv", DirectOnly: true),
         .. Alignments.SelectMany(from => Alignments.Where(to => to != from).Select(to => new ConversionEdge(from, to))),
         // SnapGene DNA sequences: sequence-only FASTA or annotated GenBank, direct steps only.
@@ -56,7 +58,7 @@ public sealed class DataConverter : IConverter, IInvoiceCheck
     ];
 
     public EngineStatus GetStatus() =>
-        EngineStatus.Available("JSON, JSON Lines, YAML, TOML, XML, CSV ↔ each other; vCard and iCalendar ↔ CSV; RIS and BibTeX references → CSV; electronic invoices (UBL, CII) → CSV; property lists → each of them and TXT; Access Jet 4 (.mdb) → JSON; Sogou dictionaries (.scel) → TXT and Rime YAML; NEXUS, FASTA and PHYLIP alignments ↔ each other; SnapGene DNA (.dna) → FASTA and GenBank",
+        EngineStatus.Available("JSON, JSON Lines, YAML, TOML, XML, CSV ↔ each other; vCard and iCalendar ↔ CSV; RIS and BibTeX references ↔ each other and → CSV; electronic invoices (UBL, CII) → CSV; property lists → each of them and TXT; Access Jet 4 (.mdb) → JSON; Sogou dictionaries (.scel) → TXT and Rime YAML; NEXUS, FASTA and PHYLIP alignments ↔ each other; SnapGene DNA (.dna) → FASTA and GenBank",
             $"{EngineVersions.BuiltIn} · {EngineVersions.Library("YamlDotNet", typeof(YamlDotNet.RepresentationModel.YamlStream))}"
             + $" · {EngineVersions.Library("Tomlyn", typeof(Tomlyn.TomlSerializer))}");
 
@@ -153,15 +155,25 @@ public sealed class DataConverter : IConverter, IInvoiceCheck
             if (step.From is "ris" or "bib")
             {
                 var source = HwpxConverter.DecodeText(File.ReadAllBytes(step.InputPath));
-                var references = (step.From == "ris" ? RisReferences.ToRows(RisReferences.Read(source)) : BibReferences.ToRows(BibReferences.Read(source))).ToList();
-                if (references.Count == 1)
+                List<RisReferences.Reference> ris = step.From == "ris" ? RisReferences.Read(source) : [];
+                List<BibReferences.Reference> bib = step.From == "bib" ? BibReferences.Read(source) : [];
+                if (ris.Count + bib.Count == 0)
                     throw new InvalidDataException($"The file has no {(step.From == "ris" ? "RIS" : "BibTeX")} references.");
+                var list = step.To switch
+                {
+                    "bib" => ReferenceConversion.ToBib(ris),
+                    "ris" => ReferenceConversion.ToRis(bib),
+                    _ => null,
+                };
                 cancellationToken.ThrowIfCancellationRequested();
-                if (step.Output.Allocate("csv") is not { } csv)
+                if (step.Output.Allocate(step.To) is not { } listPath)
                     return [];
-                CsvFormat.WriteRows(references, csv);
+                if (list is null)
+                    CsvFormat.WriteRows(step.From == "ris" ? RisReferences.ToRows(ris) : BibReferences.ToRows(bib), listPath);
+                else
+                    File.WriteAllText(listPath, list, Utf8);
                 progress?.Report(1);
-                return [csv];
+                return [listPath];
             }
             if (step is { From: "xml", To: "csv" } && EInvoice.IsInvoice(step.InputPath))
             {

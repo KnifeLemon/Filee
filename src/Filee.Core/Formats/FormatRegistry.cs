@@ -318,8 +318,8 @@ public static class FormatRegistry
         // Sogou Pinyin input-method cell dictionaries, read into a word list (issue #2211).
         new("scel", "Sogou dictionary", FormatCategory.Data, ["scel"], Writable: false),
         // Reference lists of Zotero, EndNote and journal sites, read into a table (issues #2386, #2560).
-        new("ris", "RIS references", FormatCategory.Data, ["ris"], Writable: false),
-        new("bib", "BibTeX references", FormatCategory.Data, ["bib", "bibtex"], Writable: false),
+        new("ris", "RIS references", FormatCategory.Data, ["ris"]),
+        new("bib", "BibTeX references", FormatCategory.Data, ["bib", "bibtex"]),
         // Sequence alignments for phylogenetics and bioinformatics (issue #1798).
         new("nex", "NEXUS", FormatCategory.Data, ["nex", "nxs", "nexus"]),
         new("fasta", "FASTA", FormatCategory.Data, ["fasta", "fa", "fas", "fna", "faa"]),

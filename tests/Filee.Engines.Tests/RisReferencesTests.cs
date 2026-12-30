@@ -99,6 +99,7 @@ public class RisReferencesTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [InlineData("SP  - 3\nEP  - 12", "3–12")]
     [InlineData("SP  - 3-12", "3–12")]
     [InlineData("SP  - 3-12\nEP  - 12", "3–12")]
+    [InlineData("SP  - 4-1\nEP  - 4-15", "4-1–4-15")]
     [InlineData("SP  - e1004\nEP  - ", "e1004")]
     [InlineData("SP  - 7\nEP  - 7", "7")]
     [InlineData("EP  - 12", "12")]
@@ -116,6 +117,14 @@ public class RisReferencesTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var row = Single($"TY  - JOUR\n{tags}\nER  - ");
 
         Assert.Equal((year, date), (row["Year"], row["Date"]));
+    }
+
+    [Fact]
+    public void Lines_after_a_keyword_are_keywords_and_both_author_tags_are_one_list()
+    {
+        var row = Single("TY  - JOUR\nA1  - Z, First\nAU  - A, Second\nKW  - blood\ncell line\n\nrat\nAB  - One\ntext\nER  - ");
+
+        Assert.Equal(("blood; cell line; rat", "One text", "Z, First; A, Second"), (row["Keywords"], row["Abstract"], row["Authors"]));
     }
 
     [Fact]

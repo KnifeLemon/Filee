@@ -1691,6 +1691,13 @@ internal static class SettingsMigrations
                 .ToList();
             changed |= LearnExtensions(profiles, out _, embroideryExtensions);
         }
+        // v169: RIS and BibTeX references become each other (#2560), so both are targets in the palette; the user's
+        //       donuts stay as they are.
+        if (from < 169)
+        {
+            foreach (var preset in BuiltInData.ReferencePresets().Where(p => presets.All(existing => existing.Id != p.Id)))
+                changed |= AddLikeNewLibrary(presets, preset.Id);
+        }
         return changed;
     }
 
