@@ -228,6 +228,38 @@ public class SubtitleTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public void WebVtt_lines_of_spaces_do_not_end_a_cue()
+    {
+        // YouTube's automatic captions: a line with one space holds the row that is still empty.
+        var document = Read("vtt",
+            "WEBVTT\nKind: captions\nLanguage: en\n\n" +
+            "00:00:00.160 --> 00:00:02.310 align:start position:0%\n \nhello<00:00:00.480><c> everyone</c>\n\n" +
+            "00:00:02.310 --> 00:00:02.320 align:start position:0%\nhello everyone\n \n\n" +
+            "00:00:02.320 --> 00:00:04.309 align:start position:0%\nhello everyone\nand<00:00:02.560><c> welcome</c>\n");
+        Assert.Equal(
+        [
+            new SubtitleCue(Ms(160), Ms(2310), "hello everyone"),
+            new SubtitleCue(Ms(2310), Ms(2320), "hello everyone"),
+            new SubtitleCue(Ms(2320), Ms(4309), "hello everyone\nand welcome"),
+        ], document.Cues);
+    }
+
+    [Fact]
+    public void WebVtt_cues_with_spaces_in_the_lines_between_them_are_read()
+    {
+        var document = Read("vtt",
+            "WEBVTT\n \n1\n00:01.000 --> 00:02.000\nOne\n\t\n2\n00:03.000 --> 00:04.000\nTwo\n  \n00:05.000 --> 00:06.000\nThree\n" +
+            " \nNOTE A comment\n\n \n4\n00:07.000 --> 00:08.000\nFour\n");
+        Assert.Equal(
+        [
+            new SubtitleCue(Ms(1000), Ms(2000), "One"),
+            new SubtitleCue(Ms(3000), Ms(4000), "Two"),
+            new SubtitleCue(Ms(5000), Ms(6000), "Three"),
+            new SubtitleCue(Ms(7000), Ms(8000), "Four"),
+        ], document.Cues);
+    }
+
+    [Fact]
     public void Ass_dialogue_override_codes_and_styles_are_read()
     {
         var document = Read("ass", """
