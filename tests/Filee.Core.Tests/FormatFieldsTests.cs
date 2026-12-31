@@ -35,7 +35,7 @@ public class FormatFieldsTests
         "flc", "flv", "fodg", "fodp", "fods", "fodt", "fon", "gb", "gcode", "geojson", "gerber", "glb", "gltf", "gma", "gpkg", "gpl", "gpx", "gsm", "gz", "h264", "h265", "har",
         "hdr", "hgt", "htmlz", "icns", "idx", "ifo", "ilbm", "ipynb", "it", "ivf", "jar", "jef", "jp2", "jsonl", "kml", "kmz", "kra", "lha", "lit", "lrf", "lwp", "lz",
         "lzma", "m3u8", "m4s", "man", "mcaddon", "mcpack", "mctemplate", "mcw", "mcworld", "mdb", "mdl", "mediawiki", "mid", "miff", "mng", "mobi",
-        "mod", "mol", "mp2", "mpc", "mrpack", "msi", "msix", "musicxml", "mxf", "mxl", "nex", "nov", "nupkg", "nut", "obj", "oeb", "omv", "ora",
+        "mlv", "mod", "mol", "mp2", "mpc", "mrpack", "msi", "msix", "musicxml", "mxf", "mxl", "nex", "nov", "nupkg", "nut", "obj", "oeb", "omv", "ora",
         "org", "osm", "otf", "pal", "pam", "pcd", "pcx", "pdb", "pdn", "pes", "pfm", "phy", "plist", "plt", "ply", "pml", "ppm", "prc", "ps", "psb", "psd",
         "psw", "qoi", "ras", "raw", "rb", "ris", "rm", "rpm", "rst", "rtz", "s3m", "scc", "scel", "sda", "sdc", "sdw", "sgi", "shp", "smd", "snb", "spx",
         "ssa", "step", "stl", "sub", "sup", "swf", "tak", "tar", "tar7z", "tbz2", "tcr", "tex", "textile", "tgz", "tlz", "toml",
@@ -62,7 +62,7 @@ public class FormatFieldsTests
             ] },
         { "writing", ["adoc", "cgm", "dbk", "htmlz", "mediawiki", "org", "rst", "scel", "tex", "textile", "txtz", "typ"] },
         { "video-pro", [
-                "ac3", "ass", "cavs", "dav", "dts", "dv", "eac3", "fcp7xml", "fcpxml", "h264", "h265", "idx", "ivf", "mp2", "mxf", "nov", "nut", "scc", "ssa", "sup", "ttml", "y4m"
+                "ac3", "ass", "cavs", "dav", "dts", "dv", "eac3", "fcp7xml", "fcpxml", "h264", "h265", "idx", "ivf", "mlv", "mp2", "mxf", "nov", "nut", "scc", "ssa", "sup", "ttml", "y4m"
             ] },
         { "audio-pro", ["ape", "aup4", "dff", "dsf", "dss", "mid", "musicxml", "mxl", "tak", "tta", "w64", "wv"] },
         { "legacy", [
@@ -92,7 +92,7 @@ public class FormatFieldsTests
             ] },
         { "writing", ["adoc", "bib", "cgm", "chm", "dbk", "htmlz", "mediawiki", "org", "ris", "rst", "scel", "tex", "textile", "txtz", "typ"] },
         { "video-pro", [
-                "ac3", "ass", "cavs", "dav", "dts", "dv", "eac3", "fcp7xml", "fcpxml", "h264", "h265", "idx", "ivf", "mp2", "mxf", "nov", "nut", "scc", "ssa", "sup", "ttml", "y4m"
+                "ac3", "ass", "cavs", "dav", "dts", "dv", "eac3", "fcp7xml", "fcpxml", "h264", "h265", "idx", "ivf", "mlv", "mp2", "mxf", "nov", "nut", "scc", "ssa", "sup", "ttml", "y4m"
             ] },
         { "audio-pro", ["ape", "aup4", "caf", "dff", "dsf", "dss", "it", "mid", "mpc", "musicxml", "mxl", "s3m", "tak", "tta", "w64", "wv", "xm"] },
         { "legacy", [
@@ -155,7 +155,7 @@ public class FormatFieldsTests
             {
                 [FormatGrade.Everyday] = 19,
                 [FormatGrade.General] = 110,
-                [FormatGrade.Specialist] = 225,
+                [FormatGrade.Specialist] = 226,
                 [FormatGrade.Legacy] = 56,
             },
             counts);

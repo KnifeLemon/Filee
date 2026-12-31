@@ -32,11 +32,11 @@ public static class ClipTool
 
     /// <summary>
     /// True when a clip can be cut of a <paramref name="sourceFormat"/> file: it is a video, or a sound, that can be
-    /// written. Not a DVD folder's IFO, as a disc image can't be cut either: the clip window seeks in one file, and a
-    /// disc has titles to choose from first.
+    /// written. Not raw video (.mlv), whose colours the clip window would show undeveloped, nor a DVD folder's IFO, as
+    /// a disc image can't be cut either: the clip window seeks in one file, and a disc has titles to choose from first.
     /// </summary>
     public static bool CanCut(string sourceFormat, RoutePlanner planner) =>
-        sourceFormat != "ifo"
+        sourceFormat is not ("ifo" or "mlv")
         && (FormatRegistry.FindById(sourceFormat) is { Category: FormatCategory.Video } or { IsSound: true })
         && WritesInOneStep(sourceFormat, TargetFor(sourceFormat, planner), planner);
 

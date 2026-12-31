@@ -2935,6 +2935,12 @@ streams without a container: FFmpeg reports them as format `hevc` / `h264` (`Med
 encoded, never copied, because their frames carry no timestamps (a copy into MP4 had non-monotonic DTS). A stream
 without timing information is read at FFmpeg's default 25 fps, so a camera that recorded at another rate plays faster
 or slower; its frames are all kept.
+Magic Lantern raw video (`.mlv`, read only, #2057) is what a Canon sensor saw, 10 to 14 bits a dot. FFmpeg's `mlv`
+demuxer reads it but leaves out white balance, colours and brightness curve, so it looks dark and green.
+`MlvDevelopment` works these out from the file's black and white level and colour matrix, as dcraw does, and Filee makes
+a lossless 10-bit MKV (FFV1) of it in its work folder first, which the conversion goes on from. White balance is always daylight.
+Compressed files (lossless JPEG) need a recent FFmpeg. Merge, Cut a clip and the previews don't take `.mlv`.
+
 CRI USM (`.usm`, read only, #485), the video of many games' cutscenes, is read by FFmpeg's `usm` demuxer and goes to
 every video and audio target like the other read-only containers. Encrypted USM files (common in recent games) can't
 be read and fail with FFmpeg's error.

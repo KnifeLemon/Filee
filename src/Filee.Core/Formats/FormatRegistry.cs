@@ -392,6 +392,8 @@ public static class FormatRegistry
         new("rm", "RM", FormatCategory.Video, ["rm", "rmvb"], Writable: false),
         new("swf", "SWF", FormatCategory.Video, ["swf"], Writable: false),
         new("wtv", "WTV", FormatCategory.Video, ["wtv", "dvr-ms", "dvr"], Writable: false),
+        // Raw video of Canon cameras with the Magic Lantern add-on (#2057): developed first (MlvDevelopment).
+        new("mlv", "MLV", FormatCategory.Video, ["mlv"], Writable: false),
         new("cavs", "CAVS", FormatCategory.Video, ["cavs"], Writable: false),
         // CRI Middleware's video for game cutscenes (#485): FFmpeg's usm demuxer reads unencrypted ones.
         new("usm", "USM", FormatCategory.Video, ["usm"], Writable: false),
