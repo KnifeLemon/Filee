@@ -58,10 +58,10 @@ public sealed class MarkdownConverter : IConverter
     /// blocks, but the renderers of definition lists, figures and GitHub alerts write their tags regardless, so a TXT
     /// held <c>&lt;dl&gt;&lt;dt&gt;…</c>, <c>&lt;figure&gt;&lt;figcaption&gt;…</c> and an alert's title with its SVG
     /// icon. Those three are written here as lines of text: each term and definition, the figure's content and caption,
-    /// and the alert's title ("Note") before its text. Tables are written a row per line, and the items of an ordered
-    /// list keep their numbers. Footnotes keep their numbers too: a reference is written as "[1]" and each footnote
-    /// starts with the same "[1] ", where the HTML-off rendering dropped the reference and left the footnote text
-    /// unnumbered at the end.
+    /// and the alert's title ("Note") before its text. Tables are written a row per line, the items of an ordered list
+    /// keep their numbers and nested lists are indented. Footnotes keep their numbers too: a reference is written as
+    /// "[1]" and each footnote starts with the same "[1] ", where the HTML-off rendering dropped the reference and left
+    /// the footnote text unnumbered at the end.
     /// </summary>
     internal static string ToPlainText(string markdown)
     {
@@ -137,13 +137,17 @@ public sealed class MarkdownConverter : IConverter
     /// A list as Markdig's HTML list renderer writes it with HTML off, except that each item of an ordered list starts
     /// with its number ("3. "), counted from the list's start number. Without HTML the number is otherwise lost, and a
     /// numbered procedure in the TXT can no longer be followed or referred to ("see step 3"). The number is written in
-    /// the list's own style and with its own delimiter, as in the source: "b) ", "C. ", "ii. ".
+    /// the list's own style and with its own delimiter, as in the source: "b) ", "C. ", "ii. ". A list inside an item of
+    /// another list is indented by two spaces per level, so its numbers don't look like steps of the outer list.
     /// </summary>
     private sealed class PlainListRenderer : HtmlObjectRenderer<ListBlock>
     {
         protected override void Write(HtmlRenderer renderer, ListBlock list)
         {
             renderer.EnsureLine();
+            var nested = IsNested(list);
+            if (nested)
+                renderer.PushIndent("  ");
             var number = list.IsOrdered && int.TryParse(list.OrderedStart, out var start) ? start : 1;
             var delimiter = list.OrderedDelimiter == ')' ? ")" : ".";
             foreach (var item in list.OfType<ListItemBlock>())
@@ -158,6 +162,19 @@ public sealed class MarkdownConverter : IConverter
                 renderer.ImplicitParagraph = implicitParagraph;
             }
             renderer.EnsureLine();
+            if (nested)
+                renderer.PopIndent();
+        }
+
+        /// <summary>Whether the list is in an item of another list, directly or inside a quote or other block there.</summary>
+        private static bool IsNested(ListBlock list)
+        {
+            for (var parent = list.Parent; parent is not null; parent = parent.Parent)
+            {
+                if (parent is ListItemBlock)
+                    return true;
+            }
+            return false;
         }
 
         /// <summary>The item number in the list's style: 1, a, A, i or I (Markdig's list extras).</summary>
@@ -290,7 +307,18 @@ public sealed class MarkdownConverter : IConverter
         <head>
         <meta charset="utf-8">
         <title>{{WebUtility.HtmlEncode(title)}}</title>
-        <style>body{font-family:'Noto Sans KR','Malgun Gothic','Microsoft YaHei',sans-serif;max-width:860px;margin:2rem auto;line-height:1.7;padding:0 1rem}table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:4px 8px}pre,code{background:#f4f3f8;border-radius:4px}pre{padding:.6rem .8rem;overflow:auto}img{max-width:100%}blockquote{margin-left:0;padding-left:1rem;border-left:3px solid #ccc;color:#555}</style>
+        <style>body{font-family:'Noto Sans KR','Malgun Gothic','Microsoft YaHei',sans-serif;max-width:860px;margin:2rem auto;line-height:1.7;padding:0 1rem}table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:4px 8px}pre,code{background:#f4f3f8;border-radius:4px}pre{padding:.6rem .8rem;overflow:auto}img{max-width:100%}blockquote{margin-left:0;padding-left:1rem;border-left:3px solid #ccc;color:#555}
+        .markdown-alert{margin:1em 0;padding:.75em 1em}
+        .markdown-alert-note{border-left:4px solid #095bb5;background:#eef6ff}.markdown-alert-note .markdown-alert-title{color:#095bb5}
+        .markdown-alert-tip{border-left:4px solid #16703e;background:#edf9f0}.markdown-alert-tip .markdown-alert-title{color:#16703e}
+        .markdown-alert-important{border-left:4px solid #6b3bb5;background:#f5f0ff}.markdown-alert-important .markdown-alert-title{color:#6b3bb5}
+        .markdown-alert-warning{border-left:4px solid #855600;background:#fff8df}.markdown-alert-warning .markdown-alert-title{color:#855600}
+        .markdown-alert-caution{border-left:4px solid #b52536;background:#fff0f1}.markdown-alert-caution .markdown-alert-title{color:#b52536}
+        .markdown-alert-title{margin:0;font-weight:600}
+        .markdown-alert-title svg{fill:currentColor;margin-right:.4em;vertical-align:-.125em}
+        .markdown-alert-title+*{margin-top:.35em}
+        .markdown-alert>:last-child{margin-bottom:0}
+        </style>
         </head>
         <body>
         {{body}}

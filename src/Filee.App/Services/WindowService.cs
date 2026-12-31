@@ -173,6 +173,7 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     private ImageEditWindow? _imageEdit;
     private UpscaleWindow? _upscaleWindow;
     private ShiftDatesWindow? _shiftDatesWindow;
+    private CoverArtWindow? _coverArtWindow;
 
     internal ClipWindow? ClipWindow => _clipWindow;
     internal HideWindow? HideWindow => _hideWindow;
@@ -520,6 +521,8 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         }
         else if (preset.IsShiftDatesTool)
             ShowShiftDatesWindow(files, preset);
+        else if (preset.IsCoverArtTool)
+            ShowCoverArtWindow(files, preset);
         // Before the crop: the print studio and the PDF page tools have no Tool of their own, which reads as a crop
         // ("Crop PDF" is one and opens the crop overlay).
         else if (preset.Id == "tool-sheet-studio")
@@ -1066,6 +1069,31 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
             trimmer.Request();
         };
         _shiftDatesWindow = win;
+        win.Show();
+        win.Activate();
+    }
+
+    internal CoverArtWindow? CoverArtWindow => _coverArtWindow;
+
+    /// <summary>Opens the Cover art editor for supported audio files.</summary>
+    public void ShowCoverArtWindow(IReadOnlyList<string> files, Preset preset)
+    {
+        var supported = files.Where(path => CoverEditor.Extensions.Contains(Path.GetExtension(path).TrimStart('.'), StringComparer.OrdinalIgnoreCase)).ToArray();
+        if (supported.Length == 0)
+            return;
+        _coverArtWindow?.Close();
+        var conversions = services.GetRequiredService<ConversionService>();
+        var vm = new CoverArtViewModel(supported, preset, loc, services.GetRequiredService<UserDataStore>(),
+            (paths, conversion) => conversions.Start(paths, conversion), services.GetService<ILogger<CoverArtViewModel>>());
+        var win = new CoverArtWindow { DataContext = vm };
+        PrepareWindow(win);
+        win.Closed += (_, _) =>
+        {
+            if (_coverArtWindow == win)
+                _coverArtWindow = null;
+            trimmer.Request();
+        };
+        _coverArtWindow = win;
         win.Show();
         win.Activate();
     }

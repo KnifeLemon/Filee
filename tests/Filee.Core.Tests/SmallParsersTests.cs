@@ -196,7 +196,7 @@ public class BuiltInDataTests
     }
 
     [Fact]
-    public void Built_in_groups_fan_out_existing_conversions_on_no_default_donut()
+    public void Built_in_groups_fan_out_existing_conversions_on_one_default_donut()
     {
         var presets = BuiltInData.CreatePresets().ToDictionary(p => p.Id);
         var groups = presets.Values.Where(p => p.IsGroup).ToList();
@@ -206,7 +206,8 @@ public class BuiltInDataTests
             Assert.InRange(group.SubPresetIds.Count, 1, Preset.MaxSubPresets);
             Assert.All(group.SubPresetIds, id => Assert.False(presets[id].IsGroup, id));
         }
-        Assert.DoesNotContain(BuiltInData.CreateProfiles(), p => p.PresetIds.Any(id => presets[id].IsGroup));
+        Assert.Equal(["embroidery"], BuiltInData.CreateProfiles()
+            .Where(p => p.PresetIds.Any(id => presets[id].IsGroup)).Select(p => p.Id));
     }
 
     [Fact]

@@ -48,6 +48,28 @@ public class PdfSourceBookmarksEditorTests
     }
 
     [AvaloniaFact]
+    public void Interleaving_backs_saves_and_turns_bookmarks_and_blank_pages_off()
+    {
+        TestServices.EnsureInitialized("en");
+        var preset = new Preset { Id = "test-interleave", Name = "Merge", TargetFormat = "pdf", Pdf = { MergeIntoSingle = true } };
+        var window = Open(preset);
+        try
+        {
+            Assert.True(Checkbox(window).IsEnabled);
+            var checkbox = window.GetVisualDescendants().OfType<CheckBox>().Single(c => c.Name == "InterleaveBacks");
+            Assert.True(checkbox.IsEffectivelyVisible);
+            checkbox.IsChecked = true;
+            RenderTests.Pump();
+            Assert.False(Checkbox(window).IsEnabled);
+            Assert.False(BlankPageCheckbox(window).IsEnabled);
+            RenderTests.Save(window, "preset-interleave.png");
+            Save(window);
+            Assert.True(preset.Pdf.InterleaveBacks);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
     public void Source_bookmarks_checkbox_saves_reopens_and_turns_off()
     {
         TestServices.EnsureInitialized();

@@ -82,6 +82,16 @@ public class DocumentFontsTests
     }
 
     [Fact]
+    public void Windows_knows_fonts_by_the_names_word_writes()
+    {
+        Assert.Equal(OperatingSystem.IsWindows(), WindowsFontNames.Has("Arial"));
+        Assert.Equal(OperatingSystem.IsWindows(), WindowsFontNames.Has("Segoe UI Semibold"));
+        Assert.False(WindowsFontNames.Has("Filee Absent Face"));
+        Assert.False(WindowsFontNames.Has(""));
+        Assert.False(WindowsFontNames.Has(new string('A', 40)));
+    }
+
+    [Fact]
     public void Fonts_are_not_read_again_when_none_is_missing()
     {
         var path = Package(new Dictionary<string, string>

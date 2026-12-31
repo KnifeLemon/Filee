@@ -321,6 +321,14 @@ public sealed class Preset
         Media.FrameSequence && MediaOptions.FrameSequenceTargets.Contains(TargetFormat);
 
     /// <summary>
+    /// True for "Picture + audio to video" (#2562): exactly one picture and one audio file combined into one video
+    /// as long as the audio (<see cref="MediaOptions.PictureAudioVideo"/>).
+    /// </summary>
+    [JsonIgnore]
+    public bool CombinesPictureAndAudio =>
+        Media.PictureAudioVideo && MediaOptions.PictureAudioVideoTargets.Contains(TargetFormat);
+
+    /// <summary>
     /// True for "Merge images": every dropped picture goes, in order, into one image (<see cref="ImageOptions.JoinIntoOne"/>)
     /// of a picture format, or of the first picture's format for <see cref="BuiltInData.SameAsSource"/>.
     /// </summary>
@@ -426,11 +434,17 @@ public sealed class Preset
     public const string ShiftDatesTool = "shift-dates";
 
     /// <summary>
+    /// <see cref="Tool"/> of "Cover art" (settings schema 165, #2260): replaces or removes the cover picture of MP3,
+    /// M4A and FLAC files without touching the rest of the file (<see cref="CoverEdit"/>).
+    /// </summary>
+    public const string CoverArtTool = "cover-art";
+
+    /// <summary>
     /// <see cref="PresetKind.Tool"/>: which window it opens, <see cref="CropTool"/> (or null, as saved before there
     /// were other tools), <see cref="ClipTool"/>, <see cref="ImageEditTool"/>, <see cref="HideTool"/>,
-    /// <see cref="AnnotateTool"/>, <see cref="BackgroundTool"/>, <see cref="MetadataTool"/>, <see cref="UpscaleTool"/>
-    /// or <see cref="ShiftDatesTool"/>. A tool this version doesn't know (from a newer Filee) opens nothing. Ignored
-    /// for other kinds.
+    /// <see cref="AnnotateTool"/>, <see cref="BackgroundTool"/>, <see cref="MetadataTool"/>, <see cref="UpscaleTool"/>,
+    /// <see cref="CleanTool"/>, <see cref="ShiftDatesTool"/> or <see cref="CoverArtTool"/>. A tool this version doesn't
+    /// know (from a newer Filee) opens nothing. Ignored for other kinds.
     /// </summary>
     public string? Tool { get; set; }
 
@@ -481,6 +495,18 @@ public sealed class Preset
     [JsonIgnore]
     public bool IsShiftDatesTool => IsTool && Tool == ShiftDatesTool;
 
+    /// <summary>True for "Cover art".</summary>
+    [JsonIgnore]
+    public bool IsCoverArtTool => IsTool && Tool == CoverArtTool;
+
+    /// <summary>Transient cover edit carried by one conversion job.</summary>
+    [JsonIgnore]
+    public CoverEdit? CoverEdit { get; set; }
+
+    /// <summary>True when this conversion changes an audio cover.</summary>
+    [JsonIgnore]
+    public bool EditsCover => CoverEdit is not null;
+
     /// <summary>
     /// True if converting a <paramref name="sourceFormat"/> file cuts a clip of it (<see cref="MediaOptions.Clip"/>,
     /// set by the clip window on the conversion it starts): the file is a video or a sound. Other files convert as usual.
@@ -495,7 +521,7 @@ public sealed class Preset
     /// target a video format. A clip, a crop, a join or a photo of a video does what it does instead.
     /// </summary>
     public bool SplitsVideoOf(string sourceFormat) =>
-        Media.Splits && !CutsClipOf(sourceFormat) && !CropsVideo && !JoinsIntoOneMedia && !EncodesFrameSequence
+        Media.Splits && !CutsClipOf(sourceFormat) && !CropsVideo && !JoinsIntoOneMedia && !EncodesFrameSequence && !CombinesPictureAndAudio
         && Formats.FormatRegistry.FindById(TargetFormat)?.Category == Formats.FormatCategory.Video
         && Formats.FormatRegistry.FindById(sourceFormat)?.Category == Formats.FormatCategory.Video;
 
@@ -584,6 +610,7 @@ public sealed class Preset
         Upscale = Upscale.Clone(),
         Clean = Clean?.Clone(),
         Metadata = Metadata?.Clone(),
+        CoverEdit = CoverEdit,
         Output = Output.Clone(),
         Icon = Icon,
         ShortName = ShortName,
@@ -1562,7 +1589,8 @@ public enum PdfPageSize
 
 /// <summary>
 /// How hard a PDF → PDF conversion shrinks the file: pictures are scaled down to the level's resolution and saved as
-/// JPEG at its quality, the rest is compressed losslessly. Text, fonts and drawings stay as they are.
+/// JPEG at its quality, the rest is compressed losslessly. Text, fonts and drawings stay as they are, except at
+/// <see cref="Pages"/>.
 /// </summary>
 public enum PdfCompression
 {
@@ -1574,6 +1602,8 @@ public enum PdfCompression
     Ebook,
     /// <summary>High quality: pictures at 300 dpi (printing).</summary>
     Print,
+    /// <summary>Each page becomes one JPEG picture at 100 dpi, so its text can't be selected or searched (#2405).</summary>
+    Pages,
 }
 
 /// <summary>A lossless turn applied to every page of a PDF.</summary>
@@ -1611,6 +1641,11 @@ public enum PdfSheetOrder
     AcrossFirst,
     /// <summary>Top to bottom, then the next column.</summary>
     DownFirst,
+    /// <summary>
+    /// Two pages side by side in the order of a folded booklet (#2298): printed on both sides and folded in the middle,
+    /// the pages follow each other. Always 2 per sheet, landscape.
+    /// </summary>
+    Booklet,
 }
 
 /// <summary>PDF related options.</summary>
@@ -1624,6 +1659,12 @@ public sealed class PdfOptions
 
     /// <summary>Insert a blank page between each source file when merging several files into one PDF.</summary>
     public bool InsertBlankPageBetweenFiles { get; set; }
+
+    /// <summary>
+    /// The merged files are the two passes of a one-sided scanner (#2298): the fronts, then the backs with the last sheet
+    /// first. Their pages take turns. Exactly two files with as many pages; no source bookmarks or blank pages between.
+    /// </summary>
+    public bool InterleaveBacks { get; set; }
 
     /// <summary>Fit every merged page to one paper size after input conversions and before PDF finishing.</summary>
     public bool NormalizeMergePaper { get; set; }
@@ -1794,6 +1835,25 @@ public sealed class PdfOptions
     /// <summary>"1 / 5" at the bottom of every page of a PDF.</summary>
     public bool PageNumbers { get; set; }
 
+    /// <summary>The most characters of each header and footer text.</summary>
+    public const int MaxMarginText = 100;
+
+    /// <summary>
+    /// Small text at the top and bottom of every page of a PDF (#2298); empty for none. <c>{page}</c>, <c>{pages}</c>,
+    /// <c>{date}</c> and <c>{file}</c> are filled in.
+    /// </summary>
+    public string HeaderLeft { get; set; } = "";
+    public string HeaderCenter { get; set; } = "";
+    public string HeaderRight { get; set; } = "";
+    public string FooterLeft { get; set; } = "";
+    public string FooterCenter { get; set; } = "";
+    public string FooterRight { get; set; } = "";
+
+    /// <summary>A header or footer text is set.</summary>
+    [JsonIgnore]
+    public bool HasMarginText =>
+        !string.IsNullOrWhiteSpace(HeaderLeft + HeaderCenter + HeaderRight + FooterLeft + FooterCenter + FooterRight);
+
     /// <summary>
     /// A password the PDF opens with (AES-256); empty for none. Saved with the preset in the settings file, like the
     /// rest of it.
@@ -1807,11 +1867,11 @@ public sealed class PdfOptions
     public bool PasswordLeftOut { get; set; }
 
     /// <summary>
-    /// A PDF this preset writes is cleaned up, or gets a watermark, page numbers or a password
+    /// A PDF this preset writes is cleaned up, or gets a watermark, page numbers, a header, a footer or a password
     /// (<see cref="Conversion.IPdfFinisher"/>).
     /// </summary>
     [JsonIgnore]
-    public bool FinishesPdf => CleanUp || !string.IsNullOrWhiteSpace(Watermark) || PageNumbers || Password.Length > 0 || PasswordLeftOut;
+    public bool FinishesPdf => CleanUp || !string.IsNullOrWhiteSpace(Watermark) || PageNumbers || HasMarginText || Password.Length > 0 || PasswordLeftOut;
 
     /// <summary>Formats text read from scans can go into (<see cref="Ocr"/>): those Filee writes from a PDF's text itself.</summary>
     public static readonly IReadOnlyList<string> OcrTargets = ["pdf", "docx", "txt", "md", "hwpx"];
@@ -2001,6 +2061,12 @@ public sealed class MediaOptions
     /// </summary>
     public bool ReadPictureSubtitles { get; set; } = true;
 
+    /// <summary>
+    /// What an HDR video (a phone's HLG or Dolby Vision, HDR10) becomes in a video target (#2090). Automatic for
+    /// presets saved before it existed: written as H.264 or VP9, HDR looked grey and pale.
+    /// </summary>
+    public HdrVideo HdrVideo { get; set; }
+
     /// <summary>Picture formats a video's frames can be saved as (<see cref="SaveEveryFrame"/>).</summary>
     public static readonly IReadOnlyList<string> FrameTargets = ["png", "jpg"];
 
@@ -2174,6 +2240,15 @@ public sealed class MediaOptions
     /// <summary>Video targets a numbered image sequence can be encoded into (<see cref="FrameSequence"/>).</summary>
     public static readonly IReadOnlyList<string> FrameSequenceTargets = ["mp4", "mov", "mkv", "webm"];
 
+    /// <summary>Video targets a picture + audio pair can be encoded into (<see cref="PictureAudioVideo"/>).</summary>
+    public static readonly IReadOnlyList<string> PictureAudioVideoTargets = ["mp4", "mov", "mkv", "webm"];
+
+    /// <summary>
+    /// Video target (<see cref="PictureAudioVideoTargets"/>): exactly one picture and one audio file are combined
+    /// into one video matching the audio's length (#2562).
+    /// </summary>
+    public bool PictureAudioVideo { get; set; }
+
     /// <summary>
     /// Video target (<see cref="FrameSequenceTargets"/>): dropped numbered images are grouped into sequences by folder,
     /// prefix and extension, sorted numerically, and encoded into one video per sequence at
@@ -2279,6 +2354,7 @@ public sealed class MediaOptions
         || VideoCrop.Crops(CropFrame)
         || MediaCodecs.Effective(target.ToLowerInvariant(), VideoCodec) != VideoCodec.Default
         || TurnUpright
+        || HdrVideo == HdrVideo.AlwaysSdr
         || RemoveMetadata
         || Splits
         || Clip is { Parts.Count: > 0 };
@@ -2322,6 +2398,20 @@ public enum VideoCodec
     HapAlpha,
     /// <summary>HAP Q (DXT5-YCoCg, MOV): higher picture quality than HAP, larger files.</summary>
     HapQ,
+}
+
+/// <summary>What an HDR video becomes in a video target (<see cref="MediaOptions.HdrVideo"/>).</summary>
+public enum HdrVideo
+{
+    /// <summary>
+    /// SDR where the video is encoded in any codec but HEVC and AV1, the two Filee writes HDR in, and in these too for
+    /// a join of clips that don't all have the same HDR.
+    /// </summary>
+    Automatic,
+    /// <summary>SDR everywhere, also where the video could have been copied.</summary>
+    AlwaysSdr,
+    /// <summary>The colours as they are, however they are written.</summary>
+    KeepHdr,
 }
 
 /// <summary>Audio codec of an audio target. <see cref="Default"/> is the target's usual codec (AAC for M4A, ...).</summary>

@@ -28,6 +28,7 @@ internal static partial class SliceIcons
         ("package-variant", "M2,10.96C1.5,10.68 1.35,10.07 1.63,9.59L3.13,7C3.24,6.8 3.41,6.66 3.6,6.58L11.43,2.18C11.59,2.06 11.79,2 12,2C12.21,2 12.41,2.06 12.57,2.18L20.47,6.62C20.66,6.72 20.82,6.88 20.91,7.08L22.36,9.6C22.64,10.08 22.47,10.69 22,10.96L21,11.54V16.5C21,16.88 20.79,17.21 20.47,17.38L12.57,21.82C12.41,21.94 12.21,22 12,22C11.79,22 11.59,21.94 11.43,21.82L3.53,17.38C3.21,17.21 3,16.88 3,16.5V10.96C2.7,11.13 2.32,11.14 2,10.96M12,4.15V4.15L12,10.85V10.85L17.96,7.5L12,4.15M5,15.91L11,19.29V12.58L5,9.21V15.91M19,15.91V12.69L14,15.59C13.67,15.77 13.3,15.76 13,15.6V19.29L19,15.91M13.85,13.36L20.13,9.73L19.55,8.72L13.27,12.35L13.85,13.36Z", "package extract unzip open archive"),
         ("zip-box-outline", "M12 17V15H14V17H12M14 13V11H12V13H14M14 9V7H12V9H14M10 11H12V9H10V11M10 15H12V13H10V15M21 5V19C21 20.1 20.1 21 19 21H5C3.9 21 3 20.1 3 19V5C3 3.9 3.9 3 5 3H19C20.1 3 21 3.9 21 5M19 5H12V7H10V5H5V19H19V5Z", "zip archive compress"),
         ("archive-outline", "M20 21H4V10H6V19H18V10H20V21M3 3H21V9H3V3M9.5 11H14.5C14.78 11 15 11.22 15 11.5V13H9V11.5C9 11.22 9.22 11 9.5 11M5 5V7H19V5H5Z", "archive"),
+        ("disc", "M12,14C10.89,14 10,13.1 10,12C10,10.89 10.89,10 12,10C13.11,10 14,10.89 14,12A2,2 0 0,1 12,14M12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20A8,8 0 0,0 20,12A8,8 0 0,0 12,4Z", "disc disk iso cd dvd optical"),
         ("image-outline", "M19,19H5V5H19M19,3H5A2,2 0 0,0 3,5V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V5A2,2 0 0,0 19,3M13.96,12.29L11.21,15.83L9.25,13.47L6.5,17H17.5L13.96,12.29Z", "image"),
         ("image-multiple-outline", "M21,17H7V3H21M21,1H7A2,2 0 0,0 5,3V17A2,2 0 0,0 7,19H21A2,2 0 0,0 23,17V3A2,2 0 0,0 21,1M3,5H1V21A2,2 0 0,0 3,23H19V21H3M15.96,10.29L13.21,13.83L11.25,11.47L8.5,15H19.5L15.96,10.29Z", "image multiple merge pictures photos gallery"),
         ("image-edit-outline", "M22.7 14.3L21.7 15.3L19.7 13.3L20.7 12.3C20.8 12.2 20.9 12.1 21.1 12.1C21.2 12.1 21.4 12.2 21.5 12.3L22.8 13.6C22.9 13.8 22.9 14.1 22.7 14.3M13 19.9V22H15.1L21.2 15.9L19.2 13.9L13 19.9M11.21 15.83L9.25 13.47L6.5 17H13.12L15.66 14.55L13.96 12.29L11.21 15.83M11 19.9V19.05L11.05 19H5V5H19V11.31L21 9.38V5C21 3.9 20.11 3 19 3H5C3.9 3 3 3.9 3 5V19C3 20.11 3.9 21 5 21H11V19.9Z", "image edit picture adjust"),
@@ -81,6 +82,7 @@ internal static partial class SliceIcons
         ("content-cut", "M19,3L13,9L15,11L22,4V3M12,12.5A0.5,0.5 0 0,1 11.5,12A0.5,0.5 0 0,1 12,11.5A0.5,0.5 0 0,1 12.5,12A0.5,0.5 0 0,1 12,12.5M6,20A2,2 0 0,1 4,18C4,16.89 4.9,16 6,16A2,2 0 0,1 8,18C8,19.11 7.1,20 6,20M6,8A2,2 0 0,1 4,6C4,4.89 4.9,4 6,4A2,2 0 0,1 8,6C8,7.11 7.1,8 6,8M9.64,7.64C9.87,7.14 10,6.59 10,6A4,4 0 0,0 6,2A4,4 0 0,0 2,6A4,4 0 0,0 6,10C6.59,10 7.14,9.87 7.64,9.64L10,12L7.64,14.36C7.14,14.13 6.59,14 6,14A4,4 0 0,0 2,18A4,4 0 0,0 6,22A4,4 0 0,0 10,18C10,17.41 9.87,16.86 9.64,16.36L12,14L19,21H22V20L9.64,7.64Z", "content cut scissors clip trim"),
         ("play-circle-outline", "M12,20C7.59,20 4,16.41 4,12C4,7.59 7.59,4 12,4C16.41,4 20,7.59 20,12C20,16.41 16.41,20 12,20M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M10,16.5L16,12L10,7.5V16.5Z", "play circle"),
         ("music-note-outline", "M12 3V13.55A4 4 0 1 0 14 17V7H18V3M10 19A2 2 0 1 1 12 17A2 2 0 0 1 10 19Z", "music note"),
+        ("album", "M12,11A1,1 0 0,0 11,12A1,1 0 0,0 12,13A1,1 0 0,0 13,12A1,1 0 0,0 12,11M12,16.5C9.5,16.5 7.5,14.5 7.5,12C7.5,9.5 9.5,7.5 12,7.5C14.5,7.5 16.5,9.5 16.5,12C16.5,14.5 14.5,16.5 12,16.5M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2Z", "album cover record disc"),
         ("playlist-music-outline", "M15,6V8H3V6H15M15,10V12H3V10H15M3,16V14H11V16H3M17,6H22V8H19V17A3,3 0 0,1 16,20A3,3 0 0,1 13,17A3,3 0 0,1 16,14C16.35,14 16.69,14.07 17,14.18V6M16,16A1,1 0 0,0 15,17A1,1 0 0,0 16,18A1,1 0 0,0 17,17A1,1 0 0,0 16,16Z", "playlist music merge audio songs"),
         ("microphone-outline", "M17.3,11C17.3,14 14.76,16.1 12,16.1C9.24,16.1 6.7,14 6.7,11H5C5,14.41 7.72,17.23 11,17.72V21H13V17.72C16.28,17.23 19,14.41 19,11M10.8,4.9C10.8,4.24 11.34,3.7 12,3.7C12.66,3.7 13.2,4.24 13.2,4.9L13.19,11.1C13.19,11.76 12.66,12.3 12,12.3C11.34,12.3 10.8,11.76 10.8,11.1M12,14A3,3 0 0,0 15,11V5A3,3 0 0,0 12,2A3,3 0 0,0 9,5V11A3,3 0 0,0 12,14Z", "microphone"),
         ("volume-high", "M14,3.23V5.29C16.89,6.15 19,8.83 19,12C19,15.17 16.89,17.84 14,18.7V20.77C18,19.86 21,16.28 21,12C21,7.72 18,4.14 14,3.23M16.5,12C16.5,10.23 15.5,8.71 14,7.97V16C15.5,15.29 16.5,13.76 16.5,12M3,9V15H7L12,20V4L7,9H3Z", "volume high"),
@@ -133,11 +135,11 @@ internal static partial class SliceIcons
     /// <summary>The icon picker's groups, in order; an icon can be in more than one.</summary>
     private static readonly (SliceIconCategory Category, string[] Keys)[] CategoryData =
     [
-        (SliceIconCategory.FilesAndFolders, ["file-outline", "file-multiple-outline", "file-plus-outline", "file-swap-outline", "file-document-outline", "file-document-edit-outline", "file-image-outline", "file-pdf-box", "file-video-outline", "file-music-outline", "file-table-outline", "file-presentation-box", "text-box-outline", "folder-outline", "folder-move-outline", "folder-open-outline", "folder-zip-outline", "package-variant", "zip-box-outline", "archive-outline"]),
+        (SliceIconCategory.FilesAndFolders, ["file-outline", "file-multiple-outline", "file-plus-outline", "file-swap-outline", "file-document-outline", "file-document-edit-outline", "file-image-outline", "file-pdf-box", "file-video-outline", "file-music-outline", "file-table-outline", "file-presentation-box", "text-box-outline", "folder-outline", "folder-move-outline", "folder-open-outline", "folder-zip-outline", "package-variant", "zip-box-outline", "archive-outline", "disc"]),
         (SliceIconCategory.Pictures, ["image-outline", "image-multiple-outline", "image-edit-outline", "image-filter-black-white", "image-filter-vintage", "auto-fix", "blur", "palette-outline", "brush-outline", "eyedropper-variant", "contrast-circle", "brightness-6", "water-outline", "sticker-outline", "image-frame", "camera-outline", "camera-iris"]),
         (SliceIconCategory.CropAndTransform, ["crop", "crop-free", "crop-square", "crop-landscape", "crop-portrait", "resize", "aspect-ratio", "arrow-expand-all", "arrow-collapse-all", "rotate-left", "rotate-right", "rotate-360", "flip-horizontal", "flip-vertical", "fit-to-page-outline", "vector-square", "vector-curve", "draw"]),
         (SliceIconCategory.PdfAndPages, ["file-pdf-box", "call-merge", "call-split", "view-sequential-outline", "text-recognition", "presentation", "book-open-variant", "book-open-page-variant-outline", "printer-outline", "pencil-outline", "signature-freehand"]),
-        (SliceIconCategory.VideoAndAudio, ["video-outline", "movie-open-outline", "filmstrip", "filmstrip-box-multiple", "motion-play-outline", "content-cut", "play-circle-outline", "music-note-outline", "playlist-music-outline", "microphone-outline", "volume-high", "volume-off", "headphones", "subtitles-outline", "speedometer"]),
+        (SliceIconCategory.VideoAndAudio, ["video-outline", "movie-open-outline", "filmstrip", "filmstrip-box-multiple", "motion-play-outline", "content-cut", "play-circle-outline", "music-note-outline", "album", "playlist-music-outline", "microphone-outline", "volume-high", "volume-off", "headphones", "subtitles-outline", "speedometer"]),
         (SliceIconCategory.TextAndData, ["format-text", "format-font", "code-json", "code-braces", "language-markdown-outline", "language-html5", "translate", "tag-outline", "tag-remove-outline", "card-account-details-outline", "calendar-month-outline", "email-outline"]),
         (SliceIconCategory.ShareAndMove, ["share-variant-outline", "content-copy", "content-paste", "link-variant", "console", "send-outline", "cloud-upload-outline", "download-outline", "upload-outline", "export-variant"]),
         (SliceIconCategory.General, ["lightning-bolt-outline", "star-outline", "heart-outline", "bookmark-outline", "flag-outline", "check-circle-outline", "cog-outline", "magnify", "eye-outline", "lock-outline", "shield-outline", "clock-outline", "delete-outline", "sync", "map-marker-outline", "cube-outline", "drawing", "application-outline"]),
@@ -165,6 +167,7 @@ internal static partial class SliceIcons
         ["pdf-rotate-left"] = "rotate-left",
         ["pdf-rotate-right"] = "rotate-right",
         ["pdf-edit"] = "pencil-outline",
+        ["embroidery-formats"] = "folder-outline",
         ["rotate-left"] = "rotate-left",
         ["rotate-right"] = "rotate-right",
         ["rotate-180"] = "rotate-360",
@@ -191,6 +194,7 @@ internal static partial class SliceIcons
         ["compress-video"] = "arrow-collapse-all",
         ["video-from-images"] = "movie-open-outline",
         ["frames-to-video"] = "filmstrip",
+        ["picture-audio-video"] = "file-video-outline",
         ["extract-audio"] = "music-note-outline",
         ["merge-videos"] = "filmstrip-box-multiple",
         ["compress-audio"] = "arrow-collapse-all",
@@ -208,6 +212,7 @@ internal static partial class SliceIcons
         ["tool-metadata"] = "tag-outline",
         ["tool-upscale"] = "arrow-expand-all",
         ["tool-shift-dates"] = "clock-outline",
+        ["tool-cover-art"] = "album",
         ["pdf-nup"] = "book-open-variant",
         ["crop-video"] = "crop-landscape",
     };

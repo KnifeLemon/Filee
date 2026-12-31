@@ -69,7 +69,7 @@ public partial class BackFaceTests
             "tool-pdf-crop", "pdf-rotate-left", "pdf-rotate-right",
             "tool-pdf-pages", "pdf-split", "tool-pdf-add",
         ], edit.SubPresetIds);
-        Assert.Equal(Preset.MaxSubPresets, edit.SubPresetIds.Count);
+        Assert.Equal(6, edit.SubPresetIds.Count);
         Assert.All(edit.SubPresetIds, id => Assert.False(presets[id].IsGroup));
         Assert.All(edit.SubPresetIds.Where(id => id.StartsWith("tool-pdf-")), id => Assert.True(presets[id].IsTool));
     }
@@ -162,6 +162,7 @@ public partial class BackFaceTests
         using var dir = new TempDir();
         var store = NewStore(dir);
         Profile(store, "images").PresetIds = ["to-webp", "to-png"];
+        Profile(store, "mixed").PresetIds = [.. Schema58("mixed").PresetIds];
         store.Profiles.Insert(0, new ToolbarProfile { Id = "mine", Name = "Mine", Extensions = ["xyz"], PresetIds = ["to-pdf"] });
         store.SaveLibrary();
         store.SaveSettings();
@@ -203,9 +204,9 @@ public partial class BackFaceTests
         var back = NewStore(dir);
 
         // A new library: its fronts are still the new ones, so its new back faces return (the PDF back keeps split and
-        // merge, the images back half size and the image editor). Presentations, CAD and mixed have the same front in
-        // both layouts and text the front of a Filee 1.0.1 library after schema 7: these four get the schema 58 ones.
-        string[] schema58Backs = ["presentations", "cad", "mixed", "text"];
+        // merge, the images back half size and the image editor). Presentations and CAD have the same front in
+        // both layouts and text the front of a Filee 1.0.1 library after schema 7: these three get the schema 58 ones.
+        string[] schema58Backs = ["presentations", "cad", "text"];
         Assert.Equal(BuiltInData.CreateProfiles().Select(p => p.Id), back.Profiles.Select(p => p.Id));
         foreach (var expected in BuiltInData.CreateProfiles())
         {

@@ -729,6 +729,19 @@
       </StackPanel>
     </Border>
 
+    <!-- HDR videos: converted to SDR or kept (#2090) -->
+    <Border x:Name="VideoColorCard" Classes="card" IsVisible="{Binding ShowHdrVideo}" Padding="14">
+      <StackPanel Spacing="10">
+        <TextBlock Classes="h2" Text="{DynamicResource presets.group.video_color}" />
+        <StackPanel>
+          <TextBlock Classes="label" Text="{DynamicResource presets.hdr_video}" />
+          <ComboBox x:Name="HdrVideo" ItemsSource="{Binding HdrVideos}" SelectedItem="{Binding HdrVideo}" HorizontalAlignment="Stretch"
+                    AutomationProperties.Name="{DynamicResource presets.hdr_video}" />
+          <TextBlock Classes="caption" Margin="0,4,0,0" TextWrapping="Wrap" Text="{DynamicResource presets.hdr_video_hint}" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+
     <Border Classes="card" IsVisible="{Binding ShowIso}" Padding="14">
       <StackPanel Spacing="10">
         <TextBlock Classes="h2" Text="{DynamicResource presets.iso_filesystem}" />
@@ -833,13 +846,21 @@
       <StackPanel Spacing="10">
         <TextBlock Classes="h2" Text="{DynamicResource presets.group.pdf}" />
         <CheckBox Content="{DynamicResource presets.merge}" IsChecked="{Binding Merge}" IsVisible="{Binding ShowPdfBuild}" />
-        <CheckBox x:Name="SourceBookmarks" IsChecked="{Binding SourceBookmarks}" IsVisible="{Binding ShowSourceBookmarks}">
+        <CheckBox x:Name="SourceBookmarks" IsChecked="{Binding SourceBookmarks}" IsEnabled="{Binding !InterleaveBacks}" IsVisible="{Binding ShowSourceBookmarks}">
           <TextBlock Text="{DynamicResource presets.source_bookmarks}" TextWrapping="Wrap" />
         </CheckBox>
         <CheckBox x:Name="InsertBlankPageBetweenFiles" IsChecked="{Binding InsertBlankPageBetweenFiles}"
-                  IsVisible="{Binding ShowSourceBookmarks}">
+                  IsEnabled="{Binding !InterleaveBacks}" IsVisible="{Binding ShowSourceBookmarks}">
           <TextBlock Text="{DynamicResource presets.blank_page_between_files}" TextWrapping="Wrap" />
         </CheckBox>
+        <!-- Two passes of a one-sided scanner (#2298) -->
+        <StackPanel Spacing="2" IsVisible="{Binding ShowSourceBookmarks}">
+          <CheckBox x:Name="InterleaveBacks" IsChecked="{Binding InterleaveBacks}">
+            <TextBlock Text="{DynamicResource presets.interleave_backs}" TextWrapping="Wrap" />
+          </CheckBox>
+          <TextBlock Classes="caption" TextWrapping="Wrap" Margin="28,0,0,0" Text="{DynamicResource presets.interleave_backs_hint}"
+                     IsVisible="{Binding InterleaveBacks}" />
+        </StackPanel>
         <StackPanel Spacing="2" IsVisible="{Binding ShowMergePaper}">
           <CheckBox x:Name="NormalizeMergePaper" IsChecked="{Binding NormalizeMergePaper}"
                     AutomationProperties.Name="{DynamicResource presets.normalize_merge_paper}">
@@ -923,7 +944,7 @@
           </StackPanel>
           <StackPanel IsVisible="{Binding ShowSheets}" Margin="0,0,12,10">
             <TextBlock Classes="label" Text="{DynamicResource presets.pages_per_sheet}" />
-            <ComboBox ItemsSource="{Binding SheetLayouts}" SelectedItem="{Binding PagesPerSheet}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.pages_per_sheet}" />
+            <ComboBox ItemsSource="{Binding SheetLayouts}" SelectedItem="{Binding PagesPerSheet}" IsEnabled="{Binding !IsBooklet}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.pages_per_sheet}" />
           </StackPanel>
           <StackPanel IsVisible="{Binding ShowSheets}" Margin="0,0,12,10">
             <TextBlock Classes="label" Text="{DynamicResource presets.sheet_paper}" />
@@ -931,7 +952,7 @@
           </StackPanel>
           <StackPanel IsVisible="{Binding ShowSheets}" Margin="0,0,12,10">
             <TextBlock Classes="label" Text="{DynamicResource presets.sheet_orientation}" />
-            <ComboBox ItemsSource="{Binding SheetOrientations}" SelectedItem="{Binding SheetOrientation}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.sheet_orientation}" />
+            <ComboBox ItemsSource="{Binding SheetOrientations}" SelectedItem="{Binding SheetOrientation}" IsEnabled="{Binding !IsBooklet}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.sheet_orientation}" />
           </StackPanel>
           <StackPanel IsVisible="{Binding ShowSheets}" Margin="0,0,12,10">
             <TextBlock Classes="label" Text="{DynamicResource presets.sheet_order}" />
@@ -976,9 +997,10 @@
                      IsEnabled="{Binding !PdfA}" AutomationProperties.Name="{DynamicResource presets.pdf_password}" />
           </StackPanel>
         </WrapPanel>
+        <TextBlock x:Name="BookletHint" Classes="caption" TextWrapping="Wrap" Text="{DynamicResource presets.sheet_booklet_hint}" IsVisible="{Binding ShowBookletHint}" />
         <!-- PDF → PDF: make the file smaller (the level itself is one of the fields above) -->
         <StackPanel Spacing="2" IsVisible="{Binding ShowPdfCompression}">
-          <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource presets.pdf_compression_hint}" />
+          <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding PdfCompressionHint}" />
           <!-- #1353: a small window asks for the level of the PDFs dropped on the donut, with the size they come to. -->
           <StackPanel Spacing="2" Margin="0,6,0,0" IsVisible="{Binding ShowAskCompressionPdf}">
             <CheckBox x:Name="AskCompressionPdf" Content="{DynamicResource presets.ask_compression}" IsChecked="{Binding AskCompression}" />
@@ -1001,6 +1023,32 @@
         </StackPanel>
         <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource presets.ask_pages_hint}" IsVisible="{Binding ShowAskPagesHint}" />
         <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource presets.pdf_password_hint}" IsVisible="{Binding ShowPdfBuild}" />
+        <!-- PDF: a text at the left, centre and right of the top and the bottom of every page (#2298) -->
+        <StackPanel x:Name="PdfMarginTexts" Spacing="2" Margin="0,0,0,6" IsVisible="{Binding ShowPdfBuild}">
+          <Grid ColumnDefinitions="*,8,*,8,*" RowDefinitions="Auto,Auto,Auto,Auto">
+            <TextBlock Grid.ColumnSpan="5" Classes="label" Text="{DynamicResource presets.pdf_header}" />
+            <TextBox Grid.Row="1" Grid.Column="0" Text="{Binding HeaderLeft}" MaxLength="100"
+                     PlaceholderText="{DynamicResource watermark.position.Left}" AutomationProperties.HelpText="{DynamicResource watermark.position.Left}"
+                     AutomationProperties.Name="{DynamicResource presets.pdf_header}" />
+            <TextBox Grid.Row="1" Grid.Column="2" Text="{Binding HeaderCenter}" MaxLength="100"
+                     PlaceholderText="{DynamicResource watermark.position.Centre}" AutomationProperties.HelpText="{DynamicResource watermark.position.Centre}"
+                     AutomationProperties.Name="{DynamicResource presets.pdf_header}" />
+            <TextBox Grid.Row="1" Grid.Column="4" Text="{Binding HeaderRight}" MaxLength="100"
+                     PlaceholderText="{DynamicResource watermark.position.Right}" AutomationProperties.HelpText="{DynamicResource watermark.position.Right}"
+                     AutomationProperties.Name="{DynamicResource presets.pdf_header}" />
+            <TextBlock Grid.Row="2" Grid.ColumnSpan="5" Classes="label" Margin="0,8,0,0" Text="{DynamicResource presets.pdf_footer}" />
+            <TextBox Grid.Row="3" Grid.Column="0" Text="{Binding FooterLeft}" MaxLength="100"
+                     PlaceholderText="{DynamicResource watermark.position.Left}" AutomationProperties.HelpText="{DynamicResource watermark.position.Left}"
+                     AutomationProperties.Name="{DynamicResource presets.pdf_footer}" />
+            <TextBox Grid.Row="3" Grid.Column="2" Text="{Binding FooterCenter}" MaxLength="100"
+                     PlaceholderText="{DynamicResource watermark.position.Centre}" AutomationProperties.HelpText="{DynamicResource watermark.position.Centre}"
+                     AutomationProperties.Name="{DynamicResource presets.pdf_footer}" />
+            <TextBox Grid.Row="3" Grid.Column="4" Text="{Binding FooterRight}" MaxLength="100"
+                     PlaceholderText="{DynamicResource watermark.position.Right}" AutomationProperties.HelpText="{DynamicResource watermark.position.Right}"
+                     AutomationProperties.Name="{DynamicResource presets.pdf_footer}" />
+          </Grid>
+          <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource presets.pdf_margin_text_hint}" />
+        </StackPanel>
         <!-- PDF → PDF: annotations and form fields drawn into the pages (#2140) -->
         <StackPanel Spacing="2" IsVisible="{Binding ShowPdfFlatten}">
           <CheckBox x:Name="FlattenPdf" Content="{DynamicResource presets.pdf_flatten}" IsChecked="{Binding FlattenPdf}" />
@@ -1107,6 +1155,19 @@
           </StackPanel>
         </Grid>
         <TextBlock Classes="caption" Text="{DynamicResource presets.model_mesh_quality_hint}" TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
+
+    <!-- STL, OBJ, PLY and 3DS files don't say their unit (#2303) -->
+    <Border x:Name="FileUnitCard" Classes="card" IsVisible="{Binding ShowFileUnit}" Padding="14">
+      <StackPanel Spacing="10">
+        <Grid ColumnDefinitions="*,12,*">
+          <StackPanel>
+            <TextBlock Classes="label" Text="{DynamicResource presets.file_unit}" />
+            <ComboBox ItemsSource="{Binding FileUnits}" SelectedItem="{Binding FileUnit}" HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.file_unit}" />
+          </StackPanel>
+        </Grid>
+        <TextBlock Classes="caption" Text="{DynamicResource presets.file_unit_hint}" TextWrapping="Wrap" />
       </StackPanel>
     </Border>
 

@@ -2,7 +2,8 @@
 // README's Sponsor section. They ship with each release (Assets/Sponsors/sponsors.json); nothing is downloaded.
 //
 //   "sponsors": the logo tier, { "name", "url", "logo", "logoDark" }. The logos are transparent PNGs next to the
-//               file; "logoDark" is optional, for the dark theme.
+//               file; "logoDark" is optional, for the dark theme. "gave" is optional: "device" for a sponsor who gave
+//               a product instead of money, which is said under the logo (sponsor.gave.device).
 //   "backers":  names, { "name", "url" }, "url" optional. One-time supporters who asked to be listed go here too.
 //
 // Someone added starts showing with the next release, someone whose sponsorship ended is removed in the next one.
@@ -17,7 +18,8 @@ public sealed record Supporter(
     [property: JsonPropertyName("name")] string Name,
     [property: JsonPropertyName("url")] string? Url = null,
     [property: JsonPropertyName("logo")] string? Logo = null,
-    [property: JsonPropertyName("logoDark")] string? LogoDark = null);
+    [property: JsonPropertyName("logoDark")] string? LogoDark = null,
+    [property: JsonPropertyName("gave")] string? Gave = null);
 
 public sealed record SupporterList(IReadOnlyList<Supporter> Sponsors, IReadOnlyList<Supporter> Backers)
 {

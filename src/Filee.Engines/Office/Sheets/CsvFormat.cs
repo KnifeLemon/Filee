@@ -162,20 +162,36 @@ internal static class CsvFormat
         return rows;
     }
 
-    /// <summary>The most frequent of comma, semicolon and tab outside quotes in the first lines.</summary>
+    /// <summary>The one of comma, semicolon and tab that is on the most rows at the start of the text, outside quotes,
+    /// so commas in numbers don't outweigh it. The most frequent one wins a tie.</summary>
     internal static char DetectDelimiter(string text)
     {
         var sample = text.Length > 4096 ? text[..4096] : text;
+        // A row cut in half can lack its delimiter.
+        if (sample.Length < text.Length && sample.LastIndexOfAny(['\r', '\n']) is > 0 and var end)
+            sample = sample[..end];
         var counts = new Dictionary<char, int> { [','] = 0, [';'] = 0, ['\t'] = 0 };
+        var rows = new Dictionary<char, int> { [','] = 0, [';'] = 0, ['\t'] = 0 };
+        var inRow = new HashSet<char>();
         var quoted = false;
         foreach (var ch in sample)
         {
             if (ch == '"')
+            {
                 quoted = !quoted;
+            }
+            else if (!quoted && (ch is '\r' or '\n'))
+            {
+                inRow.Clear();
+            }
             else if (!quoted && counts.ContainsKey(ch))
+            {
                 counts[ch]++;
+                if (inRow.Add(ch))
+                    rows[ch]++;
+            }
         }
-        return counts.OrderByDescending(kv => kv.Value).ThenBy(kv => kv.Key == ',' ? 0 : 1).First().Key;
+        return counts.Keys.OrderByDescending(ch => rows[ch]).ThenByDescending(ch => counts[ch]).ThenBy(ch => ch == ',' ? 0 : 1).First();
     }
 
     private static string Quote(string value, char delimiter) =>

@@ -1,6 +1,6 @@
 // Locale-dependent Excel number formats (#1795): the system long date / time ([$-F800], [$-F400]) follows the
 // system culture like Excel does, and the East Asian built-ins 27–36 / 50–58 follow the Chinese, Japanese or Korean
-// locale of the system or, failing that, of the workbook. Workbooks are built in code.
+// locale of the system or, failing that, of the workbook. Also how numbers are rounded. Workbooks are built in code.
 
 using System.Globalization;
 using Filee.Engines.Office.Sheets;
@@ -173,6 +173,32 @@ public class NumberFormatterTests(EngineFixture fx) : IClassFixture<EngineFixtur
     [InlineData("d \"de\" mmmm", 46349, "23 de November")]
     public void Formats_with_an_e_or_g_that_are_not_eras_are_unchanged(string code, double value, string expected) =>
         Assert.Equal(expected, For("ja-JP").Format(value, code));
+
+    // ───────────────────────── Rounding ─────────────────────────
+
+    // A half is rounded away from zero, on the 15 digits Excel keeps: 1.005 is 1.01, though its double is just below.
+    [Theory]
+    [InlineData("0", 2.5, "3")]
+    [InlineData("0", -0.5, "-1")]
+    [InlineData("0.00", 0.125, "0.13")]
+    [InlineData("0.00", 1.005, "1.01")]
+    [InlineData("0.00", -2.675, "-2.68")]
+    [InlineData("#,##0.00", 1234.125, "1,234.13")]
+    [InlineData("#,##0.00;(#,##0.00)", -1234.125, "(1,234.13)")]
+    [InlineData("0%", 0.285, "29%")]
+    [InlineData("0,", 12500, "13")]
+    [InlineData("0.0E+00", 1.25, "1.3E+00")]
+    [InlineData("0.00", 1.00499, "1.00")]
+    public void Numbers_are_rounded_like_excel(string code, double value, string expected) =>
+        Assert.Equal(expected, For("en-US").Format(value, code));
+
+    [Theory]
+    [InlineData("0.00;;", -1.5, "")]
+    [InlineData("0.00;;", 0, "")]
+    [InlineData("0.00E+00", 0, "0.00E+00")]
+    [InlineData("mm:ss.0", 0.999994, "59:59.5")]
+    public void Empty_sections_zero_exponents_and_fractional_seconds_are_shown_like_excel(string code, double value, string expected) =>
+        Assert.Equal(expected, For("en-US").Format(value, code));
 
     // ───────────────────────── Readers ─────────────────────────
 

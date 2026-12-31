@@ -56,7 +56,8 @@ internal static partial class MediaEncoding
         ["y4m"] = new("yuv4mpegpipe", "rawvideo", null),
         // On2 IVF container with VP9 (video only): lightweight container for VP8/VP9/AV1 bitstreams.
         ["ivf"] = new("ivf", "libvpx-vp9", null),
-        // FFmpeg's own NUT container with lossless FFV1 video and 16-bit PCM audio.
+        // FFmpeg's own NUT container with lossless FFV1 video (the source's pixel format where FFV1 supports it)
+        // and 16-bit PCM audio.
         ["nut"] = new("nut", "ffv1", "pcm_s16le"),
     };
 
@@ -358,6 +359,8 @@ internal static partial class MediaEncoding
         // MP4 or MOV longer than 29.8 minutes needs a 64-bit length, and FFmpeg says a MOV that long won't play in
         // QuickTime (at 1/120000, past 4.97 hours).
         List<string> codec = [];
+        var toSdr = ToSdr(target, options, video);
+        var encoded = toSdr ? AsSdr(video) : video;
         if (clip is null && crop is null && !info.RawStream && CanCopyVideo(target, video, options))
         {
             args.AddRange(["-c:v", "copy"]);
@@ -370,21 +373,23 @@ internal static partial class MediaEncoding
             // VA-API's device and CUDA's decoder are input options, so they go before the input. With NVDEC the pictures
             // stay on the chip (scale_cuda scales them there, transpose_cuda turns a phone's portrait video), which saves
             // the CPU the decoding itself.
-            var tenBit = HardwareVideo.TenBit(hardware.Codec, video);
-            var gpuFrames = decodeOnGpu && HardwareVideo.GpuFrames(hardware, video, crop);
+            // An HDR video that becomes SDR leaves the chip: the filters that convert it work in system memory.
+            var tenBit = HardwareVideo.TenBit(hardware.Codec, encoded);
+            var gpuFrames = decodeOnGpu && !toSdr && HardwareVideo.GpuFrames(hardware, video, crop);
             args.InsertRange(Common.Length, HardwareVideo.InputArguments(hardware, gpuFrames, video.Rotation));
-            args.AddRange(["-vf", cut + (gpuFrames ? HardwareVideo.TransposeFilter(video.Rotation) : "") + crop + (gpuFrames
+            args.AddRange(["-vf", (toSdr ? BeforeToSdr(video) : "") + cut + (gpuFrames ? HardwareVideo.TransposeFilter(video.Rotation) : "") + crop + (gpuFrames
                 ? HardwareVideo.GpuScaleFilter(options.MaxHeight, tenBit)
-                : ScaleFilter(options.MaxHeight)) + HardwareVideo.FilterSuffix(hardware, tenBit)]);
-            codec = HardwareVideo.CodecArguments(hardware, target, options.Quality, video, options.MaxHeight, gpuFrames);
+                : ScaleFilter(options.MaxHeight)) + (toSdr ? "," + ToSdrFilter(video) : "") + HardwareVideo.FilterSuffix(hardware, tenBit)]);
+            codec = HardwareVideo.CodecArguments(hardware, target, options.Quality, encoded, options.MaxHeight, gpuFrames);
         }
         else
         {
             var pal = IsPal(video.FrameRate);
-            args.AddRange(["-vf", cut + crop + (target is "vob" or "dv" ? DvdOrDvFilter(video, pal) : ScaleFilter(options.MaxHeight, hap ? 4 : 2))]);
+            args.AddRange(["-vf", (toSdr ? BeforeToSdr(video) : "") + cut + crop + (target is "vob" or "dv" ? DvdOrDvFilter(video, pal) : ScaleFilter(options.MaxHeight, hap ? 4 : 2))
+                + (toSdr ? "," + ToSdrFilter(video, rgb: hap, alpha: video.HasAlpha) : "")]);
             // Only this path keeps alpha: a still picture and an edited clip pass through format=yuv420p first (PlanStill, ClipGraphOf).
-            codec = [.. VideoCodecArguments(target, VideoEncoder(target, spec.VideoCodec!, options.VideoCodec, encoders), options.Quality, video, pal,
-                alpha: video.HasAlpha, videoCodec: effectiveCodec)];
+            codec = [.. VideoCodecArguments(target, VideoEncoder(target, spec.VideoCodec!, options.VideoCodec, encoders), options.Quality,
+                encoded, pal, alpha: video.HasAlpha, videoCodec: effectiveCodec)];
         }
         args.AddRange(codec);
         if (info.WithoutContainer && codec.Count > 0 && !codec.Contains("-r"))
@@ -665,7 +670,7 @@ internal static partial class MediaEncoding
     /// 2026 on SMPTE bars in PQ HEVC (Ubuntu's FFmpeg 6.1): levels 0-255 either way, colour kept (mean saturation
     /// 72.46 against 71.92).
     /// </summary>
-    internal static readonly string StillToneMap = LivePhotoWriter.ToneMap.Replace("format=yuv420p,", "", StringComparison.Ordinal);
+    internal static readonly string StillToneMap = ToneMapLinear() + ",zscale=t=bt709:m=bt709:r=tv,";
 
     /// <summary>
     /// The first frame shown at or after <paramref name="seconds"/>, read from <paramref name="seek"/> and through
@@ -726,13 +731,15 @@ internal static partial class MediaEncoding
     /// decode, it needs no scaling down, and the preset does not ask for a small file (Small always re-encodes; High
     /// and Balanced only describe how a video that has to be encoded anyway is encoded) or to turn a rotated video
     /// upright (<see cref="MediaOptions.TurnUpright"/>). A preset that asks for HEVC or AV1 copies only a video in
-    /// that codec (an AV1 video goes into MP4 then too).
+    /// that codec (an AV1 video goes into MP4 then too), and one that wants SDR everywhere
+    /// (<see cref="HdrVideo.AlwaysSdr"/>) copies no HDR video this FFmpeg can convert.
     /// </summary>
     internal static bool CanCopyVideo(string target, VideoStreamInfo video, MediaOptions options)
     {
         // A size limit or a set bitrate encodes the video, so its bitrate can be capped or set (ForSizeLimit, AtBitrate).
         if (options.Quality == MediaQuality.Small || options.MaxSizeMb > 0 || options.VideoBitrateKbps > 0 || options.MaxSizePercent > 0 || options.MaxHeight > 0 && video.DisplayHeight > Math.Max(16, options.MaxHeight)
             || options.TurnUpright && video.Rotation % 360 != 0
+            || MustConvertHdr(options, video)
             || video.Codec is not { } codec || !Remuxable.TryGetValue(target, out var codecs))
             return false;
         var takes = MediaCodecs.Effective(target, options.VideoCodec) switch
@@ -976,8 +983,12 @@ internal static partial class MediaEncoding
                 // YUV4MPEG2 (y4m): uncompressed 8-bit 4:2:0 frames accepted by every yuv4mpegpipe muxer and reader.
                 return ["-c:v", "rawvideo", "-pix_fmt", "yuv420p"];
             case "ffv1":
-                // Lossless archival video in NUT.
-                return ["-c:v", "ffv1", "-pix_fmt", "yuv420p"];
+                // Lossless archival video in NUT: without -pix_fmt FFmpeg keeps the source's format (10-bit, 4:2:2,
+                // 4:4:4, alpha) where FFV1 has one, and picks the closest supported format for the rest. Not for 32-bit
+                // float without alpha, which it picks and then refuses as experimental.
+                return video.PixelFormat?.Contains("f32", StringComparison.Ordinal) == true && !video.HasAlpha
+                    ? ["-c:v", "ffv1", "-pix_fmt", "yuv420p"]
+                    : ["-c:v", "ffv1"];
             default:
                 throw new NotSupportedException(codec);
         }
@@ -1349,7 +1360,7 @@ internal static partial class MediaEncoding
     /// what the codec accepts); otherwise the quality picks a bitrate or VBR level. Lossless and PCM codecs ignore
     /// both. Channel counts the codec cannot store are mixed down.
     /// </summary>
-    private static List<string> AudioCodecArguments(string target, string codec, MediaOptions options, AudioStreamInfo audio, bool inVideo)
+    internal static List<string> AudioCodecArguments(string target, string codec, MediaOptions options, AudioStreamInfo audio, bool inVideo)
     {
         var quality = options.Quality;
         var requested = options.AudioBitrateKbps;
@@ -1492,7 +1503,8 @@ internal static partial class MediaEncoding
     {
         var video = info.Video ?? throw new InvalidOperationException("The file has no video stream.");
         var quality = options.Quality;
-        var chain = GifFrames(video, options.MaxHeight, fps: Choose(quality, 15, 12, 10), maxWidth: Choose(quality, 640, 480, 320), speed);
+        var chain = GifFrames(video, options.MaxHeight, fps: Choose(quality, 15, 12, 10), maxWidth: Choose(quality, 640, 480, 320), speed,
+            alpha: video.HasAlpha);
         var palette = Path.Combine(workDirectory, $"palette-{Guid.NewGuid():N}.png");
         var colors = Choose(quality, 256, 256, 128);
         // Error diffusion looks best; ordered (Bayer) dithering compresses much better because it does not flicker.
@@ -1549,8 +1561,8 @@ internal static partial class MediaEncoding
         var quality = options.Quality;
         var lossless = image.WebpLossless;
         var chain = lossless
-            ? GifFrames(video, options.MaxHeight, fps: 30, maxWidth: 16_383, speed)
-            : GifFrames(video, options.MaxHeight, fps: Choose(quality, 20, 15, 12), maxWidth: Choose(quality, 1920, 1280, 854), speed);
+            ? GifFrames(video, options.MaxHeight, fps: 30, maxWidth: 16_383, speed, alpha: video.HasAlpha)
+            : GifFrames(video, options.MaxHeight, fps: Choose(quality, 20, 15, 12), maxWidth: Choose(quality, 1920, 1280, 854), speed, alpha: video.HasAlpha);
         // Lossless: -q:v is the effort spent on compressing (not the picture quality); 75 is a good size for the time.
         var webpQuality = lossless ? 75 : Math.Clamp(image.Quality, 1, 100);
         return
@@ -1564,15 +1576,17 @@ internal static partial class MediaEncoding
     /// <summary>
     /// Playback speed, frame rate, square pixels and size of the GIF frames (never upscaled). The speed changes the
     /// timestamps before the frame rate is taken, so a faster clip keeps the frame rate by leaving frames out, and a
-    /// slower one repeats frames where the video has too few.
+    /// slower one repeats frames where the video has too few. HDR becomes SDR (<see cref="WantsSdr"/>), with
+    /// <paramref name="alpha"/> where the format keeps transparency.
     /// </summary>
-    private static string GifFrames(VideoStreamInfo video, int maxHeight, int fps, int maxWidth, double speed)
+    private static string GifFrames(VideoStreamInfo video, int maxHeight, int fps, int maxWidth, double speed, bool alpha = false)
     {
         var height = maxHeight > 0 ? $"'min(ih,{Math.Max(16, maxHeight)})'" : "ih";
         var timing = double.IsFinite(speed) && speed is > 0 and not 1
             ? $"setpts=PTS/{speed.ToString("0.###", CultureInfo.InvariantCulture)},"
             : "";
-        return $"{timing}fps={fps},{SquarePixels(video)}scale=w='min(iw,{maxWidth})':h={height}:force_original_aspect_ratio=decrease:flags=lanczos";
+        return $"{(video.CanToneMap ? BeforeToSdr(video) : "")}{timing}fps={fps},{SquarePixels(video)}scale=w='min(iw,{maxWidth})':h={height}:force_original_aspect_ratio=decrease:flags=lanczos" +
+            (video.CanToneMap ? "," + ToSdrFilter(video, rgb: true, alpha) : "");
     }
 
     /// <summary>Images have no pixel aspect ratio: anamorphic video (DV, DVD) is stretched to square pixels first.</summary>

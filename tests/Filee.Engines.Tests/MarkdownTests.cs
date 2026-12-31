@@ -4,6 +4,7 @@
 using System.Globalization;
 using System.IO.Compression;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Filee.Core.Conversion;
 using Filee.Core.Formats;
@@ -101,6 +102,27 @@ public class MarkdownTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.DoesNotContain("**", text);
     }
 
+    [Theory]
+    [InlineData("NOTE")]
+    [InlineData("TIP")]
+    [InlineData("IMPORTANT")]
+    [InlineData("WARNING")]
+    [InlineData("CAUTION")]
+    public void Html_styles_the_alert_and_its_title_icon(string kind)
+    {
+        var dir = fx.NewFolder();
+        var html = MarkdownConverter.ToHtml($"> [!{kind}]\n> Read this.", Path.Combine(dir, "notes.md"), Path.Combine(dir, "notes.html"));
+
+        var alert = $"markdown-alert-{kind.ToLowerInvariant()}";
+        Assert.Contains($"class=\"markdown-alert {alert}\"", html);
+        Assert.Contains("class=\"markdown-alert-title\"><svg", html);
+        // The border and the title have the same colour, written out: not every program that opens HTML knows CSS variables.
+        var color = Regex.Match(html, $@"\.{alert}\{{border-left:4px solid (#[0-9a-f]{{6}});background:#").Groups[1].Value;
+        Assert.NotEmpty(color);
+        Assert.Contains($".{alert} .markdown-alert-title{{color:{color}}}", html);
+        Assert.Contains("fill:currentColor", html);
+    }
+
     [Fact]
     public async Task Txt_has_no_html_tags_from_definition_lists_figures_or_alerts()
     {
@@ -171,6 +193,30 @@ public class MarkdownTests(EngineFixture fx) : IClassFixture<EngineFixture>
 
         Assert.Equal(["1) 첫째", "2) 둘째", "a. alpha", "b. beta", "C. Gamma", "D. Delta", "ii. two", "iii. three"],
             text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+    }
+
+    [Fact]
+    public async Task Txt_indents_nested_lists_by_two_spaces_per_level()
+    {
+        var md = Path.Combine(fx.NewFolder(), "nested.md");
+        await File.WriteAllTextAsync(md, """
+            1. 설치
+            2. 로그인
+               1. 설정 열기
+                  - 계정 선택
+               2. 코드 입력
+
+               > 참고
+               > - 인용 속 항목
+            3. 다시 시작
+
+            - 항목
+            """, TestContext.Current.CancellationToken);
+
+        var text = await File.ReadAllTextAsync(await ConvertAsync(md, "txt"), TestContext.Current.CancellationToken);
+
+        Assert.Equal(["1. 설치", "2. 로그인", "  1. 설정 열기", "    계정 선택", "  2. 코드 입력", "참고", "  인용 속 항목", "3. 다시 시작", "항목"],
+            text.ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries));
     }
 
     [Fact]
@@ -553,5 +599,37 @@ public class MarkdownTests(EngineFixture fx) : IClassFixture<EngineFixture>
 
         Assert.Equal(JobState.Completed, job.State);
         Assert.Equal("한글 메모\n", await File.ReadAllTextAsync(Assert.Single(job.Outputs), TestContext.Current.CancellationToken));
+    }
+
+    // ───────────────────────── Task lists (no bullet beside checkbox) ──────────
+
+    [Fact]
+    public void Task_list_items_omit_the_list_bullet_while_keeping_checkboxes_and_plain_items()
+    {
+        var paragraphs = ReadParagraphs("""
+            - [ ] open task
+            - [x] done task
+            - plain item
+            """, fx.NewFolder());
+
+        Assert.Equal(3, paragraphs.Count);
+        Assert.False(paragraphs[0].List!.Numbered);
+        Assert.Equal("☐ open task", Text(paragraphs[0]));
+        Assert.False(paragraphs[1].List!.Numbered);
+        Assert.Equal("☑ done task", Text(paragraphs[1]));
+        Assert.True(paragraphs[2].List!.Numbered);
+        Assert.Equal("plain item", Text(paragraphs[2]));
+    }
+
+    [Fact]
+    public void Numbered_task_list_items_keep_their_numbers()
+    {
+        var paragraphs = ReadParagraphs("""
+            1. [ ] open task
+            2. [x] done task
+            """, fx.NewFolder());
+
+        Assert.Equal(["☐ open task", "☑ done task"], paragraphs.Select(Text));
+        Assert.All(paragraphs, p => Assert.True(p.List!.Numbered));
     }
 }

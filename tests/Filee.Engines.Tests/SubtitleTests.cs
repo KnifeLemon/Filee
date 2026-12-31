@@ -46,9 +46,11 @@ public class SubtitleTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [InlineData("ttml", "srt")]
     [InlineData("sub", "srt")]
     [InlineData("scc", "vtt")]
+    [InlineData("sbv", "srt")]
     [InlineData("srt", "txt")]
     [InlineData("vtt", "txt")]
     [InlineData("ass", "txt")]
+    [InlineData("sbv", "txt")]
     public void Subtitles_convert_in_one_built_in_step(string from, string to)
     {
         var route = fx.Catalog.CreatePlanner([]).Plan(from, to);
@@ -342,6 +344,89 @@ public class SubtitleTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var job = await fx.ConvertAsync([krc], new Preset { TargetFormat = "lrc" });
         Assert.True(job.State == JobState.Completed, string.Join("; ", job.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
         Assert.Equal("[00:01.00]Hello world\r\n[00:03.00]\r\n[00:03.50]Bye\r\n[00:04.50]\r\n", File.ReadAllText(job.Outputs.Single()).TrimStart('﻿'));
+    }
+
+    [Fact]
+    public void Sbv_captions_are_read()
+    {
+        var document = Read("sbv", """
+            0:00:00.599,0:00:04.160
+            >> ANNA: Welcome back
+
+            0:00:04.160,0:00:06.770
+            to our little bakery.
+            Today we bake <plain> bread & rolls
+            0:00:06.770,0:00:10.880
+
+            0:01:10.880,1:00:16.700
+            0:00:05,0:00:06 is the best part,
+            so go back to 0:00:05,0:00:06
+
+            """);
+        Assert.Equal(
+        [
+            new SubtitleCue(Ms(599), Ms(4160), ">> ANNA: Welcome back"),
+            new SubtitleCue(Ms(4160), Ms(6770), "to our little bakery.\nToday we bake <plain> bread & rolls"),
+            new SubtitleCue(Ms(70_880), Ms(3_616_700), "0:00:05,0:00:06 is the best part,\nso go back to 0:00:05,0:00:06"),
+        ], document.Cues);
+    }
+
+    [Theory]
+    [InlineData("0:00:06.60,0:00:12.679", 6600, 12679)]
+    [InlineData("00:00:00.010000,00:00:06.290000", 10, 6290)]
+    [InlineData("0:00:01,0:00:02", 1000, 2000)]
+    [InlineData(" 0:00:01.500, 0:00:02.250\t", 1500, 2250)]
+    public void Sbv_times_written_by_other_programs_are_read(string timing, int start, int end) =>
+        Assert.Equal([new SubtitleCue(Ms(start), Ms(end), "Hello")], Read("sbv", timing + "\nHello\n").Cues);
+
+    [Fact]
+    public void Sbv_cue_numbers_are_dropped_and_spoken_numbers_stay()
+    {
+        var document = Read("sbv", """
+            1
+            0:00:01.000,0:00:02.000
+            Load it from address
+            0
+            0:00:02.000,0:00:03.000
+            42
+            0:00:03.000,0:00:04.000
+            2024
+
+            4
+            0:00:04.000,0:00:05.000
+            The end
+
+            7
+            """);
+        Assert.Equal(
+        [
+            new SubtitleCue(Ms(1000), Ms(2000), "Load it from address\n0"),
+            new SubtitleCue(Ms(2000), Ms(3000), "42"),
+            new SubtitleCue(Ms(3000), Ms(4000), "2024"),
+            new SubtitleCue(Ms(4000), Ms(5000), "The end\n7"),
+        ], document.Cues);
+    }
+
+    [Fact]
+    public void Sbv_line_breaks_written_as_subviewer_does_are_read()
+    {
+        var document = Read("sbv", "0:00:01.000,0:00:02.000\n<i>First[br]second[BR]\n\nafter a blank line\n\n");
+        Assert.Equal([new SubtitleCue(Ms(1000), Ms(2000), "<i>First\nsecond\nafter a blank line</i>")], document.Cues);
+    }
+
+    [Fact]
+    public void Sbv_files_without_captions_fail_with_a_clear_message() =>
+        Assert.Contains("SBV", Assert.Throws<InvalidDataException>(() => Read("sbv", "1\n00:00:01,000 --> 00:00:02,000\nAn SRT file\n")).Message);
+
+    [Fact]
+    public async Task A_youtube_caption_file_becomes_srt()
+    {
+        var sbv = Path.Combine(fx.NewFolder(), "captions.sbv");
+        File.WriteAllText(sbv, "0:00:00.599,0:00:04.160\r\n안녕하세요\r\n둘째 줄\r\n\r\n0:00:04.160,0:00:06.770\r\nBye\r\n", new UTF8Encoding(false));
+        var job = await fx.ConvertAsync([sbv], new Preset { TargetFormat = "srt" });
+        Assert.True(job.State == JobState.Completed, string.Join("; ", job.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
+        Assert.Equal("1\r\n00:00:00,599 --> 00:00:04,160\r\n안녕하세요\r\n둘째 줄\r\n\r\n2\r\n00:00:04,160 --> 00:00:06,770\r\nBye\r\n\r\n",
+            File.ReadAllText(job.Outputs.Single()).TrimStart('\uFEFF'));
     }
 
     [Fact]

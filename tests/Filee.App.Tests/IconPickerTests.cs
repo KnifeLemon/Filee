@@ -111,4 +111,31 @@ public class IconPickerTests
         Assert.Equal(2, picked.Count);
         window.Close();
     }
+
+    [AvaloniaFact]
+    public void Disc_icon_is_searchable_and_selectable_for_iso_conversion()
+    {
+        var (vm, picked) = Make();
+
+        foreach (var term in new[] { "disc", "iso", "cd", "dvd" })
+        {
+            vm.Search = term;
+
+            var disc = Assert.Single(
+                vm.Sections.SelectMany(section => section.Icons),
+                icon => icon.Key == "disc");
+
+            Assert.NotNull(disc.Data);
+        }
+
+        vm.Search = "iso";
+
+        var selected = Assert.Single(
+            vm.Sections.SelectMany(section => section.Icons),
+            icon => icon.Key == "disc");
+
+        vm.PickCommand.Execute(selected);
+
+        Assert.Equal("disc", Assert.Single(picked));
+    }
 }

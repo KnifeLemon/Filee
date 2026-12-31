@@ -337,6 +337,58 @@ public class ComplexScriptTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal("રાષ્ટ્ર નિયમ\r\n\r\nOffice file", PlainText(path));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Actual_text_covers_dots_drawn_high_above_the_line(bool dotsFirst)
+    {
+        // Issue #1657: Nastaleeq dots have no width and sit up to 1.6 em above the line; their own text means nothing.
+        var pdf = new GlyphPdfBuilder();
+        pdf.ActualText("فر", p =>
+        {
+            if (dotsFirst)
+                p.Glyph("?", 306, 88, 0);
+            p.Glyph(">", 300, 100, 0);
+            if (!dotsFirst)
+                p.Glyph("?", 306, 88, 0);
+            p.Glyph("فر", 300, 100, 12);
+        });
+        pdf.Run(Backwards("اہم"), 282, 100, 6);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "nastaleeq-dots.pdf"));
+
+        Assert.Equal("فراہم", PlainText(path));
+    }
+
+    [Fact]
+    public void Actual_text_over_a_latin_letter_without_a_width_on_another_line_is_refused()
+    {
+        var pdf = new GlyphPdfBuilder();
+        pdf.ActualText("label", p => p.Run("FIRST", 72, 100, 6).Glyph("A", 72, 112, 0));
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "latin-lines.pdf"));
+
+        Assert.Equal("FIRST A", PlainText(path));
+    }
+
+    [Fact]
+    public void Actual_text_over_an_urdu_letter_without_a_width_on_another_line_is_refused()
+    {
+        var pdf = new GlyphPdfBuilder();
+        pdf.ActualText("عنوان", p => p.Run(Backwards("پہلی"), 300, 100, 6).Glyph("ب", 300, 145, 0));
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "urdu-lines.pdf"));
+
+        Assert.Equal("پہلی\r\n\r\nب", PlainText(path));
+    }
+
+    [Fact]
+    public void Actual_text_over_two_lines_does_not_replace_their_glyphs()
+    {
+        var pdf = new GlyphPdfBuilder();
+        pdf.ActualText("label", p => p.Run(Backwards("پہلی"), 300, 100, 6).Run(Backwards("دوسری"), 294, 115, 6));
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "two-lines.pdf"));
+
+        Assert.Equal("پہلی دوسری", PlainText(path));
+    }
+
     [Fact]
     public void Vowel_signs_drawn_before_their_consonant_follow_it()
     {
@@ -403,6 +455,384 @@ public class ComplexScriptTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Empty(paragraphs[2].Descendants(W + "rtl"));
     }
 
+    [Fact]
+    public void Letters_that_slope_down_to_the_line_stay_in_their_word()
+    {
+        // Nastaleeq (Noto Nastaliq Urdu, Gulzar, Urdu Typesetting): a word's first letters are drawn above the line.
+        // The line above is close enough for the ت to be nearer to it.
+        var pdf = new GlyphPdfBuilder();
+        RightToLeft(pdf, ["المعلومات", "موافقة"], 330, 86);
+        pdf.Run(Backwards("دستخط"), 300, 100, 6)
+            .Glyph("م", 264, 100, 6).Glyph("ی", 270, 99, 6).Glyph("س", 276, 94.5, 6).Glyph("ق", 282, 93, 6).Glyph("ت", 288, 88.5, 6).Glyph("َ", 288, 88.5, 0)
+            .Run(Backwards("منظوری"), 222, 100, 6);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "nastaleeq-slope.pdf"));
+
+        Assert.Equal("المعلومات موافقة دستخط تَقسیم منظوری", string.Join(' ', PlainText(path).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)));
+    }
+
+    [Fact]
+    public void A_tall_word_keeps_the_letters_far_above_the_line()
+    {
+        var pdf = new GlyphPdfBuilder();
+        var tall = Backwards("مستقبلین");
+        for (var i = 0; i < tall.Length; i++)
+            pdf.Glyph(tall[i].ToString(), 252 + 6 * i, 100 - 4 * i, 6);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "tall-word.pdf"));
+
+        Assert.Equal("مستقبلین", PlainText(path));
+    }
+
+    [Fact]
+    public void A_page_with_sloping_letters_is_not_turned_around()
+    {
+        // A ے that reaches back under its word comes out before the letter it follows, as if the word stood backwards.
+        var pdf = new GlyphPdfBuilder();
+        RightToLeft(pdf, ["ےک", "ےہ", "ےس"], 330, 100);
+        pdf.Glyph("ر", 240, 100, 6).Glyph("پ", 246, 94, 6);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "slope-direction.pdf"));
+
+        Assert.Equal("ےک ےہ ےس پر", PlainText(path));
+    }
+
+    [Fact]
+    public void A_sloping_word_leaves_hebrew_drawn_in_reading_order_as_it_is()
+    {
+        var pdf = new GlyphPdfBuilder();
+        var x = 72.0;
+        foreach (var word in "מרכז הספורט בירושלים הפתוח".Split(' '))
+        {
+            pdf.Run(word, x, 100, 6);
+            x += (word.Length + 1) * 6;
+        }
+        pdf.Glyph("م", 240, 200, 6).Glyph("ت", 246, 195, 6);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "slope-hebrew.pdf"));
+
+        Assert.Equal("מרכז הספורט בירושלים הפתוח\r\n\r\nتم", PlainText(path));
+    }
+
+    [Fact]
+    public void A_letter_a_hair_above_the_line_does_not_turn_a_page_drawn_in_reading_order_around()
+    {
+        var pdf = new GlyphPdfBuilder();
+        pdf.Run("البطولة", 72, 100, 6).Glyph("ا", 120, 100, 6).Glyph("ل", 126, 99.9, 6).Run("مفتوحة", 132, 100, 6);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "forward-rounding.pdf"));
+
+        Assert.Equal("البطولة المفتوحة", PlainText(path));
+    }
+
+    [Theory]
+    [InlineData("نعم", "لا", 2)]
+    [InlineData("دبي", "الشارقة", 1)]
+    [InlineData("כן", "לא", 0)] // only Arabic script slopes
+    public void Two_labels_at_different_heights_stay_apart(string lower, string upper, double gap)
+    {
+        var pdf = new GlyphPdfBuilder();
+        pdf.Run(Backwards(lower), 230, 100, 6).Run(Backwards(upper), 230 + 6 * lower.Length + gap, 91, 6);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "labels.pdf"));
+
+        Assert.Equal(new[] { lower, upper }.Order(), PlainText(path).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Order());
+    }
+
+    [Fact]
+    public void A_label_whose_ink_is_all_above_another_one_stays_apart()
+    {
+        // The labels of two points; the أ has no gap of its own before its ink.
+        var pdf = new GlyphPdfBuilder();
+        pdf.Clear("ب", 200, 100, 12).Glyph("أ", 213, 91, 3);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "labels-points.pdf"));
+
+        Assert.Equal(new[] { "أ", "ب" }.Order(), PlainText(path).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Order());
+    }
+
+    [Fact]
+    public void Spaced_letters_that_slope_stay_in_their_word()
+    {
+        var pdf = new GlyphPdfBuilder();
+        pdf.Glyph("ت", 240, 100, 12).Glyph("ح", 253, 95, 12).Glyph("ت", 266, 90, 12);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "spaced-slope.pdf"));
+
+        Assert.Equal("تحت", PlainText(path));
+    }
+
+    [Fact]
+    public void A_label_a_little_above_the_end_of_another_one_stays_apart()
+    {
+        var pdf = new GlyphPdfBuilder();
+        pdf.Run(Backwards("دبي"), 230, 100, 6).Run(Backwards("الشارقة"), 249, 95, 6);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "labels-close.pdf"));
+
+        Assert.Equal("الشارقة دبي", PlainText(path));
+    }
+
+    [Fact]
+    public void A_label_of_one_glyph_above_the_end_of_another_one_stays_apart()
+    {
+        // لا is one glyph: no next letter tells that it stands level, only the gap before its ink.
+        var pdf = new GlyphPdfBuilder();
+        pdf.Run(Backwards("نعم"), 230, 100, 12).Clear("لا", 266, 91, 12);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "labels-glyph.pdf"));
+
+        Assert.Equal(new[] { "نعم", "لا" }.Order(), PlainText(path).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Order());
+    }
+
+    [Theory]
+    [InlineData("سلام", 0)]
+    [InlineData("م", 5)] // a word that slopes
+    public void A_mark_drawn_before_its_letter_does_not_go_to_the_word_before_it(string word, double rise)
+    {
+        var pdf = new GlyphPdfBuilder();
+        pdf.Run(Backwards(word), 276, 105, 6).Glyph("ت", 276 + 6 * word.Length, 105 - rise, 6).Glyph("َ", 290, 160, 0).Glyph("ب", 290, 160, 6);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "mark-first.pdf"));
+
+        Assert.Equal("ت" + word + "\r\n\r\nبَ", PlainText(path));
+    }
+
+    [Theory]
+    [InlineData(88)]
+    [InlineData(91)]
+    [InlineData(109)]
+    [InlineData(112)]
+    public void A_short_line_close_to_a_long_one_stays_a_line(double y)
+    {
+        var pdf = new GlyphPdfBuilder();
+        pdf.Run(Backwards("ہے"), 318, y, 6);
+        RightToLeft(pdf, ["دستخط", "منظوری", "تقسیم"], 330, 100);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "close-lines.pdf"));
+
+        var words = PlainText(path).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(y < 100 ? ["ہے", "دستخط", "منظوری", "تقسیم"] : ["دستخط", "منظوری", "تقسیم", "ہے"], words);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(3)]
+    public void Urdu_words_that_touch_stay_apart_at_a_space_glyph(double spaceWidth)
+    {
+        // Nastaleeq spaces may have no advance, or overlap the words on both sides (3 points is 0.25 em).
+        var pdf = new GlyphPdfBuilder();
+        pdf.Run(Backwards("پر"), 300, 100, 6)
+            .Glyph(" ", 300 - spaceWidth / 2, 100, spaceWidth)
+            .Run(Backwards("دستخط"), 270, 100, 6);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "urdu-space.pdf"));
+
+        Assert.Equal("پر دستخط", PlainText(path));
+    }
+
+    [Fact]
+    public void A_very_long_row_of_urdu_words_is_read_quickly()
+    {
+        var pdf = new GlyphPdfBuilder();
+        const int words = 12_000;
+        for (var i = 0; i < words; i++)
+            pdf.Run(Backwards("پر"), 12 * (words - i), 100, 6).Glyph(" ", 12 * (words - i), 100, 0);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "urdu-long-row.pdf"));
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var text = PlainText(path);
+        Assert.Equal(words, text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Count(w => w == "پر"));
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(60), $"{watch.Elapsed}");
+    }
+
+    [Fact]
+    public void A_separately_drawn_full_stop_joins_its_word_without_a_space_glyph()
+    {
+        var pdf = new GlyphPdfBuilder();
+        pdf.Run(Backwards("دستخط"), 300, 100, 6).Glyph(".", 294, 100, 6);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "urdu-stop.pdf"));
+
+        Assert.Equal("دستخط.", PlainText(path));
+    }
+
+    [Fact]
+    public void A_suffix_drawn_before_its_prefix_joins_without_a_space_glyph()
+    {
+        var pdf = new GlyphPdfBuilder();
+        RightToLeft(pdf, ["شعبہ", "مالی"], 420, 100);
+        pdf.Run("ance", 324, 100, 6).Run("Fin", 306, 100, 6);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "urdu-suffix.pdf"));
+
+        Assert.Equal("شعبہ مالی Finance", PlainText(path));
+    }
+
+    [Fact]
+    public void A_space_between_overlapping_clusters_keeps_only_the_nearest_boundary()
+    {
+        // The fatha on ں reaches across و. The space belongs between و and پر, leaving و and ں joined.
+        var pdf = new GlyphPdfBuilder();
+        pdf.Run(Backwards("پر"), 300.6, 100, 6)
+            .Glyph(" ", 300.6, 100, 0)
+            .Glyph("و", 300, 100, 0.6)
+            .Glyph("ں", 294, 100, 6)
+            .Glyph("َ", 299.8, 100, 1);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "urdu-overlap.pdf"));
+
+        Assert.Equal("پر وںَ", PlainText(path));
+    }
+
+    [Fact]
+    public void A_wide_mark_does_not_move_the_space_to_the_next_boundary()
+    {
+        var pdf = new GlyphPdfBuilder();
+        pdf.Run(Backwards("پر"), 300.6, 100, 6)
+            .Glyph(" ", 300.6, 100, 0)
+            .Glyph("و", 300, 100, 0.48)
+            .Glyph("ں", 294, 100, 6)
+            .Glyph("َ", 299.8, 100, 1.4);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "urdu-wide-mark.pdf"));
+
+        Assert.Equal("پر وںَ", PlainText(path));
+    }
+
+    [Fact]
+    public void Words_a_space_sets_free_do_not_turn_the_page_around()
+    {
+        // رد is a word, and also در backwards.
+        var pdf = new GlyphPdfBuilder();
+        pdf.Run(Backwards("رد"), 300, 100, 6).Glyph(" ", 300, 100, 0).Run(Backwards("عمل"), 282, 100, 6);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "urdu-direction.pdf"));
+
+        Assert.Equal("رد عمل", PlainText(path));
+    }
+
+    [Fact]
+    public void A_space_at_the_edge_of_a_gap_does_not_split_the_pieces_beside_it()
+    {
+        var pdf = new GlyphPdfBuilder();
+        pdf.Run(Backwards("پر"), 300.6, 100, 6).Glyph("و", 300, 100, 0.6).Glyph(" ", 300, 100, 0).Run(Backwards("دستخط"), 264, 100, 6);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "urdu-gap-edge.pdf"));
+
+        Assert.Equal("پرو دستخط", PlainText(path));
+    }
+
+    [Fact]
+    public void A_space_at_the_end_of_a_line_does_not_split_its_last_word()
+    {
+        var pdf = new GlyphPdfBuilder();
+        pdf.Run(Backwards("پر"), 300.6, 100, 6).Glyph("و", 300, 100, 0.6).Glyph(" ", 300, 100, 0);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "urdu-line-end.pdf"));
+
+        Assert.Equal("پرو", PlainText(path));
+    }
+
+    [Fact]
+    public void A_space_under_a_full_stop_does_not_split_the_word_before_it()
+    {
+        var pdf = new GlyphPdfBuilder();
+        pdf.Run(Backwards("دع"), 300.6, 100, 6).Glyph("ا", 300, 100, 0.6).Glyph(" ", 298, 100, 3).Glyph(".", 298, 100, 2);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "urdu-stop-after-narrow.pdf"));
+
+        Assert.Equal("دعا.", PlainText(path));
+    }
+
+    [Fact]
+    public void A_space_over_a_one_letter_word_still_splits_it_off()
+    {
+        var pdf = new GlyphPdfBuilder();
+        pdf.Run(Backwards("علم"), 300, 100, 6).Glyph(" ", 298, 100, 3).Glyph("و", 298, 100, 2)
+            .Glyph(" ", 294, 100, 4).Run(Backwards("ادب"), 276, 100, 6);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "urdu-one-letter.pdf"));
+
+        Assert.Equal("علم و ادب", PlainText(path));
+    }
+
+    [Fact]
+    public void A_space_over_a_small_sign_between_touching_words_still_splits_them()
+    {
+        var pdf = new GlyphPdfBuilder();
+        pdf.Run(Backwards("جاتا"), 302, 100, 6).Glyph("*", 300, 100, 2).Glyph(" ", 299.4, 100, 3).Run(Backwards("ہے"), 288, 100, 6);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "urdu-space-over-sign.pdf"));
+
+        Assert.Equal("جاتا* ہے", PlainText(path));
+    }
+
+    [Theory]
+    [InlineData(2, 2)]
+    [InlineData(2.4, 2)] // Arabic Typesetting
+    public void A_space_drawn_under_a_full_stop_does_not_take_it_off_its_word(double spaceWidth, double stopWidth)
+    {
+        // Word draws the space after a sentence at the full stop's own place.
+        var pdf = new GlyphPdfBuilder();
+        var end = RightToLeft(pdf, ["منظوری", "دی", "2024"], 420, 100);
+        pdf.Glyph(" ", end - stopWidth, 100, spaceWidth).Glyph(".", end - stopWidth, 100, stopWidth);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "urdu-space-under-stop.pdf"));
+
+        Assert.Equal("منظوری دی 2024.", PlainText(path));
+    }
+
+    [Fact]
+    public void A_space_glyph_with_ink_inside_a_word_leaves_it_whole()
+    {
+        // Word names the stroke before س a space: السنوي is drawn نوي, the stroke, الس.
+        var pdf = new GlyphPdfBuilder();
+        pdf.Run(Backwards("نوي"), 300, 100, 6).DrawnSpace(318, 100).Run(Backwards("الس"), 318, 100, 6);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "ink-in-word.pdf"));
+
+        Assert.Equal("السنوي", PlainText(path));
+    }
+
+    [Fact]
+    public void Words_apart_on_the_page_split_where_every_space_draws_a_box()
+    {
+        // A font without a space glyph shows its empty box instead. Drawn left to right, gaps of 2 points (a sixth of an
+        // em) don't split the words by themselves: the box has to.
+        var pdf = new GlyphPdfBuilder();
+        pdf.Run("Filee", 228, 100, 6).DrawnSpace(259, 100)
+            .Run(Backwards("السنوي"), 260, 100, 6).DrawnSpace(297, 100)
+            .Run(Backwards("التقرير"), 298, 100, 6);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "box-spaces.pdf"));
+
+        Assert.Equal("التقرير السنوي Filee", PlainText(path));
+    }
+
+    [Fact]
+    public void A_space_from_actual_text_keeps_touching_urdu_words_apart()
+    {
+        var pdf = new GlyphPdfBuilder();
+        pdf.Run(Backwards("پر"), 300, 100, 6);
+        pdf.ActualText(" ", p => p.Glyph("x", 300, 100, 0));
+        pdf.Run(Backwards("دستخط"), 270, 100, 6);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "urdu-actual-space.pdf"));
+
+        Assert.Equal("پر دستخط", PlainText(path));
+    }
+
+    [Fact]
+    public async Task Latin_and_urdu_bracket_pairs_keep_their_own_direction_in_one_paragraph()
+    {
+        var pdf = new GlyphPdfBuilder();
+        // (DDF) is drawn in Latin order. The Urdu pair's ToUnicode entries name the glyphs as drawn.
+        RightToLeft(pdf, ["یہ", "اہم", "سرکاری", "مالی", "امور", "(DDF)", "Finance", "Director", "Deputy", ")مالی(", "شعبہ", "کے", "لیے"], 523, 100);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "urdu-brackets.pdf"));
+
+        const string expected = "یہ اہم سرکاری مالی امور Deputy Director Finance (DDF) (مالی) شعبہ کے لیے";
+        Assert.Equal(expected, PlainText(path));
+
+        var job = await fx.ConvertAsync([path], new Preset { TargetFormat = "docx" });
+        Assert.Equal(JobState.Completed, job.State);
+        Assert.Equal(expected, string.Concat(Body(job.Outputs.Single()).Descendants(W + "t").Select(t => t.Value)));
+    }
+
+    [Fact]
+    public void Two_latin_groups_in_a_row_leave_an_urdu_pair_to_be_turned()
+    {
+        var pdf = new GlyphPdfBuilder();
+        RightToLeft(pdf, ["یہ", "اہم", "سرکاری", "امور", "(HR)", "(DDF)", "Finance", ")مالی(", "شعبہ"], 523, 100);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "urdu-two-groups.pdf"));
+
+        Assert.Equal("یہ اہم سرکاری امور Finance (DDF) (HR) (مالی) شعبہ", PlainText(path));
+    }
+
+    [Fact]
+    public void An_urdu_pair_around_a_latin_abbreviation_is_still_turned()
+    {
+        // The Urdu pair's ToUnicode entries name the glyphs as drawn; its second bracket stands next to (DDF).
+        var pdf = new GlyphPdfBuilder();
+        RightToLeft(pdf, ["یہ", "اہم", "سرکاری", ")مالی", "(DDF)", "(Finance", "شعبہ"], 523, 100);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "urdu-nested-brackets.pdf"));
+
+        Assert.Equal("یہ اہم سرکاری (مالی Finance (DDF)) شعبہ", PlainText(path));
+    }
+
     [Theory]
     // Issue #979, as Chrome (Skia) and LibreOffice leave them: the glyph drawn at the left of "(3)" stands for ")".
     [InlineData(")3(", "البطولة المفتوحة (3) في الرياض")]
@@ -460,6 +890,15 @@ public class ComplexScriptTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [InlineData("البطولة المفتوحة في الرياض")]
     [InlineData("قيمة الفاتورة كاملة")] // no common word: the letters that only end a word tell
     [InlineData("گزارش فروش در این شرکت به ریال")] // Persian: no ة or ى, the common words tell
+    [InlineData("یہ منصوبہ اب مکمل ہو چکا ہے اور سب لوگ بہت خوش ہیں")] // Urdu: اب is Persian با from the other side
+    [InlineData("نیا ہے")]
+    [InlineData("یہ نیا تھا")]
+    [InlineData("ماں")]
+    [InlineData("رد عمل ہے")]
+    [InlineData("موسم نم ہے")]
+    [InlineData("با تو")]
+    [InlineData("این کتاب")]
+    [InlineData("نیا ہے\nبا تو")] // an Urdu and a Persian line on one page
     [InlineData("מרכז הספורט בירושלים הפתוח")] // Hebrew: the final forms tell
     [InlineData("فريق RoboPace يضم 8 مهندسين في المدرسة")]
     public void Text_drawn_left_to_right_in_reading_order_is_not_turned_around(string text)
@@ -467,29 +906,51 @@ public class ComplexScriptTests(EngineFixture fx) : IClassFixture<EngineFixture>
         // rhwp (no right-to-left layout) draws characters left to right as they come: reading them from the right would
         // give ةلوطبلا for البطولة.
         var pdf = new GlyphPdfBuilder();
-        var x = 72.0;
-        foreach (var word in text.Split(' '))
+        var y = 100.0;
+        foreach (var line in text.Split('\n'))
         {
-            pdf.Run(word, x, 100, 6);
-            x += (word.Length + 1) * 6;
+            var x = 72.0;
+            foreach (var word in line.Split(' '))
+            {
+                pdf.Run(word, x, y, 6);
+                x += (word.Length + 1) * 6;
+            }
+            y += 60;
         }
         var path = pdf.Save(Path.Combine(fx.NewFolder(), "forward.pdf"));
 
-        Assert.Equal(text, PlainText(path));
+        Assert.Equal(text.Replace("\n", "\r\n\r\n", StringComparison.Ordinal), PlainText(path));
     }
 
     [Theory]
     [InlineData("البطولة المفتوحة في الرياض")]
     [InlineData("قيمة الفاتورة كاملة")]
     [InlineData("گزارش فروش در این شرکت به ریال")]
+    [InlineData("یہ منصوبہ اب مکمل ہو چکا ہے اور سب لوگ بہت خوش ہیں")]
+    [InlineData("نیا ہے")]
+    [InlineData("یہ نیا تھا")]
+    [InlineData("اب کام بند کرو")] // no letter that only Urdu uses
+    [InlineData("ہوم ورک")] // ورک is کرو backwards: کرو stays out of the common words
+    [InlineData("کامیون ماک")] // ماک is کام backwards: کام never counts backwards
+    [InlineData("ماں")]
+    [InlineData("رد عمل ہے")]
+    [InlineData("موسم نم ہے")]
+    [InlineData("با تو")]
+    [InlineData("این کتاب")]
+    [InlineData("نیا ہے\nبا تو")]
     [InlineData("מרכז הספורט בירושלים הפתוח")]
     public void Text_drawn_visually_is_not_taken_for_text_drawn_forward(string text)
     {
         var pdf = new GlyphPdfBuilder();
-        RightToLeft(pdf, text.Split(' '), 523, 100);
+        var y = 100.0;
+        foreach (var line in text.Split('\n'))
+        {
+            RightToLeft(pdf, line.Split(' '), 523, y);
+            y += 60;
+        }
         var path = pdf.Save(Path.Combine(fx.NewFolder(), "visual.pdf"));
 
-        Assert.Equal(text, PlainText(path));
+        Assert.Equal(text.Replace("\n", "\r\n\r\n", StringComparison.Ordinal), PlainText(path));
     }
 
     [Fact]

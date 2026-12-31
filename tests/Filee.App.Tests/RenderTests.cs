@@ -1533,6 +1533,8 @@ public class RenderTests
         Assert.True(vm.ShowPdfBuild);
         vm.Watermark = "  DRAFT ";
         vm.PageNumbers = true;
+        vm.HeaderLeft = " {file} ";
+        vm.FooterRight = "{date}";
         vm.PdfPassword = "1234";
 
         var window = new PresetEditorWindow { DataContext = vm, Height = 1400 };
@@ -1543,6 +1545,7 @@ public class RenderTests
 
         Assert.True(vm.Apply());
         Assert.Equal(("DRAFT", true, "1234"), (preset.Pdf.Watermark, preset.Pdf.PageNumbers, preset.Pdf.Password));
+        Assert.Equal(("{file}", "{date}"), (preset.Pdf.HeaderLeft, preset.Pdf.FooterRight));
         Assert.True(preset.Pdf.FinishesPdf);
 
         // Not for other targets: nothing is kept behind them.
@@ -2040,7 +2043,12 @@ public class RenderTests
         Assert.True(vm.ShowPdfCompression);
         Assert.True(vm.ShowPdfCompressionOptions);
         Assert.Equal(Filee.Core.Presets.PdfCompression.Ebook, vm.CompressionLevel.Value);
-        Assert.Equal(["None", "Screen", "Ebook", "Print"], vm.CompressionLevels.Select(c => c.Value.ToString()));
+        Assert.Equal(["None", "Screen", "Ebook", "Print", "Pages"], vm.CompressionLevels.Select(c => c.Value.ToString()));
+        // Only "Pages as pictures" loses the text, and its hint says so (#2405).
+        var hint = vm.PdfCompressionHint;
+        vm.CompressionLevel = vm.CompressionLevels[^1];
+        Assert.NotEqual(hint, vm.PdfCompressionHint);
+        vm.CompressionLevel = vm.CompressionLevels.Single(c => c.Value == Filee.Core.Presets.PdfCompression.Ebook);
         var window = new PresetEditorWindow { DataContext = vm, Height = 900 };
         window.Show();
         Pump();
@@ -2791,6 +2799,85 @@ public class RenderTests
 
         var audio = new Filee.Core.Presets.Preset { TargetFormat = "mp3", Name = "Audio", Media = { TurnUpright = true } };
         Assert.DoesNotContain(loc["presets.turn_upright"], GallerySummaries.Describe(audio, [audio], loc).Options);
+    }
+
+    [AvaloniaFact]
+    public void Preset_editor_offers_the_HDR_choice_for_video_targets_and_round_trips()
+    {
+        TestServices.EnsureInitialized("en");
+        var loc = AppHost.Get<ILocalizer>();
+        var preset = new Filee.Core.Presets.Preset { TargetFormat = "mp4", Name = "Phone" };
+        var vm = new PresetEditorViewModel(preset, loc);
+        Assert.True(vm.ShowHdrVideo);
+        Assert.Equal(Enum.GetValues<Filee.Core.Presets.HdrVideo>(), vm.HdrVideos.Select(c => c.Value));
+        Assert.Equal(Filee.Core.Presets.HdrVideo.Automatic, vm.HdrVideo.Value);
+        Assert.DoesNotContain("HDR", GallerySummaries.Describe(preset, [preset], loc).Options, StringComparison.Ordinal);
+        vm.HdrVideo = vm.HdrVideos.Single(c => c.Value == Filee.Core.Presets.HdrVideo.AlwaysSdr);
+
+        // Pictures (GIF among them) always become SDR and sounds have no colours: nothing to choose.
+        foreach (var target in new[] { "gif", "png", "mp3" })
+        {
+            vm.Target = vm.Targets.Single(t => t.Value == target);
+            Assert.False(vm.ShowHdrVideo);
+        }
+        vm.Target = vm.Targets.Single(t => t.Value == "mp4");
+
+        // A video made of pictures has no HDR to choose about.
+        foreach (var media in new[] { new Filee.Core.Presets.MediaOptions { Slideshow = true }, new Filee.Core.Presets.MediaOptions { FrameSequence = true } })
+            Assert.False(new PresetEditorViewModel(new Filee.Core.Presets.Preset { TargetFormat = "mp4", Name = "Pictures", Media = media }, loc).ShowHdrVideo);
+
+        // Parts are copied as they are, so the choice would do nothing.
+        vm.VideoOutput = vm.VideoOutputChoices.Single(c => c.Value);
+        Assert.False(vm.ShowHdrVideo);
+        vm.VideoOutput = vm.VideoOutputChoices.Single(c => !c.Value);
+        Assert.True(vm.ShowHdrVideo);
+
+        Assert.True(vm.Apply());
+        Assert.Equal(Filee.Core.Presets.HdrVideo.AlwaysSdr, preset.Media.HdrVideo);
+        Assert.Equal(Filee.Core.Presets.HdrVideo.AlwaysSdr, new PresetEditorViewModel(preset, loc).HdrVideo.Value);
+        Assert.Contains(loc["presets.hdr_video.AlwaysSdr"], GallerySummaries.Describe(preset, [preset], loc).Options, StringComparison.Ordinal);
+
+        // A choice left behind by a video target isn't saved for a sound.
+        vm.Target = vm.Targets.Single(t => t.Value == "mp3");
+        Assert.True(vm.Apply());
+        Assert.Equal(Filee.Core.Presets.HdrVideo.Automatic, preset.Media.HdrVideo);
+    }
+
+    /// <summary>The "Video colour" card fits its texts in long and right-to-left languages (screenshots).</summary>
+    [AvaloniaTheory]
+    [InlineData("en", false)]
+    [InlineData("en", true)]
+    [InlineData("de", false)]
+    [InlineData("ja", false)]
+    [InlineData("zh-CN", false)]
+    [InlineData("ar", false)]
+    public void The_video_colour_card_shows_the_HDR_choice(string language, bool dark)
+    {
+        TestServices.EnsureInitialized(language);
+        var theme = AppHost.Get<ThemeService>();
+        var vm = new PresetEditorViewModel(new Filee.Core.Presets.Preset { TargetFormat = "mp4", Name = "Phone" }, AppHost.Get<ILocalizer>());
+        if (dark)
+            theme.Apply(new ThemeSettings { Mode = ThemeMode.Dark }, language);
+        try
+        {
+            var window = new PresetEditorWindow { DataContext = vm, Height = 1800 };
+            window.Show();
+            Pump();
+            var card = window.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "VideoColorCard");
+            Assert.True(card.IsEffectivelyVisible);
+            var box = card.GetVisualDescendants().OfType<ComboBox>().Single();
+            Assert.Equal(vm.HdrVideos[0], box.SelectedItem);
+            // The longest choice is read whole in the closed box.
+            var text = box.GetVisualDescendants().OfType<TextBlock>().First(t => t.Text == vm.HdrVideos[0].Label);
+            Assert.True(text.TextLayout.Width <= text.Bounds.Width + 1, $"{language}: {text.TextLayout.Width} in {text.Bounds.Width}");
+            Save(window, $"preset-editor-video-colour-{language}-{(dark ? "dark" : "light")}.png");
+            window.Close();
+        }
+        finally
+        {
+            if (dark)
+                theme.Apply(new ThemeSettings(), language);
+        }
     }
 
     [AvaloniaFact]

@@ -249,6 +249,11 @@ Les soutiens ponctuels peuvent aussi demander à y figurer.
 <!-- sponsors: src/Filee.App/Assets/Sponsors/sponsors.json -->
 
 <p align="center">
+  <a href="https://filee.sh/fr/sponsors/#onemira"><picture><source media="(prefers-color-scheme: dark)" srcset="../../src/Filee.App/Assets/Sponsors/onemira-dark.png"><img src="../../src/Filee.App/Assets/Sponsors/onemira.png" alt="OneMira" width="200"></picture></a><br>
+  <sub>Appareil fourni gratuitement</sub>
+</p>
+
+<p align="center">
   <a href="https://github.com/sponsors/KnifeLemon"><img src="https://img.shields.io/badge/GitHub%20Sponsors-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white" alt="GitHub Sponsors"></a>
   <a href="https://patreon.com/KnifeLemon"><img src="https://img.shields.io/badge/Patreon-000000?style=for-the-badge&logo=patreon&logoColor=white" alt="Patreon"></a>
   <a href="https://ko-fi.com/knifelemon"><img src="https://img.shields.io/badge/Ko--fi-FF6433?style=for-the-badge&logo=kofi&logoColor=white" alt="Ko-fi"></a>

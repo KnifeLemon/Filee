@@ -43,8 +43,10 @@ internal sealed partial class PdfDocumentReader
     /// <summary>Pages with more line segments than this are drawings (maps, charts), not forms.</summary>
     private const int MaxSegments = 5000;
 
-    /// <summary>A straight rule: horizontal (Position is y, Start..End is x) or vertical (Position is x, Start..End is y).</summary>
-    internal sealed record Rule(bool Horizontal, double Position, double Start, double End, double Thickness, string Color, bool Dashed)
+    /// <summary>A straight rule: horizontal (Position is y, Start..End is x) or vertical (Position is x, Start..End is y).
+    /// An <see cref="Extended"/> rule was closed or prolonged by <see cref="Enrich"/> or by the L-repair of
+    /// <see cref="Table"/>: it shapes the grid but draws no border, for the PDF drew none there.</summary>
+    internal sealed record Rule(bool Horizontal, double Position, double Start, double End, double Thickness, string Color, bool Dashed, bool Extended = false)
     {
         public double Length => End - Start;
     }
@@ -247,13 +249,59 @@ internal sealed partial class PdfDocumentReader
             var extent = Extent(group);
             if (tables.Any(t => Overlaps(t.Bounds, extent)))
                 continue;
-            if (Table(group, words, shades) is not { } table)
+            var table = Table(group, words, shades);
+            if (table is null && Enrich(group, rules, tables, words) is { } enriched)
+            {
+                extent = Extent(enriched);
+                if (!tables.Any(t => Overlaps(t.Bounds, extent)))
+                    table = Table(enriched, words, shades);
+            }
+            if (table is null)
                 continue;
             tables.Add(table);
             var taken = table.Cells.SelectMany(c => c.Words).ToHashSet();
             words.RemoveAll(taken.Contains);
         }
         return tables;
+    }
+
+    /// <summary>
+    /// The column rules of a form often span only its boxed header band and hang in the air above an open body (the
+    /// goods area of a bill of lading). When every rule of a grid that ends in the air ends at the same height
+    /// and a rule below spans them all, the grid is closed with that rule: an invisible edge at the hanging height
+    /// keeps the boxed band a row of its own, and a hanging rule that reaches the closed bottom without running
+    /// through a word of the body is extended to it, so the body becomes the cell (or cells) under its header. Rules
+    /// whose extension would run through words stay as they are (the body reads across them); they still bound their
+    /// header cells. Null when no rule of the grid hangs, the hanging ends disagree, no rule below closes them, or
+    /// the closed region would overlap a table already found.
+    /// </summary>
+    private static List<Rule>? Enrich(List<Rule> group, List<Rule> rules, List<RuledTable> tables, List<TextWord> words)
+    {
+        var horizontal = group.Where(r => r.Horizontal).ToList();
+        var vertical = group.Where(r => !r.Horizontal).ToList();
+        bool Meets(Rule h, double position, double x) =>
+            Math.Abs(h.Position - position) <= RuleGap && x >= h.Start - RuleGap && x <= h.End + RuleGap;
+        var hanging = vertical.Where(v => horizontal.Any(h => Meets(h, v.End, v.Position))
+                                       && !horizontal.Any(h => Meets(h, v.Start, v.Position))).ToList();
+        if (hanging.Count < 2 || hanging.Any(v => Math.Abs(v.Start - hanging[0].Start) > EdgeTolerance))
+            return null;
+        var end = hanging[0].Start;
+        var bottom = rules.Where(r => r.Horizontal && r.Position < end - RuleGap
+                                  && hanging.All(v => v.Position >= r.Start - RuleGap && v.Position <= r.End + RuleGap))
+            .OrderByDescending(r => r.Position).FirstOrDefault();
+        if (bottom is null || tables.Any(t => Overlaps(t.Bounds, Extent([.. group, bottom]))))
+            return null;
+        var box = Extent([.. group, bottom]);
+        // The original rule stays in the grid, so the borders it drew (across the boxed band) are still written; the
+        // extended copy only reaches the closed bottom and draws nothing.
+        var result = new List<Rule>(group) { bottom, new Rule(true, end, box.Left, box.Right, 0.25, "#000000", false, true) };
+        foreach (var v in hanging)
+        {
+            var crossed = words.Any(w => v.Position > w.Left + 1 && v.Position < w.Right - 1 && w.Top > bottom.Position && w.Bottom < end);
+            if (!crossed)
+                result.Add(v with { Start = bottom.Position, Extended = true });
+        }
+        return result;
     }
 
     /// <summary>Groups of rules that touch each other (a horizontal and a vertical rule crossing or meeting).</summary>
@@ -357,8 +405,9 @@ internal sealed partial class PdfDocumentReader
         ys.Reverse(); // top to bottom
 
         // Grid lines that separate no two units anywhere (a rule too short to bound a cell) are dropped.
+        var horizontalRules = new List<Rule>(horizontal);
         bool VerticalEdge(int c, int r) => Covering(vertical, xs[c], ys[r + 1], ys[r]) is not null;
-        bool HorizontalEdge(int r, int c) => Covering(horizontal, ys[r], xs[c], xs[c + 1]) is not null;
+        bool HorizontalEdge(int r, int c) => Covering(horizontalRules, ys[r], xs[c], xs[c + 1]) is not null;
         while (true)
         {
             var column = Enumerable.Range(1, Math.Max(0, xs.Count - 2)).FirstOrDefault(c => !Enumerable.Range(0, ys.Count - 1).Any(r => VerticalEdge(c, r)));
@@ -376,22 +425,48 @@ internal sealed partial class PdfDocumentReader
         if (rows < 2 || columns < 2 || rows * columns > 2500)
             return null;
 
-        // Units of the grid joined where no rule separates them; each group must be a rectangle (a cell).
+        // Units of the grid joined where no rule separates them; each group must be a rectangle (a cell). A side
+        // table open along part of an edge (the rules of its note column stop above an open area) would join
+        // into an L: the join across the open edge is closed with an invisible rule, so the ruled part keeps its
+        // cells and the open area becomes the cell (or cells) under it. An L that no join crosses stays rejected.
+        var groups = new List<List<int>>();
         var owner = new int[rows, columns];
-        var parent = Enumerable.Range(0, rows * columns).ToArray();
-        int Find(int i) => parent[i] == i ? i : parent[i] = Find(parent[i]);
-        for (var r = 0; r < rows; r++)
+        for (var attempt = 0; ; attempt++)
         {
-            for (var c = 0; c < columns; c++)
+            var parent = Enumerable.Range(0, rows * columns).ToArray();
+            int Find(int i) => parent[i] == i ? i : parent[i] = Find(parent[i]);
+            for (var r = 0; r < rows; r++)
             {
-                if (c + 1 < columns && !VerticalEdge(c + 1, r))
-                    parent[Find(r * columns + c)] = Find(r * columns + c + 1);
-                if (r + 1 < rows && !HorizontalEdge(r + 1, c))
-                    parent[Find(r * columns + c)] = Find((r + 1) * columns + c);
+                for (var c = 0; c < columns; c++)
+                {
+                    if (c + 1 < columns && !VerticalEdge(c + 1, r))
+                        parent[Find(r * columns + c)] = Find(r * columns + c + 1);
+                    if (r + 1 < rows && !HorizontalEdge(r + 1, c))
+                        parent[Find(r * columns + c)] = Find((r + 1) * columns + c);
+                }
             }
+            groups = Enumerable.Range(0, rows * columns).GroupBy(Find).Select(g => g.ToList()).ToList();
+            var bad = groups.FirstOrDefault(g => (g.Max(u => u / columns) - g.Min(u => u / columns) + 1)
+                                               * (g.Max(u => u % columns) - g.Min(u => u % columns) + 1) != g.Count);
+            if (bad is null)
+                break;
+            if (attempt >= 8)
+                return null;
+            var (left, right) = (bad.Min(u => u % columns), bad.Max(u => u % columns));
+            var closed = false;
+            for (var b = bad.Min(u => u / columns) + 1; b <= bad.Max(u => u / columns); b++)
+                for (var c = left; c <= right && c < columns; c++)
+                {
+                    if (!bad.Contains((b - 1) * columns + c) || !bad.Contains(b * columns + c) || HorizontalEdge(b, c))
+                        continue;
+                    horizontalRules.Add(new Rule(true, ys[b], xs[c], xs[c + 1], 0.25, "#000000", false, true));
+                    closed = true;
+                }
+            if (!closed)
+                return null;
         }
         var cells = new List<RuledCell>();
-        foreach (var unit in Enumerable.Range(0, rows * columns).GroupBy(Find))
+        foreach (var unit in groups)
         {
             var (top, bottom) = (unit.Min(u => u / columns), unit.Max(u => u / columns));
             var (left, right) = (unit.Min(u => u % columns), unit.Max(u => u % columns));
@@ -445,8 +520,8 @@ internal sealed partial class PdfDocumentReader
             cell.Borders = new HBorders(
                 Border(Covering(vertical, box.Left, box.Bottom, box.Top)),
                 Border(Covering(vertical, box.Right, box.Bottom, box.Top)),
-                Border(Covering(horizontal, box.Top, box.Left, box.Right)),
-                Border(Covering(horizontal, box.Bottom, box.Left, box.Right)));
+                Border(Covering(horizontalRules, box.Top, box.Left, box.Right)),
+                Border(Covering(horizontalRules, box.Bottom, box.Left, box.Right)));
             // Shading: a filled rectangle inside the table that covers most of the cell.
             cell.Fill = shades.LastOrDefault(s => s.Bounds.Left >= bounds.Left - EdgeTolerance && s.Bounds.Right <= bounds.Right + EdgeTolerance
                                                   && s.Bounds.Bottom >= bounds.Bottom - EdgeTolerance && s.Bounds.Top <= bounds.Top + EdgeTolerance
@@ -469,19 +544,31 @@ internal sealed partial class PdfDocumentReader
         var rest = new List<Item>();
         foreach (var picture in pictures)
         {
+            if (picture.Behind)
+            {
+                rest.Add(picture); // floats behind the page's text; never a cell's picture
+                continue;
+            }
             var box = picture.PictureBounds!.Value;
             var center = new PdfPoint((box.Left + box.Right) / 2, (box.Bottom + box.Top) / 2);
             var cell = tables.SelectMany(t => t.Cells)
                 .FirstOrDefault(c => Inside(c.Bounds, center) && Intersection(c.Bounds, box) >= 0.5 * Area(box));
             if (cell is null)
+            {
+                // A stamp set over the table crosses the cells (the SURRENDER stamp of a bill of lading): no cell
+                // holds it, and as a paragraph it would drop out of the table to the reading order's place. It
+                // floats over the table at its place on the paper instead.
+                if (tables.Any(t => Inside(t.Bounds, center)))
+                    picture.OnTable = true;
                 rest.Add(picture);
+            }
             else
                 cell.Pictures.Add(picture);
         }
         return rest;
     }
 
-    private static HBorder Border(Rule? rule) => rule is null
+    private static HBorder Border(Rule? rule) => rule is null || rule.Extended
         ? HBorder.None
         : new HBorder(rule.Dashed ? HBorderStyle.Dash : HBorderStyle.Solid, Math.Max(0.1, rule.Thickness * 25.4 / 72), rule.Color);
 
@@ -494,7 +581,7 @@ internal sealed partial class PdfDocumentReader
     /// The table of a ruled table item: column widths and row heights from the PDF, each cell's text read like a page
     /// (paragraphs, alignment within the cell, fonts), borders and shading per cell.
     /// </summary>
-    private static HTable TableBlock(Item item, double lineRatio)
+    private static HTable TableBlock(Item item, double lineRatio, bool packed = false)
     {
         var grid = item.Table!;
         var padding = grid.Padding;
@@ -536,7 +623,7 @@ internal sealed partial class PdfDocumentReader
                 (part.ContainerLeft, part.ContainerRight) = (innerLeft, innerRight);
                 if (!part.IsPicture)
                 {
-                    hcell.Blocks.Add(TextParagraph(part, previous, noHeadings, lineRatio));
+                    hcell.Blocks.Add(TextParagraph(part, previous, noHeadings, lineRatio, packed));
                     previous = part;
                     continue;
                 }
