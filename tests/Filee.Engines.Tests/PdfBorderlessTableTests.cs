@@ -1,0 +1,185 @@
+// Borderless tables in PDF → DOCX (#138): whitespace-aligned columns and horizontal-rule-only tables become real
+// Word tables, while ordinary prose stays prose. PDFs are built here in code; no sample design files are shipped.
+
+using Filee.Core.Conversion;
+using Filee.Core.Presets;
+using Filee.Engines.Hwp.Hwpx;
+using static Filee.Engines.Tests.DocxAssert;
+
+namespace Filee.Engines.Tests;
+
+public class PdfBorderlessTableTests(EngineFixture fx) : IClassFixture<EngineFixture>
+{
+    private async Task<string> ToDocxAsync(string pdf)
+    {
+        var job = await fx.ConvertAsync([pdf], new Preset { TargetFormat = "docx" });
+        Assert.True(job.State == JobState.Completed, string.Join("; ", job.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
+        var output = job.Outputs.Single();
+        ValidPackage(output);
+        return output;
+    }
+
+    private static List<string> CellTexts(HTable table) =>
+        table.Rows.SelectMany(r => r.Cells).SelectMany(c => c.Blocks.OfType<HParagraph>()).Select(TextOf).ToList();
+
+    [Fact]
+    public async Task Whitespace_aligned_columns_become_a_word_table()
+    {
+        var pdf = new PdfBuilder().NewPage();
+        var font = pdf.Font();
+        pdf.Line("Quarterly supply report", 13, pdf.Font(bold: true), 50, 60);
+        string[] xs = ["Item", "Qty", "Amount"];
+        pdf.Line(xs[0], 10, font, 50, 100);
+        pdf.Line(xs[1], 10, font, 260, 100);
+        pdf.Line(xs[2], 10, font, 380, 100);
+        var rows = new[]
+        {
+            ("Paper", "12", "120.00"),
+            ("Ink", "7", "84.50"),
+            ("Thread", "30", "45.00"),
+            ("Total", "49", "249.50"),
+        };
+        for (var i = 0; i < rows.Length; i++)
+        {
+            var y = 120 + i * 16;
+            pdf.Line(rows[i].Item1, 10, font, 50, y);
+            pdf.Line(rows[i].Item2, 10, font, 260, y);
+            pdf.Line(rows[i].Item3, 10, font, 380, y);
+        }
+        var docx = await ToDocxAsync(pdf.Save(Path.Combine(fx.NewFolder(), "whitespace.pdf")));
+        var table = Assert.Single(ReadBack(docx).Sections[0].Blocks.OfType<HTable>());
+        Assert.Equal(3, table.ColumnCount);
+        Assert.Equal(5, table.Rows.Count);
+        Assert.Contains("Paper", CellTexts(table));
+        Assert.Contains("249.50", CellTexts(table));
+        Assert.Contains("Quarterly supply report", ReadBack(docx).Sections[0].Blocks.OfType<HParagraph>().Select(TextOf));
+    }
+
+    [Fact]
+    public async Task Horizontal_rules_only_keep_their_lines_and_right_aligned_numbers()
+    {
+        var pdf = new PdfBuilder().NewPage();
+        var font = pdf.Font();
+        pdf.Rule(50, 90, 545, 90);
+        pdf.Line("Description", 10, font, 50, 104);
+        pdf.Line("Amount", 10, font, 535 - pdf.Width("Amount", 10, font), 104);
+        pdf.Rule(50, 114, 545, 114);
+        var rows = new[] { ("Paper stock", "1,234.50"), ("Binding", "88.00"), ("Delivery", "15.75") };
+        for (var i = 0; i < rows.Length; i++)
+        {
+            var y = 132 + i * 20;
+            pdf.Line(rows[i].Item1, 10, font, 50, y);
+            pdf.Line(rows[i].Item2, 10, font, 535 - pdf.Width(rows[i].Item2, 10, font), y);
+        }
+        pdf.Rule(50, 178, 545, 178);
+        var docx = await ToDocxAsync(pdf.Save(Path.Combine(fx.NewFolder(), "horizontal.pdf")));
+        var table = Assert.Single(ReadBack(docx).Sections[0].Blocks.OfType<HTable>());
+        Assert.Equal(2, table.ColumnCount);
+        Assert.Equal(4, table.Rows.Count);
+        Assert.Contains("1,234.50", CellTexts(table));
+        // The rows split by rules keep those horizontal lines in the Word table.
+        Assert.Contains(table.Rows.SelectMany(r => r.Cells), c => c.Borders is { } b && (b.Top != HBorder.None || b.Bottom != HBorder.None));
+        var numbers = table.Rows.Select(r => r.Cells.Last()).ToList();
+        Assert.Contains(numbers, c => c.Blocks.OfType<HParagraph>().Any(p => p.Format.Align == HAlign.Right));
+    }
+
+    [Fact]
+    public async Task Whitespace_aligned_columns_with_chinese_text_become_a_word_table()
+    {
+        var fontFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "malgun.ttf");
+        Assert.SkipUnless(File.Exists(fontFile), "no font with Han characters (Malgun Gothic) on this system");
+        var pdf = new PdfBuilder().NewPage();
+        var han = pdf.TrueType(await File.ReadAllBytesAsync(fontFile, TestContext.Current.CancellationToken));
+        string[] xs = ["大同公司", "金一", "1234"];
+        pdf.Line(xs[0], 10, han, 50, 100);
+        pdf.Line(xs[1], 10, han, 190, 100);
+        pdf.Line(xs[2], 10, han, 320, 100);
+        var rows = new[]
+        {
+            ("東方大學", "李三", "5678"),
+            ("南方大學", "王五", "9012"),
+            ("北方大學", "趙六", "3456"),
+        };
+        for (var i = 0; i < rows.Length; i++)
+        {
+            var y = 120 + i * 16;
+            pdf.Line(rows[i].Item1, 10, han, 50, y);
+            pdf.Line(rows[i].Item2, 10, han, 190, y);
+            pdf.Line(rows[i].Item3, 10, han, 320, y);
+        }
+        var docx = await ToDocxAsync(pdf.Save(Path.Combine(fx.NewFolder(), "chinese.pdf")));
+        var table = Assert.Single(ReadBack(docx).Sections[0].Blocks.OfType<HTable>());
+        Assert.Equal(3, table.ColumnCount);
+        Assert.Equal(4, table.Rows.Count);
+        Assert.Contains("東方大學", CellTexts(table));
+        Assert.Contains("5678", CellTexts(table));
+    }
+
+    [Fact]
+    public async Task Financial_statement_with_group_rules_becomes_a_word_table()
+    {
+        var pdf = new PdfBuilder().NewPage();
+        var regular = pdf.Font();
+        var bold = pdf.Font(bold: true);
+        pdf.Rule(50, 90, 545, 90);
+        pdf.Line("Description", 10, bold, 50, 104);
+        pdf.Line("2026", 10, bold, 490, 104);
+        pdf.Rule(50, 114, 545, 114);
+        pdf.Line("Revenue", 10, bold, 50, 132);
+        pdf.Line("Product sales", 10, regular, 70, 148);
+        pdf.Line("1,200.00", 10, regular, 490, 148);
+        pdf.Line("Services", 10, regular, 70, 164);
+        pdf.Line("300.00", 10, regular, 490, 164);
+        pdf.Rule(50, 174, 545, 174);
+        pdf.Line("Total revenue", 10, bold, 50, 190);
+        pdf.Line("1,500.00", 10, bold, 490, 190);
+        pdf.Rule(50, 202, 545, 202);
+        pdf.Rule(50, 204, 545, 204); // double rule under the total
+        var docx = await ToDocxAsync(pdf.Save(Path.Combine(fx.NewFolder(), "financial.pdf")));
+        var table = Assert.Single(ReadBack(docx).Sections[0].Blocks.OfType<HTable>());
+        Assert.Equal(2, table.ColumnCount);
+        Assert.Contains("Product sales", CellTexts(table));
+        Assert.Contains("1,500.00", CellTexts(table));
+    }
+
+    [Fact]
+    public async Task Leading_zero_codes_stay_literal_text_in_the_word_table()
+    {
+        var pdf = new PdfBuilder().NewPage();
+        var font = pdf.Font();
+        var rows = new[]
+        {
+            ("Batch", "Planned", "Shipped"),
+            ("A1", "12", "10"),
+            ("B2", "07", "07"),
+        };
+        for (var i = 0; i < rows.Length; i++)
+        {
+            var y = 100 + i * 18;
+            pdf.Line(rows[i].Item1, 10, font, 50, y);
+            pdf.Line(rows[i].Item2, 10, font, 220, y);
+            pdf.Line(rows[i].Item3, 10, font, 360, y);
+        }
+        var docx = await ToDocxAsync(pdf.Save(Path.Combine(fx.NewFolder(), "leading-zero.pdf")));
+        var table = Assert.Single(ReadBack(docx).Sections[0].Blocks.OfType<HTable>());
+        Assert.Equal(3, table.ColumnCount);
+        Assert.Equal(3, table.Rows.Count);
+        var texts = CellTexts(table);
+        Assert.Contains("B2", texts);
+        Assert.Equal(2, texts.Count(t => t == "07"));
+    }
+
+    [Fact]
+    public async Task Ordinary_paragraphs_do_not_become_a_table()
+    {
+        var pdf = new PdfBuilder().NewPage();
+        pdf.Paragraph(
+            "The quarterly report describes the work done by the team across all regions during the period. " +
+            "Each section explains the changes made to the products, the schedule of the deliveries, and the " +
+            "results of the checks carried out before the final release of the documents to the partners. " +
+            "Further details are available in the appendix at the end of this document for careful review.",
+            11, pdf.Font(), 50, 80, 495, 15);
+        var docx = await ToDocxAsync(pdf.Save(Path.Combine(fx.NewFolder(), "prose.pdf")));
+        Assert.Empty(ReadBack(docx).Sections[0].Blocks.OfType<HTable>());
+    }
+}
