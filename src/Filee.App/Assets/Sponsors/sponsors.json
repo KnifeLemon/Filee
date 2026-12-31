@@ -1,4 +1,12 @@
 {
-  "sponsors": [],
+  "sponsors": [
+    {
+      "name": "OneMira",
+      "url": "https://filee.sh/sponsors/#onemira",
+      "logo": "onemira.png",
+      "logoDark": "onemira-dark.png",
+      "gave": "device"
+    }
+  ],
   "backers": []
 }

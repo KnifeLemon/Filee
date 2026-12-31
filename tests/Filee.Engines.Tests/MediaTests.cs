@@ -418,6 +418,69 @@ public class MediaTests(EngineFixture fx) : IClassFixture<EngineFixture>
         }
     }
 
+    [Fact]
+    public void Raw_gsm_goes_to_every_audio_target_in_one_ffmpeg_step()
+    {
+        // #2595: raw GSM 06.10, read through FFmpeg's gsm demuxer; never a target.
+        foreach (var target in MediaEncoding.AudioTargets.Keys)
+        {
+            var route = Planner().Plan("gsm", target);
+            Assert.True(route is not null, target);
+            Assert.Equal("ffmpeg", Assert.Single(route.Steps).Converter.Id);
+        }
+        Assert.DoesNotContain(new FfmpegConverter().Edges, e => e.To == "gsm");
+        Assert.Null(Planner().Plan("mp3", "gsm"));
+    }
+
+    [Fact]
+    public async Task A_raw_gsm_recording_converts_to_audio()
+    {
+        SkipUnlessInstalled();
+        // Raw GSM 06.10: 33-byte frames that start with the bits 1101, 8 kHz mono; 50 frames are one second.
+        var call = Path.Combine(fx.NewFolder(), "call.gsm");
+        await File.WriteAllBytesAsync(call, [.. Enumerable.Range(0, 33 * 50).Select(i => (byte)(i % 33 == 0 ? 0xD5 : (i * 37 + 11) % 256))],
+            TestContext.Current.CancellationToken);
+
+        foreach (var target in new[] { "wav", "mp3" })
+        {
+            var output = await ConvertAsync(call, target);
+            var probed = await ProbeAsync(output);
+            var audio = Assert.Single(probed.Streams, s => s.Type == "audio");
+            Assert.Equal((8000, 1), (audio.SampleRate, audio.Channels));
+            Assert.Equal(target == "wav" ? "pcm_s16le" : "mp3", audio.Codec);
+            Assert.InRange(probed.Duration, 0.9, 1.2);
+            if (target != "wav")
+                continue;
+            // Every frame is 160 samples, and they aren't silence.
+            Assert.Equal(1.0, probed.Duration, 3);
+            var file = await File.ReadAllBytesAsync(output, TestContext.Current.CancellationToken);
+            Assert.Contains(file[^(160 * 50 * 2)..], b => b != 0);
+        }
+    }
+
+    [Fact]
+    public async Task A_gsm_recording_cut_inside_its_first_frame_fails()
+    {
+        SkipUnlessInstalled();
+        var folder = fx.NewFolder();
+        var cut = Path.Combine(folder, "cut.gsm");
+        await File.WriteAllBytesAsync(cut, [.. Enumerable.Repeat((byte)0xD5, 32)], TestContext.Current.CancellationToken);
+        var whole = Path.Combine(folder, "whole.gsm");
+        await File.WriteAllBytesAsync(whole, [.. Enumerable.Repeat((byte)0xD5, 33)], TestContext.Current.CancellationToken);
+        var merge = BuiltInData.CreatePresets().Single(p => p.Id == "merge-audio");
+
+        foreach (var job in new[]
+        {
+            await fx.ConvertAsync([cut], new Preset { TargetFormat = "wav" }),
+            await fx.ConvertAsync([cut], new Preset { TargetFormat = "flac" }),
+            await fx.ConvertAsync([whole, cut], merge),
+        })
+        {
+            Assert.All(job.Files, f => Assert.Equal((FileState.Failed, "error.no_audio"), (f.State, f.ErrorKey)));
+            Assert.Empty(job.Outputs);
+        }
+    }
+
     [Theory]
     [InlineData("xm")]
     [InlineData("it")]
@@ -572,13 +635,15 @@ public class MediaTests(EngineFixture fx) : IClassFixture<EngineFixture>
         }
     }
 
-    [Fact]
-    public async Task An_mpg4_named_video_converts_like_an_mp4()
+    [Theory]
+    [InlineData("reel.mpg4")]
+    [InlineData("GL010123.LRV")]
+    public async Task An_mp4_under_another_name_converts_like_an_mp4(string name)
     {
-        // #1397: FFmpeg probes the content, so the .mpg4 name only has to reach the MP4 routes; an MP4 output is written
+        // #1397, #2570: FFmpeg probes the content, so the name only has to reach the MP4 routes; an MP4 output is written
         // as .mp4.
         SkipUnlessInstalled();
-        var video = await MakeClipAsync(fx.NewFolder(), "reel.mpg4", size: "160x120", extra: ["-c:v", "libx264", "-c:a", "aac", "-f", "mp4"]);
+        var video = await MakeClipAsync(fx.NewFolder(), name, size: "160x120", extra: ["-c:v", "libx264", "-c:a", "aac", "-f", "mp4"]);
 
         foreach (var target in new[] { "mp4", "mov", "mp3" })
         {
@@ -803,6 +868,7 @@ public class MediaTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [InlineData("mp3", "mp3")] // re-encode, e.g. "MP3 128k"
     [InlineData("m4a", "wav")]
     [InlineData("amr", "mp3")]
+    [InlineData("gsm", "mp3")]
     [InlineData("gif", "mp4")]
     [InlineData("gif", "webm")]
     [InlineData("png", "mov")]
@@ -4109,7 +4175,8 @@ public class MediaTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var nut = Args("nut");
         Assert.Equal("nut", After(nut, "-f"));
         Assert.Equal("ffv1", After(nut, "-c:v"));
-        Assert.Equal("yuv420p", After(nut, "-pix_fmt"));
+        // FFV1 holds 10-bit, 4:2:2, 4:4:4 and alpha formats, so no pixel format is forced: the source's stays.
+        Assert.DoesNotContain("-pix_fmt", nut);
         Assert.Equal("pcm_s16le", After(nut, "-c:a"));
         Assert.DoesNotContain("-ar", nut);
     }
@@ -4192,5 +4259,34 @@ public class MediaTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal(("h264", 160, 120), (probedBack.Video.Codec, probedBack.Video.Width, probedBack.Video.Height));
         Assert.Equal("aac", probedBack.Audio.Codec);
         Assert.True(probedBack.Video.Frames >= 20, $"Expected frames in round-trip MP4, got {probedBack.Video.Frames}");
+    }
+
+    [Fact]
+    public async Task Nut_keeps_the_source_pixel_format_where_ffv1_supports_it()
+    {
+        SkipUnlessInstalled();
+        var folder = fx.NewFolder();
+        // ProRes clips as cameras and editing programs write them: 10-bit 4:2:2, and 12-bit 4:4:4 with alpha.
+        var deep422 = await MakeClipAsync(folder, "deep422.mov", seconds: 1, size: "160x120", audio: false,
+            extra: ["-vf", "format=yuv422p10le", "-c:v", "prores_ks", "-profile:v", "3", "-pix_fmt", "yuv422p10le"]);
+        var deep444 = await MakeClipAsync(folder, "deep444.mov", seconds: 1, size: "160x120", audio: false,
+            extra: ["-vf", "format=yuva444p12le", "-c:v", "prores_ks", "-profile:v", "4", "-pix_fmt", "yuva444p12le"]);
+
+        var nut422 = await ProbeAsync(await ConvertAsync(deep422, "nut"));
+        Assert.Equal(("ffv1", "yuv422p10le"), (nut422.Video?.Codec, nut422.Video?.PixelFormat));
+        var nut444 = await ProbeAsync(await ConvertAsync(deep444, "nut"));
+        Assert.Equal(("ffv1", "yuva444p12le"), (nut444.Video?.Codec, nut444.Video?.PixelFormat));
+
+        // An 8-bit 4:2:0 source stays 4:2:0, as before.
+        var control = await MakeClipAsync(folder, "control.mp4", seconds: 1, size: "160x120", audio: false,
+            extra: ["-c:v", "libx264", "-pix_fmt", "yuv420p"]);
+        var nutControl = await ProbeAsync(await ConvertAsync(control, "nut"));
+        Assert.Equal(("ffv1", "yuv420p"), (nutControl.Video?.Codec, nutControl.Video?.PixelFormat));
+
+        // FFmpeg refuses to write 32-bit float RGB as FFV1: still 4:2:0, as before.
+        var floating = await MakeClipAsync(folder, "float.nut", seconds: 1, size: "160x120", audio: false,
+            extra: ["-c:v", "rawvideo", "-pix_fmt", "gbrpf32le"]);
+        var nutFloat = await ProbeAsync(await ConvertAsync(floating, "nut"));
+        Assert.Equal(("ffv1", "yuv420p"), (nutFloat.Video?.Codec, nutFloat.Video?.PixelFormat));
     }
 }

@@ -27,9 +27,9 @@ public class ExactSeekTests(EngineFixture fx) : IClassFixture<EngineFixture>
     /// CI sets it where it installs FFmpeg: a missing FFmpeg or encoder then fails these tests instead of skipping
     /// them.
     /// </summary>
-    private static bool Required => Environment.GetEnvironmentVariable("FILEE_TEST_FFMPEG") == "required";
+    internal static bool Required => Environment.GetEnvironmentVariable("FILEE_TEST_FFMPEG") == "required";
 
-    private static void SkipUnlessInstalled()
+    internal static void SkipUnlessInstalled()
     {
         if (Tools is null && Required)
             Assert.Fail("FILEE_TEST_FFMPEG is required, but FFmpeg was not found.");

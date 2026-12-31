@@ -45,6 +45,12 @@ public interface IPlatformServices
     ModifierKeys? CurrentModifiers() => null;
 
     /// <summary>
+    /// Where the pointer is now, in the global hook's coordinates, when the system tells it without the hook. Null where
+    /// only the hook knows. On macOS the hook needs a permission, and the Finder menu entry works without it (#2554).
+    /// </summary>
+    (int X, int Y)? CursorPosition() => null;
+
+    /// <summary>
     /// Names of the apps that have a window open now, as <see cref="ProcessNameAt"/> reports them, sorted, without
     /// Filee. Windows reports a main window per process; macOS and Linux list the windows on screen.
     /// </summary>

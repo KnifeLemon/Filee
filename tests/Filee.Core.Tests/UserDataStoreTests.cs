@@ -637,6 +637,31 @@ public partial class UserDataStoreTests
     }
 
     [Fact]
+    public void The_HDR_choice_is_saved_and_is_automatic_for_presets_from_before_it()
+    {
+        using var dir = new TempDir();
+        var store = new UserDataStore(dir.Path);
+        store.Load();
+        Assert.All(store.Presets, p => Assert.Equal(HdrVideo.Automatic, p.Media.HdrVideo));
+        store.Presets.Add(new Preset { Id = "sdr", Name = "SDR", TargetFormat = "mp4", Media = { HdrVideo = HdrVideo.AlwaysSdr } });
+        store.Presets.Add(new Preset { Id = "old", Name = "Old", TargetFormat = "mp4" });
+        store.SaveLibrary();
+
+        // A Filee from before the option saved no "hdrVideo".
+        var path = Path.Combine(dir.Path, "presets.json");
+        var presets = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!.AsArray();
+        Assert.Equal("AlwaysSdr", (string?)presets.Single(p => (string?)p!["id"] == "sdr")!["media"]!["hdrVideo"]);
+        Assert.True(presets.Single(p => (string?)p!["id"] == "old")!["media"]!.AsObject().Remove("hdrVideo"));
+        File.WriteAllText(path, presets.ToJsonString());
+
+        var reloaded = new UserDataStore(dir.Path);
+        reloaded.Load();
+
+        Assert.Equal(HdrVideo.AlwaysSdr, reloaded.FindPreset("sdr")!.Clone().Media.HdrVideo);
+        Assert.Equal(HdrVideo.Automatic, reloaded.FindPreset("old")!.Media.HdrVideo);
+    }
+
+    [Fact]
     public void Turn_upright_is_saved_and_stays_off_for_presets_from_before_it()
     {
         using var dir = new TempDir();

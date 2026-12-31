@@ -8,6 +8,7 @@ using Filee.Core.Settings;
 // One application for all tests. Per test, Avalonia disposes the font manager and loads the embedded Noto fonts
 // again, and on Windows the test process then crashed with 0xC0000005 (only builds with the fonts, i.e. releases).
 [assembly: AvaloniaTestIsolation(AvaloniaTestIsolationLevel.PerAssembly)]
+[assembly: AssemblyFixture(typeof(Filee.App.Tests.AvaloniaStartedFirst))]
 
 namespace Filee.App.Tests;
 
@@ -24,6 +25,19 @@ public static class TestAppBuilder
                 fonts.AddFontCollection(new SystemUiFontCollection());
             })
             .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false });
+}
+
+/// <summary>
+/// Starts the headless application before any test runs. The first thread to use Avalonia's dispatcher or make a brush
+/// becomes its UI thread: when that was a plain <c>[Fact]</c>'s, every Avalonia test after it failed ("a different
+/// thread owns it"). xUnit's order varies, so the suite failed on some runs only.
+/// </summary>
+public sealed class AvaloniaStartedFirst
+{
+    // Waits here rather than with await, which would go on with the run on Avalonia's own thread and could hang it.
+    public AvaloniaStartedFirst() =>
+        HeadlessUnitTestSession.GetOrStartForAssembly(typeof(TestAppBuilder).Assembly)
+            .Dispatch(() => { }, CancellationToken.None).GetAwaiter().GetResult();
 }
 
 /// <summary>Builds the service container once against a throw-away data folder (never touches %APPDATA%).</summary>

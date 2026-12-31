@@ -724,7 +724,7 @@ public class ClipTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var filter = After(sound, "-filter_complex");
         Assert.DoesNotContain("[v", filter);
         Assert.DoesNotContain("color=", filter);
-        Assert.Contains("concat=n=3:v=0:a=1[ac]", filter);
+        Assert.Contains("concat=n=3:v=0:a=1,aresample=first_pts=0[ac]", filter);
         Assert.EndsWith("[a]", filter);
         Assert.Throws<ArgumentException>(() => MediaEncoding.ClipGraphOf("in.mp4", Parts(), audio: false, 160, 90, "10", video: false));
     }
@@ -1363,6 +1363,40 @@ public class ClipTests(EngineFixture fx) : IClassFixture<EngineFixture>
         // The tone starts 0.8 s into the clip: tenths of a second, silent before it and loud after.
         var loudness = await ClipPreview.ReadLoudnessAsync(output, 2, 20, Path.GetDirectoryName(output)!, CancellationToken.None);
         Assert.True(loudness[..7].All(l => l < 0.05f) && loudness[9..].All(l => l > 0.5f), string.Join(", ", loudness));
+    }
+
+    [Theory]
+    [InlineData(3, 1.5, 2.5)] // the gap is inside the clip
+    [InlineData(5, 0, 0.5)] // the clip starts inside the gap
+    public async Task The_preview_is_silent_where_the_videos_sound_has_a_gap(double start, double silentFrom, double silentTo)
+    {
+        SkipUnlessInstalled();
+        var folder = fx.NewFolder();
+        // A second of the sound is missing from 4.5 s: its times jump, as in a recording that lost sound frames (#2096).
+        var source = await MakeVideoAsync(folder, "sound-gap.mp4", "-c:v", "libx264", "-g", "25", "-pix_fmt", "yuv420p", "-c:a", "aac",
+            "-af", "asetpts='PTS+gte(T,4.5)/TB'", "-shortest");
+        var clip = ClipEdit.Of(new ClipRange(start, start + 4));
+
+        var silence = Assert.Single(await PreviewSilencesAsync(source, clip, folder));
+        Assert.InRange(silence.Start, silentFrom, silentFrom + 0.1);
+        Assert.InRange(silence.End, silentTo - 0.1, silentTo + 0.1);
+
+        // The clip's music plays on through the gap.
+        clip.Music = new ClipMusic { Path = await MakeVideoAsync(folder, "song.mp4"), Length = 10, Fade = false };
+        Assert.Empty(await PreviewSilencesAsync(source, clip, folder));
+    }
+
+    /// <summary>The silent stretches of the sound the clip window plays for <paramref name="clip"/>.</summary>
+    private static async Task<IReadOnlyList<ClipRange>> PreviewSilencesAsync(string source, ClipEdit clip, string folder)
+    {
+        var info = await MediaInfo.ProbeAsync(Tools!.Value.Ffprobe, source, CancellationToken.None);
+        var seek = await KeyFrames.FindAsync(Tools.Value.Ffprobe, source, clip.Start, CancellationToken.None);
+        var args = await ClipPreview.PreviewSoundArgumentsAsync(Tools.Value.Ffprobe, source, clip, info.Video, info.Audio, CancellationToken.None, seek);
+        var wav = Path.Combine(folder, "sound.wav");
+        args[^1] = wav;
+        var result = await ProcessRunner.RunAsync(Tools.Value.Ffmpeg, args, TimeSpan.FromMinutes(1), CancellationToken.None);
+        Assert.True(result.ExitCode == 0, result.StandardError);
+        return await ClipPreview.FindSilencesAsync(wav, 0, clip.Length, CancellationToken.None);
     }
 
     // ───────────────────────── Sounds ─────────────────────────

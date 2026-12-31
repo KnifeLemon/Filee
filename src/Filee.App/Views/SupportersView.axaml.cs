@@ -10,7 +10,8 @@ namespace Filee.App.Views;
 
 /// <summary>A sponsor's logo (or its name when the logo is missing) and where it leads.</summary>
 /// <param name="LightOnly">A logo without a dark version, shown in the dark theme: it keeps a light tile.</param>
-public sealed record SupporterItem(string Name, string? Url, Bitmap? Logo, bool LightOnly = false);
+/// <param name="GaveDevice">The sponsor gave a product instead of money, which is said under the logo.</param>
+public sealed record SupporterItem(string Name, string? Url, Bitmap? Logo, bool LightOnly = false, bool GaveDevice = false);
 
 /// <summary>The sponsors' logos and the backers' names shipped with this release; hidden while there are none.</summary>
 public partial class SupportersView : UserControl
@@ -55,7 +56,8 @@ public partial class SupportersView : UserControl
         var dark = Application.Current?.ActualThemeVariant == ThemeVariant.Dark;
         Logos.ItemsSource = list.Sponsors
             .Select(s => (s, Logo: (dark ? s.LogoDark ?? s.Logo : s.Logo) is { } file ? logo(file) : null))
-            .Select(x => new SupporterItem(x.s.Name, x.s.Url, x.Logo, dark && x.Logo is not null && x.s.LogoDark is null))
+            .Select(x => new SupporterItem(x.s.Name, x.s.Url, x.Logo, dark && x.Logo is not null && x.s.LogoDark is null,
+                x.s.Gave == "device"))
             .ToList();
         Logos.IsVisible = list.Sponsors.Count > 0;
         Names.Text = string.Join(" · ", list.Backers.Select(b => b.Name));

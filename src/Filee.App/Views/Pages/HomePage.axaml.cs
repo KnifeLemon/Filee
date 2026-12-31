@@ -208,9 +208,9 @@ public partial class HomePage : UserControl
     }
 
     /// <summary>
-    /// The keys of the queue. Alt+Up / Alt+Down move the selected card from anywhere on the page. The arrows and Delete act
-    /// only while the queue itself has the focus, so they never move the selection while a button has it. A text box keeps
-    /// its own keys.
+    /// The keys of the queue. Alt+Up / Alt+Down move the selected card from anywhere on the page. The arrows and Delete
+    /// (or Backspace, the delete key of a Mac keyboard) act only while the queue itself has the focus, so they never
+    /// move the selection while a button has it. A text box keeps its own keys.
     /// </summary>
     private void OnPageKeyDown(object? sender, KeyEventArgs e)
     {
@@ -242,7 +242,7 @@ public partial class HomePage : UserControl
                 case Key.Down:
                     vm.SelectNeighbour(ColumnCount());
                     break;
-                case Key.Delete:
+                case Key.Delete or Key.Back:
                     vm.DeleteSelectedCommand.Execute(null);
                     break;
                 default:

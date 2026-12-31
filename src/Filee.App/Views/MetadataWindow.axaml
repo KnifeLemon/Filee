@@ -105,7 +105,7 @@
               <TextBlock Text="{Binding ChangesText}" FontSize="12" AutomationProperties.LiveSetting="Polite" />
             </Border>
           </DockPanel>
-          <TextBlock Classes="caption" Text="{DynamicResource metadata.keys}" TextWrapping="Wrap" IsVisible="{Binding CanEdit}" />
+          <TextBlock Classes="caption" Text="{OnPlatform Default={DynamicResource metadata.keys}, macOS={DynamicResource metadata.keys_macos}}" TextWrapping="Wrap" IsVisible="{Binding CanEdit}" />
         </StackPanel>
       </Border>
 

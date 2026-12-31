@@ -42,6 +42,14 @@ public sealed class MagickImageConverter(ILogger? logger = null) : IConverter, I
             return 0;
         try
         {
+            if (TiffPages.HasCopies(inputPath))
+            {
+                // A preview may come before the page, and ImageMagick pings a later picture only with those before it.
+                using var pages = new MagickImageCollection();
+                pages.Ping(inputPath);
+                TiffPages.Keep(inputPath, pages);
+                return EstimateWorkingMemory(pages[0].Width, pages[0].Height, pages[0].ChannelCount, pages[0].Depth);
+            }
             using var image = new MagickImage();
             image.Ping(inputPath);
             return EstimateWorkingMemory(image.Width, image.Height, image.ChannelCount, image.Depth);
@@ -119,6 +127,7 @@ public sealed class MagickImageConverter(ILogger? logger = null) : IConverter, I
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 using var source = new MagickImageCollection(path, ImageReader.WithoutTiffLayers());
+                TiffPages.Keep(path, source);
                 foreach (var frame in source)
                 {
                     var page = frame.Clone();

@@ -212,6 +212,35 @@ public class PdfMergePaperEditorTests
         Assert.Equal(visible, Find<ComboBox>(window, "MergeOrientation").IsEffectivelyVisible);
     }
 
+    [AvaloniaFact]
+    public void A_booklet_fixes_two_pages_on_a_sheet_and_says_how_to_print_it()
+    {
+        TestServices.EnsureInitialized("en");
+        var preset = new Preset { Id = "test-booklet", Name = "4 per sheet", TargetFormat = "pdf", Pdf = { PagesPerSheet = 4 } };
+        var window = Open(preset);
+        try
+        {
+            var vm = Editor(window);
+            Assert.False(Find<TextBlock>(window, "BookletHint").IsEffectivelyVisible);
+            vm.SheetOrder = vm.SheetOrders.Single(o => o.Value == PdfSheetOrder.Booklet);
+            RenderTests.Pump();
+            Assert.Equal(2, vm.PagesPerSheet.Value);
+            var hint = Find<TextBlock>(window, "BookletHint");
+            Assert.True(hint.IsEffectivelyVisible);
+            Assert.All(window.GetVisualDescendants().OfType<ComboBox>()
+                .Where(c => c.ItemsSource == vm.SheetLayouts || (c.ItemsSource == vm.SheetOrientations && c.Name is null)), c => Assert.False(c.IsEnabled));
+            hint.BringIntoView();
+            RenderTests.Pump();
+            RenderTests.Save(window, "preset-booklet.png");
+            Assert.True(vm.Apply());
+            Assert.Equal((2, PdfSheetOrder.Booklet), (preset.Pdf.PagesPerSheet, preset.Pdf.SheetOrder));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     private static PresetEditorWindow Open(Preset preset)
     {
         var window = new PresetEditorWindow
