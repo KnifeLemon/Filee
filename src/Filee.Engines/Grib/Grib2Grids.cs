@@ -30,6 +30,8 @@ internal static class Grib2Grids
             12 => TransverseMercator(t),
             140 => LambertAzimuthal(t),
             150 => Healpix(t, numberOfDataPoints),
+            101 => IconUnstructured(t, numberOfDataPoints),
+            50 => Spectral(t, numberOfDataPoints),
             _ => throw new InvalidDataException(
                 $"GRIB: grid template 3.{template} is not supported as a spatial grid."),
         };
@@ -645,6 +647,36 @@ internal static class Grib2Grids
     }
 
     private static int Pll(int f) => new[] { 1, 3, 5, 7, 0, 2, 4, 6, 1, 3, 5, 7 }[f];
+
+    /// <summary>ICON unstructured grid (template 3.101); coordinates live in an external UUID reference grid.</summary>
+    private static GribGrid IconUnstructured(ReadOnlySpan<byte> t, int numberOfDataPoints)
+    {
+        if (t.Length < 21 || numberOfDataPoints < 1)
+            throw new InvalidDataException("GRIB: truncated ICON unstructured grid template.");
+        var uuid = Convert.ToHexString(t.Slice(5, 16)).ToLowerInvariant();
+        return new GribGrid(numberOfDataPoints, 1, [], [], 0, false, "unstructured_grid",
+        [
+            new("grid_mapping_name", NetCdf3Writer.NcChar, Text: "unstructured_grid"),
+            new("grid_uuid", NetCdf3Writer.NcChar, Text: uuid),
+        ], PointGrid: true);
+    }
+
+    /// <summary>Spectral spherical-harmonic coefficient grid (template 3.50).</summary>
+    private static GribGrid Spectral(ReadOnlySpan<byte> t, int numberOfDataPoints)
+    {
+        if (t.Length < 14 || numberOfDataPoints < 1)
+            throw new InvalidDataException("GRIB: truncated spectral grid template.");
+        var j = U32(t, 1);
+        var k = U32(t, 5);
+        var m = U32(t, 9);
+        return new GribGrid(numberOfDataPoints, 1, [], [], 0, false, "spherical_harmonics",
+        [
+            new("grid_mapping_name", NetCdf3Writer.NcChar, Text: "spherical_harmonics"),
+            new("pentagonal_resolution_parameter_j", NetCdf3Writer.NcInt, Number: (float)j),
+            new("zonal_resolution_parameter_k", NetCdf3Writer.NcInt, Number: (float)k),
+            new("meridional_resolution_parameter_m", NetCdf3Writer.NcInt, Number: (float)m),
+        ], PointGrid: true);
+    }
 
     private static GribGrid LambertAzimuthal(ReadOnlySpan<byte> t)
     {

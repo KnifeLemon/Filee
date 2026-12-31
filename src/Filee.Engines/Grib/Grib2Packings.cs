@@ -49,6 +49,26 @@ internal static class Grib2Packings
         }
     }
 
+    /// <summary>Spectral simple packing (template 5.50): (0,0) coefficient real part followed by packed values.</summary>
+    public static float[] SpectralSimple(ReadOnlySpan<byte> s5, ReadOnlySpan<byte> packed, int count)
+    {
+        if (s5.Length < 24 || count < 1)
+            throw new InvalidDataException("GRIB: truncated spectral simple packing template.");
+        var reference = BinaryPrimitives.ReadSingleBigEndian(s5.Slice(11, 4));
+        var binary = Grib2Reader.SignMagnitude16(U16(s5, 16));
+        var dec = Grib2Reader.SignMagnitude16(U16(s5, 18));
+        var bits = s5[19];
+        var real00 = BinaryPrimitives.ReadSingleBigEndian(s5.Slice(20, 4));
+        var (r, step) = Grib2Reader.Scale(reference, binary, dec);
+        var values = new float[count];
+        values[0] = real00;
+        if (count == 1)
+            return values;
+        var rest = Simple(packed, count - 1, bits, r, step);
+        Array.Copy(rest, 0, values, 1, rest.Length);
+        return values;
+    }
+
     private static float[] Simple(ReadOnlySpan<byte> data, int count, int bits, double reference, double step)
     {
         if (bits is < 0 or > 32 || count < 0 || (long)count * bits > (long)data.Length * 8)

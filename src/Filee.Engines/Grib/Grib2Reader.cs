@@ -278,7 +278,7 @@ internal static class Grib2Reader
             // Templates 4.0..4.48 and most centre-local templates share the 25-byte parameter/level/time core.
             if (productTemplate > 48 && productTemplate < 256)
                 throw new InvalidDataException($"GRIB: product template {productTemplate} is not supported.");
-            if (repTemplate is not (0 or 2 or 3 or 4 or 40 or 41 or 42 or 61 or 200 or 50001 or 50002 or 50 or 51 or 53 or 40000 or 40010 or 1))
+            if (repTemplate is not (0 or 2 or 3 or 4 or 40 or 41 or 42 or 50 or 61 or 200 or 50001 or 50002 or 51 or 53 or 40000 or 40010 or 1))
                 throw new InvalidDataException($"GRIB: packing template 5.{repTemplate} is not supported.");
             if (repTemplate == 3 && groups > 0 && (spatialOrder is not (1 or 2) || extraOctets is < 1 or > 4))
                 throw new InvalidDataException("GRIB: unsupported spatial differencing descriptor.");
@@ -313,6 +313,9 @@ internal static class Grib2Reader
                     break;
                 case 42:
                     values = Grib2Ccsds.Decode(section5!, packed, numPresent);
+                    break;
+                case 50:
+                    values = Grib2Packings.SpectralSimple(section5!, packed, numPresent);
                     break;
                 case 40 or 40000:
                     values = Grib2Jpeg2000.Decode(section5!, packed, numPresent);
