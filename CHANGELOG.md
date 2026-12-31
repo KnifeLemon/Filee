@@ -401,6 +401,9 @@ zh: 封面工具可更换或移除 MP3、M4A 和 FLAC 歌曲的封面图片，�
   keeps the source's pixel format where it supports it. A transparent WebM still loses its alpha, and an HDR video
   becomes an ordinary one unless **Video colour** is set to keep HDR.
 
+- **Clean: the settings no longer cover the picture** (by @cre8ive-marketing, #2636). The picture now keeps clear of the
+  card with **Auto**, **Manual** and **Shrink to**, so every part of it can be seen and boxed.
+
 ## 2.8.0
 
 <!-- update
