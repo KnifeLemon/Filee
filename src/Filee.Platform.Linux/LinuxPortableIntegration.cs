@@ -65,7 +65,7 @@ public sealed class LinuxPortableIntegration(string configHome, string dataHome)
     {
         if (!RegularFile(ThunarPath)) return [];
         XDocument document;
-        try { document = XDocument.Load(ThunarPath, LoadOptions.PreserveWhitespace); }
+        try { document = LinuxDesktopIntegration.ReadThunarActions(ThunarPath); }
         catch (XmlException) { return []; }
         if (document.Root?.Name != "actions") return [];
         string command;

@@ -401,6 +401,11 @@ zh: 封面工具可更换或移除 MP3、M4A 和 FLAC 歌曲的封面图片，�
   keeps the source's pixel format where it supports it. A transparent WebM still loses its alpha, and an HDR video
   becomes an ordinary one unless **Video colour** is set to keep HDR.
 
+- **Linux: "Convert with Filee" works with custom actions from an old Thunar** (by @cre8ive-marketing, #2608). Older
+  versions of Thunar wrote the first line of their custom actions file in an order Filee couldn't read, so turning on
+  the right-click menu failed in every file manager. Filee now reads such a file and keeps your own actions. If a file
+  of one file manager can't be read or written, the others still get the entry, and Settings names the file that failed.
+
 ## 2.8.0
 
 <!-- update

@@ -44,33 +44,113 @@ public sealed class LinuxDesktopIntegrationTests : IDisposable
         Assert.Equal("", File.ReadAllText(favnyr));
     }
 
-    [Fact]
-    public void MalformedThunarConfigurationIsNotOverwritten()
+    // Thunar up to 1.6 wrote the encoding first, which XML doesn't allow (#2608).
+    [Theory]
+    [InlineData("<?xml encoding=\"UTF-8\" version=\"1.0\"?>", false)]
+    [InlineData("<?xml encoding='UTF-8' version='1.0' standalone='yes' ?>", false)]
+    [InlineData("<?xml encoding=\"UTF-8\" version=\"1.0\"?>", true)]
+    [InlineData("<?xml version=\"1.0\" encoding=\"UTF-8\"?>", false)]
+    public void ActionsWrittenByOldThunarAreKept(string declaration, bool byteOrderMark)
     {
         var configuration = Path.Combine(_root, "config");
         var path = Path.Combine(configuration, "Thunar", "uca.xml");
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, "<actions><action>");
+        File.WriteAllText(path, declaration + "\n<actions>\n<action><name>열기 é</name><unique-id>other</unique-id><command>echo unchanged</command></action>\n</actions>\n",
+            new System.Text.UTF8Encoding(byteOrderMark));
+        var integration = new LinuxDesktopIntegration(configuration, Path.Combine(_root, "data"));
 
-        Assert.Throws<System.Xml.XmlException>(() =>
-            new LinuxDesktopIntegration(configuration, Path.Combine(_root, "data"))
-                .SetContextMenu(true, "/opt/Filee.App", "Convert"));
-        Assert.Equal("<actions><action>", File.ReadAllText(path));
-        Assert.False(Directory.Exists(Path.Combine(_root, "data")));
+        integration.SetContextMenu(true, "/opt/Filee.App", "Convert");
+
+        var actions = XDocument.Load(path).Root!.Elements("action").ToList();
+        Assert.Equal(["other", LinuxDesktopIntegration.ThunarActionId], actions.Select(action => action.Element("unique-id")!.Value));
+        Assert.Equal("열기 é", actions[0].Element("name")!.Value);
+        Assert.Equal("echo unchanged", actions[0].Element("command")!.Value);
+
+        integration.SetContextMenu(false, "", "");
+        Assert.Equal("other", Assert.Single(XDocument.Load(path).Root!.Elements("action")).Element("unique-id")!.Value);
     }
 
     [Fact]
-    public void FavnyrOpenersItCantReadAreNotOverwritten()
+    public void SystemDefaultsWrittenByOldThunarAreRead()
+    {
+        var defaults = Path.Combine(_root, "xdg", "Thunar", "uca.xml");
+        Directory.CreateDirectory(Path.GetDirectoryName(defaults)!);
+        File.WriteAllText(defaults, "<?xml encoding=\"UTF-8\" version=\"1.0\"?>\n<actions><action><unique-id>default</unique-id></action></actions>");
+
+        var document = LinuxDesktopIntegration.LoadThunarActions(Path.Combine(_root, "config", "uca.xml"), Path.Combine(_root, "xdg"));
+
+        Assert.Equal("default", Assert.Single(document.Root!.Elements("action")).Element("unique-id")!.Value);
+    }
+
+    [Fact]
+    public void MalformedThunarConfigurationIsKeptAndTheOthersAreAdded()
+    {
+        var configuration = Path.Combine(_root, "config");
+        var data = Path.Combine(_root, "data");
+        var path = Path.Combine(configuration, "Thunar", "uca.xml");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, "<actions><action>");
+
+        var integration = new LinuxDesktopIntegration(configuration, data);
+        string[] others =
+        [
+            Path.Combine(data, "Thunar", "sendto", "filee.desktop"),
+            Path.Combine(data, "nautilus", "scripts", "Filee"),
+            Path.Combine(data, "nemo", "actions", "filee.nemo_action"),
+            Path.Combine(data, "kio", "servicemenus", "filee.desktop"),
+            Path.Combine(configuration, "flea", "scripts", "Filee"),
+        ];
+
+        var error = Assert.Throws<IOException>(() => integration.SetContextMenu(true, "/opt/Filee.App", "Convert"));
+
+        Assert.StartsWith(path + ": ", error.Message);
+        Assert.Equal("<actions><action>", File.ReadAllText(path));
+        Assert.All(others, other => Assert.Contains("/opt/Filee.App", File.ReadAllText(other)));
+        Assert.Contains("/opt/Filee.App", File.ReadAllText(LinuxDesktopIntegration.FavnyrOpenersPath(data)));
+
+        Assert.Throws<IOException>(() => integration.SetContextMenu(false, "", ""));
+
+        Assert.Equal("<actions><action>", File.ReadAllText(path));
+        Assert.All(others, other => Assert.False(File.Exists(other)));
+        Assert.Equal("", File.ReadAllText(LinuxDesktopIntegration.FavnyrOpenersPath(data)));
+    }
+
+    [Fact]
+    public void EveryFileThatFailsIsReported()
+    {
+        var configuration = Path.Combine(_root, "config");
+        var data = Path.Combine(_root, "data");
+        var thunar = Path.Combine(configuration, "Thunar", "uca.xml");
+        var favnyr = LinuxDesktopIntegration.FavnyrOpenersPath(data);
+        // A folder in the place of Nemo's file can't be written over.
+        var nemo = Path.Combine(data, "nemo", "actions", "filee.nemo_action");
+        Directory.CreateDirectory(nemo);
+        foreach (var path in new[] { thunar, favnyr })
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, "<");
+        }
+
+        var error = Assert.Throws<IOException>(() =>
+            new LinuxDesktopIntegration(configuration, data).SetContextMenu(true, "/opt/Filee.App", "Convert"));
+
+        Assert.All([thunar, favnyr, nemo], path => Assert.Contains(path + ": ", error.Message));
+        Assert.True(File.Exists(Path.Combine(data, "kio", "servicemenus", "filee.desktop")));
+    }
+
+    [Fact]
+    public void FavnyrOpenersItCantReadAreKeptAndTheOthersAreAdded()
     {
         var data = Path.Combine(_root, "data");
         var path = Path.Combine(data, "favnyr", "openers.toml");
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, "openers = [\n");
 
-        Assert.Throws<InvalidDataException>(() =>
+        var error = Assert.Throws<IOException>(() =>
             new LinuxDesktopIntegration(Path.Combine(_root, "config"), data).SetContextMenu(true, "/opt/Filee.App", "Convert"));
+        Assert.StartsWith(path + ": ", error.Message);
         Assert.Equal("openers = [\n", File.ReadAllText(path));
-        Assert.False(File.Exists(Path.Combine(data, "nautilus", "scripts", "Filee")));
+        Assert.True(File.Exists(Path.Combine(data, "nautilus", "scripts", "Filee")));
     }
 
     [Fact]
