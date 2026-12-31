@@ -179,36 +179,83 @@ internal sealed partial class PdfDocumentReader
         xs.Add(right);
         var columns = xs.Count - 1;
 
-        // Row edges from horizontal rules where present, otherwise midway between baselines.
-        if (RowEdges(lines, horizontal, left, right) is not { } ys || ys.Count - 1 < 2)
-            return null;
-        var rows = ys.Count - 1;
-
-        // Assign words to cells; a word straddling a separator means this is not a column boundary.
-        var cells = new RuledCell[rows, columns];
-        for (var r = 0; r < rows; r++)
-            for (var c = 0; c < columns; c++)
-                cells[r, c] = new RuledCell(r, c, 1, 1, new PdfRectangle(xs[c], ys[r + 1], xs[c + 1], ys[r]));
-        var occupied = new int[rows];
+        // Assign each word to a column; a word straddling a separator means this is not a column boundary.
+        var wordColumns = new int[lines.Count][];
+        var lineColumns = new HashSet<int>[lines.Count];
         var crossed = 0;
-        foreach (var (line, r) in lines.Select((l, i) => (l, i)))
+        for (var i = 0; i < lines.Count; i++)
         {
-            var columnsHere = new HashSet<int>();
-            foreach (var word in line)
+            var cs = new int[lines[i].Count];
+            var here = new HashSet<int>();
+            for (var j = 0; j < lines[i].Count; j++)
             {
+                var word = lines[i][j];
                 var x = (word.Left + word.Right) / 2;
                 var c = xs.FindLastIndex(e => e <= x);
                 if (c < 0 || c >= columns)
                     return null;
                 if (separators.Any(s => word.Left + 1 < s && word.Right - 1 > s))
                     crossed++;
-                cells[r, c].Words.Add(word);
-                columnsHere.Add(c);
+                cs[j] = c;
+                here.Add(c);
             }
-            if (columnsHere.Count >= 2)
+            wordColumns[i] = cs;
+            lineColumns[i] = here;
+        }
+        if (crossed > 1)
+            return null;
+
+        // A line that fills only a subset of the previous line's columns continues that row (a cell wrapped onto a
+        // second text line). Horizontal rules and any line that starts a new column always start a new row.
+        var ruleYs = horizontal.Where(h => h.Position <= lines[0].Max(w => w.Top) + 2 &&
+                                           h.Position >= lines[^1].Min(w => w.Bottom) - 2 &&
+                                           Math.Min(h.End, right) - Math.Max(h.Start, left) >= 0.5 * (right - left))
+            .Select(h => h.Position).OrderDescending().ToList();
+        double RuleBetween(List<TextWord> above, List<TextWord> below)
+        {
+            var mid = (above[0].Baseline + below[0].Baseline) / 2;
+            return ruleYs.FirstOrDefault(y => Math.Abs(y - mid) <= Math.Max(4, 0.4 * Math.Abs(above[0].Baseline - below[0].Baseline)));
+        }
+        var rowGroups = new List<List<int>>([[0]]);
+        for (var i = 1; i < lines.Count; i++)
+        {
+            var above = lineColumns[i - 1];
+            var here = lineColumns[i];
+            var step = Math.Abs(lines[i - 1][0].Baseline - lines[i][0].Baseline);
+            var continuation = RuleBetween(lines[i - 1], lines[i]) <= 0 && here.Count > 0 && here.Count < above.Count &&
+                               above.Count >= 2 && here.IsSubsetOf(above) && step <= pitch * 1.3;
+            if (continuation)
+                rowGroups[^1].Add(i);
+            else
+                rowGroups.Add([i]);
+        }
+        var rows = rowGroups.Count;
+        if (rows < 2)
+            return null;
+        var ys = new List<double> { lines[rowGroups[0][0]].Max(w => w.Top) + 2 };
+        for (var g = 1; g < rows; g++)
+        {
+            var above = lines[rowGroups[g - 1][^1]];
+            var below = lines[rowGroups[g][0]];
+            var rule = RuleBetween(above, below);
+            ys.Add(rule > 0 ? rule : (above[0].Baseline + below[0].Baseline) / 2);
+        }
+        ys.Add(lines[rowGroups[^1][^1]].Min(w => w.Bottom) - 2);
+
+        var cells = new RuledCell[rows, columns];
+        for (var r = 0; r < rows; r++)
+            for (var c = 0; c < columns; c++)
+                cells[r, c] = new RuledCell(r, c, 1, 1, new PdfRectangle(xs[c], ys[r + 1], xs[c + 1], ys[r]));
+        var occupied = new int[rows];
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var r = rowGroups.FindIndex(g => g.Contains(i));
+            for (var j = 0; j < lines[i].Count; j++)
+                cells[r, wordColumns[i][j]].Words.Add(lines[i][j]);
+            if (lineColumns[i].Count >= 2)
                 occupied[r]++;
         }
-        if (crossed > 1 || occupied.Count(n => n > 0) < Math.Max(3, (int)Math.Ceiling(lines.Count * 0.75)))
+        if (occupied.Count(n => n > 0) < Math.Max(3, (int)Math.Ceiling(rows * 0.75)))
             return null;
         var populated = cells.Cast<RuledCell>().Where(c => c.Words.Count > 0).ToList();
         // A short three-line block without rules is only a table when every cell is one short item; multi-word cells
@@ -262,26 +309,6 @@ internal sealed partial class PdfDocumentReader
             Padding = Math.Clamp(paddings.Min(), 1, 8),
             AutoRowHeight = true,
         };
-    }
-
-    /// <summary>Row edges: horizontal rules that span most of the width, or midpoints between lines.</summary>
-    private static List<double> RowEdges(List<List<TextWord>> lines, List<Rule> horizontal, double left, double right)
-    {
-        var top = lines[0].Max(w => w.Top) + 2;
-        var bottom = lines[^1].Min(w => w.Bottom) - 2;
-        var spanning = horizontal.Where(h => h.Position <= top + 2 && h.Position >= bottom - 2 &&
-                                            Math.Min(h.End, right) - Math.Max(h.Start, left) >= 0.5 * (right - left))
-            .Select(h => h.Position).OrderDescending().ToList();
-
-        var edges = new List<double> { top };
-        for (var i = 0; i < lines.Count - 1; i++)
-        {
-            var mid = (lines[i][0].Baseline + lines[i + 1][0].Baseline) / 2;
-            var rule = spanning.FirstOrDefault(y => Math.Abs(y - mid) <= Math.Max(4, 0.4 * (lines[i][0].Baseline - lines[i + 1][0].Baseline)));
-            edges.Add(rule > 0 ? rule : mid);
-        }
-        edges.Add(bottom);
-        return edges;
     }
 
     /// <summary>A horizontal rule covering most of the cell's top or bottom edge, including a double rule.</summary>

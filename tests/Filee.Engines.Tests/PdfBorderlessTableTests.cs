@@ -195,6 +195,71 @@ public class PdfBorderlessTableTests(EngineFixture fx) : IClassFixture<EngineFix
     }
 
     [Fact]
+    public async Task Borderless_table_continuing_on_the_next_page_becomes_one_table()
+    {
+        var pdf = new PdfBuilder().NewPage();
+        var font = pdf.Font();
+        void Header()
+        {
+            pdf.Line("Name", 10, font, 50, 100);
+            pdf.Line("Dept", 10, font, 220, 100);
+            pdf.Line("Code", 10, font, 360, 100);
+        }
+        void Row(int i)
+        {
+            var y = 120 + i * 18;
+            pdf.Line("A" + i, 10, font, 50, y);
+            pdf.Line("B" + i, 10, font, 220, y);
+            pdf.Line("C" + i, 10, font, 360, y);
+        }
+        Header();
+        for (var i = 0; i < 4; i++)
+            Row(i);
+        pdf.NewPage();
+        Header(); // repeated header on the continuation page
+        for (var i = 4; i < 8; i++)
+            Row(i);
+        var pdfPath = pdf.Save(Path.Combine(fx.NewFolder(), "multipage.pdf"));
+        var raw = Filee.Engines.Pdf.PdfDocumentReader.Read(pdfPath, Path.Combine(fx.NewFolder(), "media"));
+        var rawBlocks = string.Join(", ", raw.Sections[0].Blocks.Select(b => b is HTable t ? $"TBL(borderless={t.Borderless},rows={t.Rows.Count})" : b is HParagraph p ? $"P(break={p.PageBreakBefore},txt={TextOf(p)})" : b.GetType().Name));
+        var docx = await ToDocxAsync(pdfPath);
+        var tables = ReadBack(docx).Sections[0].Blocks.OfType<HTable>().ToList();
+        Assert.True(tables.Count == 1, rawBlocks);
+        var table = tables[0];
+        Assert.Equal(3, table.ColumnCount);
+        Assert.True(table.Rows.Count == 9, $"rows={table.Rows.Count} first={string.Join("/", table.Rows[0].Cells.SelectMany(c => c.Blocks.OfType<HParagraph>()).Select(TextOf))}");
+        Assert.Contains("A7", CellTexts(table));
+    }
+
+    [Fact]
+    public async Task Wrapped_cell_lines_stay_in_one_table_row()
+    {
+        var pdf = new PdfBuilder().NewPage();
+        var font = pdf.Font();
+        pdf.Line("Name", 10, font, 50, 100);
+        pdf.Line("Dept", 10, font, 240, 100);
+        pdf.Line("Code", 10, font, 380, 100);
+        pdf.Line("Paper stock", 10, font, 50, 120);
+        pdf.Line("Supply", 10, font, 240, 120);
+        pdf.Line("A1", 10, font, 380, 120);
+        pdf.Line("and toner", 10, font, 50, 134); // wrapped second line of the first cell
+        pdf.Line("Warehouse", 10, font, 50, 154);
+        pdf.Line("Storage", 10, font, 240, 154);
+        pdf.Line("B2", 10, font, 380, 154);
+        pdf.Line("Ink", 10, font, 50, 174);
+        pdf.Line("Supply", 10, font, 240, 174);
+        pdf.Line("C3", 10, font, 380, 174);
+        var docx = await ToDocxAsync(pdf.Save(Path.Combine(fx.NewFolder(), "wrapped.pdf")));
+        var table = Assert.Single(ReadBack(docx).Sections[0].Blocks.OfType<HTable>());
+        Assert.Equal(3, table.ColumnCount);
+        Assert.Equal(4, table.Rows.Count);
+        var firstCell = table.Rows[1].Cells[0];
+        var lines = firstCell.Blocks.OfType<HParagraph>().Select(TextOf).ToList();
+        Assert.Contains(lines, t => t.Contains("Paper stock"));
+        Assert.Contains(lines, t => t.Contains("and toner"));
+    }
+
+    [Fact]
     public async Task Dense_pdf_rows_let_word_size_their_height()
     {
         var pdf = new PdfBuilder().NewPage();

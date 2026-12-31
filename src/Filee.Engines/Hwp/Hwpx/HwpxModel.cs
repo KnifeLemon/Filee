@@ -127,6 +127,10 @@ internal sealed class HTable : HBlock
     public double[]? RelativeWidths { get; set; }
 
     public int ColumnCount { get; set; }
+
+    /// <summary>The table came from whitespace-aligned PDF text rather than drawn rules.</summary>
+    public bool Borderless { get; set; }
+
     public HAlign Align { get; set; } = HAlign.Left;
     public int Indent { get; set; }
 

@@ -315,7 +315,65 @@ internal sealed partial class PdfDocumentReader
             foreach (var page in pages.Where(p => !p.Scanned))
                 page.Items = ReadingOrder(page.Items);
             var title = NullIfBlank(pdf.Information.Title);
-            return Build(pages, title, paragraphPages);
+            var document = Build(pages, title, paragraphPages);
+            JoinBorderlessTables(document);
+            return document;
+        }
+    }
+
+    /// <summary>
+    /// A borderless table that continues at the top of the next page with the same columns, and with nothing between
+    /// the two parts, becomes one Word table instead of two. A repeated header row on the new page is dropped.
+    /// </summary>
+    private static void JoinBorderlessTables(HDocument document)
+    {
+        static string RowText(HRow row) =>
+            string.Join(' ', row.Cells.SelectMany(c => c.Blocks.OfType<HParagraph>())
+                .Select(p => string.Concat(p.Inlines.OfType<HText>().Select(t => t.Text))));
+        static bool HasText(HBlock block) =>
+            block is not HParagraph p || p.Inlines.OfType<HText>().Any(t => t.Text.Trim().Length > 0);
+        foreach (var section in document.Sections)
+        {
+            for (var i = 0; i + 1 < section.Blocks.Count; i++)
+            {
+                if (section.Blocks[i] is not HTable previous || !previous.Borderless ||
+                    previous.ColumnWidths is null)
+                    continue;
+                var j = i + 1;
+                var pageBreak = false;
+                var skippedHeader = -1;
+                while (j < section.Blocks.Count)
+                {
+                    if (!HasText(section.Blocks[j]))
+                    {
+                        pageBreak |= section.Blocks[j] is HParagraph { PageBreakBefore: true };
+                        j++;
+                        continue;
+                    }
+                    // A repeated header line on the continuation page may stay a paragraph when it has no data below
+                    // it; drop it if its words land in the same columns as the first row.
+                    if (skippedHeader < 0 && section.Blocks[j] is HParagraph { PageBreakBefore: true } headerLine &&
+                        headerLine.Inlines.OfType<HText>().Sum(t => t.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length) >= previous.ColumnCount)
+                    {
+                        pageBreak = true;
+                        skippedHeader = j;
+                        j++;
+                        continue;
+                    }
+                    break;
+                }
+                if (!pageBreak || j >= section.Blocks.Count || section.Blocks[j] is not HTable next ||
+                    !next.Borderless || next.ColumnWidths is null || previous.ColumnCount != next.ColumnCount)
+                    continue;
+                if (!Enumerable.Range(0, previous.ColumnCount)
+                        .All(c => Math.Abs(previous.ColumnWidths[c] - next.ColumnWidths[c]) <= Math.Max(200, previous.ColumnWidths[c] * 0.1)))
+                    continue;
+                var header = RowText(previous.Rows[0]);
+                var start = next.Rows.Count > 1 && RowText(next.Rows[0]) == header ? 1 : 0;
+                for (var r = start; r < next.Rows.Count; r++)
+                    previous.Rows.Add(next.Rows[r]);
+                section.Blocks.RemoveRange(i + 1, j - i);
+            }
         }
     }
 

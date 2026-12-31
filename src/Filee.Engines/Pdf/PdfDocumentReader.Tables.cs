@@ -559,10 +559,17 @@ internal sealed partial class PdfDocumentReader
                 .FirstOrDefault(c => Inside(c.Bounds, center) && Intersection(c.Bounds, box) >= 0.5 * Area(box));
             if (cell is null)
             {
-                // A stamp set over the table crosses the cells (the SURRENDER stamp of a bill of lading): no cell
-                // holds it, and as a paragraph it would drop out of the table to the reading order's place. It
-                // floats over the table at its place on the paper instead.
-                if (tables.Any(t => Inside(t.Bounds, center)))
+                // A stamp over the table, or a picture beside it (a sketch alongside a spec sheet), would drop out of
+                // the table to the reading order's place - below it. Anchor such pictures at their place on the page.
+                var beside = tables.Any(t =>
+                {
+                    var b = t.Bounds;
+                    var vertical = Math.Min(box.Top, b.Top) - Math.Max(box.Bottom, b.Bottom);
+                    var gap = Math.Max(0, Math.Max(b.Left - box.Right, box.Left - b.Right));
+                    return vertical >= 0.4 * Math.Min(box.Top - box.Bottom, b.Top - b.Bottom) &&
+                           gap <= Math.Max(40, 0.25 * (box.Right - box.Left));
+                });
+                if (beside || tables.Any(t => Inside(t.Bounds, center)))
                     picture.OnTable = true;
                 rest.Add(picture);
             }
@@ -592,6 +599,7 @@ internal sealed partial class PdfDocumentReader
         var table = new HTable
         {
             ColumnCount = grid.Columns.Length - 1,
+            Borderless = grid.AutoRowHeight,
             ColumnWidths = [.. grid.Columns.Zip(grid.Columns.Skip(1), (a, b) => Hwp(b - a))],
             Borders = HBorders.Empty,
             CellMargin = new HInsets(Hwp(padding), Hwp(padding), Hwp(1), Hwp(1)),
