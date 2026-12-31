@@ -83,32 +83,74 @@ public sealed class LinuxDesktopIntegrationTests : IDisposable
     }
 
     [Fact]
-    public void MalformedThunarConfigurationIsNotOverwritten()
+    public void MalformedThunarConfigurationIsKeptAndTheOthersAreAdded()
     {
         var configuration = Path.Combine(_root, "config");
+        var data = Path.Combine(_root, "data");
         var path = Path.Combine(configuration, "Thunar", "uca.xml");
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, "<actions><action>");
 
-        Assert.Throws<System.Xml.XmlException>(() =>
-            new LinuxDesktopIntegration(configuration, Path.Combine(_root, "data"))
-                .SetContextMenu(true, "/opt/Filee.App", "Convert"));
+        var integration = new LinuxDesktopIntegration(configuration, data);
+        string[] others =
+        [
+            Path.Combine(data, "Thunar", "sendto", "filee.desktop"),
+            Path.Combine(data, "nautilus", "scripts", "Filee"),
+            Path.Combine(data, "nemo", "actions", "filee.nemo_action"),
+            Path.Combine(data, "kio", "servicemenus", "filee.desktop"),
+            Path.Combine(configuration, "flea", "scripts", "Filee"),
+        ];
+
+        var error = Assert.Throws<IOException>(() => integration.SetContextMenu(true, "/opt/Filee.App", "Convert"));
+
+        Assert.StartsWith(path + ": ", error.Message);
         Assert.Equal("<actions><action>", File.ReadAllText(path));
-        Assert.False(Directory.Exists(Path.Combine(_root, "data")));
+        Assert.All(others, other => Assert.Contains("/opt/Filee.App", File.ReadAllText(other)));
+        Assert.Contains("/opt/Filee.App", File.ReadAllText(LinuxDesktopIntegration.FavnyrOpenersPath(data)));
+
+        Assert.Throws<IOException>(() => integration.SetContextMenu(false, "", ""));
+
+        Assert.Equal("<actions><action>", File.ReadAllText(path));
+        Assert.All(others, other => Assert.False(File.Exists(other)));
+        Assert.Equal("", File.ReadAllText(LinuxDesktopIntegration.FavnyrOpenersPath(data)));
     }
 
     [Fact]
-    public void FavnyrOpenersItCantReadAreNotOverwritten()
+    public void EveryFileThatFailsIsReported()
+    {
+        var configuration = Path.Combine(_root, "config");
+        var data = Path.Combine(_root, "data");
+        var thunar = Path.Combine(configuration, "Thunar", "uca.xml");
+        var favnyr = LinuxDesktopIntegration.FavnyrOpenersPath(data);
+        // A folder in the place of Nemo's file can't be written over.
+        var nemo = Path.Combine(data, "nemo", "actions", "filee.nemo_action");
+        Directory.CreateDirectory(nemo);
+        foreach (var path in new[] { thunar, favnyr })
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, "<");
+        }
+
+        var error = Assert.Throws<IOException>(() =>
+            new LinuxDesktopIntegration(configuration, data).SetContextMenu(true, "/opt/Filee.App", "Convert"));
+
+        Assert.All([thunar, favnyr, nemo], path => Assert.Contains(path + ": ", error.Message));
+        Assert.True(File.Exists(Path.Combine(data, "kio", "servicemenus", "filee.desktop")));
+    }
+
+    [Fact]
+    public void FavnyrOpenersItCantReadAreKeptAndTheOthersAreAdded()
     {
         var data = Path.Combine(_root, "data");
         var path = Path.Combine(data, "favnyr", "openers.toml");
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, "openers = [\n");
 
-        Assert.Throws<InvalidDataException>(() =>
+        var error = Assert.Throws<IOException>(() =>
             new LinuxDesktopIntegration(Path.Combine(_root, "config"), data).SetContextMenu(true, "/opt/Filee.App", "Convert"));
+        Assert.StartsWith(path + ": ", error.Message);
         Assert.Equal("openers = [\n", File.ReadAllText(path));
-        Assert.False(File.Exists(Path.Combine(data, "nautilus", "scripts", "Filee")));
+        Assert.True(File.Exists(Path.Combine(data, "nautilus", "scripts", "Filee")));
     }
 
     [Fact]

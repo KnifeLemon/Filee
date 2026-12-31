@@ -99,8 +99,11 @@ internal sealed class LinuxDesktopIntegration(string configHome, string dataHome
         Write(path, $"[Desktop Entry]\nType=Application\nName=Filee\nExec={DesktopArgument(executablePath)} --background\nTerminal=false\nX-GNOME-Autostart-enabled=true\n");
     }
 
+    /// <summary>Adds or removes the entry of each file manager. A file that can't be read or written is left as it is and
+    /// doesn't stop the others; the exception at the end names each one that failed (#2608).</summary>
     public void SetContextMenu(bool enabled, string executablePath, string label)
     {
+        var errors = new List<Exception>();
         var thunarPath = Path.Combine(configHome, "Thunar", "uca.xml");
         var menuPaths = new[]
         {
@@ -110,32 +113,50 @@ internal sealed class LinuxDesktopIntegration(string configHome, string dataHome
             Path.Combine(dataHome, "kio", "servicemenus", "filee.desktop"),
             Path.Combine(configHome, "flea", "scripts", "Filee"),
         };
-        var thunar = LoadThunarActions(thunarPath, Environment.GetEnvironmentVariable("XDG_CONFIG_DIRS") ?? "/etc/xdg");
-        UpdateThunarAction(thunar, enabled, executablePath, label);
-        // Read before anything is written, like uca.xml: a file Favnyr can't read stops the update instead of being replaced.
+        Update(thunarPath, () =>
+        {
+            var thunar = LoadThunarActions(thunarPath, Environment.GetEnvironmentVariable("XDG_CONFIG_DIRS") ?? "/etc/xdg");
+            UpdateThunarAction(thunar, enabled, executablePath, label);
+            if (enabled || File.Exists(thunarPath))
+                Write(thunarPath, thunar.ToString());
+        });
         var favnyrPath = FavnyrOpenersPath(dataHome);
-        var favnyr = File.Exists(favnyrPath) ? File.ReadAllText(favnyrPath) : "";
-        var favnyrUpdated = FavnyrOpeners.Update(favnyr, enabled, executablePath, label);
-        if (favnyrUpdated != favnyr)
-            Write(favnyrPath, favnyrUpdated);
+        Update(favnyrPath, () =>
+        {
+            var favnyr = File.Exists(favnyrPath) ? File.ReadAllText(favnyrPath) : "";
+            var favnyrUpdated = FavnyrOpeners.Update(favnyr, enabled, executablePath, label);
+            if (favnyrUpdated != favnyr)
+                Write(favnyrPath, favnyrUpdated);
+        });
         if (!enabled)
         {
-            if (File.Exists(thunarPath))
-                Write(thunarPath, thunar.ToString());
             foreach (var path in menuPaths)
-                File.Delete(path);
+                Update(path, () => File.Delete(path));
+            ThrowIfAnyFailed();
             return;
         }
 
         var command = $"{DesktopArgument(executablePath)} --convert %F";
         var name = DesktopValue(label);
         var launcherScript = $"#!/bin/sh\n[ \"$#\" -gt 0 ] || exit 0\nfor file do\n  case \"$file\" in\n    /*) set -- \"$@\" \"$file\" ;;\n    *) set -- \"$@\" \"$PWD/$file\" ;;\n  esac\n  shift\ndone\nexec {ShellArgument(executablePath)} --convert \"$@\"\n";
-        Write(thunarPath, thunar.ToString());
-        Write(menuPaths[0], $"[Desktop Entry]\nType=Application\nName={name}\nExec={command}\nIcon=document-save-as\nTerminal=false\n");
-        Write(menuPaths[1], launcherScript, executable: true);
-        Write(menuPaths[2], $"[Nemo Action]\nName={name.Replace("%", "%%", StringComparison.Ordinal)}\nExec={command}\nSelection=notnone\nExtensions=nodirs;\nUriScheme=file\nIcon-Name=document-save-as\n");
-        Write(menuPaths[3], $"[Desktop Entry]\nType=Service\nMimeType=application/octet-stream;\nActions=convert;\nX-KDE-Protocols=file\n\n[Desktop Action convert]\nName={name}\nIcon=document-save-as\nExec={command}\n", executable: true);
-        Write(menuPaths[4], launcherScript, executable: true);
+        Update(menuPaths[0], () => Write(menuPaths[0], $"[Desktop Entry]\nType=Application\nName={name}\nExec={command}\nIcon=document-save-as\nTerminal=false\n"));
+        Update(menuPaths[1], () => Write(menuPaths[1], launcherScript, executable: true));
+        Update(menuPaths[2], () => Write(menuPaths[2], $"[Nemo Action]\nName={name.Replace("%", "%%", StringComparison.Ordinal)}\nExec={command}\nSelection=notnone\nExtensions=nodirs;\nUriScheme=file\nIcon-Name=document-save-as\n"));
+        Update(menuPaths[3], () => Write(menuPaths[3], $"[Desktop Entry]\nType=Service\nMimeType=application/octet-stream;\nActions=convert;\nX-KDE-Protocols=file\n\n[Desktop Action convert]\nName={name}\nIcon=document-save-as\nExec={command}\n", executable: true));
+        Update(menuPaths[4], () => Write(menuPaths[4], launcherScript, executable: true));
+        ThrowIfAnyFailed();
+
+        void Update(string path, Action update)
+        {
+            try { update(); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { errors.Add(new IOException($"{path}: {ex.Message}", ex)); }
+        }
+
+        void ThrowIfAnyFailed()
+        {
+            if (errors.Count > 0)
+                throw new IOException(string.Join(Environment.NewLine, errors.Select(error => error.Message)), errors[0].InnerException);
+        }
     }
 
     /// <summary>Favnyr's "Open with" commands, shared with the user's own: see <see cref="FavnyrOpeners"/>.</summary>
