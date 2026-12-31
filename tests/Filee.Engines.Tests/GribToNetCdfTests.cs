@@ -176,7 +176,7 @@ public class GribToNetCdfTests(EngineFixture fx) : IClassFixture<EngineFixture>
         BinaryPrimitives.WriteUInt64BigEndian(total, (ulong)(16 + body.Length));
         var grib = Concat(Encoding.ASCII.GetBytes("GRIB"), [0, 0, 0, 2], total, body);
         var nc = NcFile.Parse(await ConvertAsync(grib));
-        var dataName = nc.Variables.Single(v => v is not ("latitude" or "longitude"));
+        var dataName = nc.Variables.Single(v => v is not ("latitude" or "longitude" or "crs"));
         Assert.Equal(["latitude", "longitude", dataName], nc.Variables);
         Assert.Equal(4 * 4, nc.Data["latitude"].Length);
         Assert.Equal(270f, nc.Data[dataName][0]);
@@ -216,7 +216,7 @@ public class GribToNetCdfTests(EngineFixture fx) : IClassFixture<EngineFixture>
         BinaryPrimitives.WriteUInt64BigEndian(total, (ulong)(16 + body.Length));
         var grib = Concat(Encoding.ASCII.GetBytes("GRIB"), [0, 0, 0, 2], total, body);
         var nc = NcFile.Parse(await ConvertAsync(grib));
-        var dataName = nc.Variables.Single(v => v is not ("latitude" or "longitude"));
+        var dataName = nc.Variables.Single(v => v is not ("latitude" or "longitude" or "crs"));
         Assert.Equal(new[] { 250.25f, 251.25f, 252.25f, 253.25f }, nc.Data[dataName]);
     }
 
@@ -279,7 +279,7 @@ public class GribToNetCdfTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Chunk("IEND", []);
         var s5 = Concat([.. U32(12), 0, 41, .. Float(250), .. S16(0), .. S16(0), 16, 0]);
         var nc = NcFile.Parse(await ConvertAsync(PackedMessage(4, 3, s5, png.ToArray())));
-        var dataName = nc.Variables.Single(v => v is not ("latitude" or "longitude"));
+        var dataName = nc.Variables.Single(v => v is not ("latitude" or "longitude" or "crs"));
         Assert.Equal(Enumerable.Range(0, 12).Select(i => 250f + i), nc.Data[dataName]);
     }
 
@@ -290,7 +290,7 @@ public class GribToNetCdfTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var codestream = new byte[] { 0xE0, 0x20, 0x40, 0x60, 0x80, 0xA0, 0xC0, 0xE1, 0x00 };
         var s5 = Concat([.. U32(8), 0, 42, .. Float(100), .. S16(0), .. S16(0), 8, 0, 4, 8, 0, 1]);
         var nc = NcFile.Parse(await ConvertAsync(PackedMessage(4, 2, s5, codestream)));
-        var dataName = nc.Variables.Single(v => v is not ("latitude" or "longitude"));
+        var dataName = nc.Variables.Single(v => v is not ("latitude" or "longitude" or "crs"));
         Assert.Equal(Enumerable.Range(1, 8).Select(i => 100f + i), nc.Data[dataName]);
     }
 
@@ -303,9 +303,89 @@ public class GribToNetCdfTests(EngineFixture fx) : IClassFixture<EngineFixture>
             "79204f70656e4a5045472076657273696f6e20322e352e34ff90000a0000000000270001ff93cffc3054115054a58df6dffc3475c6734d610ab865051d6d07ffd9");
         var s5 = Concat([.. U32(16), 0, 40, .. Float(0), .. S16(0), .. S16(0), 16, 0, 0, 255]);
         var nc = NcFile.Parse(await ConvertAsync(PackedMessage(4, 4, s5, codestream)));
-        var dataName = nc.Variables.Single(v => v is not ("latitude" or "longitude"));
+        var dataName = nc.Variables.Single(v => v is not ("latitude" or "longitude" or "crs"));
         Assert.Equal(new[] { 10f, 20f, 30f, 40f, 50f, 60f, 70f, 80f, 90f, 100f, 110f, 120f, 130f, 140f, 150f, 160f },
             nc.Data[dataName].Take(16));
+    }
+
+    private static byte[] TemplateMessage(ushort gridTemplate, byte[] gridPayload,
+        byte[] section5Payload, byte[] section7Payload, int pointCount)
+    {
+        var section3 = BuildSection(3,
+        [
+            0, .. U32((uint)pointCount), 0, 0, .. U16(gridTemplate), .. gridPayload,
+        ]);
+        var section4 = BuildSection(4, Concat(
+            new byte[] { 0, 0, 0, 0, 0, 0, 0, 0, 1 }, new byte[] { 0, 0, 0, 0 }, U32(0),
+            new byte[] { 100, 0 }, U32(2), new byte[] { 255, 0 }, U32(0)));
+        var section1 = BuildSection(1,
+        [
+            .. U16(98), .. U16(0), 2, 1, 1,
+            .. U16(2026), 3, 1, 0, 0, 0, 0, 1,
+        ]);
+        var body = Concat(section1, section3, section4,
+            BuildSection(5, section5Payload), BuildSection(6, [254]), BuildSection(7, section7Payload),
+            Encoding.ASCII.GetBytes("7777"));
+        var total = new byte[8];
+        BinaryPrimitives.WriteUInt64BigEndian(total, (ulong)(16 + body.Length));
+        return Concat(Encoding.ASCII.GetBytes("GRIB"), [0, 0, 0, 2], total, body);
+    }
+
+    [Fact]
+    public async Task Spectral_simple_packing_decodes_spherical_harmonic_coefficients()
+    {
+        // T1 spectral grid (6 coefficients): real part of (0,0) followed by 5 simple-packed values.
+        var grid = Concat(U32(1), U32(1), U32(1), B(1, 1));
+        var s5 = Concat([.. U32(6), 0, 50, .. Float(100), .. S16(0), .. S16(0), 8], Float(-5));
+        var grib = TemplateMessage(50, grid, s5, PackBits([0, 1, 2, 3, 4], 8), 6);
+        var nc = NcFile.Parse(await ConvertAsync(grib));
+        var dataName = nc.Variables.Single(v => v is not ("latitude" or "longitude" or "crs"));
+        Assert.Equal(new[] { -5f, 100f, 101f, 102f, 103f, 104f }, nc.Data[dataName]);
+    }
+
+    [Fact]
+    public async Task Spectral_complex_packing_decodes_unpacked_and_packed_coefficients()
+    {
+        // T1 grid, sub-truncation JS=KS=MS=0: two unpacked floats, four packed values.
+        var grid = Concat(U32(1), U32(1), U32(1), B(1, 1));
+        var s5 = Concat(
+            [.. U32(6), 0, 51, .. Float(100), .. S16(0), .. S16(0), 8],
+            U32(0), // Laplacian scaling factor 0 → unit scaling
+            U16(0), U16(0), U16(0), U32(2), B(1));
+        var unpacked = Concat(Float(7.5f), Float(8.5f));
+        var packed = PackBits([1, 0, 2, 3], 8);
+        var grib = TemplateMessage(50, grid, s5, Concat(unpacked, packed), 6);
+        var nc = NcFile.Parse(await ConvertAsync(grib));
+        var dataName = nc.Variables.Single(v => v is not ("latitude" or "longitude" or "crs"));
+        Assert.Equal(new[] { 7.5f, 8.5f, 101f, 0f, 102f, 103f }, nc.Data[dataName]);
+    }
+
+    [Fact]
+    public async Task Bifourier_complex_packing_decodes_matrix_coefficients()
+    {
+        // 1x1 rectangle: 16 coefficients, (0,0) unpacked as two floats + 12 packed values.
+        var grid = Concat(B(2), U32(1), U32(1), B(77));
+        var s5 = Concat(
+            U32(16), B(0, 53), Float(200), S16(0), S16(0), B(8, 77, 0),
+            U32(0), U16(0), U16(0), U32(16), B(1));
+        var unpacked = Concat(Float(1.5f), Float(2.5f), Float(3.5f), Float(4.5f));
+        var packed = PackBits(Enumerable.Range(1, 12).Select(i => (uint)i).ToArray(), 8);
+        var grib = TemplateMessage(63, grid, s5, Concat(unpacked, packed), 16);
+        var nc = NcFile.Parse(await ConvertAsync(grib));
+        var dataName = nc.Variables.Single(v => v is not ("latitude" or "longitude" or "crs"));
+        Assert.Equal(new[] { 1.5f, 2.5f, 3.5f, 4.5f }.Concat(Enumerable.Range(201, 12).Select(i => (float)i)),
+            nc.Data[dataName]);
+    }
+
+    [Fact]
+    public async Task Scalar_matrix_packing_decodes_simple_packed_values()
+    {
+        // Template 5.1 with matrixBitmapsPresent = 0 is a scalar simple-packed field.
+        var s5 = Concat(U32(12), B(0, 1), Float(250), S16(0), S16(0), B(8, 0, 0),
+            U32(12), U16(0), U16(0), B(0, 0, 0, 0, 0, 0));
+        var nc = NcFile.Parse(await ConvertAsync(PackedMessage(4, 3, s5, PackBits(Enumerable.Range(0, 12).Select(i => (uint)i).ToArray(), 8))));
+        var dataName = nc.Variables.Single(v => v is not ("latitude" or "longitude" or "crs"));
+        Assert.Equal(Enumerable.Range(0, 12).Select(i => 250f + i), nc.Data[dataName]);
     }
 
     private static byte[] BuildSection(int number, byte[] content) =>
@@ -318,6 +398,8 @@ public class GribToNetCdfTests(EngineFixture fx) : IClassFixture<EngineFixture>
             stream.Write(part);
         return stream.ToArray();
     }
+
+    private static byte[] B(params int[] values) => values.Select(v => (byte)v).ToArray();
 
     private static byte[] U16(int value)
     {

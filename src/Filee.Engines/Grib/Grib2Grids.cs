@@ -32,6 +32,7 @@ internal static class Grib2Grids
             150 => Healpix(t, numberOfDataPoints),
             101 => IconUnstructured(t, numberOfDataPoints),
             50 => Spectral(t, numberOfDataPoints),
+            63 => Bifourier(t, numberOfDataPoints),
             _ => throw new InvalidDataException(
                 $"GRIB: grid template 3.{template} is not supported as a spatial grid."),
         };
@@ -666,15 +667,32 @@ internal static class Grib2Grids
     {
         if (t.Length < 14 || numberOfDataPoints < 1)
             throw new InvalidDataException("GRIB: truncated spectral grid template.");
-        var j = U32(t, 1);
-        var k = U32(t, 5);
-        var m = U32(t, 9);
-        return new GribGrid(numberOfDataPoints, 1, [], [], 0, false, "spherical_harmonics",
+        var j = U32(t, 0);
+        var k = U32(t, 4);
+        var m = U32(t, 8);
+        var coefficients = checked((int)((long)(j + 1) * (j + 2)));
+        return new GribGrid(coefficients, 1, [], [], 0, false, "spherical_harmonics",
         [
             new("grid_mapping_name", NetCdf3Writer.NcChar, Text: "spherical_harmonics"),
             new("pentagonal_resolution_parameter_j", NetCdf3Writer.NcInt, Number: (float)j),
             new("zonal_resolution_parameter_k", NetCdf3Writer.NcInt, Number: (float)k),
             new("meridional_resolution_parameter_m", NetCdf3Writer.NcInt, Number: (float)m),
+        ], PointGrid: true);
+    }
+
+    /// <summary>Bi-Fourier coefficient grid (template 3.63).</summary>
+    private static GribGrid Bifourier(ReadOnlySpan<byte> t, int numberOfDataPoints)
+    {
+        if (t.Length < 10 || numberOfDataPoints < 1)
+            throw new InvalidDataException("GRIB: truncated bi-Fourier grid template.");
+        var n = U32(t, 1);
+        var m = U32(t, 5);
+        return new GribGrid(numberOfDataPoints, 1, [], [], 0, false, "bi_fourier",
+        [
+            new("grid_mapping_name", NetCdf3Writer.NcChar, Text: "bi_fourier"),
+            new("bi_fourier_resolution_parameter_n", NetCdf3Writer.NcInt, Number: (float)n),
+            new("bi_fourier_resolution_parameter_m", NetCdf3Writer.NcInt, Number: (float)m),
+            new("bi_fourier_truncation_type", NetCdf3Writer.NcInt, Number: t[9]),
         ], PointGrid: true);
     }
 

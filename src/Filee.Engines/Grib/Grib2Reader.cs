@@ -160,6 +160,9 @@ internal static class Grib2Reader
             GribGrid? grid = null;
             Dictionary<string, string>? product = null;
             DateTime referenceTime = default;
+            int spectralJ = 0, spectralK = 0, spectralM = 0;
+            int bifI = 0, bifJ = 0;
+            byte bifTrunc = 0;
             int refBits = 0, refGroupWidthBits = 0, refGroupWidthBase = 0;
             int refGroupLengthBase = 0, lengthIncrement = 0, lastGroupLength = 0, scaledLengthBits = 0;
             int groups = 0, missingMode = 0, spatialOrder = 0, extraOctets = 0, ieeePrecision = 0;
@@ -193,6 +196,18 @@ internal static class Grib2Reader
                             throw new InvalidDataException("GRIB: truncated grid section.");
                         gridTemplate = BinaryPrimitives.ReadUInt16BigEndian(s.Slice(12, 2));
                         var dataPoints = checked((int)BinaryPrimitives.ReadUInt32BigEndian(s.Slice(6, 4)));
+                        if (gridTemplate == 50 && s.Length >= 26)
+                        {
+                            spectralJ = (int)BinaryPrimitives.ReadUInt32BigEndian(s.Slice(14, 4));
+                            spectralK = (int)BinaryPrimitives.ReadUInt32BigEndian(s.Slice(18, 4));
+                            spectralM = (int)BinaryPrimitives.ReadUInt32BigEndian(s.Slice(22, 4));
+                        }
+                        if (gridTemplate == 63 && s.Length >= 24)
+                        {
+                            bifI = (int)BinaryPrimitives.ReadUInt32BigEndian(s.Slice(15, 4));
+                            bifJ = (int)BinaryPrimitives.ReadUInt32BigEndian(s.Slice(19, 4));
+                            bifTrunc = s[23];
+                        }
                         grid = Grib2Grids.Parse(gridTemplate.Value, s.Slice(14), s[10], s[11], dataPoints);
                         ni = grid.Ni;
                         nj = grid.Nj;
@@ -278,8 +293,10 @@ internal static class Grib2Reader
             // Templates 4.0..4.48 and most centre-local templates share the 25-byte parameter/level/time core.
             if (productTemplate > 48 && productTemplate < 256)
                 throw new InvalidDataException($"GRIB: product template {productTemplate} is not supported.");
-            if (repTemplate is not (0 or 2 or 3 or 4 or 40 or 41 or 42 or 50 or 61 or 200 or 50001 or 50002 or 51 or 53 or 40000 or 40010 or 1))
+            if (repTemplate is not (0 or 2 or 3 or 4 or 40 or 41 or 42 or 50 or 51 or 61 or 200 or 50001 or 50002 or 53 or 40000 or 40010 or 1))
                 throw new InvalidDataException($"GRIB: packing template 5.{repTemplate} is not supported.");
+            if (repTemplate == 1 && (section5 is null || section5.Length < 21 || section5[20] != 0))
+                throw new InvalidDataException("GRIB: matrix-of-values packing is not supported as a scalar grid.");
             if (repTemplate == 3 && groups > 0 && (spatialOrder is not (1 or 2) || extraOctets is < 1 or > 4))
                 throw new InvalidDataException("GRIB: unsupported spatial differencing descriptor.");
             if (repTemplate == 4 && ieeePrecision is not (1 or 2))
@@ -294,7 +311,7 @@ internal static class Grib2Reader
             float[] values;
             switch (repTemplate.Value)
             {
-                case 0:
+                case 0 or 1:
                     values = SimplePacking(packed, numPresent, refBits, refValue, step);
                     break;
                 case 4:
@@ -315,7 +332,15 @@ internal static class Grib2Reader
                     values = Grib2Ccsds.Decode(section5!, packed, numPresent);
                     break;
                 case 50:
-                    values = Grib2Packings.SpectralSimple(section5!, packed, numPresent);
+                    values = Grib2Packings.SpectralSimple(section5!, packed, grid!.Ni);
+                    break;
+                case 51:
+                    values = Grib2Spectral.DecodeSpectralComplex(section5!, packed,
+                        spectralJ, spectralK, spectralM, grid!.Ni);
+                    break;
+                case 53:
+                    values = Grib2Spectral.DecodeBifourier(section5!, packed,
+                        bifI, bifJ, bifTrunc, numPresent);
                     break;
                 case 40 or 40000:
                     values = Grib2Jpeg2000.Decode(section5!, packed, numPresent);
