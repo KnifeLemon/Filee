@@ -2935,6 +2935,12 @@ streams without a container: FFmpeg reports them as format `hevc` / `h264` (`Med
 encoded, never copied, because their frames carry no timestamps (a copy into MP4 had non-monotonic DTS). A stream
 without timing information is read at FFmpeg's default 25 fps, so a camera that recorded at another rate plays faster
 or slower; its frames are all kept.
+Astronomy camera videos (`.ser`, read only, #2057) are uncompressed pictures of 8 to 16 bits a dot, grey, RGB or as the
+sensor saw them. FFmpeg's `ser` demuxer takes 10, 12 and 14-bit ones for 16-bit, which leaves them nearly black, and
+plays everything at 25 pictures a second. `SerVideo` reads the depth and the pictures' times, and Filee makes a lossless
+10-bit MKV (FFV1) in its work folder first, which the conversion goes on from. A file without times, or with less than
+one picture a second, plays at 25. Merge, Cut a clip and the previews don't take `.ser`.
+
 CRI USM (`.usm`, read only, #485), the video of many games' cutscenes, is read by FFmpeg's `usm` demuxer and goes to
 every video and audio target like the other read-only containers. Encrypted USM files (common in recent games) can't
 be read and fail with FFmpeg's error.

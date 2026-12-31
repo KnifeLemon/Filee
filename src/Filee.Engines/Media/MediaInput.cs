@@ -40,6 +40,9 @@ internal static class MediaInput
         // other computers. HlsPlaylistConverter checks every segment first (#689).
         if (format == "m3u8")
             throw new ConversionRefusedException("error.m3u8_unsupported");
+        // FFmpeg takes most .ser videos for nearly black (SerVideo); a merge or a preview would show them so.
+        if (format == "ser")
+            throw new ConversionRefusedException("error.no_route");
         // Raw GSM has no header: from less than one 33-byte frame FFmpeg would write an output without any sound.
         if (format == "gsm" && new FileInfo(full).Length < 33)
             throw new ConversionRefusedException("error.no_audio");

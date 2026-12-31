@@ -171,6 +171,11 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
     {
         var (ffmpeg, ffprobe) = _tools ?? Locate() ?? throw new InvalidOperationException("FFmpeg was not found.");
         await RequireDemuxerAsync(ffmpeg, step.From);
+        if (step.From == "ser")
+        {
+            var prepared = await PrepareSerAsync(ffmpeg, step, progress, cancellationToken);
+            return await ConvertAsync(step with { InputPath = prepared, From = "mkv" }, progress is null ? null : new SecondHalf(progress), cancellationToken);
+        }
         if (step.MotionPhoto)
             return await ExtractMotionAsync(step, progress, cancellationToken);
         if (step.LivePhoto)
@@ -638,6 +643,28 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
             var reason = FfmpegRunner.Summarize(result.StandardError);
             throw new InvalidOperationException($"FFmpeg failed (exit code {result.ExitCode}){(reason.Length > 0 ? ": " + reason : ".")}");
         }
+    }
+
+    /// <summary>
+    /// An astronomy camera's .ser as a lossless MKV of full brightness and speed (<see cref="SerVideo"/>) in the job's
+    /// scratch folder, which the conversion goes on from.
+    /// </summary>
+    private static async Task<string> PrepareSerAsync(string ffmpeg, ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken)
+    {
+        if (MediaEncoding.AudioTargets.ContainsKey(step.To))
+            throw new ConversionRefusedException("error.no_audio");
+        var film = Path.GetFullPath(step.InputPath);
+        var video = SerVideo.Read(film);
+        var prepared = Path.Combine(step.WorkDirectory, $"prepared-{Guid.NewGuid():N}.mkv");
+        await RunJoinPassAsync(ffmpeg,
+            [.. MediaEncoding.Common, .. video.InputArguments, "-i", film, "-vf", video.Filter(), "-c:v", "ffv1", prepared],
+            video.Duration, progress, 0, 0.5, cancellationToken);
+        return prepared;
+    }
+
+    private sealed class SecondHalf(IProgress<double> whole) : IProgress<double>
+    {
+        public void Report(double value) => whole.Report(0.5 + value / 2);
     }
 
     /// <summary>
