@@ -129,13 +129,11 @@ internal static class Grib2Ccsds
                         var fs = _reader.FundamentalSequence();
                         var blocks = ZeroRunBlocks(fs, blocksInRsi, _rsi);
                         var run = checked((int)(blocks * (uint)_block));
-                        var offset = 0;
                         if (hasRef)
                         {
                             last = _signed ? (buf[0] ^ _sign) - _sign : buf[0];
                             output[produced++] = last;
                             run--;
-                            offset = 1;
                         }
                         var value = _preprocess ? last : 0u;
                         var emit = Math.Min(run, output.Length - produced);

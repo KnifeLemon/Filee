@@ -220,6 +220,94 @@ public class GribToNetCdfTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal(new[] { 250.25f, 251.25f, 252.25f, 253.25f }, nc.Data[dataName]);
     }
 
+    private static byte[] PackedMessage(int ni, int nj, byte[] section5Payload, byte[] section7)
+    {
+        var section4 = BuildSection(4, Concat(
+            new byte[] { 0, 0, 0, 0, 0, 0, 0, 0, 1 }, new byte[] { 0, 0, 0, 0 }, U32(0),
+            new byte[] { 100, 0 }, U32(2), new byte[] { 255, 0 }, U32(0)));
+        var section3 = BuildSection(3,
+        [
+            0, .. U32((uint)(ni * nj)), 0, 0, 0, 0,
+            6, 0, .. U32(6367470), 0, .. U32(0), 0, .. U32(0),
+            .. U32((uint)ni), .. U32((uint)nj), .. U32(0), .. U32(0),
+            .. S32(60_000_000), .. S32(10_000_000), 0,
+            .. S32(59_000_000), .. S32(11_000_000),
+            .. U32(1_000_000), .. U32(1_000_000), 0,
+        ]);
+        var section1 = BuildSection(1,
+        [
+            .. U16(98), .. U16(0), 2, 1, 1,
+            .. U16(2026), 3, 1, 0, 0, 0, 0, 1,
+        ]);
+        var body = Concat(section1, section3, section4,
+            BuildSection(5, section5Payload), BuildSection(6, [254]), BuildSection(7, section7),
+            Encoding.ASCII.GetBytes("7777"));
+        var total = new byte[8];
+        BinaryPrimitives.WriteUInt64BigEndian(total, (ulong)(16 + body.Length));
+        return Concat(Encoding.ASCII.GetBytes("GRIB"), [0, 0, 0, 2], total, body);
+    }
+
+    [Fact]
+    public async Task Png_packing_decodes_grayscale_image_samples()
+    {
+        // Build a 4x3 16-bit grayscale PNG in code: samples 0..11.
+        var raw = new List<byte>();
+        for (var y = 0; y < 3; y++)
+        {
+            raw.Add(0); // filter None
+            for (var x = 0; x < 4; x++)
+                raw.AddRange(U16((ushort)(y * 4 + x)));
+        }
+        byte[] idat;
+        using (var ms = new MemoryStream())
+        {
+            using (var zlib = new System.IO.Compression.ZLibStream(ms, System.IO.Compression.CompressionLevel.Optimal, true))
+                zlib.Write(raw.ToArray());
+            idat = ms.ToArray();
+        }
+        var png = new List<byte> { 137, 80, 78, 71, 13, 10, 26, 10 };
+        void Chunk(string type, byte[] data)
+        {
+            png.AddRange(U32((uint)data.Length));
+            png.AddRange(Encoding.ASCII.GetBytes(type));
+            png.AddRange(data);
+            png.AddRange(new byte[4]); // CRC ignored by the GRIB2 PNG reader
+        }
+        var ihdr = Concat(U32(4), U32(3), [16, 0, 0, 0, 0]);
+        Chunk("IHDR", ihdr);
+        Chunk("IDAT", idat);
+        Chunk("IEND", []);
+        var s5 = Concat([.. U32(12), 0, 41, .. Float(250), .. S16(0), .. S16(0), 16, 0]);
+        var nc = NcFile.Parse(await ConvertAsync(PackedMessage(4, 3, s5, png.ToArray())));
+        var dataName = nc.Variables.Single(v => v is not ("latitude" or "longitude"));
+        Assert.Equal(Enumerable.Range(0, 12).Select(i => 250f + i), nc.Data[dataName]);
+    }
+
+    [Fact]
+    public async Task Ccsds_aec_uncompressed_block_decodes_samples()
+    {
+        // CCSDS 121.0-B uncompressed block (id 0b111, 8-bit samples 1..8).
+        var codestream = new byte[] { 0xE0, 0x20, 0x40, 0x60, 0x80, 0xA0, 0xC0, 0xE1, 0x00 };
+        var s5 = Concat([.. U32(8), 0, 42, .. Float(100), .. S16(0), .. S16(0), 8, 0, 4, 8, 0, 1]);
+        var nc = NcFile.Parse(await ConvertAsync(PackedMessage(4, 2, s5, codestream)));
+        var dataName = nc.Variables.Single(v => v is not ("latitude" or "longitude"));
+        Assert.Equal(Enumerable.Range(1, 8).Select(i => 100f + i), nc.Data[dataName]);
+    }
+
+    [Fact]
+    public async Task Jpeg2000_reversible_codestream_decodes_pixels()
+    {
+        // Minimal 4x4 16-bit reversible (5/3) Part-1 codestream with one decomposition-free tile.
+        var codestream = Convert.FromHexString(
+            "ff4fff5100290000000000040000000400000000000000000000000400000004000000000000000000010f0101ff52000c00000001000004040001ff5c00044080ff6400250001437265617465642062" +
+            "79204f70656e4a5045472076657273696f6e20322e352e34ff90000a0000000000270001ff93cffc3054115054a58df6dffc3475c6734d610ab865051d6d07ffd9");
+        var s5 = Concat([.. U32(16), 0, 40, .. Float(0), .. S16(0), .. S16(0), 16, 0, 0, 255]);
+        var nc = NcFile.Parse(await ConvertAsync(PackedMessage(4, 4, s5, codestream)));
+        var dataName = nc.Variables.Single(v => v is not ("latitude" or "longitude"));
+        Assert.Equal(new[] { 10f, 20f, 30f, 40f, 50f, 60f, 70f, 80f, 90f, 100f, 110f, 120f, 130f, 140f, 150f, 160f },
+            nc.Data[dataName].Take(16));
+    }
+
     private static byte[] BuildSection(int number, byte[] content) =>
         Concat(U32((uint)(5 + content.Length)), [(byte)number], content);
 
