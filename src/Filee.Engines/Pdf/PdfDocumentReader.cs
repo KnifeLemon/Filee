@@ -16,9 +16,9 @@
 // positions, and a line that ends early although the next line's first word would have fitted (an address) keeps its
 // line break.
 //
-// Tables drawn with lines become tables (PdfDocumentReader.Tables). Not converted: tables without rules (their cells
-// come out as paragraphs in reading order), other vector drawings on text pages, annotations other than links, form
-// fields. Text light enough to be invisible without such a drawing behind it (white on a dark band) is written in the
+// Tables drawn with lines become tables (PdfDocumentReader.Tables); tables aligned by white space or horizontal rules
+// are recognised too when their columns are clear (PdfDocumentReader.BorderlessTables). Not converted: other vector
+// drawings on text pages, annotations other than links, form fields. Text light enough to be invisible without such a drawing behind it (white on a dark band) is written in the
 // automatic colour, so it stays readable on the white paper.
 
 using System.Text;
@@ -430,6 +430,7 @@ internal sealed partial class PdfDocumentReader
         if (!_textOnly)
         {
             tables = RuledTables(rules, shades, words);
+            tables.AddRange(BorderlessTables(rules, shades, words));
             var backgrounds = new Lazy<List<PdfRectangle>>(() => Backgrounds(page));
             DarkenLightText(words, backgrounds);
             // A cell without a fill is as white as the page (its table lay on a band or a page-wide background).

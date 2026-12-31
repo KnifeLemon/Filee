@@ -12,8 +12,9 @@
 //
 // Conservative on purpose: a grid needs 2 rows and 2 columns, merged cells must be rectangles, text must sit in the
 // cells (a rule through a word means a chart or a strike-through, not a table) and at least two cells hold text.
-// Anything else stays text in reading order as before. Tables without rules (aligned by white space only) are not
-// detected; a table running over several pages becomes one table per page.
+// Anything else stays text in reading order as before. Tables without vertical rules (aligned by white space and
+// optional horizontal rules) are detected conservatively by PdfDocumentReader.BorderlessTables; a table running over
+// several pages becomes one table per page.
 
 using Filee.Engines.Hwp.Hwpx;
 using UglyToad.PdfPig.Content;
@@ -58,7 +59,7 @@ internal sealed partial class PdfDocumentReader
         public int Column { get; } = column;
         public int RowSpan { get; } = rowSpan;
         public int ColumnSpan { get; } = columnSpan;
-        public PdfRectangle Bounds { get; } = bounds;
+        public PdfRectangle Bounds { get; set; } = bounds;
         public List<TextWord> Words { get; } = [];
 
         /// <summary>Picture items (<see cref="Item.IsPicture"/>) that lie in the cell (<see cref="PlacePictures"/>).</summary>

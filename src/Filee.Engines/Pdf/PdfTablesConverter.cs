@@ -7,7 +7,7 @@
 // - Merged cells follow the preset (DocumentOptions.MergedCells, Smart in a new preset): the header's, the across-columns
 //   ones and numbers stay merged, the header rows are frozen, and text spanning the body's rows is filled into each.
 // - A PDF without such a table (or a scan, which has no text) fails with a message instead of an empty workbook.
-//   Tables aligned by white space only aren't found, as in PDF → DOCX.
+//   Tables aligned by white space only are found conservatively by PdfDocumentReader, as in PDF → DOCX.
 
 using Filee.Core.Conversion;
 using Filee.Core.Presets;
