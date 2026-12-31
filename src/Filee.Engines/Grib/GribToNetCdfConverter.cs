@@ -1,21 +1,21 @@
-// GRIB2 → NetCDF (#244): reads gridded ERA5 and other GRIB2 fields and writes one CF-style NetCDF-3 classic file.
+// GRIB (edition 1 and 2) → NetCDF (#244): reads gridded ERA5 and other GRIB fields
+// and writes one CF-style NetCDF-3 classic file.
 
 using System.Globalization;
-using System.Text;
 using Filee.Core.Conversion;
 
 namespace Filee.Engines.Grib;
 
-/// <summary>Pure built-in converter for GRIB2 weather and climate grids to NetCDF-3.</summary>
+/// <summary>Pure built-in converter for GRIB weather and climate grids to NetCDF-3.</summary>
 public sealed class GribToNetCdfConverter : IConverter
 {
     public string Id => "grib-to-netcdf";
-    public string DisplayName => "GRIB2 to NetCDF (built-in)";
+    public string DisplayName => "GRIB to NetCDF (built-in)";
     public int MaxParallelism => 2;
 
     public IReadOnlyList<ConversionEdge> Edges { get; } = [new("grib", "nc", DirectOnly: true)];
 
-    public EngineStatus GetStatus() => EngineStatus.Available("GRIB2 → NetCDF", "built-in");
+    public EngineStatus GetStatus() => EngineStatus.Available("GRIB → NetCDF", "built-in");
 
     public Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress,
         CancellationToken cancellationToken) =>
@@ -24,56 +24,84 @@ public sealed class GribToNetCdfConverter : IConverter
             cancellationToken.ThrowIfCancellationRequested();
             var fields = Grib2Reader.Read(File.ReadAllBytes(step.InputPath));
             progress?.Report(0.4);
-            var first = fields[0];
-            if (fields.Any(f => f.Ni != first.Ni || f.Nj != first.Nj ||
-                                !f.Latitude.SequenceEqual(first.Latitude) ||
-                                !f.Longitude.SequenceEqual(first.Longitude)))
-                throw new InvalidDataException("GRIB: all messages in one file must use the same grid.");
             cancellationToken.ThrowIfCancellationRequested();
 
-            var dimensions = new List<NetCdfDimension>
-            {
-                new("latitude", first.Nj),
-                new("longitude", first.Ni),
-            };
+            var dimensions = new List<NetCdfDimension>();
+            var variables = new List<NetCdfVariable>();
+            var grids = new List<(GribField Field, int LatDim, int LonDim, string LatName, string LonName, string CrsName)>();
             var globals = new List<NetCdfAttribute>
             {
                 new("Conventions", NetCdf3Writer.NcChar, Text: "CF-1.8"),
                 new("title", NetCdf3Writer.NcChar, Text: Path.GetFileNameWithoutExtension(step.InputPath)),
-                new("source", NetCdf3Writer.NcChar, Text: "Filee GRIB2 to NetCDF"),
+                new("source", NetCdf3Writer.NcChar, Text: "Filee GRIB to NetCDF"),
             };
-            var latDim = new NetCdfVariable("latitude", [0], NetCdf3Writer.NcDouble, doubles: first.Latitude);
-            latDim.Attributes.Add(new NetCdfAttribute("units", NetCdf3Writer.NcChar, Text: "degrees_north"));
-            latDim.Attributes.Add(new NetCdfAttribute("standard_name", NetCdf3Writer.NcChar, Text: "latitude"));
-            latDim.Attributes.Add(new NetCdfAttribute("long_name", NetCdf3Writer.NcChar, Text: "latitude"));
-            var lonDim = new NetCdfVariable("longitude", [1], NetCdf3Writer.NcDouble, doubles: first.Longitude);
-            lonDim.Attributes.Add(new NetCdfAttribute("units", NetCdf3Writer.NcChar, Text: "degrees_east"));
-            lonDim.Attributes.Add(new NetCdfAttribute("standard_name", NetCdf3Writer.NcChar, Text: "longitude"));
-            lonDim.Attributes.Add(new NetCdfAttribute("long_name", NetCdf3Writer.NcChar, Text: "longitude"));
-
-            var variables = new List<NetCdfVariable> { latDim, lonDim };
-            var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "latitude", "longitude" };
+            var fill = 9.969209968386869e+36;
+            var suffix = 0;
             foreach (var field in fields)
             {
+                var existing = grids.FindIndex(g => SameGrid(g.Field, field));
+                if (existing >= 0)
+                    continue;
+                var tag = suffix == 0 ? "" : "_" + suffix.ToString(CultureInfo.InvariantCulture);
+                suffix++;
+                var latName = "latitude" + tag;
+                var lonName = "longitude" + tag;
+                var latDim = dimensions.Count;
+                dimensions.Add(new(latName, field.Nj));
+                var lonDim = dimensions.Count;
+                dimensions.Add(new(lonName, field.Ni));
+                var dims = field.CoordinatesAre2D ? new[] { latDim, lonDim } : new[] { latDim };
+                var lonDims = field.CoordinatesAre2D ? new[] { latDim, lonDim } : new[] { lonDim };
+                var latVar = new NetCdfVariable(latName, dims, NetCdf3Writer.NcDouble, doubles: field.Latitude);
+                latVar.Attributes.Add(new("units", NetCdf3Writer.NcChar, Text: "degrees_north"));
+                latVar.Attributes.Add(new("standard_name", NetCdf3Writer.NcChar, Text: "latitude"));
+                latVar.Attributes.Add(new("long_name", NetCdf3Writer.NcChar, Text: "latitude"));
+                if (field.CoordinatesAre2D)
+                    latVar.Attributes.Add(new("_FillValue", NetCdf3Writer.NcDouble, Number64: fill));
+                var lonVar = new NetCdfVariable(lonName, lonDims, NetCdf3Writer.NcDouble, doubles: field.Longitude);
+                lonVar.Attributes.Add(new("units", NetCdf3Writer.NcChar, Text: "degrees_east"));
+                lonVar.Attributes.Add(new("standard_name", NetCdf3Writer.NcChar, Text: "longitude"));
+                lonVar.Attributes.Add(new("long_name", NetCdf3Writer.NcChar, Text: "longitude"));
+                if (field.CoordinatesAre2D)
+                    lonVar.Attributes.Add(new("_FillValue", NetCdf3Writer.NcDouble, Number64: fill));
+                variables.Add(latVar);
+                variables.Add(lonVar);
+                var crsName = "";
+                if (field.GridMappingName.Length > 0 && field.ProjectionAttributes is { } crsAttrs)
+                {
+                    crsName = "crs" + tag;
+                    var crs = new NetCdfVariable(crsName, [], NetCdf3Writer.NcChar);
+                    crs.Attributes.AddRange(crsAttrs);
+                    variables.Add(crs);
+                }
+                grids.Add((field, latDim, lonDim, latName, lonName, crsName));
+            }
+
+            var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var field in fields)
+            {
+                var grid = grids.First(g => SameGrid(g.Field, field));
                 var name = UniqueName(usedNames, field.Parameter, field.Level, field.LevelUnits);
-                var variable = new NetCdfVariable(name, [0, 1], NetCdf3Writer.NcFloat, floats: field.Values);
-                variable.Attributes.Add(new NetCdfAttribute("long_name", NetCdf3Writer.NcChar, Text: field.LongName));
-                variable.Attributes.Add(new NetCdfAttribute("units", NetCdf3Writer.NcChar, Text: field.Units));
-                variable.Attributes.Add(new NetCdfAttribute("coordinates", NetCdf3Writer.NcChar, Text: "latitude longitude"));
-                variable.Attributes.Add(new NetCdfAttribute("_FillValue", NetCdf3Writer.NcFloat,
-                    Number: 9.969209968386869e+36f));
-                variable.Attributes.Add(new NetCdfAttribute("GRIB_discipline", NetCdf3Writer.NcInt, Number: field.Discipline));
-                variable.Attributes.Add(new NetCdfAttribute("GRIB_centre", NetCdf3Writer.NcInt, Number: field.Centre));
-                variable.Attributes.Add(new NetCdfAttribute("GRIB_parameter_category", NetCdf3Writer.NcInt, Number: field.ParameterCategory));
-                variable.Attributes.Add(new NetCdfAttribute("GRIB_parameter_number", NetCdf3Writer.NcInt, Number: field.ParameterNumber));
-                variable.Attributes.Add(new NetCdfAttribute("GRIB_level_type", NetCdf3Writer.NcInt, Number: field.LevelType));
-                variable.Attributes.Add(new NetCdfAttribute("GRIB_level", NetCdf3Writer.NcFloat,
-                    Number: (float)field.Level));
-                variable.Attributes.Add(new NetCdfAttribute("GRIB_level_units", NetCdf3Writer.NcChar, Text: field.LevelUnits));
-                variable.Attributes.Add(new NetCdfAttribute("GRIB_reference_time", NetCdf3Writer.NcChar,
+                var variable = new NetCdfVariable(name, [grid.LatDim, grid.LonDim], NetCdf3Writer.NcFloat, floats: field.Values);
+                variable.Attributes.Add(new("long_name", NetCdf3Writer.NcChar, Text: field.LongName));
+                variable.Attributes.Add(new("units", NetCdf3Writer.NcChar, Text: field.Units));
+                variable.Attributes.Add(new("coordinates", NetCdf3Writer.NcChar,
+                    Text: grid.LatName + " " + grid.LonName));
+                if (grid.CrsName.Length > 0)
+                    variable.Attributes.Add(new("grid_mapping", NetCdf3Writer.NcChar, Text: grid.CrsName));
+                variable.Attributes.Add(new("_FillValue", NetCdf3Writer.NcFloat, Number: 9.969209968386869e+36f));
+                variable.Attributes.Add(new("GRIB_edition", NetCdf3Writer.NcInt, Number: field.Edition));
+                variable.Attributes.Add(new("GRIB_discipline", NetCdf3Writer.NcInt, Number: field.Discipline));
+                variable.Attributes.Add(new("GRIB_centre", NetCdf3Writer.NcInt, Number: field.Centre));
+                variable.Attributes.Add(new("GRIB_parameter_category", NetCdf3Writer.NcInt, Number: field.ParameterCategory));
+                variable.Attributes.Add(new("GRIB_parameter_number", NetCdf3Writer.NcInt, Number: field.ParameterNumber));
+                variable.Attributes.Add(new("GRIB_level_type", NetCdf3Writer.NcInt, Number: field.LevelType));
+                variable.Attributes.Add(new("GRIB_level", NetCdf3Writer.NcFloat, Number: (float)field.Level));
+                variable.Attributes.Add(new("GRIB_level_units", NetCdf3Writer.NcChar, Text: field.LevelUnits));
+                variable.Attributes.Add(new("GRIB_reference_time", NetCdf3Writer.NcChar,
                     Text: field.ReferenceTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture)));
-                variable.Attributes.Add(new NetCdfAttribute("GRIB_forecast_hours", NetCdf3Writer.NcInt, Number: field.ForecastHours));
-                variable.Attributes.Add(new NetCdfAttribute("GRIB_forecast_minutes", NetCdf3Writer.NcInt, Number: field.ForecastMinutes));
+                variable.Attributes.Add(new("GRIB_forecast_hours", NetCdf3Writer.NcInt, Number: field.ForecastHours));
+                variable.Attributes.Add(new("GRIB_forecast_minutes", NetCdf3Writer.NcInt, Number: field.ForecastMinutes));
                 variables.Add(variable);
             }
 
@@ -85,6 +113,11 @@ public sealed class GribToNetCdfConverter : IConverter
             progress?.Report(1);
             return [output];
         }, cancellationToken);
+
+    private static bool SameGrid(GribField a, GribField b) =>
+        a.Ni == b.Ni && a.Nj == b.Nj && a.CoordinatesAre2D == b.CoordinatesAre2D &&
+        a.GridMappingName == b.GridMappingName &&
+        a.Latitude.SequenceEqual(b.Latitude) && a.Longitude.SequenceEqual(b.Longitude);
 
     private static string UniqueName(HashSet<string> used, string parameter, double level, string levelUnits)
     {

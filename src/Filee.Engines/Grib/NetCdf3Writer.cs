@@ -8,17 +8,20 @@ namespace Filee.Engines.Grib;
 
 internal sealed record NetCdfDimension(string Name, int Length);
 
-internal sealed record NetCdfAttribute(string Name, int Type, string? Text = null, float Number = 0);
+internal sealed record NetCdfAttribute(string Name, int Type, string? Text = null, float Number = 0,
+    double Number64 = 0);
 
 internal sealed class NetCdfVariable
 {
-    public NetCdfVariable(string name, int[] dimensionIds, int type, float[]? floats = null, double[]? doubles = null)
+    public NetCdfVariable(string name, int[] dimensionIds, int type, float[]? floats = null, double[]? doubles = null,
+        string? text = null)
     {
         Name = name;
         DimensionIds = dimensionIds;
         Type = type;
         Floats = floats;
         Doubles = doubles;
+        Text = text;
     }
 
     public string Name { get; }
@@ -26,6 +29,7 @@ internal sealed class NetCdfVariable
     public int Type { get; }
     public float[]? Floats { get; }
     public double[]? Doubles { get; }
+    public string? Text { get; }
     public List<NetCdfAttribute> Attributes { get; } = [];
 }
 
@@ -44,7 +48,8 @@ internal static class NetCdf3Writer
     {
         var sizes = variables.Select(v => ElementCount(v, dimensions) * ElementSize(v.Type)).ToList();
         var vsizes = sizes.Select(s => (s + 3) & ~3).ToList();
-        var headerLength = HeaderLength(dimensions, globalAttributes, variables);
+        // CDF-1 requires each variable's data to start on a 4-byte boundary.
+        var headerLength = (HeaderLength(dimensions, globalAttributes, variables) + 3) & ~3;
         var begins = new int[variables.Count];
         var offset = headerLength;
         for (var i = 0; i < variables.Count; i++)
@@ -67,9 +72,17 @@ internal static class NetCdf3Writer
             else if (variable.Type == NcDouble)
                 foreach (var value in variable.Doubles ?? [])
                     WriteDouble(stream, double.IsNaN(value) ? FillDouble : value);
+            else if (variable.Type == NcChar)
+            {
+                var bytes = Encoding.UTF8.GetBytes(variable.Text ?? "");
+                var padded = (size + 3) & ~3;
+                stream.Write(bytes, 0, Math.Min(bytes.Length, padded));
+                for (var p = bytes.Length; p < padded; p++)
+                    stream.WriteByte(0);
+            }
             else
                 throw new InvalidDataException($"NetCDF: unsupported variable type {variable.Type}.");
-            var padding = ((size + 3) & ~3) - size;
+            var padding = variable.Type == NcChar ? 0 : ((size + 3) & ~3) - size;
             for (var p = 0; p < padding; p++)
                 stream.WriteByte((byte)(variable.Type == NcDouble ? 0x47 : 0x7c));
         }
@@ -139,6 +152,8 @@ internal static class NetCdf3Writer
             Int(stream, ((ElementCount(v, dimensions) * ElementSize(v.Type)) + 3) & ~3);
             Int(stream, begins[i]);
         }
+        while (stream.Length % 4 != 0)
+            stream.WriteByte(0);
     }
 
     private static void WriteAttributes(Stream stream, IReadOnlyList<NetCdfAttribute> attributes)
@@ -162,6 +177,8 @@ internal static class NetCdf3Writer
                 Int(stream, 1);
                 if (a.Type == NcFloat)
                     WriteFloat(stream, a.Number);
+                else if (a.Type == NcDouble)
+                    WriteDouble(stream, a.Number64);
                 else
                     Int(stream, (int)a.Number);
             }

@@ -91,6 +91,135 @@ public class GribToNetCdfTests(EngineFixture fx) : IClassFixture<EngineFixture>
         return output;
     }
 
+    private static byte[] Grib1Message(int ni = 4, int nj = 3, int bits = 16, int binary = -2,
+        uint[]? packed = null, byte[]? bitmap = null, byte parameter = 130, int level = 500)
+    {
+        packed ??= Enumerable.Range(0, bitmap is null ? ni * nj : bitmap.Length * 8)
+            .Select(i => (uint)(i * 4)).ToArray();
+        var payload = new List<byte>();
+        foreach (var value in packed)
+            payload.AddRange(U16((ushort)value));
+        var eBytes = binary < 0 ? new byte[] { 0x80, (byte)(-binary) } : U16((ushort)binary);
+        var bds = BuildSection1(0x08, Concat([.. eBytes, .. U32(0x42640000), (byte)bits], payload.ToArray()));
+        var bms = bitmap is null ? [] : BuildSection1(0, [0, 0, .. bitmap]);
+        var gds = BuildSection1(0,
+        [
+            255, 0, .. U16((ushort)ni), .. U16((ushort)nj),
+            0x01, 0x5f, 0x90, 0, 0, 0, 0x80, // La1 90 N, Lo1 0 E, increments given
+            0x81, 0x5f, 0x90, 0x00, 0x00, 0x3c, // La2 90 S, Lo2 60 E
+            .. U16(20_000), .. U16(30_000), // 20 x 30 millidegrees
+            0, 0, 0, 0,
+        ]);
+        var pds = BuildSection1(0x80,
+        [
+            98, 145, 255, (byte)(bitmap is null ? 0x80 : 0xc0),
+            parameter, 100, .. U16((ushort)level),
+            17, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 21, 0, 0, 0,
+        ]);
+        var body = Concat(pds, gds, bms, bds, Encoding.ASCII.GetBytes("7777"));
+        var totalLength = 8 + body.Length;
+        var header = Concat(Encoding.ASCII.GetBytes("GRIB"),
+            [(byte)(totalLength >> 16), (byte)(totalLength >> 8), (byte)totalLength, 1]);
+        return Concat(header, body);
+    }
+
+    private static byte[] BuildSection1(int number, byte[] payload)
+    {
+        var length = payload.Length + 4;
+        return Concat([(byte)(length >> 16), (byte)(length >> 8), (byte)length, (byte)number], payload);
+    }
+
+    [Fact]
+    public async Task Grib1_ibm_float_and_bitmap_become_a_cf_netcdf_grid()
+    {
+        // IBM float 0x42c80000 = 100; E = -2; packed 0, 8 → 100, 102 (with bitmap gaps).
+        var bitmap = new byte[] { 0b1010_0000, 0 };
+        var nc = NcFile.Parse(await ConvertAsync(Grib1Message(bitmap: bitmap, packed: [0, 8])));
+        Assert.Contains("GRIB_edition", nc.Attributes["t_500Pa"].Keys);
+        var values = nc.Data["t_500Pa"];
+        Assert.Equal(100f, values[0]);
+        Assert.True(values[1] > 1e30); // _FillValue for bitmap-masked point
+        Assert.True(values[2] == 102f, "values=" + string.Join(",", values));
+        Assert.True(values[3] > 1e30);
+        Assert.Equal(90.0, nc.Data["latitude"][0]);
+        Assert.Equal(0.0, nc.Data["longitude"][0]);
+    }
+
+    [Fact]
+    public async Task Reduced_gaussian_grid_writes_2d_coordinates_and_unfolds_rows()
+    {
+        // Gaussian N = 2 (4 rows), PL = [2, 4, 4, 2], simple packing with 12 values.
+        var packed = Enumerable.Range(0, 12).Select(i => (uint)i).ToArray();
+        var section7 = BuildSection(7, PackBits(packed, 8));
+        var section6 = BuildSection(6, [254]);
+        var section5 = BuildSection(5, [.. U32(12), 0, 0, .. Float(270), .. S16(0), .. S16(0), 8, 0]);
+        var section4 = BuildSection(4, Concat(
+            new byte[] { 0, 0, 0, 0, 0, 0, 0, 0, 1 }, new byte[] { 0, 0, 0, 0 }, U32(0),
+            new byte[] { 100, 0 }, U32(2), new byte[] { 255, 0 }, U32(0)));
+        var section3 = BuildSection(3,
+        [
+            0, .. U32(12), 2, 1, 0, 40, // 2 octets per PL entry
+            6, 0, .. U32(6367470), 0, .. U32(0), 0, .. U32(0),
+            .. U32(0xffff_ffff), .. U32(4), .. U32(0), .. U32(0),
+            .. S32(87_000_000), .. U32(0), 0,
+            .. S32(87_000_000), .. U32(0),
+            .. U32(1_000_000), .. U32(2), 0,
+            .. U16(2), .. U16(4), .. U16(4), .. U16(2),
+        ]);
+        var section1 = BuildSection(1,
+        [
+            .. U16(98), .. U16(0), 2, 1, 1,
+            .. U16(2026), 3, 1, 0, 0, 0, 0, 1,
+        ]);
+        var body = Concat(section1, section3, section4, section5, section6, section7, Encoding.ASCII.GetBytes("7777"));
+        var total = new byte[8];
+        BinaryPrimitives.WriteUInt64BigEndian(total, (ulong)(16 + body.Length));
+        var grib = Concat(Encoding.ASCII.GetBytes("GRIB"), [0, 0, 0, 2], total, body);
+        var nc = NcFile.Parse(await ConvertAsync(grib));
+        var dataName = nc.Variables.Single(v => v is not ("latitude" or "longitude"));
+        Assert.Equal(["latitude", "longitude", dataName], nc.Variables);
+        Assert.Equal(4 * 4, nc.Data["latitude"].Length);
+        Assert.Equal(270f, nc.Data[dataName][0]);
+        Assert.Equal(273f, nc.Data[dataName][5]); // row 0 has 2 points; row 1 starts at linear index 2
+        Assert.False(double.IsNaN(nc.Data["latitude"][0]));
+        Assert.True(nc.Data["latitude"][3] > 1e30); // padded slot uses _FillValue
+    }
+
+    [Fact]
+    public async Task Ieee64_packing_decodes_double_precision_values()
+    {
+        var packed = new byte[4 * 8];
+        for (var i = 0; i < 4; i++)
+            BinaryPrimitives.WriteUInt64BigEndian(packed.AsSpan(i * 8, 8), BitConverter.DoubleToUInt64Bits(250.25 + i));
+        var section7 = BuildSection(7, packed);
+        var section6 = BuildSection(6, [254]);
+        var section5 = BuildSection(5, [.. U32(4), 0, 4, 2]);
+        var section4 = BuildSection(4, Concat(
+            new byte[] { 0, 0, 0, 0, 0, 0, 0, 0, 1 }, new byte[] { 0, 0, 0, 0 }, U32(0),
+            new byte[] { 100, 0 }, U32(2), new byte[] { 255, 0 }, U32(0)));
+        var section3 = BuildSection(3,
+        [
+            0, .. U32(4), 0, 0, 0, 0,
+            6, 0, .. U32(6367470), 0, .. U32(0), 0, .. U32(0),
+            .. U32(2), .. U32(2), .. U32(0), .. U32(0),
+            .. S32(60_000_000), .. S32(10_000_000), 0,
+            .. S32(59_000_000), .. S32(11_000_000),
+            .. U32(1_000_000), .. U32(1_000_000), 0,
+        ]);
+        var section1 = BuildSection(1,
+        [
+            .. U16(98), .. U16(0), 2, 1, 1,
+            .. U16(2026), 3, 1, 0, 0, 0, 0, 1,
+        ]);
+        var body = Concat(section1, section3, section4, section5, section6, section7, Encoding.ASCII.GetBytes("7777"));
+        var total = new byte[8];
+        BinaryPrimitives.WriteUInt64BigEndian(total, (ulong)(16 + body.Length));
+        var grib = Concat(Encoding.ASCII.GetBytes("GRIB"), [0, 0, 0, 2], total, body);
+        var nc = NcFile.Parse(await ConvertAsync(grib));
+        var dataName = nc.Variables.Single(v => v is not ("latitude" or "longitude"));
+        Assert.Equal(new[] { 250.25f, 251.25f, 252.25f, 253.25f }, nc.Data[dataName]);
+    }
+
     private static byte[] BuildSection(int number, byte[] content) =>
         Concat(U32((uint)(5 + content.Length)), [(byte)number], content);
 
@@ -429,7 +558,7 @@ public class GribToNetCdfTests(EngineFixture fx) : IClassFixture<EngineFixture>
                 BitConverter.SingleToUInt32Bits(250f + i));
         var section7 = BuildSection(7, packed);
         var section6 = BuildSection(6, [254]);
-        var section5 = BuildSection(5, [.. U32(12), 0, 4, .. Float(0), .. S16(0), .. S16(0), 0, 0]);
+        var section5 = BuildSection(5, [.. U32(12), 0, 4, 1]); // IEEE precision 1 = 32-bit float
         var section4 = BuildSection(4, Concat(
             new byte[] { 0, 0, 0, 0, 0, 0, 0, 0, 1 }, new byte[] { 0, 0, 0, 0 }, U32(0), new byte[] { 100, 0 }, U32(500), new byte[] { 255, 0 }, U32(0)));
         var section3 = BuildSection(3,

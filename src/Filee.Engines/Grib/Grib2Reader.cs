@@ -11,6 +11,7 @@ namespace Filee.Engines.Grib;
 /// <summary>One decoded GRIB2 field.</summary>
 internal sealed class GribField
 {
+    public int Edition { get; init; } = 2;
     public int Discipline { get; init; }
     public int Centre { get; init; }
     public string Parameter { get; init; } = "";
@@ -26,8 +27,12 @@ internal sealed class GribField
     public int ForecastMinutes { get; init; }
     public int Ni { get; init; }
     public int Nj { get; init; }
+    /// <summary>1D (length Nj) or flattened 2D (length Ni*Nj when CoordinatesAre2D) coordinate values.</summary>
     public double[] Latitude { get; init; } = [];
     public double[] Longitude { get; init; } = [];
+    public bool CoordinatesAre2D { get; init; }
+    public string GridMappingName { get; init; } = "";
+    public List<NetCdfAttribute>? ProjectionAttributes { get; init; }
     public bool NorthToSouth { get; init; }
     public int ScanningMode { get; init; }
     public float[] Values { get; init; } = [];
@@ -39,11 +44,98 @@ internal static class Grib2Reader
     private const int MaxPoints = 10_000_000;
     private const int MaxMessages = 512;
 
-    public static List<GribField> Read(byte[] data)
+    public static List<GribField> Read(byte[] data) =>
+        data.Length >= 8 && data[7] == 1 ? Grib1Reader.Read(data) : ReadEdition2(ExpandRepeatedFields(data));
+
+    /// <summary>Splits multi-field GRIB2 messages (repeated Sections 4-7, or an all-ones total length)
+    /// into self-contained single-field messages that share Sections 1 and 3.</summary>
+    private static byte[] ExpandRepeatedFields(byte[] data)
+    {
+        var output = new List<byte>();
+        var pos = 0;
+        while (pos + 16 <= data.Length)
+        {
+            if (System.Text.Encoding.ASCII.GetString(data, pos, 4) != "GRIB" || data[pos + 7] != 2)
+                throw new InvalidDataException("GRIB: message marker is missing.");
+            var total = BinaryPrimitives.ReadUInt64BigEndian(data.AsSpan(pos + 8, 8));
+            var messageEnd = total == ulong.MaxValue ? data.Length : pos + (int)total;
+            if (total != ulong.MaxValue && (total < 16 || total > (ulong)(data.Length - pos)))
+                throw new InvalidDataException("GRIB: invalid message length.");
+            var sectionEnd = messageEnd - pos >= 4 &&
+                             System.Text.Encoding.ASCII.GetString(data, messageEnd - 4, 4) == "7777"
+                ? messageEnd - 4 : messageEnd;
+            var sections = new List<(int Offset, int Length, byte Number)>();
+            var cursor = pos + 16;
+            while (cursor + 5 <= sectionEnd)
+            {
+                var length = (int)BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(cursor, 4));
+                if (length < 5 || cursor + length > sectionEnd)
+                    throw new InvalidDataException("GRIB: invalid section length.");
+                sections.Add((cursor, length, data[cursor + 4]));
+                cursor += length;
+            }
+            (int Offset, int Length) s1 = default, s3 = default;
+            var fields = new List<List<(int Offset, int Length)>>();
+            void Flush()
+            {
+                if (s1.Length == 0 || s3.Length == 0 || fields.Count == 0)
+                    return;
+                foreach (var field in fields)
+                {
+                    var body = new List<byte>();
+                    body.AddRange(data.AsSpan(s1.Offset, s1.Length));
+                    body.AddRange(data.AsSpan(s3.Offset, s3.Length));
+                    foreach (var (offset, length) in field)
+                        body.AddRange(data.AsSpan(offset, length));
+                    var header = new byte[16];
+                    System.Text.Encoding.ASCII.GetBytes("GRIB").CopyTo(header, 0);
+                    header[7] = 2;
+                    BinaryPrimitives.WriteUInt64BigEndian(header.AsSpan(8, 8), (ulong)(16 + body.Count + 9));
+                    output.AddRange(header);
+                    output.AddRange(body);
+                    output.AddRange([0, 0, 0, 5, 8, (byte)'7', (byte)'7', (byte)'7', (byte)'7']);
+                }
+                fields.Clear();
+            }
+            foreach (var (offset, length, number) in sections)
+            {
+                switch (number)
+                {
+                    case 1:
+                        Flush();
+                        s1 = (offset, length);
+                        s3 = default;
+                        break;
+                    case 2:
+                        break; // local use
+                    case 3:
+                        Flush();
+                        s3 = (offset, length);
+                        break;
+                    case 4:
+                        fields.Add([(offset, length)]);
+                        break;
+                    case 5 or 6 or 7:
+                        if (fields.Count == 0)
+                            throw new InvalidDataException("GRIB: section out of order.");
+                        fields[^1].Add((offset, length));
+                        break;
+                }
+            }
+            Flush();
+            if (output.Count == 0)
+                throw new InvalidDataException("GRIB: incomplete message (sections 1, 3 or 4 missing).");
+            pos = messageEnd;
+        }
+        return output.ToArray();
+    }
+
+    private static List<GribField> ReadEdition2(byte[] data)
     {
         if (data.Length < 16)
             throw new InvalidDataException("GRIB: file too short.");
         var fields = new List<GribField>();
+        byte[]? previousBitmap = null;
         var pos = 0;
         while (pos + 16 <= data.Length)
         {
@@ -62,15 +154,16 @@ internal static class Grib2Reader
             var discipline = data[pos + 6];
             var centre = 0;
             int? gridTemplate = null, productTemplate = null, repTemplate = null;
-            int ni = 0, nj = 0, scanMode = 0, bitmapIndicator = -1, numPresent = 0;
+            int ni = 0, nj = 0, scanMode = 0, bitmapIndicator = 255, numPresent = 0;
             double[]? latitudes = null, longitudes = null;
+            GribGrid? grid = null;
             Dictionary<string, string>? product = null;
             DateTime referenceTime = default;
             int refBits = 0, refGroupWidthBits = 0, refGroupWidthBase = 0;
             int refGroupLengthBase = 0, lengthIncrement = 0, lastGroupLength = 0, scaledLengthBits = 0;
-            int groups = 0, missingMode = 0, spatialOrder = 0, extraOctets = 0;
+            int groups = 0, missingMode = 0, spatialOrder = 0, extraOctets = 0, ieeePrecision = 0;
             double refValue = 0, step = 0;
-            byte[]? bitmap = null, packed = null, previousBitmap = null;
+            byte[]? bitmap = null, packed = null;
 
             var cursor = pos + 16;
             while (cursor + 5 <= end)
@@ -95,17 +188,20 @@ internal static class Grib2Reader
                     case 3:
                         if (s.Length < 16)
                             throw new InvalidDataException("GRIB: truncated grid section.");
-                        if (s[10] != 0 || s[11] != 0)
-                            throw new InvalidDataException("GRIB: reduced grids (Section 3 optional point list) are not supported.");
                         gridTemplate = BinaryPrimitives.ReadUInt16BigEndian(s.Slice(12, 2));
-                        if (gridTemplate == 0)
-                            (ni, nj, latitudes, longitudes, scanMode) = RegularLatLon(s.Slice(14));
+                        var dataPoints = checked((int)BinaryPrimitives.ReadUInt32BigEndian(s.Slice(6, 4)));
+                        grid = Grib2Grids.Parse(gridTemplate.Value, s.Slice(14), s[10], s[11], dataPoints);
+                        ni = grid.Ni;
+                        nj = grid.Nj;
+                        latitudes = grid.Latitudes;
+                        longitudes = grid.Longitudes;
+                        scanMode = grid.ScanMode;
                         break;
                     case 4:
                         if (s.Length < 9)
                             throw new InvalidDataException("GRIB: truncated product section.");
                         productTemplate = BinaryPrimitives.ReadUInt16BigEndian(s.Slice(7, 2));
-                        if (productTemplate == 0)
+                        if (s.Length >= 34)
                             product = Product0(s.Slice(9), discipline);
                         break;
                     case 5:
@@ -113,12 +209,23 @@ internal static class Grib2Reader
                             throw new InvalidDataException("GRIB: truncated data representation section.");
                         numPresent = checked((int)BinaryPrimitives.ReadUInt32BigEndian(s.Slice(5, 4)));
                         repTemplate = BinaryPrimitives.ReadUInt16BigEndian(s.Slice(9, 2));
-                        var r = BinaryPrimitives.ReadSingleBigEndian(s.Slice(11, 4));
-                        // WMO Regulation 92.1.5: binary and decimal scale factors are sign-magnitude integers.
-                        var e = SignMagnitude16(BinaryPrimitives.ReadUInt16BigEndian(s.Slice(15, 2)));
-                        var d = SignMagnitude16(BinaryPrimitives.ReadUInt16BigEndian(s.Slice(17, 2)));
-                        refBits = s[19];
-                        (refValue, step) = Scale(r, e, d);
+                        if (repTemplate == 4)
+                        {
+                            if (s.Length < 12)
+                                throw new InvalidDataException("GRIB: truncated IEEE data representation section.");
+                            ieeePrecision = s[11];
+                        }
+                        else
+                        {
+                            if (s.Length < 20)
+                                throw new InvalidDataException("GRIB: truncated data representation section.");
+                            var r = BinaryPrimitives.ReadSingleBigEndian(s.Slice(11, 4));
+                            // WMO Regulation 92.1.5: binary and decimal scale factors are sign-magnitude integers.
+                            var e = SignMagnitude16(BinaryPrimitives.ReadUInt16BigEndian(s.Slice(15, 2)));
+                            var d = SignMagnitude16(BinaryPrimitives.ReadUInt16BigEndian(s.Slice(17, 2)));
+                            refBits = s[19];
+                            (refValue, step) = Scale(r, e, d);
+                        }
                         if (repTemplate is 2 or 3 && s.Length >= 47)
                         {
                             missingMode = s[22];
@@ -140,8 +247,13 @@ internal static class Grib2Reader
                         if (s.Length < 6)
                             throw new InvalidDataException("GRIB: truncated bitmap section.");
                         bitmapIndicator = s[5];
-                        if (bitmapIndicator == 0)
-                            bitmap = previousBitmap = s.Slice(6).ToArray();
+                        if (bitmapIndicator is 0 or 254)
+                        {
+                            if (s.Length > 6)
+                                bitmap = previousBitmap = s.Slice(6).ToArray();
+                            else
+                                bitmap = previousBitmap;
+                        }
                         break;
                     case 7:
                         packed = s.Slice(5).ToArray();
@@ -158,30 +270,34 @@ internal static class Grib2Reader
             }
 
             if (gridTemplate is null || productTemplate is null || repTemplate is null || latitudes is null || longitudes is null ||
-                product is null || packed is null || bitmapIndicator < 0)
+                product is null || packed is null)
                 throw new InvalidDataException("GRIB: incomplete message (sections 3, 4, 5, 6 or 7 missing).");
-            if (gridTemplate != 0)
-                throw new InvalidDataException($"GRIB: grid template {gridTemplate} is not supported (need regular lat/lon, 3.0).");
-            if (productTemplate != 0)
-                throw new InvalidDataException($"GRIB: product template {productTemplate} is not supported (need 4.0).");
+            // Templates 4.0..4.48 and most centre-local templates share the 25-byte parameter/level/time core.
+            if (productTemplate > 48 && productTemplate < 256)
+                throw new InvalidDataException($"GRIB: product template {productTemplate} is not supported.");
             if (repTemplate is not (0 or 2 or 3 or 4))
                 throw new InvalidDataException($"GRIB: packing template {repTemplate} is not supported (need 5.0, 5.2, 5.3 or 5.4).");
-            if (repTemplate == 3 && spatialOrder is not (1 or 2) || repTemplate == 3 && extraOctets is < 1 or > 4)
+            if (repTemplate == 3 && groups > 0 && (spatialOrder is not (1 or 2) || extraOctets is < 1 or > 4))
                 throw new InvalidDataException("GRIB: unsupported spatial differencing descriptor.");
+            if (repTemplate == 4 && ieeePrecision is not (1 or 2))
+                throw new InvalidDataException("GRIB: unsupported IEEE precision.");
             if (bitmapIndicator is not (0 or 254 or 255))
                 throw new InvalidDataException("GRIB: unsupported bitmap indicator.");
-            if (bitmapIndicator == 255 && previousBitmap is not null)
-                bitmap = previousBitmap;
+            if (bitmapIndicator == 255)
+                bitmap = previousBitmap is not null &&
+                         CountBitmapBits(previousBitmap, checked(ni * nj)) == numPresent
+                    ? previousBitmap : null;
 
             var values = repTemplate switch
             {
                 0 => SimplePacking(packed, numPresent, refBits, refValue, step),
-                4 => IeeePacking(packed, numPresent),
+                4 => IeeePacking(packed, numPresent, ieeePrecision),
+                _ when groups == 0 => ConstantField(numPresent, refValue),
                 _ => ComplexPacking(packed, numPresent, refBits, refValue, step, groups, refGroupWidthBase,
                     refGroupWidthBits, refGroupLengthBase, lengthIncrement, lastGroupLength, scaledLengthBits,
                     missingMode, spatialOrder, extraOctets),
             };
-            var grid = ApplyBitmap(values, ni, nj, bitmapIndicator == 0 ? bitmap : null);
+            var mapped = ExpandGrid(values, grid!, bitmapIndicator is 0 or 254 ? bitmap : null);
             fields.Add(new GribField
             {
                 Discipline = discipline,
@@ -201,9 +317,12 @@ internal static class Grib2Reader
                 Nj = nj,
                 Latitude = latitudes,
                 Longitude = longitudes,
+                CoordinatesAre2D = grid.CoordinatesAre2D,
+                GridMappingName = grid.GridMappingName,
+                ProjectionAttributes = grid.ProjectionAttributes,
                 NorthToSouth = (scanMode & 0x40) == 0,
                 ScanningMode = scanMode,
-                Values = grid,
+                Values = mapped,
             });
             if (fields.Count > MaxMessages)
                 throw new InvalidDataException("GRIB: too many messages.");
@@ -214,7 +333,7 @@ internal static class Grib2Reader
         return fields;
     }
 
-    private static (double Reference, double Step) Scale(float reference, int binary, int decimalScale)
+    internal static (double Reference, double Step) Scale(float reference, int binary, int decimalScale)
     {
         var divisor = Math.Pow(10, decimalScale);
         return (reference / divisor, Math.Pow(2, binary) / divisor);
@@ -228,8 +347,8 @@ internal static class Grib2Reader
         var nj = checked((int)BinaryPrimitives.ReadUInt32BigEndian(t.Slice(20, 4)));
         if (ni is < 1 or > 10000 || nj is < 1 or > 10000 || (long)ni * nj > MaxPoints)
             throw new InvalidDataException("GRIB: grid too large.");
-        var la1 = BinaryPrimitives.ReadInt32BigEndian(t.Slice(32, 4)) / 1e6;
-        var lo1 = BinaryPrimitives.ReadInt32BigEndian(t.Slice(36, 4)) / 1e6;
+        var la1 = SignMagnitude32(BinaryPrimitives.ReadUInt32BigEndian(t.Slice(32, 4))) / 1e6;
+        var lo1 = SignMagnitude32(BinaryPrimitives.ReadUInt32BigEndian(t.Slice(36, 4))) / 1e6;
         var di = BinaryPrimitives.ReadUInt32BigEndian(t.Slice(49, 4)) / 1e6;
         var dj = BinaryPrimitives.ReadUInt32BigEndian(t.Slice(53, 4)) / 1e6;
         var scan = t[57];
@@ -298,7 +417,24 @@ internal static class Grib2Reader
                 $"GRIB discipline {discipline}, category {category}, parameter {number}", "unknown"),
         };
 
-    private static string LevelUnits(int type) => type switch
+    internal static (double[] Lat, double[] Lon) RegularCoordinates(int ni, int nj,
+        double la1, double lo1, double la2, double lo2, double di, double dj, int scan)
+    {
+        if (ni is < 1 or > 10000 || nj is < 1 or > 10000 || (long)ni * nj > MaxPoints ||
+            di <= 0 || dj <= 0)
+            throw new InvalidDataException("GRIB: invalid regular lat/lon grid.");
+        var dLon = (scan & 0x80) != 0 ? -di : di;
+        var dLat = (scan & 0x40) != 0 ? dj : -dj;
+        var lat = new double[nj];
+        var lon = new double[ni];
+        for (var j = 0; j < nj; j++)
+            lat[j] = la1 + j * dLat;
+        for (var i = 0; i < ni; i++)
+            lon[i] = Grib1Reader.NormalizeLongitude(lo1 + i * dLon);
+        return (lat, lon);
+    }
+
+    internal static string LevelUnits(int type) => type switch
     {
         100 => "Pa", // isobaric surface
         101 or 103 or 200 => "m",
@@ -315,7 +451,7 @@ internal static class Grib2Reader
         return value;
     }
 
-    private sealed class BitReader(byte[] data, long startBit = 0)
+    internal sealed class BitReader(byte[] data, long startBit = 0)
     {
         public uint Read(int bits)
         {
@@ -351,13 +487,25 @@ internal static class Grib2Reader
         return values;
     }
 
-    private static float[] IeeePacking(byte[] data, int count)
+    private static float[] ConstantField(int count, double value)
     {
-        if (count < 0 || (long)count * 4 > data.Length)
+        if (count < 0)
+            throw new InvalidDataException("GRIB: invalid value count.");
+        var values = new float[count];
+        Array.Fill(values, (float)value);
+        return values;
+    }
+
+    private static float[] IeeePacking(byte[] data, int count, int precision)
+    {
+        var width = precision == 2 ? 8 : 4;
+        if (count < 0 || (long)count * width > data.Length)
             throw new InvalidDataException("GRIB: IEEE packing data too short.");
         var values = new float[count];
         for (var i = 0; i < count; i++)
-            values[i] = BinaryPrimitives.ReadSingleBigEndian(data.AsSpan(i * 4, 4));
+            values[i] = precision == 2
+                ? (float)BinaryPrimitives.ReadDoubleBigEndian(data.AsSpan(i * 8, 8))
+                : BinaryPrimitives.ReadSingleBigEndian(data.AsSpan(i * 4, 4));
         return values;
     }
 
@@ -442,46 +590,45 @@ internal static class Grib2Reader
             for (var i = 0; i < count; i++)
                 values[i] = double.IsNaN(reduced[i]) ? float.NaN : (float)(reference + reduced[i] * step);
         }
-        else if (spatialOrder == 1)
-        {
-            var previous = (double)first;
-            values[0] = (float)(reference + previous * step);
-            for (var i = 1; i < count; i++)
-            {
-                if (double.IsNaN(reduced[i]))
-                {
-                    values[i] = float.NaN;
-                    continue;
-                }
-                previous = reduced[i] + previous + bias;
-                values[i] = (float)(reference + previous * step);
-            }
-        }
         else
         {
-            var prev2 = (double)first;
-            var prev1 = (double)second;
-            values[0] = (float)(reference + prev2 * step);
-            if (count > 1)
-                values[1] = (float)(reference + prev1 * step);
-            for (var i = 2; i < count; i++)
+            // Missing points take no part in the recurrence: the seeds fill the first `order` non-missing
+            // slots and each later non-missing point uses the nearest previous non-missing values.
+            var seeds = new[] { (double)first, (double)second };
+            var seedIndex = 0;
+            var prev2 = 0.0;
+            var prev1 = 0.0;
+            var present = 0;
+            for (var i = 0; i < count; i++)
             {
                 if (double.IsNaN(reduced[i]))
                 {
                     values[i] = float.NaN;
                     continue;
                 }
-                var current = reduced[i] + 2 * prev1 - prev2 + bias;
-                values[i] = (float)(reference + current * step);
+                double current;
+                if (seedIndex < spatialOrder)
+                    current = seeds[seedIndex++];
+                else if (spatialOrder == 1)
+                    current = reduced[i] + prev1 + bias;
+                else
+                    current = reduced[i] + 2 * prev1 - prev2 + bias;
                 prev2 = prev1;
                 prev1 = current;
+                present++;
+                values[i] = (float)(reference + current * step);
             }
+            if (present < spatialOrder)
+                throw new InvalidDataException("GRIB: too few present points for spatial differencing.");
         }
         return values;
     }
 
-    private static int SignMagnitude16(ushort value) =>
+    internal static int SignMagnitude16(ushort value) =>
         (value & 0x7fff) * ((value & 0x8000) != 0 ? -1 : 1);
+
+    internal static double SignMagnitude32(uint value) =>
+        (value & 0x7fff_ffff) * ((value & 0x8000_0000) != 0 ? -1.0 : 1.0);
 
     private static double ReadSignedDescriptor(ReadOnlySpan<byte> bytes)
     {
@@ -490,14 +637,56 @@ internal static class Grib2Reader
         return (raw & signBit) != 0 ? -(double)(raw & ~signBit) : raw;
     }
 
+    private static int CountBitmapBits(byte[] bitmap, int total)
+    {
+        var count = 0;
+        for (var i = 0; i < total; i++)
+            if ((bitmap[i >> 3] & (0x80 >> (i & 7))) != 0)
+                count++;
+        return count;
+    }
+
+    /// <summary>Expands packed values (optionally bitmapped) onto the grid scan layout, including reduced rows.</summary>
+    internal static float[] ExpandGrid(float[] values, GribGrid grid, byte[]? bitmap)
+    {
+        if (grid.RowWidths is null)
+            return ApplyBitmap(values, grid.Ni, grid.Nj, bitmap);
+        var rows = grid.RowWidths;
+        var totalData = rows.Sum();
+        var bitmapBits = bitmap is null ? totalData : bitmap.Length * 8;
+        if (bitmapBits < totalData)
+            throw new InvalidDataException("GRIB: bitmap too short for reduced grid.");
+        var gridValues = new float[grid.Ni * grid.Nj];
+        Array.Fill(gridValues, float.NaN);
+        var source = 0;
+        var offset = 0;
+        for (var j = 0; j < rows.Length; j++)
+        {
+            for (var i = 0; i < rows[j]; i++)
+            {
+                var index = offset + i;
+                var bit = bitmap is null || (bitmap[index >> 3] & (0x80 >> (index & 7))) != 0;
+                if (!bit)
+                    continue;
+                if (source >= values.Length)
+                    throw new InvalidDataException("GRIB: bitmap has more present points than values.");
+                gridValues[j * grid.Ni + i] = values[source++];
+            }
+            offset += rows[j];
+        }
+        if (source != values.Length)
+            throw new InvalidDataException("GRIB: bitmap has fewer present points than values.");
+        return gridValues;
+    }
+
     /// <summary>Expands the bitmap-present values onto the full grid, putting NaN where the bitmap is 0.</summary>
-    private static float[] ApplyBitmap(float[] values, int ni, int nj, byte[]? bitmap)
+    internal static float[] ApplyBitmap(float[] values, int ni, int nj, byte[]? bitmap)
     {
         var total = checked(ni * nj);
         if (bitmap is null)
         {
             if (values.Length != total)
-                throw new InvalidDataException("GRIB: value count does not match the grid.");
+                throw new InvalidDataException($"GRIB: value count does not match the grid ({values.Length} vs {total}).");
             return values;
         }
         var bits = bitmap.Length * 8;
