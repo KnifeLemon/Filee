@@ -15,9 +15,10 @@ namespace Filee.Core.Conversion;
 /// <param name="LivePhoto">The hop makes a Live / Motion Photo of a video (<see cref="ConversionEdge.LivePhoto"/>).</param>
 /// <param name="Caption">The hop transcribes speech to SRT subtitles using Whisper (<see cref="ConversionEdge.Caption"/>).</param>
 /// <param name="Metadata">The hop writes metadata changes only (<see cref="ConversionEdge.Metadata"/>).</param>
+/// <param name="Cover">The hop writes cover art changes only (<see cref="ConversionEdge.Cover"/>).</param>
 public sealed record RouteStep(IConverter Converter, string From, string To, bool FrameSequence = false, bool Unshaped = false,
     bool MotionPhoto = false, bool LivePhoto = false, bool Caption = false, bool Translate = false, bool Metadata = false,
-    bool Upscale = false);
+    bool Upscale = false, bool Cover = false);
 
 /// <summary>A planned conversion from one format to another.</summary>
 public sealed record Route(IReadOnlyList<RouteStep> Steps, int Cost)
@@ -96,12 +97,24 @@ public sealed class RoutePlanner
     /// <see cref="ConversionEdge.Metadata"/> edge from the format to itself, or none. Without it those edges are never
     /// taken.
     /// </param>
+    /// <param name="cover">
+    /// Write cover art changes only (<see cref="Presets.Preset.EditsCover"/>): the route is one
+    /// <see cref="ConversionEdge.Cover"/> edge from the format to itself, or none. Without it those edges are never
+    /// taken.
+    /// </param>
     public Route? Plan(string from, string to, bool frames = false, bool shaping = false, bool motionPhoto = false, bool livePhoto = false,
         bool ocr = false, bool caption = false, bool translate = false, bool metadata = false, bool upscale = false,
-        string? ocrThrough = null, bool invoice = false)
+        string? ocrThrough = null, bool invoice = false, bool cover = false)
     {
         from = from.ToLowerInvariant();
         to = to.ToLowerInvariant();
+
+        // Only a cover editor may write the file: FFmpeg rewrites tags and any other engine would re-encode it.
+        if (cover)
+        {
+            var writer = from == to ? EdgesFrom(from).Where(e => e.Edge.To == to && e.Edge.Cover).OrderBy(e => e.Cost).FirstOrDefault() : default;
+            return writer.Converter is null ? null : new Route([new RouteStep(writer.Converter, from, to, Cover: true)], writer.Cost);
+        }
 
         // Nothing else may write the file: any other engine would re-encode it, and no other step may come with it.
         if (metadata)
@@ -170,7 +183,7 @@ public sealed class RoutePlanner
         {
             var best = EdgesFrom(from)
                 .Where(e => e.Edge.To == to && !e.Edge.FrameSequence && !e.Edge.MotionPhoto && !e.Edge.LivePhoto && !e.Edge.Ocr && !e.Edge.Caption && !e.Edge.Translate
-                    && !e.Edge.Metadata && !e.Edge.Upscale)
+                    && !e.Edge.Metadata && !e.Edge.Upscale && !e.Edge.Cover)
                 .OrderBy(e => e.Cost)
                 .FirstOrDefault();
             return best.Converter is null
@@ -215,7 +228,7 @@ public sealed class RoutePlanner
             {
                 if (last && edge.To != to)
                     continue; // no step left after this one
-                if (edge.To == edge.From || edge.FrameSequence || edge.MotionPhoto || edge.LivePhoto || edge.Ocr || edge.Translate || edge.Caption || edge.Upscale
+                if (edge.To == edge.From || edge.FrameSequence || edge.MotionPhoto || edge.LivePhoto || edge.Ocr || edge.Translate || edge.Caption || edge.Upscale || edge.Cover
                     || (edge.ImageSourcesOnly && !imageSource) || (edge.NotForImageSources && imageSource)
                     || (edge.Unshaped && shaping)
                     || (edge.Invoice && !invoice)
@@ -257,9 +270,10 @@ public sealed class RoutePlanner
     /// <param name="ocr">Recognize the text first (see <see cref="Plan"/>).</param>
     /// <param name="caption">Transcribe speech to SRT subtitles using Whisper (see <see cref="Plan"/>).</param>
     /// <param name="metadata">Write metadata changes only (see <see cref="Plan"/>).</param>
+    /// <param name="cover">Write cover art changes only (see <see cref="Plan"/>).</param>
     public bool CanConvert(string from, string to, bool frames = false, bool motionPhoto = false, bool livePhoto = false, bool ocr = false, bool caption = false, bool translate = false,
-        bool metadata = false, bool upscale = false) =>
-        Plan(from, to, frames, motionPhoto: motionPhoto, livePhoto: livePhoto, ocr: ocr, caption: caption, translate: translate, metadata: metadata, upscale: upscale) is not null;
+        bool metadata = false, bool upscale = false, bool cover = false) =>
+        Plan(from, to, frames, motionPhoto: motionPhoto, livePhoto: livePhoto, ocr: ocr, caption: caption, translate: translate, metadata: metadata, upscale: upscale, cover: cover) is not null;
 
     /// <summary>The engine <paramref name="converterId"/> is among those planned over, for work it does outside a route (PDF/A).</summary>
     public bool Includes(string converterId) =>

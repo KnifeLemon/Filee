@@ -721,6 +721,15 @@ public class MergeOrderTests
             Assert.Equal(5, vm.Files.Count);
             Assert.Same(vm.Files[3], vm.SelectedFile);
             Assert.Same(list.ContainerFromIndex(3), focused());
+
+            // So does a Mac keyboard's delete key, which arrives as Back: the hint names it on a Mac too (#2450).
+            var selected = vm.SelectedFile!.Path;
+            window.KeyPress(Key.Back, RawInputModifiers.None, PhysicalKey.Backspace, null);
+            RenderTests.Pump();
+            Assert.Equal(4, vm.Files.Count);
+            Assert.DoesNotContain(selected, vm.OrderedFiles);
+            Assert.Same(vm.Files[3], vm.SelectedFile);
+            Assert.Same(list.ContainerFromIndex(3), focused());
         }
         finally
         {

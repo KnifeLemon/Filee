@@ -98,14 +98,35 @@ public static class ProfileSelector
     /// </summary>
     public static ToolbarProfile? Select(IReadOnlyList<ToolbarProfile> profiles, IEnumerable<string> filePaths)
     {
-        var extensions = filePaths
+        var files = filePaths.ToList();
+        var extensions = files
             .Select(FormatRegistry.ExtensionOf)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
         if (extensions.Count > 0)
         {
-            var match = profiles.FirstOrDefault(p => !p.IsFallback && extensions.All(p.Matches))
+            // Shared extensions (.dat, .jpx, .pcd, .spx, .tap, .exp, .max, ...) are checked by content so a
+            // non-embroidery file never opens the embroidery donut, mixed drops still fall back to the mixed profile,
+            // and a user's own profile claiming an extension always wins in list order.
+            var checkedFiles = files
+                .Select(p =>
+                {
+                    var ext = FormatRegistry.ExtensionOf(p);
+                    var shared = EmbroiderySniff.IsSharedExtension(ext);
+                    var detected = shared && DetectFormats([p]) is [{ } format] ? format.Id : null;
+                    var isEmbroidery = detected is not null && FormatRegistry.IsEmbroidery(detected);
+                    var unlistedEmbroidery = detected is "emb-dat" or "emb-jpx" or "emb-pcd" or "emb-spx" or "emb-tap";
+                    return (Ext: ext, Shared: shared, IsEmbroidery: isEmbroidery, UnlistedEmbroidery: unlistedEmbroidery);
+                })
+                .ToList();
+
+            bool ProfileMatches(ToolbarProfile p) => checkedFiles.All(f =>
+                !f.Shared ? p.Matches(f.Ext)
+                : f.IsEmbroidery ? p.Matches(f.Ext) || (f.UnlistedEmbroidery && !p.IsFallback && p.Id == "embroidery")
+                : p.Id != "embroidery" && p.Matches(f.Ext));
+
+            var match = profiles.FirstOrDefault(p => !p.IsFallback && ProfileMatches(p))
                         ?? profiles.FirstOrDefault(p => p.IsFallback && p.Extensions.Count > 0 && extensions.All(p.Matches));
             if (match is not null)
                 return match;

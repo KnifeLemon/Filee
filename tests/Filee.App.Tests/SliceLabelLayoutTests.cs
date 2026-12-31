@@ -146,7 +146,7 @@ public class SliceLabelLayoutTests
         Assert.Null(layout.FitText(SafeZone.Of(Shape(0, 12), 1), "Supercalifragilisticexpialidocious", null, 13, 10.5, alongToo: true));
     }
 
-    [Fact]
+    [AvaloniaFact] // DonutMenu's statics are Avalonia objects: made on the UI thread like the rest
     public void Chinese_and_Japanese_break_between_characters_and_Korean_keeps_its_words()
     {
         Assert.Equal(4, SliceLabelLayout.Units("去除背景").Count);
@@ -639,7 +639,7 @@ public class SliceLabelLayoutTests
         }
     }
 
-    [Fact]
+    [AvaloniaFact] // DonutMenu's statics are Avalonia objects: made on the UI thread like the rest
     public void A_line_never_ends_on_an_opening_bracket_or_starts_on_a_closing_one()
     {
         var units = SliceLabelLayout.Units("フレームを抽出（PNG）").Select(u => u.Text).ToList();

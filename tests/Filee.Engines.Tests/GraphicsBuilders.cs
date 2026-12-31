@@ -1,5 +1,6 @@
 // Generates graphics test inputs that ImageMagick can't write: GIMP XCF files, linear DNG camera RAW files, ICNS
-// entries in Apple's legacy RLE format, Windows metafiles (through GDI) and SVG / EPS documents.
+// entries in Apple's legacy RLE format, Windows metafiles (through GDI), TIFFs with copies and masks beside their pages
+// and SVG / EPS documents.
 
 using System.Buffers.Binary;
 using System.Runtime.InteropServices;
@@ -38,6 +39,55 @@ internal static class GraphicsBuilders
         showpage
         %%EOF
         """;
+
+    // ───────────────────────── TIFF ─────────────────────────
+
+    /// <summary>
+    /// A TIFF of plain grey pictures, each with its NewSubfileType (tag 254): 0 or 2 for a page, bit 0 for a smaller copy,
+    /// bit 2 for a mask, which is stored with 1 bit a pixel. <paramref name="big"/> makes it a BigTIFF.
+    /// </summary>
+    public static byte[] Tiff(IReadOnlyList<(int Width, int Height, uint Type)> pictures, bool bigEndian = false, bool big = false)
+    {
+        var file = new List<byte>(bigEndian ? "MM"u8.ToArray() : "II"u8.ToArray());
+        Number(big ? 43 : 42, 2);
+        if (big)
+        {
+            Number(8, 2); // the size of an offset
+            Number(0, 2);
+        }
+        foreach (var (width, height, type) in pictures)
+        {
+            var mask = (type & 4) != 0;
+            var size = (mask ? (width + 7) / 8 : width) * height;
+            // The offset of this directory, which comes after the picture's pixels; then the directory.
+            var pixels = file.Count + (big ? 8 : 4);
+            Number(pixels + size, big ? 8 : 4);
+            file.AddRange(Enumerable.Repeat((byte)150, size));
+            (int Tag, long Value)[] tags =
+            [
+                (254, type), (256, width), (257, height), (258, mask ? 1 : 8), (259, 1), (262, mask ? 4 : 1),
+                (273, pixels), (277, 1), (278, height), (279, size),
+            ];
+            Number(tags.Length, big ? 8 : 2);
+            foreach (var (tag, value) in tags)
+            {
+                Number(tag, 2);
+                Number(4, 2); // LONG
+                Number(1, big ? 8 : 4);
+                Number(value, 4);
+                if (big)
+                    Number(0, 4);
+            }
+        }
+        Number(0, big ? 8 : 4); // no further directory
+        return [.. file];
+
+        void Number(long value, int bytes)
+        {
+            for (var i = 0; i < bytes; i++)
+                file.Add((byte)(value >> 8 * (bigEndian ? bytes - 1 - i : i)));
+        }
+    }
 
     // ───────────────────────── GIMP XCF ─────────────────────────
 

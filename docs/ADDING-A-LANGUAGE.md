@@ -2,7 +2,9 @@
 
 1. Copy `src/Filee.App/Assets/i18n/en.json` to `<code>.json` (e.g. `ja.json`, `de.json`, `zh-TW.json`).
    The file is a flat list of `"key": "text"` pairs.
-2. Translate the values. Keep `{0}`, `{1}` placeholders — a test checks they match English.
+2. Translate the values. Keep `{0}`, `{1}` placeholders — a test checks they match English. A key ending in
+   `_macos` is the Mac twin of the line before it: translate the line, then copy it with the Mac key names (see
+   "Adding a UI string").
    Keep the text short where English is short (buttons, donut labels).
 3. Register the language in `AppLanguages.All` (`src/Filee.App/Services/AppLanguages.cs`) with its native name,
    e.g. `("ja", "日本語")`; the order there is the order of the language pickers. Setup (`src/Filee.Setup`) offers it
@@ -61,6 +63,20 @@ choices, whose group supplies additional context (Rotate → Left), and is a sep
 
 Add the key to **all** language files in the same pull request. In XAML use
 `Text="{DynamicResource my.key}"`; in code use `ILocalizer["my.key"]` or `ILocalizer.Format("my.key", arg)`.
+
+A line that names a Ctrl or Alt shortcut, such as "Ctrl+Z undoes", also needs a `my.key_macos` twin in every
+language: the same words with the Mac key names (⌘Z, ⇧⌘Z for redo, ⌥↑), and in a language written right to left
+each shortcut, or a group such as "⌥↑ / ⌥↓", between U+200E marks so it reads left to right. Show it with
+`{OnPlatform Default={DynamicResource my.key}, macOS={DynamicResource my.key_macos}}` wherever the line is used: in
+`Text`, `ToolTip.Tip` or `AutomationProperties.Name`; a line shown from code picks the twin there on macOS. A line
+a Mac never shows needs no twin: the Linux ones (`triggers.linux_*`), and `triggers.copy_selection_note` on Windows
+(`MacKeyHintTests.WindowsOnly`). When you change the line, change its twin too.
+`MacKeyHintTests` checks both. It builds each twin from its line with the shortcuts Filee's lines use today
+(Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z with each language's word for Shift, Ctrl with a letter or a click, Alt+↑ and Alt+↓)
+and reads only XAML: a line with another shortcut, such as Ctrl+Shift+S (⇧⌘S on a Mac) or Alt with a click, or a
+new word for Shift, needs its rule added to `MacKeyHintTests.Mac` first.
+In `triggers.cmd_drop_warning` a no-break space (`\u00a0`) joins ⌥ to Option, so a line never ends between them, and
+in a right-to-left language ⌘ and "⌥ Option" each sit between U+200E marks. `CmdDropWarningTests` checks that line.
 
 Set `FILEE_LOCALIZATION_SCREENSHOTS=1` for PNG captures in `PortugueseRenderTests`. Geometry assertions
 always run. Dispose directly created `MainWindowViewModel` fixtures: production `WindowService` owns their lifetime,

@@ -13,7 +13,7 @@ internal static class EmbroiderySvg
     private static readonly string[] Palette =
         ["#1D3557", "#E63946", "#2A9D8F", "#F4A261", "#6A4C93", "#264653", "#E9C46A", "#8D99AE"];
 
-    // Gradient renderer geometry in 0.1 mm units, matching Embrocad's Gradient mode.
+    // Gradient renderer geometry in 0.1 mm units.
     private const int ThreadDiameter = 4;
     private const int SequinDiameter = 40;
     private const string SequinGold = "#eab308";

@@ -67,6 +67,9 @@ internal static class PdfSheets
         };
         var portrait = new XSize(Math.Min(w, h), Math.Max(w, h));
         var landscape = new XSize(portrait.Height, portrait.Width);
+        // The fold is down the middle of a booklet's sheet.
+        if (options.SheetOrder == PdfSheetOrder.Booklet)
+            return landscape;
         return options.SheetOrientation switch
         {
             PdfSheetOrientation.Portrait => portrait,
@@ -74,6 +77,19 @@ internal static class PdfSheets
             _ => Fit(first.Visible.Size, Cells(landscape, options, pages)[0].Size) > Fit(first.Visible.Size, Cells(portrait, options, pages)[0].Size)
                 ? landscape : portrait,
         };
+    }
+
+    /// <summary>
+    /// A booklet of <paramref name="count"/> pages (#2298): the page of each cell, sheet side after sheet side, blank
+    /// (-1) past the last page up to a multiple of 4. The outermost sheet is first: last and first page on its front,
+    /// second and last but one on its back.
+    /// </summary>
+    internal static int[] Booklet(int count)
+    {
+        var total = (count + 3) / 4 * 4;
+        return [.. Enumerable.Range(0, total / 2)
+            .SelectMany(side => side % 2 == 0 ? new[] { total - 1 - side, side } : [side, total - 1 - side])
+            .Select(page => page < count ? page : -1)];
     }
 
     private static double Fit(XSize page, XSize cell) => Math.Min(cell.Width / page.Width, cell.Height / page.Height);
@@ -109,12 +125,14 @@ internal static class PdfSheets
         if (pages.Count == 0)
             throw new InvalidOperationException("The PDF has no pages in the chosen range.");
 
-        var perSheet = Math.Clamp(options.PagesPerSheet, 2, 16);
+        var booklet = options.SheetOrder == PdfSheetOrder.Booklet;
+        var perSheet = booklet ? 2 : Math.Clamp(options.PagesPerSheet, 2, 16);
+        int[] order = booklet ? Booklet(pages.Count) : [.. Enumerable.Range(0, pages.Count)];
         var sheet = SheetSize(options, perSheet, pages[0].Shown);
         var cells = Cells(sheet, options, perSheet);
         using var form = mended is null ? XPdfForm.FromFile(input) : XPdfForm.FromStream(new MemoryStream(mended));
         using var document = new PdfDocument();
-        for (var first = 0; first < pages.Count; first += perSheet)
+        for (var first = 0; first < order.Length; first += perSheet)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var page = document.AddPage();
@@ -122,13 +140,15 @@ internal static class PdfSheets
             page.Height = XUnit.FromPoint(sheet.Height);
             using (var gfx = XGraphics.FromPdfPage(page))
             {
-                for (var k = 0; k < perSheet && first + k < pages.Count; k++)
+                for (var k = 0; k < perSheet && first + k < order.Length; k++)
                 {
-                    form.PageIndex = pages[first + k].Index;
-                    Draw(gfx, form, pages[first + k].Shown, cells[k], options.SheetBorders);
+                    if (order[first + k] is not (>= 0 and var at))
+                        continue;
+                    form.PageIndex = pages[at].Index;
+                    Draw(gfx, form, pages[at].Shown, cells[k], options.SheetBorders);
                 }
             }
-            progress?.Report(Math.Min(1, (first + perSheet) / (double)pages.Count));
+            progress?.Report(Math.Min(1, (first + perSheet) / (double)order.Length));
         }
         PdfSharpConverter.SaveDated(document, output);
     }

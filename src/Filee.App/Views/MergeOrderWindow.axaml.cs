@@ -86,8 +86,9 @@ public partial class MergeOrderWindow : Window
     }
 
     /// <summary>
-    /// The keys of the list. The arrows and Delete act only while the list itself has the focus, so they never move a
-    /// selection while a button has it; Alt+Up / Alt+Down reorder from anywhere in the window. Text and choices keep their keys.
+    /// The keys of the list. The arrows and Delete (or Backspace, the delete key of a Mac keyboard) act only while the
+    /// list itself has the focus, so they never move a selection while a button has it; Alt+Up / Alt+Down reorder from
+    /// anywhere in the window. Text and choices keep their keys.
     /// </summary>
     private void OnKeyDownInList(object? sender, KeyEventArgs e)
     {
@@ -110,7 +111,7 @@ public partial class MergeOrderWindow : Window
             case Key.Down when plain:
                 vm.SelectNeighbour(ColumnCount());
                 break;
-            case Key.Delete when plain:
+            case Key.Delete or Key.Back when plain:
                 vm.DeleteSelectedCommand.Execute(null);
                 break;
             case Key.Up when alt && vm.MoveUpCommand.CanExecute(null):

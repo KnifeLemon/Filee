@@ -44,6 +44,12 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
     internal Func<string, string, bool, IReadOnlySet<string>?, CancellationToken, Task<HardwareEncoder?>>? SelectHardware { get; init; }
 
     /// <summary>
+    /// Changes what was read from a video before it is converted or joined. Tests see an FFmpeg without zscale or a
+    /// Dolby Vision video this way, whatever FFmpeg they run with.
+    /// </summary>
+    internal Func<MediaInfo, MediaInfo> Probed { get; init; } = info => info;
+
+    /// <summary>
     /// Finds the ExifTool that copies a camera RAW file's EXIF into a HEIC (<see cref="Metadata.RawExif"/>).
     /// </summary>
     internal Func<string?> LocateExifTool { get; init; } = RawExif.Locate;
@@ -173,7 +179,7 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
         if (step.To == "heic")
             return await HeicWriter.ConvertAsync(ffmpeg, step, progress, LocateExifTool, _logger, cancellationToken);
         var input = MediaInput.For(step.InputPath, step.From, step.WorkDirectory, step.Notice, step.Preset.Media.Dvd?.Title);
-        var info = await MediaInfo.ProbeAsync(ffprobe, input, cancellationToken);
+        var info = Probed(await MediaInfo.ProbeAsync(ffprobe, input, cancellationToken));
         // The tracks chosen in the "Choose the DVD title" window; without a choice every track is kept.
         if (step.Preset.Media.Dvd is { } dvd && MediaInput.IsDvdVideo(input))
             info = DvdVideoIso.Keep(info, dvd);
@@ -280,7 +286,7 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
         HardwareEncoder? hardware = null;
         if (!still && MediaEncoding.HardwareCodec(step.To, media, info, encode: crop is not null) is { } codec)
         {
-            var tenBit = HardwareVideo.TenBit(codec, info.Video!);
+            var tenBit = HardwareVideo.TenBit(codec, MediaEncoding.AsEncoded(step.To, media, info.Video!));
             hardware = SelectHardware is { } select
                 ? await select(ffmpeg, codec, tenBit, encoders, cancellationToken)
                 : await HardwareProbe.SelectAsync(ffmpeg, codec, tenBit, encoders, _logger, cancellationToken);
@@ -367,6 +373,11 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
         if (step.To == "aac" && !still)
             FitAacTags(output);
 
+        if (!still && info.Video is { } picture)
+            TellUnconvertedHdr(step, crop is null && !info.RawStream ? MediaEncoding.UprightOptions(step.To, picture, media) : media, picture,
+                encoded: MediaEncoding.EncodesMotion(step.To, passes));
+
+        // After the colours, since a file shows one notice, the last: lost subtitles can't be seen in the result.
         // The user learns that the subtitles are gone (#789); Blu-ray and DVD subtitles can't go into MP4, MOV or WebM,
         // and MKV keeps them: read as text when an OCR engine is there.
         if (withoutSubtitles)
@@ -452,7 +463,7 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
     /// fails or is cancelled is undone by the queue, which deletes only paths that were the job's own.
     /// </remarks>
     public async Task JoinAsync(IReadOnlyList<string> inputPaths, string outputPath, string format, Preset preset,
-        string workDirectory, IProgress<double>? progress, CancellationToken cancellationToken)
+        string workDirectory, IProgress<double>? progress, CancellationToken cancellationToken, Action<string>? notice = null)
     {
         var (ffmpeg, ffprobe) = _tools ?? Locate() ?? throw new InvalidOperationException("FFmpeg was not found.");
         var scratch = Path.Combine(workDirectory, "join-" + Guid.NewGuid().ToString("N")[..8]);
@@ -462,6 +473,9 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
         List<string> args;
         TimeSpan duration;
         double start;
+        // Told once the joined file is written: the clips this FFmpeg couldn't turn into SDR (#2090), and a remark.
+        List<string> unconverted = [];
+        string? remark = null;
         if (media.Slideshow)
         {
             var slides = await PrepareSlidesAsync(ffmpeg, inputPaths, scratch, progress, cancellationToken);
@@ -488,6 +502,27 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
             duration = MediaJoining.FrameSequenceDuration(inputPaths.Count, media);
             start = 0.05;
         }
+        else if (media.PictureAudioVideo)
+        {
+            if (inputPaths.Count != 2)
+                throw new ConversionRefusedException(PictureAudioVideo.PairErrorKey);
+            if (!MediaEncoding.VideoTargets.TryGetValue(format, out var targetSpec) || targetSpec.VideoCodec is null)
+                throw new InvalidOperationException($"FFmpeg cannot write a picture + audio video as '{format}'.");
+            var picturePath = Path.GetFullPath(inputPaths[0]);
+            var audioFormat = FormatRegistry.Detect(inputPaths[1])?.Id;
+            await RequireDemuxerAsync(ffmpeg, audioFormat);
+            var audioPath = MediaInput.For(inputPaths[1], audioFormat, scratch);
+            var pictureInfo = await MediaInfo.ProbeAsync(ffprobe, picturePath, cancellationToken);
+            var picture = pictureInfo.Video ?? throw new InvalidOperationException($"{Path.GetFileName(inputPaths[0])} has no image stream.");
+            var audioInfo = await MediaInfo.ProbeAsync(ffprobe, audioPath, cancellationToken);
+            if (audioInfo.Audio is null)
+                throw new ConversionRefusedException("error.no_audio");
+            progress?.Report(0.05);
+            var encoder = MediaEncoding.VideoEncoder(format, targetSpec.VideoCodec, media.VideoCodec, await EncodersOfAsync(ffmpeg));
+            args = MediaJoining.PictureAudioVideo(picturePath, picture, audioPath, audioInfo, outputPath, format, media, encoder);
+            duration = audioInfo.Duration ?? TimeSpan.Zero;
+            start = 0.05;
+        }
         else
         {
             // Probing takes the first few percent.
@@ -497,7 +532,7 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
                 var clipFormat = FormatRegistry.Detect(inputPaths[i])?.Id;
                 await RequireDemuxerAsync(ffmpeg, clipFormat);
                 var path = MediaInput.For(inputPaths[i], clipFormat, scratch);
-                clips.Add((path, await MediaInfo.ProbeAsync(ffprobe, path, cancellationToken)));
+                clips.Add((path, Probed(await MediaInfo.ProbeAsync(ffprobe, path, cancellationToken))));
                 progress?.Report(0.05 * (i + 1) / inputPaths.Count);
             }
             duration = TimeSpan.FromSeconds(clips.Sum(c => c.Info.Duration?.TotalSeconds ?? 0));
@@ -508,6 +543,8 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
                     || !MediaEncoding.CanCopyAudio("mp4", pair.Audio.Info.Audio!, media))
                     throw new InvalidOperationException("The selected streams or settings cannot be copied into MP4.");
                 args = MediaJoining.MuxM4sPair(pair.Video, pair.Audio, outputPath);
+                if (MediaEncoding.LeavesHdr("mp4", media, pair.Video.Info.Video!, encoded: false))
+                    unconverted.Add(pair.Video.Path);
                 duration = pair.Video.Info.Duration ?? TimeSpan.Zero;
             }
             else if (format == "m4a")
@@ -544,11 +581,16 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
                     var list = Path.Combine(scratch, "clips.txt");
                     await File.WriteAllTextAsync(list, MediaJoining.ConcatList(videos.Select(c => c.Path)), cancellationToken);
                     args = MediaJoining.CopyVideos(list, outputPath, videos[0].Info, music, media, scratch);
+                    unconverted.AddRange(videos.Where(v => MediaEncoding.LeavesHdr("mp4", media, v.Info.Video!, encoded: false)).Select(v => v.Path));
                 }
                 else
                 {
                     var encoder = MediaEncoding.VideoEncoder("mp4", "libx264", media.VideoCodec, await EncodersOfAsync(ffmpeg));
                     args = MediaJoining.EncodeVideos(videos, outputPath, media, encoder, scratch, music);
+                    if (MediaEncoding.JoinWantsSdr(media, videos.Select(v => v.Info.Video)))
+                        unconverted.AddRange(videos.Where(v => MediaEncoding.CannotToneMap(v.Info.Video!)).Select(v => v.Path));
+                    if (videos.Any(v => v.Info.Video!.DolbyVisionOnly))
+                        remark = "notice.dolby_vision_colors";
                 }
             }
         }
@@ -556,6 +598,10 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
         await RunJoinPassAsync(ffmpeg, args, duration, progress, start, 1, cancellationToken);
         if (!File.Exists(outputPath) || new FileInfo(outputPath).Length == 0)
             throw new InvalidOperationException("FFmpeg did not write any output.");
+        foreach (var path in unconverted)
+            LogUnconvertedHdr(path);
+        if (remark is not null)
+            notice?.Invoke(remark);
         progress?.Report(1);
     }
 
@@ -631,6 +677,7 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
                     await EncodersOfAsync(ffmpeg), seek: seek, workDirectory: step.WorkDirectory, musicSources: musicSources), 1);
                 await RunPassesAsync(ffmpeg, [pass], output, duration, progress, cancellationToken);
                 await EnsureFramesAsync(ffprobe, output, seek, cancellationToken);
+                TellUnconvertedHdr(step, media, info.Video);
             }
             catch
             {
@@ -644,8 +691,9 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
         var clip = new ClipRange(edit.Parts[0].Start, edit.Parts[0].End);
         try
         {
-            // A stream without a container has no times to place a copy by: encoded exactly instead.
-            if (!media.ExactCut && !seek.Raw)
+            // A stream without a container has no times to place a copy by: encoded exactly instead, as is an HDR video
+            // the preset wants in SDR everywhere.
+            if (!media.ExactCut && !seek.Raw && !MediaEncoding.MustConvertHdr(media, info.Video))
             {
                 try
                 {
@@ -653,6 +701,7 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
                         await KeyFrames.CopyStartAsync(ffmpeg, ffprobe, input, seek, cancellationToken), clip.End, cancellationToken);
                     var copy = new FfmpegPass(MediaEncoding.ClipCopy(input, output, step.To, clip, start, media, info), 1);
                     await RunPassesAsync(ffmpeg, [copy], output, duration, progress, cancellationToken);
+                    TellUnconvertedHdr(step, media, info.Video, encoded: false);
                     progress?.Report(1);
                     return [output];
                 }
@@ -667,7 +716,7 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
             HardwareEncoder? hardware = null;
             if (MediaEncoding.HardwareCodec(step.To, media, info, encode: true) is { } codec)
             {
-                var tenBit = HardwareVideo.TenBit(codec, info.Video);
+                var tenBit = HardwareVideo.TenBit(codec, MediaEncoding.AsEncoded(step.To, media, info.Video));
                 hardware = SelectHardware is { } select
                     ? await select(ffmpeg, codec, tenBit, encoders, cancellationToken)
                     : await HardwareProbe.SelectAsync(ffmpeg, codec, tenBit, encoders, _logger, cancellationToken);
@@ -675,9 +724,11 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
             IReadOnlyList<FfmpegPass> Plan(HardwareEncoder? encoder, bool decodeOnGpu = true) =>
                 MediaEncoding.Plan(input, output, step.To, media, info, step.WorkDirectory, encoders: encoders, hardware: encoder, clip: clip,
                     clipSeek: seek, decodeOnGpu: decodeOnGpu);
-            await RunWithFallbackAsync(Plan(hardware), hardware, Plan,
+            var passes = Plan(hardware);
+            await RunWithFallbackAsync(passes, hardware, Plan,
                 planned => RunPassesAsync(ffmpeg, planned, output, duration, progress, cancellationToken), output, _logger, cancellationToken);
             await EnsureFramesAsync(ffprobe, output, seek, cancellationToken);
+            TellUnconvertedHdr(step, media, info.Video);
         }
         catch
         {
@@ -687,6 +738,24 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
         progress?.Report(1);
         return [output];
     }
+
+    /// <summary>
+    /// Once a video is written: an HDR one this FFmpeg couldn't turn into SDR (#2090) is named in the log. One that is
+    /// only Dolby Vision gets a notice on its result, since its colours come out wrong whatever the preset says; a copy
+    /// still plays right.
+    /// </summary>
+    /// <param name="media">The options the video was written with.</param>
+    /// <param name="encoded">False for a copy.</param>
+    private void TellUnconvertedHdr(ConversionStep step, MediaOptions media, VideoStreamInfo video, bool encoded = true)
+    {
+        if (video.DolbyVisionOnly && encoded)
+            step.Notice?.Invoke("notice.dolby_vision_colors");
+        else if (MediaEncoding.LeavesHdr(step.To, media, video, encoded))
+            LogUnconvertedHdr(step.InputPath);
+    }
+
+    private void LogUnconvertedHdr(string input) =>
+        _logger.LogInformation("{File}: HDR video written without converting it to SDR, since no zscale and tonemap filters were found in this FFmpeg; it may look pale", input);
 
     /// <summary>
     /// A clip of a stream without a container (<see cref="SeekPoint.Raw"/>), whose length is unknown or only estimated
@@ -1148,25 +1217,22 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
         }
     }
 
-    private static readonly ConcurrentDictionary<string, IReadOnlySet<string>?> Filters = new();
+    private static readonly ConcurrentDictionary<string, Lazy<Task<IReadOnlySet<string>?>>> Filters = new();
 
     /// <summary>
-    /// True when <paramref name="ffmpeg"/> has the filter <paramref name="name"/> (<c>ffmpeg -filters</c>, cached per
-    /// executable): a copy the user picked may lack zscale. Assumed when the list can't be read.
+    /// The filter names of this ffmpeg (<c>ffmpeg -filters</c>), cached per executable: a copy the user picked may lack
+    /// zscale. Null when the list can't be read. Queried once at a time and kept when read; asked again after a
+    /// failure.
+    /// </summary>
+    internal static Task<IReadOnlySet<string>?> FiltersOfAsync(string ffmpeg, TimeSpan? timeout = null) =>
+        QueryOnceAsync(Filters, ffmpeg, "-filters", timeout, ParseFilters);
+
+    /// <summary>
+    /// True when <paramref name="ffmpeg"/> has the filter <paramref name="name"/> (<see cref="FiltersOfAsync"/>).
+    /// Assumed when the list can't be read.
     /// </summary>
     internal static bool HasFilter(string ffmpeg, string name) =>
-        Filters.GetOrAdd($"{ffmpeg}|{File.GetLastWriteTimeUtc(ffmpeg).Ticks}", _ =>
-        {
-            try
-            {
-                var result = FfmpegRunner.RunBriefly(ffmpeg, ["-hide_banner", "-filters"], QueryTimeout);
-                return result.ExitCode == 0 ? ParseFilters(result.StandardOutput) : null;
-            }
-            catch (Exception ex) when (ex is TimeoutException or InvalidOperationException or System.ComponentModel.Win32Exception or IOException)
-            {
-                return null;
-            }
-        }) is not { } filters || filters.Contains(name);
+        FiltersOfAsync(ffmpeg).GetAwaiter().GetResult() is not { } filters || filters.Contains(name);
 
     /// <summary>The filter names in <c>ffmpeg -filters</c> output (" .S zscale  V->V  Apply resizing, …").</summary>
     internal static IReadOnlySet<string> ParseFilters(string list) =>

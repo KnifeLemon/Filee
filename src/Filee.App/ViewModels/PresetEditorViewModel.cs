@@ -226,6 +226,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
             new(ViewModels.VideoSplitKind.Minutes, loc["presets.split_minutes"]),
             new(ViewModels.VideoSplitKind.EqualParts, loc["pages.equal_parts"]),
         ];
+        HdrVideos = Enum.GetValues<HdrVideo>().Select(v => new Choice<HdrVideo>(v, loc[$"presets.hdr_video.{v}"])).ToList();
         SheetPapers = Enum.GetValues<PdfSheetPaper>().Select(v => new Choice<PdfSheetPaper>(v, loc[$"presets.sheet_paper.{v}"])).ToList();
         SheetOrientations = Enum.GetValues<PdfSheetOrientation>().Select(v => new Choice<PdfSheetOrientation>(v, loc[$"presets.sheet_orientation.{v}"])).ToList();
         SheetOrders = Enum.GetValues<PdfSheetOrder>().Select(v => new Choice<PdfSheetOrder>(v, loc[$"presets.sheet_order.{v}"])).ToList();
@@ -247,6 +248,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         CadColorChoices = Enum.GetValues<CadColors>().Select(v => new Choice<CadColors>(v, loc[$"presets.cad_colors.{v}"])).ToList();
         ModelMeshQualities = new[] { MeshQuality.Coarse, MeshQuality.Normal, MeshQuality.Fine }
             .Select(v => new Choice<MeshQuality>(v, loc[$"presets.model_mesh_quality.{v}"])).ToList();
+        FileUnits = Enum.GetValues<ModelUnit>().Select(v => new Choice<ModelUnit>(v, loc[$"presets.file_unit.{v}"])).ToList();
         _stepShown = turnedOff is null || FormatFields.IsShown("step", turnedOff);
         GcodeViews = Enum.GetValues<GcodeView>().Select(v => new Choice<GcodeView>(v, loc[$"presets.gcode_view.{v}"])).ToList();
         // G-code belongs to the 3D and CAD fields only: with both off, its card is left out like its files' slots.
@@ -285,6 +287,12 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         _flattenPdf = _edit.Pdf.Flatten;
         _watermark = _edit.Pdf.Watermark;
         _pageNumbers = _edit.Pdf.PageNumbers;
+        _headerLeft = _edit.Pdf.HeaderLeft;
+        _headerCenter = _edit.Pdf.HeaderCenter;
+        _headerRight = _edit.Pdf.HeaderRight;
+        _footerLeft = _edit.Pdf.FooterLeft;
+        _footerCenter = _edit.Pdf.FooterCenter;
+        _footerRight = _edit.Pdf.FooterRight;
         _pdfPassword = _edit.Pdf.Password;
         _ocr = _edit.Pdf.Ocr;
         var ocrLanguages = OcrLanguages.Parse(_edit.Pdf.OcrLanguage).Select(l => OcrLanguageChoices.First(c => c.Value == l.Code)).ToList();
@@ -319,7 +327,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         }
         _cropFrame = CropFrames.FirstOrDefault(c => c.Value == _edit.Media.CropFrame) ?? CropFrames[0];
         _cropPosition = CropPositions.FirstOrDefault(c => c.Value == _edit.Media.CropPosition) ?? CropPositions[0];
-        _pagesPerSheet = SheetLayouts.FirstOrDefault(c => c.Value == _edit.Pdf.PagesPerSheet) ?? SheetLayouts.First(c => c.Value == 4);
+        _pagesPerSheet = SheetLayouts.FirstOrDefault(c => c.Value == (_edit.Pdf.SheetOrder == PdfSheetOrder.Booklet ? 2 : _edit.Pdf.PagesPerSheet)) ?? SheetLayouts.First(c => c.Value == 4);
         _sheetPaper = SheetPapers.FirstOrDefault(c => c.Value == _edit.Pdf.SheetPaper) ?? SheetPapers[0];
         _sheetOrientation = SheetOrientations.FirstOrDefault(c => c.Value == _edit.Pdf.SheetOrientation) ?? SheetOrientations[0];
         _sheetOrder = SheetOrders.FirstOrDefault(c => c.Value == _edit.Pdf.SheetOrder) ?? SheetOrders[0];
@@ -349,6 +357,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         _constantBitrate = _edit.Media.ConstantBitrate;
         _turnUpright = _edit.Media.TurnUpright;
         _readPictureSubtitles = _edit.Media.ReadPictureSubtitles;
+        _hdrVideo = HdrVideos.FirstOrDefault(c => c.Value == _edit.Media.HdrVideo) ?? HdrVideos[0];
         _caption = _edit.Media.Caption;
         _translateCaptions = _edit.Media.TranslateCaptions;
         _keepOriginalCaptions = _edit.Media.KeepOriginalCaptions;
@@ -410,9 +419,11 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         _crossfade = _edit.Media.Crossfade;
         _isFrameSequence = _edit.Media.FrameSequence;
         _sequenceFrameRate = _edit.Media.EffectiveSequenceFrameRate;
+        _isPictureAudioVideo = _edit.Media.PictureAudioVideo;
         _traceMode = TraceModes.First(m => m.Value == _edit.Trace.Mode);
         _cadVersion = CadVersions.First(v => v.Value == _edit.Cad.Version);
         _cadColors = CadColorChoices.FirstOrDefault(c => c.Value == _edit.Cad.Colors) ?? CadColorChoices[0];
+        _fileUnit = FileUnits.FirstOrDefault(u => u.Value == _edit.Model.FileUnit) ?? FileUnits[0];
         _modelMeshQuality = ModelMeshQualities.FirstOrDefault(v => v.Value == _edit.Model.MeshQuality)
             ?? ModelMeshQualities.Single(v => v.Value == MeshQuality.Normal);
         _gcodeView = GcodeViews.FirstOrDefault(v => v.Value == _edit.Gcode.View) ?? GcodeViews[0];
@@ -459,6 +470,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         _merge = _edit.Pdf.MergeIntoSingle;
         _sourceBookmarks = _edit.Pdf.SourceBookmarks;
         _insertBlankPageBetweenFiles = _edit.Pdf.InsertBlankPageBetweenFiles;
+        _interleaveBacks = _edit.Pdf.InterleaveBacks;
         _normalizeMergePaper = _edit.Pdf.NormalizeMergePaper;
         _mergePaper = SheetPapers.First(c => c.Value == _edit.Pdf.MergePaper);
         _mergeOrientation = SheetOrientations.First(c => c.Value == _edit.Pdf.MergeOrientation);
@@ -618,6 +630,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     public IReadOnlyList<Choice<PdfSheetOrientation>> SheetOrientations { get; }
     public IReadOnlyList<Choice<PdfSheetOrder>> SheetOrders { get; }
     public IReadOnlyList<Choice<int>> AudioBitrates { get; }
+    public IReadOnlyList<Choice<HdrVideo>> HdrVideos { get; }
     public IReadOnlyList<Choice<int>> AudioChannelChoices { get; }
     public IReadOnlyList<Choice<int>> SampleRates { get; }
     public IReadOnlyList<Choice<WavSampleFormat>> WavFormats { get; }
@@ -639,6 +652,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
 
     /// <summary>How finely the STEP importer meshes a solid.</summary>
     public IReadOnlyList<Choice<MeshQuality>> ModelMeshQualities { get; }
+    public IReadOnlyList<Choice<ModelUnit>> FileUnits { get; }
     private readonly bool _geoShown;
 
     /// <summary>Playback speeds of animations, 0.25× to 4× (ImageOptions.AnimationSpeed).</summary>
@@ -659,14 +673,14 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         nameof(ShowDocument), nameof(ShowLeaveOutPictures), nameof(ShowPdfSplit), nameof(ShowPageGroups), nameof(ShowGroupSize),
         nameof(ShowPerRangeHint), nameof(PageRangeHint), nameof(ShowPdfCombine),
         nameof(ShowAskPages), nameof(ShowAskPagesHint), nameof(ShowAskCompressionImage), nameof(ShowAskCompressionMedia), nameof(ShowAskCompressionPdf),
-        nameof(ShowPdfCompression), nameof(ShowPdfCompressionOptions), nameof(ShowPdfFlatten), nameof(ShowSheets), nameof(ShowOcr), nameof(ShowOcrSection),
+        nameof(ShowPdfCompression), nameof(ShowPdfCompressionOptions), nameof(ShowPdfFlatten), nameof(ShowSheets), nameof(ShowBookletHint), nameof(ShowOcr), nameof(ShowOcrSection),
         nameof(ShowOcrLanguage), nameof(ShowSubtitleOcrLanguage), nameof(ShowSubtitleOcrHeading), nameof(ShowSubtitleOcrHint), nameof(ShowPageSize), nameof(ShowPdfTablesNote), nameof(ShowEditableSlides), nameof(ShowMergedCells),
         nameof(ShowMedia), nameof(ShowMediaQuality), nameof(ShowMediaQualityRow), nameof(ShowMaxHeight), nameof(ShowVideoMaxSize), nameof(ShowAudioBitrate), nameof(ShowRemoveAudio),
         nameof(ShowVideoSplit), nameof(ShowVideoParts), nameof(ShowVideoBitrate), nameof(VideoBitrateBlockedBySplit), nameof(CanConstantBitrate),
-        nameof(ShowAudioChannels), nameof(ShowWav), nameof(VideoCodecs), nameof(VideoCodecChoice), nameof(ShowVideoCodec), nameof(ShowHapHint), nameof(ShowHardwareEncoding), nameof(ShowTurnUpright), nameof(ShowReadPictureSubtitles), nameof(ShowCaption),
+        nameof(ShowAudioChannels), nameof(ShowWav), nameof(VideoCodecs), nameof(VideoCodecChoice), nameof(ShowVideoCodec), nameof(ShowHapHint), nameof(ShowHardwareEncoding), nameof(ShowTurnUpright), nameof(ShowReadPictureSubtitles), nameof(ShowHdrVideo), nameof(ShowCaption),
         nameof(AudioCodecs), nameof(AudioCodecChoice), nameof(ShowAudioCodec), nameof(ShowRingtone),
         nameof(ShowIso), nameof(IsoLabelError), nameof(ShowArchive), nameof(ShowArchiveOptions), nameof(ShowExtractNote),
-        nameof(ShowSaveEveryFrame), nameof(ShowAnimationSpeed), nameof(ShowTrace), nameof(ShowCad), nameof(ShowCadColors), nameof(ShowGcode), nameof(ShowStep), nameof(ShowExtractMotionPhoto), nameof(ShowSlideshow), nameof(ShowFrameSequence),
+        nameof(ShowSaveEveryFrame), nameof(ShowAnimationSpeed), nameof(ShowTrace), nameof(ShowCad), nameof(ShowCadColors), nameof(ShowGcode), nameof(ShowFileUnit), nameof(ShowStep), nameof(ShowExtractMotionPhoto), nameof(ShowSlideshow), nameof(ShowFrameSequence),
         nameof(ShowLivePhotoChoice), nameof(LivePhotoKinds), nameof(LivePhotoChoice), nameof(IsLivePhoto), nameof(LivePhotoHint),
         nameof(ShowImageSize), nameof(SizeRangeError), nameof(CustomSizeError), nameof(CustomMaxHeightError), nameof(IsValid))]
     private Choice<string> _target;
@@ -1041,6 +1055,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     private bool _merge;
     [ObservableProperty] private bool _sourceBookmarks;
     [ObservableProperty] private bool _insertBlankPageBetweenFiles;
+    [ObservableProperty] private bool _interleaveBacks;
 
     /// <summary>Fit all merged pages to one paper without changing the image or N-up page settings.</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowMergePaperSettings))]
@@ -1080,7 +1095,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
 
     [ObservableProperty] private int _groupSize;
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowPdfCompressionOptions))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowPdfCompressionOptions), nameof(PdfCompressionHint))]
     private Choice<PdfCompression> _compressionLevel;
 
     [ObservableProperty] private bool _compressWithGhostscript;
@@ -1090,6 +1105,12 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     /// <summary>A PDF target's finishing: watermark text, page numbers, a password to open it (PdfOptions).</summary>
     [ObservableProperty] private string _watermark;
     [ObservableProperty] private bool _pageNumbers;
+    [ObservableProperty] private string _headerLeft;
+    [ObservableProperty] private string _headerCenter;
+    [ObservableProperty] private string _headerRight;
+    [ObservableProperty] private string _footerLeft;
+    [ObservableProperty] private string _footerCenter;
+    [ObservableProperty] private string _footerRight;
     [ObservableProperty] private string _pdfPassword;
 
     /// <summary>AES-256 readers use at most 127 UTF-8 bytes of a password: the box takes no more.</summary>
@@ -1254,7 +1275,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     [ObservableProperty] private Choice<int> _pagesPerSheet;
     [ObservableProperty] private Choice<PdfSheetPaper> _sheetPaper;
     [ObservableProperty] private Choice<PdfSheetOrientation> _sheetOrientation;
-    [ObservableProperty] private Choice<PdfSheetOrder> _sheetOrder;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsBooklet), nameof(ShowBookletHint))] private Choice<PdfSheetOrder> _sheetOrder;
     [ObservableProperty] private double _sheetMarginMm;
     [ObservableProperty] private double _sheetGapMm;
     [ObservableProperty] private bool _sheetBorders;
@@ -1265,7 +1286,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     [ObservableProperty] private bool _removeAudio;
 
     /// <summary>One video or several parts (MediaOptions.SplitEverySeconds, SplitParts).</summary>
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowVideoParts), nameof(VideoBitrateBlockedBySplit))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowVideoParts), nameof(VideoBitrateBlockedBySplit), nameof(ShowHdrVideo))]
     private Choice<bool> _videoOutput;
 
     partial void OnVideoOutputChanged(Choice<bool>? oldValue, Choice<bool> newValue) =>
@@ -1289,6 +1310,12 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     [ObservableProperty] private bool _turnUpright;
     /// <summary>MP4, MOV, WebM: read Blu-ray and DVD subtitles as text with OCR (MediaOptions.ReadPictureSubtitles, #2320).</summary>
     [ObservableProperty] private bool _readPictureSubtitles;
+    /// <summary>What an HDR video becomes (MediaOptions.HdrVideo, #2090).</summary>
+    [ObservableProperty] private Choice<HdrVideo> _hdrVideo;
+
+    partial void OnHdrVideoChanged(Choice<HdrVideo>? oldValue, Choice<HdrVideo> newValue) =>
+        Choices.Restore(oldValue, newValue, v => HdrVideo = v);
+
     /// <summary>Burn subtitles from speech recognized by Whisper AI (MediaOptions.Caption).</summary>
     [ObservableProperty] private bool _caption;
     /// <summary>Then translate the captions into <see cref="TargetLanguage"/> (MediaOptions.TranslateCaptions, #1743).</summary>
@@ -1325,6 +1352,9 @@ public sealed partial class PresetEditorViewModel : ObservableObject
 
     /// <summary>"Frames to video" (MediaOptions.FrameSequence): output video frame rate in fps.</summary>
     private readonly bool _isFrameSequence;
+
+    /// <summary>"Picture + audio to video" (MediaOptions.PictureAudioVideo): one picture + one audio into a video.</summary>
+    private readonly bool _isPictureAudioVideo;
     [ObservableProperty] private int _sequenceFrameRate;
 
     /// <summary>How many pictures a minute of 30 fps video gives at the chosen interval, and the limit per video.</summary>
@@ -1339,6 +1369,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     [ObservableProperty] private Choice<CadColors> _cadColors;
     [ObservableProperty] private Choice<GcodeView> _gcodeView;
     [ObservableProperty] private Choice<MeshQuality> _modelMeshQuality;
+    [ObservableProperty] private Choice<ModelUnit> _fileUnit;
     [ObservableProperty] private int _traceDetail;
     [ObservableProperty] private bool _limitPathCommands;
     [ObservableProperty] private Choice<double> _animationSpeed;
@@ -1417,7 +1448,11 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         Choices.Restore(oldValue, newValue, v => MergePaper = v);
     partial void OnMergeOrientationChanged(Choice<PdfSheetOrientation>? oldValue, Choice<PdfSheetOrientation> newValue) =>
         Choices.Restore(oldValue, newValue, v => MergeOrientation = v);
-    partial void OnSheetOrderChanged(Choice<PdfSheetOrder>? oldValue, Choice<PdfSheetOrder> newValue) => Choices.Restore(oldValue, newValue, v => SheetOrder = v);
+    partial void OnSheetOrderChanged(Choice<PdfSheetOrder>? oldValue, Choice<PdfSheetOrder> newValue)
+    {
+        if (!Choices.Restore(oldValue, newValue, v => SheetOrder = v) && IsBooklet)
+            PagesPerSheet = SheetLayouts.First(c => c.Value == 2);
+    }
     partial void OnAudioBitrateChanged(Choice<int>? oldValue, Choice<int> newValue) => Choices.Restore(oldValue, newValue, v => AudioBitrate = v);
     partial void OnAudioChannelsChanged(Choice<int>? oldValue, Choice<int> newValue) => Choices.Restore(oldValue, newValue, v => AudioChannels = v);
     partial void OnSampleRateChanged(Choice<int>? oldValue, Choice<int> newValue) => Choices.Restore(oldValue, newValue, v => SampleRate = v);
@@ -1426,6 +1461,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     partial void OnTraceModeChanged(Choice<TracingMode>? oldValue, Choice<TracingMode> newValue) => Choices.Restore(oldValue, newValue, v => TraceMode = v);
     partial void OnCadVersionChanged(Choice<CadVersion>? oldValue, Choice<CadVersion> newValue) => Choices.Restore(oldValue, newValue, v => CadVersion = v);
     partial void OnCadColorsChanged(Choice<CadColors>? oldValue, Choice<CadColors> newValue) => Choices.Restore(oldValue, newValue, v => CadColors = v);
+    partial void OnFileUnitChanged(Choice<ModelUnit>? oldValue, Choice<ModelUnit> newValue) => Choices.Restore(oldValue, newValue, v => FileUnit = v);
     partial void OnModelMeshQualityChanged(Choice<MeshQuality>? oldValue, Choice<MeshQuality> newValue) => Choices.Restore(oldValue, newValue, v => ModelMeshQuality = v);
     partial void OnGcodeViewChanged(Choice<GcodeView>? oldValue, Choice<GcodeView> newValue) => Choices.Restore(oldValue, newValue, v => GcodeView = v);
     partial void OnCompressionLevelChanged(Choice<PdfCompression>? oldValue, Choice<PdfCompression> newValue) =>
@@ -1524,8 +1560,10 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     /// </summary>
     public bool ShowAskCompressionImage => ShowImage && ShowQuality && !_original.JoinsImages && !IsRasterBands
         && (TargetId == BuiltInData.SameAsSource || AskedCompression.LossyImageTargets.Contains(TargetId));
-    public bool ShowAskCompressionMedia => !IsTool && ShowMediaQuality && !_original.JoinsIntoOneMedia && !_original.EncodesFrameSequence;
+    public bool ShowAskCompressionMedia => !IsTool && ShowMediaQuality && !_original.JoinsIntoOneMedia && !_original.EncodesFrameSequence && !_original.CombinesPictureAndAudio;
     public bool ShowAskCompressionPdf => ShowPdfCompression && !Merge;
+
+    public string PdfCompressionHint => _loc[AskCompressionViewModel.HintKey(CompressionLevel.Value)];
 
     /// <summary>Compression is for PDF → PDF; Ghostscript and metadata only matter while it is on.</summary>
     public bool ShowPdfCompression => TargetId == "pdf" && !Recognizes;
@@ -1583,12 +1621,17 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     /// <summary>Short note under Video codec while a HAP flavour is chosen, warning that the files are large.</summary>
     public bool ShowHapHint => ShowVideoCodec && IsHapVideo;
     /// <summary>Hardware encoding applies to H.264, HEVC and AV1 only (not VP9, MPEG-2, HAP, …).</summary>
-    public bool ShowHardwareEncoding => TargetIsVideo && MediaCodecs.TakesHardwareEncoding(TargetId, _videoCodecValue);
+    public bool ShowHardwareEncoding => TargetIsVideo && !_isPictureAudioVideo && MediaCodecs.TakesHardwareEncoding(TargetId, _videoCodecValue);
     /// <summary>Turn phone videos upright: any video target (MediaOptions.TurnUpright, #1586).</summary>
-    public bool ShowTurnUpright => TargetIsVideo;
+    public bool ShowTurnUpright => TargetIsVideo && !_isPictureAudioVideo;
 
     /// <summary>Read picture subtitles as text: the video targets that hold text subtitles but not pictures (MP4, MOV, WebM).</summary>
-    public bool ShowReadPictureSubtitles => TargetCategory == FormatCategory.Video && Filee.Engines.Media.MediaEncoding.TextSubtitleEncoder(TargetId) is not null;
+    public bool ShowReadPictureSubtitles => TargetCategory == FormatCategory.Video && !_isPictureAudioVideo && Filee.Engines.Media.MediaEncoding.TextSubtitleEncoder(TargetId) is not null;
+    /// <summary>
+    /// The "Video colour" card: any video target made from videos. Not for one made from pictures, nor while the video
+    /// is split into parts, which are copied as they are.
+    /// </summary>
+    public bool ShowHdrVideo => TargetIsVideo && !ShowVideoParts && !ShowSlideshow && !ShowFrameSequence && !_isPictureAudioVideo;
     /// <summary>
     /// Generate Whisper AI subtitles for speech, or its text alone for TXT. Not while the administrator policy turns AI
     /// off: the preset would count as an AI one and go from every list, where it couldn't be unticked again (#1592).
@@ -1607,10 +1650,14 @@ public sealed partial class PresetEditorViewModel : ObservableObject
 
     /// <summary>"Pages per sheet": shown for the presets that put several PDF pages on a sheet, while they write a PDF.</summary>
     public bool ShowSheets => ShowPdfBuild && _original.Pdf.MakesSheets;
+
+    /// <summary>A booklet (#2298) is always 2 pages on a landscape sheet: those two choices are fixed.</summary>
+    public bool IsBooklet => SheetOrder.Value == PdfSheetOrder.Booklet;
+    public bool ShowBookletHint => ShowSheets && IsBooklet;
     /// <summary>A size limit for a converted video; a clip is cut, not fitted.</summary>
     public bool ShowVideoMaxSize => TargetCategory == FormatCategory.Video && !_original.IsClipTool
-        // Not where nothing fits it: a join, slideshow or frame sequence, or VOB, DV, HAP, Y4M and NUT, which have no bitrate control.
-        && !_original.Media.JoinIntoOne && !_isSlideshow && !_isFrameSequence && TargetId is not ("vob" or "dv" or "y4m" or "nut") && !IsHapVideo;
+        // Not where nothing fits it: a join, slideshow, frame sequence or picture+audio, or VOB, DV, HAP, Y4M and NUT, which have no bitrate control.
+        && !_original.Media.JoinIntoOne && !_isSlideshow && !_isFrameSequence && !_isPictureAudioVideo && TargetId is not ("vob" or "dv" or "y4m" or "nut") && !IsHapVideo;
     public bool ShowAudioBitrate => TargetIsLossyMedia && TargetId is not ("y4m" or "ivf");
     /// <summary>A set video bitrate (#1616): where a size limit can be set too (not VOB or DV, whose rates are fixed).</summary>
     public bool ShowVideoBitrate => ShowVideoMaxSize;
@@ -1620,13 +1667,13 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     /// <summary>CBR is written for H.264 and HEVC (x264 / x265; the targets that take hardware encoding, but AV1).</summary>
     public bool CanConstantBitrate => HasVideoBitrate && MediaCodecs.TakesHardwareEncoding(TargetId, _videoCodecValue)
         && MediaCodecs.Effective(TargetId, _videoCodecValue) != VideoCodec.Av1;
-    public bool ShowRemoveAudio => TargetIsVideo && TargetId is not ("y4m" or "ivf");
+    public bool ShowRemoveAudio => TargetIsVideo && !_isPictureAudioVideo && TargetId is not ("y4m" or "ivf");
 
     /// <summary>
     /// Split into parts (#1259): a video converted to a video. Not for a tool (a clip is cut, not split), a join, a
     /// slideshow or "Crop video", which make one file of their own.
     /// </summary>
-    public bool ShowVideoSplit => TargetCategory == FormatCategory.Video && !IsTool && !_original.Media.JoinIntoOne && !_isSlideshow && !_isFrameSequence
+    public bool ShowVideoSplit => TargetCategory == FormatCategory.Video && !IsTool && !_original.Media.JoinIntoOne && !_isSlideshow && !_isFrameSequence && !_isPictureAudioVideo
         && !ShowCropFrame;
     public bool ShowVideoParts => ShowVideoSplit && VideoOutput.Value;
     /// <summary>ISO creation has no archive compression settings.</summary>
@@ -1662,6 +1709,9 @@ public sealed partial class PresetEditorViewModel : ObservableObject
 
     /// <summary>The G-code view, for the targets a toolpath is drawn into, while the 3D or CAD field is on.</summary>
     public bool ShowGcode => _gcodeShown && ShowCadColors;
+
+    /// <summary>The unit of 3D files that don't say theirs, for 3D targets: a picture looks the same in any unit.</summary>
+    public bool ShowFileUnit => !IsTool && TargetCategory == FormatCategory.Model3D;
 
     /// <summary>Targets for which a STEP model can be meshed, while the 3D or CAD field is on.</summary>
     public bool ShowStep => _stepShown && CanMeshStep;
@@ -1797,6 +1847,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         pdf.MergeIntoSingle = Merge;
         pdf.SourceBookmarks = SourceBookmarks;
         pdf.InsertBlankPageBetweenFiles = InsertBlankPageBetweenFiles;
+        pdf.InterleaveBacks = InterleaveBacks;
         pdf.NormalizeMergePaper = NormalizeMergePaper;
         pdf.MergePaper = MergePaper.Value;
         pdf.MergeOrientation = MergeOrientation.Value;
@@ -1832,6 +1883,12 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         // Only for a PDF target, where they are shown: a password left behind by it must not lock nothing.
         pdf.Watermark = ShowPdfBuild ? Watermark.Trim() : "";
         pdf.PageNumbers = ShowPdfBuild && PageNumbers;
+        pdf.HeaderLeft = ShowPdfBuild ? HeaderLeft.Trim() : "";
+        pdf.HeaderCenter = ShowPdfBuild ? HeaderCenter.Trim() : "";
+        pdf.HeaderRight = ShowPdfBuild ? HeaderRight.Trim() : "";
+        pdf.FooterLeft = ShowPdfBuild ? FooterLeft.Trim() : "";
+        pdf.FooterCenter = ShowPdfBuild ? FooterCenter.Trim() : "";
+        pdf.FooterRight = ShowPdfBuild ? FooterRight.Trim() : "";
         // PDF/A can't be encrypted, so the box is off while it is ticked.
         pdf.Password = ShowPdfBuild && !PdfA ? PdfPassword : "";
         pdf.PasswordLeftOut = false;
@@ -1900,6 +1957,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         media.TurnUpright = ShowTurnUpright && TurnUpright;
         // As it was where the option isn't shown (MKV, a sound target), like RemoveAudio.
         media.ReadPictureSubtitles = ReadPictureSubtitles;
+        media.HdrVideo = ShowHdrVideo ? HdrVideo.Value : Core.Presets.HdrVideo.Automatic;
         media.Caption = ShowCaption && Caption;
         // The language is the Translate one (TargetLanguage, saved below), so there's one list of languages.
         media.TranslateCaptions = media.Caption && TranslateCaptions;
@@ -1918,6 +1976,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         media.SequenceFrameRate = ShowFrameSequence
             ? Math.Clamp(SequenceFrameRate, MediaOptions.MinSequenceFrameRate, MediaOptions.MaxSequenceFrameRate)
             : MediaOptions.DefaultSequenceFrameRate;
+        media.PictureAudioVideo = _isPictureAudioVideo && MediaOptions.PictureAudioVideoTargets.Contains(TargetId);
         media.LivePhoto = IsLivePhoto ? _livePhotoValue : LivePhotoKind.None;
         static double Seconds(double value, double fallback, double min, double max) =>
             double.IsFinite(value) ? Math.Clamp(value, min, max) : fallback;
@@ -1942,6 +2001,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         _original.Cad.Colors = ShowCadColors ? CadColors.Value : default;
         // A view kept while the card is hidden by the field switches: turning them on again shows it unchanged.
         _original.Gcode.View = ShowCadColors ? GcodeView.Value : default;
+        _original.Model.FileUnit = ShowFileUnit ? FileUnit.Value : default;
         _original.Model.MeshQuality = CanMeshStep ? ModelMeshQuality.Value : default;
         _original.Translate.TargetLanguage = TargetLanguage.Value;
         _original.Translate.Enabled = ShowTranslate;

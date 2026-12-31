@@ -177,6 +177,9 @@ internal sealed partial class PdfDocumentReader
         /// <summary>The word of the page this is a piece of, and which: the pieces of one word are joined without a space.</summary>
         public (int Word, int Index)? Piece { get; init; }
 
+        /// <summary>How many of its first characters are read as they are drawn, brackets included, with the Latin words around them (MoveEdgeNeutrals).</summary>
+        public int Kept { get; init; }
+
         public bool Continues(TextWord other) =>
             Piece is { } piece && other.Piece is { } before && piece.Word == before.Word && Math.Abs(piece.Index - before.Index) == 1;
     }
@@ -233,6 +236,15 @@ internal sealed partial class PdfDocumentReader
         public List<TextLine> Lines { get; } = [];
         public string? PicturePath { get; init; }
         public PdfRectangle? PictureBounds { get; init; }
+
+        /// <summary>The page's text sits on this picture (a watermark or stamp drawn first): it floats behind the text.</summary>
+        public bool Behind { get; init; }
+
+        /// <summary>
+        /// The picture lies across a ruled table's cells without belonging to one (a stamp set over the table): it
+        /// floats in front of the table at its place on the paper, since any cell would push it out of place.
+        /// </summary>
+        public bool OnTable { get; set; }
         public RuledTable? Table { get; init; }
 
         private PdfRectangle? Box => PictureBounds ?? Table?.Bounds;
@@ -241,6 +253,13 @@ internal sealed partial class PdfDocumentReader
         public double Right => Box?.Right ?? Lines.Max(l => l.Right);
         public double Top => Box?.Top ?? Lines[0].Top;
         public double Bottom => Box?.Bottom ?? Lines[^1].Bottom;
+
+        /// <summary>
+        /// The top that reading order compares: a text item's first line about 0.95 em above its baseline (as in
+        /// <see cref="SpaceBefore"/>), and a picture or table's own top. A formula's or superscript's font box can reach
+        /// far higher than its glyphs, which would lift a line below the line it follows (#1829).
+        /// </summary>
+        public double ReadingTop => Lines.Count == 0 ? Top : Lines[0].Baseline + 0.95 * Size;
         public double Width => Right - Left;
         public bool IsPicture => PicturePath is not null;
         public bool IsTable => Table is not null;
@@ -837,7 +856,7 @@ internal sealed partial class PdfDocumentReader
                     path = Crop(rendered, bounds, content);
                 }
                 if (path is not null)
-                    result.Add(new Item { PicturePath = path, PictureBounds = bounds });
+                    result.Add(new Item { PicturePath = path, PictureBounds = bounds, Behind = SitsUnderText(bounds, content) });
             }
         }
         finally
@@ -845,6 +864,20 @@ internal sealed partial class PdfDocumentReader
             rendered?.Dispose();
         }
         return result;
+
+        /// <summary>
+        /// True when the page's words sit on the picture (a watermark or a stamp drawn first, the text over it): as an
+        /// inline picture it would push those words apart, so it floats behind the text instead.
+        /// </summary>
+        static bool SitsUnderText(PdfRectangle bounds, PageContent content)
+        {
+            IEnumerable<PdfRectangle> Boxes() => content.Items
+                .SelectMany(i => i.Lines.Select(l => new PdfRectangle(l.Left, l.Bottom, l.Right, l.Top))
+                    .Concat((i.Table?.Cells ?? []).SelectMany(c => c.Words)
+                        .Select(w => new PdfRectangle(w.Left, w.Bottom, w.Right, w.Top))));
+            var covered = Boxes().Sum(l => Intersection(l, bounds));
+            return covered > 200 && covered > 0.15 * bounds.Width * bounds.Height;
+        }
     }
 
     /// <summary>A DCT (JPEG) stream in grey or RGB without a decode array: the bytes are a JPEG file as they are.</summary>
@@ -1024,12 +1057,25 @@ internal sealed partial class PdfDocumentReader
             }
             else
             {
+                // The floating pictures hang out of paragraphs at the page's top: the pages flow without explicit
+                // breaks, so from further down they could drift onto the next page (and take their anchored place,
+                // which is relative to the page, with them).
+                var floats = page.Items.Where(i => i.IsPicture && (i.Behind || i.OnTable)).ToList();
+                foreach (var item in floats)
+                    blocks.Add(FloatPictureParagraph(item, page, item.OnTable ? "IN_FRONT_OF_TEXT" : "BEHIND_TEXT"));
                 Item? previous = null;
+                // A page packed to the bottom: the flow of a Word processor takes a little more room than the PDF
+                // (every line at least its distance, nothing takes the surplus back), so the page's last block
+                // slips onto the next page. Its text lines get their exact distance, enough for the font whenever
+                // the PDF's distance is; rows, pictures and lines taller than their distance stay as they are (#2624).
+                var packed = page.Items.Count > 0 && page.Items.Min(i => i.Bottom) <= bottom + 18;
                 foreach (var item in page.Items)
                 {
+                    if (floats.Contains(item))
+                        continue;
                     blocks.Add(item.IsPicture ? PictureParagraph(item, previous)
-                        : item.IsTable ? TableBlock(item, lineRatio)
-                        : TextParagraph(item, previous, headingLevels, lineRatio));
+                        : item.IsTable ? TableBlock(item, lineRatio, packed)
+                        : TextParagraph(item, previous, headingLevels, lineRatio, packed));
                     previous = item;
                 }
                 if (blocks.Count == first)
@@ -1115,6 +1161,23 @@ internal sealed partial class PdfDocumentReader
     private static HParagraph PictureParagraph(Item item, Item? previous) => PictureParagraph([item], previous, double.MaxValue);
 
     /// <summary>
+    /// A picture that keeps its place on the paper (a watermark the words sit on, a stamp set over a table): floats
+    /// <paramref name="wrap"/>-anchored to its place from an empty paragraph that pushes nothing.
+    /// </summary>
+    private static HParagraph FloatPictureParagraph(Item item, PageContent page, string wrap)
+    {
+        var bounds = item.PictureBounds!.Value;
+        var paragraph = new HParagraph { MarkFormat = new HCharFormat(Size: 100) };
+        paragraph.Inlines.Add(new HImage(item.PicturePath!)
+        {
+            Width = Hwp(bounds.Width),
+            Height = Hwp(bounds.Height),
+            Anchor = new HAnchor("PAPER", "LEFT", Hwp(bounds.Left), "PAPER", "TOP", Hwp(page.Height - bounds.Top), wrap, AllowOverlap: true),
+        });
+        return paragraph;
+    }
+
+    /// <summary>
     /// A paragraph with pictures side by side (one on the page, more in a table cell), shrunk together to fit in
     /// <paramref name="maxWidth"/> points (a cell's inner width).
     /// </summary>
@@ -1124,10 +1187,14 @@ internal sealed partial class PdfDocumentReader
         var (left, right) = (pictures.Min(p => p.Left), pictures.Max(p => p.Right));
         var first = pictures[0];
         var paragraph = new HParagraph();
+        var containerWidth = first.ContainerRight - first.ContainerLeft;
+        var snug = Math.Max(6, containerWidth * 0.05);
+        var free = right - left < containerWidth * 0.9;
         var containerCenter = (first.ContainerLeft + first.ContainerRight) / 2;
-        var centered = Math.Abs((left + right) / 2 - containerCenter) < Math.Max(6, (first.ContainerRight - first.ContainerLeft) * 0.05)
-                       && right - left < (first.ContainerRight - first.ContainerLeft) * 0.9;
-        paragraph.Format = new HParaFormat(Align: centered ? HAlign.Center : HAlign.Left, Before: SpaceBefore(pictures.MaxBy(p => p.Top)!, previous), After: 0,
+        var centered = Math.Abs((left + right) / 2 - containerCenter) < snug && free;
+        // A picture that hugs the right edge of its container (a stamp, a QR code in a cell's corner) stays there.
+        var righted = !centered && free && Math.Abs(first.ContainerRight - right) < snug;
+        paragraph.Format = new HParaFormat(Align: centered ? HAlign.Center : righted ? HAlign.Right : HAlign.Left, Before: SpaceBefore(pictures.MaxBy(p => p.Top)!, previous), After: 0,
             // Word's single line spacing (130 % in the model): a smaller multiple would cut off the top of the picture.
             LineSpacing: new HLineSpacing(HLineSpacingKind.Percent, 130));
         var widths = pictures.Sum(p => p.Width);
@@ -1143,7 +1210,12 @@ internal sealed partial class PdfDocumentReader
     }
 
     /// <param name="leaders">A table-of-contents entry's dot leader becomes a tab with a dot leader; off, the dots stay text (slides).</param>
-    private static HParagraph TextParagraph(Item item, Item? previous, Dictionary<double, int> headingLevels, double lineRatio, bool leaders = true)
+    /// <param name="packed">
+    /// The page is full to the bottom (#2624): the lines get their exact distance from the PDF, so the page keeps the
+    /// PDF's height in Word — but only where that distance holds the font (a taller line keeps "at least", so nothing
+    /// is cut off).
+    /// </param>
+    private static HParagraph TextParagraph(Item item, Item? previous, Dictionary<double, int> headingLevels, double lineRatio, bool packed = false, bool leaders = true)
     {
         var size = item.Size;
         var paragraph = new HParagraph();
@@ -1194,19 +1266,42 @@ internal sealed partial class PdfDocumentReader
         }
 
         var pitch = item.Lines.Count >= 2 ? Pitch(item) : size * lineRatio;
+        // Exact only where the PDF's distance holds the letters: Word cuts off what sticks out of an exact line, so a
+        // line without that room keeps "at least". A single line takes the document's typical distance.
+        var exact = packed && item.Lines.SelectMany(l => l.Words).All(w => pitch >= w.Size * RoomForLetters(w.Text));
         paragraph.Format = new HParaFormat(
             Align: align,
             Left: start,
             FirstLine: firstLine,
             Tabs: tabs.Count > 0 ? tabs : null,
-            Before: SpaceBefore(item, previous, lineRatio),
+            Before: SpaceBefore(item, previous, exact ? pitch / size : lineRatio),
             After: 0,
             // "At least" the PDF's line distance: close to the original and never cuts off a larger font.
-            LineSpacing: new HLineSpacing(HLineSpacingKind.AtLeast, Hwp(Math.Clamp(pitch, size, size * 3))),
+            LineSpacing: exact
+                ? new HLineSpacing(HLineSpacingKind.Fixed, Hwp(Math.Clamp(pitch, size, size * 3)))
+                : new HLineSpacing(HLineSpacingKind.AtLeast, Hwp(Math.Clamp(pitch, size, size * 3))),
             RightToLeft: rightToLeft ? true : null);
         paragraph.MarkFormat = new HCharFormat(Size: (int)(Math.Round(size * 2) * 50));
         Runs(item, paragraph.Inlines, rightToLeft, leaders);
         return paragraph;
+    }
+
+    /// <summary>
+    /// The line distance, in font sizes, in which Word shows this text whole: 1 for plain Latin letters, more for
+    /// letters that reach higher (accented capitals, Chinese, Japanese and Korean), and none is sure to be enough for
+    /// scripts that stack marks (Arabic, Thai, the Indic scripts), which depends on the font.
+    /// </summary>
+    internal static double RoomForLetters(string text)
+    {
+        var room = 1.0;
+        foreach (var c in text)
+        {
+            if (c is (>= '\u0590' and < '\u10A0') or (>= '\u1780' and < '\u18B0') or (>= '\uFB1D' and < '\uFE00') or (>= '\uFE70' and < '\uFEFF'))
+                return double.PositiveInfinity;
+            if (c >= '\u00C0' && char.IsLetter(c))
+                room = 1.15;
+        }
+        return room;
     }
 
     /// <summary>
@@ -1233,6 +1328,7 @@ internal sealed partial class PdfDocumentReader
     private static void Runs(Item item, List<HInline> output, bool rightToLeft, bool leaders = true)
     {
         var pieces = new List<(string Text, HCharFormat Format, string? Link)>();
+        var kept = new Dictionary<int, int>(); // piece → how many of its first characters stay as they are drawn
         for (var l = 0; l < item.Lines.Count; l++)
         {
             var line = item.Lines[l];
@@ -1288,6 +1384,8 @@ internal sealed partial class PdfDocumentReader
                         pieces[^1] = (previousText + " ", previousFormat, previousLink);
                     }
                 }
+                if (word.Kept > 0)
+                    kept[pieces.Count] = word.Kept;
                 pieces.Add((text, word.Format, word.Link));
                 if (leaderPage is not null)
                 {
@@ -1299,7 +1397,7 @@ internal sealed partial class PdfDocumentReader
         }
 
         if (rightToLeft)
-            TurnMirroredBrackets(pieces);
+            TurnMirroredBrackets(pieces, kept);
 
         HLink? link = null;
         foreach (var group in Merge(pieces))
@@ -1400,7 +1498,7 @@ internal sealed partial class PdfDocumentReader
         || (Mirrored.IndexOf(left[^1]) is var opening && opening >= 0 && opening % 2 == 0);
 
     /// <summary>
-    /// Punctuation at the edges of a run of the other direction belongs to the text around the run (the bidi algorithm's
+    /// Punctuation at the edges of a run of the other direction usually belongs to the text around it (the bidi algorithm's
     /// rule for neutrals), so it is drawn on the run's far side: "(1)" in Arabic text is drawn ")1(", "2024." as ".2024".
     /// What is drawn at one edge of the words <paramref name="first"/> to <paramref name="last"/> goes back to the other,
     /// nearest to the run first.
@@ -1415,6 +1513,14 @@ internal sealed partial class PdfDocumentReader
         var trail = 0;
         while (trail < tail.Length && IsEdgeNeutral(tail, tail.Length - 1 - trail, tail.Length - 2 - trail))
             trail++;
+        // In a right-to-left line, trailing groups keep their Latin run's direction when Latin letters
+        // precede them and are inside them (bidi rule N0), as in Deputy Director Finance (DDF).
+        for (var end = last; TrailingLatinBracketGroup(words, first, end) is >= 0 and var group; end = group - 1)
+        {
+            for (var w = group; w <= end; w++)
+                words[w] = words[w] with { Kept = words[w].Text.Length };
+            trail = 0;
+        }
         if (lead == 0 && trail == 0)
             return;
         var after = new string([.. head[..lead].Reverse()]);
@@ -1426,6 +1532,32 @@ internal sealed partial class PdfDocumentReader
         }
         words[first] = words[first] with { Text = before + head[lead..] };
         words[last] = words[last] with { Text = tail[..^trail] + after };
+    }
+
+    /// <summary>The first word of a paired group at the drawn right edge of a Latin run, or -1.</summary>
+    private static int TrailingLatinBracketGroup(List<TextWord> words, int first, int last)
+    {
+        var closing = words[last].Text is { Length: > 0 } tail ? Mirrored.IndexOf(tail[^1]) : -1;
+        if (closing < 0 || closing % 2 == 0)
+            return -1;
+
+        var preceding = words.FindIndex(first, last - first, word => IsLatin(word.Text));
+        if (preceding < 0)
+            return -1;
+
+        for (var group = last; group > preceding; group--)
+        {
+            var opening = words[group].Text.AsSpan().IndexOfAny(Mirrored);
+            if (opening < 0 || words[group].Text[opening] != Mirrored[closing - 1])
+                continue;
+            var text = string.Concat(words.Skip(group).Take(last - group + 1).Select(w => w.Text));
+            var inside = text[(opening + 1)..^1];
+            if (IsLatin(inside) && BracketsPair(inside))
+                return group;
+        }
+        return -1;
+
+        static bool IsLatin(string text) => ComplexScripts.Direction(text) > 0 && text.Any(char.IsLetter);
     }
 
     /// <summary>
@@ -1462,15 +1594,19 @@ internal sealed partial class PdfDocumentReader
     /// <summary>
     /// Right to left a bracket is drawn mirrored, and a PDF's ToUnicode entry may name the glyph it draws instead of the
     /// character it stands for: the paragraph then reads ")text(". Brackets that only pair up the other way round are
-    /// turned around; other unpaired ones ("1)") stay.
+    /// turned around; other unpaired ones ("1)") stay. Pairs already read with a Latin run are left out of this check.
     /// </summary>
-    private static void TurnMirroredBrackets(List<(string Text, HCharFormat Format, string? Link)> pieces)
+    private static void TurnMirroredBrackets(List<(string Text, HCharFormat Format, string? Link)> pieces,
+        Dictionary<int, int> kept)
     {
-        var text = string.Concat(pieces.Select(p => p.Text));
+        var text = string.Concat(pieces.Select((p, i) => p.Text[kept.GetValueOrDefault(i)..]));
         if (!text.Any(c => Mirrored.Contains(c)) || BracketsPair(text) || !BracketsPair(Turned(text)))
             return;
         for (var i = 0; i < pieces.Count; i++)
-            pieces[i] = pieces[i] with { Text = Turned(pieces[i].Text) };
+        {
+            var from = kept.GetValueOrDefault(i);
+            pieces[i] = pieces[i] with { Text = pieces[i].Text[..from] + Turned(pieces[i].Text[from..]) };
+        }
 
         static string Turned(string value) => string.Create(value.Length, value, (span, source) =>
         {
