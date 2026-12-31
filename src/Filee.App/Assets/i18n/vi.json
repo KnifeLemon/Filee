@@ -142,6 +142,7 @@
   "error.m3u8_master_playlist": "Danh sách phát này trỏ tới các danh sách phát khác (theo mức chất lượng). Hãy thả danh sách phát ứng với một mức chất lượng cụ thể.",
   "error.m3u8_online": "Filee hoạt động ngoại tuyến: danh sách phát này trỏ tới internet chứ không phải các tệp trên máy tính này.",
   "error.m3u8_encrypted": "Danh sách phát này đã được mã hóa và không thể chuyển đổi",
+  "error.sound_encrypted": "Âm thanh này đã được mã hóa bằng khóa của trò chơi và không thể chuyển đổi",
   "error.m3u8_unsupported": "Danh sách phát này sử dụng tính năng mà Filee không hỗ trợ",
   "error.m3u8_path_outside": "Đường dẫn phân đoạn trỏ ra ngoài thư mục của danh sách phát",
   "error.m3u8_missing_segment": "Thiếu một phân đoạn video được liệt kê trong danh sách phát này",

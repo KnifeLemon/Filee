@@ -142,6 +142,7 @@
   "error.m3u8_master_playlist": "Ta lista odtwarzania wskazuje inne listy (poziomy jakości). Upuść zamiast tego listę jednej jakości.",
   "error.m3u8_online": "Filee działa w trybie offline: ta lista wskazuje na internet, a nie na pliki na tym komputerze.",
   "error.m3u8_encrypted": "Ta lista odtwarzania jest zaszyfrowana i nie można jej przekonwertować",
+  "error.sound_encrypted": "Ten dźwięk jest zaszyfrowany kluczem swojej gry i nie można go przekonwertować",
   "error.m3u8_unsupported": "Ta lista odtwarzania używa funkcji, której Filee nie obsługuje",
   "error.m3u8_path_outside": "Ścieżka segmentu prowadzi poza folder listy odtwarzania",
   "error.m3u8_missing_segment": "Brakuje segmentu wideo wymienionego na tej liście odtwarzania",

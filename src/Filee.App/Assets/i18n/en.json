@@ -142,6 +142,7 @@
   "error.m3u8_master_playlist": "This playlist lists other playlists (quality levels). Drop the playlist of one quality instead.",
   "error.m3u8_online": "Filee works offline: this playlist points to the internet, not to files on this computer.",
   "error.m3u8_encrypted": "This playlist is encrypted and can't be converted",
+  "error.sound_encrypted": "This sound is encrypted with its game's key and can't be converted",
   "error.m3u8_unsupported": "This playlist uses a feature Filee doesn't support",
   "error.m3u8_path_outside": "A segment path points outside the playlist's folder",
   "error.m3u8_missing_segment": "A video segment listed in this playlist is missing",

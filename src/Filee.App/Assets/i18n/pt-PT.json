@@ -142,6 +142,7 @@
   "error.m3u8_master_playlist": "Esta lista aponta para outras listas de reprodução (níveis de qualidade). Largue em vez disso a lista de uma só qualidade.",
   "error.m3u8_online": "O Filee funciona offline: esta lista aponta para a internet, não para ficheiros neste computador.",
   "error.m3u8_encrypted": "Esta lista de reprodução está encriptada e não pode ser convertida",
+  "error.sound_encrypted": "Este som está encriptado com a chave do jogo e não pode ser convertido",
   "error.m3u8_unsupported": "Esta lista de reprodução usa uma funcionalidade que o Filee não suporta",
   "error.m3u8_path_outside": "O caminho de um segmento aponta para fora da pasta da lista de reprodução",
   "error.m3u8_missing_segment": "Falta um segmento de vídeo listado nesta lista de reprodução",

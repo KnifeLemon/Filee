@@ -136,6 +136,7 @@
   "error.m3u8_master_playlist": "Daftar putar ini mencantumkan daftar putar lain (tingkat kualitas). Jatuhkan daftar putar untuk satu kualitas saja.",
   "error.m3u8_online": "Filee bekerja secara offline: daftar putar ini mengarah ke internet, bukan ke file di komputer ini.",
   "error.m3u8_encrypted": "Daftar putar ini terenkripsi dan tidak dapat dikonversi",
+  "error.sound_encrypted": "Suara ini terenkripsi dengan kunci gimnya dan tidak dapat dikonversi",
   "error.m3u8_unsupported": "Daftar putar ini menggunakan fitur yang tidak didukung Filee",
   "error.m3u8_path_outside": "Jalur segmen mengarah ke luar folder daftar putar",
   "error.m3u8_missing_segment": "Segmen video yang tercantum dalam daftar putar ini hilang",

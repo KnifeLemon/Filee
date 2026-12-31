@@ -1691,6 +1691,9 @@ internal static class SettingsMigrations
                 .ToList();
             changed |= LearnExtensions(profiles, out _, embroideryExtensions);
         }
+        // v168: sounds of console games (.brstm, .bcstm, .bfstm, .adx, .vag, #2057) learn the audio donut; custom claims stay put.
+        if (from < 168)
+            changed |= LearnExtensions(profiles, out _, ["brstm", "bcstm", "bfstm", "adx", "vag"]);
         return changed;
     }
 

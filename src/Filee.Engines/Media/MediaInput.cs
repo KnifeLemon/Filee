@@ -28,7 +28,7 @@ internal static class MediaInput
     /// a localization key (a .nov export's other recordings left out). Refuses a protected .nov export or one without a
     /// recording (<see cref="ConversionRefusedException"/>), and throws <see cref="InvalidDataException"/> for a damaged
     /// one. Refuses every .m3u8 playlist: only the segments <see cref="HlsPlaylistConverter"/> joined are for FFmpeg.
-    /// Refuses a .gsm recording without one whole frame.
+    /// Refuses a .gsm recording without one whole frame, and an .adx sound encrypted with its game's key.
     /// </summary>
     /// <param name="dvdTitle">For a DVD-Video disc image, the title chosen (<see cref="Filee.Core.Presets.DvdChoice"/>); null for the longest.</param>
     public static string For(string path, string? format = null, string? workDirectory = null, Action<string>? notice = null,
@@ -43,6 +43,9 @@ internal static class MediaInput
         // Raw GSM has no header: from less than one 33-byte frame FFmpeg would write an output without any sound.
         if (format == "gsm" && new FileInfo(full).Length < 33)
             throw new ConversionRefusedException("error.no_audio");
+        // FFmpeg would play an encrypted sound as noise at full volume and report no error.
+        if (format == "adx" && IsEncryptedAdx(full))
+            throw new ConversionRefusedException("error.sound_encrypted");
         if (format == "nov")
             return NovExport.InputFor(full, notice);
         if (DvdVideoIso.IsFormat(format))
@@ -51,6 +54,14 @@ internal static class MediaInput
         if (format is not null && FormatRegistry.FindById(format) is { Category: not FormatCategory.Video })
             return full;
         return HikvisionStream.InputFor(full, workDirectory ?? SharedFolder);
+    }
+
+    /// <summary>Byte 19 of an ADX header is 8 or 9 when the sound is encrypted.</summary>
+    private static bool IsEncryptedAdx(string path)
+    {
+        using var file = File.OpenRead(path);
+        var header = new byte[20];
+        return file.ReadAtLeast(header, header.Length, throwOnEndOfStream: false) == header.Length && header[19] is 8 or 9;
     }
 
     /// <summary>True for an input <see cref="For"/> made a protocol URL or a DVD title of, rather than a path.</summary>

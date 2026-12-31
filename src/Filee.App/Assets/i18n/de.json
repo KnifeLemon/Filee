@@ -136,6 +136,7 @@
   "error.m3u8_master_playlist": "Diese Wiedergabeliste verweist auf andere Wiedergabelisten (Qualitätsstufen). Ziehen Sie stattdessen die Liste einer einzelnen Qualität hinein.",
   "error.m3u8_online": "Filee arbeitet offline: Diese Wiedergabeliste verweist auf das Internet, nicht auf Dateien auf diesem Computer.",
   "error.m3u8_encrypted": "Diese Wiedergabeliste ist verschlüsselt und kann nicht konvertiert werden",
+  "error.sound_encrypted": "Dieser Ton ist mit dem Schlüssel seines Spiels verschlüsselt und kann nicht konvertiert werden",
   "error.m3u8_unsupported": "Diese Wiedergabeliste nutzt eine Funktion, die Filee nicht unterstützt",
   "error.m3u8_path_outside": "Ein Segmentpfad zeigt außerhalb des Ordners der Wiedergabeliste",
   "error.m3u8_missing_segment": "Ein in dieser Wiedergabeliste aufgeführtes Videosegment fehlt",

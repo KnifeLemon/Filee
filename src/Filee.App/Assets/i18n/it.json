@@ -135,6 +135,7 @@
 "error.m3u8_master_playlist": "Questa playlist elenca altre playlist (livelli di qualità). Trascina invece la playlist di una singola qualità.",
 "error.m3u8_online": "Filee funziona offline: questa playlist punta a internet, non a file su questo computer.",
 "error.m3u8_encrypted": "Questa playlist è crittografata e non può essere convertita",
+"error.sound_encrypted": "Questo suono è crittografato con la chiave del suo gioco e non può essere convertito",
 "error.m3u8_unsupported": "Questa playlist usa una funzione non supportata da Filee",
 "error.m3u8_path_outside": "Il percorso di un segmento punta fuori dalla cartella della playlist",
 "error.m3u8_missing_segment": "Manca un segmento video elencato in questa playlist",

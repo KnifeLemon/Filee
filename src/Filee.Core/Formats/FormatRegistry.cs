@@ -450,6 +450,10 @@ public static class FormatRegistry
         new("tak", "TAK", FormatCategory.Audio, ["tak"], Writable: false),
         new("dsf", "DSF", FormatCategory.Audio, ["dsf"], Writable: false),
         new("dff", "DFF", FormatCategory.Audio, ["dff"], Writable: false),
+        // Sounds of console games (#2057): the Wii's, 3DS's and Wii U's streams, Sega's ADX and PlayStation's VAG.
+        new("brstm", "BRSTM", FormatCategory.Audio, ["brstm", "bcstm", "bfstm"], Writable: false),
+        new("adx", "ADX", FormatCategory.Audio, ["adx"], Writable: false),
+        new("vag", "VAG", FormatCategory.Audio, ["vag"], Writable: false),
         new("dts", "DTS", FormatCategory.Audio, ["dts"], Writable: false),
         new("spx", "Speex", FormatCategory.Audio, ["spx"], Writable: false),
         // Apple Voice Memos recordings (#646): QuickTime audio, read by FFmpeg's mov demuxer.

@@ -3064,6 +3064,10 @@ an extension of TS, so it goes to every target a `.ts` goes to, with no renaming
   Apple Voice Memos recordings (`.qta`, read only, #646) are QuickTime audio: FFmpeg's mov demuxer reads them and
   they go to every audio target, from the first audio track FFmpeg can decode, like any other source
   (iOS 26 memos also carry a spatial APAC track FFmpeg has no decoder for).
+  Sounds of console games (read only, #2057): Nintendo's streams (`.brstm` of the Wii, `.bcstm` of the 3DS, `.bfstm` of
+  the Wii U), Sega's `.adx` and PlayStation's `.vag`, each by FFmpeg's own demuxer. A loop is played once.
+  FFmpeg doesn't know an `.adx` encrypted with its game's key and plays it as noise at full volume, so `MediaInput`
+  refuses one (byte 19 of the header is 8 or 9).
   Tracker modules (FastTracker 2 `.xm`, Impulse Tracker `.it`, Scream Tracker 3 `.s3m`; read only, #1376) are songs
   stored as note patterns and samples. FFmpeg renders them through its `libopenmpt` demuxer (or the older
   `libmodplug`), which exists only in builds linked with that library: the gyan.dev full build (its README lists
