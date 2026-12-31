@@ -121,7 +121,8 @@ public static class FormatFields
         // SRTM elevation tiles: read as images/GeoTIFFs, made for maps and GIS.
         (["hgt"], ["geo"]),
         // Sequence alignments and DNA sequences: phylogenetics and bioinformatics.
-        (["nex", "fasta", "phy", "dna", "gb", "grib", "nc"], ["science", "geo"]),
+        (["nex", "fasta", "phy", "dna", "gb"], ["science"]),
+        (["grib", "nc"], ["science", "geo"]),
         // jamovi statistical data sets (statistics).
         (["omv"], ["science"]),
         // Chemical structure files (MDL MOL V2000).

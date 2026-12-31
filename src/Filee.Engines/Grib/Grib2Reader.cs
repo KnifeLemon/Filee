@@ -49,7 +49,7 @@ internal static class Grib2Reader
         {
             if (data.Length - pos < 16 || System.Text.Encoding.ASCII.GetString(data, pos, 4) != "GRIB")
                 throw new InvalidDataException("GRIB: message marker is missing.");
-            var edition = BinaryPrimitives.ReadUInt16BigEndian(data.AsSpan(pos + 7, 2));
+            var edition = data[pos + 7];
             if (edition != 2)
                 throw new InvalidDataException($"GRIB: edition {edition} is not supported (need GRIB2).");
             var totalLength = BinaryPrimitives.ReadUInt64BigEndian(data.AsSpan(pos + 8, 8));
@@ -99,7 +99,7 @@ internal static class Grib2Reader
                             throw new InvalidDataException("GRIB: reduced grids (Section 3 optional point list) are not supported.");
                         gridTemplate = BinaryPrimitives.ReadUInt16BigEndian(s.Slice(11, 2));
                         if (gridTemplate == 0)
-                            (ni, nj, latitudes, longitudes, scanMode) = RegularLatLon(s.Slice(12));
+                            (ni, nj, latitudes, longitudes, scanMode) = RegularLatLon(s.Slice(13));
                         break;
                     case 4:
                         if (s.Length < 9)
@@ -120,14 +120,14 @@ internal static class Grib2Reader
                         (refValue, step) = Scale(r, e, d);
                         if (repTemplate == 2 && s.Length >= 47)
                         {
-                            missingMode = s[23];
-                            groups = checked((int)BinaryPrimitives.ReadUInt32BigEndian(s.Slice(32, 4)));
-                            refGroupWidthBase = s[36];
-                            refGroupWidthBits = s[37];
-                            refGroupLengthBase = checked((int)BinaryPrimitives.ReadUInt32BigEndian(s.Slice(38, 4)));
-                            lengthIncrement = s[42];
-                            lastGroupLength = checked((int)BinaryPrimitives.ReadUInt32BigEndian(s.Slice(43, 4)));
-                            scaledLengthBits = s[47];
+                            missingMode = s[22];
+                            groups = checked((int)BinaryPrimitives.ReadUInt32BigEndian(s.Slice(31, 4)));
+                            refGroupWidthBase = s[35];
+                            refGroupWidthBits = s[36];
+                            refGroupLengthBase = checked((int)BinaryPrimitives.ReadUInt32BigEndian(s.Slice(37, 4)));
+                            lengthIncrement = s[41];
+                            lastGroupLength = checked((int)BinaryPrimitives.ReadUInt32BigEndian(s.Slice(42, 4)));
+                            scaledLengthBits = s[46];
                         }
                         break;
                     case 6:
@@ -158,7 +158,7 @@ internal static class Grib2Reader
                 throw new InvalidDataException($"GRIB: grid template {gridTemplate} is not supported (need regular lat/lon, 3.0).");
             if (productTemplate != 0)
                 throw new InvalidDataException($"GRIB: product template {productTemplate} is not supported (need 4.0).");
-            if (repTemplate is not 0 and 2)
+            if (repTemplate != 0 && repTemplate != 2)
                 throw new InvalidDataException($"GRIB: packing template {repTemplate} is not supported (need 5.0 or 5.2).");
             if (bitmapIndicator is not (0 or 254 or 255))
                 throw new InvalidDataException("GRIB: unsupported bitmap indicator.");
@@ -286,13 +286,9 @@ internal static class Grib2Reader
 
     private static string LevelUnits(int type) => type switch
     {
-        1 or 2 or 3 or 4 or 5 or 6 or 7 or 8 or 9 or 10 or 11 or 12 or 13 or 14 or 15 or 16 or 17 or 18 or 19 or 20 =>
-            "Pa",
-        100 => "m",
-        101 => "m",
-        103 => "m",
-        200 => "m",
-        255 => "1",
+        100 => "Pa", // isobaric surface
+        101 or 103 or 200 => "m",
+        255 => "",
         _ => "",
     };
 
@@ -344,6 +340,7 @@ internal static class Grib2Reader
         var groupRefs = new uint[groups];
         for (var g = 0; g < groups; g++)
             groupRefs[g] = reader.Read(refBits);
+        reader.AlignToOctet();
 
         var widths = new int[groups];
         for (var g = 0; g < groups; g++)

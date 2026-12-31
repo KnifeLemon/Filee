@@ -78,7 +78,9 @@ public sealed class GribToNetCdfConverter : IConverter
             }
 
             progress?.Report(0.8);
-            var output = Path.Combine(step.WorkDirectory, Path.GetFileNameWithoutExtension(step.InputPath) + ".nc");
+            if (step.Output.Allocate("nc") is not { } output)
+                return [];
+            Directory.CreateDirectory(Path.GetDirectoryName(output)!);
             NetCdf3Writer.Write(output, dimensions, globals, variables);
             progress?.Report(1);
             return [output];

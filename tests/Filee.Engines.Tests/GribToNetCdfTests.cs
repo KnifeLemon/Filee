@@ -1,0 +1,404 @@
+// GRIB2 → NetCDF (#244): reads ERA5-style regular lat/lon GRIB2 messages and writes NetCDF-3 classic files.
+// Test GRIB2 messages are built here in code; no sample design files are shipped.
+
+using System.Buffers.Binary;
+using System.Globalization;
+using System.Text;
+using Filee.Core.Conversion;
+using Filee.Core.Formats;
+using Filee.Core.Presets;
+using Filee.Engines.Grib;
+
+namespace Filee.Engines.Tests;
+
+public class GribToNetCdfTests(EngineFixture fx) : IClassFixture<EngineFixture>
+{
+    /// <summary>One simple-packed GRIB2 message with latitude/longitude arrays and a float field.</summary>
+    private static byte[] Message(int discipline = 0, byte category = 0, byte number = 0,
+        int ni = 4, int nj = 3, double la1 = 60, double lo1 = 10, double di = 1, double dj = 1,
+        int scan = 0, float reference = 250, int binary = 0, int decimalScale = 0, int bits = 8,
+        uint[]? packed = null, byte[]? bitmap = null, int levelType = 100, int level = 500)
+    {
+        packed ??= Enumerable.Range(0, ni * nj).Select(i => (uint)(i * 3)).ToArray();
+        var section7 = BuildSection(7, PackBits(packed, bits));
+        var section6 = BuildSection(6, bitmap is null ? [0] : [254, .. bitmap]);
+        var section5 = BuildSection(5,
+        [
+            .. U32((uint)(bitmap is null ? packed.Length : bitmap.Sum(b => Convert.ToString(b, 2).Count(c => c == '1')))),
+            0, 0, // template 5.0
+            .. Float(reference),
+            .. S16(binary), .. S16(decimalScale),
+            (byte)bits, 0,
+        ]);
+        var section4 = BuildSection(4,
+        [
+            0, 0, // number of coordinate values
+            0, 0, // template 4.0
+            category, number, 0, 0, 1,
+            .. U32(0), .. U32(0), 0,
+            (byte)levelType, 0, .. S32(level),
+            0, 0, .. S32(0),
+        ]);
+        var section3 = BuildSection(3,
+        [
+            0, // source of grid definition
+            .. U32((uint)(ni * nj)),
+            0, // no optional list of point counts
+            0, 0, // template 3.0
+            6, 0, .. U32(6367470), // spherical earth
+            0, .. U32(0),
+            0, .. U32(0),
+            .. U32((uint)ni), .. U32((uint)nj),
+            .. U32(0), .. U32(0),
+            .. S32((int)Math.Round(la1 * 1e6)), .. S32((int)Math.Round(lo1 * 1e6)),
+            0,
+            .. S32((int)Math.Round((la1 - (nj - 1) * dj) * 1e6)),
+            .. S32((int)Math.Round((lo1 + (ni - 1) * di) * 1e6)),
+            .. U32((uint)Math.Round(di * 1e6)), .. U32((uint)Math.Round(dj * 1e6)),
+            (byte)scan,
+        ]);
+        var section1 = BuildSection(1,
+        [
+            .. U16(98), .. U16(0), 2, 1, 1,
+            .. U16(2026), 3, 1, 0, 0, 0, 0, 1,
+        ]);
+        var body = Concat([section1, section3, section4, section5, section6, section7, Encoding.ASCII.GetBytes("7777")]);
+        var total = (ulong)(16 + body.Length);
+        return Concat(Encoding.ASCII.GetBytes("GRIB"), [0, 0, (byte)discipline, 2], U64(total), body);
+    }
+
+    private static byte[] PackBits(uint[] values, int bits) => PackGroups(values, bits);
+
+    private static byte[] PackGroups(uint[] first, int firstBits, uint[]? second = null, int secondBits = 0)
+    {
+        var totalBits = first.Length * firstBits + (second?.Length ?? 0) * secondBits;
+        var output = new byte[(totalBits + 7) / 8];
+        var bit = 0;
+        void Write(uint[] values, int bits)
+        {
+            foreach (var value in values)
+                for (var i = bits - 1; i >= 0; i--)
+                {
+                    if (((value >> i) & 1) != 0)
+                        output[bit >> 3] |= (byte)(0x80 >> (bit & 7));
+                    bit++;
+                }
+        }
+        Write(first, firstBits);
+        if (second is not null)
+            Write(second, secondBits);
+        return output;
+    }
+
+    private static byte[] BuildSection(int number, byte[] content) =>
+        Concat(U32((uint)(5 + content.Length)), [(byte)number], content);
+
+    private static byte[] Concat(params byte[][] parts)
+    {
+        using var stream = new MemoryStream();
+        foreach (var part in parts)
+            stream.Write(part);
+        return stream.ToArray();
+    }
+
+    private static byte[] U16(int value)
+    {
+        var b = new byte[2];
+        BinaryPrimitives.WriteUInt16BigEndian(b, (ushort)value);
+        return b;
+    }
+
+    private static byte[] S16(int value)
+    {
+        var b = new byte[2];
+        BinaryPrimitives.WriteInt16BigEndian(b, (short)value);
+        return b;
+    }
+
+    private static byte[] U32(uint value)
+    {
+        var b = new byte[4];
+        BinaryPrimitives.WriteUInt32BigEndian(b, value);
+        return b;
+    }
+
+    private static byte[] S32(int value)
+    {
+        var b = new byte[4];
+        BinaryPrimitives.WriteInt32BigEndian(b, value);
+        return b;
+    }
+
+    private static byte[] U64(ulong value)
+    {
+        var b = new byte[8];
+        BinaryPrimitives.WriteUInt64BigEndian(b, value);
+        return b;
+    }
+
+    private static byte[] Float(float value)
+    {
+        var b = new byte[4];
+        BinaryPrimitives.WriteUInt32BigEndian(b, BitConverter.SingleToUInt32Bits(value));
+        return b;
+    }
+
+    private async Task<byte[]> ConvertAsync(byte[] grib)
+    {
+        var input = Path.Combine(fx.NewFolder(), "era5.grib");
+        File.WriteAllBytes(input, grib);
+        var job = await fx.ConvertAsync([input], new Preset { TargetFormat = "nc" });
+        Assert.True(job.State == JobState.Completed, string.Join("; ", job.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")) + " head=" + Convert.ToHexString(grib[..Math.Min(24, grib.Length)]) + " len=" + grib.Length);
+        return await File.ReadAllBytesAsync(job.Outputs.Single());
+    }
+
+    /// <summary>Reads the classic CDF-1 header back independently of the writer.</summary>
+    private sealed record NcFile(List<string> Dimensions, List<string> Variables, Dictionary<string, float[]> Data,
+        Dictionary<string, Dictionary<string, string>> Attributes, Dictionary<string, string> GlobalAttributes)
+    {
+        public static NcFile Parse(byte[] bytes)
+        {
+            var pos = 0;
+            Assert.Equal("CDF", Encoding.ASCII.GetString(bytes, 0, 3));
+            Assert.Equal(1, bytes[3]);
+            pos = 8;
+            int Int() { var v = BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(pos, 4)); pos += 4; return v; }
+            string Name()
+            {
+                var n = Int();
+                var s = Encoding.UTF8.GetString(bytes, pos, n);
+                pos += (n + 3) & ~3;
+                return s;
+            }
+            var dimensions = new List<string>();
+            Assert.Equal(10, Int());
+            var dimCount = Int();
+            for (var i = 0; i < dimCount; i++)
+            {
+                dimensions.Add(Name());
+                Int(); // dimension length
+            }
+            void SkipAttributes(Dictionary<string, string>? into = null)
+            {
+                Assert.Equal(12, Int());
+                var count = Int();
+                for (var i = 0; i < count; i++)
+                {
+                    var name = Name();
+                    var type = Int();
+                    var len = Int();
+                    var text = type == 2 ? Encoding.UTF8.GetString(bytes, pos, len)
+                        : type == 5 ? BitConverter.UInt32BitsToSingle(BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(pos, 4))).ToString(CultureInfo.InvariantCulture)
+                        : "";
+                    pos += (type == 2 ? (len + 3) & ~3 : len * (type == 6 ? 8 : 4));
+                    if (into is not null)
+                        into[name] = text;
+                }
+            }
+            var globals = new Dictionary<string, string>();
+            SkipAttributes(globals);
+            Assert.Equal(11, Int());
+            var varCount = Int();
+            var variables = new List<string>();
+            var begins = new List<int>();
+            var types = new List<int>();
+            var sizes = new List<int>();
+            var attributes = new Dictionary<string, Dictionary<string, string>>();
+            for (var i = 0; i < varCount; i++)
+            {
+                var name = Name();
+                variables.Add(name);
+                var rank = Int();
+                pos += rank * 4;
+                var attrs = new Dictionary<string, string>();
+                attributes[name] = attrs;
+                SkipAttributes(attrs);
+                types.Add(Int());
+                sizes.Add(Int());
+                begins.Add(Int());
+            }
+            var data = new Dictionary<string, float[]>();
+            for (var i = 0; i < varCount; i++)
+            {
+                if (types[i] == 5)
+                {
+                    var values = new float[sizes[i] / 4];
+                    for (var k = 0; k < values.Length; k++)
+                        values[k] = BitConverter.UInt32BitsToSingle(BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(begins[i] + k * 4, 4)));
+                    data[variables[i]] = values;
+                }
+                else if (types[i] == 6)
+                {
+                    var values = new float[sizes[i] / 8];
+                    for (var k = 0; k < values.Length; k++)
+                        values[k] = (float)BitConverter.UInt64BitsToDouble(BinaryPrimitives.ReadUInt64BigEndian(bytes.AsSpan(begins[i] + k * 8, 8)));
+                    data[variables[i]] = values;
+                }
+            }
+            return new NcFile(dimensions, variables, data, attributes, globals);
+        }
+    }
+
+    [Fact]
+    public async Task Simple_packed_era5_temperature_becomes_a_cf_netcdf_grid()
+    {
+        var nc = NcFile.Parse(await ConvertAsync(Message()));
+        Assert.Equal(["latitude", "longitude"], nc.Dimensions);
+        Assert.Contains("latitude", nc.Variables);
+        Assert.Contains("longitude", nc.Variables);
+        Assert.Contains("t_500Pa", nc.Variables);
+        Assert.Equal("CF-1.8", nc.GlobalAttributes["Conventions"]);
+        Assert.Equal("Temperature", nc.Attributes["t_500Pa"]["long_name"]);
+        Assert.Equal("K", nc.Attributes["t_500Pa"]["units"]);
+        Assert.Equal("2026-03-01T00:00:00Z", nc.Attributes["t_500Pa"]["GRIB_reference_time"]);
+        Assert.Equal("500", nc.Attributes["t_500Pa"]["GRIB_level"]);
+        var values = nc.Data["t_500Pa"];
+        Assert.Equal(12, values.Length);
+        Assert.Equal(250.0f, values[0], 3);
+        Assert.Equal(253.0f, values[1], 3);
+        Assert.Equal(283.0f, values[11], 3);
+        Assert.Equal([60, 59, 58], nc.Data["latitude"].Select(v => (int)v));
+        Assert.Equal([10, 11, 12, 13], nc.Data["longitude"].Select(v => (int)v));
+    }
+
+    [Fact]
+    public async Task Multiple_messages_and_a_bitmap_become_several_variables_with_fill_values()
+    {
+        var bytes = Concat([
+            Message(category: 0, number: 0),
+            Message(category: 0, number: 0, level: 850),
+        ]);
+        var nc = NcFile.Parse(await ConvertAsync(bytes));
+        Assert.Contains("t_500Pa", nc.Variables);
+        Assert.Contains("t_850Pa", nc.Variables);
+        Assert.Equal(12, nc.Data["t_500Pa"].Length);
+        Assert.Equal(12, nc.Data["t_850Pa"].Length);
+
+        // A bitmap marks one point missing: its value becomes the NetCDF fill float.
+        var bitmap = new byte[2];
+        bitmap[0] = 0b10101010; // 4 present of first 8
+        bitmap[1] = 0b10100000; // 2 present of last 4
+        var withBitmap = Message(packed: Enumerable.Range(0, 6).Select(i => (uint)i).ToArray(), bitmap: bitmap);
+        var nc2 = NcFile.Parse(await ConvertAsync(withBitmap));
+        var fill = nc2.Data["t_500Pa"][1];
+        Assert.True(fill > 1e30);
+        Assert.Equal(250.0f, nc2.Data["t_500Pa"][0], 3);
+        Assert.Equal(251.0f, nc2.Data["t_500Pa"][2], 3);
+    }
+
+    /// <summary>One complex-packed (template 5.2) message with two groups of six points.</summary>
+    private static byte[] ComplexMessage()
+    {
+        var section7 = BuildSection(7, Concat(
+            PackBits([0, 10], 8), // group references, octet-aligned
+            PackBits([2, 3], 3), // group widths (width base 0), octet-aligned
+            Array.Empty<byte>(), // no scaled group lengths (base 6, increment 0, last length 6)
+            PackGroups(new uint[] { 0, 1, 2, 3, 0, 1 }, 2, new uint[] { 0, 1, 2, 3, 4, 5 }, 3)));
+        var section6 = BuildSection(6, [0]);
+        var section5 = BuildSection(5,
+        [
+            .. U32(12),
+            0, 2, // template 5.2
+            .. Float(250), .. S16(0), .. S16(0), 8, 0,
+            0, // group splitting = general
+            0, // missing management = none
+            .. U32(0), .. U32(0), // missing substitutes
+            .. U32(2), // NG = 2
+            0, 3, // width base 0, width bits 3
+            .. U32(6), 0, // length base 6, increment 0
+            .. U32(6), 0, // last group length 6, scaled length bits 0
+        ]);
+        var section4 = BuildSection(4, Concat(
+            [0, 0, 0, 0, 0, 0, 0, 0, 1], U32(0), U32(0), [0],
+            [100, 0], S32(500), [0, 0], S32(0)));
+        var section3 = BuildSection(3,
+        [
+            0, .. U32(12), 0, 0, 0,
+            6, 0, .. U32(6367470), 0, .. U32(0), 0, .. U32(0),
+            .. U32(4), .. U32(3), .. U32(0), .. U32(0),
+            .. S32(60_000_000), .. S32(10_000_000), 0,
+            .. S32(58_000_000), .. S32(13_000_000),
+            .. U32(1_000_000), .. U32(1_000_000), 0,
+        ]);
+        var section1 = BuildSection(1,
+        [
+            .. U16(98), .. U16(0), 2, 1, 1,
+            .. U16(2026), 3, 1, 0, 0, 0, 0, 1,
+        ]);
+        var body = Concat(section1, section3, section4, section5, section6, section7, Encoding.ASCII.GetBytes("7777"));
+        var total = (ulong)(16 + body.Length);
+        var totalBytes = new byte[8];
+        BinaryPrimitives.WriteUInt64BigEndian(totalBytes, total);
+        return Concat(Encoding.ASCII.GetBytes("GRIB"), [0, 0, 0, 2], totalBytes, body);
+    }
+
+    [Fact]
+    public async Task Complex_packing_decodes_group_references_widths_and_lengths()
+    {
+        var nc = NcFile.Parse(await ConvertAsync(ComplexMessage()));
+        Assert.Equal(
+            [250, 251, 252, 253, 250, 251, 260, 261, 262, 263, 264, 265],
+            nc.Data["t_500Pa"].Select(v => (int)v));
+    }
+
+    [Fact]
+    public async Task Unsupported_packing_and_grids_are_refused_cleanly() =>
+        await AssertUnsupported(SimpleMessageWithTemplate(40)); // JPEG2000
+
+    private async Task AssertUnsupported(byte[] grib)
+    {
+        var input = Path.Combine(fx.NewFolder(), "unsupported.grib");
+        File.WriteAllBytes(input, grib);
+        var job = await fx.ConvertAsync([input], new Preset { TargetFormat = "nc" });
+        Assert.Equal(JobState.Failed, job.State);
+    }
+
+    private static byte[] SimpleMessageWithTemplate(ushort template)
+    {
+        var bytes = Message();
+        var pos = 16;
+        while (pos + 5 <= bytes.Length)
+        {
+            var length = (int)BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(pos, 4));
+            if (bytes[pos + 4] == 5)
+            {
+                BinaryPrimitives.WriteUInt16BigEndian(bytes.AsSpan(pos + 9, 2), template);
+                break;
+            }
+            pos += length;
+        }
+        return bytes;
+    }
+
+    [Fact]
+    public async Task Corrupt_and_unsupported_grib_messages_are_refused_cleanly()
+    {
+        var valid = Message();
+        var cases = new[]
+        {
+            new byte[] { 1, 2, 3 },
+            Encoding.ASCII.GetBytes("NOTGRIB!!!!!!!!!!!!"),
+            valid[..^10], // truncated end marker
+            valid.Select((b, i) => i == 8 ? (byte)0xff : b).ToArray(), // huge length
+        };
+        foreach (var data in cases)
+        {
+            var input = Path.Combine(fx.NewFolder(), "bad.grib");
+            File.WriteAllBytes(input, data);
+            var job = await fx.ConvertAsync([input], new Preset { TargetFormat = "nc" });
+            Assert.Equal(JobState.Failed, job.State);
+        }
+    }
+
+    [Fact]
+    public void Grib_and_netcdf_are_registered_with_the_expected_routes()
+    {
+        Assert.True(FormatRegistry.IsEmbroidery("grib") == false);
+        Assert.Equal(FormatCategory.Data, FormatRegistry.Get("grib").Category);
+        Assert.False(FormatRegistry.Get("grib").Writable);
+        Assert.True(FormatRegistry.Get("nc").Writable);
+        Assert.False(FormatRegistry.Get("nc").Readable);
+        var catalog = fx.Catalog;
+        Assert.NotNull(catalog.CreatePlanner().Plan("grib", "nc"));
+    }
+}
