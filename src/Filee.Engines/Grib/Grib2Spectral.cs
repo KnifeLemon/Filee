@@ -1,5 +1,5 @@
 // Spectral spherical-harmonic packing decoders: template 5.51 (spectral complex)
-// and template 5.53 (bi-Fourier), following WMO GRIB2 and eccodes' coefficient traversal.
+// and template 5.53 (bi-Fourier), following the WMO GRIB2 coefficient traversal.
 
 using System.Buffers.Binary;
 

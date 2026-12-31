@@ -1,6 +1,6 @@
 // Additional GRIB2 data representation templates: run length (5.200),
 // log preprocessing (5.61) and second-order spatial differencing (5.50001/5.50002).
-// Algorithms follow the WMO GRIB2 specification and eccodes' reference implementations.
+// Algorithms follow the WMO GRIB2 specification.
 
 using System.Buffers.Binary;
 
