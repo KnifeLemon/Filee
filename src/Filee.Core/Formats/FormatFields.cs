@@ -84,7 +84,7 @@ public static class FormatFields
             "pmu", "pum", "sew", "sef", "shv", "emb-spx", "sst", "stc", "stx", "emb-tap", "tbf", "u01", "vip", "vp3", "vp4",
             "xxx", "z01", "zhs", "zxy",
             "fodt", "fods", "fodp", "omv", "rst", "tex", "org", "adoc", "typ", "mediawiki", "dbk", "ipynb", "textile", "man",
-            "jsonl", "yaml", "toml", "har", "plist", "mdb", "scel", "ris", "bib", "nex", "fasta", "phy", "dna", "gb", "fcpxml", "fcp7xml", "mol", "htmlz", "txtz", "chm", "dv", "mxf", "y4m", "ivf", "nut", "cavs", "usm", "m4s", "m3u8", "dav", "nov", "bik",
+            "jsonl", "yaml", "toml", "har", "plist", "mdb", "scel", "ris", "bib", "nex", "fasta", "phy", "dna", "gb", "fcpxml", "fcp7xml", "mol", "htmlz", "txtz", "chm", "dv", "mxf", "y4m", "ivf", "nut", "mlv", "cavs", "usm", "m4s", "m3u8", "dav", "nov", "bik",
             "h265", "h264", "ac3", "caf", "mp2", "dss", "wv", "tta", "w64", "eac3", "ape", "tak", "dsf", "dff",
             "dts", "tar", "tgz", "tbz2", "txz", "tar7z", "tlz", "tzst", "gz", "bz2", "xz", "lz", "lzma", "zst", "jar", "zxp", "nupkg", "apks",
             "aab", "msix", "msi", "mcpack", "mcaddon", "mcworld", "mctemplate", "mrpack", "cab", "gerber",
@@ -142,7 +142,7 @@ public static class FormatFields
         // Broadcast and editing masters, editing timelines, broadcast audio and captions, fansub and delivery subtitles,
         // CCTV and raw streams.
         ([
-            "dv", "mxf", "y4m", "ivf", "nut", "cavs", "dav", "nov", "h265", "h264", "fcpxml", "fcp7xml", "ac3", "mp2", "eac3", "dts", "ass", "ssa", "ttml", "scc", "sup", "idx"
+            "dv", "mxf", "y4m", "ivf", "nut", "mlv", "cavs", "dav", "nov", "h265", "h264", "fcpxml", "fcp7xml", "ac3", "mp2", "eac3", "dts", "ass", "ssa", "ttml", "scc", "sup", "idx"
         ], ["video-pro"]),
         // Lossless archiving, recorders, music notation (MIDI, MusicXML, MXL) and Audacity projects.
         (["dss", "wv", "tta", "w64", "ape", "tak", "dsf", "dff", "mid", "musicxml", "mxl", "aup4"], ["audio-pro"]),

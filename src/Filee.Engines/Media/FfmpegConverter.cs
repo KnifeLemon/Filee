@@ -171,6 +171,11 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
     {
         var (ffmpeg, ffprobe) = _tools ?? Locate() ?? throw new InvalidOperationException("FFmpeg was not found.");
         await RequireDemuxerAsync(ffmpeg, step.From);
+        if (step.From == "mlv")
+        {
+            var developed = await DevelopAsync(ffmpeg, ffprobe, step, progress, cancellationToken);
+            return await ConvertAsync(step with { InputPath = developed, From = "mkv" }, progress is null ? null : new SecondHalf(progress), cancellationToken);
+        }
         if (step.MotionPhoto)
             return await ExtractMotionAsync(step, progress, cancellationToken);
         if (step.LivePhoto)
@@ -638,6 +643,32 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
             var reason = FfmpegRunner.Summarize(result.StandardError);
             throw new InvalidOperationException($"FFmpeg failed (exit code {result.ExitCode}){(reason.Length > 0 ? ": " + reason : ".")}");
         }
+    }
+
+    /// <summary>
+    /// Raw video (.mlv) as a lossless MKV with ordinary colours (<see cref="MlvDevelopment"/>) in the job's scratch folder,
+    /// which the conversion goes on from. MKV, since it says which colours they are; NUT doesn't. Only the sound for a sound.
+    /// </summary>
+    private static async Task<string> DevelopAsync(string ffmpeg, string ffprobe, ConversionStep step, IProgress<double>? progress,
+        CancellationToken cancellationToken)
+    {
+        var film = Path.GetFullPath(step.InputPath);
+        var info = await MediaInfo.ProbeAsync(ffprobe, film, cancellationToken);
+        var soundOnly = MediaEncoding.AudioTargets.ContainsKey(step.To);
+        if (soundOnly && info.Audio is null)
+            throw new ConversionRefusedException("error.no_audio");
+        string[] picture = soundOnly ? [] : ["-map", "0:V:0", "-vf", MlvDevelopment.Read(film).Filter(), "-c:v", "ffv1"];
+        var developed = Path.Combine(step.WorkDirectory, $"developed-{Guid.NewGuid():N}.mkv");
+        // FFmpeg's reader gives all pieces of the sound nearly the same time, which puts it out of step: count the samples.
+        string[] sound = info.Audio is null ? [] : ["-map", "0:a:0", "-af", "asetpts=N/SR/TB", "-c:a", "pcm_s16le"];
+        await RunJoinPassAsync(ffmpeg, [.. MediaEncoding.Common, "-i", film, .. picture, .. sound, developed],
+            info.Duration, progress, 0, 0.5, cancellationToken);
+        return developed;
+    }
+
+    private sealed class SecondHalf(IProgress<double> whole) : IProgress<double>
+    {
+        public void Report(double value) => whole.Report(0.5 + value / 2);
     }
 
     /// <summary>

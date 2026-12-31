@@ -50,9 +50,9 @@ internal static class HistoryThumbnails
         return Readable.Contains(ext) || IsVideo(ext);
     }
 
-    /// <summary>A video FFmpeg takes a frame from. Not an .m3u8, which is a list of files FFmpeg must not open by itself.</summary>
+    /// <summary>A video FFmpeg takes a frame from. Not an .m3u8, which is a list of files FFmpeg must not open by itself, nor undeveloped raw video (.mlv).</summary>
     internal static bool IsVideo(string ext) =>
-        FormatRegistry.FindByExtension(ext) is { Category: FormatCategory.Video, Id: not "m3u8" };
+        FormatRegistry.FindByExtension(ext) is { Category: FormatCategory.Video, Id: not ("m3u8" or "mlv") };
 
     /// <summary>The thumbnail made last time for <paramref name="path"/>, without looking at the file.</summary>
     public static Bitmap? Cached(string path)
