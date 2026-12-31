@@ -231,7 +231,7 @@ internal static class Grib1Reader
         Parameter(int table, int code, int levelType, int level)
     {
         if (table >= 128)
-            return EcmwfParameter(code);
+            return Centre98Parameter(code);
         return (code, levelType) switch
         {
             (1, _) => ("sp", "Surface pressure", "Pa", 0, 3, 0),
@@ -251,37 +251,37 @@ internal static class Grib1Reader
     }
 
     private static (string Name, string LongName, string Units, int Discipline, int Category, int Number)
-        EcmwfParameter(int code) => code switch
-    {
-        129 => ("z", "Geopotential", "m2 s-2", 0, 3, 5),
-        130 => ("t", "Temperature", "K", 0, 0, 0),
-        131 => ("u", "U component of wind", "m s-1", 0, 2, 2),
-        132 => ("v", "V component of wind", "m s-1", 0, 2, 3),
-        133 => ("q", "Specific humidity", "kg kg-1", 0, 1, 3),
-        134 => ("sp", "Surface pressure", "Pa", 0, 3, 0),
-        135 => ("w", "Vertical velocity", "Pa s-1", 0, 2, 8),
-        136 => ("tcw", "Total column water", "kg m-2", 0, 1, 3),
-        137 => ("tcwv", "Total column vertically-integrated water vapour", "kg m-2", 0, 1, 3),
-        138 => ("vo", "Vorticity (relative)", "s-1", 0, 2, 8),
-        139 => ("stl1", "Soil temperature level 1", "K", 0, 2, 0),
-        141 => ("sd", "Snow depth", "m of water equivalent", 0, 1, 11),
-        142 => ("lsp", "Large-scale precipitation", "m", 0, 1, 8),
-        143 => ("cp", "Convective precipitation", "m", 0, 1, 8),
-        146 => ("sshf", "Surface sensible heat net flux", "J m-2", 0, 6, 0),
-        147 => ("slhf", "Surface latent heat net flux", "J m-2", 0, 6, 0),
-        151 => ("msl", "Mean sea level pressure", "Pa", 0, 4, 5),
-        152 => ("lnsp", "Logarithm of surface pressure", "1", 0, 3, 0),
-        155 => ("d", "Divergence", "s-1", 0, 2, 8),
-        156 => ("gh", "Geopotential height", "gpm", 0, 3, 6),
-        157 => ("r", "Relative humidity", "%", 0, 1, 1),
-        164 => ("tcc", "Total cloud cover", "%", 0, 1, 0),
-        165 => ("10u", "10 metre U component of wind", "m s-1", 0, 2, 2),
-        166 => ("10v", "10 metre V component of wind", "m s-1", 0, 2, 3),
-        167 => ("2t", "2 metre temperature", "K", 0, 0, 0),
-        168 => ("2d", "2 metre dewpoint temperature", "K", 0, 0, 6),
-        172 => ("lsm", "Land-sea mask", "0-1", 2, 0, 0),
-        _ => ($"p{code}", $"GRIB1 parameter {code}", "unknown", 0, 255, code),
-    };
+        Centre98Parameter(int code) => code switch
+        {
+            129 => ("z", "Geopotential", "m2 s-2", 0, 3, 5),
+            130 => ("t", "Temperature", "K", 0, 0, 0),
+            131 => ("u", "U component of wind", "m s-1", 0, 2, 2),
+            132 => ("v", "V component of wind", "m s-1", 0, 2, 3),
+            133 => ("q", "Specific humidity", "kg kg-1", 0, 1, 3),
+            134 => ("sp", "Surface pressure", "Pa", 0, 3, 0),
+            135 => ("w", "Vertical velocity", "Pa s-1", 0, 2, 8),
+            136 => ("tcw", "Total column water", "kg m-2", 0, 1, 3),
+            137 => ("tcwv", "Total column vertically-integrated water vapour", "kg m-2", 0, 1, 3),
+            138 => ("vo", "Vorticity (relative)", "s-1", 0, 2, 8),
+            139 => ("stl1", "Soil temperature level 1", "K", 0, 2, 0),
+            141 => ("sd", "Snow depth", "m of water equivalent", 0, 1, 11),
+            142 => ("lsp", "Large-scale precipitation", "m", 0, 1, 8),
+            143 => ("cp", "Convective precipitation", "m", 0, 1, 8),
+            146 => ("sshf", "Surface sensible heat net flux", "J m-2", 0, 6, 0),
+            147 => ("slhf", "Surface latent heat net flux", "J m-2", 0, 6, 0),
+            151 => ("msl", "Mean sea level pressure", "Pa", 0, 4, 5),
+            152 => ("lnsp", "Logarithm of surface pressure", "1", 0, 3, 0),
+            155 => ("d", "Divergence", "s-1", 0, 2, 8),
+            156 => ("gh", "Geopotential height", "gpm", 0, 3, 6),
+            157 => ("r", "Relative humidity", "%", 0, 1, 1),
+            164 => ("tcc", "Total cloud cover", "%", 0, 1, 0),
+            165 => ("10u", "10 metre U component of wind", "m s-1", 0, 2, 2),
+            166 => ("10v", "10 metre V component of wind", "m s-1", 0, 2, 3),
+            167 => ("2t", "2 metre temperature", "K", 0, 0, 0),
+            168 => ("2d", "2 metre dewpoint temperature", "K", 0, 0, 6),
+            172 => ("lsm", "Land-sea mask", "0-1", 2, 0, 0),
+            _ => ($"p{code}", $"GRIB1 parameter {code}", "unknown", 0, 255, code),
+        };
 
     private static int CountBits(byte[] bitmap, int total)
     {

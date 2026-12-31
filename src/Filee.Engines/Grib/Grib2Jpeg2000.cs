@@ -1,5 +1,5 @@
 // JPEG 2000 Part 1 codestream decoder for GRIB2 data representation template 5.40
-// (and ECMWF local 5.40000). Implements MQ arithmetic decoding, EBCOT tier-1 coding
+// (and local template 5.40000). Implements MQ arithmetic decoding, EBCOT tier-1 coding
 // passes, tier-2 tag-tree packet headers and inverse 5/3 (and 9/7) wavelet synthesis.
 // Reference: ISO/IEC 15444-1 Annexes B, C, D, E, F.
 
@@ -297,8 +297,8 @@ internal static class Grib2Jpeg2000
             var shift = (_bitDepth[0] & 0x80) == 0 ? 1 << (_bitDepth[0] - 1) : 0;
             var result = new double[tw * th];
             for (var y = 0; y < th; y++)
-            for (var x = 0; x < Math.Min(tw, lowW); x++)
-                result[y * tw + x] = low[y * lowW + x] + shift;
+                for (var x = 0; x < Math.Min(tw, lowW); x++)
+                    result[y * tw + x] = low[y * lowW + x] + shift;
             return result;
         }
 
@@ -322,22 +322,22 @@ internal static class Grib2Jpeg2000
                 var rows = CeilDiv(y1 - blockOriginY, cbH);
                 var precincts = new Dictionary<(int, int), Precinct>();
                 for (var by = 0; by < rows; by++)
-                for (var bx = 0; bx < cols; bx++)
-                {
-                    var absoluteX = blockOriginX + bx * cbW;
-                    var absoluteY = blockOriginY + by * cbH;
-                    var block = new CodeBlock(
-                        Math.Min(cbW, x1 - absoluteX), Math.Min(cbH, y1 - absoluteY),
-                        absoluteX - x0, absoluteY - y0, band.Orientation, band.Numbps, _cbStyle);
-                    var key = (absoluteX / pW, absoluteY / pH);
-                    if (!precincts.TryGetValue(key, out var precinct))
+                    for (var bx = 0; bx < cols; bx++)
                     {
-                        precinct = new Precinct(key.Item1, key.Item2, cbW, cbH, cols, rows);
-                        precincts[key] = precinct;
-                        band.Precincts.Add(precinct);
+                        var absoluteX = blockOriginX + bx * cbW;
+                        var absoluteY = blockOriginY + by * cbH;
+                        var block = new CodeBlock(
+                            Math.Min(cbW, x1 - absoluteX), Math.Min(cbH, y1 - absoluteY),
+                            absoluteX - x0, absoluteY - y0, band.Orientation, band.Numbps, _cbStyle);
+                        var key = (absoluteX / pW, absoluteY / pH);
+                        if (!precincts.TryGetValue(key, out var precinct))
+                        {
+                            precinct = new Precinct(key.Item1, key.Item2, cbW, cbH, cols, rows);
+                            precincts[key] = precinct;
+                            band.Precincts.Add(precinct);
+                        }
+                        precinct.Add(bx, by, block);
                     }
-                    precinct.Add(bx, by, block);
-                }
                 band.Precincts.Sort((a, b) => a.Py != b.Py ? a.Py.CompareTo(b.Py) : a.Px.CompareTo(b.Px));
             }
         }
@@ -495,15 +495,15 @@ internal static class Grib2Jpeg2000
         {
             Coeffs = new double[Width * Height];
             foreach (var p in Precincts)
-            foreach (var block in p.Blocks.Values)
-            for (var y = 0; y < block.Height; y++)
-            for (var x = 0; x < block.Width; x++)
-            {
-                var gx = block.BandX + x;
-                var gy = block.BandY + y;
-                if (gx >= 0 && gx < Width && gy >= 0 && gy < Height)
-                    Coeffs[gy * Width + gx] = block.Coeffs[y * block.Width + x];
-            }
+                foreach (var block in p.Blocks.Values)
+                    for (var y = 0; y < block.Height; y++)
+                        for (var x = 0; x < block.Width; x++)
+                        {
+                            var gx = block.BandX + x;
+                            var gy = block.BandY + y;
+                            if (gx >= 0 && gx < Width && gy >= 0 && gy < Height)
+                                Coeffs[gy * Width + gx] = block.Coeffs[y * block.Width + x];
+                        }
         }
     }
 
@@ -548,43 +548,43 @@ internal static class Grib2Jpeg2000
         {
             InitTrees();
             for (var by = 0; by < _rows; by++)
-            for (var bx = 0; bx < _cols; bx++)
-            {
-                if (!Blocks.TryGetValue((bx + _minBx, by + _minBy), out var block))
-                    continue;
-                var contributes = block.Included
-                    ? reader.ReadBit() == 1
-                    : _inclusion!.Read(bx, by, (uint)(layer + 1), reader) is not null;
-                if (!contributes)
-                    continue;
-                if (!block.Included)
+                for (var bx = 0; bx < _cols; bx++)
                 {
-                    block.Included = true;
-                    block.ZeroBitPlanes = (int)(_zeroBits!.Read(bx, by, 293, reader) ??
-                        throw new InvalidDataException("GRIB: invalid JPEG 2000 zero bit-plane tag tree."));
-                }
-                var numPasses = ReadNumPasses(reader);
-                var beforeLblock = reader.Pos;
-                while (reader.ReadBit() == 1)
-                    block.Lblock++;
-                var lengthBits = block.Lblock + BitOperations.Log2((uint)numPasses);
-                var segLen = (int)reader.ReadBits(lengthBits);
+                    if (!Blocks.TryGetValue((bx + _minBx, by + _minBy), out var block))
+                        continue;
+                    var contributes = block.Included
+                        ? reader.ReadBit() == 1
+                        : _inclusion!.Read(bx, by, (uint)(layer + 1), reader) is not null;
+                    if (!contributes)
+                        continue;
+                    if (!block.Included)
+                    {
+                        block.Included = true;
+                        block.ZeroBitPlanes = (int)(_zeroBits!.Read(bx, by, 293, reader) ??
+                            throw new InvalidDataException("GRIB: invalid JPEG 2000 zero bit-plane tag tree."));
+                    }
+                    var numPasses = ReadNumPasses(reader);
+                    var beforeLblock = reader.Pos;
+                    while (reader.ReadBit() == 1)
+                        block.Lblock++;
+                    var lengthBits = block.Lblock + BitOperations.Log2((uint)numPasses);
+                    var segLen = (int)reader.ReadBits(lengthBits);
 
-                block.Contributions.Add((segLen, numPasses));
-                block.NumPasses += numPasses;
-            }
+                    block.Contributions.Add((segLen, numPasses));
+                    block.NumPasses += numPasses;
+                }
         }
 
         public void ReadData(byte[] data, ref int pos)
         {
             foreach (var block in Blocks.Values)
-            foreach (var (length, _) in block.Contributions)
-            {
-                if (pos + length > data.Length)
-                    throw new InvalidDataException("GRIB: truncated JPEG 2000 code-block data.");
-                block.Segment.AddRange(data.AsSpan(pos, length).ToArray());
-                pos += length;
-            }
+                foreach (var (length, _) in block.Contributions)
+                {
+                    if (pos + length > data.Length)
+                        throw new InvalidDataException("GRIB: truncated JPEG 2000 code-block data.");
+                    block.Segment.AddRange(data.AsSpan(pos, length).ToArray());
+                    pos += length;
+                }
             foreach (var block in Blocks.Values)
                 block.Contributions.Clear();
         }
@@ -1190,20 +1190,20 @@ internal static class Grib2Jpeg2000
             int w, int h, int stripeLen, bool vcausal, int bpno)
         {
             for (var y = 0; y < h; y++)
-            for (var x = 0; x < w; x++)
-            {
-                var p = Pad(x, y, stripeLen);
-                var word = state[p];
-                if ((word & (Sig | Visited)) != Sig)
-                    continue;
-                var bit = raw.Decode();
-                var delta = bit == 1 ? (1 << (bpno - 1)) : -(1 << (bpno - 1));
-                if ((word & Negative) != 0)
-                    coeffs[y * w + x] -= delta;
-                else
-                    coeffs[y * w + x] += delta;
-                state[p] |= Refined;
-            }
+                for (var x = 0; x < w; x++)
+                {
+                    var p = Pad(x, y, stripeLen);
+                    var word = state[p];
+                    if ((word & (Sig | Visited)) != Sig)
+                        continue;
+                    var bit = raw.Decode();
+                    var delta = bit == 1 ? (1 << (bpno - 1)) : -(1 << (bpno - 1));
+                    if ((word & Negative) != 0)
+                        coeffs[y * w + x] -= delta;
+                    else
+                        coeffs[y * w + x] += delta;
+                    state[p] |= Refined;
+                }
         }
 
         private static byte[] BuildZcTable(bool swapHV, bool hh)
@@ -1236,7 +1236,7 @@ internal static class Grib2Jpeg2000
 
         private static byte ZcLabelHh(int hv, int d) => (d, hv) switch
         {
-            (>= 3, _) => 8,
+            ( >= 3, _) => 8,
             (2, >= 1) => 7,
             (2, _) => 6,
             (1, >= 2) => 5,

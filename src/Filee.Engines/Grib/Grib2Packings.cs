@@ -22,21 +22,21 @@ internal static class Grib2Packings
         switch (template)
         {
             case 61:
-            {
-                if (s5.Length < 24)
-                    throw new InvalidDataException("GRIB: truncated log packing template.");
-                var reference = BinaryPrimitives.ReadSingleBigEndian(s5.Slice(11, 4));
-                var binary = Grib2Reader.SignMagnitude16(U16(s5, 16));
-                var dec = Grib2Reader.SignMagnitude16(U16(s5, 18));
-                var bits = s5[19];
-                var bias = BinaryPrimitives.ReadSingleBigEndian(s5.Slice(20, 4));
-                var (r, step) = Grib2Reader.Scale(reference, binary, dec);
-                var logValues = Simple(packed, count, bits, r, step);
-                values = new float[count];
-                for (var i = 0; i < count; i++)
-                    values[i] = (float)(Math.Exp(logValues[i]) - bias);
-                return true;
-            }
+                {
+                    if (s5.Length < 24)
+                        throw new InvalidDataException("GRIB: truncated log packing template.");
+                    var reference = BinaryPrimitives.ReadSingleBigEndian(s5.Slice(11, 4));
+                    var binary = Grib2Reader.SignMagnitude16(U16(s5, 16));
+                    var dec = Grib2Reader.SignMagnitude16(U16(s5, 18));
+                    var bits = s5[19];
+                    var bias = BinaryPrimitives.ReadSingleBigEndian(s5.Slice(20, 4));
+                    var (r, step) = Grib2Reader.Scale(reference, binary, dec);
+                    var logValues = Simple(packed, count, bits, r, step);
+                    values = new float[count];
+                    for (var i = 0; i < count; i++)
+                        values[i] = (float)(Math.Exp(logValues[i]) - bias);
+                    return true;
+                }
             case 200:
                 values = RunLength(packed, count, s5);
                 return true;

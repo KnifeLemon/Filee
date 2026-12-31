@@ -1,4 +1,4 @@
-// Minimal PNG decoder for GRIB2 data representation template 5.41 (and ECMWF local 5.40010).
+// Minimal PNG decoder for GRIB2 data representation templates 5.41 and 5.40010.
 // GRIB2 packs unsigned scaled integers as a non-interlaced grayscale PNG image; the decoded
 // samples are then transformed by (R + X * 2^E) * 10^-D.
 
