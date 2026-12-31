@@ -142,6 +142,7 @@
   "error.m3u8_master_playlist": "此播放列表列出的是其他播放列表（不同画质）。请改为拖入单个画质的播放列表。",
   "error.m3u8_online": "Filee 完全离线工作，此播放列表指向互联网地址，而不是本机上的文件。",
   "error.m3u8_encrypted": "此播放列表已加密，无法转换",
+  "error.sound_encrypted": "此声音已用其游戏的密钥加密，无法转换",
   "error.m3u8_unsupported": "此播放列表使用了 Filee 不支持的功能",
   "error.m3u8_path_outside": "分段路径指向了播放列表所在文件夹之外",
   "error.m3u8_missing_segment": "此播放列表中列出的视频分段缺失",

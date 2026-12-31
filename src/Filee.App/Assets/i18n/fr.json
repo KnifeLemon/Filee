@@ -142,6 +142,7 @@
   "error.m3u8_master_playlist": "Cette liste de lecture renvoie vers d'autres listes (niveaux de qualité). Déposez plutôt la liste d'une seule qualité.",
   "error.m3u8_online": "Filee fonctionne hors ligne : cette liste de lecture pointe vers Internet, pas vers des fichiers sur cet ordinateur.",
   "error.m3u8_encrypted": "Cette liste de lecture est chiffrée et ne peut pas être convertie",
+  "error.sound_encrypted": "Ce son est chiffré avec la clé de son jeu et ne peut pas être converti",
   "error.m3u8_unsupported": "Cette liste de lecture utilise une fonctionnalité que Filee ne prend pas en charge",
   "error.m3u8_path_outside": "Le chemin d'un segment pointe hors du dossier de la liste de lecture",
   "error.m3u8_missing_segment": "Un segment vidéo indiqué dans cette liste de lecture est manquant",

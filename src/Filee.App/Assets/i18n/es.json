@@ -136,6 +136,7 @@
   "error.m3u8_master_playlist": "Esta lista enumera otras listas de reproducción (niveles de calidad). Suelta en su lugar la lista de una sola calidad.",
   "error.m3u8_online": "Filee funciona sin conexión: esta lista apunta a internet, no a archivos en este equipo.",
   "error.m3u8_encrypted": "Esta lista de reproducción está cifrada y no se puede convertir",
+  "error.sound_encrypted": "Este sonido está cifrado con la clave de su juego y no se puede convertir",
   "error.m3u8_unsupported": "Esta lista de reproducción usa una función que Filee no admite",
   "error.m3u8_path_outside": "La ruta de un segmento apunta fuera de la carpeta de la lista de reproducción",
   "error.m3u8_missing_segment": "Falta un segmento de vídeo incluido en esta lista de reproducción",

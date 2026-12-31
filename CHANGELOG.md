@@ -401,6 +401,10 @@ zh: 封面工具可更换或移除 MP3、M4A 和 FLAC 歌曲的封面图片，�
   keeps the source's pixel format where it supports it. A transparent WebM still loses its alpha, and an HDR video
   becomes an ordinary one unless **Video colour** is set to keep HDR.
 
+- **Sounds of console games** (by @cre8ive-marketing, #2057) convert to MP3, WAV and the other audio formats: Nintendo's
+  `.brstm`, `.bcstm` and `.bfstm`, Sega's `.adx` and PlayStation's `.vag`. An `.adx` encrypted with its game's key is
+  refused with a clear message.
+
 ## 2.8.0
 
 <!-- update
