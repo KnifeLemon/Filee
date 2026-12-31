@@ -180,6 +180,12 @@ internal sealed partial class PdfDocumentReader
         /// <summary>How many of its first characters are read as they are drawn, brackets included, with the Latin words around them (MoveEdgeNeutrals).</summary>
         public int Kept { get; init; }
 
+        /// <summary>
+        /// Whether its leftmost character was drawn right after its digits, as in the "1-" of right-to-left text. An amount
+        /// ("-1", ".5") looks the same, but is drawn from its sign on or in one go, or by Word with a space between two cells.
+        /// </summary>
+        public bool DigitsFirst { get; init; }
+
         public bool Continues(TextWord other) =>
             Piece is { } piece && other.Piece is { } before && piece.Word == before.Word && Math.Abs(piece.Index - before.Index) == 1;
     }
@@ -222,6 +228,38 @@ internal sealed partial class PdfDocumentReader
 
         /// <summary>Mostly Arabic or Hebrew: read from right to left, so its first word is the rightmost one.</summary>
         public bool RightToLeft => _rightToLeft ??= ComplexScripts.Direction(string.Concat(Words.Select(w => w.Text))) < 0;
+
+        /// <summary>Whether the line starts, at its right end, with the marker of a right-to-left list item. See MarkRightToLeftItems.</summary>
+        public bool RightToLeftMarker { get; set; }
+
+        /// <summary>
+        /// Whether the line, judged alone, starts at its right end with the bullet or number of a right-to-left list and the
+        /// gap of a tab: without the gap, "3." or "(15)" may stand in a sentence and "-1" may be a negative number. In a line of
+        /// mostly Latin text only a number drawn from the right counts: "(3)" may be the line's end. Such a line is no item where
+        /// that would change the order of its numbers and Latin words ("Total: 2 450.50").
+        /// </summary>
+        public bool LooksMarked => EndsWithDrawnMarker && Words.Count > 1
+            && (RightToLeft || Words[^1].Text[0] is '.' or '۔' or ')')
+            && GapBeforeLastWord(0.8)
+            && Words.Any(w => ComplexScripts.Direction(w.Text) < 0)
+            && (RightToLeft || !MovesNumbers(Words.GetRange(0, Words.Count - 1)));
+
+        /// <summary>
+        /// Beside a marked list, whether this line reads from the right without the marks. Only set where its text depends on
+        /// it ("-25", "2 450.50 درهم", "Offer valid until May."): it keeps that side. See MarkRightToLeftItems.
+        /// </summary>
+        public bool? FromRight { get; set; }
+
+        /// <summary>Whether the rightmost word looks like the bullet or number of a right-to-left list, and is drawn like one.</summary>
+        public bool EndsWithDrawnMarker => !Words[^1].DrawnForward && Words[^1].DigitsFirst && DrawnListMarker.IsMatch(Words[^1].Text);
+
+        /// <summary>Whether the last word stands off by more than this many em, and by more than the line's usual gap (justified text).</summary>
+        public bool GapBeforeLastWord(double em)
+        {
+            var gap = Words[^1].Left - Words[^2].Right;
+            var others = Words.Zip(Words.Skip(1), (a, b) => b.Left - a.Right).SkipLast(1).Order().ToList();
+            return gap > em * Words[^1].Size && (others.Count == 0 || gap > 1.2 * others[others.Count / 2]);
+        }
 
         /// <summary>The word the line starts with in reading order.</summary>
         public TextWord First => RightToLeft ? Words[^1] : Words[0];
@@ -270,8 +308,11 @@ internal sealed partial class PdfDocumentReader
 
         public string Text => Table?.Text ?? string.Join(' ', Lines.Select(l => l.Text));
 
-        /// <summary>A paragraph of mostly right-to-left lines.</summary>
-        public bool RightToLeft => !IsPicture && !IsTable && Lines.Count(l => l.RightToLeft) * 2 > Lines.Count;
+        /// <summary>A paragraph of mostly right-to-left lines, or an item of a right-to-left list, however much Latin text it has.</summary>
+        public bool RightToLeft => !IsPicture && !IsTable && (FromRight ?? Lines.Count(l => l.RightToLeft) * 2 > Lines.Count);
+
+        /// <summary>The side an item of a right-to-left list, or a line that says so, is read from.</summary>
+        public bool? FromRight => Lines[0].RightToLeftMarker && Lines[0].Words.Count > 1 ? true : Lines.FirstOrDefault(l => l.FromRight is not null)?.FromRight;
 
         /// <summary>Left and right edges of the column (or the text area) the item sits in, set by the reading order.</summary>
         public double ContainerLeft { get; set; }
@@ -484,6 +525,12 @@ internal sealed partial class PdfDocumentReader
             if (!_textOnly && !_ocrLayer && invisible)
                 continue;
 
+            static bool DigitsFirst(List<Letter> part)
+            {
+                var digits = part.Where(l => l.Value.Any(char.IsDigit)).Select(l => l.TextSequence).ToList();
+                return digits.Count == 0 || part.MinBy(l => l.StartBaseLine.X)!.TextSequence == digits.Max() + 1;
+            }
+
             void Add(List<Letter> part, string text, bool wholeWord, (int, int)? piece = null)
             {
                 var lead = wholeWord && !string.IsNullOrWhiteSpace(word.Lead.Value) ? word.Lead : part[0];
@@ -497,7 +544,7 @@ internal sealed partial class PdfDocumentReader
                     format = format with { Font = null, Bold = false, Italic = false };
                 words.Add(new TextWord(CleanText(text), box.Left, box.Right, box.Top, box.Bottom,
                     lead.StartBaseLine.Y, Math.Max(1, size), format, link, word.DrawnForward)
-                { Start = StartWidth(part, box), Piece = piece });
+                { Start = StartWidth(part, box), Piece = piece, DigitsFirst = DigitsFirst(part) });
             }
 
             // A word whose letters differ in colour (a dark label glued to a white entry: CJK text without spaces
@@ -591,10 +638,14 @@ internal sealed partial class PdfDocumentReader
     private static List<Item> TextItems(List<TextWord> words)
     {
         var lines = Lines(words);
+        MarkRightToLeftItems(lines);
+        return Grouped(lines);
+    }
+
+    private static List<Item> Grouped(List<TextLine> lines)
+    {
         var items = Paragraphs(lines);
-        if (JoinTabbedRows(lines, items) is { } joined)
-            items = Paragraphs(joined);
-        return items;
+        return JoinTabbedRows(lines, items) is { } joined ? Paragraphs(joined) : items;
     }
 
     private static bool Inside(PdfRectangle box, PdfPoint point) =>
@@ -1397,7 +1448,12 @@ internal sealed partial class PdfDocumentReader
         }
 
         if (rightToLeft)
-            TurnMirroredBrackets(pieces, kept);
+        {
+            // A list marker's brackets are checked apart from those of its text: "1)" pairs with none of them.
+            var marker = item.Lines[0].RightToLeftMarker ? 1 : 0;
+            TurnMirroredBrackets(pieces, kept, 0, marker);
+            TurnMirroredBrackets(pieces, kept, marker, pieces.Count);
+        }
 
         HLink? link = null;
         foreach (var group in Merge(pieces))
@@ -1485,6 +1541,17 @@ internal sealed partial class PdfDocumentReader
             i = end;
         }
         return ordered;
+    }
+
+    /// <summary>Whether the words have a number, and those with a digit or without right-to-left letters read otherwise in a right-to-left line than in a left-to-right one.</summary>
+    private static bool MovesNumbers(List<TextWord> words) => words.Any(w => w.Text.Any(char.IsDigit))
+        && ReadsOtherwise(words, t => ComplexScripts.Direction(t) >= 0 || t.Any(char.IsDigit));
+
+    private static bool ReadsOtherwise(List<TextWord> words, Func<string, bool> counts)
+    {
+        return !Read(rightToLeft: true).SequenceEqual(Read(rightToLeft: false));
+
+        IEnumerable<string> Read(bool rightToLeft) => InReadingOrder(words, rightToLeft).Select(w => w.Text).Where(counts);
     }
 
     /// <summary>
@@ -1597,12 +1664,12 @@ internal sealed partial class PdfDocumentReader
     /// turned around; other unpaired ones ("1)") stay. Pairs already read with a Latin run are left out of this check.
     /// </summary>
     private static void TurnMirroredBrackets(List<(string Text, HCharFormat Format, string? Link)> pieces,
-        Dictionary<int, int> kept)
+        Dictionary<int, int> kept, int first, int end)
     {
-        var text = string.Concat(pieces.Select((p, i) => p.Text[kept.GetValueOrDefault(i)..]));
+        var text = string.Concat(pieces.Take(first..end).Select((p, i) => p.Text[kept.GetValueOrDefault(first + i)..]));
         if (!text.Any(c => Mirrored.Contains(c)) || BracketsPair(text) || !BracketsPair(Turned(text)))
             return;
-        for (var i = 0; i < pieces.Count; i++)
+        for (var i = first; i < end; i++)
         {
             var from = kept.GetValueOrDefault(i);
             pieces[i] = pieces[i] with { Text = pieces[i].Text[..from] + Turned(pieces[i].Text[from..]) };

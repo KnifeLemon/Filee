@@ -421,6 +421,14 @@ public class ComplexScriptTests(EngineFixture fx) : IClassFixture<EngineFixture>
         return x;
     }
 
+    /// <summary>A number with its sign as right-to-left text draws it: the digits first, then what stands on their left and right.</summary>
+    private static GlyphPdfBuilder Marker(GlyphPdfBuilder pdf, string drawn, double x, double y)
+    {
+        foreach (var i in Enumerable.Range(0, drawn.Length).OrderBy(i => char.IsDigit(drawn[i]) ? 0 : 1))
+            pdf.Run(drawn[i].ToString(), x + 8 * i, y, 8);
+        return pdf;
+    }
+
     [Fact]
     public async Task Arabic_is_read_from_right_to_left_into_a_right_to_left_paragraph()
     {
@@ -822,6 +830,120 @@ public class ComplexScriptTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal("یہ اہم سرکاری امور Finance (DDF) (HR) (مالی) شعبہ", PlainText(path));
     }
 
+    [Theory]
+    [InlineData(")1(", "(25)", "(1)")] // the marker's brackets and the amount's as Word leaves them
+    [InlineData("(1)", ")25(", "(1)")]
+    [InlineData(")1", "(25)", "1)")]
+    public void The_brackets_of_a_right_to_left_marker_do_not_change_how_those_of_its_amount_are_read(string marker, string amount, string read)
+    {
+        var pdf = new GlyphPdfBuilder();
+        for (var i = 1; i <= 3; i++)
+        {
+            Marker(pdf, marker.Replace('1', (char)('0' + i)), 505, 78 + 22 * i);
+            RightToLeft(pdf, ["رسوم", "التوصيل", "إلى", "الموقع", amount], 465, 78 + 22 * i, advance: 8);
+        }
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "rtl-list-brackets.pdf"));
+
+        Assert.StartsWith($"{read}\tرسوم التوصيل إلى الموقع (25)\r\n", PlainText(path));
+    }
+
+    [Theory]
+    [InlineData("Total: AED 25 - 50")]
+    [InlineData("Tel: 04 555 7777")]
+    [InlineData("Total: (25.00) (5%)")]
+    [InlineData("-1")]
+    [InlineData(".75")]
+    public void Numbers_of_a_right_to_left_item_right_above_a_latin_line_keep_their_order(string amount)
+    {
+        var pdf = new GlyphPdfBuilder();
+        for (var i = 1; i <= 3; i++)
+        {
+            Marker(pdf, $".{i}", 507, 84 + 16 * i);
+            RightToLeft(pdf, ["رسوم", "التوصيل", "إلى", "الموقع", .. i < 3 ? [] : (string[])[.. amount.Contains(':') ? [] : (string[])["عند", "التسليم"], .. amount.Split(' ').Reverse()]], 490, 84 + 16 * i, advance: 8);
+        }
+        pdf.Run("Additional fees apply for deliveries outside the city.", 72, 148, 8);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "rtl-above-latin.pdf"));
+
+        var text = PlainText(path);
+        Assert.Contains(amount, text);
+        Assert.StartsWith("1.\tرسوم التوصيل إلى الموقع\r\n\r\n2.\tرسوم", text);
+    }
+
+    [Fact]
+    public void Numbers_in_a_row_of_latin_and_right_to_left_text_keep_their_order()
+    {
+        var pdf = new GlyphPdfBuilder();
+        for (var i = 1; i <= 3; i++)
+        {
+            pdf.Run("Delivery charges", 72, 84 + 16 * i, 8);
+            Marker(pdf, $".{i}", 507, 84 + 16 * i);
+            RightToLeft(pdf, ["التوصيل", "7777", "555", "04"], 465, 84 + 16 * i, advance: 8);
+        }
+        for (var i = 0; i < 20; i++)
+            pdf.Run("The fees apply to all deliveries of this year.", 72, 180 + 16 * i, 8);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "rtl-latin-row.pdf"));
+
+        Assert.Equal(4, PlainText(path).Split("04 555 7777").Length);
+    }
+
+    [Theory]
+    [InlineData(72, 8)] // English text beside the list
+    [InlineData(300, 5)] // a small note under it
+    public void A_latin_line_that_cannot_join_a_right_to_left_item_leaves_its_marker(double left, double advance)
+    {
+        var pdf = new GlyphPdfBuilder();
+        for (var i = 1; i <= 3; i++)
+        {
+            Marker(pdf, $".{i}", 507, 84 + 16 * i);
+            RightToLeft(pdf, ["التوصيل", "7777", "555", "04"], 490, 84 + 16 * i, advance: 8);
+        }
+        pdf.Run("Delivery fees", left, 146, advance, advance == 8 ? 12 : 8);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "rtl-latin-apart.pdf"));
+
+        Assert.Contains("3.\tالتوصيل", PlainText(path));
+    }
+
+    [Theory]
+    [InlineData("kg 20 - 10", "10 - kg 20")]
+    [InlineData("USD 15 .2024", "2024. USD 15")]
+    [InlineData("AED ٤٥٠ ٢", "٢ AED ٤٥٠")]
+    [InlineData("AED 3 250", "250 AED 3")] // three times
+    [InlineData("AED 4 250.00-", "-250.00 AED 4")]
+    public void Numbers_before_a_latin_word_keep_their_order_in_right_to_left_text(string drawn, string read)
+    {
+        var pdf = new GlyphPdfBuilder();
+        RightToLeft(pdf, ["وزن", "الحديد", .. drawn.Split(' ').Reverse(), "حسب", "العقد"], 490, 100, advance: 8);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "rtl-unit.pdf"));
+
+        Assert.Equal($"وزن الحديد {read} حسب العقد", PlainText(path));
+    }
+
+    [Theory]
+    [InlineData("(1,250.00)")]
+    [InlineData(": -1")]
+    [InlineData(": .75")]
+    [InlineData("، -1")]
+    [InlineData(") 2 450.50")]
+    public void An_amount_between_a_long_right_to_left_item_and_a_note_stays_as_it_is(string amount)
+    {
+        var pdf = new GlyphPdfBuilder();
+        for (var i = 1; i <= 3; i++)
+        {
+            Marker(pdf, $".{i}", 507, 84 + 16 * i);
+            RightToLeft(pdf, [.. Enumerable.Repeat("شخصية", i * 3)], 490, 84 + 16 * i, advance: 8);
+        }
+        var right = 490.0;
+        foreach (var part in amount.Split(' ').Reverse())
+        {
+            pdf.Run(part, right - 8 * part.Length, 148, 8);
+            right -= 8 * part.Length + 4;
+        }
+        RightToLeft(pdf, ["خصم", "(نقدا)"], 490, 164, advance: 8);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "rtl-amount-note.pdf"));
+
+        Assert.Contains(amount, PlainText(path));
+    }
+
     [Fact]
     public void An_urdu_pair_around_a_latin_abbreviation_is_still_turned()
     {
@@ -966,6 +1088,982 @@ public class ComplexScriptTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var path = pdf.Save(Path.Combine(fx.NewFolder(), "tabbed.pdf"));
 
         Assert.StartsWith("اسم الشركة\tشركة الرياض", PlainText(path));
+    }
+
+    [Theory]
+    [InlineData(".1", ".2", "1.", "2.", 40)]
+    [InlineData(".1", ".2", "1.", "2.", 17)] // too close to its text for a column gap
+    [InlineData("۔1", "۔2", "1۔", "2۔", 40)]
+    [InlineData(")1(", ")2(", "(1)", "(2)", 17)]
+    [InlineData(".١", ".٢", "١.", "٢.", 40)]
+    [InlineData("-1", "-2", "1-", "2-", 40)]
+    [InlineData("•", "•", "•", "•", 40)]
+    public async Task Numbers_of_a_right_to_left_list_stay_with_their_items(string first, string second, string one, string two, double gap)
+    {
+        // Letters 8 pt apart in boxes of 12 pt leave a space of a third of an em, as in real text.
+        // Issue #1657: the numbers stood in paragraphs of their own, or an item ran on into the next one.
+        var pdf = new GlyphPdfBuilder();
+        RightToLeft(pdf, ["يقدم", "هذا", "السجل", "معلومات", "عن", "الصلاحيات", "المالية", "في", "المؤسسة"], 523, 100, advance: 8);
+        Marker(pdf, first, 505, 122);
+        RightToLeft(pdf, ["هل", "منحت", "هذه", "الصلاحية", "بموجب", "قرار", "مكتوب", "من", "الجهة"], 505 - gap, 122, advance: 8);
+        RightToLeft(pdf, ["حتى", "يكتمل", "السجل."], 505 - gap, 138, advance: 8);
+        Marker(pdf, second, 505, 160);
+        RightToLeft(pdf, ["تفاصيل", "الشيك."], 505 - gap, 160, advance: 8);
+        Marker(pdf, second.Replace('2', '3').Replace('٢', '٣'), 505, 182);
+        RightToLeft(pdf, ["أسماء", "الموقعين."], 505 - gap, 182, advance: 8);
+        RightToLeft(pdf, ["يجب", "إيداع", "نسخة", "في", "المكتب."], 523, 204, advance: 8);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "rtl-list.pdf"));
+
+        Assert.Equal([
+            "يقدم هذا السجل معلومات عن الصلاحيات المالية في المؤسسة",
+            one + "\tهل منحت هذه الصلاحية بموجب قرار مكتوب من الجهة حتى يكتمل السجل.",
+            two + "\tتفاصيل الشيك.",
+            two.Replace('2', '3').Replace('٢', '٣') + "\tأسماء الموقعين.",
+            "يجب إيداع نسخة في المكتب.",
+        ], PlainText(path).Split("\r\n\r\n"));
+
+        var job = await fx.ConvertAsync([path], new Preset { TargetFormat = "docx" });
+        var items = Body(job.Outputs.Single()).Descendants(W + "p").Where(p => p.Descendants(W + "tab").Any(t => t.Parent!.Name == W + "r")).ToList();
+        Assert.Equal(3, items.Count);
+        Assert.All(items, p => Assert.NotNull(p.Element(W + "pPr")!.Element(W + "bidi")));
+        Assert.NotNull(items[0].Element(W + "pPr")!.Element(W + "ind")?.Attribute(W + "hanging"));
+    }
+
+    [Fact]
+    public async Task An_item_of_a_right_to_left_list_with_mostly_latin_text_stays_right_to_left()
+    {
+        var pdf = new GlyphPdfBuilder();
+        Marker(pdf, "۔7", 505, 100);
+        RightToLeft(pdf, ["Finance", "Director", "Deputy", "Commissioner", "اور"], 470, 100, advance: 8);
+        RightToLeft(pdf, ["کے", "درمیان", "تقسیم۔"], 470, 116, advance: 8);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "rtl-list-latin.pdf"));
+
+        var job = await fx.ConvertAsync([path], new Preset { TargetFormat = "docx" });
+
+        var paragraph = Assert.Single(Body(job.Outputs.Single()).Descendants(W + "p"), p => p.Descendants(W + "t").Any());
+        Assert.NotNull(paragraph.Element(W + "pPr")!.Element(W + "bidi"));
+        Assert.StartsWith("7۔", string.Concat(paragraph.Descendants(W + "t").Select(t => t.Value)));
+    }
+
+    [Fact]
+    public async Task An_english_line_with_an_arabic_word_and_a_number_at_its_end_stays_left_to_right()
+    {
+        var pdf = new GlyphPdfBuilder();
+        pdf.Run("The", 72, 100, 6).Run("word", 96, 100, 6).Run(Backwards("كتاب"), 126, 100, 6).Run("is", 156, 100, 6).Run("explained", 174, 100, 6).Run("(3)", 244, 100, 6);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "english-number.pdf"));
+
+        var job = await fx.ConvertAsync([path], new Preset { TargetFormat = "docx" });
+
+        Assert.Equal("The word كتاب is explained (3)", PlainText(path));
+        Assert.Empty(Body(job.Outputs.Single()).Descendants(W + "bidi"));
+    }
+
+    [Fact]
+    public void A_right_to_left_list_does_not_tab_the_rows_around_it()
+    {
+        // The rows under the list start where its number does, and the gap of the list says nothing about theirs.
+        var pdf = new GlyphPdfBuilder();
+        Marker(pdf, "۔1", 505, 100);
+        RightToLeft(pdf, ["تفاصيل", "الشيك"], 465, 100, advance: 8);
+        pdf.Run("2021", 505, 142, 8);
+        RightToLeft(pdf, ["رقم", "الملف"], 465, 142, advance: 8);
+        pdf.Run("-5", 505, 182, 8);
+        RightToLeft(pdf, ["درجة", "الحرارة"], 499, 182, advance: 8);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "rtl-rows.pdf"));
+
+        Assert.Equal(["1۔\tتفاصيل الشيك", "رقم الملف", "2021", "5- درجة الحرارة"], PlainText(path).Split("\r\n\r\n"));
+    }
+
+    [Fact]
+    public void An_amount_in_brackets_keeps_the_tabs_of_its_column()
+    {
+        // An invoice without lines: only the row of the discount has a gap wide enough to tell the column by itself.
+        var pdf = new GlyphPdfBuilder();
+        Marker(pdf, "(25)", 450, 100).Run("145", 450, 118, 8).Run("3045", 450, 136, 8);
+        RightToLeft(pdf, ["الخصم"], 360, 100, advance: 8);
+        RightToLeft(pdf, ["إجمالي", "ضريبة", "القيمة", "المضافة"], 405, 118, advance: 8);
+        RightToLeft(pdf, ["المبلغ", "الإجمالي", "بعد", "الضريبة"], 410, 136, advance: 8);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "rtl-invoice.pdf"));
+
+        Assert.Equal(["(25)\tالخصم", "145\tإجمالي ضريبة القيمة المضافة", "3045\tالمبلغ الإجمالي بعد الضريبة"], PlainText(path).Split("\r\n\r\n"));
+    }
+
+    [Fact]
+    public void A_number_in_brackets_at_the_start_of_a_wrapped_line_stays_in_its_paragraph()
+    {
+        var pdf = new GlyphPdfBuilder();
+        RightToLeft(pdf, ["يلتزم", "الطرف", "الثاني", "بأحكام", "القانون", "الاتحادي", "رقم"], 523, 100, advance: 8);
+        RightToLeft(pdf, [")15(", "لسنة", "2020", "بشأن", "حماية", "المستهلك."], 523, 116, advance: 8);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "rtl-citation.pdf"));
+
+        Assert.Equal("يلتزم الطرف الثاني بأحكام القانون الاتحادي رقم (15) لسنة 2020 بشأن حماية المستهلك.", PlainText(path));
+    }
+
+    [Theory]
+    [InlineData(".3", "3.", 4)]
+    [InlineData("۔3", "3۔", 4)]
+    [InlineData(".3", "3.", 12)] // justified: every gap is as wide as a tab
+    public void A_section_number_at_the_start_of_a_wrapped_line_stays_in_its_paragraph(string drawn, string number, double gap)
+    {
+        var pdf = new GlyphPdfBuilder();
+        void Line(string[] words, double top)
+        {
+            var right = 523.0;
+            foreach (var word in words)
+            {
+                Marker(pdf, char.IsLetter(word[0]) ? Backwards(word) : word, right - 8 * word.Length, top);
+                right -= 8 * word.Length + gap;
+            }
+        }
+        Line(["تطبق", "الشروط", "الواردة", "في", "المادة", "رقم"], 100);
+        Line([drawn, "ويلتزم", "الموظف", "بتقديم", "الطلب", "مكتوبا"], 116);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "rtl-section.pdf"));
+
+        Assert.Equal($"تطبق الشروط الواردة في المادة رقم {number} ويلتزم الموظف بتقديم الطلب مكتوبا", PlainText(path));
+    }
+
+    [Fact]
+    public void A_section_number_before_the_only_word_of_a_justified_line_stays_in_its_paragraph()
+    {
+        // A narrow column: one ordinary space takes all the room that is left in the line.
+        var pdf = new GlyphPdfBuilder();
+        RightToLeft(pdf, ["مراجعة", "البنود"], 523, 100, advance: 8);
+        Marker(pdf, ".3", 507, 116).Run(Backwards("المستندات"), 419, 116, 8);
+        RightToLeft(pdf, ["المطلوبة", "هنا."], 523, 132, advance: 8);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "rtl-narrow.pdf"));
+
+        Assert.Equal("مراجعة البنود 3. المستندات المطلوبة هنا.", PlainText(path));
+    }
+
+    [Theory]
+    [InlineData(3)] // two paragraphs that wrap at the same place
+    [InlineData(2)] // the second one ends on the line with the number
+    [InlineData(0)] // the page number stands in line with the text
+    [InlineData(-1)] // a bullet whose text starts where the number's does
+    public void A_wrapped_section_number_stays_in_its_paragraph_whatever_else_the_page_numbers(int secondParagraphLines)
+    {
+        var pdf = new GlyphPdfBuilder();
+        void Paragraph(string number, double top, int lines)
+        {
+            RightToLeft(pdf, ["تطبق", "الشروط", "الواردة", "في", "المادة", "رقم"], 523, top, advance: 8);
+            Marker(pdf, number, 523 - 8 * number.Length, top + 16);
+            RightToLeft(pdf, ["ويلتزم", "الموظف", "بتقديم", "الطلب"], 485, top + 16, advance: 8); // two spaces after the full stop
+            if (lines == 3)
+                RightToLeft(pdf, ["مكتوبا", "إلى", "الإدارة."], 523, top + 32, advance: 8);
+        }
+        Paragraph(".12", 100, secondParagraphLines < 0 ? 2 : 3);
+        if (secondParagraphLines > 0)
+            Paragraph(".15", 180, secondParagraphLines);
+        else if (secondParagraphLines < 0)
+        {
+            pdf.Run("•", 515, 180, 8);
+            RightToLeft(pdf, ["صورة", "شخصية"], 485, 180, advance: 8);
+        }
+        else
+            Marker(pdf, ")1(", 499, 700);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "rtl-sections.pdf"));
+
+        const string start = "تطبق الشروط الواردة في المادة رقم 12. ويلتزم الموظف بتقديم الطلب";
+        const string paragraph = start + " مكتوبا إلى الإدارة.";
+        var paragraphs = PlainText(path).Split("\r\n\r\n");
+        Assert.Equal(2, paragraphs.Length);
+        Assert.Equal(secondParagraphLines < 0 ? start : paragraph, paragraphs[0]);
+        if (secondParagraphLines > 0)
+            Assert.Equal((secondParagraphLines == 3 ? paragraph : start).Replace("12", "15"), paragraphs[1]);
+    }
+
+    [Fact]
+    public void A_list_typed_with_a_space_after_its_numbers_keeps_its_wrapped_lines()
+    {
+        // Typed by hand, without a tab or a hanging indent: the second line of an item starts under its number.
+        var pdf = new GlyphPdfBuilder();
+        void Item(string number, string[] first, string[]? second, double top)
+        {
+            Marker(pdf, number, 523 - 8 * number.Length, top);
+            RightToLeft(pdf, first, 523 - 8 * number.Length - 10, top, advance: 8);
+            if (second is not null)
+                RightToLeft(pdf, second, 523, top + 16, advance: 8);
+        }
+        Item(".1", ["هل", "منحت", "هذه", "الصلاحية", "بموجب", "قرار", "مكتوب", "من", "الجهة", "المختصة"], ["حتى", "يكتمل", "السجل."], 100);
+        Item(".2", ["تفاصيل", "الشيك."], null, 132);
+        Item(".3", ["اسم", "الجهة", "التي", "وافقت", "على", "القرار", "وتاريخه", "ورقم", "الملف", "وجميع"], ["المستندات", "المؤيدة."], 148);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "rtl-typed-list.pdf"));
+
+        var paragraphs = PlainText(path).Split("\r\n\r\n");
+
+        Assert.Equal(3, paragraphs.Length);
+        Assert.EndsWith("حتى يكتمل السجل.", paragraphs[0]);
+        Assert.EndsWith("المستندات المؤيدة.", paragraphs[2]);
+    }
+
+    [Fact]
+    public void The_numbers_of_a_long_right_to_left_list_with_a_wide_tab_are_no_column()
+    {
+        var pdf = new GlyphPdfBuilder();
+        RightToLeft(pdf, ["يلتزم", "الطرف", "الثاني", "بتقديم", "جميع", "المستندات", "المطلوبة", "إلى", "الإدارة", "المختصة"], 523, 100, advance: 8);
+        for (var i = 1; i <= 6; i++)
+        {
+            Marker(pdf, $".{i}", 507, 116 + 16 * i);
+            RightToLeft(pdf, ["صورة", "عن", "جواز", "السفر"], 470, 116 + 16 * i, advance: 8);
+        }
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "rtl-wide-tab.pdf"));
+
+        Assert.Equal(Enumerable.Range(1, 6).Select(i => $"{i}.\tصورة عن جواز السفر"), PlainText(path).Split("\r\n\r\n").Skip(1));
+    }
+
+    [Theory]
+    [InlineData(1, "", "1125")]
+    [InlineData(0.5, "", "1125")] // centred
+    [InlineData(1, "AED", "1125")]
+    [InlineData(1, "", "-")] // no charge
+    [InlineData(1, "", "-26")] // counts down to the next one
+    public void Discounts_in_a_column_of_amounts_keep_their_minus_sign(double align, string currency, string second)
+    {
+        var pdf = new GlyphPdfBuilder();
+        RightToLeft(pdf, ["يلتزم", "الطرف", "الثاني", "بتقديم", "جميع", "المستندات", "المطلوبة", "إلى", "الإدارة", "المختصة"], 523, 100, advance: 8);
+        string[] amounts = ["1245", second, "-25", "-10", "1250", "1360"];
+        for (var i = 0; i < amounts.Length; i++)
+        {
+            Marker(pdf, amounts[i], 491 + align * (32 - 8 * amounts[i].Length), 132 + 16 * i);
+            if (currency.Length > 0 && amounts[i][0] != '-')
+                pdf.Run(currency, 460, 132 + 16 * i, 8);
+            RightToLeft(pdf, ["خصم", "على", "المواد"], 420, 132 + 16 * i, advance: 8);
+        }
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "rtl-discounts.pdf"));
+
+        var text = PlainText(path);
+        Assert.Contains("-25", text);
+        Assert.Contains("-10", text);
+    }
+
+    [Theory]
+    [InlineData(".75", ".25")]
+    [InlineData(".5", ".6")]
+    [InlineData(".1", ".2", ".3")]
+    [InlineData(".75", "1.5", ".50")]
+    [InlineData("75", "-1", "-2")]
+    [InlineData("-1", "-2")]
+    [InlineData("-1", "-2", "-3")]
+    [InlineData("72", "-1", "-2")]
+    [InlineData("-1", "-2", "-1", "-2")]
+    [InlineData("-1", "-2.50", "-2")]
+    [InlineData("(1)", "(2)")]
+    public void Amounts_drawn_from_their_sign_on_stay_as_they_are(params string[] amounts)
+    {
+        // "-1" for a discount and for item "1-" look the same, but the sign of an item is drawn after its number.
+        var pdf = new GlyphPdfBuilder();
+        for (var i = 0; i < amounts.Length; i++)
+        {
+            pdf.Run(amounts[i], 377 - 8 * amounts[i].Length, 100 + 14 * i, 8);
+            RightToLeft(pdf, ["خصم", "على", "التوصيل"], 287, 100 + 14 * i, advance: 8);
+        }
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "rtl-amounts-sign-first.pdf"));
+
+        Assert.Equal(amounts, PlainText(path).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Where(w => w.Any(char.IsDigit)));
+    }
+
+    [Theory]
+    [InlineData(false, ".75")]
+    [InlineData(false, ".50", ".51")]
+    [InlineData(false, ".5", ".6", ".7")]
+    [InlineData(false, ".1", ".2")]
+    [InlineData(false, "1.50", ".75", "2.25")]
+    [InlineData(false, "-1", "-2")]
+    [InlineData(false, "75", "-1", "-2")]
+    [InlineData(false, "-١", "-٢")]
+    [InlineData(false, "-1", "-2", "72")]
+    [InlineData(false, ".01", ".02", ".03")]
+    [InlineData(false, ".1", "1.50", ".2", "1.20", ".3", "3.30")]
+    [InlineData(false, "-1", "15", "-2", "12", "-3")]
+    [InlineData(true, "-1", "-2", "-3")]
+    [InlineData(true, ".1", ".2", ".3")]
+    public void Amounts_with_their_sign_in_a_cell_of_its_own_stay_as_they_are(bool space, params string[] amounts)
+    {
+        // The cell on the right, with the digits, is drawn first. Word ends each cell with a space.
+        var pdf = new GlyphPdfBuilder();
+        for (var i = 0; i < amounts.Length; i++)
+        {
+            var digits = amounts[i].TrimStart('.', '-');
+            var (right, y) = (377 - 8 * digits.Length, 100 + 14 * i);
+            pdf.Run(digits, right, y, 8);
+            if (space)
+                pdf.DrawnSpace(379, y);
+            pdf.Run(amounts[i][..^digits.Length], right - 8 * (amounts[i].Length - digits.Length), y, 8);
+            RightToLeft(pdf, ["خصم", "على", "التوصيل"], 287, y, advance: 8);
+        }
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "rtl-amounts-in-two-cells.pdf"));
+
+        Assert.Equal(amounts, PlainText(path).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Where(w => w.Any(char.IsDigit)));
+    }
+
+    [Theory]
+    [InlineData(3, "-1")]
+    [InlineData(3, "-1", "-2")]
+    [InlineData(2, ".3")]
+    [InlineData(3, ".4")]
+    [InlineData(3, ".4", ".5")]
+    [InlineData(9, "-", ".11")] // no charge
+    public void A_list_above_a_table_does_not_make_its_amounts_list_numbers(int items, params string[] amounts)
+    {
+        Assert.All([523, 490, 340, 0], heading => // flush with the numbers or with the text, centred, or only a gap
+        {
+            var text = ListAndAmounts(items, heading, amounts);
+            Assert.All(amounts.Where(a => a != "-"), a => Assert.DoesNotContain($"{a[1..]}{a[0]}\tخصم", text));
+        });
+    }
+
+    [Theory]
+    [InlineData("-25")]
+    [InlineData(".75")]
+    public void A_short_line_with_a_dash_right_above_an_amount_is_no_item(string amount)
+    {
+        var pdf = new GlyphPdfBuilder();
+        pdf.Glyph("-", 515, 100, 8);
+        RightToLeft(pdf, ["صورة", "شخصية"], 490, 100, advance: 8);
+        Marker(pdf, amount, 490 - 8 * amount.Length, 116);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "rtl-amount-under-item.pdf"));
+
+        Assert.Equal($"صورة شخصية - {amount}", PlainText(path)); // the dash may belong to the amount
+    }
+
+    [Fact]
+    public void A_numbered_heading_right_below_a_right_to_left_list_does_not_join_its_last_item()
+    {
+        var pdf = new GlyphPdfBuilder();
+        for (var i = 1; i <= 3; i++)
+        {
+            Marker(pdf, $".{i}", 507, 84 + 16 * i);
+            RightToLeft(pdf, ["صورة", "عن", "جواز", "السفر"], 485, 84 + 16 * i, advance: 8);
+        }
+        pdf.Glyph("2", 515, 148, 8);
+        RightToLeft(pdf, ["أحكام", "ختامية"], 485, 148, advance: 8);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "rtl-list-heading.pdf"));
+
+        Assert.Contains("3.\tصورة عن جواز السفر", PlainText(path).Split("\r\n\r\n"));
+    }
+
+    [Theory]
+    [InlineData("-25")]
+    [InlineData(".75")]
+    public void An_amount_right_under_a_full_line_of_a_right_to_left_item_stays_as_it_is(string amount)
+    {
+        var pdf = new GlyphPdfBuilder();
+        pdf.Glyph("-", 515, 100, 8);
+        RightToLeft(pdf, [.. Enumerable.Repeat("شخصية", 9)], 490, 100, advance: 8);
+        pdf.Run(amount, 490 - 8 * amount.Length, 116, 8);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "rtl-amount-under-full-line.pdf"));
+
+        Assert.Equal(amount, PlainText(path).Split("\r\n\r\n")[^1]);
+    }
+
+    [Theory]
+    [InlineData("-25", "AED")]
+    [InlineData(".75", "AED")]
+    [InlineData("AED", "-25")]
+    [InlineData("AED", "(25)")]
+    [InlineData("AED", "2", "450.50")]
+    [InlineData("25", "-", "50")]
+    [InlineData("\u2212", "25")]
+    [InlineData("25.00", "%")]
+    [InlineData("04", "555", "1256")]
+    [InlineData("(04)555-1234")]
+    [InlineData("(25)USD")]
+    [InlineData("(25)(USD)")]
+    [InlineData("AED", "3", "٤٥٦")]
+    [InlineData(",75", "AED")]
+    [InlineData(".NET", "9")]
+    public void An_amount_of_more_than_a_number_right_under_a_right_to_left_item_stays_as_it_is(params string[] parts)
+    {
+        int[] lengths = parts[0] == ".NET" ? [2] : [2, 9]; // under a full line it may also be the end of a sentence
+        Assert.All(lengths, words =>
+        {
+            var pdf = new GlyphPdfBuilder();
+            pdf.Glyph("-", 515, 100, 8);
+            RightToLeft(pdf, [.. Enumerable.Repeat("شخصية", words)], 490, 100, advance: 8);
+            var right = 490.0;
+            foreach (var part in parts.Reverse())
+            {
+                pdf.Run(part, right - 8 * part.Length, 116, 8);
+                right -= 8 * part.Length + 4;
+            }
+            var path = pdf.Save(Path.Combine(fx.NewFolder(), "rtl-currency-under-item.pdf"));
+
+            Assert.EndsWith(string.Join(' ', parts), PlainText(path));
+        });
+    }
+
+    [Theory]
+    [InlineData("AED", "2", "450.50")]
+    [InlineData("04", "555", "7711")]
+    [InlineData("(25)")]
+    public void An_amount_after_a_Latin_label_in_a_right_to_left_item_stays_as_it_is(params string[] parts)
+    {
+        var pdf = new GlyphPdfBuilder();
+        for (var i = 0; i < 3; i++)
+        {
+            Marker(pdf, $".{i + 1}", 515, 100 + 16 * i);
+            RightToLeft(pdf, ["رسوم"], 490, 100 + 16 * i, advance: 8);
+            var left = 200.0;
+            foreach (var part in (string[])["Installation", "charges:", .. parts])
+            {
+                pdf.Run(part, left, 100 + 16 * i, 8);
+                left += 8 * part.Length + 4;
+            }
+        }
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "rtl-latin-label.pdf"));
+
+        Assert.Equal(3, PlainText(path).Split("Installation charges: " + string.Join(' ', parts)).Length - 1);
+    }
+
+    [Theory]
+    [InlineData(")3(", "(25.00)", 2)]
+    [InlineData(".3", ".75", 9)]
+    [InlineData(".3", "-25 AED", 9)]
+    [InlineData("-", ": -1", 2)]
+    [InlineData(".3", "(25.00)", 2, "(نقدا)")]
+    [InlineData(".3", "(25.00)", 2, "«نقدا»")]
+    public void An_amount_right_under_a_right_to_left_item_stays_as_it_is_whatever_its_marker(string marker, string amount, int words, string word = "شخصية")
+    {
+        var pdf = new GlyphPdfBuilder();
+        var y = 100;
+        for (var i = 1; marker != "-" && i < 3; i++, y += 16)
+        {
+            Marker(pdf, marker.Replace('3', (char)('0' + i)), 523 - 8 * marker.Length, y);
+            RightToLeft(pdf, ["صورة", "شخصية"], 490, y, advance: 8);
+        }
+        Marker(pdf, marker, 523 - 8 * marker.Length, y);
+        RightToLeft(pdf, [.. Enumerable.Repeat(word, words)], 490, y, advance: 8);
+        if (words > 2)
+            RightToLeft(pdf, ["صورة", "شخصية"], 490, y += 16, advance: 8);
+        var right = 490.0;
+        foreach (var part in amount.Split(' ').Reverse())
+        {
+            pdf.Run(part, right - 8 * part.Length, y + 16, 8);
+            right -= 8 * part.Length + 4;
+        }
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "rtl-amount-any-marker.pdf"));
+
+        Assert.EndsWith(amount, PlainText(path));
+    }
+
+    [Theory]
+    [InlineData("درهم", "2", "450.50")]
+    [InlineData("درهم", "-25.00")]
+    [InlineData("درهم", ".75")]
+    [InlineData("ريال", "1", "250", "000")]
+    [InlineData("خصم", "AED", "25", "-", "50")]
+    public void An_amount_with_an_Arabic_currency_between_a_right_to_left_item_and_an_English_line_stays_as_it_is(string word, params string[] parts)
+    {
+        var pdf = new GlyphPdfBuilder();
+        for (var i = 1; i <= 3; i++)
+        {
+            Marker(pdf, $".{i}", 507, 84 + 16 * i);
+            RightToLeft(pdf, ["صورة", "شخصية"], 490, 84 + 16 * i, advance: 8);
+        }
+        RightToLeft(pdf, [word], 490, 148, advance: 8);
+        var right = 490.0 - 8 * word.Length - 4;
+        foreach (var part in parts.Reverse())
+        {
+            pdf.Run(part, right - 8 * part.Length, 148, 8);
+            right -= 8 * part.Length + 4;
+        }
+        pdf.Run("Offer", 334, 164, 8);
+        pdf.Run("valid", 378, 164, 8);
+        pdf.Run("this", 422, 164, 8);
+        pdf.Run("May.", 458, 164, 8);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "rtl-amount-arabic-currency.pdf"));
+
+        var text = PlainText(path);
+        Assert.Contains("3.\tصورة شخصية", text);
+        Assert.EndsWith($"{string.Join(' ', parts)} {word} Offer valid this May.", text);
+    }
+
+    [Fact]
+    public void Amounts_that_touch_an_Arabic_word_between_a_right_to_left_item_and_an_English_line_stay_as_they_are()
+    {
+        var pdf = new GlyphPdfBuilder();
+        for (var i = 1; i <= 3; i++)
+        {
+            Marker(pdf, $".{i}", 507, 84 + 16 * i);
+            RightToLeft(pdf, ["صورة", "شخصية"], 490, 84 + 16 * i, advance: 8);
+        }
+        pdf.Run("10", 414, 148, 8);
+        pdf.Run("-", 436, 148, 8);
+        pdf.Run(Backwards("درهم") + "20", 450, 148, 8);
+        pdf.Run("Offer", 370, 164, 8);
+        pdf.Run("valid", 414, 164, 8);
+        pdf.Run("May.", 458, 164, 8);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "rtl-amount-touches-word.pdf"));
+
+        Assert.EndsWith("10 - 20درهم Offer valid May.", PlainText(path));
+    }
+
+    [Theory]
+    [InlineData("۲", "۴۵۰٫۵۰")]
+    [InlineData("۱", "۲۵۰", "۰۰۰")]
+    public void Groups_of_Persian_digits_right_under_a_short_right_to_left_item_keep_their_order(params string[] groups)
+    {
+        var pdf = new GlyphPdfBuilder();
+        for (var i = 1; i <= 3; i++)
+        {
+            Marker(pdf, $".{i}", 507, 84 + 16 * i);
+            RightToLeft(pdf, ["هزینه", "ارسال"], 490, 84 + 16 * i, advance: 8);
+        }
+        var right = 490.0;
+        foreach (var group in groups.Reverse())
+        {
+            pdf.Run(group, right - 8 * group.Length, 148, 8);
+            right -= 8 * group.Length + 4;
+        }
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "rtl-persian-groups.pdf"));
+
+        var text = PlainText(path);
+        Assert.Contains("3.\tهزینه ارسال", text);
+        Assert.EndsWith(string.Join(' ', groups), text);
+    }
+
+    [Theory]
+    [InlineData("2 450.50")]
+    [InlineData("-25")]
+    [InlineData("AED 25 - 50")]
+    public void An_amount_in_the_row_of_a_mostly_Latin_item_stays_as_it_is(string amount)
+    {
+        var pdf = new GlyphPdfBuilder();
+        for (var i = 1; i <= 3; i++)
+        {
+            var y = 84 + 16 * i;
+            Marker(pdf, $".{i}", 507, y);
+            RightToLeft(pdf, ["كاميرا"], 490, y, advance: 8);
+            pdf.Run("Canon", 286, y, 8);
+            pdf.Run("digital", 330, y, 8);
+            pdf.Run("camera", 390, y, 8);
+            var left = 72.0;
+            foreach (var part in amount.Split(' '))
+            {
+                Marker(pdf, part, left, y);
+                left += 8 * part.Length + 4;
+            }
+        }
+        for (var i = 0; i < 6; i++)
+            RightToLeft(pdf, [.. Enumerable.Repeat("شخصية", 9)], 523, 164 + 16 * i, advance: 8); // no gutter between the columns
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "rtl-row-amount.pdf"));
+
+        Assert.Equal(3, PlainText(path).Split(amount).Length - 1);
+    }
+
+    [Fact]
+    public void The_full_stop_of_a_line_below_a_right_to_left_list_and_a_Latin_line_stays_at_its_end()
+    {
+        var pdf = new GlyphPdfBuilder();
+        for (var i = 1; i <= 3; i++)
+        {
+            Marker(pdf, $".{i}", 507, 84 + 16 * i);
+            RightToLeft(pdf, ["رسوم", "التوصيل"], 490, 84 + 16 * i);
+        }
+        RightToLeft(pdf, ["standard", "9001:2015", "ISO"], 523, 148);
+        var end = RightToLeft(pdf, ["تطبق", "رسوم", "إضافية", "حسب", "الاتفاق"], 523, 164);
+        pdf.Glyph(".", end - 6, 164, 6);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "rtl-stop-below-latin.pdf"));
+
+        Assert.EndsWith("تطبق رسوم إضافية حسب الاتفاق.", PlainText(path));
+    }
+
+    [Theory]
+    [InlineData("25 - 50 درهم")]
+    [InlineData("Offer valid May.")]
+    public void A_line_between_mostly_Latin_items_of_a_right_to_left_list_reads_as_it_would_without_the_list(string between)
+    {
+        var pdf = new GlyphPdfBuilder();
+        for (var i = 1; i <= 3; i++)
+        {
+            var y = 84 + 32 * i;
+            Marker(pdf, $"۔{i}", 507, y);
+            RightToLeft(pdf, ["كاميرا", "camera", "digital", "Canon"], 465, y);
+            string[] words = between.Split(' '); // right-to-left words are drawn from the right
+            RightToLeft(pdf, between[0] == 'O' ? words.Reverse() : words, 465, y + 16);
+        }
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "rtl-between.pdf"));
+
+        Assert.Equal(3, PlainText(path).Split(between).Length - 1);
+    }
+
+    [Theory]
+    [InlineData("AED 25.00", "-", "AED 50.00")]
+    [InlineData("AED 25.00", "–", "AED 50.00")]
+    [InlineData("AED 25.00", "*", "per delivery")]
+    [InlineData("AED 25.00", "·", "12 = AED 300.00")]
+    [InlineData("AED", "-", "25.00 per delivery")]
+    public void A_sign_after_a_price_at_the_end_of_a_mixed_line_is_no_bullet(string price, string sign, string next)
+    {
+        var pdf = new GlyphPdfBuilder();
+        RightToLeft(pdf, ["الخدمات", "الإضافية", "المتاحة"], 523, 80);
+        RightToLeft(pdf, ["رسوم", "التوصيل"], 138, 116);
+        RightToLeft(pdf, price.Split(' ').Reverse(), 144 + 6 * price.Length, 116);
+        pdf.Run(sign, 161 + 6 * price.Length, 116, 6); // three spaces
+        RightToLeft(pdf, next.Split(' ').Reverse(), 72 + 6 * next.Length, 132);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "rtl-price-sign.pdf"));
+
+        Assert.EndsWith($"{price} {sign}\r\n{next}", PlainText(path));
+    }
+
+    [Fact]
+    public void A_minus_apart_from_its_amount_in_an_item_with_a_dash_stays_in_front_of_it()
+    {
+        var pdf = new GlyphPdfBuilder();
+        pdf.Glyph("-", 513, 116, 6);
+        RightToLeft(pdf, ["خصم", "التوصيل"], 496, 116);
+        pdf.Run("-", 404, 116, 6);
+        pdf.Run("25", 415, 116, 6);
+        pdf.Run("Delivery", 404, 132, 6);
+        pdf.Run("discount", 457, 132, 6);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "rtl-dash-minus.pdf"));
+
+        Assert.Contains("- 25 خصم التوصيل", PlainText(path));
+    }
+
+    [Theory]
+    [InlineData(".75")]
+    [InlineData("-25.00")]
+    [InlineData("2 450.50")]
+    [InlineData("AED 25 - 50")]
+    public void A_price_across_the_row_of_a_right_to_left_item_with_its_translation_below_stays_as_it_is(string amount)
+    {
+        var pdf = new GlyphPdfBuilder();
+        for (var i = 1; i <= 3; i++)
+        {
+            Marker(pdf, $".{i}", 513, 84 + 16 * i);
+            RightToLeft(pdf, ["رسوم", "التوصيل"], 496, 84 + 16 * i, advance: 5); // too close to the number for a row of its own
+        }
+        var left = 204.0;
+        foreach (var part in amount.Split(' '))
+        {
+            pdf.Run(part, left, 132, 7);
+            left += 7 * part.Length + 3;
+        }
+        pdf.Run("Delivery", 433, 148, 5);
+        pdf.Run("fee", 481, 148, 5);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "rtl-price-translation.pdf"));
+
+        Assert.Contains(amount, PlainText(path));
+    }
+
+    [Fact]
+    public void Groups_of_Arabic_digits_that_end_a_right_to_left_item_keep_their_order()
+    {
+        var pdf = new GlyphPdfBuilder();
+        pdf.Glyph("-", 540, 100, 8);
+        RightToLeft(pdf, [.. Enumerable.Repeat("شخصية", 9)], 490, 100, advance: 8);
+        RightToLeft(pdf, ["شخصية"], 490, 116, advance: 8);
+        pdf.Run("١٢٣", 466, 132, 8);
+        pdf.Run("٤٥٦", 438, 132, 8);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "rtl-arabic-digit-groups.pdf"));
+
+        Assert.EndsWith("١٢٣ ٤٥٦", PlainText(path));
+    }
+
+    [Fact]
+    public void A_price_almost_in_line_with_a_right_to_left_list_right_above_does_not_go_on_with_it()
+    {
+        var pdf = new GlyphPdfBuilder();
+        for (var i = 1; i <= 4; i++)
+        {
+            Marker(pdf, $".{i}", i < 4 ? 507 : 506.6, 84 + 16 * i);
+            RightToLeft(pdf, ["صورة", "عن", "جواز", "السفر"], i < 4 ? 485 : 487, 84 + 16 * i, advance: 8);
+        }
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "rtl-list-and-price.pdf"));
+
+        Assert.DoesNotContain("4.\t", PlainText(path));
+    }
+
+    [Theory]
+    [InlineData('-')]
+    [InlineData('.')]
+    public void An_amount_that_nearly_lines_up_with_the_list_above_it_is_no_list_number(char sign)
+    {
+        // The sign stands in a cell of its own, 0.15 pt off; the digits only seem to line up, because they differ in width.
+        var pdf = new GlyphPdfBuilder();
+        for (var i = 1; i <= 3; i++)
+        {
+            pdf.Run($"{i}", 515, 84 + 16 * i, 8);
+            pdf.Run($"{sign}", i < 3 ? 507 : 506.85, 84 + 16 * i, 8);
+            RightToLeft(pdf, ["صورة", "شخصية"], 490, 84 + 16 * i, advance: 8);
+        }
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "rtl-amount-off-list.pdf"));
+
+        Assert.DoesNotContain($"3{sign}\t", PlainText(path));
+    }
+
+    [Theory]
+    [InlineData("1.0", "1.1")]
+    [InlineData("10", "11")]
+    [InlineData("10%", "11%")]
+    [InlineData(".10", ".11")]
+    [InlineData("10.A", "11.A")]
+    public void Prices_below_a_right_to_left_list_are_not_its_missing_numbers(string first, string second)
+    {
+        // ".12" would be item 12 if the two prices stood for items 10 and 11.
+        var pdf = new GlyphPdfBuilder();
+        for (var i = 1; i <= 9; i++)
+        {
+            Marker(pdf, $".{i}", 507, 84 + 16 * i);
+            RightToLeft(pdf, ["صورة", "شخصية"], 480, 84 + 16 * i, advance: 8);
+        }
+        foreach (var (price, y) in new[] { (first, 244), (second, 260), (".12", 276) })
+        {
+            if (price == ".12")
+                Marker(pdf, price, 499, y); // its point stands in a cell of its own
+            else
+                pdf.Run(price, 523 - 8 * price.Length, y, 8);
+            RightToLeft(pdf, ["سعر", "الدقيقة"], 480, y, advance: 8);
+        }
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "rtl-prices-below-list.pdf"));
+
+        Assert.DoesNotContain("12.\t", PlainText(path));
+        Assert.Contains("9.\tصورة شخصية", PlainText(path));
+    }
+
+    private string ListAndAmounts(int items, double heading, string[] amounts)
+    {
+        var pdf = new GlyphPdfBuilder();
+        for (var i = 0; i < items; i++)
+        {
+            Marker(pdf, $"{amounts[^1][0]}{i + 1}", 507, 100 + 16 * i);
+            RightToLeft(pdf, ["صورة", "شخصية"], 490, 100 + 16 * i, advance: 8);
+        }
+        if (heading > 0)
+            RightToLeft(pdf, ["أسعار", "المكالمات"], heading, 100 + 16 * items, advance: 8);
+        var top = 100 + 16 * items + (heading > 0 ? 16 : 32);
+        for (var i = 0; i < amounts.Length; i++)
+        {
+            Marker(pdf, amounts[i], 507, top + 16 * i);
+            RightToLeft(pdf, ["خصم", "على", "التوصيل"], 490, top + 16 * i, advance: 8);
+        }
+        return PlainText(pdf.Save(Path.Combine(fx.NewFolder(), "rtl-list-and-amounts.pdf")));
+    }
+
+    [Theory]
+    [InlineData(1, "250", "-25", "50", "-26", "249")]
+    [InlineData(1, "250", "-25", "-26", "50", "249")]
+    [InlineData(1, "250", "-24", "-25", "-26", "175")]
+    [InlineData(1, "-12", "-13", "-25")] // with their total
+    [InlineData(1, "50", "15", "-1", "-2", "5")] // from 1, as a list does
+    [InlineData(1, "75", "-2", "-1", "-3")]
+    [InlineData(1, "75", "-1", "-1", "-2")]
+    [InlineData(1, "75", "-1", "-25", "-2", "-28")]
+    [InlineData(0.5, "75", "-1", "-25", "-2", "-28")] // centred
+    [InlineData(1, "5.25", "-1", "-2", "2.25")]
+    [InlineData(1, "75", "-1", "-2", "72 AED")]
+    [InlineData(1, "75", "-1", "-2", "72 درهم")]
+    [InlineData(1, "-1", "-2", "-1", "-2")] // the same discounts twice
+    [InlineData(1, "-1", "-2", "-", "72")] // no charge
+    [InlineData(0.5, "-1", "-2", "-", "72")]
+    [InlineData(0, "75", "-1", "-2", "AED 72")]
+    [InlineData(1, ".75", "1.5", ".50", "2.75")]
+    [InlineData(1, ".75", ".25", ".50")]
+    [InlineData(1, ".1", ".2", ".03")]
+    [InlineData(1, "-1", "-", "-2", "-3")]
+    public void Discounts_one_apart_are_no_list_numbers(double align, params string[] amounts)
+    {
+        string[][] labels = [["قيمة", "السلع", "المشتراة"], ["خصم", "على", "المشتريات"], ["رسوم", "توصيل", "الطلب"], ["خصم", "على", "التوصيل"], ["إجمالي", "قيمة", "الفاتورة"]];
+        var pdf = new GlyphPdfBuilder();
+        RightToLeft(pdf, ["البيان"], 287, 100, advance: 8);
+        RightToLeft(pdf, ["المبلغ"], 377, 100, advance: 8);
+        for (var i = 0; i < amounts.Length; i++)
+        {
+            Marker(pdf, amounts[i], 353 + align * (24 - 8 * amounts[i].Length), 114 + 14 * i);
+            RightToLeft(pdf, labels[i], 287, 114 + 14 * i, advance: 8);
+        }
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "rtl-discounts-one-apart.pdf"));
+
+        var words = PlainText(path).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(amounts.SelectMany(a => a.Split(' ')).Where(w => w.Any(char.IsDigit)), words.Where(w => w.Any(char.IsDigit)));
+    }
+
+    [Fact]
+    public void A_right_to_left_list_keeps_its_two_digit_numbers_that_stick_out()
+    {
+        var pdf = new GlyphPdfBuilder();
+        for (var i = 1; i <= 12; i++)
+        {
+            Marker(pdf, $"-{i}", 507, 84 + 16 * i);
+            RightToLeft(pdf, ["صورة", "عن", "جواز", "السفر"], 485, 84 + 16 * i, advance: 8);
+        }
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "rtl-list-two-digits.pdf"));
+
+        Assert.Equal(Enumerable.Range(1, 12).Select(i => $"{i}-\tصورة عن جواز السفر"), PlainText(path).Split("\r\n\r\n"));
+    }
+
+    [Theory]
+    [InlineData("-", "", "9-", "12-")]
+    [InlineData(".", "", "9.", "12.")]
+    [InlineData(")", "", "9)", "12)")]
+    [InlineData(")", "(", "(9)", "(12)")]
+    public void A_right_to_left_list_ends_before_a_number_that_touches_its_text(string left, string right, string ninth, string twelfth)
+    {
+        var pdf = new GlyphPdfBuilder();
+        for (var i = 1; i <= 12; i++)
+        {
+            var number = $"{left}{i}{right}";
+            Marker(pdf, number, i == 10 ? 485 : 531 - 8 * number.Length, 84 + 16 * i);
+            RightToLeft(pdf, ["صورة", "عن", "جواز", "السفر"], 485, 84 + 16 * i, advance: 8);
+        }
+        Marker(pdf, "-1", 507, 780); // the page number
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "rtl-list-full-tab.pdf"));
+
+        var text = PlainText(path);
+        Assert.Contains($"{ninth}\tصورة", text);
+        Assert.DoesNotContain($"{twelfth}\t", text); // as in prices, "10.A" and ".12"
+        Assert.Contains($"{twelfth} صورة", text);
+    }
+
+    [Fact]
+    public void A_wrapped_number_in_line_with_right_to_left_lists_leaves_their_numbers()
+    {
+        var pdf = new GlyphPdfBuilder();
+        RightToLeft(pdf, ["تطبق", "الشروط", "الواردة", "في", "المادة", "رقم"], 523, 84, advance: 8);
+        Marker(pdf, ")15(", 491, 100);
+        RightToLeft(pdf, ["من", "القانون"], 487, 100, advance: 8); // the space of a sentence
+        string[] numbers = [")1(", ")2(", ")3(", "", ")1(", ")2(", ")3("]; // two lists, a heading between them
+        for (var i = 0; i < numbers.Length; i++)
+        {
+            Marker(pdf, numbers[i], 499, 140 + 16 * i);
+            RightToLeft(pdf, numbers[i].Length > 0 ? ["صورة", "عن", "جواز", "السفر"] : ["المرفقات"], numbers[i].Length > 0 ? 480 : 523, 140 + 16 * i, advance: 8);
+        }
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "rtl-list-wrapped.pdf"));
+
+        Assert.Equal(["(1)", "(2)", "(3)", "(1)", "(2)", "(3)"], PlainText(path).Split("\r\n\r\n").Where(t => t.Contains('\t')).Select(t => t.Split('\t')[0]));
+    }
+
+    [Fact]
+    public void The_number_of_the_next_section_right_below_a_right_to_left_list_leaves_its_numbers()
+    {
+        var pdf = new GlyphPdfBuilder();
+        string[] numbers = [".1", ".2", ".3", "2.2"];
+        for (var i = 0; i < numbers.Length; i++)
+        {
+            Marker(pdf, numbers[i], 523 - 8 * numbers[i].Length, 100 + 14 * i);
+            RightToLeft(pdf, ["صورة", "عن", "جواز", "السفر"], 480, 100 + 14 * i, advance: 8);
+        }
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "rtl-sections.pdf"));
+
+        var text = PlainText(path);
+        Assert.Contains("1.\tصورة", text);
+        Assert.Contains("3.\tصورة", text);
+    }
+
+    [Theory]
+    [InlineData("-1", "-2", "-3", "-", "-")]
+    [InlineData("-", "-", "-1", "-2", "-3")]
+    public void Dashes_in_line_with_a_right_to_left_list_leave_its_numbers(params string[] markers)
+    {
+        var pdf = new GlyphPdfBuilder();
+        for (var i = 0; i < markers.Length; i++)
+        {
+            Marker(pdf, markers[i], 523 - 8 * markers[i].Length, 100 + 14 * i);
+            RightToLeft(pdf, ["صورة", "عن", "جواز", "السفر"], 480, 100 + 14 * i, advance: 8);
+        }
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "rtl-dashes.pdf"));
+
+        var text = PlainText(path);
+        Assert.All(["1-\tصورة", "2-\tصورة", "3-\tصورة"], item => Assert.Contains(item, text));
+    }
+
+    [Fact]
+    public void A_date_in_line_with_a_right_to_left_list_leaves_its_numbers()
+    {
+        var pdf = new GlyphPdfBuilder();
+        pdf.Run("2026", 507, 60, 8);
+        RightToLeft(pdf, ["التاريخ"], 480, 60, advance: 8);
+        string[][] items = [["صورة", "عن", "جواز", "السفر"], ["صورة", "شخصية"], ["عقد", "العمل"]];
+        for (var i = 0; i < items.Length; i++)
+        {
+            Marker(pdf, $"-{i + 1}", 507, 116 + 16 * i);
+            RightToLeft(pdf, items[i], 485, 116 + 16 * i, advance: 8);
+        }
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "rtl-list-date.pdf"));
+
+        var text = PlainText(path);
+        Assert.Contains("1-\tصورة عن جواز السفر", text);
+        Assert.Contains("3-\tعقد العمل", text);
+    }
+
+    [Fact]
+    public void A_list_right_under_a_full_line_keeps_its_first_item()
+    {
+        var pdf = new GlyphPdfBuilder();
+        RightToLeft(pdf, ["يجب", "تقديم", "المستندات", "التالية"], 523, 100, advance: 8);
+        Marker(pdf, ".1", 507, 116);
+        RightToLeft(pdf, ["صورة", "عن", "جواز", "السفر"], 490, 116, advance: 8);
+        Marker(pdf, ".2", 507, 132);
+        RightToLeft(pdf, ["صورة", "شخصية"], 490, 132, advance: 8);
+        Marker(pdf, ".3", 507, 148);
+        RightToLeft(pdf, ["إثبات", "العنوان"], 490, 148, advance: 8);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "rtl-intro.pdf"));
+
+        Assert.Equal(["يجب تقديم المستندات التالية", "1.\tصورة عن جواز السفر", "2.\tصورة شخصية", "3.\tإثبات العنوان"], PlainText(path).Split("\r\n\r\n"));
+    }
+
+    [Theory]
+    [InlineData(24, 16)] // the first line is indented
+    [InlineData(0, 28)] // double line spacing
+    public void A_wrapped_section_number_stays_in_an_indented_or_widely_spaced_paragraph(double indent, double pitch)
+    {
+        var pdf = new GlyphPdfBuilder();
+        RightToLeft(pdf, indent > 0 ? ["تطبق", "الشروط", "الواردة", "في"] : ["تطبق", "الشروط", "الواردة", "في", "رقم"], 523 - indent, 100, advance: 8);
+        Marker(pdf, ".3", 507, 100 + pitch);
+        RightToLeft(pdf, ["ويلتزم", "الموظف", "بتقديم"], 493, 100 + pitch, advance: 8); // two spaces after the full stop
+        RightToLeft(pdf, ["الطلب", "مكتوبا", "إلى", "الإدارة"], 523, 100 + 2 * pitch, advance: 8);
+        RightToLeft(pdf, ["قبل", "نهاية", "الشهر."], 523, 100 + 3 * pitch, advance: 8);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "rtl-indented.pdf"));
+
+        Assert.Equal($"تطبق الشروط الواردة في {(indent > 0 ? "" : "رقم ")}3. ويلتزم الموظف بتقديم الطلب مكتوبا إلى الإدارة قبل نهاية الشهر.", PlainText(path));
+    }
+
+    [Fact]
+    public void A_wrapped_section_number_stays_in_its_bullet()
+    {
+        var pdf = new GlyphPdfBuilder();
+        pdf.Run("•", 515, 100, 8);
+        RightToLeft(pdf, ["تطبق", "الشروط", "الواردة", "في", "المادة"], 498, 100, advance: 8);
+        Marker(pdf, ".3", 482, 116);
+        RightToLeft(pdf, ["ويلتزم", "الموظف", "بتقديم"], 468, 116, advance: 8); // two spaces after the full stop
+        RightToLeft(pdf, ["الطلب", "مكتوبا."], 498, 132, advance: 8);
+        pdf.Run("•", 515, 148, 8);
+        RightToLeft(pdf, ["صورة", "شخصية"], 498, 148, advance: 8);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "rtl-bullet-section.pdf"));
+
+        Assert.Equal(["•\tتطبق الشروط الواردة في المادة 3. ويلتزم الموظف بتقديم الطلب مكتوبا.", "•\tصورة شخصية"], PlainText(path).Split("\r\n\r\n"));
+    }
+
+    [Fact]
+    public void Numbers_of_two_digits_leave_little_of_the_tab_and_still_start_their_items()
+    {
+        var pdf = new GlyphPdfBuilder();
+        string[] items = ["تأكيد الحجز", "بيانات المسافر", "تفاصيل الرحلة", "المراجعة"];
+        for (var i = 0; i < items.Length; i++)
+        {
+            var number = $"۔{i + 8}";
+            Marker(pdf, number, 523 - 8 * number.Length, 100 + 16 * i);
+            RightToLeft(pdf, items[i].Split(' '), 490, 100 + 16 * i, advance: 8);
+        }
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "rtl-ten.pdf"));
+
+        Assert.Equal(["8۔\tتأكيد الحجز", "9۔\tبيانات المسافر", "10۔\tتفاصيل الرحلة", "11۔\tالمراجعة"], PlainText(path).Split("\r\n\r\n"));
+    }
+
+    [Theory]
+    [InlineData("توريد وتركيب الأبواب الخشبية")]
+    [InlineData("توريد الأبواب")]
+    public void An_item_of_a_right_to_left_list_keeps_its_tab_and_its_amount(string item)
+    {
+        var pdf = new GlyphPdfBuilder();
+        Marker(pdf, "۔1", 505, 100);
+        RightToLeft(pdf, item.Split(' '), 488, 100, advance: 8);
+        pdf.Run("500", 72, 100, 8);
+        RightToLeft(pdf, ["حسب", "المخططات."], 488, 116, advance: 8);
+        var path = pdf.Save(Path.Combine(fx.NewFolder(), "rtl-amount.pdf"));
+
+        Assert.Equal($"1۔\t{item}\t500 حسب المخططات.", PlainText(path));
     }
 
     [Fact]

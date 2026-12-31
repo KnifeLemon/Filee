@@ -29,6 +29,7 @@ ko: 셀을 넘치는 긴 글이나 이모지가 있어도 PDF의 표가 워드�
 ko: 우르두어 PDF를 워드나 텍스트로 변환해도 단어 사이 띄어쓰기가 그대로 남아요
 ko: 우르두어 PDF를 워드나 텍스트로 변환해도 글자 순서가 거꾸로 뒤집히지 않아요
 ko: 나스탈리크 글꼴로 된 우르두어 PDF를 워드나 텍스트로 변환할 때 엉뚱한 기호와 흩어진 글자가 크게 줄었어요
+ko: 아랍어, 페르시아어, 우르두어, 히브리어 PDF를 워드나 텍스트로 변환해도 목록 번호와 글머리 기호가 항목과 함께 남아요
 ko: 인쇄용 PDF의 CMYK 색이 JPG와 TIFF에서 그대로 유지돼요
 ko: 엑셀 파일에서 5로 끝나는 숫자를 엑셀과 똑같이 반올림해요 (2.5 → 3)
 ko: 꽉 찬 PDF 쪽을 워드로 바꿀 때 마지막 부분이 다음 쪽으로 밀리는 일이 줄었어요
@@ -62,6 +63,7 @@ en: Tables in a PDF stay tables in Word when a cell holds emoji or text too long
 en: Urdu PDFs keep the spaces between words when converted to Word or text
 en: Urdu PDFs no longer come out backwards when converted to Word or text
 en: Urdu PDFs in Nastaleeq fonts convert to Word or text with far fewer stray symbols and scattered letters
+en: List numbers and bullets stay with their items when Arabic, Persian, Urdu and Hebrew PDFs convert to Word or text
 en: CMYK colours of print PDFs stay as they are in JPG and TIFF
 en: Numbers in Excel files that end in 5 are rounded as Excel shows them, no longer one too low
 en: The end of a full PDF page slips onto the next page in Word less often
@@ -96,6 +98,7 @@ zh: 单元格里有表情符号或过长文字时，PDF 中的表格转换到 Wo
 zh: 乌尔都语 PDF 转换为 Word 或文本时会保留词语之间的空格
 zh: 乌尔都语 PDF 转换为 Word 或文本时，文字顺序不再颠倒
 zh: 使用波斯体（Nastaleeq）字体的乌尔都语 PDF 转换为 Word 或文本时，多余符号和字母错位大幅减少
+zh: 阿拉伯语、波斯语、乌尔都语和希伯来语 PDF 转换为 Word 或文本时，列表编号和项目符号与各项内容保持在一起
 zh: 印刷用 PDF 的 CMYK 颜色在 JPG 和 TIFF 中保持不变
 zh: Excel 文件中以 5 结尾的数字按 Excel 的方式四舍五入，不再偏小
 zh: 排满的 PDF 页面转换为 Word 后，末尾内容滑到下一页的情况减少了
@@ -364,6 +367,10 @@ zh: 封面工具可更换或移除 MP3、M4A 和 FLAC 歌曲的封面图片，�
 - **Nastaleeq PDFs come out much cleaner** (by @thegr8dooma, #1657). Urdu, Persian and Arabic text in a Nastaleeq
   font came out with stray symbols, such as `فر>اہم` for `فراہم`, or with letters torn from their words, because the
   font draws dots and letters above the line.
+
+- **Right-to-left lists keep their numbers and bullets** (by @thegr8dooma, #1657). In PDFs in Arabic, Persian, Urdu
+  and Hebrew, the numbers often came out in paragraphs of their own, or an item ran on into the next one. More items
+  now keep their markers when converted to Word or text, and in Word more wrapped items keep their hanging indents.
 
 - **CMYK colours of print PDFs stay as they are** (by @HarryHeYu, #1027). A PDF whose colours name an embedded CMYK
   profile, without an output intent, had its ink values converted on the way to CMYK JPG and TIFF.
