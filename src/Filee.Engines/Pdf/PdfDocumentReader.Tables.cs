@@ -85,6 +85,9 @@ internal sealed partial class PdfDocumentReader
         /// <summary>Distance from a cell's left edge to its text in left-aligned cells (the PDF's cell padding).</summary>
         public double Padding { get; set; }
 
+        /// <summary>Borderless rows have no drawn boundaries, so Word should size their height to the text.</summary>
+        public bool AutoRowHeight { get; init; }
+
         public string Text => string.Join(' ', Cells.SelectMany(c => c.Words).Select(w => w.Text));
     }
 
@@ -601,7 +604,12 @@ internal sealed partial class PdfDocumentReader
             table.Indent = Hwp(grid.Bounds.Left - item.ContainerLeft);
 
         for (var r = 0; r < grid.Rows.Length - 1; r++)
-            table.Rows.Add(new HRow { Height = Hwp(grid.Rows[r] - grid.Rows[r + 1]) });
+        {
+            var height = Hwp(grid.Rows[r] - grid.Rows[r + 1]);
+            // A tight PDF row (under 16 pt) grows in Word once a normal line of text and its padding are added; a
+            // fixed at-least height would push a dense table onto another page, so let Word size those rows itself.
+            table.Rows.Add(new HRow { Height = grid.AutoRowHeight || height < 1600 ? null : height });
+        }
         var noHeadings = new Dictionary<double, int>();
         foreach (var cell in grid.Cells.OrderBy(c => c.Row).ThenBy(c => c.Column))
         {

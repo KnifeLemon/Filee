@@ -195,6 +195,24 @@ public class PdfBorderlessTableTests(EngineFixture fx) : IClassFixture<EngineFix
     }
 
     [Fact]
+    public async Task Dense_pdf_rows_let_word_size_their_height()
+    {
+        var pdf = new PdfBuilder().NewPage();
+        var font = pdf.Font();
+        for (var i = 0; i < 6; i++)
+        {
+            var y = 100 + i * 13;
+            pdf.Line("A" + i, 10, font, 50, y);
+            pdf.Line("B" + i, 10, font, 220, y);
+            pdf.Line("C" + i, 10, font, 360, y);
+        }
+        var docx = await ToDocxAsync(pdf.Save(Path.Combine(fx.NewFolder(), "dense.pdf")));
+        var table = Assert.Single(ReadBack(docx).Sections[0].Blocks.OfType<HTable>());
+        Assert.All(table.Rows, r => Assert.Null(r.Height));
+        ValidPackage(docx);
+    }
+
+    [Fact]
     public async Task Ordinary_paragraphs_do_not_become_a_table()
     {
         var pdf = new PdfBuilder().NewPage();

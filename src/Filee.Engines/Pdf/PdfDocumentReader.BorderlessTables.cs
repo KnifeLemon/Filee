@@ -260,6 +260,7 @@ internal sealed partial class PdfDocumentReader
         return new RuledTable(bounds, [.. xs], [.. ys], [.. cells.Cast<RuledCell>()])
         {
             Padding = Math.Clamp(paddings.Min(), 1, 8),
+            AutoRowHeight = true,
         };
     }
 
