@@ -84,7 +84,7 @@ public static class FormatFields
             "pmu", "pum", "sew", "sef", "shv", "emb-spx", "sst", "stc", "stx", "emb-tap", "tbf", "u01", "vip", "vp3", "vp4",
             "xxx", "z01", "zhs", "zxy",
             "fodt", "fods", "fodp", "omv", "rst", "tex", "org", "adoc", "typ", "mediawiki", "dbk", "ipynb", "textile", "man",
-            "jsonl", "yaml", "toml", "har", "plist", "mdb", "scel", "ris", "bib", "nex", "fasta", "phy", "dna", "gb", "fcpxml", "fcp7xml", "mol", "htmlz", "txtz", "chm", "dv", "mxf", "y4m", "ivf", "nut", "cavs", "usm", "m4s", "m3u8", "dav", "nov", "bik",
+            "jsonl", "yaml", "toml", "har", "plist", "mdb", "scel", "ris", "bib", "nex", "fasta", "phy", "dna", "gb", "grib", "nc", "fcpxml", "fcp7xml", "mol", "htmlz", "txtz", "chm", "dv", "mxf", "y4m", "ivf", "nut", "cavs", "usm", "m4s", "m3u8", "dav", "nov", "bik",
             "h265", "h264", "ac3", "caf", "mp2", "dss", "wv", "tta", "w64", "eac3", "ape", "tak", "dsf", "dff",
             "dts", "tar", "tgz", "tbz2", "txz", "tar7z", "tlz", "tzst", "gz", "bz2", "xz", "lz", "lzma", "zst", "jar", "zxp", "nupkg", "apks",
             "aab", "msix", "msi", "mcpack", "mcaddon", "mcworld", "mctemplate", "mrpack", "cab", "gerber",
@@ -121,7 +121,7 @@ public static class FormatFields
         // SRTM elevation tiles: read as images/GeoTIFFs, made for maps and GIS.
         (["hgt"], ["geo"]),
         // Sequence alignments and DNA sequences: phylogenetics and bioinformatics.
-        (["nex", "fasta", "phy", "dna", "gb"], ["science"]),
+        (["nex", "fasta", "phy", "dna", "gb", "grib", "nc"], ["science", "geo"]),
         // jamovi statistical data sets (statistics).
         (["omv"], ["science"]),
         // Chemical structure files (MDL MOL V2000).

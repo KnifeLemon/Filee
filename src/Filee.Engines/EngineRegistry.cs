@@ -70,6 +70,7 @@ public static class EngineRegistry
         new PdfTextConverter(),
         new PdfSlidesConverter(),
         new PdfTablesConverter(),
+        new Grib.GribToNetCdfConverter(),
         new DocumentTablesConverter(),
         new EmlConverter(),
         new P7mConverter(),
