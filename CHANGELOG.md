@@ -401,6 +401,9 @@ zh: 封面工具可更换或移除 MP3、M4A 和 FLAC 歌曲的封面图片，�
   keeps the source's pixel format where it supports it. A transparent WebM still loses its alpha, and an HDR video
   becomes an ordinary one unless **Video colour** is set to keep HDR.
 
+- **The video codec of a preset stays after saving** (by @cre8ive-marketing, #2611). After **Save**, a preset set to AV1
+  or HAP showed H.264 again (VP9 for WebM), and the next save kept that. A Live Photo set to HEVC did the same.
+
 ## 2.8.0
 
 <!-- update

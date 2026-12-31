@@ -765,7 +765,9 @@ public sealed partial class PresetEditorViewModel : ObservableObject
                 OnPropertyChanged();
                 return;
             }
-            if (value.Value == _videoCodecValue)
+            // This list and VideoCodecChoice share one value, and the hidden one shows H.264 for a codec it doesn't have.
+            // Its combo box writes that back when the editor opens, which isn't a choice (#2611).
+            if (value.Value == LivePhotoCodecChoice.Value)
                 return;
             _videoCodecValue = value.Value;
             OnPropertyChanged();
@@ -800,7 +802,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
                 OnPropertyChanged();
                 return;
             }
-            if (value.Value == _videoCodecValue)
+            if (value.Value == VideoCodecChoice.Value) // already shown: see LivePhotoCodecChoice
                 return;
             _videoCodecValue = value.Value;
             OnPropertyChanged();
