@@ -1048,6 +1048,10 @@
                      AutomationProperties.Name="{DynamicResource presets.pdf_footer}" />
           </Grid>
           <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource presets.pdf_margin_text_hint}" />
+          <TextBlock Classes="label" Margin="0,8,0,0" Text="{DynamicResource presets.pdf_bates}" />
+          <TextBox x:Name="PdfBatesNumber" Text="{Binding BatesNumber}" MaxLength="40" PlaceholderText="ABC-000001"
+                   AutomationProperties.Name="{DynamicResource presets.pdf_bates}" AutomationProperties.HelpText="{DynamicResource presets.pdf_bates_hint}" />
+          <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource presets.pdf_bates_hint}" />
         </StackPanel>
         <!-- PDF → PDF: annotations and form fields drawn into the pages (#2140) -->
         <StackPanel Spacing="2" IsVisible="{Binding ShowPdfFlatten}">

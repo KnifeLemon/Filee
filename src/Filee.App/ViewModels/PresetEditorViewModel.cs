@@ -293,6 +293,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         _footerLeft = _edit.Pdf.FooterLeft;
         _footerCenter = _edit.Pdf.FooterCenter;
         _footerRight = _edit.Pdf.FooterRight;
+        _batesNumber = _edit.Pdf.BatesNumber;
         _pdfPassword = _edit.Pdf.Password;
         _ocr = _edit.Pdf.Ocr;
         var ocrLanguages = OcrLanguages.Parse(_edit.Pdf.OcrLanguage).Select(l => OcrLanguageChoices.First(c => c.Value == l.Code)).ToList();
@@ -1111,6 +1112,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     [ObservableProperty] private string _footerLeft;
     [ObservableProperty] private string _footerCenter;
     [ObservableProperty] private string _footerRight;
+    [ObservableProperty] private string _batesNumber;
     [ObservableProperty] private string _pdfPassword;
 
     /// <summary>AES-256 readers use at most 127 UTF-8 bytes of a password: the box takes no more.</summary>
@@ -1889,6 +1891,8 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         pdf.FooterLeft = ShowPdfBuild ? FooterLeft.Trim() : "";
         pdf.FooterCenter = ShowPdfBuild ? FooterCenter.Trim() : "";
         pdf.FooterRight = ShowPdfBuild ? FooterRight.Trim() : "";
+        pdf.BatesNumber = ShowPdfBuild ? BatesNumber.Trim() : "";
+        pdf.BatesFirst = null;
         // PDF/A can't be encrypted, so the box is off while it is ticked.
         pdf.Password = ShowPdfBuild && !PdfA ? PdfPassword : "";
         pdf.PasswordLeftOut = false;

@@ -1481,6 +1481,8 @@
   "presets.pdf_header": "Header",
   "presets.pdf_footer": "Footer",
   "presets.pdf_margin_text_hint": "Diisi di setiap halaman: {page} (halaman), {pages} (jumlah halaman), {date} (tanggal), dan {file} (nama file).",
+  "presets.pdf_bates": "Nomor Bates: nomor pertama",
+  "presets.pdf_bates_hint": "Di kanan bawah setiap halaman, berurutan naik. Nomor berlanjut di semua PDF dalam satu proses. File lain tidak diberi nomor kecuali digabungkan menjadi satu PDF.",
   "presets.combine_pages_hint": "Menyusun semua halaman berurutan ke bawah dalam satu gambar utuh.\nHasil yang sangat panjang diskalakan ke batas format (JPG 65.500 px, WebP 16.383 px).",
   "presets.combine_pages": "Tumpuk halaman menjadi satu gambar panjang (saat PDF dikonversi)",
   "presets.trim_page_margins": "Potong area kosong di atas dan di bawah setiap halaman",

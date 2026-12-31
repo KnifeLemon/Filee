@@ -215,7 +215,7 @@ public sealed class PresetGalleryCheckTests
             "image.backdropLook.picture", "image.backdropLook.pictureLength", "image.backdropLook.pictureWritten",
             "image.frame", "image.frameCaption", "image.frameVideo", "image.targetSizeBytes", "image.watermark.logo",
             "image.watermark.logoName", "media.clip.music.path", "media.clip.music.songs[].path",
-            "media.dvd", "output.customFolder", "output.keepFoldersFrom", "pdf.jpegAboveWidth", "pdf.password"], leftOut.Order());
+            "media.dvd", "output.customFolder", "output.keepFoldersFrom", "pdf.batesFirst", "pdf.jpegAboveWidth", "pdf.password"], leftOut.Order());
     }
 
     /// <summary>The allow-list has every field of <paramref name="type"/>, but none inside a field it leaves out.</summary>
@@ -416,6 +416,7 @@ public sealed class PresetGalleryCheckTests
     [InlineData("pdf.watermark", "~/Documents", "text.personal_path")]
     [InlineData("pdf.watermark", "%USERPROFILE%", "text.personal_path")]
     [InlineData("pdf.watermark", "\\\\server\\share", "text.personal_path")]
+    [InlineData("pdf.batesNumber", "C:\\Users\\kim\\000001", "text.personal_path")]
     [InlineData("pdf.headerLeft", "C:\\Users\\kim\\stamp", "text.personal_path")]
     [InlineData("pdf.footerRight", "see www.example.com", "text.url")]
     [InlineData("name", "evil\u202Egpj.exe", "text.character")]

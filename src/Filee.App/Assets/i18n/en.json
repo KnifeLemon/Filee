@@ -1496,6 +1496,8 @@
   "presets.pdf_header": "Header",
   "presets.pdf_footer": "Footer",
   "presets.pdf_margin_text_hint": "Filled in on every page: {page}, {pages}, {date} and {file} (the file's name).",
+  "presets.pdf_bates": "Bates numbers: the first one",
+  "presets.pdf_bates_hint": "At the bottom right of every page, counting up. The numbers go on through all PDFs of a batch. Other files get none unless they are merged into one PDF.",
   "presets.combine_pages_hint": "Puts all pages one under another in a single image.\nVery long results are scaled to the format's limit (JPG 65,500 px, WebP 16,383 px).",
   "presets.combine_pages": "Stack the pages into one tall image (when a PDF is converted)",
   "presets.trim_page_margins": "Cut the blank space above and below each page",

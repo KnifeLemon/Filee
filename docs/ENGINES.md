@@ -1530,6 +1530,12 @@ wrote it (PDFsharp, rhwp, LibreOffice, Ghostscript …), and once on a merged PD
   drawn like the page number, 10 mm from the edges. `{page}`, `{pages}`, `{date}` (today, yyyy-MM-dd) and `{file}`
   (the source's name without its extension; a merged PDF's own name) are filled in. A text too wide for its part of the
   line (all, half or a third of it) is made smaller. Page numbers follow a footer in the centre on the same line.
+- **Bates numbers** (#2298, `BatesNumber`): the first number ("ABC-000001"), at the bottom right like a right footer and
+  after one on the same line. The digits at its end count and keep their width (`BatesNumbers`). `JobQueue` works out
+  every PDF's first number from the page counts (`IPdfFinisher.CountPages`: page range, split and sheets included)
+  before anything is converted, and keeps it in the job's own copy of the preset (`BatesFirst`). A file that fails
+  leaves its numbers free and gets them when it is converted again. Other files get none, unless they are merged. Each
+  drop into a watch folder starts at the first number again.
 - All go on the page as it is shown: centred in its crop box (the media box when it has none), the right way up
   for its `/Rotate`. The page is drawn on unturned and its `/Rotate` put back.
 - Text is drawn as glyph outlines (`Vector/GlyphOutlines.cs`, HarfBuzz shaping, shared with SVG text in PDFs). Any

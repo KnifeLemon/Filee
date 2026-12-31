@@ -301,6 +301,16 @@ public sealed class PdfSharpConverter : IConverter, IPdfMerger, IPdfFinisher, II
         : Task.Run(() => CompressAsync(step, progress, cancellationToken), cancellationToken);
 
     /// <summary>Watermark, page numbers and password (PdfFinishing).</summary>
+    public int CountPages(string path, PdfOptions options)
+    {
+        using var source = Open(path, PdfDocumentOpenMode.Import);
+        if (options.MakesSheets)
+            return PdfSheets.Count(PageRange.Ordered(options.PageRange, source.PageCount).Count, options);
+        return options.SplitPages
+            ? PageGroups.Of(options.PageRange, source.PageCount, options).Sum(group => group.Count)
+            : PageRange.Ordered(options.PageRange, source.PageCount).Count;
+    }
+
     public Task FinishAsync(string path, PdfOptions options, string fileName, CancellationToken cancellationToken) =>
         Task.Run(() => PdfFinishing.Finish(path, options, fileName, cancellationToken), cancellationToken);
 

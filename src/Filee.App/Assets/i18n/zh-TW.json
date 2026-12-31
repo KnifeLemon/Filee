@@ -1496,6 +1496,8 @@
   "presets.pdf_header": "頁首",
   "presets.pdf_footer": "頁尾",
   "presets.pdf_margin_text_hint": "每頁自動填入：{page}（頁碼）、{pages}（總頁數）、{date}（日期）、{file}（檔案名稱）。",
+  "presets.pdf_bates": "貝茨編號：起始編號",
+  "presets.pdf_bates_hint": "位於每頁右下角，依序遞增。編號在同一批的所有 PDF 中連續。其他檔案不編號，除非合併為一個 PDF。",
   "presets.combine_pages_hint": "把所有頁面上下相接，產生一張圖片。\n過長時會縮小到該格式的最大高度（JPG 65,500 像素，WebP 16,383 像素）。",
   "presets.combine_pages": "把所有頁面上下拼成一張長圖（轉換 PDF 時）",
   "presets.trim_page_margins": "裁掉每頁上下的空白",

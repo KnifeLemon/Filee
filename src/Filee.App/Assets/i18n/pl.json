@@ -1496,6 +1496,8 @@
   "presets.pdf_header": "Nagłówek",
   "presets.pdf_footer": "Stopka",
   "presets.pdf_margin_text_hint": "Wypełniane na każdej stronie: {page} (strona), {pages} (liczba stron), {date} (data) i {file} (nazwa pliku).",
+  "presets.pdf_bates": "Numery Batesa: pierwszy numer",
+  "presets.pdf_bates_hint": "W prawym dolnym rogu każdej strony, rosnąco. Numeracja biegnie dalej przez wszystkie pliki PDF w partii. Inne pliki nie są numerowane, chyba że zostaną scalone w jeden PDF.",
   "presets.combine_pages_hint": "Układa wszystkie strony jedna pod drugą w jednym obrazie.\nBardzo długie wyniki są skalowane do limitu formatu (JPG 65 500 px, WebP 16 383 px).",
   "presets.combine_pages": "Złóż strony w jeden wysoki obraz (przy konwersji PDF)",
   "presets.trim_page_margins": "Wytnij puste miejsce nad i pod każdą stroną",

@@ -1496,6 +1496,8 @@
   "presets.pdf_header": "머리글",
   "presets.pdf_footer": "바닥글",
   "presets.pdf_margin_text_hint": "쪽마다 채워져요: {page}(쪽), {pages}(전체 쪽), {date}(날짜), {file}(파일 이름).",
+  "presets.pdf_bates": "베이츠 번호: 첫 번호",
+  "presets.pdf_bates_hint": "모든 페이지의 오른쪽 아래에 차례로 들어갑니다. 함께 넣은 모든 PDF에 걸쳐 번호가 이어집니다. 다른 파일은 하나의 PDF로 병합할 때만 번호가 들어갑니다.",
   "presets.combine_pages_hint": "모든 페이지를 위아래로 이어 이미지 한 장으로 만들어요.\n너무 길면 형식의 최대 높이에 맞게 줄여요(JPG 65,500px, WebP 16,383px).",
   "presets.combine_pages": "모든 페이지를 세로로 이어 한 장으로 (PDF를 변환할 때)",
   "presets.trim_page_margins": "페이지마다 위아래 빈 여백 잘라내기",

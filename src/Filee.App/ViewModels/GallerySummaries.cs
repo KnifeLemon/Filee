@@ -105,6 +105,8 @@ internal static class GallerySummaries
                 if (texts.Any(text => text.Length > 0))
                     yield return $"{loc[part]}: “{string.Join(" · ", texts.Where(text => text.Length > 0))}”";
             }
+            if (pdf.BatesNumber.Length > 0)
+                yield return $"{loc["presets.pdf_bates"]}: “{pdf.BatesNumber}”";
         }
         if (pdf.PageRange.Length > 0)
             yield return loc.Format("gallery.option.pages", pdf.PageRange);

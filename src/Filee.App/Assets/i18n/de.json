@@ -1481,6 +1481,8 @@
   "presets.pdf_header": "Kopfzeile",
   "presets.pdf_footer": "Fußzeile",
   "presets.pdf_margin_text_hint": "Wird auf jeder Seite ersetzt: {page} (Seite), {pages} (Seitenzahl gesamt), {date} (Datum) und {file} (Dateiname).",
+  "presets.pdf_bates": "Bates-Nummern: die erste",
+  "presets.pdf_bates_hint": "Unten rechts auf jeder Seite, fortlaufend. Die Nummern laufen über alle PDFs eines Durchgangs weiter. Andere Dateien bekommen keine, außer sie werden zu einem PDF zusammengefügt.",
   "presets.combine_pages_hint": "Fügt alle Seiten untereinander zu einem Bild zusammen.\nSehr lange Ergebnisse werden auf die Formatgrenze skaliert (JPG 65.500 px, WebP 16.383 px).",
   "presets.combine_pages": "Seiten zu einem langen Bild zusammenfügen (bei PDF-Konvertierung)",
   "presets.trim_page_margins": "Leerraum oberhalb und unterhalb jeder Seite abschneiden",

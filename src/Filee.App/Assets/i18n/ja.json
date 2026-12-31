@@ -1481,6 +1481,8 @@
   "presets.pdf_header": "ヘッダー",
   "presets.pdf_footer": "フッター",
   "presets.pdf_margin_text_hint": "各ページで置き換わります: {page}（ページ）、{pages}（総ページ数）、{date}（日付）、{file}（ファイル名）。",
+  "presets.pdf_bates": "ベイツ番号: 最初の番号",
+  "presets.pdf_bates_hint": "各ページの右下に順番に入ります。まとめて変換するすべての PDF を通して番号が続きます。ほかのファイルには、1 つの PDF に結合する場合を除いて番号は入りません。",
   "presets.combine_pages_hint": "すべてのページを縦に並べて1枚の画像にします。\n長すぎる場合は形式の上限に合わせて縮小されます（JPG：65,500 px、WebP：16,383 px）。",
   "presets.combine_pages": "ページを縦に並べて1枚の画像にする（PDFを変換する場合）",
   "presets.trim_page_margins": "各ページの上下の余白を切り取る",

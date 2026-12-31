@@ -1196,6 +1196,8 @@ public class JobQueueTests
             return Task.CompletedTask;
         }
 
+        public int CountPages(string path, PdfOptions options) => 1;
+
         public Task FinishAsync(string path, PdfOptions options, string fileName, CancellationToken cancellationToken)
         {
             Events.Add("finish");

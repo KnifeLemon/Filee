@@ -1481,6 +1481,8 @@
   "presets.pdf_header": "Encabezado",
   "presets.pdf_footer": "Pie de página",
   "presets.pdf_margin_text_hint": "Se rellenan en cada página: {page} (página), {pages} (total de páginas), {date} (fecha) y {file} (nombre del archivo).",
+  "presets.pdf_bates": "Numeración Bates: el primer número",
+  "presets.pdf_bates_hint": "Abajo a la derecha en cada página, en orden ascendente. La numeración continúa en todos los PDF del lote. Los demás archivos no se numeran, salvo que se combinen en un solo PDF.",
   "presets.combine_pages_hint": "Pone todas las páginas una debajo de otra en una sola imagen.\nLos resultados muy largos se escalan al límite del formato (JPG 65 500 px, WebP 16 383 px).",
   "presets.combine_pages": "Apilar las páginas en una imagen alta (cuando se convierte un PDF)",
   "presets.trim_page_margins": "Recortar el espacio en blanco de arriba y abajo de cada página",

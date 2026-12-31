@@ -400,6 +400,9 @@ zh: 封面工具可更换或移除 MP3、M4A 和 FLAC 歌曲的封面图片，�
   with transparency, converted to NUT was written as 8-bit 4:2:0, losing bit depth, colour detail and alpha. FFV1 now
   keeps the source's pixel format where it supports it. A transparent WebM still loses its alpha, and an HDR video
   becomes an ordinary one unless **Video colour** is set to keep HDR.
+- **Bates numbers on PDFs** (by @cre8ive-marketing, #2298): give a PDF preset the first number, such as `ABC-000001`, and
+  every page gets its own at the bottom right. The numbers go on through all PDFs of a batch, and a file that fails
+  doesn't shift the others.
 
 ## 2.8.0
 
