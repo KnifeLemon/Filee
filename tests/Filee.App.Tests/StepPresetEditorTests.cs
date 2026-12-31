@@ -68,7 +68,13 @@ public class StepPresetEditorTests
             vm.Target = vm.Targets.Single(t => t.Value == target);
             Assert.True(vm.ShowStep);
         }
+        // Writing STEP: the note on what the file holds, and no mesh quality (nothing is meshed).
+        Assert.False(vm.ShowStepNote);
+        vm.Target = vm.Targets.Single(t => t.Value == "step");
+        Assert.True(vm.ShowStepNote);
+        Assert.False(vm.ShowStep);
         vm.Target = vm.Targets.Single(t => t.Value == "mp3");
+        Assert.False(vm.ShowStepNote);
         Assert.False(vm.ShowStep);
         Assert.True(vm.Apply());
         Assert.Equal(MeshQuality.Normal, preset.Model.MeshQuality);

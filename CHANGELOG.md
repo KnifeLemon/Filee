@@ -224,6 +224,10 @@ zh: 封面工具可更换或移除 MP3、M4A 和 FLAC 歌曲的封面图片，�
   PDF. Install Mayo under Settings → Engines on Windows x64, Windows 11 on ARM, or Linux x64 and ARM64.
   To use an existing copy, choose **Use my copy…** there. A preset's new **Mesh quality** sets how closely curves
   are followed. A STEP file that refers to other files is refused.
+- **3D models to STEP for CAD programs** (by @cre8ive-marketing, #793). STL, OBJ, 3MF, GLB and the other 3D models
+  save as a STEP file that CAD programs open, with the **STEP** preset in the palette. No extra download. A closed
+  part becomes a solid, one with holes a surface, in millimetres. The faces stay flat triangles, not curved surfaces
+  you can edit, and take about 1 KB each: a model with more than 500,000 triangles is refused.
 
 - **Booklets from a PDF** (by @cre8ive-marketing, #2298). In a **Pages per sheet** preset, the page order **Booklet**
   puts two pages side by side so that the sheets, printed on both sides and folded in the middle, read in order. Blank
