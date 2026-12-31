@@ -1691,6 +1691,9 @@ internal static class SettingsMigrations
                 .ToList();
             changed |= LearnExtensions(profiles, out _, embroideryExtensions);
         }
+        // v168: 3D camera photos (.mpo, .jps, #2057), JPEG inside, learn the images donut; custom claims stay put.
+        if (from < 168)
+            changed |= LearnExtensions(profiles, out _, ["mpo", "jps"]);
         return changed;
     }
 

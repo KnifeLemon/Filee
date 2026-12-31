@@ -401,6 +401,9 @@ zh: 封面工具可更换或移除 MP3、M4A 和 FLAC 歌曲的封面图片，�
   keeps the source's pixel format where it supports it. A transparent WebM still loses its alpha, and an HDR video
   becomes an ordinary one unless **Video colour** is set to keep HDR.
 
+- **3D camera photos (`.mpo`, `.jps`)** (by @cre8ive-marketing, #2057) open like JPG. An MPO, as Fujifilm and Nintendo 3DS
+  cameras save it, holds a photo for each eye: the first one is converted. A JPS keeps both eyes side by side.
+
 ## 2.8.0
 
 <!-- update
