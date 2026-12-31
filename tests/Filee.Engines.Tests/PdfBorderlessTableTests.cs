@@ -4,6 +4,7 @@
 using Filee.Core.Conversion;
 using Filee.Core.Presets;
 using Filee.Engines.Hwp.Hwpx;
+using UglyToad.PdfPig.Writer;
 using static Filee.Engines.Tests.DocxAssert;
 
 namespace Filee.Engines.Tests;
@@ -56,32 +57,49 @@ public class PdfBorderlessTableTests(EngineFixture fx) : IClassFixture<EngineFix
     }
 
     [Fact]
-    public async Task Horizontal_rules_only_keep_their_lines_and_right_aligned_numbers()
+    public async Task Horizontal_rules_only_keep_header_lines_and_right_aligned_numbers()
     {
         var pdf = new PdfBuilder().NewPage();
         var font = pdf.Font();
         pdf.Rule(50, 90, 545, 90);
-        pdf.Line("Description", 10, font, 50, 104);
-        pdf.Line("Amount", 10, font, 535 - pdf.Width("Amount", 10, font), 104);
+        pdf.Line("Item", 10, font, 50, 104);
+        pdf.Line("Qty", 10, font, 270, 104);
+        pdf.Line("Unit Price", 10, font, 390, 104);
+        pdf.Line("Subtotal", 10, font, 535 - pdf.Width("Subtotal", 10, font), 104);
         pdf.Rule(50, 114, 545, 114);
-        var rows = new[] { ("Paper stock", "1,234.50"), ("Binding", "88.00"), ("Delivery", "15.75") };
+        var rows = new[]
+        {
+            ("USB-C cable 1m", "3", "8.90", "26.70"),
+            ("Wireless mouse", "1", "24.50", "24.50"),
+            ("Mechanical keyboard", "2", "89.00", "178.00"),
+            ("Monitor stand", "1", "42.00", "42.00"),
+            ("HDMI adapter", "4", "12.30", "49.20"),
+        };
         for (var i = 0; i < rows.Length; i++)
         {
             var y = 132 + i * 20;
             pdf.Line(rows[i].Item1, 10, font, 50, y);
-            pdf.Line(rows[i].Item2, 10, font, 535 - pdf.Width(rows[i].Item2, 10, font), y);
+            Right(pdf, rows[i].Item2, 320, font, y);
+            Right(pdf, rows[i].Item3, 430, font, y);
+            Right(pdf, rows[i].Item4, 535, font, y);
         }
-        pdf.Rule(50, 178, 545, 178);
+        pdf.Rule(50, 218, 545, 218);
         var docx = await ToDocxAsync(pdf.Save(Path.Combine(fx.NewFolder(), "horizontal.pdf")));
         var table = Assert.Single(ReadBack(docx).Sections[0].Blocks.OfType<HTable>());
-        Assert.Equal(2, table.ColumnCount);
-        Assert.Equal(4, table.Rows.Count);
-        Assert.Contains("1,234.50", CellTexts(table));
+        Assert.Equal(4, table.ColumnCount);
+        Assert.Equal(6, table.Rows.Count);
+        var texts = CellTexts(table);
+        Assert.Contains("Item", texts);
+        Assert.Contains("USB-C cable 1m", texts);
+        Assert.Contains("178.00", texts);
         // The rows split by rules keep those horizontal lines in the Word table.
         Assert.Contains(table.Rows.SelectMany(r => r.Cells), c => c.Borders is { } b && (b.Top != HBorder.None || b.Bottom != HBorder.None));
         var numbers = table.Rows.Select(r => r.Cells.Last()).ToList();
         Assert.Contains(numbers, c => c.Blocks.OfType<HParagraph>().Any(p => p.Format.Align == HAlign.Right));
     }
+
+    private static void Right(PdfBuilder pdf, string text, double right, PdfDocumentBuilder.AddedFont font, double y) =>
+        pdf.Line(text, 10, font, right - pdf.Width(text, 10, font), y);
 
     [Fact]
     public async Task Whitespace_aligned_columns_with_chinese_text_become_a_word_table()
@@ -123,23 +141,30 @@ public class PdfBorderlessTableTests(EngineFixture fx) : IClassFixture<EngineFix
         var bold = pdf.Font(bold: true);
         pdf.Rule(50, 90, 545, 90);
         pdf.Line("Description", 10, bold, 50, 104);
-        pdf.Line("2026", 10, bold, 490, 104);
+        Right(pdf, "2025", 450, bold, 104);
+        Right(pdf, "2026", 545, bold, 104);
         pdf.Rule(50, 114, 545, 114);
         pdf.Line("Revenue", 10, bold, 50, 132);
         pdf.Line("Product sales", 10, regular, 70, 148);
-        pdf.Line("1,200.00", 10, regular, 490, 148);
-        pdf.Line("Services", 10, regular, 70, 164);
-        pdf.Line("300.00", 10, regular, 490, 164);
+        Right(pdf, "1,240", 450, regular, 148);
+        Right(pdf, "1,385", 545, regular, 148);
+        pdf.Line("Service income", 10, regular, 70, 164);
+        Right(pdf, "610", 450, regular, 164);
+        Right(pdf, "702", 545, regular, 164);
         pdf.Rule(50, 174, 545, 174);
         pdf.Line("Total revenue", 10, bold, 50, 190);
-        pdf.Line("1,500.00", 10, bold, 490, 190);
+        Right(pdf, "1,850", 450, bold, 190);
+        Right(pdf, "2,087", 545, bold, 190);
         pdf.Rule(50, 202, 545, 202);
         pdf.Rule(50, 204, 545, 204); // double rule under the total
         var docx = await ToDocxAsync(pdf.Save(Path.Combine(fx.NewFolder(), "financial.pdf")));
         var table = Assert.Single(ReadBack(docx).Sections[0].Blocks.OfType<HTable>());
-        Assert.Equal(2, table.ColumnCount);
-        Assert.Contains("Product sales", CellTexts(table));
-        Assert.Contains("1,500.00", CellTexts(table));
+        Assert.Equal(3, table.ColumnCount);
+        var texts = CellTexts(table);
+        Assert.Contains("Description", texts);
+        Assert.Contains("Product sales", texts);
+        Assert.Contains("1,240", texts);
+        Assert.Contains("1,385", texts);
     }
 
     [Fact]

@@ -28,9 +28,12 @@ internal sealed partial class PdfDocumentReader
     private const int MaxWordsPerCell = 5;
 
     /// <summary>Borderless tables found from the words left after ruled tables, with horizontal rules as row edges.</summary>
+
+
     private static List<RuledTable> BorderlessTables(List<Rule> rules, List<(PdfRectangle Bounds, string Color)> shades,
         List<TextWord> words)
     {
+
         var lines = new List<List<TextWord>>();
         foreach (var word in words.OrderByDescending(w => w.Baseline).ThenBy(w => w.Left))
         {
@@ -58,6 +61,7 @@ internal sealed partial class PdfDocumentReader
                     tables.Any(t => Overlaps(t.Bounds, table.Bounds)))
                     continue;
                 tables.Add(table);
+
                 var taken = table.Cells.SelectMany(c => c.Words).ToHashSet();
                 words.RemoveAll(taken.Contains);
             }
@@ -79,7 +83,13 @@ internal sealed partial class PdfDocumentReader
         var baselines = lines.Select(l => l[0].Baseline).ToList();
         var pitches = Enumerable.Range(0, lines.Count - 1).Select(i => Math.Abs(baselines[i] - baselines[i + 1])).ToList();
         var pitch = Median(pitches);
-        if (pitch < size * 0.9 || pitch > size * 4 || pitches.Any(p => p < pitch * 0.6 || p > pitch * 1.5))
+        // A header row can sit a little further from the body than the body's own line pitch, but an isolated title
+        // or note above or below the table is not part of it.
+        if (pitch < size * 0.9 || pitch > size * 4 || pitches.Any(p => p < pitch * 0.5 || p > pitch * 2.0))
+            return null;
+        if (pitches.Count >= 3 &&
+            (pitches[0] > Median(pitches.Skip(1)) * 1.8 ||
+             pitches[^1] > Median(pitches.Take(pitches.Count - 1)) * 1.8))
             return null;
 
         var left = allWords.Min(w => w.Left);
@@ -118,8 +128,16 @@ internal sealed partial class PdfDocumentReader
         var groups = new List<List<(double Center, double Left, double Right)>>();
         foreach (var gap in allGaps)
         {
-            var group = groups.FirstOrDefault(g => gap.Left <= g.Max(x => x.Right) + SeparatorTolerance &&
-                                                   gap.Right >= g.Min(x => x.Left) - SeparatorTolerance);
+            // Join only when the gap overlaps the group's common x-range; chaining through a single wide gap would
+            // otherwise fuse two neighbouring columns into one.
+            var group = groups.FirstOrDefault(g =>
+            {
+                var commonLeft = g.Max(x => x.Left);
+                var commonRight = g.Min(x => x.Right);
+                return commonLeft <= commonRight &&
+                       gap.Left <= commonRight + SeparatorTolerance &&
+                       gap.Right >= commonLeft - SeparatorTolerance;
+            });
             if (group is null)
                 groups.Add([gap]);
             else
@@ -131,11 +149,19 @@ internal sealed partial class PdfDocumentReader
         {
             if (group.Count < needed || group.Count < 3)
                 continue;
-            var x = TightEdge(group.Select(g => g.Right))
-                    ?? TightEdge(group.Select(g => g.Left))
-                    ?? Median(group.Select(g => g.Center));
-            if (x > left + 12 && x < right - 12)
-                separators.Add(x);
+            // The x-range where the gaps of every line overlap is clear of all words on both sides: its middle is
+            // the safest column boundary, including when a header is left-aligned above right-aligned numbers.
+            var commonLeft = group.Max(g => g.Left);
+            var commonRight = group.Min(g => g.Right);
+            double? x = commonRight - commonLeft >= MinColumnGap
+                ? (commonLeft + commonRight) / 2
+                : TightEdge(group.Select(g => g.Right))
+                  ?? TightEdge(group.Select(g => g.Left))
+                  ?? (group.Count(g => g.Right - g.Left >= Math.Max(25, 2.5 * size)) >= needed
+                      ? Median(group.Select(g => g.Center))
+                      : null);
+            if (x is { } edge && edge > left + 12 && edge < right - 12)
+                separators.Add(edge);
         }
         separators.Sort();
         var merged = new List<double>();
