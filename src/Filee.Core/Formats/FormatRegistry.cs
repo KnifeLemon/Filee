@@ -21,7 +21,8 @@ public static class FormatRegistry
         // Raster images
         new("png", "PNG", FormatCategory.Image, ["png", "png_large"]),
         // Insta360 .insp photos (#711) are JPEGs of both fisheye circles; stitching them needs Insta360's lens data.
-        new("jpg", "JPG", FormatCategory.Image, ["jpg", "jpeg", "jpe", "jfif", "jif", "insp", "jpg_large"]),
+        // 3D camera photos (#2057) are JPEGs too: .mpo holds one for each eye, of which the first is read, .jps both side by side.
+        new("jpg", "JPG", FormatCategory.Image, ["jpg", "jpeg", "jpe", "jfif", "jif", "insp", "mpo", "jps", "jpg_large"]),
         new("webp", "WEBP", FormatCategory.Image, ["webp"]),
         new("tiff", "TIFF", FormatCategory.Image, ["tiff", "tif"]),
         new("bmp", "BMP", FormatCategory.Image, ["bmp", "dib"]),
