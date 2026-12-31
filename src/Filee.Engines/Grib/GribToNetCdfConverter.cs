@@ -48,11 +48,12 @@ public sealed class GribToNetCdfConverter : IConverter
                 var latName = (hasCoords ? "latitude" : "y") + tag;
                 var lonName = (hasCoords ? "longitude" : "x") + tag;
                 var latDim = dimensions.Count;
-                dimensions.Add(new(latName, field.Nj));
+                dimensions.Add(new(field.PointGrid ? "point" + tag : latName, field.PointGrid ? field.Ni : field.Nj));
                 var lonDim = dimensions.Count;
-                dimensions.Add(new(lonName, field.Ni));
+                if (!field.PointGrid)
+                    dimensions.Add(new(lonName, field.Ni));
                 var dims = field.CoordinatesAre2D ? new[] { latDim, lonDim } : new[] { latDim };
-                var lonDims = field.CoordinatesAre2D ? new[] { latDim, lonDim } : new[] { lonDim };
+                var lonDims = field.CoordinatesAre2D ? new[] { latDim, lonDim } : new[] { field.PointGrid ? latDim : lonDim };
                 if (hasCoords)
                 {
                     var latVar = new NetCdfVariable(latName, dims, NetCdf3Writer.NcDouble, doubles: field.Latitude);
@@ -86,7 +87,8 @@ public sealed class GribToNetCdfConverter : IConverter
             {
                 var grid = grids.First(g => SameGrid(g.Field, field));
                 var name = UniqueName(usedNames, field.Parameter, field.Level, field.LevelUnits);
-                var variable = new NetCdfVariable(name, [grid.LatDim, grid.LonDim], NetCdf3Writer.NcFloat, floats: field.Values);
+                var varDims = field.PointGrid ? new[] { grid.LatDim } : new[] { grid.LatDim, grid.LonDim };
+                var variable = new NetCdfVariable(name, varDims, NetCdf3Writer.NcFloat, floats: field.Values);
                 variable.Attributes.Add(new("long_name", NetCdf3Writer.NcChar, Text: field.LongName));
                 variable.Attributes.Add(new("units", NetCdf3Writer.NcChar, Text: field.Units));
                 if (field.Latitude.Length > 0)

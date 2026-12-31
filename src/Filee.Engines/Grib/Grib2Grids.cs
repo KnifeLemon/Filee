@@ -3,13 +3,14 @@
 // with NaN in unused slots, matching CF's auxiliary 2D latitude/longitude convention.
 
 using System.Buffers.Binary;
+using System.Numerics;
 
 namespace Filee.Engines.Grib;
 
 internal sealed record GribGrid(
     int Ni, int Nj, double[] Latitudes, double[] Longitudes, int ScanMode,
     bool CoordinatesAre2D, string GridMappingName = "", List<NetCdfAttribute>? ProjectionAttributes = null,
-    int[]? RowWidths = null);
+    int[]? RowWidths = null, bool PointGrid = false);
 
 internal static class Grib2Grids
 {
@@ -28,6 +29,7 @@ internal static class Grib2Grids
             10 => Mercator(t),
             12 => TransverseMercator(t),
             140 => LambertAzimuthal(t),
+            150 => Healpix(t, numberOfDataPoints),
             _ => throw new InvalidDataException(
                 $"GRIB: grid template 3.{template} is not supported as a spatial grid."),
         };
@@ -510,6 +512,139 @@ internal static class Grib2Grids
             new("inverse_flattening", NetCdf3Writer.NcDouble, Number64: major / (major - minor)),
         ]);
     }
+
+    /// <summary>HEALPix equal-area spherical pixelization (template 3.150, ring or nested order).</summary>
+    private static GribGrid Healpix(ReadOnlySpan<byte> t, int numberOfDataPoints)
+    {
+        if (t.Length < 28)
+            throw new InvalidDataException("GRIB: truncated HEALPix grid template.");
+        var nside = U32(t, 17);
+        if (nside is < 1 or > 65536 || 12L * nside * nside != numberOfDataPoints)
+            throw new InvalidDataException("GRIB: invalid HEALPix Nside.");
+        var n = (int)nside;
+        var npix = 12 * n * n;
+        var lo = UnsignedMicro(t, 21) / 1e6;
+        var nested = t[26] == 1;
+        if (nested && (n & (n - 1)) != 0)
+            throw new InvalidDataException("GRIB: nested HEALPix requires a power-of-two Nside.");
+
+        var ny = 4 * n - 1;
+        var latByRing = new double[ny];
+        for (var r = 1; r < n; r++)
+        {
+            latByRing[r - 1] = 90 - RadToDeg * Math.Acos(1 - r * r / (3.0 * n * n));
+            latByRing[4 * n - 1 - r] = -latByRing[r - 1];
+        }
+        for (var r = n; r < 2 * n; r++)
+        {
+            latByRing[r - 1] = 90 - RadToDeg * Math.Acos((4.0 * n - 2 * r) / (3.0 * n));
+            latByRing[4 * n - 1 - r] = -latByRing[r - 1];
+        }
+        latByRing[2 * n - 1] = 0;
+
+        int[]? ringToNest = null;
+        if (nested)
+        {
+            ringToNest = new int[npix];
+            var k = BitOperations.TrailingZeroCount(n);
+            var ncap = n * (n - 1) * 2;
+            for (var r = 0; r < npix; r++)
+            {
+                int f, ring, nring, phiInRing, shift;
+                if (r < ncap)
+                {
+                    nring = (1 + IntSqrt(2 * r + 1)) >> 1;
+                    var phi = 1 + r - 2 * nring * (nring - 1);
+                    f = Div03(phi - 1, nring);
+                    ring = nring;
+                    phiInRing = phi;
+                    shift = 0;
+                }
+                else if (npix - ncap <= r)
+                {
+                    nring = (1 + IntSqrt(2 * npix - 2 * r - 1)) >> 1;
+                    var phi = 1 + r + 2 * nring * (nring - 1) + 4 * nring - npix;
+                    f = Div03(phi - 1, nring) + 8;
+                    ring = 4 * n - nring;
+                    phiInRing = phi;
+                    shift = 0;
+                }
+                else
+                {
+                    var ip = r - ncap;
+                    var tmp = ip >> (k + 2);
+                    nring = n;
+                    var phi = ip - tmp * 4 * n + 1;
+                    var ifm = 1 + ((phi - 1 - ((1 + tmp) >> 1)) >> k);
+                    var ifp = 1 + ((phi - 1 - ((1 - tmp + 2 * n) >> 1)) >> k);
+                    f = ifp == ifm ? (ifp | 4) : ifp < ifm ? ifp : ifm + 8;
+                    ring = tmp + n;
+                    phiInRing = phi;
+                    shift = ring & 1;
+                }
+                ringToNest[r] = NestIndex(f, ring, nring, phiInRing, shift, k, n);
+            }
+        }
+
+        var lat = new double[npix];
+        var lon = new double[npix];
+        var j = 0;
+        for (var i = 0; i < ny; i++)
+        {
+            var nj = HealpixRingLength(n, i);
+            var step = 360.0 / nj;
+            var start = i < n || 3 * n - 1 < i || ((i + n) & 1) != 0 ? step / 2 : 0;
+            for (var p = 0; p < nj; p++)
+            {
+                var index = ringToNest is null ? j : ringToNest[j];
+                lat[index] = latByRing[i];
+                lon[index] = Grib1Reader.NormalizeLongitude(lo + start + p * step);
+                j++;
+            }
+        }
+        return new GribGrid(npix, 1, lat, lon, 0, false, "latitude_longitude",
+            [new("grid_mapping_name", NetCdf3Writer.NcChar, Text: "healpix")], PointGrid: true);
+    }
+
+    private static int HealpixRingLength(int n, int i)
+    {
+        if (i < n) return 4 * (i + 1);
+        if (i < 3 * n) return 4 * n;
+        return HealpixRingLength(n, 4 * n - 2 - i);
+    }
+
+    private static int IntSqrt(int n) => (int)Math.Sqrt(n + 0.5);
+
+    private static int Div03(int a, int b)
+    {
+        var t = a >= b << 1 ? 1 : 0;
+        a -= t * (b << 1);
+        return (t << 1) + (a >= b ? 1 : 0);
+    }
+
+    private static int NestEncodeBits(int n)
+    {
+        ulong b = (uint)n;
+        b = (b ^ (b << 16)) & 0x0000_ffff_0000_ffffUL;
+        b = (b ^ (b << 8)) & 0x00ff_00ff_00ff_00ffUL;
+        b = (b ^ (b << 4)) & 0x0f0f_0f0f_0f0f_0f0fUL;
+        b = (b ^ (b << 2)) & 0x3333_3333_3333_3333UL;
+        b = (b ^ (b << 1)) & 0x5555_5555_5555_5555UL;
+        return (int)b;
+    }
+
+    private static int NestIndex(int f, int ring, int nring, int phi, int shift, int k, int nside)
+    {
+        var r = ((2 + (f >> 2)) << k) - ring - 1;
+        var p = 2 * phi - Pll(f) * nring - shift - 1;
+        if (p >= 2 * nside)
+            p -= 8 * nside;
+        var i = Math.Max(0, r + p) >> 1;
+        var jj = Math.Max(0, r - p) >> 1;
+        return (f << (2 * k)) + NestEncodeBits(i) + (NestEncodeBits(jj) << 1);
+    }
+
+    private static int Pll(int f) => new[] { 1, 3, 5, 7, 0, 2, 4, 6, 1, 3, 5, 7 }[f];
 
     private static GribGrid LambertAzimuthal(ReadOnlySpan<byte> t)
     {

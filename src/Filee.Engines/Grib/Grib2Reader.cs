@@ -31,6 +31,7 @@ internal sealed class GribField
     public double[] Latitude { get; init; } = [];
     public double[] Longitude { get; init; } = [];
     public bool CoordinatesAre2D { get; init; }
+    public bool PointGrid { get; init; }
     public string GridMappingName { get; init; } = "";
     public List<NetCdfAttribute>? ProjectionAttributes { get; init; }
     public bool NorthToSouth { get; init; }
@@ -343,6 +344,7 @@ internal static class Grib2Reader
                 Latitude = latitudes,
                 Longitude = longitudes,
                 CoordinatesAre2D = grid!.CoordinatesAre2D,
+                PointGrid = grid.PointGrid,
                 GridMappingName = grid.GridMappingName,
                 ProjectionAttributes = grid.ProjectionAttributes,
                 NorthToSouth = (scanMode & 0x40) == 0,
