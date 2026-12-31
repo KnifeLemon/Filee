@@ -1854,6 +1854,23 @@ public sealed class PdfOptions
     public bool HasMarginText =>
         !string.IsNullOrWhiteSpace(HeaderLeft + HeaderCenter + HeaderRight + FooterLeft + FooterCenter + FooterRight);
 
+    /// <summary>The most characters of <see cref="BatesNumber"/>.</summary>
+    public const int MaxBatesNumber = 40;
+
+    /// <summary>
+    /// The Bates number of the first page ("ABC-000001", see <see cref="BatesNumbers"/>), at the bottom right; empty for
+    /// none (#2298). It counts on through the PDFs of a batch, in the order they were added.
+    /// </summary>
+    public string BatesNumber { get; set; } = "";
+
+    /// <summary>
+    /// The first Bates number of each PDF of a batch, by its path: set on the job's own copy before anything is
+    /// converted, so a file that fails doesn't shift the others and keeps its number when it is converted again. There,
+    /// <see cref="BatesNumber"/> is the next one that is free.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, string>? BatesFirst { get; set; }
+
     /// <summary>
     /// A password the PDF opens with (AES-256); empty for none. Saved with the preset in the settings file, like the
     /// rest of it.
@@ -1867,11 +1884,11 @@ public sealed class PdfOptions
     public bool PasswordLeftOut { get; set; }
 
     /// <summary>
-    /// A PDF this preset writes is cleaned up, or gets a watermark, page numbers, a header, a footer or a password
+    /// A PDF this preset writes is cleaned up, or gets a watermark, page numbers, a header, a footer, Bates numbers or a password
     /// (<see cref="Conversion.IPdfFinisher"/>).
     /// </summary>
     [JsonIgnore]
-    public bool FinishesPdf => CleanUp || !string.IsNullOrWhiteSpace(Watermark) || PageNumbers || HasMarginText || Password.Length > 0 || PasswordLeftOut;
+    public bool FinishesPdf => CleanUp || !string.IsNullOrWhiteSpace(Watermark) || PageNumbers || HasMarginText || BatesNumber.Length > 0 || Password.Length > 0 || PasswordLeftOut;
 
     /// <summary>Formats text read from scans can go into (<see cref="Ocr"/>): those Filee writes from a PDF's text itself.</summary>
     public static readonly IReadOnlyList<string> OcrTargets = ["pdf", "docx", "txt", "md", "hwpx"];

@@ -1481,6 +1481,8 @@
   "presets.pdf_header": "Üst bilgi",
   "presets.pdf_footer": "Alt bilgi",
   "presets.pdf_margin_text_hint": "Her sayfada doldurulur: {page} (sayfa), {pages} (toplam sayfa), {date} (tarih) ve {file} (dosya adı).",
+  "presets.pdf_bates": "Bates numaraları: ilk numara",
+  "presets.pdf_bates_hint": "Her sayfanın sağ altında, artarak. Numaralar toplu işteki tüm PDF'ler boyunca devam eder. Diğer dosyalar tek bir PDF'de birleştirilmedikçe numara almaz.",
   "presets.combine_pages_hint": "Tüm sayfaları tek görselde alt alta yerleştirir.\nÇok uzun sonuçlar biçim sınırına küçültülür (JPG 65.500 px, WebP 16.383 px).",
   "presets.combine_pages": "Sayfaları tek uzun görselde birleştir (PDF dönüştürürken)",
   "presets.trim_page_margins": "Her sayfanın üst ve alt boşluklarını kırp",

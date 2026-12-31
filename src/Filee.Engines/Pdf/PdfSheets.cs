@@ -126,7 +126,7 @@ internal static class PdfSheets
             throw new InvalidOperationException("The PDF has no pages in the chosen range.");
 
         var booklet = options.SheetOrder == PdfSheetOrder.Booklet;
-        var perSheet = booklet ? 2 : Math.Clamp(options.PagesPerSheet, 2, 16);
+        var perSheet = PerSheet(options);
         int[] order = booklet ? Booklet(pages.Count) : [.. Enumerable.Range(0, pages.Count)];
         var sheet = SheetSize(options, perSheet, pages[0].Shown);
         var cells = Cells(sheet, options, perSheet);
@@ -151,6 +151,16 @@ internal static class PdfSheets
             progress?.Report(Math.Min(1, (first + perSheet) / (double)order.Length));
         }
         PdfSharpConverter.SaveDated(document, output);
+    }
+
+    private static int PerSheet(PdfOptions options) =>
+        options.SheetOrder == PdfSheetOrder.Booklet ? 2 : Math.Clamp(options.PagesPerSheet, 2, 16);
+
+    /// <summary>How many sheet sides <paramref name="pages"/> pages take.</summary>
+    internal static int Count(int pages, PdfOptions options)
+    {
+        var places = options.SheetOrder == PdfSheetOrder.Booklet ? Booklet(pages).Length : pages;
+        return (places + PerSheet(options) - 1) / PerSheet(options);
     }
 
     /// <summary>

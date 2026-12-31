@@ -183,6 +183,9 @@ public sealed partial class JobQueue : IAsyncDisposable
                     await RunCombinedAsync(job, workDir);
                 else
                 {
+                    // Before the recovery record, which keeps the numbers for a batch that is resumed.
+                    if (job.Preset.TargetFormat == "pdf" && job.Preset.Pdf.BatesNumber.Length > 0)
+                        await Task.Run(() => PlanBatesNumbers(job));
                     recovery ??= StartRecovery(job, planner);
                     await Parallel.ForEachAsync(
                         job.Files.Select((f, i) => (File: f, Index: i + 1)),
@@ -322,16 +325,62 @@ public sealed partial class JobQueue : IAsyncDisposable
     }
 
     /// <summary>Applies the preset's PDF finishing (<see cref="PdfOptions.FinishesPdf"/>) to the PDFs among <paramref name="outputs"/>.</summary>
-    private async Task FinishPdfsAsync(Preset preset, IReadOnlyList<string> outputs, string named, CancellationToken ct)
+    /// <param name="bates">The first Bates number of <paramref name="outputs"/>; empty for none.</param>
+    private async Task FinishPdfsAsync(Preset preset, IReadOnlyList<string> outputs, string named, string bates, CancellationToken ct)
     {
         // A retry from history whose preset (and so its password) is gone: no PDF without the password it was meant to have.
         if (preset.Pdf.PasswordLeftOut && preset.Pdf.Password.Length == 0)
             throw new ConversionRefusedException("error.pdf_password_gone");
         if (!preset.Pdf.FinishesPdf || _catalog.All.OfType<IPdfFinisher>().FirstOrDefault() is not { } finisher)
             return;
+        var options = preset.Clone().Pdf;
+        options.BatesNumber = bates;
+        if (!options.FinishesPdf)
+            return;
         foreach (var pdf in outputs.Where(o => FormatRegistry.Detect(o)?.Id == "pdf"))
-            await finisher.FinishAsync(pdf, preset.Pdf, Path.GetFileNameWithoutExtension(named), ct);
+        {
+            // Counted first: a password would lock it.
+            var next = bates.Length > 0 ? BatesNumbers.After(options.BatesNumber, finisher.CountPages(pdf, new PdfOptions())) : "";
+            await finisher.FinishAsync(pdf, options, Path.GetFileNameWithoutExtension(named), ct);
+            options.BatesNumber = next;
+        }
     }
+
+    /// <summary>
+    /// Gives every PDF of the job its first Bates number (<see cref="PdfOptions.BatesFirst"/>) from the page counts,
+    /// before any is converted. Files converted again keep the one they had.
+    /// </summary>
+    private void PlanBatesNumbers(ConversionJob job)
+    {
+        if (_catalog.All.OfType<IPdfFinisher>().FirstOrDefault() is not { } finisher)
+            return;
+        var pdf = job.Preset.Pdf;
+        var first = pdf.BatesFirst ??= [];
+        foreach (var file in job.Files.Where(f => IsPdf(f.SourcePath) && !first.ContainsKey(f.SourcePath)))
+        {
+            if (job.CancellationToken.IsCancellationRequested)
+                return;
+            try
+            {
+                var next = BatesNumbers.After(pdf.BatesNumber, finisher.CountPages(file.SourcePath, pdf));
+                first[file.SourcePath] = pdf.BatesNumber;
+                pdf.BatesNumber = next;
+            }
+            catch (Exception ex)
+            {
+                // Damaged or locked: it takes no numbers, and fails when it is converted.
+                _log.LogWarning(ex, "Counting the pages of {File} for its Bates numbers failed", file.SourcePath);
+            }
+        }
+    }
+
+    /// <summary>The first Bates number of a file's PDFs; empty for none: only PDFs are numbered, unless they are merged.</summary>
+    private static string BatesNumberOf(Preset preset, string source) =>
+        preset.Pdf.BatesNumber.Length == 0 || !IsPdf(source) ? ""
+        : preset.Pdf.BatesFirst?.GetValueOrDefault(source)
+          ?? throw new InvalidDataException("The pages of this PDF couldn't be counted, so it has no Bates numbers. Convert it again.");
+
+    private static bool IsPdf(string path) => FormatRegistry.Detect(path)?.Id == "pdf";
 
     /// <summary>
     /// Makes the PDFs among <paramref name="outputs"/> PDF/A when the preset asks for it (<see cref="DocumentOptions.PdfA"/>),
@@ -434,7 +483,7 @@ public sealed partial class JobQueue : IAsyncDisposable
             PdfMergePaper? paper = pdf.NormalizeMergePaper ? new(pdf.MergePaper, pdf.MergeOrientation) : null;
             await _pdfMerger!.MergeAsync(inputs, output, pdf.SourceBookmarks && !interleave, paper, job.CancellationToken);
             // Once for the merged PDF, so its pages are numbered through. PDFsharp wrote it, so it is no PDF/A yet.
-            await FinishPdfsAsync(job.Preset, [output], output, job.CancellationToken);
+            await FinishPdfsAsync(job.Preset, [output], output, job.Preset.Pdf.BatesNumber, job.CancellationToken);
             await ArchivePdfsAsync(job.Preset, [output], first, workDir, changed: true, job.CancellationToken);
         }
         catch (ConversionRefusedException ex)
@@ -1694,10 +1743,10 @@ public sealed partial class JobQueue : IAsyncDisposable
                 && CopyIfNotSmaller(file.SourcePath, inputs[0]);
             if (copiedSource)
                 file.NoticeKey = "notice.pdf_not_smaller";
-            // Watermark, page numbers, header, footer, password, then PDF/A: on every PDF this file became, from whichever engine.
+            // Watermark, page numbers, header, footer, Bates numbers, password, then PDF/A: on every PDF this file became, from whichever engine.
             if (finalOutput && runWith.TargetFormat == "pdf")
             {
-                await FinishPdfsAsync(runWith, inputs, file.SourcePath, ct);
+                await FinishPdfsAsync(runWith, inputs, file.SourcePath, BatesNumberOf(runWith, file.SourcePath), ct);
                 await ArchivePdfsAsync(runWith, inputs, file, workDir, changed: runWith.Pdf.FinishesPdf, ct);
             }
             // The size limit (#553): a result the engine couldn't fit (HEIC, a render, an animation) isn't handed over.

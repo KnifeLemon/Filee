@@ -289,6 +289,8 @@ internal static class SharedPresetRules
             ("footerLeft", new StringRule(PdfOptions.MaxMarginText)),
             ("footerCenter", new StringRule(PdfOptions.MaxMarginText)),
             ("footerRight", new StringRule(PdfOptions.MaxMarginText)),
+            ("batesNumber", new StringRule(PdfOptions.MaxBatesNumber)),
+            ("batesFirst", new LeftOutRule("set by the app on one batch, for the files on one's own computer")),
             ("password", new LeftOutRule("a password is never shared")),
             ("passwordLeftOut", Flag),
             ("ocr", Flag),

@@ -1480,6 +1480,8 @@
 "presets.pdf_header": "Intestazione",
 "presets.pdf_footer": "Piè di pagina",
 "presets.pdf_margin_text_hint": "Compilati su ogni pagina: {page} (pagina), {pages} (totale pagine), {date} (data) e {file} (nome del file).",
+"presets.pdf_bates": "Numerazione Bates: il primo numero",
+"presets.pdf_bates_hint": "In basso a destra su ogni pagina, in ordine crescente. La numerazione continua in tutti i PDF del gruppo. Gli altri file non vengono numerati, a meno che non siano uniti in un solo PDF.",
 "presets.combine_pages_hint": "Mette tutte le pagine una sotto l'altra in una sola immagine.\nI risultati molto lunghi vengono ridotti al limite del formato (JPG 65.500 px, WebP 16.383 px).",
 "presets.combine_pages": "Impila le pagine in un'unica immagine alta (quando si converte un PDF)",
 "presets.trim_page_margins": "Taglia lo spazio vuoto sopra e sotto ogni pagina",

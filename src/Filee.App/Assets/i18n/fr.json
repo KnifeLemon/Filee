@@ -1496,6 +1496,8 @@
   "presets.pdf_header": "En-tête",
   "presets.pdf_footer": "Pied de page",
   "presets.pdf_margin_text_hint": "Remplacés sur chaque page : {page} (page), {pages} (nombre de pages), {date} (date) et {file} (nom du fichier).",
+  "presets.pdf_bates": "Numérotation Bates : le premier numéro",
+  "presets.pdf_bates_hint": "En bas à droite de chaque page, en ordre croissant. La numérotation se poursuit sur tous les PDF du lot. Les autres fichiers ne sont pas numérotés, sauf s'ils sont fusionnés en un seul PDF.",
   "presets.combine_pages_hint": "Place toutes les pages les unes sous les autres dans une seule image.\nLes résultats très longs sont réduits à la limite du format (JPG 65 500 px, WebP 16 383 px).",
   "presets.combine_pages": "Empiler les pages en une seule image haute (lors de la conversion d'un PDF)",
   "presets.trim_page_margins": "Supprimer l'espace vide au-dessus et au-dessous de chaque page",

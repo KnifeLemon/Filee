@@ -80,6 +80,46 @@ public class PdfFinishingTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public async Task Bates_numbers_sit_at_the_bottom_right_of_every_page()
+    {
+        var job = await fx.ConvertAsync([BlankPdf(fx.NewFolder(), 2)],
+            new Preset { TargetFormat = "pdf", Pdf = { BatesNumber = "ABC-000001", Password = "secret" } });
+
+        Assert.True(job.State == JobState.Completed, string.Join("; ", job.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
+        for (var page = 0; page < 2; page++)
+        {
+            Assert.True(Marked(job.Outputs.Single(), page, 0.8, 0.94, 0.97, 0.98, "secret") > 5);
+            Assert.Equal(0, Marked(job.Outputs.Single(), page, 0, 0, 1, 0.9, "secret"));
+        }
+    }
+
+    /// <summary>The numbers a file is given are kept free before it is converted, so the count must be what comes out.</summary>
+    [Theory]
+    [InlineData("", 1, PdfSheetOrder.AcrossFirst, false, false)]
+    [InlineData("2-4, 7", 1, PdfSheetOrder.AcrossFirst, false, false)]
+    [InlineData("odd", 1, PdfSheetOrder.AcrossFirst, false, true)]
+    [InlineData("2-4, 7", 1, PdfSheetOrder.AcrossFirst, true, false)]
+    [InlineData("", 4, PdfSheetOrder.AcrossFirst, false, false)]
+    [InlineData("1-5", 2, PdfSheetOrder.Booklet, false, false)]
+    public async Task Counted_pages_are_the_pages_written(string range, int perSheet, PdfSheetOrder order, bool split, bool compress)
+    {
+        var preset = new Preset
+        {
+            TargetFormat = "pdf",
+            Pdf =
+            {
+                PageRange = range, PagesPerSheet = perSheet, SheetOrder = order, SplitPages = split,
+                Compression = compress ? PdfCompression.Ebook : PdfCompression.None,
+            },
+        };
+        var pdf = BlankPdf(fx.NewFolder(), 9);
+        var job = await fx.ConvertAsync([pdf], preset);
+
+        Assert.True(job.State == JobState.Completed, string.Join("; ", job.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
+        Assert.Equal(job.Outputs.Sum(PdfPageTools.PageCount), new PdfSharpConverter().CountPages(pdf, preset.Pdf));
+    }
+
+    [Fact]
     public async Task Long_header_texts_are_made_smaller_instead_of_running_into_each_other()
     {
         var text = new string('W', PdfOptions.MaxMarginText);

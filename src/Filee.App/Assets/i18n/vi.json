@@ -1496,6 +1496,8 @@
   "presets.pdf_header": "Đầu trang",
   "presets.pdf_footer": "Chân trang",
   "presets.pdf_margin_text_hint": "Được điền trên mỗi trang: {page} (trang), {pages} (tổng số trang), {date} (ngày) và {file} (tên tệp).",
+  "presets.pdf_bates": "Số Bates: số đầu tiên",
+  "presets.pdf_bates_hint": "Ở góc dưới bên phải mỗi trang, tăng dần. Số được đánh tiếp qua tất cả PDF trong một lượt. Các tệp khác không được đánh số, trừ khi được gộp thành một PDF.",
   "presets.combine_pages_hint": "Đặt mọi trang nối tiếp nhau từ trên xuống trong một ảnh duy nhất.\nKết quả quá dài được thu nhỏ theo giới hạn của định dạng (JPG 65.500 px, WebP 16.383 px).",
   "presets.combine_pages": "Xếp chồng các trang thành một ảnh dài (khi chuyển đổi PDF)",
   "presets.trim_page_margins": "Cắt khoảng trống phía trên và phía dưới mỗi trang",

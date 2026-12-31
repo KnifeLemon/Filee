@@ -1,5 +1,5 @@
 // The last touch on a PDF a preset writes (PdfOptions.FinishesPdf): a watermark across every page, page numbers at
-// the bottom, a header and a footer, and a password it opens with. Text is drawn as glyph outlines (GlyphOutlines, HarfBuzz), so any
+// the bottom, a header and a footer, Bates numbers, and a password it opens with. Text is drawn as glyph outlines (GlyphOutlines, HarfBuzz), so any
 // language works with the fonts on the PC and no font is embedded; the password encrypts with AES-256.
 // Runs after whichever engine made the PDF (JobQueue), once for a merged PDF.
 
@@ -22,8 +22,8 @@ internal static class PdfFinishing
     public const int MaxPasswordBytes = 127;
 
     /// <summary>
-    /// Rewrites <paramref name="path"/> cleaned up (PdfCleanUp), then with the watermark, page numbers, header, footer
-    /// and password <paramref name="options"/> ask for.
+    /// Rewrites <paramref name="path"/> cleaned up (PdfCleanUp), then with the watermark, page numbers, header, footer,
+    /// Bates numbers and password <paramref name="options"/> ask for.
     /// </summary>
     public static void Finish(string path, PdfOptions options, string fileName, CancellationToken ct)
     {
@@ -33,7 +33,7 @@ internal static class PdfFinishing
         if (options.CleanUp)
         {
             PdfCleanUp.Clean(path, options.RemoveSignatures, ct);
-            if (string.IsNullOrWhiteSpace(options.Watermark) && !options.PageNumbers && !options.HasMarginText && options.Password.Length == 0)
+            if (string.IsNullOrWhiteSpace(options.Watermark) && !options.PageNumbers && !options.HasMarginText && options.BatesNumber.Length == 0 && options.Password.Length == 0)
                 return;
         }
         var finished = path + ".finished";
@@ -53,9 +53,11 @@ internal static class PdfFinishing
                     var number = options.PageNumbers ? $"{i + 1} / {document.PageCount}" : "";
                     // Page numbers and a footer in the middle share its place.
                     var middle = string.Join("   ", new[] { Fill(options.FooterCenter), number }.Where(t => t.Length > 0));
+                    var bates = options.BatesNumber.Length > 0 ? BatesNumbers.After(options.BatesNumber, i) : "";
+                    var right = string.Join("   ", new[] { Fill(options.FooterRight), bates }.Where(t => t.Length > 0));
                     Stamp(document.Pages[i], glyphs, watermark,
                         [Fill(options.HeaderLeft), Fill(options.HeaderCenter), Fill(options.HeaderRight)],
-                        [Fill(options.FooterLeft), middle, Fill(options.FooterRight)]);
+                        [Fill(options.FooterLeft), middle, right]);
 
                     // The file's name last: what looks like a field in it stays as it is.
                     string Fill(string text) => text.Trim().Replace("{pages}", $"{document.PageCount}").Replace("{page}", $"{i + 1}")
