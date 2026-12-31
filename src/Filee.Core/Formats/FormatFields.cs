@@ -73,25 +73,29 @@ public static class FormatFields
             "azw3", "fb2", "cbz", "cbr", "cb7", "cbt", "cbc", "m4v", "mkv", "webm", "avi", "wmv", "mpg", "ts",
             "m2ts", "ogv", "m4b", "m4r", "aac", "flac", "ogg", "opus", "wma", "aiff", "weba", "mka", "qta", "7z", "rar",
             "dmg", "iso", "img", "alz", "egg", "split", "dxf", "srt", "vtt", "smi", "lrc",
-            "krc"
+            "krc", "sbv"
         ]),
         (FormatGrade.Specialist,
         [
             "jp2", "psd", "psb", "ppm", "icns", "qoi", "dds", "cur", "xpm", "xbm", "pam", "pfm", "miff", "dcm",
             "aseprite", "exr", "hdr", "dpx", "fits", "hgt", "xcf", "kra", "ora", "pdn", "pal", "gpl", "act", "raw", "eps", "ps", "ai", "cdr", "cgm", "plt", "dst", "jef", "pes", "fodg",
+            "10o", "101", "a100", "bro", "csd", "emb-dat", "dsb", "dsz", "emd", "exp", "exy", "fxy", "gt", "hus", "inb", "iqp",
+            "emb-jefplus", "emb-jpx", "ksm", "m3", "max", "mit", "new", "emb-pcd", "pcq", "pcm", "pcs", "pec", "phb", "phc",
+            "pmu", "pum", "sew", "sef", "shv", "emb-spx", "sst", "stc", "stx", "emb-tap", "tbf", "u01", "vip", "vp3", "vp4",
+            "xxx", "z01", "zhs", "zxy",
             "fodt", "fods", "fodp", "omv", "rst", "tex", "org", "adoc", "typ", "mediawiki", "dbk", "ipynb", "textile", "man",
-            "jsonl", "yaml", "toml", "har", "plist", "mdb", "scel", "ris", "nex", "fasta", "phy", "dna", "gb", "fcpxml", "fcp7xml", "mol", "htmlz", "txtz", "chm", "dv", "mxf", "y4m", "ivf", "nut", "cavs", "usm", "m4s", "m3u8", "dav", "nov", "bik",
+            "jsonl", "yaml", "toml", "har", "plist", "mdb", "scel", "ris", "bib", "nex", "fasta", "phy", "dna", "gb", "fcpxml", "fcp7xml", "mol", "htmlz", "txtz", "chm", "dv", "mxf", "y4m", "ivf", "nut", "cavs", "usm", "m4s", "m3u8", "dav", "nov", "bik",
             "h265", "h264", "ac3", "caf", "mp2", "dss", "wv", "tta", "w64", "eac3", "ape", "tak", "dsf", "dff",
             "dts", "tar", "tgz", "tbz2", "txz", "tar7z", "tlz", "tzst", "gz", "bz2", "xz", "lz", "lzma", "zst", "jar", "zxp", "nupkg", "apks",
             "aab", "msix", "msi", "mcpack", "mcaddon", "mcworld", "mctemplate", "mrpack", "cab", "gerber",
-            "cpio", "deb", "rpm", "dwg", "dwfx", "ttf", "otf", "ttc", "woff", "woff2", "ass", "ssa", "ttml", "scc", "sup", "glb", "gltf",
+            "cpio", "deb", "rpm", "dwg", "dwfx", "ttf", "otf", "ttc", "woff", "woff2", "ass", "ssa", "ttml", "scc", "sup", "idx", "glb", "gltf",
             "stl", "obj", "3mf", "ply", "fbx", "3ds", "step", "gcode", "geojson", "kml", "kmz", "gpx", "shp", "fit", "osm", "gpkg", "rtz", "xm", "it", "mid", "musicxml", "mxl", "aup4", "ani", "vtf", "blp", "gma", "vpk", "bsp", "mdl", "smd", "cue"
         ]),
         (FormatGrade.Legacy,
         [
             "mng", "pcx", "wbmp", "sgi", "ras", "pcd", "cal", "ilbm", "wmf", "dot", "wpd", "lwp", "sdw", "cwk", "mcw", "602", "psw",
             "xlt", "sdc", "sda", "mobi", "azw", "azw4", "prc", "lit", "lrf", "pdb", "pml", "rb", "snb", "tcr", "oeb",
-            "flv", "3gp", "3g2", "vob", "ifo", "mod", "rm", "swf", "wtv", "flc", "amr", "au", "voc", "mpc", "spx", "tz", "z",
+            "flv", "3gp", "3g2", "vob", "ifo", "mod", "rm", "swf", "wtv", "flc", "amr", "gsm", "au", "voc", "mpc", "spx", "tz", "z",
             "lha", "arj", "eot", "fon", "sub", "s3m"
         ]),
     ]);
@@ -100,7 +104,11 @@ public static class FormatFields
     private static readonly Dictionary<string, FormatField[]> Overlaps = BuildOverlaps(
     [
         // Layout, print, photo post-production, signs and embroidery.
-        (["psd", "psb", "exr", "hdr", "dpx", "xcf", "kra", "ora", "pdn", "raw", "eps", "ps", "ai", "cdr", "plt", "dst", "jef", "pes"], ["design"]),
+        (["psd", "psb", "exr", "hdr", "dpx", "xcf", "kra", "ora", "pdn", "raw", "eps", "ps", "ai", "cdr", "plt", "dst", "jef", "pes",
+          "10o", "101", "a100", "bro", "csd", "emb-dat", "dsb", "dsz", "emd", "exp", "exy", "fxy", "gt", "hus", "inb", "iqp",
+          "emb-jefplus", "emb-jpx", "ksm", "m3", "max", "mit", "new", "emb-pcd", "pcq", "pcm", "pcs", "pec", "phb", "phc",
+          "pmu", "pum", "sew", "sef", "shv", "emb-spx", "sst", "stc", "stx", "emb-tap", "tbf", "u01", "vip", "vp3", "vp4",
+          "xxx", "z01", "zhs", "zxy"], ["design"]),
         // Colour palettes: GIMP's and Photoshop's for design work; .pal also from retro games and their mods.
         (["gpl", "act"], ["design"]),
         (["pal"], ["design", "game"]),
@@ -130,11 +138,11 @@ public static class FormatFields
         // Sogou Pinyin cell dictionaries: word lists for Chinese input, made by people who write in Chinese.
         (["scel"], ["writing"]),
         // Lists of references: collected for papers, by researchers.
-        (["ris"], ["writing", "science"]),
+        (["ris", "bib"], ["writing", "science"]),
         // Broadcast and editing masters, editing timelines, broadcast audio and captions, fansub and delivery subtitles,
         // CCTV and raw streams.
         ([
-            "dv", "mxf", "y4m", "ivf", "nut", "cavs", "dav", "nov", "h265", "h264", "fcpxml", "fcp7xml", "ac3", "mp2", "eac3", "dts", "ass", "ssa", "ttml", "scc", "sup"
+            "dv", "mxf", "y4m", "ivf", "nut", "cavs", "dav", "nov", "h265", "h264", "fcpxml", "fcp7xml", "ac3", "mp2", "eac3", "dts", "ass", "ssa", "ttml", "scc", "sup", "idx"
         ], ["video-pro"]),
         // Lossless archiving, recorders, music notation (MIDI, MusicXML, MXL) and Audacity projects.
         (["dss", "wv", "tta", "w64", "ape", "tak", "dsf", "dff", "mid", "musicxml", "mxl", "aup4"], ["audio-pro"]),
@@ -154,7 +162,7 @@ public static class FormatFields
         ([
             "mng", "pcx", "wbmp", "sgi", "ras", "wmf", "dot", "wpd", "lwp", "sdw", "cwk", "mcw", "602", "psw", "xlt",
             "sdc", "sda", "mobi", "azw", "azw4", "prc", "lit", "lrf", "pdb", "pml", "rb", "snb", "tcr", "oeb", "flv",
-            "3gp", "3g2", "vob", "ifo", "mod", "rm", "swf", "wtv", "amr", "au", "voc", "spx", "tz", "z", "lha", "arj",
+            "3gp", "3g2", "vob", "ifo", "mod", "rm", "swf", "wtv", "amr", "gsm", "au", "voc", "spx", "tz", "z", "lha", "arj",
             "sub"
         ], ["legacy"]),
         // Kodak Photo CD.

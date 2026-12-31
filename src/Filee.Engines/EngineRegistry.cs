@@ -84,6 +84,7 @@ public static class EngineRegistry
         new WicImageConverter(),
         new WhisperConverter(loggers?.CreateLogger<WhisperConverter>()),
         new ExifToolConverter(),
+        new CoverEditorConverter(),
         new Upscale.UpscalerConverter(loggers?.CreateLogger<Upscale.UpscalerConverter>()),
         new FfmpegConverter(loggers?.CreateLogger<FfmpegConverter>()),
         new CadConverter(),

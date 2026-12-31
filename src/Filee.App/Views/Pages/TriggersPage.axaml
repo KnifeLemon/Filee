@@ -118,8 +118,10 @@
                   </StackPanel>
                 </c:ColumnsPanel>
 
-                <!-- Modifier keys, next to the mouse button or, for a keyboard shortcut, the key -->
-                <c:ColumnsPanel TopGap="10" MinColumnWidth="290" MaxColumns="2" ColumnSpacing="12" RowSpacing="10">
+                <!-- Modifier keys, next to the mouse button or, for a keyboard shortcut, the key. On macOS the
+                     longer names (⌃ Control, ⌥ Option, #2450) need a wider column to stay on one row: 362 with
+                     every key pressed in the Material You style, the widest look, and 8 to spare. -->
+                <c:ColumnsPanel TopGap="10" MinColumnWidth="{OnPlatform 290, macOS=370}" MaxColumns="2" ColumnSpacing="12" RowSpacing="10">
                   <StackPanel>
                     <TextBlock Classes="label" Text="{DynamicResource triggers.modifiers}" />
                     <WrapPanel Margin="0,0,0,-6">
@@ -128,6 +130,12 @@
                       <ToggleButton Content="Shift" IsChecked="{Binding Shift}" Margin="0,0,6,6" />
                       <ToggleButton Content="{Binding MetaLabel}" IsChecked="{Binding Meta}" Margin="0,0,6,6" />
                     </WrapPanel>
+                    <!-- macOS: a file dragged with ⌘ opens the donut, but its drop never arrives (#2449) -->
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="0,10,0,0" IsVisible="{Binding WarnsCmdDrop}">
+                      <PathIcon Width="13" Height="13" Margin="0,2,0,0" VerticalAlignment="Top" Data="{StaticResource Icon.Alert}"
+                                Foreground="{DynamicResource WarningBrush}" />
+                      <TextBlock Grid.Column="1" Classes="caption" TextWrapping="Wrap" Text="{DynamicResource triggers.cmd_drop_warning}" />
+                    </Grid>
                   </StackPanel>
 
                   <StackPanel IsVisible="{Binding UsesMouse}">

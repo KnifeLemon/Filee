@@ -197,6 +197,9 @@ app as its payload. Filee 1.x's installer was built with Inno Setup, which is no
 The GitHub Sponsors, Patreon, Ko-fi and PayPal names and logos are trademarks of their owners and are used only to link
 to each service.
 
+Sponsors' names and logos (`src/Filee.App/Assets/Sponsors`, such as OneMira's) belong to their owners. They are shown to
+credit the sponsor and aren't covered by Filee's license.
+
 ## Documentation theme examples
 
 The optional JSON recipes in `docs/themes/` adapt palette data from Catppuccin, Nord, Dracula and VS Code's classic

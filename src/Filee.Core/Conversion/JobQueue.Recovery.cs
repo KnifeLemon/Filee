@@ -173,11 +173,12 @@ public sealed partial class JobQueue
         }
     }
 
-    private async Task FinishRecoveryAsync(RecoveryRun recovery, bool finishedNormally)
+    private async Task FinishRecoveryAsync(RecoveryRun recovery, bool discard)
     {
         try
         {
-            if (!finishedNormally)
+            // A deliberate Cancel forgets the batch, just like Dismiss. An unexpected stop leaves the journal.
+            if (!discard)
                 await recovery.Journal.DisposeAsync();
             else
             {

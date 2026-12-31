@@ -72,11 +72,16 @@ namespace Filee.Core.Conversion;
 /// The edge lays an electronic invoice out as a page. It is used only for a file that is one (<see cref="IInvoiceCheck"/>):
 /// other files of the same format are data, and their routes don't know the edge.
 /// </param>
+/// <param name="Cover">
+/// The edge changes a sound file's cover picture in a copy of it, everything else left as it is
+/// (<see cref="Presets.Preset.CoverEdit"/>). It is never part of an ordinary route, and with
+/// <see cref="RoutePlanner.Plan"/> asking for it it is the whole route.
+/// </param>
 public readonly record struct ConversionEdge(
     string From, string To, int Cost = 10, bool ImageSourcesOnly = false, bool NotForImageSources = false,
     bool DirectOnly = false, bool FrameSequence = false, bool Unshaped = false, bool MotionPhoto = false, bool LivePhoto = false,
     bool Ocr = false, bool Caption = false, bool Translate = false, bool Metadata = false, bool Upscale = false,
-    IReadOnlyList<string>? Sources = null, bool Invoice = false);
+    IReadOnlyList<string>? Sources = null, bool Invoice = false, bool Cover = false);
 
 /// <summary>
 /// A conversion an engine refuses with a reason the user can act on, shown in their language (the file's
@@ -315,7 +320,11 @@ public interface IAudioCopyTarget
 /// <param name="PdfPath">The PDF path, possibly produced by conversion or OCR.</param>
 /// <param name="SourceName">The original source's basename, including its extension, without directories.</param>
 /// <param name="BlankPageAfter">Whether to put a blank page after this source in the merged PDF.</param>
-public sealed record PdfMergeInput(string PdfPath, string SourceName, bool BlankPageAfter = false);
+/// <param name="Backs">
+/// The backs of the pages merged so far, the last sheet first (#2298): each goes after its front. The merger refuses a
+/// source with another number of pages.
+/// </param>
+public sealed record PdfMergeInput(string PdfPath, string SourceName, bool BlankPageAfter = false, bool Backs = false);
 
 /// <summary>The paper size and orientation shared by every page of a merged PDF.</summary>
 /// <param name="Paper">The target paper, or the visible physical size of the first imported page.</param>
@@ -336,14 +345,14 @@ public interface IPdfMerger
 }
 
 /// <summary>
-/// Adds a watermark and page numbers to a finished PDF and locks it with a password
+/// Adds a watermark, page numbers, a header and a footer to a finished PDF and locks it with a password
 /// (<see cref="Presets.PdfOptions.FinishesPdf"/>). Implemented by the PDF engine; <see cref="JobQueue"/> runs it on
 /// every PDF a job writes, whichever engine made it, and on a merged PDF once, after merging.
 /// </summary>
 public interface IPdfFinisher
 {
-    /// <summary>Rewrites <paramref name="path"/> in place.</summary>
-    Task FinishAsync(string path, Presets.PdfOptions options, CancellationToken cancellationToken);
+    /// <summary>Rewrites <paramref name="path"/> in place; <paramref name="fileName"/> is what <c>{file}</c> in a header stands for.</summary>
+    Task FinishAsync(string path, Presets.PdfOptions options, string fileName, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -385,10 +394,11 @@ public interface ITiffMerger
 }
 
 /// <summary>
-/// Joins several videos or audio files into one, one after the other, turns pictures into one slideshow video, or
-/// encodes a numbered image sequence into one video ("Merge videos", "Merge audio", "Video from images", "Frames to
-/// video"). Implemented by the FFmpeg engine; <see cref="JobQueue"/> uses it for <see cref="Preset.JoinsIntoOneMedia"/>
-/// and <see cref="Preset.EncodesFrameSequence"/>.
+/// Joins several videos or audio files into one, one after the other, turns pictures into one slideshow video,
+/// encodes a numbered image sequence into one video, or combines one picture and one audio file into one video
+/// ("Merge videos", "Merge audio", "Video from images", "Frames to video", "Picture + audio to video").
+/// Implemented by the FFmpeg engine; <see cref="JobQueue"/> uses it for <see cref="Preset.JoinsIntoOneMedia"/>,
+/// <see cref="Preset.EncodesFrameSequence"/> and <see cref="Preset.CombinesPictureAndAudio"/>.
 /// </summary>
 public interface IMediaJoiner
 {
@@ -403,8 +413,9 @@ public interface IMediaJoiner
     /// <param name="format">Target format id, e.g. <c>"mp4"</c>, <c>"mov"</c>, <c>"mkv"</c>, <c>"webm"</c> or <c>"m4a"</c>.</param>
     /// <param name="preset">Options, e.g. <see cref="MediaOptions.SlideSeconds"/> or <see cref="MediaOptions.SequenceFrameRate"/>.</param>
     /// <param name="workDirectory">Scratch directory for intermediate files; deleted after the job.</param>
+    /// <param name="notice">Takes the i18n key of a remark on the result (<see cref="ConversionStep.Notice"/>).</param>
     Task JoinAsync(IReadOnlyList<string> inputPaths, string outputPath, string format, Preset preset,
-        string workDirectory, IProgress<double>? progress, CancellationToken cancellationToken);
+        string workDirectory, IProgress<double>? progress, CancellationToken cancellationToken, Action<string>? notice = null);
 }
 
 /// <summary>

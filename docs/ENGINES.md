@@ -7,13 +7,13 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 |---|---|---|
 | ImageMagick (Magick.NET) | built in (library) | JPG, PNG, WEBP, TIFF, BMP, GIF, ICO, AVIF, JPEG XL, JPEG 2000, PSD/PSB, TGA, PPM, MNG, QOI, DDS, PCX, CUR, XPM, XBM, WBMP, PAM, PFM, SGI, Sun Raster, MIFF, DPX ↔ each other, and **APNG** (Filee's own reader and writer); HEIC (written with FFmpeg), camera RAW (LibRaw), DICOM (uncompressed ones by Filee's own reader), **FITS** (Filee's own reader; TIFF at the file's own depth by Filee's own writer), **SRTM elevation tiles (`.hgt`)** (Filee's own reader; signed 16-bit GeoTIFF by Filee's own writer), **CALS raster (`.cal`, `.cals`)** (Filee's own Type 1 reader wrapping CCITT Group 4 into TIFF), Photo CD, OpenEXR, Radiance HDR, EMF/WMF (Windows), the photo of an iPhone LIVP, the merged picture of a Krita KRA or an OpenRaster ORA, a **Paint.NET PDN** (Filee's own reader and writer: layers merged as Paint.NET shows them, or kept between PDN and PSD/PSB), a **GIMP XCF** (Filee's own reader and writer: layers merged as GIMP shows them, or kept between XCF, PDN and PSD/PSB), a **Valve Texture VTF** (Filee's own reader and writer, for the Source engine and Garry's Mod), a **Blizzard Texture BLP** (Filee's own reader, for Warcraft III and World of Warcraft), **IFF ILBM / PBM** (`.lbm`, `.ilbm`, `.iff`; Filee's own reader, for Deluxe Paint on Amiga and MS-DOS), **Aseprite sprites (`.aseprite`)** (Filee's own reader: RGBA, grayscale or indexed pixels; layers and groups with their blend modes and opacity; cels clipped to the canvas; frame durations kept for GIF and other animated formats), the icon of a Windows program or library (EXE, DLL) and a Windows **animated cursor** (ANI, Filee's own reader) read |
 | Windows Imaging Component | part of Windows (Windows only) | **JPEG XR** (JXR, WDP, HDP; HDR screenshots of Windows) → the images ImageMagick writes, and PDF, ICNS, HEIC and SVG through PNG; HDR tone-mapped to SDR |
-| Vector graphics | built in (Svg.Skia, SkiaSharp, ACadSharp) | **SVG/SVGZ → PDF (vector) and images**, SVG ↔ SVGZ, **SVG → DXF** (→ DWG with the CAD engine), **raster images → SVG (tracing)**, PDF-compatible AI/AIT → PDF, **HP-GL / HP-GL/2 plot files (PLT) → SVG**, PDF and images (pen moves, packed PE polylines, arcs and filled polygons; text labels are not drawn), **Tajima DST, Janome JEF and Brother PES embroidery → SVG** (stitches shaded like thread and DST sequins as discs, or plain lines above 5,000 stitches, a sequin counting as 8, and for DXF / DWG; DST has no thread colours, so a palette colour per thread, JEF and PES in their threads' Janome and Brother chart colours; → PNG, JPG, PDF from there) **and into each other** (Filee's own writers: each thread in the nearest chart colour, a JEF centred in its hoop; DST loses the colours, and its sequins aren't written to JEF or PES), **Obsidian boards (JSON Canvas `.canvas`) → SVG** (→ PDF, PNG, … from there) **and Markdown** (→ DOCX, HTML, TXT, … from there), **Excalidraw drawings (`.excalidraw`) → SVG** (→ PDF, PNG, … from there), **XMind mind maps (`.xmind`) → SVG** (laid out by Filee itself, sheets stacked; → PNG, JPG, DXF, … from there) **and multi-page PDF** (one sheet per page), **draw.io diagrams (`.drawio`, `.dio`) → SVG** (the first page with something on it; → PNG, JPG, DXF, … from there) **and multi-page PDF**, **MOL chemical structures (V2000 `.mol`) → PNG, SVG** (→ PDF, JPG, … from there), **Gerber PCB layers → SVG** (RS-274X / X2, see [below](#gerber-pcb-layers); → PDF, PNG, DXF from there) |
+| Vector graphics | built in (Svg.Skia, SkiaSharp, ACadSharp) | **SVG/SVGZ → PDF (vector) and images**, SVG ↔ SVGZ, **SVG → DXF** (→ DWG with the CAD engine), **raster images → SVG (tracing)**, PDF-compatible AI/AIT → PDF, **HP-GL / HP-GL/2 plot files (PLT) → SVG**, PDF and images (pen moves, packed PE polylines, arcs and filled polygons; text labels are not drawn), **52 machine embroidery formats (including Tajima DST, Janome JEF, Brother PES, Melco EXP, Pfaff VP3, Husqvarna Viking HUS, Brother PEC, Singer XXX and Janome SEW) → SVG** (stitches shaded like thread and DST sequins as discs, or plain lines above 5,000 stitches, a sequin counting as 8, and for DXF / DWG; DST has no thread colours, so a palette colour per thread, JEF and PES in their threads' Janome and Brother chart colours; → PNG, JPG, PDF from there) **and into each other** (Filee's own readers and writers: each thread in the nearest chart colour, a JEF centred in its hoop; DST loses the colours, and its sequins aren't written to JEF or PES; nine popular targets sit in the Embroidery folder, and a target equal to every selected file's own format is left out of the donut), **Obsidian boards (JSON Canvas `.canvas`) → SVG** (→ PDF, PNG, … from there) **and Markdown** (→ DOCX, HTML, TXT, … from there), **Excalidraw drawings (`.excalidraw`) → SVG** (→ PDF, PNG, … from there), **XMind mind maps (`.xmind`) → SVG** (laid out by Filee itself, sheets stacked; → PNG, JPG, DXF, … from there) **and multi-page PDF** (one sheet per page), **draw.io diagrams (`.drawio`, `.dio`) → SVG** (the first page with something on it; → PNG, JPG, DXF, … from there) **and multi-page PDF**, **MOL chemical structures (V2000 `.mol`) → PNG, SVG** (→ PDF, JPG, … from there), **Gerber PCB layers → SVG** (RS-274X / X2, see [below](#gerber-pcb-layers); → PDF, PNG, DXF from there) |
 | ICNS | built in | images → ICNS (16–1024 px), ICNS → images |
 | XPS reader | built in (SkiaSharp) | **XPS and OpenXPS → PDF** (vector, text kept as text; → images through PDFium), see [below](#xps-reader) |
 | PDFsharp | built in (library) | images → PDF (CMYK pictures stay CMYK; CALS raster embeds its CCITT Group 4 stream directly), merge, split, page ranges, page organising, lossless rotate and crop-box edits, pages per sheet (N-up), spreadsheet print-studio assembly, **compression** (smaller PDFs, see below), PDFs without their metadata |
 | PDFium | built in (library) | PDF → images (multi-page TIFF/GIF supported); CMYK pages → CMYK JPG/TIFF through Ghostscript when it is installed |
 | Unhwp | built in (library) | HWP/HWPX → TXT, Markdown, HTML (pictures in a `<name>_files` folder next to the Markdown, embedded in the HTML) |
-| Text & Markdown (Markdig) | built in (library) | **Markdown → HTML, TXT**; **TXT, LOG, CXLOG, PY, PAC, BAT, CMD, COMMAND, LUA, CSS, PS1, SQL, AHK, INI, RSC, C, H, CPP, CC, CXX, HPP, HH, HXX, CS, DART, HQL, DBML, JAVA, INO, PDE, JSP, JSX, TSX, VBS, PATCH, DIFF → UTF-8 TXT**, preserving source text without running scripts (and → PDF / DOCX through the HWPX writer, rhwp or LibreOffice) |
+| Text & Markdown (Markdig) | built in (library) | **Markdown → HTML, TXT**; **TXT, LOG, CXLOG, PY, PAC, BAT, CMD, COMMAND, LUA, CSS, PS1, SQL, AHK, INI, RSC, C, H, CPP, CC, CXX, HPP, HH, HXX, CS, DART, HQL, DBML, JAVA, INO, PDE, JSP, JSX, TSX, VBS, PATCH, DIFF, XSR → UTF-8 TXT**, preserving source text without running scripts (and → PDF / DOCX through the HWPX writer, rhwp or LibreOffice) |
 | Spreadsheets (ExcelDataReader for XLS and XLSB) | built in (library) | **XLSX, XLS, XLSB, ODS, CSV, TSV, OMV (jamovi, read only) → XLSX, ODS, CSV, TSV** (one CSV / TSV per sheet) |
 | Office Open XML | built in | **DOCM / DOTX / DOTM ↔ DOCX, XLSM / XLTX ↔ XLSX, PPTM / POTX / POTM / PPSX / PPSM ↔ PPTX** (macros removed for macro-free types) |
 | Fonts | built in | **TTF, OTF, WOFF, WOFF2, EOT ↔ each other**; **FON (NE monochrome FNT v2/v3, supported single-byte charsets) and TTC / OTC collections → TTF, OTF, WOFF, WOFF2, EOT only**; CFF (PostScript) outlines become TrueType for TTF and EOT |
@@ -26,15 +26,16 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | E-mail | built in (MimeKit, MsgReader) | **EML, Outlook MSG → HTML** (headers + body, inline pictures), **TXT**, **ZIP** (the attachments); **MSG → EML**; **Outlook PST → ZIP / folder** (one EML per message, in its PST folders); **MHTML → HTML** (the saved page in one file, pictures inlined; on to PDF, DOCX, HWPX, TXT, Markdown, EPUB from there) |
 | Signed files | built in (System.Security.Cryptography.Pkcs) | **P7M → the signed file inside** (CMS / PKCS #7, CAdES: Italian e-invoices `*.xml.p7m`, signed PDFs `*.pdf.p7m`), then on from its format (P7M → PDF → JPG); the signature isn't checked |
 | HLS playlists | built in | **M3U8 → TS or MP4** (local, unencrypted HLS playlists whose MPEG-TS or fragmented MP4 segments sit in the same folder), joined by byte-concatenation without FFmpeg, then converted on through FFmpeg's video/audio routes |
-| Data | built in (System.Text.Json, YamlDotNet, Tomlyn, System.Xml) | **JSON, JSON Lines, YAML, TOML, XML, CSV ↔ each other** (CSV for tables); **vCard, iCalendar ↔ CSV**; **RIS references (.ris) → CSV**; **electronic invoices (UBL, CII `.xml`) → CSV, and a page for Word, PDF, HTML …**; **property lists (.plist, XML and binary) → each of them and TXT**; **Access Jet 4 databases (.mdb) → JSON**; **Sogou Pinyin dictionaries (.scel) → TXT, Rime YAML**; **NEXUS, FASTA, PHYLIP sequence alignments ↔ each other**; **SnapGene DNA (.dna) → FASTA, GenBank (.gb)**; FreeMASTER oscilloscope TXT → CSV; spreadsheets, contacts and events reach JSON / YAML / TOML / XML through CSV |
+| Data | built in (System.Text.Json, YamlDotNet, Tomlyn, System.Xml) | **JSON, JSON Lines, YAML, TOML, XML, CSV ↔ each other** (CSV for tables); **vCard, iCalendar ↔ CSV**; **RIS and BibTeX references (.ris, .bib) → CSV**; **electronic invoices (UBL, CII `.xml`) → CSV, and a page for Word, PDF, HTML …**; **property lists (.plist, XML and binary) → each of them and TXT**; **Access Jet 4 databases (.mdb) → JSON**; **Sogou Pinyin dictionaries (.scel) → TXT, Rime YAML**; **NEXUS, FASTA, PHYLIP sequence alignments ↔ each other**; **SnapGene DNA (.dna) → FASTA, GenBank (.gb)**; FreeMASTER oscilloscope TXT → CSV; spreadsheets, contacts and events reach JSON / YAML / TOML / XML through CSV |
 | Final Cut Pro XML | built in | **Final Cut Pro X timelines (`.fcpxml`, 1.6–1.11) → Final Cut Pro 7 XML (`.xml`, `<xmeml version="4">`)** for Adobe Premiere Pro and DaVinci Resolve: sequence frame rate and timecode, spine clips, gaps, connected clips on higher video / extra audio tracks, synchronized clips (`sync-clip`) with their video and separate sound trimmed to the sync clip's window, disabled clips, stereo audio tracks linked to picture; clips with only their picture or only their sound on (`srcEnable`), the picked clip of an audition; transitions become cuts, speed changes stay normal speed, and the first project sequence is converted. Titles, generators and multicam (`mc-clip`) are left out, with a notice; clips connected to a title or a multicam clip are kept |
 | **E-books** | built in | **EPUB, MOBI/AZW/AZW3/PRC, FB2, HTMLZ, TXTZ → EPUB, HWPX (→ PDF), TXT, HTML, Markdown, FB2, HTMLZ, TXTZ**; HTML, Markdown, TXT, DOCX → EPUB/FB2/HTMLZ/TXTZ; HTML → TXT; comics CBZ/CBR/CB7/CBT/CBC → PDF, EPUB, CBZ; PDF → CBZ; ZIP → CBZ, RAR → CBR (copied as they are); AZW4 → PDF; **EPUB ↔ KEPUB** (Kobo) |
 | CAD (ACadSharp + built-in renderer) | built in (library) | **DWG ↔ DXF**; DWG/DXF → **PDF** (vector), **SVG**, PNG, JPG, WEBP, TIFF, BMP, GIF, ICO, AVIF |
 | G-code | built in | **G-code (3D printers, CNC machines) → PDF** (vector), **SVG**, PNG, JPG, WEBP, TIFF, …: the toolpath from above or isometric, or the preview the slicer saved in the file |
-| **Subtitles** | built in | **SRT, ASS/SSA, WebVTT, SAMI (SMI), LRC, KuGou KRC, TTML, MicroDVD, SCC → SRT, ASS, WebVTT, SAMI, LRC, TTML, MicroDVD, TXT**, always UTF-8 (Korean CP949 / EUC-KR files read correctly); **Blu-ray picture subtitles (`.sup`)** read by Filee's own PGS reader, and **the subtitles of a DVD image or folder (`.iso`, `.ifo`)** by its DVD subpicture reader, text recognized with Tesseract or Apple Vision (see *Text recognition (OCR)*) |
+| **Subtitles** | built in | **SRT, YouTube SBV, ASS/SSA, WebVTT, SAMI (SMI), LRC, KuGou KRC, TTML, MicroDVD, SCC → SRT, ASS, WebVTT, SAMI, LRC, TTML, MicroDVD, TXT**, always UTF-8 (Korean CP949 / EUC-KR files read correctly); **Blu-ray picture subtitles (`.sup`)** read by Filee's own PGS reader, and **the subtitles of a DVD image or folder (`.iso`, `.ifo`) or a DVD rip (VobSub, `.idx` with its `.sub`)** by its DVD subpicture reader, text recognized with Tesseract or Apple Vision (see *Text recognition (OCR)*) |
 | Color palettes | built in | **PAL (RIFF, JASC-PAL or a raw 768-byte palette), GIMP GPL, Adobe ACT → GPL, ACT**, a list of HEX codes (**TXT, JSON**) or a **swatch (SVG**; → PNG, JPG, PDF from there), see [below](#color-palettes-pal-gpl-act) |
 | **MIDI** | built in | **Standard MIDI files (`.mid`, `.midi`, format 0 and 1, or RIFF RMID) → MusicXML 4.0 partwise (`.musicxml`); MusicXML (`.musicxml`) and compressed MusicXML (`.mxl`) → Standard MIDI format 1 (`.mid`)**, see [below](#midi--musicxml--mxl) |
 | **Audacity projects** | built in | **Audacity 3 and 4 projects (`.aup3`, `.aup4`) → 32-bit float WAV**, then FFmpeg to the other audio formats, see [below](#audacity-projects) |
+| **Cover editor** | built in (ImageMagick for pictures) | **the Cover art tool**: adds, replaces or removes the embedded cover picture of **MP3, M4A and FLAC** files directly in their tags (ID3v2.2–2.4 `APIC`/`PIC`, M4A `covr` with `stco`/`co64` offsets shifted, FLAC `PICTURE` blocks) without FFmpeg, keeping every other tag, lyrics, chapters and the sound untouched (see ARCHITECTURE.md, *Cover art tool*) |
 | 3D models (SharpGLTF for glTF) | built in (library) | **GLB, glTF, STL, OBJ (+ MTL), 3MF, PLY ↔ each other**; FBX, 3DS → each of them; → PNG, JPG, … (an isometric preview) |
 | Pictures to 3D relief | built in | **PNG, JPG, WEBP, … (every picture ImageMagick reads) → GLB, glTF, STL, OBJ, 3MF, PLY**: a relief, brighter areas higher |
 | **Geospatial vector data** | built in | **GeoJSON, KML, KMZ, GPX, RTZ, Shapefile ↔ each other and CSV** (longitude / latitude or WKT); Garmin FIT (activities), OpenStreetMap XML (`.osm`) and OGC GeoPackage vector tables (`.gpkg`), all read only, → each of them and CSV; projected Shapefiles and GeoPackages (UTM, Web Mercator, Lambert, Albers) are converted to WGS 84; through CSV to XLSX, JSON, … (see below) |
@@ -43,7 +44,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | LibreOffice + H2Orestart + Java | **optional download** (~420 MB, 1.3 GB on disk) | older and rare formats only: DOC, XLS, PPT, RTF and OpenDocument → PDF and to each other, output as DOCX/ODT/ODS/ODP; HWP/HWPX → DOCX/ODT; read-only formats (see below) → PDF and their kind's editable formats; FODT, OpenDocument templates (OTT, OTS, OTP) and XLT out; SVG → EMF/WMF/ODG, a PDF page → SVG |
 | Pandoc | **optional download** (~42 MB, 240 MB on disk) | Markdown ↔ DOCX/ODT/RTF, DOCX/ODT/HTML/RTF → Markdown, HTML ↔ DOCX/ODT, markup languages (reStructuredText, LaTeX, Org, AsciiDoc, Typst, MediaWiki, DocBook, Jupyter, Textile, man, OPML) ↔ Markdown/HTML/DOCX/ODT and each other (and → RTF, EPUB, TXT), Markdown and markup → PPTX slides |
 | Ghostscript | **optional download** (~20 MB, 31 MB on disk) | EPS/PS → PDF, PDF → EPS/PS, PostScript-based AI/AIT → PDF (images through PDF and PDFium); smaller PDFs when a preset asks for it; PDF/A-2b for PDF/A presets; gray PDFs for the Grayscale preset; renders CMYK PDF/AI pages for CMYK JPG/TIFF |
-| Tesseract | **optional download** (~50 MB, 160 MB on disk; each language 0.4–10 MB when first used) | **text recognition (OCR)**: scans and pictures → searchable PDF, and their text into DOCX, TXT, Markdown and HWPX ("Recognize text" in the preset, see below); **Blu-ray (`.sup`) and DVD (`.iso`, `.ifo`) picture subtitles, and a video's (MKV, TS …), → SRT, ASS, WebVTT, … and TXT** |
+| Tesseract | **optional download** (~50 MB, 160 MB on disk; each language 0.4–10 MB when first used) | **text recognition (OCR)**: scans and pictures → searchable PDF, and their text into DOCX, TXT, Markdown and HWPX ("Recognize text" in the preset, see below); **Blu-ray (`.sup`) and DVD (`.iso`, `.ifo`, `.idx`) picture subtitles, and a video's (MKV, TS …), → SRT, ASS, WebVTT, … and TXT** |
 | Windows text recognition | part of Windows 10 and 11 (Windows only) | **text with word boxes for Clean** (Windows.Media.Ocr, the languages of the user's profile, no download; pictures only; see *Clean tool* in ARCHITECTURE.md) |
 | Apple Vision | part of macOS (Mac only) | **text recognition (OCR) on a Mac**, the same step as Tesseract without a download (scans, pictures, Blu-ray `.sup` and DVD subtitles); Tesseract reads the languages Vision doesn't (see "Apple Vision on macOS") |
 | FFmpeg | **optional download** (~100 MB, 272 MB on disk) | **all video and audio**: video ↔ video (H.264, HEVC, AV1), video → animated GIF / APNG / WebP, a still frame or every frame, audio and subtitle extraction, audio ↔ audio (also APE, WavPack, TTA, DSD, DTS, ALAC, …), GIF, APNG and photos → MP4/WEBM/MOV, Live / Motion Photos → their video, a clip of a video → an iPhone Live Photo or Android Motion Photo (experimental), images → HEIC, clips or audio files joined into one, pictures → a slideshow MP4, numbered image sequences → video (MP4/MOV/MKV/WebM), a video split into parts every so often or into equal parts (copied, not encoded), copies without metadata (see "Media tools") |
@@ -258,7 +259,14 @@ so a separate ARM64 one would break their updates.
 ## Images and vector graphics
 
 - **Clean scan** (preset *Clean scan*, `ImageOptions.CleanScan`, #1512) cleans a phone photo of a paper page with
-  ImageMagick alone (`Magick/ScanCleaner.cs`): no model and no download. Before the picture is resized, a border
+  ImageMagick alone (`Magick/ScanCleaner.cs`): no model and no download. First the page's four corners are looked for
+  on an 800 px copy (`Magick/PageCorners.cs`, #1603): the ink is closed away, Otsu splits bright from dark, and the
+  outermost points of the largest bright area along both diagonals are the corners. They count only when the area
+  covers 20 % of the photo, lies whole inside it, fills a shape of four 45° to 135° corners, has no second bright area
+  a fifth its size, and is clearly brighter than one even surrounding on every side and past the corners (a shadow's
+  edge isn't). Then a perspective warp makes them the whole picture and 0.5 % is shaved off each side; otherwise, or
+  when the page is already upright and square, this step does nothing. Crop's **Perspective → Auto** uses the same
+  search and warp. Next, before the picture is resized, a border
   darker than the middle of the page in all four corner patches (a table, a scanner lid) is trimmed with a 12 % fuzz
   and its colour noted; a shadow across paper that fills the photo leaves a corner light, is not a border and stays.
   After resizing, a page that had such a border is turned straight first, the uncovered corners filled with the
@@ -426,7 +434,9 @@ so a separate ARM64 one would break their updates.
     every other picture target.
 - **GeoTIFF** (`Magick/GeoTiff.cs`, `Magick/RasterColouring.cs`, `Magick/GeoTiffBands.cs`): 16/32-bit integer and
   32/64-bit float GeoTIFF bands are read by Filee and stretched linearly to grayscale (1–2 bands) or RGB (3+ bands)
-  pictures, with `GDAL_NODATA` and NaN cells drawn black; ordinary 8-bit TIFFs stay on ImageMagick. With
+  pictures, with `GDAL_NODATA` and NaN cells drawn black; ordinary 8-bit TIFFs stay on ImageMagick.
+  Smaller copies (overviews, a preview) and masks inside a TIFF aren't pages: `Magick/TiffPages.cs` knows them by
+  tag 254, and the readers leave them out. With
   `ImageOptions.RasterColours` (`Terrain` or `Viridis`, built-in **Elevation colours** and **Value colours** presets in
   the Maps field) and a PNG target, single-band GeoTIFFs (including 8-bit unsigned) and SRTM `.hgt` tiles render onto a
   5-stop sRGB colour ramp with no-data / NaN cells transparent (multi-band TIFFs and other formats are refused). With
@@ -1366,6 +1376,12 @@ PDFsharp and Magick.NET; nothing has to be installed.
 | Smallest (`Screen`) | 72 dpi | 55 |
 | Balanced (`Ebook`, the preset's) | 150 dpi | 65 |
 | High quality (`Print`) | 300 dpi | 85 |
+| Pages as pictures (`Pages`) | each page drawn at 100 dpi | 55 |
+
+- **Pages as pictures**: draws each page into one JPEG with the code of "Rasterize PDF" (`PdfSharpConverter.DrawPages`),
+  at the size the page shows. The text can no longer be selected or searched, and links, bookmarks and form fields
+  go; the title, author, subject and keywords stay with "Keep metadata". It is for drawings and brochures whose vector
+  curves the other levels can't shrink much. Everything below is about the other levels.
 
 - **Pictures**: `Pdf/PdfPictureUses.cs` follows the content streams of the pages, of the forms they draw and of
   annotation appearances (`q`/`Q`/`cm`/`Do`) to find the largest size each picture is drawn at. A picture drawn at more
@@ -1448,6 +1464,13 @@ in the preset library only). Video and audio need FFmpeg.
   differently sized frames to match), caps each sequence at `MediaOptions.MaxSequenceFrames` (100,000), refuses
   unnumbered or single-frame drops, and attaches a finished-job notice when frame numbers are missing between the first
   and last frame.
+- **Picture + audio to video** (#2562): combines exactly one picture and one audio file (in either order) into one MP4
+  video (MOV, MKV and WebM also supported in the preset editor) matching the audio's length and named after the audio
+  file. Placed on the front of the mixed donut for new installs; non-PNG pictures are first decoded to upright PNG so
+  EXIF orientation is honoured, transparency is composited on black, proportions are kept without cropping (even
+  dimensions, capped like still-picture videos and by `MediaOptions.MaxHeight`), audio is stream-copied when the
+  container and options allow (AAC, MP3 in MP4) or encoded otherwise, and embedded cover art in the audio file is
+  ignored by explicit stream mapping (`0:V:0` and `1:a:<ordinal>`).
 - **Remove metadata** keeps the format. Images lose EXIF, XMP, IPTC, comments and the ICC profile, and a JPEG keeps
   its own quality. Video and audio are copied without global and per-stream tags, chapters and data tracks; an MKV's
   attachments (subtitle fonts) stay, with their file name and type. PDFs lose their document information and every
@@ -1480,10 +1503,21 @@ preset whose range has a word needs Filee 2.7.0 in the gallery: an older Filee r
   larger. The long side of the sheet takes more pages (4-up 2 × 2, 6-up 2 × 3, 8-up 2 × 4, 9-up 3 × 3).
 - Options: order (across then down, or down then across), margin and gap in mm (cut down when too large for the
   sheet), a thin grey border around each page. The page range applies, in its order (`reverse` too).
+- **Booklet** (#2298, `PdfSheetOrder.Booklet`): two pages side by side on a landscape sheet, in the order of a folded
+  booklet, the outermost sheet first: last and first page on its front, second and last but one on its back. Blank
+  pages fill up to a multiple of 4. Pages per sheet and the orientation are fixed (2, landscape). Print on both sides,
+  flipped on the short edge. The fold is on the left of the front page; right-to-left booklets are not made.
 - Only the page content comes along (as in any N-up): the values of filled form fields, link and comment
   annotations and bookmarks of the source are not on the sheets.
 
-## PDF watermark, page numbers and password
+## Fronts and backs from a one-sided scanner
+
+A switch of a merging preset (#2298, `PdfOptions.InterleaveBacks`; `PdfSharpConverter.Merge`): the first file has the
+fronts, the second the backs of the turned-over stack, so its last page belongs to the first sheet. The pages take
+turns. `JobQueue` refuses anything but two files, and the merger two files with different page counts, telling both
+counts. Source bookmarks, blank pages between files and the page labels of the two scans are left out.
+
+## PDF watermark, page numbers, header, footer and password
 
 A preset that writes PDF can finish every PDF it makes (`PdfOptions.Watermark`, `PageNumbers`, `Password`;
 `Pdf/PdfFinishing.cs`, PDFsharp only). `JobQueue` runs it (`IPdfFinisher`) on each PDF a file became, whichever engine
@@ -1492,7 +1526,11 @@ wrote it (PDFsharp, rhwp, LibreOffice, Ghostscript …), and once on a merged PD
 - **Watermark**: the text in light grey (22 % opacity), bold, along the page's diagonal over the content, at 70 % of
   the diagonal and at most a quarter of the short side high.
 - **Page numbers**: "3 / 10", 9 pt dark grey, centred 10 mm above the bottom edge.
-- Both go on the page as it is shown: centred in its crop box (the media box when it has none), the right way up
+- **Header and footer** (#2298, `HeaderLeft` … `FooterRight`): up to 100 characters each at the left, centre and right,
+  drawn like the page number, 10 mm from the edges. `{page}`, `{pages}`, `{date}` (today, yyyy-MM-dd) and `{file}`
+  (the source's name without its extension; a merged PDF's own name) are filled in. A text too wide for its part of the
+  line (all, half or a third of it) is made smaller. Page numbers follow a footer in the centre on the same line.
+- All go on the page as it is shown: centred in its crop box (the media box when it has none), the right way up
   for its `/Rotate`. The page is drawn on unturned and its `/Rotate` put back.
 - Text is drawn as glyph outlines (`Vector/GlyphOutlines.cs`, HarfBuzz shaping, shared with SVG text in PDFs). Any
   script works with a font the PC has for it (Skia's font fallback, else Arial or the default face), and no font is
@@ -1776,6 +1814,17 @@ journal sites export → CSV, one row per reference, with these 19 columns: `Typ
 joined with `; `. `Type` keeps the RIS code (`JOUR`, `BOOK`, …), dates are written as ISO 8601, and page ranges with an
 en dash, since spreadsheets read `3-12` as a date. Values that go on over several lines are joined, and a missing `ER`
 line is tolerated. Other tags (accession numbers, attachments, custom fields) are left out.
+
+**BibTeX references** (`Data/BibReferences.cs`, own parser, read only, #2560): `.bib` and `.bibtex` files of LaTeX
+users, Zotero, Mendeley, JabRef and publishers → CSV, one row per reference, with the citation key (`Key`) and then
+the columns of RIS files. `Type` keeps the entry type (`article`, `book`, …). BibTeX's and BibLaTeX's names for the
+same field count alike (`journal` / `journaltitle`, `address` / `location`). `@string` abbreviations, `#` and month
+names are written out, and a paper takes the title, editors, publisher, place, date and numbers it lacks from the book
+its `crossref` names, but not its link, pages or abstract. A link may also stand in `howpublished` or `note`. Names
+become `Last, First`, months and days ISO 8601 (what is no date, such as `May 12--17`, stays as written), and LaTeX
+accents, special characters, quotes and dashes plain text without formatting commands; formulas and unknown commands
+stay (`Data/LatexText.cs`). `@comment` blocks and lines after `%` are skipped, and a missing brace costs its entry,
+not the rest of the file. Fields without a column (file paths, `eprint`, `series`, `edition`) are left out.
 
 **Electronic invoices** (`Data/EInvoice.cs`, own reader, read only, #2555): the XML that companies in the EU send as the
 invoice itself (XRechnung, Peppol BIS). A file is one by the name and namespace of its root element: UBL `Invoice` and
@@ -2100,7 +2149,9 @@ to 15 minutes with 4 GB of memory and a 512 MB GLB limit.
 - **Units**: STL, OBJ, PLY and 3DS have none; they are read and written as **millimetres**, as slicers and CAD programs
   treat them (3DS's `0x0100` master scale has no unit tag and is skipped). 3MF has a `unit` attribute (micron to metre)
   and is written in millimetres. glTF is metres. So a 20 mm STL cube is 0.02 m in GLB and 20 mm again in STL. FBX has
-  `UnitScaleFactor` (centimetres per unit, 1 when missing). There is no preset option for another unit.
+  `UnitScaleFactor` (centimetres per unit, 1 when missing). The preset option **Unitless files are in** (millimetres by
+  default; centimetres, metres or inches; #2303) scales STL, OBJ, PLY and 3DS as they are read, so an inch STL is
+  25.4 times larger in 3MF or GLB. Files that say their unit are not touched.
 - **Axes** follow Blender's defaults: STL, 3MF, PLY and 3DS are Z up, OBJ and glTF Y up, so a part standing on a printer's
   bed stands upright in a glTF viewer and comes back on its base. FBX says which axis is up (`UpAxis`, `CoordAxis`
   and their signs in GlobalSettings; the front axis follows, as FBX is right-handed), so 3ds Max's Z-up files stand
@@ -2846,13 +2897,14 @@ SRT or SAMI file in CP949 comes out as UTF-8).
 | Format | Read | Written |
 |---|---|---|
 | SRT | numbers optional, blank lines inside cues and missing between them, `,` or `.` before the milliseconds, `{\an8}` codes dropped | UTF-8 with BOM, CRLF, tags kept |
+| SBV (`.sbv`, read only) | YouTube captions: `h:mm:ss.fff,h:mm:ss.fff` timing lines with any number of decimals, plain text, blank lines inside cues and missing between them, SubViewer's `[br]` as a line break, a cue number after a blank line dropped | — |
 | ASS / SSA | `Dialogue:` lines in the order of the `Format:` line; `\i \b \u \c`, bold/italic/underline styles, `\N`; drawings (`\p1`) and comments left out, shadow layers merged | ASS v4.00+ for 1920 × 1080, one "Default" style, override codes (SSA is read only) |
 | WebVTT | NOTE / STYLE / REGION blocks skipped, cue settings ignored, `<i> <b> <u>`, the colour classes (`<c.yellow>`), entities; voices and timestamps dropped | UTF-8, the basic colour classes, text escaped |
 | SAMI (SMI) | hand-made HTML: unquoted attributes, unclosed `<SYNC>` / `<P>`, `&nbsp` with or without `;`; of several languages (KRCC, ENCC, …) the one with the most lines | one class from the text's language (KRCC for Korean), `&nbsp;` where the screen goes blank, UTF-8 with BOM |
 | LRC | `[mm:ss.xx]` (several per line), `[ti:]`, `[offset:]`, enhanced word times dropped; a line lasts until the next one | plain text, lines joined, an empty time line where the screen goes blank |
 | KRC (`.krc`, read only, #1296) | KuGou Music lyrics: after the `krc1` header, zlib data behind the fixed XOR layer every KuGou file shares (packing, no key or account), unpacked to at most 16 MB of text. One cue per `[start,duration]` line (milliseconds), so it lasts as long as the file says; the word times (`<offset,duration,0>`) are dropped. `[ti:]` and `[offset:]` as in LRC; other tags, and the translations in `[language:]`, are skipped. A file without the header, or whose packed text doesn't unpack, fails with a clear message | — |
 | TTML / DFXP | TTML 1 and the 2006 DFXP namespace; times relative to their parents; clock, frames (`ttp:frameRate`), ticks and offset times; spans and referenced styles | TTML 1 with a bottom region and tts: spans |
-| MicroDVD (.sub) | `{frame}{frame}text` with the rate of a `{1}{1}25` first line (else 23.976), `\|` between lines, `{y:i}` / `{c:$BBGGRR}`; VobSub `.sub` (pictures) and SubViewer fail with a clear message | 23.976 fps, first line states it, plain text, `{Y:i}` for all-italic cues |
+| MicroDVD (.sub) | `{frame}{frame}text` with the rate of a `{1}{1}25` first line (else 23.976), `\|` between lines, `{y:i}` / `{c:$BBGGRR}`; VobSub `.sub` (pictures, read through their `.idx`) and SubViewer fail with a clear message | 23.976 fps, first line states it, plain text, `{Y:i}` for all-italic cues |
 | SCC | CEA-608 caption channel 1: pop-on, paint-on and roll-up captions, row preambles, italics, special and extended characters, doubled control codes, drop-frame time codes | — |
 | TXT | — | the spoken text only (#1274): a line per cue with its lines joined, no times or styles, a line the same as the one before left out; UTF-8 with BOM, CRLF. Only straight from a subtitle file, never from a video's subtitle track |
 
@@ -2993,7 +3045,7 @@ an extension of TS, so it goes to every target a `.ts` goes to, with no renaming
   | MXF | OP1a with long-GOP MPEG-2 + 48 kHz PCM |
   | Y4M | YUV4MPEG2 raw 8-bit 4:2:0 frames (`rawvideo`, `yuv420p`), video only |
   | IVF | VP9 (constant quality, speed 4, row multithreading), video only |
-  | NUT | FFV1 lossless video + 16-bit PCM audio |
+  | NUT | FFV1 lossless video (the source's pixel format where FFV1 supports it; 8-bit 4:2:0 for 32-bit float without alpha, edited clips, animated pictures and a transparent WebM) + 16-bit PCM audio |
   | GIF | two passes: palettegen over the whole clip, then paletteuse; 15/12/10 fps and at most 640/480/320 px wide (High/Balanced/Small); *Playback speed* adds `setpts=PTS/<speed>` before the frame rate |
   | APNG | one pass with the `apng` encoder (24-bit RGB, mixed prediction) and muxer, looping; the same frame rates, widths and playback speed as GIF |
   | MP4, M4V, MKV with *Video codec* HEVC · MOV with HEVC | x265 (preset medium, `hvc1` tag in MP4/M4V/MOV) + AAC |
@@ -3007,8 +3059,8 @@ an extension of TS, so it goes to every target a `.ts` goes to, with no renaming
 
   **Cut a clip on sounds (#1291) and A2 music playlists (#1432).** The clip tool also takes sound files (`ClipTool.CanCut`: video or audio whose clip is one FFmpeg step). A sound's clip keeps its format where FFmpeg writes it, else MP3. `FfmpegConverter.CutSoundClipAsync` runs `MediaEncoding.ClipSoundArguments`: the same graph as a video clip with `video:false` (pieces, volume, speed, fades, music), always encoded, 48 kHz stereo, cover art kept for formats that carry it. `VideoFrames.ProbeAsync` reports a sound as a `VideoSummary` with no picture (`HasPicture` false), and `ClipPreview.PlayAsync` plays it with `onFrame([], 0, 0, seconds)`. On A2, one or more songs (`ClipMusic.Songs`) play back to back under the clip (volume, offset, fade-in/out and *Loop music* apply to the whole list): multiple songs are resampled to 48 kHz stereo and concatenated via `MediaJoining.ConcatMusicNodes`, and when *Loop music* repeats a multi-song list past its end, `MediaEncoding.PlanClipMusic` / `FfmpegConverter.PrepareClipMusicAsync` first writes one lossless FLAC via `MediaJoining.PrepareMusic` and repeats it with `-stream_loop -1`.
 
-  Read only (FFmpeg's decoders): APE (Monkey's Audio), Musepack (MPC), TAK, DSF and DFF (DSD), DTS, Speex (SPX) and the
-  formats above. No encoder for them is in the build, or (DTS) only an experimental one.
+  Read only (FFmpeg's decoders): APE (Monkey's Audio), Musepack (MPC), TAK, DSF and DFF (DSD), DTS, Speex (SPX), raw
+  GSM 06.10 (GSM) and the formats above. No encoder for them is in the build, or (DTS) only an experimental one.
   Apple Voice Memos recordings (`.qta`, read only, #646) are QuickTime audio: FFmpeg's mov demuxer reads them and
   they go to every audio target, from the first audio track FFmpeg can decode, like any other source
   (iOS 26 memos also carry a spatial APAC track FFmpeg has no decoder for).
@@ -3022,13 +3074,13 @@ an extension of TS, so it goes to every target a `.ts` goes to, with no renaming
   existing audio donuts.
 
 - **Rewrapping instead of re-encoding.** When the target container takes the source's codecs as they are
-  (`MediaEncoding.Remuxable`: H.264/HEVC + AAC, ALAC, AC-3, E-AC-3 or MP3 for MP4/M4V/MOV, also ProRes and PCM for
-  MOV; H.264/HEVC/VP9/AV1 with most audio for MKV; VP8/VP9/AV1 + Opus/Vorbis for WebM; H.264/HEVC for TS/M2TS),
-  the streams are copied (`-c copy`). An iPhone MOV becomes an MP4 in seconds, frame for frame, with 10-bit HDR
-  (HLG, Dolby Vision's HLG base), rotation and colour tags kept. HEVC gets the `hvc1` tag Apple players need. Video
-  is copied only in a pixel format players decode (4:2:0, 8 or 10 bits; ProRes as it is) and when no scaling down
-  is needed; audio only when no bitrate or other channel count is set. Quality *Small* always re-encodes (the user
-  asked for a smaller file); *High* and *Balanced* only set how a stream that has to be encoded is encoded. A
+  (`MediaEncoding.Remuxable`: H.264/HEVC + AAC, ALAC, AC-3, E-AC-3 or MP3 for MP4/M4V/MOV, also ProRes and PCM for MOV;
+  H.264/HEVC/VP9/AV1 with most audio for MKV; VP8/VP9/AV1 + Opus/Vorbis for WebM; H.264/HEVC for TS/M2TS), the streams
+  are copied (`-c copy`). An iPhone MOV becomes an MP4 in seconds, frame for frame, with 10-bit HDR (HLG, Dolby Vision's
+  HLG base), rotation and colour tags kept; *Always SDR* encodes an HDR video instead. HEVC gets the `hvc1` tag Apple
+  players need. Video is copied only in a pixel format players decode (4:2:0, 8 or 10 bits; ProRes as it is) and when no
+  scaling down is needed; audio only when no bitrate or other channel count is set. Quality *Small* always re-encodes
+  (the user asked for a smaller file); *High* and *Balanced* only set how a stream that has to be encoded is encoded. A
   stream that can't be copied is encoded as below, the other one is still copied.
 - Preset options (`MediaOptions`): *Quality* picks CRF 18/23/28 (x264), 22/26/30 (x265), 26/32/40 (SVT-AV1 and
   libaom), 24/32/38 (VP9), quantizer 2/4/7 (MPEG-4, WMV, MPEG-2), Theora 8/6/4 and the audio bitrates (e.g. AAC and
@@ -3055,6 +3107,39 @@ an extension of TS, so it goes to every target a `.ts` goes to, with no renaming
   for the rest. The encoders are looked up with `ffmpeg -encoders` once per FFmpeg, so a copy the user picked without
   x265, AV1 or HAP fails with a clear message instead of an FFmpeg error. x265 and SVT-AV1 log only errors
   (`-x265-params log-level=error`, `SVT_LOG=1`).
+- **HDR to SDR** (*Video colour*, `MediaOptions.HdrVideo`, `Media/MediaEncoding.Hdr.cs`, #2090). HLG (phones, Dolby
+  Vision 8.4's base) and PQ (HDR10) written as 8-bit video, GIF, APNG or WebP look grey and pale. *Automatic*, the
+  default for older presets too, converts them wherever the video is encoded in another codec than HEVC or AV1; *Always
+  SDR* converts everywhere, so an HDR video is no longer copied; *Keep HDR* writes the colours as before. GIF, APNG and
+  WebP always convert: Filee writes them in 8 bits, and most viewers show them as ordinary pictures. Each file is
+  decided on its own, so the SDR files of a mixed drop are untouched.
+  - After the cut, crop and size (scaling first took half the time), the frames go to linear light, BT.709's colours, a
+    fixed brightness curve (`tonemap=hable`, as for a Live Photo) and back to 8 bits with ordered dithering, which keeps
+    a dark sky from showing bands. GIF, APNG, WebP and HAP get RGB straight away. The result is encoded and tagged as
+    any BT.709 video, on the graphics chip too, but a converted video is decoded and scaled on the processor. The
+    conversion takes time: a 38 s 1080p60 iPhone video to MP4 took about two to four times as long as with *Keep HDR*
+    in three runs (FFmpeg 6.1, quality Small).
+  - Mastering display, light level, HDR10+, Dolby Vision, HDR Vivid and viewing environment data is removed from the
+    frames first, by type, so closed captions stay. FFmpeg 9 would copy it into the file, and FFmpeg 6.1's `tonemap`
+    reads the light level where 9's doesn't: without it, every PQ video gets the same curve (1,000 nits become white,
+    brighter light is cut off) whatever FFmpeg converts it. FFmpeg 6.1 also copies what the source's container says: the
+    converted file then still carries the mastering display and light level of an HDR10 file that has them there, and in
+    MKV a "DOVI configuration record". The picture and its colour tags are right all the same.
+  - The primaries and matrix are taken from the file where zscale reads them, else as BT.2020; a file with only a
+    transfer tag converts too. FFmpeg 9's `scale` refuses ICtCp and constant-luminance video, so its first filter calls
+    it BT.2020 and zscale gets the real matrix. Colours outside BT.709 are cut off at its edge, not shifted into it.
+  - A cut clip is converted part by part, but a clip that is copied (one stretch, without *Exact cut*) stays HDR with
+    *Automatic*. Joined clips are each converted for H.264; for HEVC and AV1 with *Automatic* only when they don't all
+    have the same HDR, since one file has one set of colour tags. Splitting a video and "Remove metadata" copy the
+    streams, so the choice does nothing there. A separate `.m4s` video and sound pair is only ever copied, so *Always
+    SDR* refuses an HDR one.
+  - Not converted: still pictures and every-frame exports of an HDR video, and the pictures the clip window shows.
+    Making a Live Photo and "Mark this frame" convert on their own, as before.
+  - It needs FFmpeg's `zscale` filter: Filee's downloads for Windows and Linux, Debian's and Ubuntu's packages,
+    Homebrew's `ffmpeg-full`, but not its `ffmpeg`. Without it, the video is written as if *Keep HDR* were set and the
+    log says why.
+  - Dolby Vision without an HLG or HDR10 picture inside (profile 5, AV1's 10.0) can't be converted: encoding or joining
+    one shows a notice that its colours may look wrong. A copy keeps them.
 - **Hardware encoding** (*Hardware acceleration* in the video card, `MediaOptions.HardwareEncoding`; off by default and
   for older presets, so nobody's results change without asking). H.264, HEVC and AV1 encodes (not VP9 and the
   MPEG-style codecs, not stream copies, not pictures → video) go to the graphics chip (`Media/HardwareVideo.cs`,
@@ -3081,20 +3166,20 @@ an extension of TS, so it goes to every target a `.ts` goes to, with no renaming
   take the 0–255 quantizer index, four times that (112/136/168: AMF `-qp_p`/`-qp_b` N, `-qp_i` N−8; VA-API
   `-rc_mode CQP -global_quality N`, as `av1_vaapi` has no `-qp`); Quick Sync's ICQ is 1–51 for AV1 too and gets
   HEVC's 23/27/31. 8-bit video is NV12 (H.264 High, HEVC Main, AV1 Main); 10-bit and HDR sources stay P010 (HEVC Main
-  10, 10-bit AV1 Main) with their colour tags when the encoder passes a 10-bit test encode, otherwise x265 / SVT-AV1
-  encode them. AV1 gets no `-profile:v` (every encoder picks Main; `av1_nvenc` has no such option) and no tag (`av01`
-  in MP4/M4V, as written to MKV and WebM). HEVC keeps the `hvc1` tag in MP4/M4V/MOV. GOP length and B-frames are
-  left to each encoder's defaults, as for H.264 and HEVC. When a hardware encode fails anyway (a picture too large for
-  the chip, a driver error), the partial output is deleted and the file is encoded again — first without the graphics
-  chip's decoder, keeping the encoder, when the chip was decoding it too, and with x264/x265/SVT-AV1 if that fails as
-  well; that is logged, not shown as a failure.
+  10, 10-bit AV1 Main), unless converted to SDR, with their colour tags when the encoder passes a 10-bit test encode,
+  otherwise x265 / SVT-AV1 encode them. AV1 gets no `-profile:v` (every encoder picks Main; `av1_nvenc` has no such
+  option) and no tag (`av01` in MP4/M4V, as written to MKV and WebM). HEVC keeps the `hvc1` tag in MP4/M4V/MOV. GOP
+  length and B-frames are left to each encoder's defaults, as for H.264 and HEVC. When a hardware encode fails anyway (a
+  picture too large for the chip, a driver error), the partial output is deleted and the file is encoded again — first
+  without the graphics chip's decoder, keeping the encoder, when the chip was decoding it too, and with
+  x264/x265/SVT-AV1 if that fails as well; that is logged, not shown as a failure.
 
   On NVIDIA the **decoding is on the chip too** (`HardwareVideo.GpuFrames`): `-hwaccel cuda -hwaccel_output_format
   cuda` before the input hands NVDEC's pictures straight to NVENC, and `scale_cuda` scales them there, so the CPU
   neither decodes nor copies them (1080p HEVC converts about three times faster, and the cores stay free for
   everything else). A phone's rotation note is turned with `transpose_cuda` and the tag dropped (`-display_rotation
   0`), so no player turns the picture again. Where something in between needs system memory the usual path stays — a
-  crop (`crop_cuda` would be needed), 4:2:2 / 4:4:4, anamorphic pictures, a 180° note (this FFmpeg has no
+  crop (`crop_cuda` would be needed), 4:2:2 / 4:4:4, anamorphic pictures, HDR to SDR, a 180° note (this FFmpeg has no
   `hflip_cuda` / `vflip_cuda`) — as it does for every other encoder (Quick Sync, AMF, VideoToolbox, VA-API). H.264
   keeps the software decoder too: it decodes fast enough that the round trip through the chip measured a few percent
   slower, so only HEVC (where the software decoder is the slow part) goes through NVDEC.
@@ -3312,6 +3397,19 @@ languages in the text" says to add only what the text has.
   a dropped image (`Sources`), not from a `.cue` that becomes one. A caption preset (Whisper) refuses an `.iso`. A DVD
   folder (`VIDEO_TS.IFO` or `VTS_nn_0.IFO`, #2192) has the same two edges, `ifo → srt` also limited to a dropped IFO,
   and FFmpeg reads its `VIDEO_TS` folder the same way; an `.ifo` is a video, so a caption preset refuses it too.
+- **A DVD rip's subtitles (VobSub, `.idx` with its `.sub` → SRT / TXT, refs #2057)**: the `.sub` holds the pictures of
+  every language as an MPEG program stream, and the `.idx` is text with the palette, the languages (`id: en, index: 0`,
+  sub-stream 0x20 + index) and a line per caption (`timestamp: 00:00:05:171, filepos: 000001800`).
+  `Subtitles/VobSubReader.cs` reads the `.idx`, `DvdSubtitleReader` the pictures, without FFmpeg. The times are the
+  index's, since the `.sub` keeps the disc's clock (25 to 75 minutes off in some rips); a caption lasts as long as its
+  picture says. `delay:` lines add up within their language; `time offset:` is ignored, as players do. An entry that
+  points into a picture or past the end is passed over, and a picture without an entry was deleted. Languages are chosen
+  and named as for a DVD title (`Film.en.srt`). The `.sub` must lie next to the `.idx` with the same name
+  (`error.idx_no_sub`) and is part of it like a Shapefile's `.dbf` (`CompanionFiles`): dropped together they are one
+  file, "Overwrite" never writes a MicroDVD `.sub` over the pictures, "Move the original to the Recycle Bin" leaves
+  the pair alone, and a watch folder moves both to its originals folder. Another program's `.idx` (Git's, a database's)
+  is refused (`error.idx_no_captions`); an `.idx` over 16 MB and a `.sub` over 512 MB aren't read. Custom colours
+  (`custom colors: ON`) are ignored.
 - **A video's picture subtitles (MKV, TS, M2TS, VOB … → SRT / ASS / WebVTT / TXT)**: FFmpeg's video → SRT step takes
   out a text track as before. A video with no text track but a Blu-ray (PGS) or DVD subtitle track (a Blu-ray or DVD
   rip) has that track read with OCR instead (`Ocr/VideoSubtitleOcr.cs`): the track in the preset's OCR language, else

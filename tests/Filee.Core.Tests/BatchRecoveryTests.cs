@@ -118,32 +118,58 @@ public sealed class BatchRecoveryTests
         Assert.False(queue.IsBusy);
     }
 
-    [Fact]
-    public async Task Cancelling_a_resume_leaves_the_batch_available_to_resume_again()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Cancelling_a_resume_discards_the_journal_and_only_its_temporary_files(bool whileQueued)
     {
         using var dir = new TempDir();
         var store = new UserDataStore(Path.Combine(dir.Path, "data"));
         var source = dir.File("input.jpg");
         var preset = new Preset { TargetFormat = "webp" };
         var journal = Assert.IsType<BatchProgressJournal>(store.StartBatchProgress(preset, [StampSource(source)]));
-        await journal.DisposeAsync();
         var id = Assert.Single(store.BatchProgressIds());
-        var engine = new FakeConverter("magick", new ConversionEdge("jpg", "webp"));
+        var existingOutput = dir.File("finished.webp", "existing output");
+        var destination = Path.Combine(dir.Path, "input.webp");
+        var temporary = BatchRecovery.TemporaryPath(id, destination);
+        File.WriteAllText(temporary, "partial output");
+        await using (journal)
+            await journal.RecordAsync(new(0, BatchProgressStage.Temporary, temporary, new HistoryOutput { Path = destination }));
+
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var engine = new FakeConverter("magick", new ConversionEdge("jpg", "webp")) { Gate = gate.Task };
         await using var queue = new JobQueue(new ConverterCatalog([engine]), userData: store);
         queue.JobUpdated += (_, job) =>
         {
-            if (job.State == JobState.Running)
+            if (!whileQueued && job.Recovery?.Id == id && job.State == JobState.Running)
                 job.Cancel();
         };
-        var finished = ObserveCompletion(queue);
+        var finished = new TaskCompletionSource<ConversionJob>(TaskCreationOptions.RunContinuationsAsynchronously);
+        queue.JobFinished += (_, job) =>
+        {
+            if (job.Recovery?.Id == id)
+                finished.TrySetResult(job);
+        };
+        if (whileQueued)
+            queue.Enqueue([dir.File("blocking.jpg")], preset, "WebP");
+        try
+        {
+            var resumed = Assert.IsType<ConversionJob>(queue.ResumeBatch(id));
+            if (whileQueued)
+                resumed.Cancel();
+        }
+        finally
+        {
+            gate.TrySetResult();
+        }
+        Assert.Equal(JobState.Cancelled, (await finished.Task.WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken)).State);
 
-        Assert.NotNull(queue.ResumeBatch(id));
-        Assert.Equal(JobState.Cancelled, (await finished).State);
-
-        Assert.Empty(engine.OriginalSources);
-        var interrupted = Assert.Single(queue.GetInterruptedBatches());
-        Assert.Equal(id, interrupted.Id);
-        Assert.Equal(BatchRecoveryState.Pending, Assert.Single(interrupted.Files).State);
+        Assert.DoesNotContain(source, engine.OriginalSources);
+        Assert.Empty(queue.GetInterruptedBatches());
+        Assert.False(File.Exists(journal.Path));
+        Assert.False(File.Exists(temporary));
+        Assert.True(File.Exists(source));
+        Assert.Equal("existing output", File.ReadAllText(existingOutput));
     }
 
     [Fact]

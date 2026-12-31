@@ -56,6 +56,10 @@ internal static partial class MediaEncoding
     /// start, and how the parts' times are named; null seeks to the first part's start itself (enough for sound alone).
     /// </param>
     /// <param name="pixelFormat">The pictures' format, the same for every part (pauses included) so they join.</param>
+    /// <param name="toSdr">
+    /// The filters that turn an HDR video's pictures into SDR in <paramref name="pixelFormat"/>
+    /// (<see cref="BeforeToSdr"/>, <see cref="ToSdrFilter"/>), or null.
+    /// </param>
     /// <param name="video">
     /// False for the sound alone (the preview's): FFmpeg refuses a graph with a picture output nothing takes.
     /// </param>
@@ -68,9 +72,13 @@ internal static partial class MediaEncoding
     /// The music files and their probed audio track ordinals (or the prepared FLAC for a looping playlist); null derives
     /// them from <see cref="ClipMusic.Playlist"/> with <paramref name="musicTrack"/>.
     /// </param>
+    /// <param name="fillGaps">
+    /// Gaps in the video's sound become silence, before the music is mixed in: for the preview, whose WAV has no times,
+    /// so what follows a gap would play early (#2096). Only without <paramref name="video"/>.
+    /// </param>
     internal static ClipGraph ClipGraphOf(string input, ClipEdit edit, bool audio, int width, int height, string fps, string pixelFormat = "yuv420p",
         bool video = true, bool music = true, int audioTrack = 0, int musicTrack = 0, SeekPoint? seek = null, double frameRate = 0,
-        IReadOnlyList<(string Path, int Track)>? musicSources = null)
+        IReadOnlyList<(string Path, int Track)>? musicSources = null, bool fillGaps = false, (string Before, string Filter)? toSdr = null)
     {
         var song = music ? edit.Music : null;
         var sources = song is null
@@ -138,7 +146,7 @@ internal static partial class MediaEncoding
 
         // From the part's start: where its first frame is a picture or more in (a part from between frames played
         // slower), the pictures before show it, as the window does for the start; fps left them out.
-        var picture = $"fps={fps}:start_time=0,scale={width}:{height},setsar=1,format={pixelFormat}";
+        var picture = $"{toSdr?.Before}fps={fps}:start_time=0,scale={width}:{height},setsar=1,{toSdr?.Filter ?? $"format={pixelFormat}"}";
         var source = 0;
         for (var i = 0; i < edit.Parts.Count; i++)
         {
@@ -190,7 +198,8 @@ internal static partial class MediaEncoding
 
         for (var i = 0; i < edit.Parts.Count; i++)
             graph.Append(video ? $"[v{i}]" : "").Append(audio ? $"[a{i}]" : "");
-        graph.Append($"concat=n={edit.Parts.Count}:v={(video ? 1 : 0)}:a={(audio ? 1 : 0)}{(video ? "[vc]" : "")}{(audio ? "[ac]" : "")};");
+        graph.Append($"concat=n={edit.Parts.Count}:v={(video ? 1 : 0)}:a={(audio ? 1 : 0)}{(fillGaps && audio ? ",aresample=first_pts=0" : "")}"
+            + $"{(video ? "[vc]" : "")}{(audio ? "[ac]" : "")};");
 
         var total = edit.Length;
         var fadeIn = Math.Min(ClipEdit.Fade(edit.FadeIn), total / 2);
@@ -255,13 +264,16 @@ internal static partial class MediaEncoding
         var (width, height) = ClipSize(video, options.MaxHeight, hap ? 4 : 2);
         var fps = NearestRate(video.FrameRate) ?? "30";
         var encoder = VideoEncoder(target, spec.VideoCodec!, options.VideoCodec, encoders);
-        var tenBit = video.IsHighBitDepth && encoder is "libx265" or "libsvtav1" or "libaom-av1";
+        var toSdr = ToSdr(target, options, video);
+        var encoded = toSdr ? AsSdr(video) : video;
+        var tenBit = encoded.IsHighBitDepth && encoder is "libx265" or "libsvtav1" or "libaom-av1";
         var pixelFormat = hap ? "rgba" : tenBit ? "yuv420p10le" : "yuv420p";
+        (string, string)? sdrFilter = !toSdr ? null : (BeforeToSdr(video), hap ? ToSdrFilter(video, rgb: true) + ",format=rgba" : ToSdrFilter(video));
         // "Remove audio" or a video-only container leaves the clip silent, music and all.
         var keepAudio = !options.RemoveAudio && spec.AudioCodec is not null;
         var graph = ClipGraphOf(input, edit, keepAudio && info.Audio is not null, width, height, fps, pixelFormat,
             music: keepAudio, audioTrack: info.Audio?.Ordinal ?? 0, musicTrack: musicTrack, seek: seek, frameRate: video.FrameRate,
-            musicSources: musicSources);
+            musicSources: musicSources, toSdr: sdrFilter);
         var audio = graph.HasAudio;
         var pal = IsPal(video.FrameRate);
         var filter = target is "vob" or "dv"
@@ -269,7 +281,7 @@ internal static partial class MediaEncoding
             : graph.Filter;
 
         List<string> args = [.. Common, .. graph.Inputs, .. GraphArguments(filter, workDirectory), "-map", "[v]"];
-        args.AddRange(VideoCodecArguments(target, encoder, options.Quality, video, pal, videoCodec: effectiveCodec));
+        args.AddRange(VideoCodecArguments(target, encoder, options.Quality, encoded, pal, videoCodec: effectiveCodec));
         if (audio)
         {
             args.AddRange(["-map", "[a]"]);
@@ -357,7 +369,7 @@ internal static partial class MediaEncoding
         // A sound has no picture: the graph has none either, so any size will do.
         var (width, height) = video is null ? (2, 2) : ClipSize(video, 90);
         var graph = ClipGraphOf(input, edit, hasAudio, width, height, "10", video: false, audioTrack: audioTrack, musicTrack: musicTrack,
-            seek: seek, musicSources: musicSources);
+            seek: seek, musicSources: musicSources, fillGaps: true);
         return [.. Common, .. graph.Inputs, .. GraphArguments(graph.Filter, workDirectory), "-map", "[a]", "-c:a", "pcm_s16le", "-f", "wav", "pipe:1"];
     }
 

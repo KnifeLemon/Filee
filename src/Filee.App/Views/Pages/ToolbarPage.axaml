@@ -300,7 +300,7 @@
               <TextBlock Text="{DynamicResource toolbar.add_profile}" />
             </StackPanel>
           </Button>
-          <TextBlock x:Name="ProfileOrderHint" Classes="caption" TextWrapping="Wrap" Text="{DynamicResource toolbar.profile_order_hint}" />
+          <TextBlock x:Name="ProfileOrderHint" Classes="caption" TextWrapping="Wrap" Text="{OnPlatform Default={DynamicResource toolbar.profile_order_hint}, macOS={DynamicResource toolbar.profile_order_hint_macos}}" />
         </StackPanel>
 
         <!-- 2. Donut -->

@@ -1,5 +1,6 @@
 // "Clean scan" (#1512): a phone photo of a paper page made to look scanned, with ImageMagick alone (no model, no
-// external program). Trim the border around the page, straighten it (deskew), then even out the light by dividing
+// external program). Find the page's corners and take out the perspective (PageCorners, #1603; a photo without a clear
+// page skips this), trim the border around the page, straighten it (deskew), then even out the light by dividing
 // the page by a heavily blurred copy of itself: shadows and a lamp's falloff go, the paper becomes white. Black and
 // white takes one global Otsu threshold of the flattened page: a local threshold eats thin lines and stamps, and the
 // flattening already did the local part.
@@ -28,6 +29,27 @@ internal static class ScanCleaner
     /// <see cref="Clean"/> straightens it: the corners the turn uncovers get the border's colour and are trimmed again.
     /// </summary>
     private const string BorderArtifact = "filee:scan-border";
+
+    /// <summary>
+    /// Makes a page photographed at an angle a rectangle that fills the picture; nothing without a clear page.
+    /// </summary>
+    public static void SquareUp(IMagickImage<byte> image, CleanScanMode mode)
+    {
+        if (mode == CleanScanMode.Off || PageCorners.Find(image) is not { } corners)
+            return;
+        // Already upright and square: the trim below does it to the pixel, with nothing resampled.
+        if (Same(corners[0].X, corners[3].X) && Same(corners[1].X, corners[2].X)
+            && Same(corners[0].Y, corners[1].Y) && Same(corners[2].Y, corners[3].Y))
+            return;
+        PageCorners.Warp(image, corners);
+        // Corners found on a small copy are a few pixels off, and paper is never quite flat: a sliver of table along an
+        // edge is too thin for the trim, which asks for a border in every corner.
+        var sliver = (uint)Math.Max(2, Math.Max(image.Width, image.Height) / 200);
+        image.Shave(sliver, sliver);
+        image.ResetPage();
+
+        static bool Same(double a, double b) => Math.Abs(a - b) < 0.005;
+    }
 
     /// <summary>Trims the border around the page (a table, the scanner lid), before the picture is resized.</summary>
     public static void TrimBorder(IMagickImage<byte> image, CleanScanMode mode)

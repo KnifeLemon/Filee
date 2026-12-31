@@ -61,8 +61,10 @@ public static partial class OutputPathResolver
         string PathFor(string baseName) => Path.Combine(dir, ext.Length == 0 ? baseName : $"{baseName}.{ext}");
         var candidate = PathFor(name);
 
+        // The files that belong to the source are safe too: "film.idx" as MicroDVD would replace its pictures, "film.sub".
+        var companions = CompanionFiles.Of(tokens.SourcePath);
         // ponytail: A linear scan per candidate suits interactive batches. Index full paths once if large batches need it.
-        bool IsProtected(string path) => PathsEqual(path, tokens.SourcePath)
+        bool IsProtected(string path) => PathsEqual(path, tokens.SourcePath) || companions.Any(own => PathsEqual(path, own))
             || protectedPaths?.Any(other => PathsEqual(path, other)) == true;
 
         var isProtected = IsProtected(candidate);
