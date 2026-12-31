@@ -163,7 +163,7 @@ internal static class Grib2Reader
             int refGroupLengthBase = 0, lengthIncrement = 0, lastGroupLength = 0, scaledLengthBits = 0;
             int groups = 0, missingMode = 0, spatialOrder = 0, extraOctets = 0, ieeePrecision = 0;
             double refValue = 0, step = 0;
-            byte[]? bitmap = null, packed = null;
+            byte[]? bitmap = null, packed = null, section5 = null;
 
             var cursor = pos + 16;
             while (cursor + 5 <= end)
@@ -173,6 +173,8 @@ internal static class Grib2Reader
                     throw new InvalidDataException("GRIB: invalid section length.");
                 var number = data[cursor + 4];
                 var s = data.AsSpan(cursor, length);
+                if (number == 5)
+                    section5 = s.ToArray();
                 switch (number)
                 {
                     case 1:
@@ -275,8 +277,8 @@ internal static class Grib2Reader
             // Templates 4.0..4.48 and most centre-local templates share the 25-byte parameter/level/time core.
             if (productTemplate > 48 && productTemplate < 256)
                 throw new InvalidDataException($"GRIB: product template {productTemplate} is not supported.");
-            if (repTemplate is not (0 or 2 or 3 or 4))
-                throw new InvalidDataException($"GRIB: packing template {repTemplate} is not supported (need 5.0, 5.2, 5.3 or 5.4).");
+            if (repTemplate is not (0 or 2 or 3 or 4 or 61 or 200 or 50001 or 50002 or 40 or 41 or 42 or 50 or 51 or 53 or 40000 or 40010 or 1))
+                throw new InvalidDataException($"GRIB: packing template 5.{repTemplate} is not supported.");
             if (repTemplate == 3 && groups > 0 && (spatialOrder is not (1 or 2) || extraOctets is < 1 or > 4))
                 throw new InvalidDataException("GRIB: unsupported spatial differencing descriptor.");
             if (repTemplate == 4 && ieeePrecision is not (1 or 2))
@@ -288,15 +290,29 @@ internal static class Grib2Reader
                          CountBitmapBits(previousBitmap, checked(ni * nj)) == numPresent
                     ? previousBitmap : null;
 
-            var values = repTemplate switch
+            float[] values;
+            switch (repTemplate.Value)
             {
-                0 => SimplePacking(packed, numPresent, refBits, refValue, step),
-                4 => IeeePacking(packed, numPresent, ieeePrecision),
-                _ when groups == 0 => ConstantField(numPresent, refValue),
-                _ => ComplexPacking(packed, numPresent, refBits, refValue, step, groups, refGroupWidthBase,
-                    refGroupWidthBits, refGroupLengthBase, lengthIncrement, lastGroupLength, scaledLengthBits,
-                    missingMode, spatialOrder, extraOctets),
-            };
+                case 0:
+                    values = SimplePacking(packed, numPresent, refBits, refValue, step);
+                    break;
+                case 4:
+                    values = IeeePacking(packed, numPresent, ieeePrecision);
+                    break;
+                case 2 or 3 when groups == 0:
+                    values = ConstantField(numPresent, refValue);
+                    break;
+                case 2 or 3:
+                    values = ComplexPacking(packed, numPresent, refBits, refValue, step, groups, refGroupWidthBase,
+                        refGroupWidthBits, refGroupLengthBase, lengthIncrement, lastGroupLength, scaledLengthBits,
+                        missingMode, spatialOrder, extraOctets);
+                    break;
+                default:
+                    if (section5 is null ||
+                        !Grib2Packings.TryDecode(repTemplate.Value, section5, packed, numPresent, grid!, out values))
+                        throw new InvalidDataException($"GRIB: packing template 5.{repTemplate} is not supported.");
+                    break;
+            }
             var mapped = ExpandGrid(values, grid!, bitmapIndicator is 0 or 254 ? bitmap : null);
             fields.Add(new GribField
             {

@@ -44,28 +44,32 @@ public sealed class GribToNetCdfConverter : IConverter
                     continue;
                 var tag = suffix == 0 ? "" : "_" + suffix.ToString(CultureInfo.InvariantCulture);
                 suffix++;
-                var latName = "latitude" + tag;
-                var lonName = "longitude" + tag;
+                var hasCoords = field.Latitude.Length > 0 && field.Longitude.Length > 0;
+                var latName = (hasCoords ? "latitude" : "y") + tag;
+                var lonName = (hasCoords ? "longitude" : "x") + tag;
                 var latDim = dimensions.Count;
                 dimensions.Add(new(latName, field.Nj));
                 var lonDim = dimensions.Count;
                 dimensions.Add(new(lonName, field.Ni));
                 var dims = field.CoordinatesAre2D ? new[] { latDim, lonDim } : new[] { latDim };
                 var lonDims = field.CoordinatesAre2D ? new[] { latDim, lonDim } : new[] { lonDim };
-                var latVar = new NetCdfVariable(latName, dims, NetCdf3Writer.NcDouble, doubles: field.Latitude);
-                latVar.Attributes.Add(new("units", NetCdf3Writer.NcChar, Text: "degrees_north"));
-                latVar.Attributes.Add(new("standard_name", NetCdf3Writer.NcChar, Text: "latitude"));
-                latVar.Attributes.Add(new("long_name", NetCdf3Writer.NcChar, Text: "latitude"));
-                if (field.CoordinatesAre2D)
-                    latVar.Attributes.Add(new("_FillValue", NetCdf3Writer.NcDouble, Number64: fill));
-                var lonVar = new NetCdfVariable(lonName, lonDims, NetCdf3Writer.NcDouble, doubles: field.Longitude);
-                lonVar.Attributes.Add(new("units", NetCdf3Writer.NcChar, Text: "degrees_east"));
-                lonVar.Attributes.Add(new("standard_name", NetCdf3Writer.NcChar, Text: "longitude"));
-                lonVar.Attributes.Add(new("long_name", NetCdf3Writer.NcChar, Text: "longitude"));
-                if (field.CoordinatesAre2D)
-                    lonVar.Attributes.Add(new("_FillValue", NetCdf3Writer.NcDouble, Number64: fill));
-                variables.Add(latVar);
-                variables.Add(lonVar);
+                if (hasCoords)
+                {
+                    var latVar = new NetCdfVariable(latName, dims, NetCdf3Writer.NcDouble, doubles: field.Latitude);
+                    latVar.Attributes.Add(new("units", NetCdf3Writer.NcChar, Text: "degrees_north"));
+                    latVar.Attributes.Add(new("standard_name", NetCdf3Writer.NcChar, Text: "latitude"));
+                    latVar.Attributes.Add(new("long_name", NetCdf3Writer.NcChar, Text: "latitude"));
+                    if (field.CoordinatesAre2D)
+                        latVar.Attributes.Add(new("_FillValue", NetCdf3Writer.NcDouble, Number64: fill));
+                    var lonVar = new NetCdfVariable(lonName, lonDims, NetCdf3Writer.NcDouble, doubles: field.Longitude);
+                    lonVar.Attributes.Add(new("units", NetCdf3Writer.NcChar, Text: "degrees_east"));
+                    lonVar.Attributes.Add(new("standard_name", NetCdf3Writer.NcChar, Text: "longitude"));
+                    lonVar.Attributes.Add(new("long_name", NetCdf3Writer.NcChar, Text: "longitude"));
+                    if (field.CoordinatesAre2D)
+                        lonVar.Attributes.Add(new("_FillValue", NetCdf3Writer.NcDouble, Number64: fill));
+                    variables.Add(latVar);
+                    variables.Add(lonVar);
+                }
                 var crsName = "";
                 if (field.GridMappingName.Length > 0 && field.ProjectionAttributes is { } crsAttrs)
                 {
@@ -85,8 +89,9 @@ public sealed class GribToNetCdfConverter : IConverter
                 var variable = new NetCdfVariable(name, [grid.LatDim, grid.LonDim], NetCdf3Writer.NcFloat, floats: field.Values);
                 variable.Attributes.Add(new("long_name", NetCdf3Writer.NcChar, Text: field.LongName));
                 variable.Attributes.Add(new("units", NetCdf3Writer.NcChar, Text: field.Units));
-                variable.Attributes.Add(new("coordinates", NetCdf3Writer.NcChar,
-                    Text: grid.LatName + " " + grid.LonName));
+                if (field.Latitude.Length > 0)
+                    variable.Attributes.Add(new("coordinates", NetCdf3Writer.NcChar,
+                        Text: grid.LatName + " " + grid.LonName));
                 if (grid.CrsName.Length > 0)
                     variable.Attributes.Add(new("grid_mapping", NetCdf3Writer.NcChar, Text: grid.CrsName));
                 variable.Attributes.Add(new("_FillValue", NetCdf3Writer.NcFloat, Number: 9.969209968386869e+36f));

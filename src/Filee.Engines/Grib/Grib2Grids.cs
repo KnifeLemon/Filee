@@ -48,20 +48,35 @@ internal static class Grib2Grids
     private static double MilliToMetres(ReadOnlySpan<byte> t, int offset) =>
         BinaryPrimitives.ReadUInt32BigEndian(t.Slice(offset, 4)) / 1000.0;
 
-    private static double EarthRadius(int shape, ReadOnlySpan<byte> t, out double inverseFlattening)
+    private static (double Major, double Minor, bool Oblate) EarthAxes(ReadOnlySpan<byte> t)
     {
-        inverseFlattening = 0;
-        if (shape == 0 && t.Length >= 7)
+        var shape = t[0];
+        if (shape == 0)
+            return (6_367_470.0, 6_367_470.0, false);
+        if (shape == 6)
+            return (6_371_229.0, 6_371_229.0, false);
+        if (shape == 8)
+            return (6_371_200.0, 6_371_200.0, false);
+        if (shape == 1 && t.Length >= 7)
         {
-            var major = Math.Pow(10, unchecked((sbyte)t[1])) * BinaryPrimitives.ReadUInt32BigEndian(t.Slice(2, 4));
-            var minor = Math.Pow(10, unchecked((sbyte)t[5])) * BinaryPrimitives.ReadUInt32BigEndian(t.Slice(6, 4));
-            if (major > 0 && minor > 0)
-            {
-                inverseFlattening = major / (major - minor);
-                return major;
-            }
+            var r = Math.Pow(10, unchecked((sbyte)t[1])) * BinaryPrimitives.ReadUInt32BigEndian(t.Slice(2, 4));
+            if (r > 0)
+                return (r, r, false);
         }
-        return 6_367_470.0; // IAU 1965 mean radius (spherical Earth)
+        if (shape == 2)
+            return (6_378_160.0, 6_356_775.0, true); // IAU 1965
+        if (shape is 4 or 5)
+            return (6_378_137.0, 6_356_752.314, true); // GRS80 / WGS84
+        if (shape == 9)
+            return (6_377_563.396, 6_356_256.909, true); // Airy 1830
+        if ((shape == 3 || shape == 7) && t.Length >= 15)
+        {
+            var major = Math.Pow(10, unchecked((sbyte)t[5])) * BinaryPrimitives.ReadUInt32BigEndian(t.Slice(6, 4));
+            var minor = Math.Pow(10, unchecked((sbyte)t[9])) * BinaryPrimitives.ReadUInt32BigEndian(t.Slice(10, 4));
+            if (major > 0 && minor > 0)
+                return (major, minor, true);
+        }
+        return (6_367_470.0, 6_367_470.0, false);
     }
 
     private static int[]? OptionalRowWidths(ReadOnlySpan<byte> t, int fixedLength, int octets, int rows)
@@ -221,18 +236,299 @@ internal static class Grib2Grids
         };
     }
 
-    private static GribGrid LambertConformal(ReadOnlySpan<byte> t) =>
-        throw new InvalidDataException("GRIB: Lambert conformal grid is not implemented yet.");
+    private const double DegToRad = Math.PI / 180.0;
+    private const double RadToDeg = 180.0 / Math.PI;
+    private const double QuarterPi = Math.PI / 4.0;
+    private const double HalfPi = Math.PI / 2.0;
 
-    private static GribGrid PolarStereographic(ReadOnlySpan<byte> t) =>
-        throw new InvalidDataException("GRIB: polar stereographic grid is not implemented yet.");
+    private static GribGrid LambertConformal(ReadOnlySpan<byte> t)
+    {
+        if (t.Length < 67)
+            throw new InvalidDataException("GRIB: truncated Lambert conformal grid template.");
+        if (U32(t, 16) is < 1 or > 10000 || U32(t, 20) is < 1 or > 10000)
+            throw new InvalidDataException("GRIB: invalid Lambert conformal dimensions.");
+        var ni = (int)U32(t, 16);
+        var nj = (int)U32(t, 20);
+        if ((long)ni * nj > MaxPoints)
+            throw new InvalidDataException("GRIB: Lambert conformal grid too large.");
+        var la1 = SignedMicro(t, 24) / 1e6;
+        var lo1 = UnsignedMicro(t, 28) / 1e6;
+        var laD = SignedMicro(t, 33) / 1e6;
+        var loV = UnsignedMicro(t, 37) / 1e6;
+        var dx = MilliToMetres(t, 41);
+        var dy = MilliToMetres(t, 45);
+        var scan = t[50];
+        var latin1 = SignedMicro(t, 51) / 1e6;
+        var latin2 = SignedMicro(t, 55) / 1e6;
+        if (dx <= 0 || dy <= 0)
+            throw new InvalidDataException("GRIB: invalid Lambert conformal grid lengths.");
+        var (major, minor, oblate) = EarthAxes(t);
+        var phi1 = latin1 * DegToRad;
+        var phi2 = latin2 * DegToRad;
+        var phi0 = laD * DegToRad;
+        var lambda0 = loV * DegToRad;
+        var eccentricity = oblate ? Math.Sqrt(1 - (minor / major) * (minor / major)) : 0;
+
+        double n, f, rho0;
+        if (!oblate)
+        {
+            n = Math.Abs(phi1 - phi2) < 1e-9 ? Math.Sin(phi1)
+                : Math.Log(Math.Cos(phi1) / Math.Cos(phi2)) /
+                  Math.Log(Math.Tan(QuarterPi + phi2 / 2) / Math.Tan(QuarterPi + phi1 / 2));
+            f = Math.Cos(phi1) * Math.Pow(Math.Tan(QuarterPi + phi1 / 2), n) / n;
+            rho0 = f * Math.Pow(Math.Tan(QuarterPi + phi0 / 2), -n);
+        }
+        else
+        {
+            var ms1 = ComputeM(eccentricity, Math.Sin(phi1), Math.Cos(phi1));
+            var ts1 = ComputeT(eccentricity, phi1, Math.Sin(phi1));
+            var ms2 = ComputeM(eccentricity, Math.Sin(phi2), Math.Cos(phi2));
+            var ts2 = ComputeT(eccentricity, phi2, Math.Sin(phi2));
+            n = Math.Abs(phi1 - phi2) > 1e-10 ? Math.Log(ms1 / ms2) / Math.Log(ts1 / ts2) : Math.Sin(phi1);
+            f = ms1 / (n * Math.Pow(ts1, n));
+            rho0 = major * f * Math.Pow(ComputeT(eccentricity, phi0, Math.Sin(phi0)), n);
+        }
+        if (Math.Abs(n) < 1e-12)
+            throw new InvalidDataException("GRIB: invalid Lambert conformal cone constant.");
+
+        // Project the first grid point into the (x, y) projection plane (in metres).
+        var phiFirst = la1 * DegToRad;
+        var lonDiff = AdjustLonRadians(lo1 * DegToRad - lambda0);
+        double rhoFirst, x0, y0;
+        if (!oblate)
+        {
+            rhoFirst = f * Math.Pow(Math.Tan(QuarterPi + phiFirst / 2), -n);
+            var thetaFirst = n * lonDiff;
+            x0 = rhoFirst * Math.Sin(thetaFirst);
+            y0 = rho0 - rhoFirst * Math.Cos(thetaFirst);
+        }
+        else
+        {
+            var rhFirst = major * f * Math.Pow(ComputeT(eccentricity, phiFirst, Math.Sin(phiFirst)), n);
+            var thetaFirst = n * lonDiff;
+            x0 = -rhFirst * Math.Sin(thetaFirst);
+            y0 = -(rho0 - rhFirst * Math.Cos(thetaFirst));
+        }
+        // Scan direction in the projection plane: +i is eastward (+x), +j is northward (+y).
+        var stepX = (scan & 0x80) != 0 ? -dx : dx;
+        var stepY = (scan & 0x40) != 0 ? dy : -dy;
+        var lat = new double[ni * nj];
+        var lon = new double[ni * nj];
+        for (var j = 0; j < nj; j++)
+        {
+            var y = y0 + j * stepY;
+            for (var i = 0; i < ni; i++)
+            {
+                var x = x0 + i * stepX;
+                double latRad, lonRad;
+                if (!oblate)
+                {
+                    var yy = rho0 - y / major;
+                    var rho = Math.Sqrt(x * x + yy * yy) * (n < 0 ? -1 : 1);
+                    if (rho == 0)
+                    {
+                        latRad = n > 0 ? HalfPi : -HalfPi;
+                        lonRad = lambda0;
+                    }
+                    else
+                    {
+                        latRad = 2 * Math.Atan(Math.Pow(f / rho, 1 / n)) - HalfPi;
+                        lonRad = Math.Atan2(n < 0 ? -x : x, n < 0 ? -yy : yy) / n + lambda0;
+                    }
+                }
+                else
+                {
+                    var xx = x - x0;
+                    var yy = rho0 - (y - y0) + (y0 - rho0); // = rho0 - y
+                    var rh = Math.Sqrt(xx * xx + yy * yy);
+                    var sign = n <= 0 ? -1.0 : 1.0;
+                    if (rh != 0 || n > 0)
+                    {
+                        rh *= sign;
+                        var ts = Math.Pow(rh / (major * f), 1 / n);
+                        latRad = ComputePhi(eccentricity, ts);
+                    }
+                    else
+                        latRad = -HalfPi;
+                    var theta = rh == 0 ? 0 : Math.Atan2(sign * xx, sign * yy);
+                    lonRad = AdjustLonRadians(theta / n + lambda0);
+                }
+                lat[j * ni + i] = latRad * RadToDeg;
+                lon[j * ni + i] = Grib1Reader.NormalizeLongitude(lonRad * RadToDeg);
+            }
+        }
+        var attributes = new List<NetCdfAttribute>
+        {
+            new("grid_mapping_name", NetCdf3Writer.NcChar, Text: "lambert_conformal_conic"),
+            new("standard_parallel", NetCdf3Writer.NcDouble, Number64: latin1),
+            new("latitude_of_projection_origin", NetCdf3Writer.NcDouble, Number64: laD),
+            new("longitude_of_central_meridian", NetCdf3Writer.NcDouble, Number64: loV),
+            new("semi_major_axis", NetCdf3Writer.NcDouble, Number64: major),
+        };
+        if (oblate)
+            attributes.Add(new("inverse_flattening", NetCdf3Writer.NcDouble,
+                Number64: major / (major - minor)));
+        return new GribGrid(ni, nj, lat, lon, scan, true, "lambert_conformal_conic", attributes);
+    }
+
+    private static double AdjustLonRadians(double lon)
+    {
+        while (lon > Math.PI) lon -= 2 * Math.PI;
+        while (lon < -Math.PI) lon += 2 * Math.PI;
+        return lon;
+    }
+
+    private static double ComputeM(double e, double sinPhi, double cosPhi)
+    {
+        var con = e * sinPhi;
+        return cosPhi / Math.Sqrt(1 - con * con);
+    }
+
+    private static double ComputeT(double e, double phi, double sinPhi)
+    {
+        var con = e * sinPhi;
+        return Math.Tan(0.5 * (HalfPi - phi)) / Math.Pow((1 - con) / (1 + con), 0.5 * e);
+    }
+
+    private static double ComputePhi(double e, double ts)
+    {
+        var phi = HalfPi - 2 * Math.Atan(ts);
+        for (var iter = 0; iter < 20; iter++)
+        {
+            var sinPhi = Math.Sin(phi);
+            var con = e * sinPhi;
+            var dPhi = HalfPi - 2 * Math.Atan(ts * Math.Pow((1 - con) / (1 + con), 0.5 * e)) - phi;
+            phi += dPhi;
+            if (Math.Abs(dPhi) < 1e-11)
+                break;
+        }
+        return phi;
+    }
+
+    private static GribGrid PolarStereographic(ReadOnlySpan<byte> t)
+    {
+        if (t.Length < 51)
+            throw new InvalidDataException("GRIB: truncated polar stereographic grid template.");
+        if (U32(t, 16) is < 1 or > 10000 || U32(t, 20) is < 1 or > 10000)
+            throw new InvalidDataException("GRIB: invalid polar stereographic dimensions.");
+        var ni = (int)U32(t, 16);
+        var nj = (int)U32(t, 20);
+        if ((long)ni * nj > MaxPoints)
+            throw new InvalidDataException("GRIB: polar stereographic grid too large.");
+        var (radius, _, oblate) = EarthAxes(t);
+        if (oblate)
+            throw new InvalidDataException("GRIB: oblate polar stereographic grid is not supported.");
+        var la1 = SignedMicro(t, 24) / 1e6;
+        var lo1 = UnsignedMicro(t, 28) / 1e6;
+        var laD = SignedMicro(t, 33) / 1e6;
+        var loV = UnsignedMicro(t, 37) / 1e6;
+        var dx = MilliToMetres(t, 41);
+        var dy = MilliToMetres(t, 45);
+        var southPole = (t[49] & 0x80) != 0;
+        var scan = t[50];
+        if (dx == 0 && dy == 0)
+        {
+            // Grid lengths are missing in the template: expose a CRS with y/x dimensions only.
+            return new GribGrid(ni, nj, [], [], scan, true, "polar_stereographic",
+            [
+                new("grid_mapping_name", NetCdf3Writer.NcChar, Text: "polar_stereographic"),
+                new("straight_vertical_longitude_from_pole", NetCdf3Writer.NcDouble, Number64: Grib1Reader.NormalizeLongitude(loV)),
+                new("latitude_of_projection_origin", NetCdf3Writer.NcDouble, Number64: southPole ? -90.0 : 90.0),
+                new("standard_parallel", NetCdf3Writer.NcDouble, Number64: laD),
+                new("semi_major_axis", NetCdf3Writer.NcDouble, Number64: radius),
+            ]);
+        }
+        if (dx <= 0 || dy <= 0)
+            throw new InvalidDataException("GRIB: invalid polar stereographic grid lengths.");
+
+        var sign = southPole ? -1.0 : 1.0;
+        var centralLat = laD * DegToRad;
+        var centralLon = loV * DegToRad;
+        var firstLat = la1 * DegToRad;
+        var firstLon = lo1 * DegToRad;
+        var ind = Math.Abs(Math.Abs(centralLat) - HalfPi) > 1e-10;
+        var mcs = ind ? Math.Cos(sign * centralLat) : 0;
+        var tcs = ind ? Math.Tan(0.5 * (HalfPi - sign * centralLat)) : 0;
+        var con1 = sign * (firstLon - centralLon);
+        var tsFirst = Math.Tan(0.5 * (HalfPi - sign * firstLat));
+        var height = ind ? radius * mcs * tsFirst / tcs : 2 * radius * tsFirst;
+        var x0 = sign * height * Math.Sin(con1);
+        var y0 = -sign * height * Math.Cos(con1);
+        var stepX = (scan & 0x80) != 0 ? -dx : dx;
+        var stepY = (scan & 0x40) != 0 ? dy : -dy;
+
+        var lat = new double[ni * nj];
+        var lon = new double[ni * nj];
+        for (var j = 0; j < nj; j++)
+        {
+            var y = y0 + j * stepY;
+            for (var i = 0; i < ni; i++)
+            {
+                var x = x0 + i * stepX;
+                var xx = (x - x0) * sign;
+                var yy = (y - y0) * sign;
+                var rh = Math.Sqrt(xx * xx + yy * yy);
+                var ts = ind ? rh * tcs / (radius * mcs) : rh / (2 * radius);
+                var latRad = sign * (HalfPi - 2 * Math.Atan(ts));
+                var lonRad = rh == 0 ? sign * centralLon : sign * Math.Atan2(xx, -yy) + centralLon;
+                lat[j * ni + i] = latRad * RadToDeg;
+                lon[j * ni + i] = Grib1Reader.NormalizeLongitude(lonRad * RadToDeg);
+            }
+        }
+        return new GribGrid(ni, nj, lat, lon, scan, true, "polar_stereographic",
+        [
+            new("grid_mapping_name", NetCdf3Writer.NcChar, Text: "polar_stereographic"),
+            new("straight_vertical_longitude_from_pole", NetCdf3Writer.NcDouble, Number64: Grib1Reader.NormalizeLongitude(loV)),
+            new("latitude_of_projection_origin", NetCdf3Writer.NcDouble, Number64: southPole ? -90.0 : 90.0),
+            new("standard_parallel", NetCdf3Writer.NcDouble, Number64: laD),
+            new("semi_major_axis", NetCdf3Writer.NcDouble, Number64: radius),
+        ]);
+    }
 
     private static GribGrid Mercator(ReadOnlySpan<byte> t) =>
         throw new InvalidDataException("GRIB: Mercator grid is not implemented yet.");
 
-    private static GribGrid TransverseMercator(ReadOnlySpan<byte> t) =>
-        throw new InvalidDataException("GRIB: transverse Mercator grid is not implemented yet.");
+    private static GribGrid TransverseMercator(ReadOnlySpan<byte> t)
+    {
+        if (t.Length < 55)
+            throw new InvalidDataException("GRIB: truncated transverse Mercator grid template.");
+        if (U32(t, 16) is < 1 or > 10000 || U32(t, 20) is < 1 or > 10000)
+            throw new InvalidDataException("GRIB: invalid transverse Mercator dimensions.");
+        var ni = (int)U32(t, 16);
+        var nj = (int)U32(t, 20);
+        var (major, minor, _) = EarthAxes(t);
+        return new GribGrid(ni, nj, [], [], t[45], true, "transverse_mercator",
+        [
+            new("grid_mapping_name", NetCdf3Writer.NcChar, Text: "transverse_mercator"),
+            new("latitude_of_projection_origin", NetCdf3Writer.NcDouble, Number64: SignedMicro(t, 24) / 1e6),
+            new("longitude_of_central_meridian", NetCdf3Writer.NcDouble, Number64: UnsignedMicro(t, 28) / 1e6),
+            new("scale_factor_at_central_meridian", NetCdf3Writer.NcDouble,
+                Number64: BinaryPrimitives.ReadSingleBigEndian(t.Slice(33, 4))),
+            new("false_easting", NetCdf3Writer.NcDouble, Number64: SignedMicro(t, 37) / 100.0),
+            new("false_northing", NetCdf3Writer.NcDouble, Number64: SignedMicro(t, 41) / 100.0),
+            new("semi_major_axis", NetCdf3Writer.NcDouble, Number64: major),
+            new("inverse_flattening", NetCdf3Writer.NcDouble, Number64: major / (major - minor)),
+        ]);
+    }
 
-    private static GribGrid LambertAzimuthal(ReadOnlySpan<byte> t) =>
-        throw new InvalidDataException("GRIB: Lambert azimuthal grid is not implemented yet.");
+    private static GribGrid LambertAzimuthal(ReadOnlySpan<byte> t)
+    {
+        if (t.Length < 50)
+            throw new InvalidDataException("GRIB: truncated Lambert azimuthal grid template.");
+        if (U32(t, 16) is < 1 or > 10000 || U32(t, 20) is < 1 or > 10000)
+            throw new InvalidDataException("GRIB: invalid Lambert azimuthal dimensions.");
+        var ni = (int)U32(t, 16);
+        var nj = (int)U32(t, 20);
+        var (major, minor, _) = EarthAxes(t);
+        var attrs = new List<NetCdfAttribute>
+        {
+            new("grid_mapping_name", NetCdf3Writer.NcChar, Text: "lambert_azimuthal_equal_area"),
+            new("latitude_of_projection_origin", NetCdf3Writer.NcDouble, Number64: SignedMicro(t, 32) / 1e6),
+            new("longitude_of_projection_origin", NetCdf3Writer.NcDouble, Number64: SignedMicro(t, 36) / 1e6),
+            new("semi_major_axis", NetCdf3Writer.NcDouble, Number64: major),
+        };
+        if (major > minor)
+            attrs.Add(new("inverse_flattening", NetCdf3Writer.NcDouble, Number64: major / (major - minor)));
+        return new GribGrid(ni, nj, [], [], t[49], true, "lambert_azimuthal_equal_area", attrs);
+    }
 }
