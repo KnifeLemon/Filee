@@ -524,4 +524,3 @@ internal static class SpvChartPainter
 
     private sealed record Series(string Name, double[] Values);
 }
-

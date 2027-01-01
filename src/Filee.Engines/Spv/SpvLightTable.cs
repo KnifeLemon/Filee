@@ -586,4 +586,3 @@ internal sealed class SpvCategory
     public int X23 { get; }
     public List<SpvCategory> Children { get; } = [];
 }
-

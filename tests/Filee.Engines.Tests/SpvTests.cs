@@ -497,4 +497,3 @@ public class SpvTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal(7, hTable.ColumnCount);
     }
 }
-

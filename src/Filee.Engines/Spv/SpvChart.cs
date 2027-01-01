@@ -214,4 +214,3 @@ internal sealed class ChartSpec
     public string? WeightVariable { get; set; }
     public string? ClusterVariable { get; set; }
 }
-
