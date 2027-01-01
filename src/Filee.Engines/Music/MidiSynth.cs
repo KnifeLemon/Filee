@@ -141,10 +141,11 @@ internal static class MidiSynth
                 while (cursor < timeline.Count && timeline[cursor].Time <= time)
                     Apply(timeline[cursor++], channels, voices, time);
 
-                var (left, right) = Mix(voices, channels, time);
+                var (left, right, send) = Mix(voices, channels, time);
                 var wet = reverb.Process(left, right);
-                block[i * 2] = Math.Tanh((left + wet.Left * 0.16) * 1.05) * 0.95;
-                block[i * 2 + 1] = Math.Tanh((right + wet.Right * 0.16) * 1.05) * 0.95;
+                var wetLevel = 0.16 * Math.Max(0.15, send);
+                block[i * 2] = Math.Tanh((left + wet.Left * wetLevel) * 1.05) * 0.95;
+                block[i * 2 + 1] = Math.Tanh((right + wet.Right * wetLevel) * 1.05) * 0.95;
             }
 
             for (var i = voices.Count - 1; i >= 0; i--)
@@ -328,10 +329,12 @@ internal static class MidiSynth
             v.ReleaseLevel = 0;
     }
 
-    private static (double Left, double Right) Mix(List<Voice> voices, ChannelState[] channels, double now)
+    private static (double Left, double Right, double Send) Mix(List<Voice> voices, ChannelState[] channels, double now)
     {
         double left = 0;
         double right = 0;
+        double sendSum = 0;
+        double ampSum = 0;
         for (var i = 0; i < voices.Count; i++)
         {
             var v = voices[i];
@@ -357,10 +360,13 @@ internal static class MidiSynth
             var level = sample * env * Math.Pow(v.Velocity, 1.25) * v.ChannelVolume * spec.Gain * 0.55;
             left += level * v.PanL;
             right += level * v.PanR;
+            var amp = Math.Abs(level);
+            sendSum += amp * (v.ReverbSend / 40.0);
+            ampSum += amp;
             if (v.Released && env <= 0.00001)
                 v.KillLevel = 0;
         }
-        return (left, right);
+        return (left, right, ampSum > 0 ? Math.Min(2.5, sendSum / ampSum) : 1);
     }
 
     private static double ToneSample(Voice v, ChannelState ch, InstrumentSpec spec)
