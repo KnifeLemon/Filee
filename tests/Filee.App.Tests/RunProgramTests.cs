@@ -11,6 +11,7 @@ using Filee.App.Services;
 using Filee.App.ViewModels;
 using Filee.App.ViewModels.Pages;
 using Filee.App.Views;
+using Filee.App.Views.Pages;
 using Filee.Core.Conversion;
 using Filee.Core.Formats;
 using Filee.Core.Localization;
@@ -19,6 +20,7 @@ using Filee.Core.Presets;
 using Filee.Core.Settings;
 using Filee.Core.Web;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Filee.App.Tests;
 
@@ -37,14 +39,14 @@ public class RunProgramTests
         };
 
     private static ConversionService Service(string dir) =>
-        new(new JobQueue(new ConverterCatalog([])), new UserDataStore(dir), new KeyLocalizer(),
+        new(new JobQueue(new ConverterCatalog([])), new UserDataStore(dir), AppHost.Get<ILocalizer>(),
             AppHost.Get<IPlatformServices>(), new WebDownloader());
 
     private static string TempDir() => Directory.CreateTempSubdirectory("filee-runprogram-").FullName;
 
     // ───────── Confirmation ─────────
 
-    [Fact]
+    [AvaloniaFact]
     public void A_preset_runs_only_after_its_command_was_confirmed()
     {
         TestServices.EnsureInitialized("en");
@@ -68,7 +70,7 @@ public class RunProgramTests
         finally { Directory.Delete(dir, true); }
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void An_empty_or_unreadable_program_is_never_confirmed_and_start_refuses_with_a_clear_message()
     {
         TestServices.EnsureInitialized("en");
@@ -97,7 +99,7 @@ public class RunProgramTests
         finally { Directory.Delete(dir, true); }
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void The_confirmation_text_cuts_a_long_file_list_to_five_paths_and_keeps_output_placeholders_visible()
     {
         TestServices.EnsureInitialized("en");
@@ -116,12 +118,13 @@ public class RunProgramTests
             Assert.DoesNotContain("file 7.jpg", text);
             Assert.Contains("{output}", text);
             Assert.Contains("{outputDir}", text);
-            Assert.Contains(new KeyLocalizer().Format("confirm.program_more", 2), text);
+            var more = AppHost.Get<ILocalizer>().Format("confirm.program_more", 2);
+            Assert.Contains(more, text);
 
             // The common one- to three-file drop keeps every path in one readable command, without the cut line.
             var shortText = service.ProgramConfirmText(preset, files.Take(3).ToList());
             Assert.Contains("file 3.jpg", shortText);
-            Assert.DoesNotContain(new KeyLocalizer().Format("confirm.program_more", 2), shortText);
+            Assert.DoesNotContain(more, shortText);
         }
         finally { Directory.Delete(dir, true); }
     }
@@ -284,7 +287,7 @@ public class RunProgramTests
         preset.Program.Accepts = ["xlsx", "folder"];
         var vm = Editor(preset);
         var view = new PresetEditorView { DataContext = vm, Width = 480 };
-        var window = new Window { Content = view, Width = 520, Height = 760, CanResize = false };
+        var window = new Window { Content = view, Width = 520, Height = 920, CanResize = false };
         window.Show();
         Pump();
         try
@@ -300,6 +303,29 @@ public class RunProgramTests
             }
         }
         finally { window.Close(); }
+
+        using var toolbarVm = new ToolbarPageViewModel(AppHost.Get<UserDataStore>(), AppHost.Get<ILocalizer>(),
+            AppHost.Get<WindowService>(), AppHost.Get<PresetAvailability>(), AppHost.Get<ConverterCatalog>(),
+            NullLogger<ToolbarPageViewModel>.Instance);
+        var toolbar = new ToolbarPage { DataContext = toolbarVm };
+        var toolbarWindow = new Window { Content = toolbar, Width = 1100, Height = 800 };
+        toolbarWindow.Show();
+        Pump();
+        try
+        {
+            var button = toolbar.FindControl<Button>("NewRunProgramButton")!;
+            Assert.Equal(AppHost.Get<ILocalizer>()["preset.run_program"], button.Content);
+            Assert.NotNull(button.GetValue(Avalonia.Controls.ToolTip.TipProperty));
+            button.BringIntoView();
+            Pump();
+            using (var frame = toolbarWindow.CaptureRenderedFrame())
+            {
+                Assert.NotNull(frame);
+                using var stream = File.Create(TestServices.ScreenshotPath("issue-966-toolbar-button.png"));
+                frame.Save(stream, new PngBitmapEncoderOptions());
+            }
+        }
+        finally { toolbarWindow.Close(); }
     }
 
     // ───────── Watch folders ─────────

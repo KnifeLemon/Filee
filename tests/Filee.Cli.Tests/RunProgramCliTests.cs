@@ -172,7 +172,7 @@ public sealed class RunProgramCliTests : IDisposable
         var result = await Run("convert", sheet, doc, "--preset", _programId, "-o", outDir);
         Assert.Equal(Cli.Success, result.Code);
         Assert.Contains("Converted 1 of 1 file(s).", result.Output);
-        Assert.True(File.Exists(Path.Combine(outDir, "report.xlsx")));
+        Assert.True(File.Exists(Path.Combine(outDir, "report.txt")));
         Assert.False(File.Exists(Path.Combine(outDir, "note.docx")));
 
         // With "folder" accepted, the folder path itself goes to the program instead of its contents.

@@ -98,7 +98,7 @@ public class JobQueueRunProgramTests
             // Ignores {output} and writes two files in a folder it created itself (the #2566 workflow).
             OnRun = (_, arguments) =>
             {
-                var outputDir = Path.GetDirectoryName(Path.GetFullPath(arguments[^1]))!;
+                var outputDir = Path.GetFullPath(arguments[^1]);
                 var made = Path.Combine(outputDir, "Печатные формы");
                 Directory.CreateDirectory(made);
                 File.WriteAllText(Path.Combine(made, "form.pdf"), "form");
@@ -110,7 +110,7 @@ public class JobQueueRunProgramTests
 
         var job = await Run(queue, [a], ProgramPreset(arguments: "{input} {outputDir}"));
 
-        Assert.Equal(JobState.Completed, job.State);
+        Assert.True(job.State == JobState.Completed, string.Join("; ", job.Files.Select(f => f.ErrorKey + ": " + f.ErrorDetail)));
         var expected = new[] { Path.Combine(dir.Path, "Печатные формы", "form.pdf"), Path.Combine(dir.Path, "archive.zip") };
         Assert.Equal(expected.OrderBy(p => p, StringComparer.Ordinal), job.Outputs.OrderBy(p => p, StringComparer.Ordinal));
     }

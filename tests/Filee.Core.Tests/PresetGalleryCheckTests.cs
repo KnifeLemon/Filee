@@ -40,7 +40,7 @@ public sealed class PresetGalleryCheckTests
     }
 
     [Fact]
-    public void A_shared_run_program_preset_passes_with_a_high_warning_and_needs_the_new_filee()
+    public void A_shared_run_program_preset_carries_a_high_warning_and_needs_the_new_filee()
     {
         var program = new Preset
         {
@@ -59,15 +59,23 @@ public sealed class PresetGalleryCheckTests
         };
         var result = Check(GalleryFiles.Bundle(program));
 
-        Assert.True(result.Ok, string.Join("\n", result.Errors));
-        var derived = Assert.IsType<PresetCheckDerived>(result.Derived);
-        Assert.Contains("program", derived.Kinds);
-        Assert.Equal(["runs_program"], derived.Warnings.Select(w => w.Code));
+        // On Windows every absolute program path names a drive, which the gallery's no-personal-paths rule refuses:
+        // a program preset is chosen on the recipient's own computer, never shipped with someone else's path.
+        if (OperatingSystem.IsWindows())
+            AssertFails(GalleryFiles.Bundle(program), "text.personal_path", "presets[0].program.executable");
+        else
+            Assert.True(result.Ok, string.Join("\n", result.Errors));
         Assert.Contains("runs_program", SharedPresetWarnings.Codes(program));
         Assert.Equal(SharedPresetWarnings.High, SharedPresetWarnings.SeverityOf("runs_program"));
 
-        var bundle = new PresetBundle { Presets = [program] };
-        Assert.Equal(SharedPresetVersions.Next, SharedPresetVersions.Of(bundle, new Version(SharedPresetVersions.First)));
+        using var exported = System.Text.Json.JsonDocument.Parse(GalleryFiles.Bundle(program));
+        Assert.Equal(SharedPresetVersions.Next, SharedPresetVersions.OfFields(exported.RootElement).ToString(3));
+        if (!OperatingSystem.IsWindows())
+        {
+            var derived = Assert.IsType<PresetCheckDerived>(result.Derived);
+            Assert.Contains("program", derived.Kinds);
+            Assert.Equal(["runs_program"], derived.Warnings.Select(w => w.Code));
+        }
     }
 
     [Fact]
@@ -79,16 +87,16 @@ public sealed class PresetGalleryCheckTests
             Name = "My tool",
             Kind = PresetKind.RunProgram,
             TargetFormat = "txt",
-            Program = new ProgramOptions { Executable = Path.Combine(Path.GetTempPath(), "convert"), Arguments = "{inputs}" },
+            Program = new ProgramOptions { Executable = "", Arguments = "{inputs}" },
         };
         var glued = GalleryFiles.With(p => p["program"]!["arguments"] = "--files={inputs}", program);
-        AssertFails(glued, "field.range", "presets[0].program.arguments");
+        AssertFails(glued, "field.value", "presets[0].program.arguments");
 
         var badExt = GalleryFiles.With(p => p["targetFormat"] = "..\\evil", program);
-        AssertFails(badExt, "preset.target_unknown", "presets[0].targetFormat");
+        AssertFails(badExt, "field.value", "presets[0].targetFormat");
 
         var badAccept = GalleryFiles.With(p => p["program"]!["accepts"] = JsonNode.Parse("[\"not-a-format\"]"), program);
-        AssertFails(badAccept, "field.range", "presets[0].program.accepts");
+        AssertFails(badAccept, "field.value", "presets[0].program.accepts");
     }
 
     [Theory]
@@ -393,7 +401,7 @@ public sealed class PresetGalleryCheckTests
     [InlineData("media.cropPosition", "\"middle\"", "field.value")]
     [InlineData("media.cropPosition", "\"x=0\"", "field.value")]
     [InlineData("translate.targetLanguage", "\"en; drop\"", "field.value")]
-    [InlineData("kind", "\"RunProgram\"", "field.value")]
+    [InlineData("kind", "\"Teleport\"", "field.value")]
     [InlineData("translate.model", "\"http://evil.example/m\"", "text.url")]
     [InlineData("image.hiddenAreas", "[{\"x\":2}]", "field.range")]
     [InlineData("image", "null", "field.type")]

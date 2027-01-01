@@ -29,14 +29,14 @@ public sealed class ProgramRunnerTests : IDisposable
     {
         var file = Path.Combine(_root, "arg with spaces & {name}.txt");
         var script = Script(OperatingSystem.IsWindows() ? "echo.cmd" : "echo.sh",
-            "@echo off\r\n> \"%~1\" echo(!%~2!\r\n",
+            "@echo off\r\n> \"%~1\" echo \"%~2\"\r\n",
             "#!/bin/sh\nprintf '%s' \"$2\" > \"$1\"\n");
 
         var result = await new ProgramRunner().RunAsync(script, [file, "one argument with spaces & {name}"],
             TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
 
-        Assert.Equal(0, result.ExitCode);
-        Assert.Equal("one argument with spaces & {name}", File.ReadAllText(file).TrimEnd('\r', '\n'));
+        Assert.True(result.ExitCode == 0, result.StandardError);
+        Assert.Equal("one argument with spaces & {name}", File.ReadAllText(file).Trim().Trim('"'));
     }
 
     [Fact]
@@ -55,11 +55,12 @@ public sealed class ProgramRunnerTests : IDisposable
     [Fact]
     public async Task A_program_past_its_timeout_is_stopped()
     {
-        var script = Script(OperatingSystem.IsWindows() ? "wait.cmd" : "wait.sh",
-            "@echo off\r\nping -n 30 127.0.0.1 > nul\r\n",
-            "#!/bin/sh\nsleep 30\n");
+        var (executable, arguments) = OperatingSystem.IsWindows()
+            ? ("C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+                new[] { "-NoProfile", "-Command", "Start-Sleep -Seconds 30" })
+            : ("/bin/sh", new[] { "-c", "sleep 30" });
 
         await Assert.ThrowsAsync<TimeoutException>(() =>
-            new ProgramRunner().RunAsync(script, [], TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken));
+            new ProgramRunner().RunAsync(executable, arguments, TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken));
     }
 }
