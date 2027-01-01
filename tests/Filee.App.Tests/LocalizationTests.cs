@@ -110,6 +110,7 @@ public partial class LocalizationTests
             "toolbar.tab.all",
             "toolbar.tab.media",
             "toolbar.tab.edit",
+            "toolbar.tab.actions",
             "toolbar.tab.model3d_cad",
             "format.category.Image",
             "format.category.Document",
