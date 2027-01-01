@@ -136,6 +136,7 @@
   "download.badge": "{0}/সেকেন্ড · {1}",
   "download.badge_files": "{0} · {2}টি ফাইলের মধ্যে {1}টি",
   "error.unsupported_source": "এই ফাইলের ধরন সমর্থিত নয়",
+  "error.pdf_needs_pages": "No PDF has more than one page",
   "error.empty_file": "ফাইলটি খালি (০ বাইট)। রাইট-ক্লিক মেনুর “New” দিয়ে তৈরি ফাইল সংশ্লিষ্ট অ্যাপে খুলে সংরক্ষণ না করা পর্যন্ত খালি থাকে",
   "error.no_audio": "ফাইলটিতে কোনো সাউন্ড ট্র্যাক নেই",
   "error.p7m_unreadable": "এটি এমন কোনো স্বাক্ষরিত .p7m ফাইল নয় যা ফাইলি খুলতে পারে, অথবা ফাইলটি ক্ষতিগ্রস্ত",

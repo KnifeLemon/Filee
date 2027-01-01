@@ -1,11 +1,14 @@
 // Decides whether a preset can run for a set of files and why not — used to grey out donut slices.
 
+using System.Collections.Concurrent;
+using System.IO;
 using Filee.Core.Conversion;
 using Filee.Core.Formats;
 using Filee.Core.Localization;
 using Filee.Core.Presets;
 using Filee.Engines.Media;
 using Filee.Engines.Metadata;
+using Filee.Engines.Pdf;
 
 namespace Filee.App.Services;
 
@@ -221,6 +224,20 @@ public sealed class PresetAvailability
             return formats.Any(f => f.Id is "mp3" or "m4a" or "flac")
                 ? new(PresetUse.Usable, null)
                 : new(PresetUse.Unusable, _loc["error.unsupported_source"]);
+
+        // Page operations need something to split or rearrange. Count pages only for real PDF paths, once per file,
+        // and stay permissive when a PDF can't be read (locked, damaged, gone): never hide a slice on a guess.
+        if (filePaths is not null && formats.Any(f => f.Id == "pdf"))
+        {
+            var pdfs = filePaths.Where(IsPdfPath).Select(PdfPageCount).ToList();
+            if (pdfs.Count > 0 && pdfs.All(c => c.HasValue))
+            {
+                if (preset.Id == "pdf-split" && pdfs.All(c => c!.Value <= 1))
+                    return new(PresetUse.Unusable, _loc["error.pdf_needs_pages"]);
+                if (preset.Id == "tool-pdf-pages" && pdfs.Sum(c => c!.Value) <= 1)
+                    return new(PresetUse.Unusable, _loc["error.pdf_needs_pages"]);
+            }
+        }
 
         if (preset.IsTool)
         {
@@ -481,6 +498,38 @@ public sealed class PresetAvailability
               && !preset.Image.EditsPicture
                 ? new(PresetUse.Unusable, _loc.Format("error.already_format", formats[0].DisplayName))
                 : new(PresetUse.Unusable, _loc["error.no_route"]);
+    }
+
+    // The donut asks about the same files for every slice and face; remember each PDF's page count while its bytes
+    // stay the same, so a drag of hundreds of PDFs reads each file once.
+    private static readonly ConcurrentDictionary<string, int?> PdfPageCounts = new(StringComparer.OrdinalIgnoreCase);
+
+    private static bool IsPdfPath(string path)
+    {
+        try { return !Directory.Exists(path) && string.Equals(Path.GetExtension(path), ".pdf", StringComparison.OrdinalIgnoreCase); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { return false; }
+    }
+
+    private static int? PdfPageCount(string path)
+    {
+        try
+        {
+            var info = new FileInfo(path);
+            if (!info.Exists)
+                return null;
+            var key = $"{info.FullName}|{info.Length}|{info.LastWriteTimeUtc.Ticks}";
+            if (PdfPageCounts.Count > 512)
+                PdfPageCounts.Clear();
+            return PdfPageCounts.GetOrAdd(key, _ =>
+            {
+                try { return PdfPageTools.PageCount(path); }
+                catch (Exception ex) when (ex is not OutOfMemoryException) { return null; }
+            });
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            return null;
+        }
     }
 
     private bool IsEnvelope(string formatId) =>

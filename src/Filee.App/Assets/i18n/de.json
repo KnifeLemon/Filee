@@ -122,6 +122,7 @@
   "download.badge": "{0}/s · {1}",
   "download.badge_files": "{0} · {1} von {2} Dateien",
   "error.unsupported_source": "Dieser Dateityp wird nicht unterstützt",
+  "error.pdf_needs_pages": "No PDF has more than one page",
   "error.empty_file": "Die Datei ist leer (0 Bytes). Eine über „Neu“ im Kontextmenü erstellte Datei bleibt leer, bis du sie in ihrem Programm öffnest und speicherst",
   "error.no_audio": "Die Datei hat keine Tonspur",
   "error.p7m_unreadable": "Das ist keine signierte .p7m-Datei, die Filee öffnen kann, oder sie ist beschädigt",

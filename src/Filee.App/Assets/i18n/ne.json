@@ -122,6 +122,7 @@
   "download.badge": "{0}/s · {1}",
   "download.badge_files": "{0} · {2} मध्ये {1} फाइलहरू",
   "error.unsupported_source": "यो फाइल प्रकार समर्थित छैन",
+  "error.pdf_needs_pages": "No PDF has more than one page",
   "error.empty_file": "फाइल खाली छ (० बाइट)। दायाँ-क्लिक मेनुमा “नयाँ” बाट सिर्जना गरिएको फाइल सम्बन्धित एपमा खोलेर सुरक्षित नगरेसम्म खाली रहन्छ",
   "error.no_audio": "फाइलमा कुनै ध्वनि ट्र्याक छैन",
   "error.p7m_unreadable": "यो Filee ले खोल्न सक्ने हस्ताक्षरित .p7m फाइल होइन, वा बिग्रिएको छ",

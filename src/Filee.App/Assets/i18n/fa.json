@@ -136,6 +136,7 @@
   "download.badge": "{0}/ثانیه · {1}",
   "download.badge_files": "{0} · {1} از {2} فایل",
   "error.unsupported_source": "این نوع فایل پشتیبانی نمی‌شود",
+  "error.pdf_needs_pages": "No PDF has more than one page",
   "error.empty_file": "فایل خالی است (۰ بایت). فایلی که با گزینه «جدید» در منوی راست‌کلیک ساخته شده تا زمانی که در برنامه مربوطه باز و ذخیره نشود خالی می‌ماند",
   "error.no_audio": "فایل هیچ ترک صدایی ندارد",
   "error.p7m_unreadable": "این فایل .p7m امضاشده‌ای نیست که Filee بتواند باز کند، یا فایل آسیب دیده است",
