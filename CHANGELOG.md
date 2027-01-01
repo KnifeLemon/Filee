@@ -69,6 +69,7 @@ en: Opens and saves DPX pictures and Y4M, IVF and NUT videos, and opens OpenRast
 en: On Linux with Hyprland, the first donut after Filee starts opens at the cursor, not in the corner of the screen
 en: On Macs, the donut from Finder's menu opens at the pointer, not in the corner of the screen
 en: STEP models (.step, .stp) convert to STL, 3MF, pictures and more, with Mayo installed on Windows or Linux
+en: Rhino models (.3dm) convert to STL, OBJ, 3MF, PLY, GLB, pictures and PDF
 en: Excalidraw drawings (.excalidraw) convert to SVG, PDF and pictures
 en: Picture presets can put your logo on every picture, white or black to stand out where it lands
 en: PDFs can get a header and footer on every page, booklet order, and fronts and backs merged from a one-sided scanner
@@ -187,6 +188,13 @@ zh: 封面工具可更换或移除 MP3、M4A 和 FLAC 歌曲的封面图片，�
   convert to MP3, WAV, M4A and other audio.
 
 ### New tools and features
+
+- **Convert Rhino models (`.3dm`)** (#532, #1295, #1661) to STL, OBJ (+ MTL), 3MF, PLY, GLB, glTF, SMD, a picture or
+  PDF, on Windows, macOS and Linux with no extra download. Rhino V1–V8 archives are read with openNURBS through
+  Rhino3dm: cached render meshes are used when present, and NURBS surfaces, Breps, extrusions and SubDs are meshed
+  otherwise at the preset's **Mesh quality** (Coarse, Normal, Fine). Document units, visible layers, colours, UVs and
+  normals are kept where the target supports them. Encrypted, truncated and oversized files are refused with a clear
+  message.
 
 - **The update shows its progress inside the main window** (by @adnan-bhaldar), as a card instead of a window of its
   own.

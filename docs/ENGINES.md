@@ -36,7 +36,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | **MIDI** | built in | **Standard MIDI files (`.mid`, `.midi`, format 0 and 1, or RIFF RMID) → MusicXML 4.0 partwise (`.musicxml`); MusicXML (`.musicxml`) and compressed MusicXML (`.mxl`) → Standard MIDI format 1 (`.mid`)**, see [below](#midi--musicxml--mxl) |
 | **Audacity projects** | built in | **Audacity 3 and 4 projects (`.aup3`, `.aup4`) → 32-bit float WAV**, then FFmpeg to the other audio formats, see [below](#audacity-projects) |
 | **Cover editor** | built in (ImageMagick for pictures) | **the Cover art tool**: adds, replaces or removes the embedded cover picture of **MP3, M4A and FLAC** files directly in their tags (ID3v2.2–2.4 `APIC`/`PIC`, M4A `covr` with `stco`/`co64` offsets shifted, FLAC `PICTURE` blocks) without FFmpeg, keeping every other tag, lyrics, chapters and the sound untouched (see ARCHITECTURE.md, *Cover art tool*) |
-| 3D models (SharpGLTF for glTF) | built in (library) | **GLB, glTF, STL, OBJ (+ MTL), 3MF, PLY ↔ each other**; FBX, 3DS → each of them; → PNG, JPG, … (an isometric preview) |
+| 3D models (SharpGLTF for glTF) | built in (library) | **GLB, glTF, STL, OBJ (+ MTL), 3MF, PLY ↔ each other**; FBX, 3DS, Rhino (`.3dm`) → each of them; → PNG, JPG, … (an isometric preview) |
 | Pictures to 3D relief | built in | **PNG, JPG, WEBP, … (every picture ImageMagick reads) → GLB, glTF, STL, OBJ, 3MF, PLY**: a relief, brighter areas higher |
 | **Geospatial vector data** | built in | **GeoJSON, KML, KMZ, GPX, RTZ, Shapefile ↔ each other and CSV** (longitude / latitude or WKT); Garmin FIT (activities), OpenStreetMap XML (`.osm`) and OGC GeoPackage vector tables (`.gpkg`), all read only, → each of them and CSV; projected Shapefiles and GeoPackages (UTM, Web Mercator, Lambert, Albers) are converted to WGS 84; through CSV to XLSX, JSON, … (see below) |
 | rhwp | bundled with the installer (`engines/rhwp`, with the Microsoft C++ runtime, see below) | HWP/HWPX → PDF, **HWP → HWPX, HWPX → HWP** |
@@ -2121,12 +2121,13 @@ to draw). G-code is a read-only CAD format (fields: 3D models and CAD).
 
 ## 3D models
 
-`Filee.Engines/Models3D` converts GLB, glTF, STL, OBJ, 3MF and PLY into each other, FBX, 3DS and Source engine models
-(MDL) into any of them, and studiomdl data (SMD) to and from them, in managed code: every reader
+`Filee.Engines/Models3D` converts GLB, glTF, STL, OBJ, 3MF and PLY into each other, FBX, 3DS, Rhino (`.3dm`) and
+Source engine models (MDL) into any of them, and studiomdl data (SMD) to and from them, in managed code: every reader
 fills one in-memory model (`Model3D`: parts with positions, normals, UVs, vertex colours and triangles; materials
 with a base colour and a base colour texture) and every writer takes it, so each pair is one step. glTF and GLB are
-read and written with [SharpGLTF](https://github.com/vpenades/SharpGLTF) (MIT); STL, OBJ/MTL, PLY, 3MF and the FBX and
-3DS readers are Filee's own code.
+read and written with [SharpGLTF](https://github.com/vpenades/SharpGLTF) (MIT); Rhino `.3dm` is read with
+[Rhino3dm / openNURBS](https://github.com/mcneel/rhino3dm) (MIT); STL, OBJ/MTL, PLY, 3MF, the NURBS tessellator and
+the FBX and 3DS readers are Filee's own code.
 
 **STEP (.step, .stp)** is read by Mayo's command-line program, `mayo-conv`. Filee offers a Mayo download in
 **Settings → Engines** on Windows x64, Windows 11 on ARM (using the x64 build), and Linux x64 and ARM64.
@@ -2134,6 +2135,18 @@ To use an existing installation, choose **Use my copy…** there and select `may
 version 0.10 or later). Mayo meshes the solid and writes a GLB in metres, with the model standing upright and
 assembly placements kept. That GLB can be saved directly or converted to STL, glTF, OBJ, 3MF, PLY, SMD, a picture,
 or PDF.
+
+**Rhino (`.3dm`)** is read in-process with openNURBS through Rhino3dm (MIT), on Windows, macOS and Linux, with no
+download. Archives from Rhino V1 to V8 are recognised: meshes, Breps, extrusions, untrimmed surfaces, SubD control
+nets and block instances are converted to STL, OBJ (+ MTL), 3MF, PLY, GLB, glTF, SMD, a picture or PDF. Rhino's
+document unit (millimetres, inches, metres, …) is converted to millimetres and its Z-up axes are turned to Filee's
+Y-up; hidden layers and hidden objects are skipped, and layer, object and material colours, vertex colours, UVs and
+normals are kept where present. Rhino normally stores a render mesh with each object; when it hasn't, Filee
+tessellates the NURBS faces at the preset's **Mesh quality** (Coarse, Normal or Fine), sampling the 2D trim curves
+so holes stay holes, and refines SubDs with Catmull-Clark subdivision. Trim boundaries are approximated at the
+mesh grid's resolution, and curves, annotations, lights, text, render textures and parametric history are not
+converted. A preset's **Mesh quality** applies to both STEP and `.3dm` models. Files over 512 MB, models over
+2 million triangles, encrypted archives and files with no meshes or surfaces are refused with a clear message.
 
 On Linux, Mayo needs libGL, libX11, fontconfig and FreeType from the system. Desktop installations normally have
 them. On a bare server, install any that are missing (Ubuntu/Debian packages `libgl1`, `libx11-6`,
@@ -2149,13 +2162,14 @@ to 15 minutes with 4 GB of memory and a 512 MB GLB limit.
 - **Units**: STL, OBJ, PLY and 3DS have none; they are read and written as **millimetres**, as slicers and CAD programs
   treat them (3DS's `0x0100` master scale has no unit tag and is skipped). 3MF has a `unit` attribute (micron to metre)
   and is written in millimetres. glTF is metres. So a 20 mm STL cube is 0.02 m in GLB and 20 mm again in STL. FBX has
-  `UnitScaleFactor` (centimetres per unit, 1 when missing). The preset option **Unitless files are in** (millimetres by
+  `UnitScaleFactor` (centimetres per unit, 1 when missing). Rhino `.3dm` states its document unit, which is converted to
+  millimetres (unitless or custom units are read as millimetres). The preset option **Unitless files are in** (millimetres by
   default; centimetres, metres or inches; #2303) scales STL, OBJ, PLY and 3DS as they are read, so an inch STL is
   25.4 times larger in 3MF or GLB. Files that say their unit are not touched.
 - **Axes** follow Blender's defaults: STL, 3MF, PLY and 3DS are Z up, OBJ and glTF Y up, so a part standing on a printer's
   bed stands upright in a glTF viewer and comes back on its base. FBX says which axis is up (`UpAxis`, `CoordAxis`
   and their signs in GlobalSettings; the front axis follows, as FBX is right-handed), so 3ds Max's Z-up files stand
-  up too.
+  up too. Rhino `.3dm` is Z up like Rhino itself, so its models stand upright too.
 - **Structure**: node hierarchies, 3MF components and build items are flattened: every mesh instance becomes a part in
   world coordinates (one glTF node / OBJ object / 3MF object per part). Polygons are triangulated (ear clipping, so
   concave faces are right). OBJ negative indices, `\` line continuations and 0–255 vertex colours are understood.
@@ -2176,6 +2190,7 @@ What each format keeps:
 | OBJ + MTL | `o` / `g` / `usemtl` as parts, `v` (+ r g b), `vt`, `vn`, faces of any size; `mtllib` with `Kd`, `d` / `Tr`, `map_Kd` (options skipped) next to the file | **the `.mtl` and the textures are written next to the `.obj`** (`name.obj`, `name.mtl`, `name_texture.png`, named like the output); vertex colours as `v x y z r g b` |
 | 3MF | objects, components (also in other model parts, as Bambu Studio writes them), build transforms, base materials, colour groups (materials extension); `support` / `other` objects skipped | one object per part, base materials from material colours, a colour group from vertex colours |
 | FBX (read only) | binary 6.x–7.x (64-bit records from 7.5, zlib-compressed arrays) and ASCII; mesh geometry with polygons of any size, the first normal, UV, colour and material layer (by polygon vertex, control point or polygon, or all the same; direct or indexed); the model hierarchy from the connections with translation, rotation (every Euler order, pre- / post-rotation, pivots and offsets), scaling and geometric transforms; property templates from Definitions; material `DiffuseColor` and `Opacity`; the diffuse texture embedded (Video `Content`) or named next to the file; animation, skins, blend shapes, NURBS, cameras and lights skipped (the rest pose is read) | — (not written) |
+| Rhino `.3dm` (read only) | openNURBS V1–V8 archives: cached render or analysis meshes, or NURBS Brep faces, extrusions and surfaces tessellated at the preset's mesh quality (2D trim curves sampled into the UV grid), SubD control nets refined with Catmull-Clark, and block instances flattened with their transforms; document units, Z-up axes, visible layers and objects, material and object colours, vertex colours, UVs and normals; curves, annotations, text, lights, render textures and parametric history skipped | — (not written) |
 | 3DS (read only) | named objects (`0x4000`) and their triangle meshes (`0x4100`: vertices, faces, per-face material groups, texture coordinates and smoothing groups used to split hard-edge normals); materials (`0xAFFF`: name, linear diffuse colour, transparency, two-sided flag and diffuse texture file next to the model, matched case-insensitively without leaving the model's folder); Z up turned to Y up, unitless millimetres; keyframer data (`0xB000`), local matrices (`0x4160`), master scale (`0x0100`), cameras, lights and unknown chunks skipped; non-3DS files (such as Nintendo 3DS ROMs) and damaged chunks refused | — (not written) |
 | SMD (studiomdl data) | the triangles of a reference SMD, one part per material (bones and weights not kept) | from an MDL: its bones, bind pose and weights (see below); from the others: a static prop with one root bone |
 | MDL (Source engine, read only) | versions 44–49 with the `.vvd` and `.dx90.vtx` (else `.vtx`, `.dx80.vtx`, `.sw.vtx`) beside it (see below) | — (needs Valve's studiomdl) |
