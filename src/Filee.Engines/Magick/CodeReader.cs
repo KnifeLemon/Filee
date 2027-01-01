@@ -2,7 +2,6 @@
 // would (ImageMagick, first frame, upright, at most 3000 px a side, transparency on white). Nothing leaves the computer.
 // Several passes handle rotation, inversion, small, blurred and low-contrast codes, and more than one code per picture.
 
-using System.Text;
 using Filee.Core.Platform;
 using ImageMagick;
 using ZXing;
@@ -138,46 +137,8 @@ public static class CodeReader
         if (symbology is null)
             return null;
 
-        var text = result.Text?.TrimEnd('\r', '\n') ?? "";
-        var raw = result.RawBytes;
-        var isBinary = IsBinary(text, raw);
-        if ((text.Length == 0 || isBinary) && raw is { Length: > 0 })
-            (text, isBinary) = TextOf(raw);
-        if (text.Length == 0)
-            return null;
-        if (isBinary)
-            text = Convert.ToHexString(raw!);
-        return new DecodedCode(text, symbology.Value, isBinary);
-    }
-
-    /// <summary>
-    /// ZXing.Net decodes ECI designators into <see cref="Result.Text"/>; byte-mode payloads without an ECI are decoded
-    /// as UTF-8, with Latin-1 as the fallback for legacy codes. Anything that is still not text is shown as hex.
-    /// </summary>
-    private static (string Text, bool Binary) TextOf(byte[] raw)
-    {
-        try
-        {
-            var utf8 = new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(raw);
-            if (!IsBinary(utf8, raw))
-                return (utf8, false);
-        }
-        catch (DecoderFallbackException)
-        {
-        }
-        var latin1 = Encoding.Latin1.GetString(raw);
-        if (!IsBinary(latin1, raw))
-            return (latin1, false);
-        return ("", true);
-    }
-
-    private static bool IsBinary(string text, byte[]? raw)
-    {
-        if (raw is null)
-            return false;
-        if (text.Contains('\uFFFD'))
-            return true;
-        return text.Any(c => char.IsControl(c) && c is not ('\t' or '\r' or '\n'));
+        var (text, isBinary) = CodePayload.Decode(result.Text, result.RawBytes);
+        return text.Length == 0 ? null : new DecodedCode(text, symbology.Value, isBinary);
     }
 
     private static void ScaleTo(IMagickImage<byte> image)
@@ -189,22 +150,33 @@ public static class CodeReader
                 (uint)Math.Max(1, Math.Round(image.Height * scale)));
     }
 
-    private static byte[] GrayBytes(IMagickImage<byte> image) => PixelBytes.Read(image, "Gray8") ?? [];
+    private static byte[] GrayBytes(IMagickImage<byte> image) => ToGray(PixelBytes.Read(image, PixelMapping.RGB) ?? []);
+
+    private static byte[] ToGray(byte[] rgb)
+    {
+        var gray = new byte[rgb.Length / 3];
+        for (int i = 0, p = 0; i < gray.Length; i++, p += 3)
+            gray[i] = (byte)((rgb[p] * 299 + rgb[p + 1] * 587 + rgb[p + 2] * 114) / 1000);
+        return gray;
+    }
+
+    private static MagickImage GrayImage(byte[] gray, int width, int height) =>
+        new(gray, new MagickReadSettings { Format = MagickFormat.Gray, Width = (uint)width, Height = (uint)height });
 
     private static byte[] Enhance(byte[] gray, int width, int height)
     {
-        using var image = new MagickImage(gray, (uint)width, (uint)height, MagickFormat.Gray);
+        using var image = GrayImage(gray, width, height);
         image.AutoLevel();
         image.Sharpen();
-        return PixelBytes.Read(image, "Gray8") ?? gray;
+        return GrayBytes(image);
     }
 
     private static (byte[] Pixels, int Width, int Height) Enlarge(byte[] gray, int width, int height, int scale)
     {
-        using var image = new MagickImage(gray, (uint)width, (uint)height, MagickFormat.Gray);
+        using var image = GrayImage(gray, width, height);
         image.FilterType = FilterType.Point;
         image.Resize((uint)(width * scale), (uint)(height * scale));
-        return (PixelBytes.Read(image, "Gray8") ?? gray, width * scale, height * scale);
+        return (GrayBytes(image), width * scale, height * scale);
     }
 
     /// <summary>Upright, 90, 180 and 270 degrees, and inverted variants of each.</summary>

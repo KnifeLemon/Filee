@@ -370,6 +370,7 @@ public sealed class NullPlatformServices : IPlatformServices
 {
     public bool SupportsGlobalPointerGestures => false;
     public bool SupportsSelectionShortcut => false;
+    public virtual IReadOnlyList<DecodedCode>? ReadCodes(string path) => null;
     public bool IsFileManagerAt(int x, int y) => false;
     public string? ProcessNameAt(int x, int y) => null;
     public IReadOnlyList<string> GetFileManagerSelection() => [];
