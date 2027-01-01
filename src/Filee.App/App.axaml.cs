@@ -252,6 +252,7 @@ public partial class App : Application
 
         store.SettingsChanged += (_, _) => ApplySettings(store.Settings);
 
+        AppHost.Get<ShelfService>().Load();
         AppHost.Get<TrayService>().Create(this);
         AppHost.Get<WindowService>().EnsureToast();
         AppHost.Get<ConversionService>().FeedbackDue += (_, _) => AppHost.Get<WindowService>().ShowFeedbackNotice();
@@ -285,6 +286,7 @@ public partial class App : Application
             AppHost.Get<MemoryTrimmer>().Dispose();
             AppHost.Get<TriggerService>().Dispose();
             AppHost.Get<TrayService>().Dispose();
+            AppHost.Get<ShelfService>().Dispose();
             AppHost.Get<WatchFolderService>().DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(5));
             AppHost.Get<MarkedFrames>().Dispose();
             Filee.App.ViewModels.OllamaModelManagerViewModel.StopFileeStartedServer();

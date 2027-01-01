@@ -56,6 +56,7 @@ public sealed partial class GeneralPageViewModel : ObservableObject, IDisposable
         _defaultSubfolder = output.SubfolderName;
         _defaultFolder = output.CustomFolder;
         _keepFileDates = store.Settings.KeepFileDates;
+        _shelfPinned = store.Settings.ShelfPinned;
         _collectDroppedFiles = store.Settings.CollectDroppedFiles;
         _browserFolder = store.Settings.BrowserDrops.Folder;
         _saveOnlyConverted = store.Settings.BrowserDrops.SaveOnlyConverted;
@@ -115,6 +116,7 @@ public sealed partial class GeneralPageViewModel : ObservableObject, IDisposable
     partial void OnDefaultFolderChanged(string value) => Save(s => s.DefaultOutput.CustomFolder = value.Trim());
 
     [ObservableProperty] private bool _keepFileDates;
+    [ObservableProperty] private bool _shelfPinned;
 
     [ObservableProperty] private bool _collectDroppedFiles;
     [ObservableProperty] private bool _zipGeoResults;
@@ -276,6 +278,16 @@ public sealed partial class GeneralPageViewModel : ObservableObject, IDisposable
     }
 
     partial void OnShowMenuBarIconChanged(bool value) => Save(s => s.ShowMenuBarIcon = value);
+
+    partial void OnShelfPinnedChanged(bool value)
+    {
+        Save(s => s.ShelfPinned = value);
+        if (AppHost.Get<ShelfService>().Window is { } window)
+            window.Topmost = value;
+    }
+
+    [RelayCommand]
+    private void ShowShelf() => AppHost.Get<ShelfService>().Show();
 
     partial void OnColoredMenuBarIconChanged(bool value) => Save(s => s.ColoredMenuBarIcon = value);
 

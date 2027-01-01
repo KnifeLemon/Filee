@@ -1,0 +1,140 @@
+<!-- Floating Shelf panel (#874): park files from the donut or a drop, drag them out later. Always references only. -->
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Filee.App.ViewModels"
+        x:Class="Filee.App.Views.ShelfWindow"
+        x:DataType="vm:ShelfViewModel"
+        Title="Shelf"
+        Width="360"
+        Height="330"
+        MinWidth="280"
+        MinHeight="150"
+        WindowDecorations="None"
+        Background="Transparent"
+        TransparencyLevelHint="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        CanResize="False">
+  <Window.Styles>
+    <Style Selector="Button.shelf-icon">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="8,4" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="FontSize" Value="14" />
+      <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.shelf-icon:pointerover">
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    </Style>
+    <Style Selector="Button.shelf-text">
+      <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
+      <Setter Property="CornerRadius" Value="9" />
+      <Setter Property="Padding" Value="12,5" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.shelf-text:pointerover">
+      <Setter Property="Background" Value="{DynamicResource AccentFaintBrush}" />
+    </Style>
+    <Style Selector="ListBox#RowsList">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="6,0,6,4" />
+    </Style>
+    <Style Selector="ListBox#RowsList ListBoxItem">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Margin" Value="0,1" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ListBox#RowsList ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
+    </Style>
+    <Style Selector="ListBox#RowsList ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentFaintBrush}" />
+    </Style>
+  </Window.Styles>
+
+  <Border x:Name="Card" Margin="8" Background="{DynamicResource SurfaceBrush}"
+          BorderBrush="{DynamicResource SubtleBorderBrush}" BorderThickness="1"
+          CornerRadius="{DynamicResource SoftRadius}" BoxShadow="0 10 30 0 #33000000" ClipToBounds="True">
+    <Grid RowDefinitions="Auto,*,Auto">
+      <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto,Auto,Auto" Margin="16,12,14,8" ColumnSpacing="8"
+            VerticalAlignment="Center">
+        <TextBlock Text="{Binding Title}" FontSize="19" FontWeight="SemiBold"
+                   Foreground="{DynamicResource TextPrimaryBrush}" />
+        <TextBlock Grid.Column="1" Classes="caption" Text="{Binding CountText}" Margin="8,0,0,0"
+                   Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"
+                   IsVisible="{Binding HasRows}" />
+        <Button Grid.Column="2" Classes="shelf-icon" Content="{Binding UndoText}"
+                Command="{Binding UndoCommand}" IsVisible="{Binding CanUndo}"
+                ToolTip.Tip="{Binding UndoText}" />
+        <Button Grid.Column="3" Classes="shelf-text" Content="{Binding ClearText}"
+                Command="{Binding ClearCommand}" IsVisible="{Binding HasRows}"
+                AutomationProperties.Name="{Binding ClearText}" />
+        <Button Grid.Column="4" Classes="shelf-icon" Content="×" FontSize="20" Padding="9,2"
+                Command="{Binding CloseCommand}" ToolTip.Tip="{Binding CloseText}"
+                AutomationProperties.Name="{Binding CloseText}" />
+      </Grid>
+
+      <Grid Grid.Row="1" RowDefinitions="*,Auto">
+        <Panel Grid.Row="0">
+        <ListBox x:Name="RowsList" ItemsSource="{Binding Rows}" SelectionMode="Multiple"
+                 IsVisible="{Binding HasRows}" KeyboardNavigation.TabNavigation="Continue"
+                 AutomationProperties.Name="{Binding Title}">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:ShelfRowViewModel">
+              <Grid x:Name="RowGrid" ColumnDefinitions="Auto,*,Auto" Height="54" ColumnSpacing="10"
+                    Margin="4,1" Background="Transparent"
+                    ToolTip.Tip="{Binding FullPath}" AutomationProperties.Name="{Binding AccessibleName}">
+                <Border Grid.Column="0" Width="42" Height="42" CornerRadius="9"
+                        Background="{DynamicResource SurfaceAltBrush}" ClipToBounds="True">
+                  <Panel>
+                    <PathIcon Data="M2 5h6l2 2h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"
+                              Width="22" Height="22" Foreground="{DynamicResource TextSecondaryBrush}"
+                              IsVisible="{Binding IsFolder}" />
+                    <PathIcon Data="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z M14 2v6h6"
+                              Width="22" Height="22" Foreground="{DynamicResource TextSecondaryBrush}"
+                              IsVisible="{Binding !IsFolder}" />
+                    <Image Source="{Binding Thumbnail}" Stretch="UniformToFill"
+                           IsVisible="{Binding Thumbnail, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                  </Panel>
+                </Border>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                  <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="Medium" TextTrimming="CharacterEllipsis"
+                             Opacity="{Binding NameOpacity}" Foreground="{DynamicResource TextPrimaryBrush}" />
+                  <TextBlock Text="{Binding Subtitle}" Classes="caption" TextTrimming="CharacterEllipsis"
+                             Foreground="{DynamicResource TextSecondaryBrush}" />
+                </StackPanel>
+                <Button Grid.Column="2" Classes="shelf-icon" Content="×" FontSize="16" Padding="8,4"
+                        Command="{Binding RemoveCommand}" IsVisible="{Binding Missing}"
+                        ToolTip.Tip="{Binding RemoveTip}"
+                        AutomationProperties.Name="{Binding RemoveTip}" />
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+
+        <TextBlock x:Name="EmptyHint" Text="{Binding EmptyText}" TextAlignment="Center" VerticalAlignment="Center"
+                   TextWrapping="Wrap" Margin="24,20" IsVisible="{Binding !HasRows}"
+                   Foreground="{DynamicResource TextSecondaryBrush}" />
+        </Panel>
+      </Grid>
+
+      <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="14,4,14,10">
+        <TextBlock Grid.Column="0" Classes="caption" Text="{Binding HintText}" TextAlignment="Center"
+                   Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding HasRows}" />
+        <Border Grid.Column="1" x:Name="ResizeGrip" Width="18" Height="18" Background="Transparent"
+                Cursor="BottomRightCorner" IsVisible="{Binding HasRows}" />
+      </Grid>
+    </Grid>
+  </Border>
+</Window>

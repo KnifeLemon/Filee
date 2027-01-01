@@ -88,6 +88,7 @@ public static class AppHost
             sp.GetRequiredService<ILogger<QuietNotices>>()));
         services.AddSingleton<MemoryTrimmer>();
         services.AddSingleton<WindowService>();
+        services.AddSingleton<ShelfService>();
         services.AddSingleton<WhatsNewService>();
 
         _services = services.BuildServiceProvider();
