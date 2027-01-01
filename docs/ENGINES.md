@@ -2661,6 +2661,13 @@ filee convert report.pdf.age --to same --passphrase -
 For the app's passphrase window, key recipients, watched folders and "Pack the files into one first", see #2089's
 later steps.
 
+| Encrypt with a passphrase | Decrypt a file made by another age implementation |
+|---|---|
+| ![Filee CLI encrypt transcript](../images/issue-2089-cli-encrypt.png) | ![Filee CLI decrypt transcript](../images/issue-2089-cli-decrypt.png) |
+
+The transcripts show a real 772 KB public-domain text file (`pg1342.txt`): Filee encrypted it and the independent
+Go age 1.4.0 implementation decrypted it to the exact same bytes (SHA-256 `db9ada26…`), and vice versa.
+
 ## Archives
 
 Folders can be packed directly as ZIP, 7Z, TAR, TAR.GZ, TAR.BZ2 or TAR.XZ. The Folders donut offers the existing
