@@ -95,7 +95,11 @@ internal sealed class MidiFile
     public IReadOnlyList<MidiKeySignatureEvent> KeySignatures { get; }
 
     /// <summary>Reads and parses a Standard MIDI File from <paramref name="path"/>.</summary>
-    public static MidiFile Read(string path, CancellationToken ct = default)
+    public static MidiFile Read(string path, CancellationToken ct = default) =>
+        Parse(ReadBytes(path, ct), ct);
+
+    /// <summary>Reads a MIDI file into memory under <see cref="MaxFileBytes"/>.</summary>
+    internal static byte[] ReadBytes(string path, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
         var info = new FileInfo(path);
@@ -116,7 +120,7 @@ internal sealed class MidiFile
                 throw new ConversionRefusedException("error.midi_too_large", $">{MaxFileBytes} bytes");
         }
 
-        return Parse(buffer.AsSpan(0, total), ct);
+        return buffer[..total];
     }
 
     /// <summary>Parses Standard MIDI File bytes (or a RIFF-wrapped RMID container).</summary>
@@ -218,7 +222,7 @@ internal sealed class MidiFile
             [.. keySignatures.OrderBy(k => k.Event.Tick).ThenBy(k => k.Order).Select(k => k.Event)]);
     }
 
-    private static ReadOnlySpan<byte> UnwrapRiffIfNeeded(ReadOnlySpan<byte> raw)
+    internal static ReadOnlySpan<byte> UnwrapRiffIfNeeded(ReadOnlySpan<byte> raw)
     {
         if (raw.Length < 12 || !raw[..4].SequenceEqual("RIFF"u8))
             return raw;
@@ -441,7 +445,7 @@ internal sealed class MidiFile
         return new MidiTrack(trackIndex, trackName, notes);
     }
 
-    private static uint ReadVlq(ReadOnlySpan<byte> data, ref int pos)
+    internal static uint ReadVlq(ReadOnlySpan<byte> data, ref int pos)
     {
         uint value = 0;
         for (var i = 0; i < 4; i++)
@@ -459,7 +463,7 @@ internal sealed class MidiFile
         throw new ConversionRefusedException("error.midi_damaged");
     }
 
-    private static string DecodeMetaText(ReadOnlySpan<byte> bytes)
+    internal static string DecodeMetaText(ReadOnlySpan<byte> bytes)
     {
         try
         {

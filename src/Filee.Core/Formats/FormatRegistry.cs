@@ -460,7 +460,7 @@ public static class FormatRegistry
         new("xm", "XM (FastTracker 2 module)", FormatCategory.Audio, ["xm"], Writable: false),
         new("it", "IT (Impulse Tracker module)", FormatCategory.Audio, ["it"], Writable: false),
         new("s3m", "S3M (Scream Tracker 3 module)", FormatCategory.Audio, ["s3m"], Writable: false),
-        // Standard MIDI files (#382, #2236): note events read and written by Filee itself as notation, no audio synthesis.
+        // Standard MIDI files (#382, #2236, #2314): note events read and written by Filee itself, and synthesized to WAV.
         new("mid", "MIDI", FormatCategory.Audio, ["mid", "midi"], Sound: false),
         // MusicXML 4.0 partwise sheet music (#382, #2236), read to MIDI and written from MIDI by Filee itself.
         new("musicxml", "MusicXML", FormatCategory.Audio, ["musicxml"], Sound: false),
