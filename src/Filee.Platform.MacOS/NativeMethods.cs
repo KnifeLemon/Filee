@@ -370,7 +370,7 @@ internal static class NativeMethods
             var resolved = System.Text.Encoding.UTF8.GetString(buffer, 0, Array.IndexOf(buffer, (byte)0))
                 .Normalize(System.Text.NormalizationForm.FormC);
             // A bookmark follows its file into the Trash, where a converted copy would be lost: that alias is broken.
-            return !InTrash(resolved) && (File.Exists(resolved) || Directory.Exists(resolved)) ? resolved : null;
+            return !MacOSShelfPaths.InTrash(resolved) && (File.Exists(resolved) || Directory.Exists(resolved)) ? resolved : null;
         }
         finally
         {
@@ -457,7 +457,7 @@ internal static class NativeMethods
                 return null;
             var resolved = System.Text.Encoding.UTF8.GetString(buffer, 0, Array.IndexOf(buffer, (byte)0))
                 .Normalize(System.Text.NormalizationForm.FormC);
-            return !InTrash(resolved) && (File.Exists(resolved) || Directory.Exists(resolved)) ? resolved : null;
+            return !MacOSShelfPaths.InTrash(resolved) && (File.Exists(resolved) || Directory.Exists(resolved)) ? resolved : null;
         }
         finally
         {
@@ -476,12 +476,6 @@ internal static class NativeMethods
         var isAlias = value == BooleanTrue;
         Release(value);
         return isAlias;
-    }
-
-    private static bool InTrash(string path)
-    {
-        var trash = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".Trash") + "/";
-        return (path + "/").StartsWith(trash, StringComparison.Ordinal) || path.Contains("/.Trashes/", StringComparison.Ordinal);
     }
 
     private static nint FileUrl(string path)
