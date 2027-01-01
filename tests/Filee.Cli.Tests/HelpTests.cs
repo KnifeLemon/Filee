@@ -26,6 +26,12 @@ public sealed class HelpTests
 
     /// <summary>Paths in help follow the platform (#1709): D:\Scans and \ on Windows, ~/Scans and / elsewhere.</summary>
     [Fact]
+    public void Convert_help_lists_the_burn_subtitles_option()
+    {
+        Assert.Contains("--burn-subtitles", Help.Text("convert"));
+    }
+
+    [Fact]
     public void Help_paths_follow_the_platform()
     {
         var general = Help.Text(null);

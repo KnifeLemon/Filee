@@ -408,6 +408,15 @@ internal static class Cli
             }
             preset.Document.MergedCells = merged;
         }
+        if (options.BurnSubtitles)
+        {
+            if (!preset.AddsSubtitlesToVideo)
+            {
+                errors.WriteLine("filee: --burn-subtitles requires the 'add-subtitles' preset (with a subtitle-capable video target).");
+                return null;
+            }
+            preset.Media.BurnSubtitles = true;
+        }
         // The pages of PDFs; asked for on the donut (AskedPages), given here.
         if (options.Pages is { } pages)
             preset.Pdf.PageRange = pages;

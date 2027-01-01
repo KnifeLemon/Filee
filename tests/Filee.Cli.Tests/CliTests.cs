@@ -197,6 +197,32 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
+    public async Task Add_subtitles_preset_muxes_a_video_with_a_subtitle_file_and_burns_on_request()
+    {
+        var ffmpeg = new Filee.Engines.Media.FfmpegConverter().GetStatus();
+        Assert.SkipUnless(ffmpeg.IsAvailable, "FFmpeg is not installed.");
+        var film = Path.Combine(_folder, "film.mp4");
+        var made = await ProcessRunner.RunAsync(ffmpeg.Detail!,
+            ["-hide_banner", "-nostdin", "-nostats", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=120x80:rate=10:duration=1",
+             "-f", "lavfi", "-i", "sine=duration=1", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
+             "-c:a", "aac", "-b:a", "64k", "-shortest", film],
+            TimeSpan.FromMinutes(1), CancellationToken.None);
+        Assert.True(made.ExitCode == 0, made.StandardError);
+        var subtitle = Path.Combine(_folder, "film.en.srt");
+        await File.WriteAllTextAsync(subtitle, "1\r\n00:00:00,000 --> 00:00:01,000\r\nHello CLI\r\n\r\n", TestContext.Current.CancellationToken);
+
+        var soft = Directory.CreateDirectory(Path.Combine(_folder, "soft")).FullName;
+        var result = await Run("convert", film, subtitle, "--preset", "add-subtitles", "--output", soft);
+        Assert.True(result.Code == 0, result.Errors + result.Output);
+        Assert.True(File.Exists(Path.Combine(soft, "film_subtitled.mp4")), result.Output);
+
+        var burned = Directory.CreateDirectory(Path.Combine(_folder, "burned")).FullName;
+        var burnedResult = await Run("convert", film, subtitle, "--preset", "add-subtitles", "--burn-subtitles", "--output", burned);
+        Assert.True(burnedResult.Code == 0, burnedResult.Errors + burnedResult.Output);
+        Assert.True(File.Exists(Path.Combine(burned, "film_subtitled.mp4")), burnedResult.Output);
+    }
+
+    [Fact]
     public async Task Folder_to_zip_keeps_the_folder_tree_instead_of_converting_its_individual_files()
     {
         Assert.SkipUnless(new Filee.Engines.Archives.ArchiveConverter().GetStatus().IsAvailable, "Bundled 7-Zip is required.");
@@ -2429,6 +2455,22 @@ public sealed class CliTests : IDisposable
             Assert.True(accepted.Code == 0, accepted.Errors + accepted.Output);
             Assert.True(File.Exists(Path.Combine(output, "table." + target)), accepted.Output);
         }
+    }
+
+    [Fact]
+    public async Task Burn_subtitles_option_requires_the_add_subtitles_preset()
+    {
+        var video = Path.Combine(_folder, "movie.mp4");
+        File.WriteAllBytes(video, [0]);
+        var rejected = await Run("convert", video, "--to", "mp4", "--burn-subtitles");
+        Assert.NotEqual(0, rejected.Code);
+        Assert.Contains("--burn-subtitles requires the 'add-subtitles' preset", rejected.Errors);
+
+        // With the built-in preset the option is accepted; the missing input is reported as a path, not as a usage error.
+        var accepted = await Run("convert", Path.Combine(_folder, "missing.mp4"), "movie.srt", "--preset", "add-subtitles", "--burn-subtitles");
+        Assert.NotEqual(0, accepted.Code);
+        Assert.Contains("not found", accepted.Errors);
+        Assert.DoesNotContain("--burn-subtitles requires", accepted.Errors);
     }
 
     [Fact]

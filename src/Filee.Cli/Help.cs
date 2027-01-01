@@ -161,6 +161,8 @@ internal static class Help
                                  With a length (90s, 10m, 1h30m, 1:30:00), video to video: a part for every
                                  so long, named _part1, _part2, …, copied without encoding again
               --split-parts <n>  PDF to PDF or video to video: n files of the same length, e.g. 2 for halves
+              --burn-subtitles   With --preset add-subtitles: burn the subtitles into the picture instead of adding a
+                                 switchable subtitle track (the video is encoded again)
               --overwrite        Replace existing output files (default: add a number)
               --skip             Leave existing output files alone
               --keep-dates       Give converted files the created and modified dates of the originals
