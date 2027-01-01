@@ -76,12 +76,14 @@
     </Style>
     <Style Selector="RadioButton.face">
       <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="Transparent" />
       <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="Cursor" Value="Hand" />
       <Setter Property="Template">
         <ControlTemplate>
-          <Border Background="{TemplateBinding Background}" CornerRadius="999" Padding="16,5">
+          <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="2"
+                  CornerRadius="999" Padding="14,3">
             <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
                               Foreground="{TemplateBinding Foreground}" />
           </Border>
@@ -94,6 +96,12 @@
     <Style Selector="RadioButton.face:checked">
       <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+    </Style>
+    <!-- A slice dragged over the switch: the face it would go to is where it drops -->
+    <Style Selector="Border.faces.over RadioButton.face:not(:checked)">
+      <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
     </Style>
     <Style Selector="RadioButton.face TextBlock.count">
       <Setter Property="FontWeight" Value="Normal" />
@@ -470,7 +478,7 @@
               </Grid>
             </StackPanel>
           </Border>
-          <TextBlock Classes="caption danger" Text="{Binding Message}" HorizontalAlignment="Center" />
+          <TextBlock Classes="caption danger" Text="{Binding Message}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
 
           <Border x:Name="ProfileCard" Classes="card">
             <StackPanel Spacing="12">

@@ -361,6 +361,113 @@ public class DonutEditorTests
         }
     }
 
+    private static ToolbarProfile Faces(string[] front, string[]? back) =>
+        new() { Id = "test-faces", Name = "test-faces", Extensions = ["png"], PresetIds = [.. front], BackPresetIds = back is null ? null : [.. back] };
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_slice_moved_to_the_other_face_goes_to_its_end_and_the_edited_face_stays(bool fromBack)
+    {
+        using var f = new PresetAvailabilityTests.Fixture();
+        string[] three = ["test-mp4", "test-wav", "test-pack"];
+        var profile = fromBack ? Faces(["test-jpg"], three) : Faces(three, ["test-jpg"]);
+        using var vm = f.Page(profile);
+        vm.EditingBack = fromBack;
+
+        Assert.True(vm.MoveToOtherFace(1));
+
+        var (edited, other) = fromBack ? (profile.BackPresetIds!, profile.PresetIds) : (profile.PresetIds, profile.BackPresetIds!);
+        Assert.Equal(["test-mp4", "test-pack"], edited);
+        Assert.Equal(["test-jpg", "test-wav"], other);
+        Assert.Equal(fromBack, vm.EditingBack);
+        Assert.Equal(edited, vm.DonutItems.Select(i => i.Id));
+        Assert.Equal((profile.PresetIds.Count, profile.BackPresetIds!.Count), (vm.FrontCount, vm.BackCount));
+        // Saved through Commit, like any other edit.
+        var saved = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(f.Store.Directory, "profiles.json")))
+            .RootElement.EnumerateArray().Single(p => p.GetProperty("id").GetString() == "test-faces");
+        Assert.Equal(profile.PresetIds, saved.GetProperty("presetIds").EnumerateArray().Select(e => e.GetString()));
+        Assert.Equal(profile.BackPresetIds, saved.GetProperty("backPresetIds").EnumerateArray().Select(e => e.GetString()));
+    }
+
+    [AvaloniaFact]
+    public void A_front_only_profile_gets_its_back_face_from_the_first_slice_moved_there()
+    {
+        using var f = new PresetAvailabilityTests.Fixture();
+        var profile = Faces(["test-mp4", "test-wav"], null);
+        using var vm = f.Page(profile);
+
+        Assert.True(vm.MoveToOtherFace(0));
+
+        Assert.Equal(["test-wav"], profile.PresetIds);
+        Assert.Equal(["test-mp4"], profile.BackPresetIds);
+    }
+
+    [AvaloniaTheory]
+    [InlineData("full")]
+    [InlineData("copy")]
+    [InlineData("group-with-copy")]
+    [InlineData("duplicate")]
+    [InlineData("open-group")]
+    public void A_slice_that_cannot_change_face_leaves_both_faces_as_they_were(string refusal)
+    {
+        using var f = new PresetAvailabilityTests.Fixture();
+        var loc = f.Loc;
+        var copy = new Preset
+        {
+            Id = "test-copy",
+            Kind = PresetKind.CopyToFolder,
+            TargetFormat = Preset.CopyTarget,
+            Output = new OutputRule { Location = OutputLocation.CustomFolder, CustomFolder = Path.GetTempPath() },
+        };
+        f.Store.Presets.Add(copy);
+        f.Store.Presets.Add(new Preset { Id = "test-copy-group", Kind = PresetKind.Group, SubPresetIds = [copy.Id] });
+        var fill = Enumerable.Range(0, ToolbarProfile.MaxSlices).Select(i => $"test-fill-{i}").ToArray();
+        f.Store.Presets.AddRange(fill.Select(id => new Preset { Id = id, TargetFormat = "jpg" }));
+        var (profile, editingBack, message) = refusal switch
+        {
+            "full" => (Faces(["test-mp4", "test-wav"], fill), false, loc.Format("toolbar.max_reached", ToolbarProfile.MaxSlices)),
+            "copy" => (Faces(["test-wav"], [copy.Id, "test-mp4"]), true, loc["presets.copy_back"]),
+            "group-with-copy" => (Faces(["test-wav"], ["test-copy-group", "test-mp4"]), true, loc["presets.copy_back"]),
+            "duplicate" => (Faces(["test-mp4", "test-wav"], ["test-wav"]), false, null),
+            _ => (Faces(["test-group", "test-mp4"], ["test-jpg"]), false, null),
+        };
+        using var vm = f.Page(profile);
+        vm.EditingBack = editingBack;
+        if (refusal == "open-group")
+            vm.OpenGroupAt(0);
+        var (front, back) = (profile.PresetIds.ToList(), profile.BackPresetIds!.ToList());
+        var members = f.Preset("test-group").SubPresetIds.ToList();
+
+        Assert.False(vm.MoveToOtherFace(refusal is "duplicate" ? 1 : 0));
+
+        Assert.Equal(front, profile.PresetIds);
+        Assert.Equal(back, profile.BackPresetIds);
+        Assert.Equal(members, f.Preset("test-group").SubPresetIds);
+        Assert.Equal(message, vm.Message);
+        Assert.False(vm.MoveToOtherFace(-1));
+        Assert.False(vm.MoveToOtherFace(vm.SliceCount));
+    }
+
+    [AvaloniaFact]
+    public void A_refusal_notice_is_gone_once_a_slice_does_move()
+    {
+        using var f = new PresetAvailabilityTests.Fixture();
+        var fill = Enumerable.Range(0, ToolbarProfile.MaxSlices).Select(i => $"test-fill-{i}").ToArray();
+        f.Store.Presets.AddRange(fill.Select(id => new Preset { Id = id, TargetFormat = "jpg" }));
+        var profile = Faces(["test-mp4", "test-wav"], fill);
+        using var vm = f.Page(profile);
+
+        Assert.False(vm.MoveToOtherFace(0));
+        Assert.NotNull(vm.Message);
+        profile.BackPresetIds!.RemoveAt(0);
+        Assert.True(vm.MoveToOtherFace(0));
+
+        Assert.Null(vm.Message);
+        Assert.Equal(["test-wav"], profile.PresetIds);
+        Assert.Equal(fill[1..].Append("test-mp4"), profile.BackPresetIds);
+    }
+
     [AvaloniaFact]
     public void Edit_donut_size_shows_the_donut_on_screen_at_its_real_size_while_it_is_adjusted()
     {

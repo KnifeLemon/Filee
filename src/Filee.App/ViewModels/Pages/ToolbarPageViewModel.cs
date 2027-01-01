@@ -831,6 +831,36 @@ public sealed partial class ToolbarPageViewModel : ObservableObject, IDisposable
         Commit();
     }
 
+    /// <summary>
+    /// Moves the slice at <paramref name="index"/> to the end of the other face (dropped on the Front / Back switch); the
+    /// face being edited stays. Returns false, with both faces as they were, when a group is open, or the other face is
+    /// full, already holds the preset, or the slice is a Copy to folder (or holds one) bound for the front.
+    /// </summary>
+    public bool MoveToOtherFace(int index)
+    {
+        if (OpenGroup is not null || Profile is not { } profile || Slices is not { } slices || index < 0 || index >= slices.Count)
+            return false;
+        var id = slices[index];
+        if (EditingBack && BelongsOnBack(_store.FindPreset(id)))
+        {
+            Message = _loc["presets.copy_back"];
+            return false;
+        }
+        var other = EditingBack ? profile.PresetIds : (profile.BackPresetIds ??= []);
+        if (other.Contains(id))
+            return false;
+        if (other.Count >= ToolbarProfile.MaxSlices)
+        {
+            Message = _loc.Format("toolbar.max_reached", ToolbarProfile.MaxSlices);
+            return false;
+        }
+        slices.RemoveAt(index);
+        other.Add(id);
+        Message = null;
+        Commit();
+        return true;
+    }
+
     /// <summary>Opens the preset popup for the slice at <paramref name="index"/>.</summary>
     public async Task EditAsync(int index)
     {
