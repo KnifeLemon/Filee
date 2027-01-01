@@ -1,7 +1,7 @@
 // Book → FictionBook 2 (FB2): headings become nested sections with titles, paragraphs keep bold / italic /
 // strikethrough / sub / sup / code and links, pictures become base64 binaries (JPEG or PNG), tables stay tables,
 // footnotes go to a "notes" body. FB2 has no lists or line breaks: list markers are written out and a line break
-// starts a new paragraph.
+// starts a new paragraph, or becomes a space inside a table cell, a link or a text box.
 
 using System.Text;
 using System.Xml;
@@ -206,6 +206,8 @@ internal sealed class Fb2Writer
                     Paragraph(xml, paragraph);
                     break;
                 case HTable table:
+                    // FB2 has no table captions: a paragraph before the table, as in the TXT and Markdown output.
+                    Blocks(xml, table.Caption);
                     Table(xml, table);
                     break;
             }
@@ -286,7 +288,7 @@ internal sealed class Fb2Writer
                         var target = link.Target.StartsWith('#') ? "#" + Id(link.Target[1..]) : link.Target;
                         xml.WriteStartElement("a", Fb2);
                         xml.WriteAttributeString("href", XLink, target);
-                        Inlines(xml, link.Content.Where(i => i is not HLineBreak).ToList());
+                        Inlines(xml, OneLine(link.Content));
                         xml.WriteEndElement();
                         break;
                     }
@@ -303,7 +305,7 @@ internal sealed class Fb2Writer
                     xml.WriteEndElement();
                     break;
                 case HTextBox box:
-                    Inlines(xml, box.Blocks.OfType<HParagraph>().SelectMany(p => p.Inlines.Prepend(new HText(" ", default))).Where(i => i is not HLineBreak).ToList());
+                    Inlines(xml, [Space, .. OneLine(box.Blocks)]);
                     break;
             }
         }
@@ -347,18 +349,42 @@ internal sealed class Fb2Writer
                     xml.WriteAttributeString("colspan", $"{cell.ColSpan}");
                 if (cell.RowSpan > 1)
                     xml.WriteAttributeString("rowspan", $"{cell.RowSpan}");
-                var paragraphs = cell.Blocks.OfType<HParagraph>().ToList();
-                for (var i = 0; i < paragraphs.Count; i++)
-                {
-                    if (i > 0)
-                        xml.WriteString(" ");
-                    Inlines(xml, paragraphs[i].Inlines.Where(x => x is not HLineBreak and not HImage).ToList());
-                }
+                Inlines(xml, OneLine(cell.Blocks).Where(i => i is not HImage).ToList());
                 xml.WriteEndElement();
             }
             xml.WriteEndElement();
         }
         xml.WriteEndElement();
+    }
+
+    private static HText Space => new(" ", default);
+
+    /// <summary>Inlines for a place that holds one line, such as a cell or a link: line breaks become spaces.</summary>
+    private static List<HInline> OneLine(List<HInline> inlines) => inlines.Select(i => i is HLineBreak ? Space : i).ToList();
+
+    /// <summary>
+    /// Blocks on one line: paragraphs are separated by a space, and a nested table keeps its text in reading order, its
+    /// cells separated by a space and its rows by " / ", as in the TXT and Markdown output.
+    /// </summary>
+    private static List<HInline> OneLine(List<HBlock> blocks) =>
+        Join(blocks.Select(block => block switch
+        {
+            HParagraph p => OneLine(p.Inlines),
+            HTable table => Join([OneLine(table.Caption), Join(table.Rows.Select(row => Join(row.Cells.Select(c => OneLine(c.Blocks)), " ")), " / ")], " "),
+            _ => [],
+        }), " ");
+
+    /// <summary>The parts that have content, with <paramref name="separator"/> between them.</summary>
+    private static List<HInline> Join(IEnumerable<List<HInline>> parts, string separator)
+    {
+        var joined = new List<HInline>();
+        foreach (var part in parts.Where(p => p.Count > 0))
+        {
+            if (joined.Count > 0)
+                joined.Add(new HText(separator, default));
+            joined.AddRange(part);
+        }
+        return joined;
     }
 
     private static void ImageElement(XmlWriter xml, string id)

@@ -441,6 +441,56 @@ public class EbookTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Contains(book.Document.Sections.SelectMany(s => Hwp.Hwpx.HDocumentWalker.Inlines(s.Blocks)), i => i is Hwp.Hwpx.HText { Text: "별", Format.Bold: true });
     }
 
+    [Fact]
+    public async Task Fb2_keeps_the_caption_line_breaks_and_nested_tables_of_a_table()
+    {
+        var html = Path.Combine(fx.NewFolder(), "table.html");
+        await File.WriteAllTextAsync(html, """
+            <table><caption>Table 1. Sales</caption>
+            <tr><td>first<br>second</td><td>outer<table><caption>inner</caption><tr><td>a</td><td></td><td>b</td></tr><tr><td></td></tr><tr><td>c</td><td>d</td></tr></table></td></tr></table>
+            <p><a href="https://example.com/">third<br>fourth</a></p>
+            """, TestContext.Current.CancellationToken);
+
+        var xml = XDocument.Load(await ConvertAsync(html, "fb2"));
+
+        XNamespace ns = "http://www.gribuser.ru/xml/fictionbook/2.0";
+        Assert.Equal(["first second", "outer inner a b / c d"], xml.Descendants(ns + "td").Select(cell => cell.Value));
+        // FB2 has no captions: a paragraph before the table, as in TXT and Markdown.
+        Assert.Equal("Table 1. Sales", ((XElement)xml.Descendants(ns + "table").Single().PreviousNode!).Value);
+        Assert.Equal("third fourth", xml.Descendants(ns + "a").Single().Value);
+    }
+
+    [Fact]
+    public void Fb2_keeps_the_line_breaks_and_tables_of_a_text_box()
+    {
+        static Hwp.Hwpx.HParagraph Paragraph(params Hwp.Hwpx.HInline[] inlines)
+        {
+            var paragraph = new Hwp.Hwpx.HParagraph();
+            paragraph.Inlines.AddRange(inlines);
+            return paragraph;
+        }
+        static Hwp.Hwpx.HText Text(string text) => new(text, default);
+        var cell = new Hwp.Hwpx.HCell();
+        cell.Blocks.Add(Paragraph(Text("cell")));
+        var row = new Hwp.Hwpx.HRow();
+        row.Cells.Add(cell);
+        var table = new Hwp.Hwpx.HTable { ColumnCount = 1 };
+        table.Rows.Add(row);
+        var box = new Hwp.Hwpx.HTextBox();
+        box.Blocks.AddRange([Paragraph(Text("first"), new Hwp.Hwpx.HLineBreak(default), Text("second")), table]);
+        var section = new Hwp.Hwpx.HSection();
+        section.Blocks.Add(Paragraph(Text("Before"), box));
+        var document = new Hwp.Hwpx.HDocument();
+        document.Sections.Add(section);
+        var dir = fx.NewFolder();
+        var fb2 = Path.Combine(dir, "box.fb2");
+
+        Fb2Writer.Write(new Book(document, new BookMetadata()), fb2, "box.docx", dir);
+
+        XNamespace ns = "http://www.gribuser.ru/xml/fictionbook/2.0";
+        Assert.Contains("Before first second cell", XDocument.Load(fb2).Descendants(ns + "p").Select(p => p.Value));
+    }
+
     // ───────────────────────── HTMLZ / TXTZ ─────────────────────────
 
     [Fact]
