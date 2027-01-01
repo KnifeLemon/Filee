@@ -141,6 +141,8 @@ public sealed class LinuxPlatformServices : IPlatformServices
         using var process = Process.Start(opener) ?? throw new InvalidOperationException("Could not start xdg-open.");
     }
 
+    public bool CopyPictureToClipboard(ClipboardPicture picture) => LinuxClipboard.WritePicture(picture);
+
     public void RaiseTopmost(nint windowHandle) => X11WindowSystem.RaiseTopmost(windowHandle);
 
     /// <summary>XDG_DOWNLOAD_DIR from user-dirs.dirs (a localized desktop calls it "다운로드"), else ~/Downloads.</summary>

@@ -78,6 +78,51 @@ internal static class MacOSClipboard
         return SendBool(pasteboard, sel_registerName("writeObjects:"), items);
     }
 
+    /// <summary>
+    /// Replaces the pasteboard with <paramref name="picture"/> itself (the "Copy image" action, #1597): PNG and TIFF
+    /// under their uniform type identifiers, with no file URL, so it pastes as a picture rather than as a file.
+    /// </summary>
+    internal static bool WritePicture(ClipboardPicture picture)
+    {
+        GC.KeepAlive(AppKit);
+        using var pool = new AutoreleasePool();
+        var items = Send(objc_getClass("NSMutableArray"), sel_registerName("array"));
+        var item = Send(Send(objc_getClass("NSPasteboardItem"), sel_registerName("alloc")), sel_registerName("init"));
+        var written = AddData(item, "public.png", picture.Png);
+        written |= picture.Tiff is { Length: > 0 } && AddData(item, "public.tiff", picture.Tiff);
+        if (!written)
+        {
+            SendVoid(item, sel_registerName("release"));
+            return false;
+        }
+        SendVoid(items, sel_registerName("addObject:"), item);
+        SendVoid(item, sel_registerName("release"));
+        var pasteboard = GeneralPasteboard();
+        Send(pasteboard, sel_registerName("clearContents"));
+        return SendBool(pasteboard, sel_registerName("writeObjects:"), items);
+    }
+
+    private static bool AddData(nint item, string type, byte[] bytes)
+    {
+        if (bytes.Length == 0)
+            return false;
+        var pinned = GCHandle.Alloc(bytes, GCHandleType.Pinned);
+        try
+        {
+            var data = Send(Send(objc_getClass("NSData"), sel_registerName("alloc")),
+                sel_registerName("initWithBytes:length:"), pinned.AddrOfPinnedObject(), (nuint)bytes.Length);
+            if (data == 0)
+                return false;
+            var ok = SendBool(item, sel_registerName("setData:forType:"), data, NSString(type));
+            SendVoid(data, sel_registerName("release"));
+            return ok;
+        }
+        finally
+        {
+            pinned.Free();
+        }
+    }
+
     private static nint GeneralPasteboard() => Send(objc_getClass("NSPasteboard"), sel_registerName("generalPasteboard"));
 
     /// <summary>The first of <paramref name="types"/> the pasteboard has, or null.</summary>
@@ -148,4 +193,7 @@ internal static class MacOSClipboard
     [DllImport(ObjC, EntryPoint = "objc_msgSend")]
     [return: MarshalAs(UnmanagedType.I1)]
     private static extern bool SendBool(nint receiver, nint selector, nint first, nint second);
+
+    [DllImport(ObjC, EntryPoint = "objc_msgSend")]
+    private static extern nint Send(nint receiver, nint selector, nint bytes, nuint length);
 }

@@ -52,15 +52,33 @@ internal static class WindowsClipboard
     /// ("PNG" for a .png, CF_DIB for a .bmp), for programs that paste pictures but not files. Everything is made before
     /// the clipboard is emptied, so a failure leaves it as it was.
     /// </summary>
-    internal static bool Write(IReadOnlyList<string> paths)
+    internal static bool Write(IReadOnlyList<string> paths) =>
+        paths.Count > 0 && WriteFormats(Formats([.. paths.Select(Path.GetFullPath)]), "set the files");
+
+    /// <summary>
+    /// Replaces the clipboard with a picture itself (the "Copy image" action, #1597): "PNG" for lossless pixels and
+    /// the colour profile, CF_DIBV5 with its alpha mask, and CF_DIB (from which Windows synthesizes CF_BITMAP).
+    /// </summary>
+    internal static bool WritePicture(ClipboardPicture picture) =>
+        WriteFormats(PictureFormats(picture), "set the picture");
+
+    internal static IEnumerable<(uint Format, byte[] Data)> PictureFormats(ClipboardPicture picture)
     {
-        if (paths.Count == 0)
-            return false;
+        if (picture.Png.Length > 0)
+            yield return (NativeMethods.RegisterClipboardFormat(PngFormat), picture.Png);
+        if (picture.DibV5 is { Length: > 0 })
+            yield return (NativeMethods.CF_DIBV5, picture.DibV5);
+        if (picture.Dib is { Length: > 0 })
+            yield return (NativeMethods.CF_DIB, picture.Dib);
+    }
+
+    private static bool WriteFormats(IEnumerable<(uint Format, byte[] Data)> formats, string firstWhat)
+    {
         var items = new List<(uint Format, nint Memory)>();
         nint owner = 0;
         try
         {
-            foreach (var (format, data) in Formats([.. paths.Select(Path.GetFullPath)]))
+            foreach (var (format, data) in formats)
             {
                 var memory = ToGlobal(data);
                 if (memory == 0)
@@ -77,14 +95,15 @@ internal static class WindowsClipboard
             {
                 if (!NativeMethods.EmptyClipboard())
                     return Failed("empty the clipboard");
-                // The files come first: without them the copy has failed, while a missing picture only narrows it.
+                // The first format carries the copy: without it the copy has failed, while a missing extra format
+                // only narrows it.
                 for (var i = 0; items.Count > 0; i++)
                 {
                     var (format, memory) = items[0];
                     if (NativeMethods.SetClipboardData(format, memory) == 0)
                     {
                         if (i == 0)
-                            return Failed("set the files");
+                            return Failed(firstWhat);
                         Failed($"set clipboard format {format}");
                         NativeMethods.GlobalFree(memory);
                     }
