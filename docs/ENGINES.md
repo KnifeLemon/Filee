@@ -47,7 +47,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | Tesseract | **optional download** (~50 MB, 160 MB on disk; each language 0.4–10 MB when first used) | **text recognition (OCR)**: scans and pictures → searchable PDF, and their text into DOCX, TXT, Markdown and HWPX ("Recognize text" in the preset, see below); **Blu-ray (`.sup`) and DVD (`.iso`, `.ifo`, `.idx`) picture subtitles, and a video's (MKV, TS …), → SRT, ASS, WebVTT, … and TXT** |
 | Windows text recognition | part of Windows 10 and 11 (Windows only) | **text with word boxes for Clean** (Windows.Media.Ocr, the languages of the user's profile, no download; pictures only; see *Clean tool* in ARCHITECTURE.md) |
 | Apple Vision | part of macOS (Mac only) | **text recognition (OCR) on a Mac**, the same step as Tesseract without a download (scans, pictures, Blu-ray `.sup` and DVD subtitles); Tesseract reads the languages Vision doesn't (see "Apple Vision on macOS") |
-| FFmpeg | **optional download** (~100 MB, 272 MB on disk) | **all video and audio**: video ↔ video (H.264, HEVC, AV1), video → animated GIF / APNG / WebP, a still frame or every frame, audio and subtitle extraction, audio ↔ audio (also APE, WavPack, TTA, DSD, DTS, ALAC, …), GIF, APNG and photos → MP4/WEBM/MOV, Live / Motion Photos → their video, a clip of a video → an iPhone Live Photo or Android Motion Photo (experimental), images → HEIC, clips or audio files joined into one, pictures → a slideshow MP4, numbered image sequences → video (MP4/MOV/MKV/WebM), a video split into parts every so often or into equal parts (copied, not encoded), copies without metadata (see "Media tools") |
+| FFmpeg | **optional download** (~100 MB, 272 MB on disk) | **all video and audio**: video ↔ video (H.264, HEVC, AV1), video → animated GIF / APNG / WebP, a still frame or every frame, audio and subtitle extraction, audio ↔ audio (also APE, WavPack, TTA, DSD, DTS, ALAC, …), GIF, APNG and photos → MP4/WEBM/MOV, Live / Motion Photos → their video, a clip of a video → an iPhone Live Photo or Android Motion Photo (experimental), images → HEIC, clips or audio files joined into one, pictures → a slideshow MP4, numbered image sequences → video (MP4/MOV/MKV/WebM), a video split into parts every so often or into equal parts (copied, not encoded), copies without metadata, external subtitles added as tracks or burned into the picture (see "Media tools") |
 | Calibre | **optional download** (~297 MB on Windows, 660 MB on disk) | rare e-book formats: LIT, LRF, CHM, PDB, PML, RB, SNB, TCR, OEB → EPUB; EPUB → MOBI, AZW3, LIT, LRF, PDB, PML, RB, SNB, TCR; e-books → PDF (ranked above the HWPX writer, see below) |
 | Mayo | **optional download** (Windows x64 and Windows 11 on ARM: ~46 MB download, ~115 MB on disk. Linux x64 and ARM64: ~47–50 MB download, ~140 MB on disk.) | **STEP (.step, .stp) → GLB**. The built-in 3D engine converts that GLB to other meshes and pictures, with a picture route to PDF. |
 | WeasyPrint | **optional download** (Windows only for now; ~32 MB, 65 MB on disk) | **HTML, Markdown, EML, MSG, MHTML → PDF** laid out as a browser prints them (headings, tables, bold, Arabic and Indic shaping), instead of the built-in route; nothing changes without it (see below) |
@@ -1471,6 +1471,19 @@ in the preset library only). Video and audio need FFmpeg.
   dimensions, capped like still-picture videos and by `MediaOptions.MaxHeight`), audio is stream-copied when the
   container and options allow (AAC, MP3 in MP4) or encoded otherwise, and embedded cover art in the audio file is
   ignored by explicit stream mapping (`0:V:0` and `1:a:<ordinal>`).
+- **Add subtitles to video** (#2563): one video plus one or more external text subtitle files (in any order; SRT, ASS/SSA,
+  WebVTT, SAMI, LRC, KRC, TTML, MicroDVD, SCC, SBV) become one video named after the video with `_subtitled`. Soft
+  mode adds subtitle tracks in MP4/M4V/MOV (timed text), MKV (normalised SRT/ASS/SSA copied as they are) and WebM
+  (WebVTT), keeps the source's embedded subtitle tracks, copies compatible video and audio streams without re-encoding
+  (encoding only a stream the target cannot hold), tags each external track with its language (from a WebVTT/SAMI
+  `Language:` header or a file-name code such as `movie.en.srt` / `movie.pt-BR.srt`) and title, and marks the first
+  external track default when the source had no subtitles. Every external file is decoded by the subtitle engine
+  (CP949/EUC-KR, GBK, UTF-16, BOMs) and validated before FFmpeg sees it; ASS/SSA keep their styles. The preset editor's
+  **Burn subtitles into the picture** switch encodes the text into the picture with libass (`subtitles`/`ass` filter,
+  one subtitle file at a time, no switchable track, the video re-encoded) and still copies compatible audio. Unsupported
+  picture subtitles (SUP, IDX), empty/malformed/oversized files, extra non-subtitle files and multiple videos fail
+  clearly; burn-in with several subtitles is refused. The burn pass runs in the job's scratch folder so file paths with
+  spaces, apostrophes, commas and parentheses never enter the filtergraph.
 - **Remove metadata** keeps the format. Images lose EXIF, XMP, IPTC, comments and the ICC profile, and a JPEG keeps
   its own quality. Video and audio are copied without global and per-stream tags, chapters and data tracks; an MKV's
   attachments (subtitle fonts) stay, with their file name and type. PDFs lose their document information and every
@@ -2914,6 +2927,11 @@ SRT or SAMI file in CP949 comes out as UTF-8).
   Chinese or Japanese Windows, else the Western one (Windows-1252 on Korean Windows). Everything is written as UTF-8.
 - Cues without an end (LRC, the last SAMI line, an unterminated SCC caption) last 4 seconds; empty cues are dropped.
 - Not kept: positions and alignment, fonts and sizes, karaoke timing, ASS animations, WebVTT regions and voices.
+- External subtitle files dropped with a video (**Add subtitles to video**, #2563) use this same reader and encoding
+  detection, so CP949/EUC-KR, GBK and UTF-16 subtitles become clean UTF-8 before FFmpeg muxes or burns them; ASS/SSA
+  keep their full original styles when written to an MKV track, while other text formats become UTF-8 SRT for FFmpeg's
+  timed text / WebVTT / SRT encoders. The file's WebVTT/SAMI language or its name (`movie.en.srt`, `movie.pt-BR.srt`)
+  supplies the track language and title.
 - Tests (`SubtitleTests.cs`) write every input in code, CP949 and GBK bytes included.
 
 ## DjVu
