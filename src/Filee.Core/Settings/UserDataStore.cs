@@ -1691,6 +1691,9 @@ internal static class SettingsMigrations
                 .ToList();
             changed |= LearnExtensions(profiles, out _, embroideryExtensions);
         }
+        // v168: Telegram animated stickers (.tgs, #2224) learn the images donut; custom claims stay put.
+        if (from < 168)
+            changed |= LearnExtensions(profiles, out _, ["tgs"]);
         return changed;
     }
 
