@@ -135,7 +135,8 @@ internal static class Help
 
         Options:
           -t, --to <format>      Target format, e.g. jpg, png, pdf, docx, mp4 (see 'filee formats'); same-audio
-                                 takes a video's sound out as it is (AAC → M4A, Opus → OPUS, DTS → MKA, …)
+                                 takes a video's sound out as it is (AAC → M4A, Opus → OPUS, DTS → MKA, …);
+                                 same restores the original file from an encrypted .age file
           -p, --preset <preset>  A preset from the app, by id or name (see 'filee presets')
               --iso-filesystem <joliet|udf201>
                                  ISO filesystem; an explicit choice overrides the preset (default: Joliet).
@@ -144,6 +145,9 @@ internal static class Help
               --password <password>
                                  Password of encrypted archives (ZIP, 7Z, RAR) to unpack; - reads it from the
                                  input, which keeps it out of the command line
+              --passphrase <passphrase>
+                                 Passphrase for --to age (encrypt, adds .age) or --to same (decrypt .age);
+                                 - reads it from the input, which keeps it out of the command line
           -o, --output <folder>  Save there instead of next to the sources
           -r, --recursive        Include sub folders
               --sort <order>     The order files merge in: name, name-desc, modified, modified-desc, created or
