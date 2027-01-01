@@ -47,7 +47,7 @@ internal static class SpxFormat
             var command = (EmbroideryCommand)pattern.Stitches[idx + 2];
             if (command == EmbroideryCommand.End)
                 break;
-            if (command is not (EmbroideryCommand.Stitch or EmbroideryCommand.SequinEject))
+            if (command is not (EmbroideryCommand.Stitch or EmbroideryCommand.Jump or EmbroideryCommand.SequinEject))
                 continue;
             var dx = x - xx;
             var dy = y - yy;
