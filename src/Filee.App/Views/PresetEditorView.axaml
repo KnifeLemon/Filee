@@ -450,7 +450,7 @@
             <TextBlock Text="{Binding RawSummary}" TextWrapping="Wrap" />
           </Border>
           <WrapPanel>
-            <Button Content="{DynamicResource raw.adjust_preview}" Click="OnAdjustRaw" Margin="0,0,8,6" />
+            <Button x:Name="AdjustRawPreview" Content="{DynamicResource raw.adjust_preview}" Click="OnAdjustRaw" Margin="0,0,8,6" />
             <Button Content="{DynamicResource raw.reset}" Command="{Binding ResetRawCommand}" Margin="0,0,12,6" />
             <TextBlock Classes="caption" Text="{DynamicResource raw.adjust_preview_note}" VerticalAlignment="Center" Margin="0,0,0,6" />
           </WrapPanel>

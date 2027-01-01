@@ -292,7 +292,7 @@ public class AskCompressionPreviewTests
                 await WaitForExact(vm);
                 Rect Box(Control control) => new Rect(control.Bounds.Size).TransformToAABB(control.TransformToVisual(dialog)!.Value);
                 var bounds = new Rect(dialog.Bounds.Size);
-                foreach (var name in new[] { "Compare", "PreviewFilesText", "PreviewSizeNow", "PreviewQualitySlider", "ExactText", "ExactHint", "RememberChoice", "StartCompression", "CancelCompression" })
+                foreach (var name in new[] { "Compare", "PreviewFilesText", "PreviewSizeNow", "PreviewQualitySlider", "ExactText", "ExactHint", "PreviewRememberChoice", "StartCompression", "CancelCompression" })
                 {
                     var control = dialog.FindControl<Control>(name)!;
                     var box = Box(control);
@@ -330,7 +330,7 @@ public class AskCompressionPreviewTests
         {
             editor.Show();
             RenderTests.Pump();
-            Assert.True(editor.FindControl<Control>("AdjustQualityPreview")!.IsEffectivelyVisible);
+            Assert.True(editor.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "AdjustQualityPreview").IsEffectivelyVisible);
         }
         finally
         {

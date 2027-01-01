@@ -826,7 +826,7 @@ public sealed class RawDevelopWindowTests : IDisposable
             Rect Shown()
             {
                 RenderTests.Pump();
-                var area = window.FindControl<Panel>("PreviewArea")!;
+                var area = window.PreviewArea;
                 var scale = Math.Min(area.Bounds.Width / picture.Bounds.Width, area.Bounds.Height / picture.Bounds.Height);
                 return new Rect(picture.TranslatePoint(default, window)!.Value, picture.Bounds.Size * scale);
             }
@@ -1258,7 +1258,7 @@ public sealed class RawDevelopWindowTests : IDisposable
         {
             var loc = AppHost.Get<ILocalizer>();
             RenderTests.Pump();
-            Assert.True(window.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, loc["raw.adjust_preview"])).IsVisible);
+            Assert.True(window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "AdjustRawPreview").IsVisible);
             var opened = editor.RawSettingsForPreview;
             Assert.Equal((RawPicture.Develop, 1.0), (opened.Picture, opened.Exposure));
             opened.Exposure = -1;
