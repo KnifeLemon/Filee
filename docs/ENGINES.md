@@ -33,7 +33,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | G-code | built in | **G-code (3D printers, CNC machines) → PDF** (vector), **SVG**, PNG, JPG, WEBP, TIFF, …: the toolpath from above or isometric, or the preview the slicer saved in the file |
 | **Subtitles** | built in | **SRT, YouTube SBV, ASS/SSA, WebVTT, SAMI (SMI), LRC, KuGou KRC, TTML, MicroDVD, SCC → SRT, ASS, WebVTT, SAMI, LRC, TTML, MicroDVD, TXT**, always UTF-8 (Korean CP949 / EUC-KR files read correctly); **Blu-ray picture subtitles (`.sup`)** read by Filee's own PGS reader, and **the subtitles of a DVD image or folder (`.iso`, `.ifo`) or a DVD rip (VobSub, `.idx` with its `.sub`)** by its DVD subpicture reader, text recognized with Tesseract or Apple Vision (see *Text recognition (OCR)*) |
 | Color palettes | built in | **PAL (RIFF, JASC-PAL or a raw 768-byte palette), GIMP GPL, Adobe ACT → GPL, ACT**, a list of HEX codes (**TXT, JSON**) or a **swatch (SVG**; → PNG, JPG, PDF from there), see [below](#color-palettes-pal-gpl-act) |
-| **MIDI** | built in | **Standard MIDI files (`.mid`, `.midi`, format 0 and 1, or RIFF RMID) → MusicXML 4.0 partwise (`.musicxml`); MusicXML (`.musicxml`) and compressed MusicXML (`.mxl`) → Standard MIDI format 1 (`.mid`)**, see [below](#midi--musicxml--mxl) |
+| **MIDI** | built in | **Standard MIDI files (`.mid`, `.midi`, format 0 and 1, or RIFF RMID) → stereo WAV (`.wav`) with Filee's own General MIDI style synthesizer, then MP3, M4A, FLAC, OGG, OPUS and the other audio formats through FFmpeg; and → MusicXML 4.0 partwise (`.musicxml`); MusicXML (`.musicxml`) and compressed MusicXML (`.mxl`) → Standard MIDI format 1 (`.mid`)**, see [below](#midi--wav-sound) and [below](#midi--musicxml--mxl) |
 | **Audacity projects** | built in | **Audacity 3 and 4 projects (`.aup3`, `.aup4`) → 32-bit float WAV**, then FFmpeg to the other audio formats, see [below](#audacity-projects) |
 | **Cover editor** | built in (ImageMagick for pictures) | **the Cover art tool**: adds, replaces or removes the embedded cover picture of **MP3, M4A and FLAC** files directly in their tags (ID3v2.2–2.4 `APIC`/`PIC`, M4A `covr` with `stco`/`co64` offsets shifted, FLAC `PICTURE` blocks) without FFmpeg, keeping every other tag, lyrics, chapters and the sound untouched (see ARCHITECTURE.md, *Cover art tool*) |
 | 3D models (SharpGLTF for glTF) | built in (library) | **GLB, glTF, STL, OBJ (+ MTL), 3MF, PLY ↔ each other**; FBX, 3DS → each of them; → PNG, JPG, … (an isometric preview) |
@@ -1882,6 +1882,36 @@ which FFmpeg turns into MP3, M4A, FLAC and the rest.
 - **Limits:** 256 tracks, 10,000 clips, 200,000 blocks and envelope points, a 32 MB document, and a mix of at most
   12 hours and the 4 GB a WAV holds (about 3 hours 20 minutes of stereo at 44.1 kHz).
 - The old `.aup` format (XML beside a `_data` folder) isn't read.
+
+## MIDI → WAV sound
+
+The same built-in MIDI engine (`Music/MidiConverter.cs`, id `midi`, #2314, #2082) also turns a Standard MIDI File
+into audible sound without any download: it writes a **44.1 kHz stereo 16-bit PCM WAV**, and FFmpeg takes that WAV on
+to **MP3, M4A, FLAC, OGG, OPUS, AAC, AIFF, W64 and every other audio target** FFmpeg supports. The music notation
+route (`MIDI → MusicXML`, `MusicXML / MXL → MIDI`) stays direct and unchanged; symbolic notation is still not treated
+as a waveform by clip, caption or other media tools.
+
+- **Playback** (`Music/MidiSequence.cs`): reads the full chronological event stream instead of only paired notes —
+  note on/off (including velocity 0), program changes, channel messages (volume CC7, pan CC10, expression CC11,
+  sustain CC64, modulation CC1, reverb CC91, all sound off CC120, reset controllers CC121, all notes off CC123),
+  pitch bend, channel and polyphonic pressure, Set Tempo meta events, and `loopStart` / `loopEnd` marker meta events
+  or the common game-music loop controllers (CC116/117, CC111). Tempo changes integrate tick times into seconds;
+  notes still held at End of Track are released with a natural tail. Loops repeat at most twice (`MaxLoopPasses = 3`)
+  and bounded by the 15-minute render cap, so a loop never produces an endless file.
+- **Synthesis** (`Music/MidiSynth.cs`): original additive wavetables for the 16 General MIDI instrument families
+  (piano, chromatic percussion, organ, guitar, bass, strings, ensemble/choir, brass, reed, pipe, synth lead, pad,
+  effects, ethnic, mallets, effects), with ADSR envelopes, velocity dynamics, brightness decay, vibrato, equal-power
+  stereo panning, synthesized General MIDI percussion on channel 10, a short stereo feedback reverb and a soft
+  master limiter. Up to 96 voices play at once; the oldest voice is stolen beyond that. Output is deterministic.
+- **Sound quality**: these are synthesized, General MIDI style instrument timbres — not sampled SoundFont recordings,
+  and not sample-accurate replicas of Sibelius, MuseScore or FluidSynth. Pitch, rhythm, tempo changes, pan, dynamics
+  and instrument families are preserved; a choir part sounds like a synthesizer choir voice rather than recorded
+  singers. No third-party sound banks or samples are bundled.
+- **Limits**: SMF formats 0 and 1 plus RIFF RMID, with the same input bounds as notation (32 MB, 256 tracks,
+  2,000,000 events, 200,000 notes); 15 minutes of rendered sound, 96 simultaneous voices, 20 seconds per voice.
+  Non-MIDI (`error.midi_not_midi`), damaged or truncated (`error.midi_damaged`), format 2
+  (`error.midi_format_unsupported`), SMPTE division (`error.midi_smpte_unsupported`), oversized or over-long
+  (`error.midi_too_large`) and note-less files (`error.midi_empty`) are refused with the existing localized messages.
 
 ## MIDI ↔ MusicXML / MXL
 

@@ -87,6 +87,7 @@ en: Embroidery designs convert between 52 machine formats, with six popular form
 en: The shortcut for selected files works in other file managers such as RustyFiles and Total Commander (Windows, turn it on in Settings)
 en: Phone HDR videos keep their colours as H.264, GIF or WebP, if your FFmpeg has zscale. Existing presets do this too; video presets have a choice under Video colour
 en: Cover art changes or removes the cover picture of MP3, M4A and FLAC songs without touching tags, lyrics, chapters or the sound
+en: MIDI files (.mid, .midi) play to WAV, MP3 and other audio with Filee's built-in synthesizer
 zh: 在资源管理器中按 Ctrl + Alt + Space 打开圆环时，不再漏掉一个选中的文件
 zh: 历史记录无法保存后，后续转换不再一直等待
 zh: Photoshop 保存的分层 TIFF 会转换成一张图片，不再每个图层一张
@@ -156,6 +157,12 @@ zh: 封面工具可更换或移除 MP3、M4A 和 FLAC 歌曲的封面图片，�
 - **Audacity projects convert to audio** (by @YusufMntm, #1767). Drop an `.aup4` or `.aup3` and get an MP3, M4A,
   FLAC, WAV or any other audio format, without opening Audacity. Clips, volume, envelopes, pan, mute and solo are mixed
   down. Realtime effects aren't applied and stretched clips are left out, and the result says so.
+
+- **MIDI files play as sound** (#2314, #2082). Drop a `.mid` or `.midi` from Sibelius, MuseScore or a game on WAV,
+  MP3, M4A, FLAC, OGG, OPUS or another audio target. Filee synthesizes the notes itself with General MIDI style
+  instruments and drum sounds — tempo changes, programs, velocity, volume, expression, pan, sustain, pitch bend and
+  bounded loop markers are honored. It is a synthesized rendition, not sampled SoundFont audio, so choir and orchestra
+  parts sound like a synthesizer rather than recordings; the existing MIDI → MusicXML sheet music route is unchanged.
 
 - **Sheet music to MIDI** (by @HarryHeYu, #2236). MusicXML (`.musicxml`) and compressed MXL (`.mxl`), which MuseScore
   and other notation programs save, become a `.mid` file. Repeats and numbered endings are played out, and transposing
