@@ -76,6 +76,30 @@ public class UnhwpBlankLineTests(EngineFixture fx) : IClassFixture<EngineFixture
         Assert.Equal(Expected, await TextAsync(hwp));
     }
 
+    /// <summary>Unhwp writes the notes of an HWP without numbers, so those of rhwp's copy have none either.</summary>
+    [Theory]
+    [InlineData("First", "First\n Note\n\nSecond.")]
+    [InlineData("First, and on.", "First, and on.\n Note\n\nSecond.")]
+    public async Task Hwp_text_with_a_note_keeps_the_blank_lines(string paragraph, string expected)
+    {
+        SkipUnless("unhwp");
+        SkipUnless("rhwp");
+        var note = new HNote(endnote: false);
+        note.Blocks.Add(Paragraph("Note"));
+        var first = Paragraph("First");
+        first.Inlines.Add(note);
+        if (paragraph["First".Length..] is { Length: > 0 } after)
+            first.Inlines.Add(new HText(after, default));
+        var section = new HSection();
+        section.Blocks.AddRange([first, Paragraph(""), Paragraph("Second.")]);
+        var document = new HDocument();
+        document.Sections.Add(section);
+        var hwpx = Path.Combine(fx.NewFolder(), "note.hwpx");
+        HwpxWriter.Write(document, hwpx);
+
+        Assert.Equal(expected, await TextAsync(await ConvertAsync(hwpx, "hwp")));
+    }
+
     [Theory]
     [InlineData("a b\nc", "ab\n\n\nc", true)]
     [InlineData("a\nb", "a\nb\nc", false)]
