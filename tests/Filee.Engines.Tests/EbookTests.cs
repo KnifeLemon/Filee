@@ -311,6 +311,36 @@ public class EbookTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Contains(Hwp.Hwpx.HDocumentWalker.Inlines(blocks), i => i is Hwp.Hwpx.HImage);
     }
 
+    [Theory]
+    [InlineData("In the box", "p")]
+    [InlineData("", "empty-line")]
+    public async Task A_text_box_alone_in_its_paragraph_is_kept_in_fb2(string text, string element)
+    {
+        static Hwp.Hwpx.HParagraph Paragraph(Hwp.Hwpx.HInline inline)
+        {
+            var paragraph = new Hwp.Hwpx.HParagraph();
+            paragraph.Inlines.Add(inline);
+            return paragraph;
+        }
+        var box = new Hwp.Hwpx.HTextBox { Width = 8000, Height = 3000 };
+        box.Blocks.Add(Paragraph(new Hwp.Hwpx.HText(text, default)));
+        var alone = Paragraph(box);
+        alone.Format = alone.Format with { Align = Hwp.Hwpx.HAlign.Center }; // centered text would be a subtitle
+        var section = new Hwp.Hwpx.HSection();
+        section.Blocks.AddRange([Paragraph(new Hwp.Hwpx.HText("Before", default)), alone, Paragraph(new Hwp.Hwpx.HText("After", default))]);
+        var document = new Hwp.Hwpx.HDocument();
+        document.Sections.Add(section);
+        var hwpx = Path.Combine(fx.NewFolder(), "box.hwpx");
+        Hwp.Hwpx.HwpxWriter.Write(document, hwpx);
+
+        var xml = XDocument.Load(await ConvertAsync(hwpx, "fb2"));
+
+        XNamespace ns = "http://www.gribuser.ru/xml/fictionbook/2.0";
+        var lines = xml.Descendants(ns + "section").First().Elements().ToList();
+        Assert.Equal(["Before", text, "After"], lines.Select(line => line.Value.Trim()));
+        Assert.Equal(element, lines[1].Name.LocalName);
+    }
+
     [Fact]
     public async Task Drm_protected_epub_is_refused_with_a_clear_message()
     {

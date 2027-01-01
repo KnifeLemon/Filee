@@ -214,7 +214,8 @@ internal sealed class Fb2Writer
 
     private void Paragraph(XmlWriter xml, HParagraph paragraph)
     {
-        var visible = HDocumentWalker.InlinesOf(paragraph.Inlines).Any(i => i is HImage or HNote || i is HText { Text: var t } && t.Trim().Length > 0);
+        // Text inside a text box counts too: the box can stand alone in its paragraph.
+        var visible = HDocumentWalker.Inlines([paragraph]).Any(i => i is HImage or HNote || i is HText { Text: var t } && t.Trim().Length > 0);
         if (!visible)
         {
             if (paragraph.Inlines.Any(i => i is HShape { Kind: HShapeKind.Line }))
@@ -235,7 +236,9 @@ internal sealed class Fb2Writer
             var marker = list.Numbered ? _numbers.Next(list) + " " : "";
             inlines = [new HText(new string(' ', list.Level * 4) + marker, default), .. inlines];
         }
-        var element = paragraph.Format.Align == HAlign.Center && paragraph.Inlines.OfType<HText>().All(t => t.Format.Bold is true) ? "subtitle" : "p";
+        var texts = paragraph.Inlines.OfType<HText>().ToList();
+        var boxOnly = texts.Count == 0 && paragraph.Inlines.Any(i => i is HTextBox);
+        var element = paragraph.Format.Align == HAlign.Center && !boxOnly && texts.All(t => t.Format.Bold is true) ? "subtitle" : "p";
         Paragraphs(xml, inlines, element);
     }
 
