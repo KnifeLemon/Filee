@@ -1691,6 +1691,9 @@ internal static class SettingsMigrations
                 .ToList();
             changed |= LearnExtensions(profiles, out _, embroideryExtensions);
         }
+        // v168: Microsoft OneNote sections (.one, #305) learn the office donut; custom claims stay put.
+        if (from < 168)
+            changed |= LearnExtensions(profiles, out _, ["one"]);
         return changed;
     }
 
