@@ -102,12 +102,11 @@ internal static class EmbroideryPecCore
         buf.PatchU24LE(lengthOffset, buf.Position - start);
     }
 
-    // PEC switches between stitch and jump modes via zero-delta records.
+    // PEC stitch records carry deltas directly; jumps and trims set the long-form flag bits.
     public static void WriteStitches(EmbroideryByteWriter buf, EmbroideryPattern pattern)
     {
         int xx = 0, yy = 0;
         var colorTwo = true;
-        var jumping = true;
         var trimmed = false;
         for (var i = 0; i < pattern.StitchCount; i++)
         {
@@ -120,12 +119,6 @@ internal static class EmbroideryPecCore
             switch (command)
             {
                 case EmbroideryCommand.Stitch:
-                    if (jumping)
-                    {
-                        if (dx != 0 && dy != 0)
-                            WritePecStitch(buf, 0, 0);
-                        jumping = false;
-                    }
                     trimmed = false;
                     WritePecStitch(buf, dx, dy);
                     xx = x;
@@ -134,7 +127,6 @@ internal static class EmbroideryPecCore
 
                 // Trim jumps use the 0x20 flag; ordinary jumps use 0x10.
                 case EmbroideryCommand.Jump:
-                    jumping = true;
                     if (trimmed)
                         WritePecTrimJump(buf, dx, dy);
                     else
@@ -147,9 +139,11 @@ internal static class EmbroideryPecCore
                     break;
                 case EmbroideryCommand.ColorChange:
                 case EmbroideryCommand.Stop:
+                    // The colour change marker stays at the old needle position; a move to the next colour follows it.
+                    buf.WriteBytes([0xfe, 0xb0, (byte)(colorTwo ? 0x02 : 0x01)]);
+                    colorTwo = !colorTwo;
                     if (dx != 0 || dy != 0)
                     {
-                        jumping = true;
                         if (trimmed)
                             WritePecTrimJump(buf, dx, dy);
                         else
@@ -157,21 +151,12 @@ internal static class EmbroideryPecCore
                         xx = x;
                         yy = y;
                     }
-                    if (jumping)
-                    {
-                        WritePecStitch(buf, 0, 0);
-                        jumping = false;
-                    }
-
-                    // Colour changes carry a 0xFE 0xB0 marker and alternate colour slot.
-                    buf.WriteBytes([0xfe, 0xb0, (byte)(colorTwo ? 0x02 : 0x01)]);
-                    colorTwo = !colorTwo;
+                    trimmed = false;
                     break;
                 case EmbroideryCommand.End:
                     buf.WriteU8(0xff);
                     return;
                 case EmbroideryCommand.SequinEject:
-                    jumping = true;
                     WritePecJump(buf, dx, dy);
                     xx = x;
                     yy = y;
@@ -191,6 +176,7 @@ internal static class EmbroideryPecCore
     {
         double x = startX, y = startY;
         var ended = false;
+        var pendingColor = false;
         while (offset + 1 < data.Length)
         {
             var val1 = data[offset];
@@ -204,7 +190,9 @@ internal static class EmbroideryPecCore
             if (val1 == 0xfe && val2 == 0xb0)
             {
                 offset += 1;
-                stitches.Push(x, y, EmbroideryCommand.ColorChange);
+                if (pendingColor)
+                    stitches.Push(x, y, EmbroideryCommand.ColorChange);
+                pendingColor = true;
                 continue;
             }
             var jump = false;
@@ -247,6 +235,13 @@ internal static class EmbroideryPecCore
             // Long-form values carry 12-bit signed deltas and jump or trim flags.
             x += dx;
             y += dy;
+            if (pendingColor && jump && !trim)
+                continue;
+            if (pendingColor)
+            {
+                stitches.Push(x - dx, y - dy, EmbroideryCommand.ColorChange);
+                pendingColor = false;
+            }
             if (trim)
             {
                 stitches.Push(x - dx, y - dy, EmbroideryCommand.Trim);
@@ -261,6 +256,8 @@ internal static class EmbroideryPecCore
                 stitches.Push(x, y, EmbroideryCommand.Stitch);
             }
         }
+        if (pendingColor)
+            stitches.Push(x, y, EmbroideryCommand.ColorChange);
         if (!ended && offset < data.Length && data[offset] == 0xff)
             ended = true;
         if (requireEnd && !ended)
