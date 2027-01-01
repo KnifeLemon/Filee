@@ -24,8 +24,8 @@ public sealed class ModelConverter(ILogger? logger = null) : IConverter, IImageT
     /// <summary>The 3D formats, each readable and writable.</summary>
     public static readonly string[] Formats = ["glb", "gltf", "stl", "obj", "3mf", "ply"];
 
-    /// <summary>Every 3D format that can be read: <see cref="Formats"/>, FBX, 3DS, Source engine models (MDL) and SMD.</summary>
-    public static readonly string[] InputFormats = [.. Formats, "fbx", "3ds", "mdl", "smd"];
+    /// <summary>Every 3D format that can be read: <see cref="Formats"/>, FBX, 3DS, Rhino .3dm, Source engine models (MDL) and SMD.</summary>
+    public static readonly string[] InputFormats = [.. Formats, "fbx", "3ds", "3dm", "mdl", "smd"];
 
     /// <summary>Long edge of the preview picture before the preset's resize.</summary>
     internal const int PreviewSize = 1024;
@@ -51,7 +51,7 @@ public sealed class ModelConverter(ILogger? logger = null) : IConverter, IImageT
         .. from source in InputFormats from target in ImageEncoder.Writable select ImageEncoder.Edge(source, target),
     ];
 
-    public EngineStatus GetStatus() => EngineStatus.Available("GLB, glTF, STL, OBJ, 3MF, PLY, SMD ↔ each other; FBX, 3DS, MDL → each of them; MDL → QC and SMDs",
+    public EngineStatus GetStatus() => EngineStatus.Available("GLB, glTF, STL, OBJ, 3MF, PLY, SMD ↔ each other; FBX, 3DS, 3DM, MDL → each of them; MDL → QC and SMDs",
         $"{EngineVersions.BuiltIn} · {EngineVersions.Library("SharpGLTF", typeof(SharpGLTF.Schema2.ModelRoot))}");
 
     public Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken) =>
@@ -63,7 +63,7 @@ public sealed class ModelConverter(ILogger? logger = null) : IConverter, IImageT
             if (step.From == "mdl" && step.To == FormatRegistry.Folder)
                 return Decompile(step, cancellationToken);
             var reading = progress is null ? null : new SubProgress(progress, 0, 0.6);
-            var model = Read(step.InputPath, step.From, reading, cancellationToken);
+            var model = Read(step.InputPath, step.From, reading, cancellationToken, step.Preset.Model.MeshQuality);
             // A file without a unit, in another one than millimetres as the preset says (#2303).
             if (step.From is "stl" or "obj" or "ply" or "3ds" && MillimetresPer(step.Preset.Model.FileUnit) is var scale and not 1)
                 foreach (var part in model.Parts)
@@ -96,7 +96,8 @@ public sealed class ModelConverter(ILogger? logger = null) : IConverter, IImageT
     };
 
     /// <summary>Reads a model of format <paramref name="format"/> and checks it.</summary>
-    internal static Model3D Read(string path, string format, IProgress<double>? progress, CancellationToken cancellationToken)
+    internal static Model3D Read(string path, string format, IProgress<double>? progress, CancellationToken cancellationToken,
+        MeshQuality quality = MeshQuality.Normal)
     {
         var model = format switch
         {
@@ -107,6 +108,7 @@ public sealed class ModelConverter(ILogger? logger = null) : IConverter, IImageT
             "glb" or "gltf" => GltfFormat.Read(path, progress, cancellationToken),
             "fbx" => FbxFormat.Read(path, progress, cancellationToken),
             "3ds" => ThreeDsFormat.Read(path, progress, cancellationToken),
+            "3dm" => Rhino3dmFormat.Read(path, quality, progress, cancellationToken),
             "mdl" => SourceModel.Load(path, cancellationToken).ToModel3D(path, cancellationToken),
             "smd" => SmdFormat.Read(path, progress, cancellationToken),
             _ => throw new NotSupportedException($"Unknown 3D format '{format}'."),
