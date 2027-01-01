@@ -144,6 +144,11 @@ To undo it, remove the entries in Windows Security → App & browser control →
 - The built-in **GIF** preset for video targets 12 fps and caps the width at 480 px while keeping the aspect ratio.
   The preset editor lets you change *Playback speed*. Frame rate and resolution are set automatically.
   See [FFmpeg encoding settings](docs/ENGINES.md#ffmpeg).
+- **CMYK JPG for print**: picture presets have a **Colour mode**: RGB as before, or CMYK through an ICC print profile.
+  Coated FOGRA39 and U.S. Web Coated (SWOP) v2 are built in; profiles installed on the computer (such as
+  Japan Color 2001 Coated, when installed) or any `.icc`/`.icm` file can be chosen. JPG and TIFF targets only; pictures
+  that already are CMYK keep their ink values and embedded profile. The built-in **JPG for print (CMYK)** preset does it
+  in one click (and from the command line: `filee convert *.png --preset jpg-cmyk`).
 - **A preset gallery**: *Settings → Presets → Preset gallery* installs presets other people shared on [filee.sh/presets](https://filee.sh/presets), next to yours.
   *Export for the gallery…* shares your own.
 - **Two sides to every donut**: press <kbd>Tab</kbd> or turn the mouse wheel while it is open to flip it over to less common formats and tools.

@@ -71,6 +71,7 @@ en: On Macs, the donut from Finder's menu opens at the pointer, not in the corne
 en: STEP models (.step, .stp) convert to STL, 3MF, pictures and more, with Mayo installed on Windows or Linux
 en: Excalidraw drawings (.excalidraw) convert to SVG, PDF and pictures
 en: Picture presets can put your logo on every picture, white or black to stand out where it lands
+en: Picture presets can write CMYK JPG and TIFF for print through an ICC print profile; the new JPG for print (CMYK) preset does it in one click
 en: PDFs can get a header and footer on every page, booklet order, and fronts and backs merged from a one-sided scanner
 en: Clean scan finds the page in a photo taken at an angle and straightens it
 en: Compress PDF can turn pages into pictures when nothing else makes the file smaller (text can't be selected then)
@@ -215,6 +216,15 @@ zh: 封面工具可更换或移除 MP3、M4A 和 FLAC 歌曲的封面图片，�
   colour stays as it is, also on a black-and-white preset. Filee keeps its own copy of the logo, so the preset works
   from the donut, watch folders and the command line. A preset shared in the gallery comes without the logo, and
   you choose your own. PDFs keep their own text watermark.
+
+- **CMYK JPG for print (#1027).** Picture presets have a new **Colour mode**: **RGB** (as before) or **CMYK** for
+  print, with a **Print profile** choice. RGB and grey pictures are converted through a real ICC print profile:
+  **Coated FOGRA39** (built in and the default) or **U.S. Web Coated (SWOP) v2**, the first CMYK profile installed on
+  your computer (Filee also looks in the common Adobe profile folders, where **Japan Color 2001 Coated** lives), or any
+  CMYK `.icc`/`.icm` file of your own. The CMYK JPG carries the profile so Photoshop and print preflight see its mode
+  and colours; **same for TIFF**. Pictures that already are CMYK (JPG, TIFF, PSD, AI/PDF pages) keep their ink values
+  and embedded profile untouched. Only JPG and TIFF targets can hold CMYK; the new built-in **JPG for print (CMYK)**
+  preset does it in one click and is in the preset palette (your donuts stay as they are).
 
 - **Picture + audio to video** (by @YusufMntm, #2562). Drop one picture and one audio file on the new preset, and get a
   video as long as the sound, for a song or a podcast on a video site. In a new installation it's on the donut for
