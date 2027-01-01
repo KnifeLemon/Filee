@@ -47,6 +47,7 @@ public static class GalleryInstaller
         {
             preset.Image.ForgetBackdropPictures();
             preset.ForgetWatermarkLogo();
+            preset.Image.ForgetCmykProfile();
         }
         SettingsMigrations.AddBackFaces(bundle.Presets, bundle.Profiles);
         if (bundle.SettingsSchema is null or < SettingsMigrations.EditableSlidesSchema)

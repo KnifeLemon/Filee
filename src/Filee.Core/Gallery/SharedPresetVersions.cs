@@ -109,6 +109,9 @@ internal static class SharedPresetVersions
         ["presets[].image.watermark.margin"] = Next,
         ["presets[].image.watermark.opacity"] = Next,
         ["presets[].image.watermark.colour"] = Next,
+        // CMYK printing (#1027).
+        ["presets[].image.colorMode"] = Next,
+        ["presets[].image.cmykProfile"] = Next,
     };
 
     /// <summary>Formats added after <see cref="First"/>, by id: a preset's target, or a donut's extension of theirs.</summary>

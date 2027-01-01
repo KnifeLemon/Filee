@@ -1648,6 +1648,10 @@ public sealed partial class JobQueue : IAsyncDisposable
                             // Likewise the size limit: only the result has to fit, not a picture passed to the next engine.
                             if ((preset.Image.MaxSizeMb > 0 || preset.Image.MinSizeMb > 0 || preset.Media.MaxSizeMb > 0 || preset.Media.MaxSizePercent > 0) && !(isLast && finalOutput))
                                 preset = WithoutSizeLimit(preset);
+                            // CMYK (#1027) is written by the final step: an intermediate PNG that a route passes through
+                            // can't hold it (the result is converted when the last step writes the CMYK JPG or TIFF).
+                            if (!isLast && preset.Image.ColorMode == ImageColorMode.Cmyk && !ImageOptions.CmykTargets.Contains(step.To))
+                                preset = WithoutCmyk(preset);
                             var stepInfo = new ConversionStep(input, step.From, step.To, preset, allocator, workDir, step.FrameSequence,
                                 key => file.NoticeKey = key, step.MotionPhoto, step.LivePhoto, fonts =>
                                 {
@@ -1795,6 +1799,13 @@ public sealed partial class JobQueue : IAsyncDisposable
             copy.Image.MinSizeMb = 0;
             copy.Media.MaxSizeMb = 0;
             copy.Media.MaxSizePercent = 0;
+            return copy;
+        }
+
+        static Preset WithoutCmyk(Preset preset)
+        {
+            var copy = preset.Clone();
+            copy.Image.ColorMode = ImageColorMode.Rgb;
             return copy;
         }
 

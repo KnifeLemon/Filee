@@ -84,6 +84,49 @@ public sealed class CliTests : IDisposable
     }
 
     /// <summary>
+    /// The built-in "JPG for print (CMYK)" preset writes a CMYK JPG with its ICC profile from the command line too
+    /// (#1027), and a preset whose print profile is missing fails with the reason and writes nothing.
+    /// </summary>
+    [Fact]
+    public async Task The_print_preset_writes_a_cmyk_jpg_from_the_command_line()
+    {
+        var picture = Path.Combine(_folder, "print-source.png");
+        using (var red = new ImageMagick.MagickImage(new ImageMagick.MagickColor("#E02020"), 64, 48))
+        {
+            red.SetProfile(ImageMagick.ColorProfiles.SRGB);
+            red.Write(picture, ImageMagick.MagickFormat.Png);
+        }
+        var output = Directory.CreateDirectory(Path.Combine(_folder, "cmyk-out")).FullName;
+
+        var result = await Run("convert", picture, "--preset", "jpg-cmyk", "--output", output);
+
+        Assert.True(result.Code == 0, result.Errors + result.Output);
+        var file = Path.Combine(output, "print-source_CMYK.jpg");
+        using var jpg = new ImageMagick.MagickImage(file);
+        Assert.Equal(ImageMagick.ColorSpace.CMYK, jpg.ColorSpace);
+        Assert.Equal(ImageMagick.ColorSpace.CMYK, jpg.GetColorProfile()?.ColorSpace);
+        Assert.Contains("FOGRA39", jpg.GetColorProfile()?.Description ?? "", StringComparison.OrdinalIgnoreCase);
+
+        var store = new UserDataStore(_settings);
+        store.Load();
+        store.Presets.Add(new Preset
+        {
+            Id = "print-missing",
+            Name = "print-missing",
+            TargetFormat = "jpg",
+            Image = { ColorMode = ImageColorMode.Cmyk, CmykProfile = Path.Combine(_folder, "no-such-profile.icc") },
+        });
+        store.SaveLibrary();
+        var missingOut = Directory.CreateDirectory(Path.Combine(_folder, "cmyk-missing")).FullName;
+
+        var failed = await Run("convert", picture, "--preset", "print-missing", "--output", missingOut);
+
+        Assert.NotEqual(0, failed.Code);
+        Assert.Contains("CMYK colour profile is missing", failed.Errors + failed.Output, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(Directory.GetFiles(missingOut));
+    }
+
+    /// <summary>
     /// The command line never removes logo copies no preset names (#2093): the app's preset editor may hold a logo just
     /// chosen and not yet saved. Only the app removes them, when it starts.
     /// </summary>
