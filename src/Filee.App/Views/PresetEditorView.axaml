@@ -313,7 +313,7 @@
       <StackPanel Spacing="10" DataContext="{Binding Slices}" x:DataType="vm:SlicesCardViewModel">
         <TextBlock Classes="h2" Text="{DynamicResource slices.title}" />
         <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource slices.intro}" />
-        <CheckBox Content="{DynamicResource slices.on}" IsChecked="{Binding IsOn}" />
+        <CheckBox x:Name="SlicesOn" Content="{DynamicResource slices.on}" IsChecked="{Binding IsOn}" />
         <StackPanel Spacing="8" IsVisible="{Binding IsOn}">
           <StackPanel Spacing="4">
             <TextBlock Classes="label" Text="{DynamicResource slices.ratio}" />

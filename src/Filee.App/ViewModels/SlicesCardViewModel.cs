@@ -12,8 +12,9 @@ public sealed class SlicesCardViewModel(ImageSlicesOptions? options) : INotifyPr
 {
     /// <summary>The six ratios offered by the built-in presets (a custom one keeps its own text).</summary>
     public IReadOnlyList<string> Ratios { get; } =
-        ImageSlicesOptions.Ratios.Contains(options?.Ratio ?? "") ? ImageSlicesOptions.Ratios
-        : [options!.Ratio, .. ImageSlicesOptions.Ratios];
+        options is { Ratio: var ratio } && !ImageSlicesOptions.Ratios.Contains(ratio)
+            ? [ratio, .. ImageSlicesOptions.Ratios]
+            : ImageSlicesOptions.Ratios;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
