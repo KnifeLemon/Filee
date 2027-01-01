@@ -582,9 +582,10 @@ internal static class MermaidFlowchart
             n.X += shiftX;
             n.Y += shiftY;
         }
-        var hasBackEdge = edges.Any(e => e.BackEdge);
-        var width = maxX + shiftX + MermaidCanvas.Margin + (hasBackEdge ? 42 : 40);
-        var height = maxY + shiftY + MermaidCanvas.Margin + (hasBackEdge ? 42 : 40);
+        var hasOuterEdge = edges.Any(e => e.BackEdge
+            || nodes.TryGetValue(e.From, out var a) && nodes.TryGetValue(e.To, out var b) && b.Rank > a.Rank + 1);
+        var width = maxX + shiftX + MermaidCanvas.Margin + (hasOuterEdge ? 42 : 40);
+        var height = maxY + shiftY + MermaidCanvas.Margin + (hasOuterEdge ? 42 : 40);
         foreach (var cluster in diagram.Clusters)
         {
             var members = nodes.Values.Where(n => n.Cluster == cluster.Id).ToList();
@@ -746,9 +747,9 @@ internal static class MermaidFlowchart
         var head = parts[0] == "thick" ? 11 : 9;
         canvas.Arrow(points, color, width, dashed, endArrow: arrow is "end" or "both",
             startArrow: arrow == "both", head: head);
-        if (edge.Label.Length > 0)
+        if (edge.Label.Length > 0 && points.Count >= 3)
         {
-            var mid = points[points.Count / 2];
+            (double X, double Y) mid = ((points[1].X + points[2].X) / 2, (points[1].Y + points[2].Y) / 2);
             canvas.LabelBox(mid.X, mid.Y, edge.Label);
         }
     }
@@ -757,6 +758,17 @@ internal static class MermaidFlowchart
     {
         (double X, double Y) ac = (a.X + a.W / 2, a.Y + a.H / 2);
         (double X, double Y) bc = (b.X + b.W / 2, b.Y + b.H / 2);
+        if (a.Rank < b.Rank && b.Rank > a.Rank + 1)
+        {
+            // An edge skipping a whole rank would cross the boxes between; take it around the outside.
+            if (horizontal)
+            {
+                var y = all.Max(n => n.Y + n.H) + 14;
+                return [(ac.X, a.Y + a.H), (ac.X, y), (bc.X, y), (bc.X, b.Y + b.H)];
+            }
+            var x = all.Max(n => n.X + n.W) + 14;
+            return [(a.X + a.W, ac.Y), (x, ac.Y), (x, bc.Y), (b.X + b.W, bc.Y)];
+        }
         if (a.Rank < b.Rank)
         {
             if (horizontal)
