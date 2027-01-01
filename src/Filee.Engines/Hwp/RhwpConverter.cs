@@ -178,10 +178,10 @@ public sealed class RhwpConverter : IConverter, ITextShapingCheck
 
     /// <summary>
     /// Whether the PDF of a document converted from <paramref name="sourcePath"/> is drawn with rhwp's direct backend:
-    /// one Filee wrote from a spreadsheet.
+    /// one Filee wrote from a spreadsheet or SPSS output, whose tables are as dense as a workbook's.
     /// </summary>
     internal static bool UsesDirectBackend(string sourcePath) =>
-        FormatRegistry.Detect(sourcePath) is { } format && SheetDocument.SourceFormats.Contains(format.Id);
+        FormatRegistry.Detect(sourcePath) is { } format && (SheetDocument.SourceFormats.Contains(format.Id) || format.Id == "spv");
 
     /// <summary>
     /// The document rhwp renders: a copy with the fixes of <see cref="RhwpInput"/> (fonts, shape sizes, equation
