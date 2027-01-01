@@ -196,4 +196,60 @@ public class GeoPointTimesTests(EngineFixture fx) : IClassFixture<EngineFixture>
         SamePoints(KmlFormat.Read(kml, zipped: false, CancellationToken.None),
             [new Coord(10, 20), new Coord(11, 21)]);
     }
+
+    [Theory]
+    [InlineData("all", false)]
+    [InlineData("partial", false)]
+    [InlineData("all", true)]
+    [InlineData("partial", true)]
+    public void Gpx_and_kml_readers_keep_each_point_time(string timeCase, bool fullHeights)
+    {
+        DateTime?[]? times = timeCase == "all" ? [First, First.AddMinutes(1), Last] : [First, null, Last];
+        var points = fullHeights ? AllHeights : PartialHeights;
+        var dataset = Dataset(points, times);
+        var dir = fx.NewFolder();
+        var gpx = Path.Combine(dir, "ride.gpx");
+        var kml = Path.Combine(dir, "ride.kml");
+        GpxFormat.Write(dataset, gpx, CancellationToken.None);
+        KmlFormat.Write(dataset, kml, zipped: false, CancellationToken.None);
+
+        var readGpx = Assert.IsType<GeoLineString>(Assert.Single(GpxFormat.Read(gpx, CancellationToken.None).Features).Geometry);
+        Assert.Equal(points.ToArray(), readGpx.Points.ToArray());
+        Assert.Equal(times, readGpx.Times);
+
+        // A gx:Track needs a height on every point; otherwise the times live in coordTimes ExtendedData and stay out
+        // of the KML geometry.
+        var readKml = Assert.IsType<GeoLineString>(Assert.Single(KmlFormat.Read(kml, zipped: false, CancellationToken.None).Features).Geometry);
+        Assert.Equal(points.ToArray(), readKml.Points.ToArray());
+        if (timeCase == "all" && !points.Any(p => !p.HasZ))
+            Assert.Equal(times, readKml.Times);
+    }
+
+    [Fact]
+    public void A_gpx_track_with_several_segments_keeps_the_times_of_each_segment()
+    {
+        var dir = fx.NewFolder();
+        var path = Path.Combine(dir, "segments.gpx");
+        File.WriteAllText(path, """
+            <gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"><trk>
+            <trkseg>
+            <trkpt lat="35" lon="135"><time>2026-06-14T00:00:00Z</time></trkpt>
+            <trkpt lat="35.01" lon="135"><time>2026-06-14T00:10:00Z</time></trkpt>
+            </trkseg><trkseg>
+            <trkpt lat="36" lon="136"><time>2026-06-14T01:00:00Z</time></trkpt>
+            <trkpt lat="36.01" lon="136"><time>2026-06-14T01:10:00Z</time></trkpt>
+            </trkseg></trk></gpx>
+            """);
+
+        var geometry = Assert.IsType<GeoMultiLineString>(Assert.Single(GpxFormat.Read(path, CancellationToken.None).Features).Geometry);
+        var parts = geometry.Parts().Cast<GeoLineString>().ToList();
+        Assert.Equal(2, parts.Count);
+        Assert.Equal([new DateTime(2026, 6, 14, 0, 0, 0, DateTimeKind.Utc), new DateTime(2026, 6, 14, 0, 10, 0, DateTimeKind.Utc)], parts[0].Times);
+        Assert.Equal([new DateTime(2026, 6, 14, 1, 0, 0, DateTimeKind.Utc), new DateTime(2026, 6, 14, 1, 10, 0, DateTimeKind.Utc)], parts[1].Times);
+        // Writing the track back keeps both segments' times.
+        var copy = Path.Combine(dir, "copy.gpx");
+        GpxFormat.Write(GpxFormat.Read(path, CancellationToken.None), copy, CancellationToken.None);
+        var again = Assert.IsType<GeoMultiLineString>(Assert.Single(GpxFormat.Read(copy, CancellationToken.None).Features).Geometry);
+        Assert.Equal(parts.SelectMany(p => p.Times!), again.Parts().Cast<GeoLineString>().SelectMany(p => p.Times!));
+    }
 }

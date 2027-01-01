@@ -117,14 +117,14 @@ internal static class KmlFormat
                 }
             case "Track" or "MultiTrack":
                 {
-                    // gx:Track lists <gx:coord>lon lat alt</gx:coord>; a MultiTrack holds several.
+                    // gx:Track lists <when> times and <gx:coord>lon lat alt</gx:coord>; a MultiTrack holds several.
                     var lines = element.Name.LocalName == "Track" ? [element] : element.Elements().Where(e => e.Name.LocalName == "Track").ToList();
-                    var parsed = lines.Select(TrackCoordinates).Where(l => l.Count >= 2).Select(l => (IReadOnlyList<Coord>)l).ToList();
+                    var parsed = lines.Select(TrackCoordinates).Where(l => l.Points.Count >= 2).ToList();
                     return parsed.Count switch
                     {
                         0 => null,
-                        1 => new GeoLineString(parsed[0]),
-                        _ => new GeoMultiLineString(parsed),
+                        1 => new GeoLineString(parsed[0].Points, parsed[0].Times),
+                        _ => new GeoMultiLineString(parsed.Select(l => new GeoLineString(l.Points, l.Times)).ToList()),
                     };
                 }
             case "Polygon":
@@ -147,7 +147,7 @@ internal static class KmlFormat
                         0 => null,
                         1 => parts[0],
                         _ when parts.All(p => p is GeoPoint) => new GeoMultiPoint([.. parts.Cast<GeoPoint>().Select(p => p.Position)]),
-                        _ when parts.All(p => p is GeoLineString) => new GeoMultiLineString([.. parts.Cast<GeoLineString>().Select(p => p.Points)]),
+                        _ when parts.All(p => p is GeoLineString) => new GeoMultiLineString(parts.Cast<GeoLineString>().ToList()),
                         _ when parts.All(p => p is GeoPolygon) => new GeoMultiPolygon([.. parts.Cast<GeoPolygon>()]),
                         _ => new GeoCollection(parts),
                     };
@@ -207,9 +207,14 @@ internal static class KmlFormat
         return builder.ToString();
     }
 
-    private static List<Coord> TrackCoordinates(XElement track)
+    private static (List<Coord> Points, List<DateTime?>? Times) TrackCoordinates(XElement track)
     {
         var line = new List<Coord>();
+        var when = track.Elements().Where(e => e.Name.LocalName == "when").ToList();
+        var times = new List<DateTime?>(when.Count);
+        foreach (var item in when)
+            times.Add(DateTimeOffset.TryParse(item.Value.Trim(), CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var time) ? time.UtcDateTime : null);
         foreach (var coord in track.Elements().Where(e => e.Name.LocalName == "coord"))
         {
             var parts = coord.Value.Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
@@ -217,7 +222,7 @@ internal static class KmlFormat
                 throw new InvalidDataException($"A KML track position is not \"longitude latitude\": \"{Shorten(coord.Value)}\".");
             line.Add(new Coord(x, y, parts.Length > 2 && GeoXml.TryNumber(parts[2], out var height) ? height : double.NaN));
         }
-        return line;
+        return (line, times.Count > 0 && times.Count == line.Count ? times : null);
     }
 
     private static string? Text(XElement parent, string name) =>
