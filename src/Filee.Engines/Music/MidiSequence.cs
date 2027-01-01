@@ -331,14 +331,25 @@ internal sealed class MidiSequence
                 + (tick - tempos[i].Tick) * (double)tempos[i].MicrosecondsPerQuarter / (ticksPerQuarter * 1_000_000.0);
         }
 
+        // Convert every event's tick once so loop expansion doesn't rescan the tempo map per event.
+        var eventSeconds = new double[events.Count];
+        var tempoIndex = 0;
+        for (var i = 0; i < events.Count; i++)
+        {
+            while (tempoIndex + 1 < tempos.Count && tempos[tempoIndex + 1].Tick <= events[i].Tick)
+                tempoIndex++;
+            eventSeconds[i] = segmentSeconds[tempoIndex]
+                + (events[i].Tick - tempos[tempoIndex].Tick) * (double)tempos[tempoIndex].MicrosecondsPerQuarter / (ticksPerQuarter * 1_000_000.0);
+        }
+
         var (loopStart, loopEnd, repeats) = FindLoop(events, TickToSeconds);
         var timeline = new List<ScheduledMidiEvent>(events.Count);
         var sequence = 0;
         var offset = 0.0;
 
-        int AddRange(long fromTick, long toTick, double timeOffset)
+        void AddRange(long fromTick, long toTick, double timeOffset)
         {
-            var added = 0;
+            var fromSeconds = TickToSeconds(fromTick);
             for (var i = 0; i < events.Count; i++)
             {
                 var e = events[i];
@@ -346,26 +357,22 @@ internal sealed class MidiSequence
                     continue;
                 if (e.Kind == MidiEventKind.LoopStart || e.Kind == MidiEventKind.LoopEnd)
                     continue;
-                timeline.Add(e.At(timeOffset + TickToSeconds(e.Tick) - TickToSeconds(fromTick), sequence++));
-                added++;
+                timeline.Add(e.At(timeOffset + eventSeconds[i] - fromSeconds, sequence++));
             }
-            return added;
         }
 
         if (loopStart is long start && loopEnd is long end && end > start)
         {
-            var startSeconds = TickToSeconds(start);
-            var passSeconds = TickToSeconds(end) - startSeconds;
+            var passSeconds = TickToSeconds(end) - TickToSeconds(start);
             AddRange(0, end, 0);
             for (var pass = 1; pass <= repeats && offset + passSeconds < MaxRenderSeconds; pass++)
             {
                 // Release notes held over the loop boundary before jumping back.
                 timeline.Add(new ScheduledMidiEvent(offset + passSeconds - 0.0001, sequence++, -1, -1,
-                    MidiEventKind.AllNotesOff, 0, 0, 0));
+                    MidiEventKind.AllNotesOff, -1, 0, 0));
                 offset += passSeconds;
                 AddRange(start, end, offset);
             }
-            offset += passSeconds;
             AddRange(end + 1, long.MaxValue, offset);
         }
         else

@@ -210,7 +210,7 @@ internal static class MidiSynth
                     if (v.Channel != e.Channel && e.Channel >= 0)
                         continue;
                     if (e.Kind == MidiEventKind.AllSoundOff)
-                        v.KillLevel = 0;
+                        Kill(v, now);
                     else
                         Release(v, now);
                 }
@@ -240,7 +240,7 @@ internal static class MidiSynth
             case 120:
                 foreach (var v in voices)
                     if (v.Channel == channel)
-                        v.KillLevel = 0;
+                        Kill(v, now);
                 break;
             case 121:
                 ch.Volume = 100;
@@ -306,6 +306,15 @@ internal static class MidiSynth
         });
     }
 
+    private static void Kill(Voice v, double now)
+    {
+        v.KillLevel = 0;
+        v.Released = true;
+        v.ReleaseStartTime = now;
+        v.ReleaseAge = 0;
+        v.ReleaseLevel = 0;
+    }
+
     private static void Release(Voice v, double now)
     {
         if (v.Released)
@@ -329,7 +338,7 @@ internal static class MidiSynth
             var ch = channels[v.Channel];
             v.Age = now - v.StartTime;
             if (v.IsDrum && v.Age > 1.5)
-                v.KillLevel = 0;
+                Kill(v, now);
             if (v.Released)
                 v.ReleaseAge = now - v.ReleaseStartTime;
 
