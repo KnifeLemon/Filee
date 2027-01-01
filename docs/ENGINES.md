@@ -639,7 +639,10 @@ so a separate ARM64 one would break their updates.
   tone sliders (highlights, shadows, whites, blacks) and contrast as curves that never turn back, saturation around the
   Rec. 709 luma, then wavelet noise reduction and an unsharp mask. Their curves and strengths are Filee's own, not a
   match for another program. They work on the 8-bit picture LibRaw gives after its automatic brightness (the Q8 build),
-  so a negative exposure darkens highlights that were already clipped but can't bring back their detail. Settings that
+  so a negative exposure darkens highlights that were already clipped but can't bring back their detail. On a **dark
+  frame** (#1890, the lens cap on) the automatic brightness would turn the sensor's noise into a bright picture: when
+  the brightened picture looks the same all over (`RawDarkFrame`), it is read once more without the automatic
+  brightness, and that reading is kept if at most one pixel in a thousand is above 8 of 255. Settings that
   change nothing decode as before, and the settings apply only when the target is a picture (not a PDF, a video or a
   vector), from the donut, watch folders and the command line alike. With "Adjust each picture before converting" the
   RAWs dropped on the donut open **Develop RAW** first (`RawDevelopWindow`), after the save dialog when the preset asks
