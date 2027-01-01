@@ -357,6 +357,8 @@ public class DefaultPlacementTests(ITestOutputHelper output)
             jobs.Add(nameof(Preset.EncodesFrameSequence));
         if (preset.CombinesPictureAndAudio)
             jobs.Add(nameof(Preset.CombinesPictureAndAudio));
+        if (preset.AddsSubtitlesToVideo)
+            jobs.Add(nameof(Preset.AddsSubtitlesToVideo));
         if (preset.JoinsImages)
             jobs.Add(nameof(Preset.JoinsImages));
         if (preset.Pdf.CombinePages)
@@ -381,7 +383,9 @@ public class DefaultPlacementTests(ITestOutputHelper output)
     {
         IReadOnlyList<FileFormat> checkFormats = preset.CombinesPictureAndAudio && (PictureAudioVideo.IsPicture(input) || PictureAudioVideo.IsAudio(input))
             ? [input, FormatRegistry.Get(PictureAudioVideo.IsPicture(input) ? "mp3" : "png")]
-            : [input];
+            : preset.AddsSubtitlesToVideo && (VideoSubtitles.IsVideo(input) || VideoSubtitles.IsSubtitle(input))
+                ? [input, FormatRegistry.Get(VideoSubtitles.IsVideo(input) ? "srt" : "mp4")]
+                : [input];
         var reason = availability.Check(preset, checkFormats);
         if (reason == loc["engine.reason.unsupported_platform"])
             return new(input, Placement.PlatformLimited, reason);
@@ -398,6 +402,7 @@ public class DefaultPlacementTests(ITestOutputHelper output)
             nameof(Preset.JoinsIntoOneMedia) => preset.JoinsIntoOneMedia,
             nameof(Preset.EncodesFrameSequence) => preset.EncodesFrameSequence,
             nameof(Preset.CombinesPictureAndAudio) => preset.CombinesPictureAndAudio,
+            nameof(Preset.AddsSubtitlesToVideo) => preset.AddsSubtitlesToVideo,
             nameof(Preset.JoinsImages) => preset.JoinsImages,
             nameof(PdfOptions.CombinePages) => CombinesPagesOf(preset, input, planner),
             _ => throw new InvalidOperationException(job),

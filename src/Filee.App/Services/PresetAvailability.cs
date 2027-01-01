@@ -85,6 +85,18 @@ public sealed class PresetAvailability
             }
             return usable;
         }
+        if (preset.AddsSubtitlesToVideo)
+        {
+            var planner = Installed();
+            if (!planner.Includes("ffmpeg"))
+                return usable;
+            foreach (var format in formats)
+            {
+                if (VideoSubtitles.IsVideo(format) || VideoSubtitles.IsTextSubtitle(format))
+                    usable.Add(format);
+            }
+            return usable;
+        }
         foreach (var format in formats)
             if (Evaluate(preset, [format], Installed, Enabling).Use == PresetUse.Usable)
                 usable.Add(format);
@@ -389,6 +401,34 @@ public sealed class PresetAvailability
             if (CanCombine(installedPlanner()))
                 return new(PresetUse.Usable, null);
             return packageEnabling(CanCombine) is { } combiner
+                ? new(PresetUse.NeedsPackage, _loc.Format("engine.reason.needs_package", combiner.Name))
+                : new(PresetUse.Unusable, _loc["error.no_route"]);
+        }
+
+        if (preset.AddsSubtitlesToVideo)
+        {
+            if (filePaths is not null)
+            {
+                var plan = VideoSubtitles.Plan(filePaths, folders);
+                if (plan is null)
+                    return new(PresetUse.Unusable, _loc[VideoSubtitles.PairErrorKey]);
+                if (plan.Subtitles.Any(s => !VideoSubtitles.IsTextSubtitle(s.Format)))
+                    return new(PresetUse.Unusable, _loc["error.unsupported_subtitle"]);
+                bool CanAddSubtitles(RoutePlanner planner) => planner.Includes("ffmpeg");
+                if (CanAddSubtitles(installedPlanner()))
+                    return new(PresetUse.Usable, null);
+                return packageEnabling(CanAddSubtitles) is { } needed
+                    ? new(PresetUse.NeedsPackage, _loc.Format("engine.reason.needs_package", needed.Name))
+                    : new(PresetUse.Unusable, _loc["error.no_route"]);
+            }
+            if (!formats.Any(f => VideoSubtitles.IsVideo(f)) || !formats.Any(f => VideoSubtitles.IsSubtitle(f)))
+                return new(PresetUse.Unusable, _loc[VideoSubtitles.PairErrorKey]);
+            if (formats.Any(f => VideoSubtitles.IsSubtitle(f) && !VideoSubtitles.IsTextSubtitle(f)))
+                return new(PresetUse.Unusable, _loc["error.unsupported_subtitle"]);
+            bool CanAddTextSubtitles(RoutePlanner planner) => planner.Includes("ffmpeg");
+            if (CanAddTextSubtitles(installedPlanner()))
+                return new(PresetUse.Usable, null);
+            return packageEnabling(CanAddTextSubtitles) is { } combiner
                 ? new(PresetUse.NeedsPackage, _loc.Format("engine.reason.needs_package", combiner.Name))
                 : new(PresetUse.Unusable, _loc["error.no_route"]);
         }

@@ -420,6 +420,8 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         _isFrameSequence = _edit.Media.FrameSequence;
         _sequenceFrameRate = _edit.Media.EffectiveSequenceFrameRate;
         _isPictureAudioVideo = _edit.Media.PictureAudioVideo;
+        _isAddSubtitles = _edit.Media.AddSubtitles;
+        BurnSubtitles = _edit.Media.BurnSubtitles;
         _traceMode = TraceModes.First(m => m.Value == _edit.Trace.Mode);
         _cadVersion = CadVersions.First(v => v.Value == _edit.Cad.Version);
         _cadColors = CadColorChoices.FirstOrDefault(c => c.Value == _edit.Cad.Colors) ?? CadColorChoices[0];
@@ -680,7 +682,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         nameof(ShowAudioChannels), nameof(ShowWav), nameof(VideoCodecs), nameof(VideoCodecChoice), nameof(ShowVideoCodec), nameof(ShowHapHint), nameof(ShowHardwareEncoding), nameof(ShowTurnUpright), nameof(ShowReadPictureSubtitles), nameof(ShowHdrVideo), nameof(ShowCaption),
         nameof(AudioCodecs), nameof(AudioCodecChoice), nameof(ShowAudioCodec), nameof(ShowRingtone),
         nameof(ShowIso), nameof(IsoLabelError), nameof(ShowArchive), nameof(ShowArchiveOptions), nameof(ShowExtractNote),
-        nameof(ShowSaveEveryFrame), nameof(ShowAnimationSpeed), nameof(ShowTrace), nameof(ShowCad), nameof(ShowCadColors), nameof(ShowGcode), nameof(ShowFileUnit), nameof(ShowStep), nameof(ShowExtractMotionPhoto), nameof(ShowSlideshow), nameof(ShowFrameSequence),
+        nameof(ShowSaveEveryFrame), nameof(ShowAnimationSpeed), nameof(ShowTrace), nameof(ShowCad), nameof(ShowCadColors), nameof(ShowGcode), nameof(ShowFileUnit), nameof(ShowStep), nameof(ShowExtractMotionPhoto), nameof(ShowSlideshow), nameof(ShowFrameSequence), nameof(ShowBurnSubtitles),
         nameof(ShowLivePhotoChoice), nameof(LivePhotoKinds), nameof(LivePhotoChoice), nameof(IsLivePhoto), nameof(LivePhotoHint),
         nameof(ShowImageSize), nameof(SizeRangeError), nameof(CustomSizeError), nameof(CustomMaxHeightError), nameof(IsValid))]
     private Choice<string> _target;
@@ -1355,6 +1357,12 @@ public sealed partial class PresetEditorViewModel : ObservableObject
 
     /// <summary>"Picture + audio to video" (MediaOptions.PictureAudioVideo): one picture + one audio into a video.</summary>
     private readonly bool _isPictureAudioVideo;
+
+    /// <summary>"Add subtitles to video" (MediaOptions.AddSubtitles): one video + external subtitle files into a video.</summary>
+    private readonly bool _isAddSubtitles;
+
+    /// <summary>With "Add subtitles to video": burn the subtitles into the picture instead of a soft track.</summary>
+    [ObservableProperty] private bool _burnSubtitles;
     [ObservableProperty] private int _sequenceFrameRate;
 
     /// <summary>How many pictures a minute of 30 fps video gives at the chosen interval, and the limit per video.</summary>
@@ -1560,7 +1568,8 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     /// </summary>
     public bool ShowAskCompressionImage => ShowImage && ShowQuality && !_original.JoinsImages && !IsRasterBands
         && (TargetId == BuiltInData.SameAsSource || AskedCompression.LossyImageTargets.Contains(TargetId));
-    public bool ShowAskCompressionMedia => !IsTool && ShowMediaQuality && !_original.JoinsIntoOneMedia && !_original.EncodesFrameSequence && !_original.CombinesPictureAndAudio;
+    public bool ShowAskCompressionMedia => !IsTool && ShowMediaQuality && !_original.JoinsIntoOneMedia && !_original.EncodesFrameSequence && !_original.CombinesPictureAndAudio
+        && !_isAddSubtitles;
     public bool ShowAskCompressionPdf => ShowPdfCompression && !Merge;
 
     public string PdfCompressionHint => _loc[AskCompressionViewModel.HintKey(CompressionLevel.Value)];
@@ -1609,7 +1618,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     /// <summary>Markdown can't hold pictures: they go into a folder next to it, or are left out.</summary>
     public bool ShowLeaveOutPictures => TargetId == "md";
     public bool ShowMedia => ShowCropFrame || ShowMediaQuality || ShowMaxHeight || ShowRemoveAudio || ShowTurnUpright || ShowReadPictureSubtitles || ShowAudioChannels || ShowVideoCodec || ShowAudioCodec || ShowCaption
-        || ShowRingtone;
+        || ShowRingtone || ShowBurnSubtitles;
     /// <summary>An iPhone ringtone (M4R) is a part of the sound of at most 40 s: where it starts and how long it is.</summary>
     public bool ShowRingtone => !IsTool && TargetId == "m4r";
     /// <summary>Mono / stereo for every audio target but AMR, which is mono by definition.</summary>
@@ -1621,17 +1630,17 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     /// <summary>Short note under Video codec while a HAP flavour is chosen, warning that the files are large.</summary>
     public bool ShowHapHint => ShowVideoCodec && IsHapVideo;
     /// <summary>Hardware encoding applies to H.264, HEVC and AV1 only (not VP9, MPEG-2, HAP, …).</summary>
-    public bool ShowHardwareEncoding => TargetIsVideo && !_isPictureAudioVideo && MediaCodecs.TakesHardwareEncoding(TargetId, _videoCodecValue);
+    public bool ShowHardwareEncoding => TargetIsVideo && !_isPictureAudioVideo && !_isAddSubtitles && MediaCodecs.TakesHardwareEncoding(TargetId, _videoCodecValue);
     /// <summary>Turn phone videos upright: any video target (MediaOptions.TurnUpright, #1586).</summary>
-    public bool ShowTurnUpright => TargetIsVideo && !_isPictureAudioVideo;
+    public bool ShowTurnUpright => TargetIsVideo && !_isPictureAudioVideo && !_isAddSubtitles;
 
     /// <summary>Read picture subtitles as text: the video targets that hold text subtitles but not pictures (MP4, MOV, WebM).</summary>
-    public bool ShowReadPictureSubtitles => TargetCategory == FormatCategory.Video && !_isPictureAudioVideo && Filee.Engines.Media.MediaEncoding.TextSubtitleEncoder(TargetId) is not null;
+    public bool ShowReadPictureSubtitles => TargetCategory == FormatCategory.Video && !_isPictureAudioVideo && !_isAddSubtitles && Filee.Engines.Media.MediaEncoding.TextSubtitleEncoder(TargetId) is not null;
     /// <summary>
     /// The "Video colour" card: any video target made from videos. Not for one made from pictures, nor while the video
     /// is split into parts, which are copied as they are.
     /// </summary>
-    public bool ShowHdrVideo => TargetIsVideo && !ShowVideoParts && !ShowSlideshow && !ShowFrameSequence && !_isPictureAudioVideo;
+    public bool ShowHdrVideo => TargetIsVideo && !ShowVideoParts && !ShowSlideshow && !ShowFrameSequence && !_isPictureAudioVideo && !_isAddSubtitles;
     /// <summary>
     /// Generate Whisper AI subtitles for speech, or its text alone for TXT. Not while the administrator policy turns AI
     /// off: the preset would count as an AI one and go from every list, where it couldn't be unticked again (#1592).
@@ -1657,7 +1666,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     /// <summary>A size limit for a converted video; a clip is cut, not fitted.</summary>
     public bool ShowVideoMaxSize => TargetCategory == FormatCategory.Video && !_original.IsClipTool
         // Not where nothing fits it: a join, slideshow, frame sequence or picture+audio, or VOB, DV, HAP, Y4M and NUT, which have no bitrate control.
-        && !_original.Media.JoinIntoOne && !_isSlideshow && !_isFrameSequence && !_isPictureAudioVideo && TargetId is not ("vob" or "dv" or "y4m" or "nut") && !IsHapVideo;
+        && !_original.Media.JoinIntoOne && !_isSlideshow && !_isFrameSequence && !_isPictureAudioVideo && !_isAddSubtitles && TargetId is not ("vob" or "dv" or "y4m" or "nut") && !IsHapVideo;
     public bool ShowAudioBitrate => TargetIsLossyMedia && TargetId is not ("y4m" or "ivf");
     /// <summary>A set video bitrate (#1616): where a size limit can be set too (not VOB or DV, whose rates are fixed).</summary>
     public bool ShowVideoBitrate => ShowVideoMaxSize;
@@ -1667,13 +1676,13 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     /// <summary>CBR is written for H.264 and HEVC (x264 / x265; the targets that take hardware encoding, but AV1).</summary>
     public bool CanConstantBitrate => HasVideoBitrate && MediaCodecs.TakesHardwareEncoding(TargetId, _videoCodecValue)
         && MediaCodecs.Effective(TargetId, _videoCodecValue) != VideoCodec.Av1;
-    public bool ShowRemoveAudio => TargetIsVideo && !_isPictureAudioVideo && TargetId is not ("y4m" or "ivf");
+    public bool ShowRemoveAudio => TargetIsVideo && !_isPictureAudioVideo && !_isAddSubtitles && TargetId is not ("y4m" or "ivf");
 
     /// <summary>
     /// Split into parts (#1259): a video converted to a video. Not for a tool (a clip is cut, not split), a join, a
     /// slideshow or "Crop video", which make one file of their own.
     /// </summary>
-    public bool ShowVideoSplit => TargetCategory == FormatCategory.Video && !IsTool && !_original.Media.JoinIntoOne && !_isSlideshow && !_isFrameSequence && !_isPictureAudioVideo
+    public bool ShowVideoSplit => TargetCategory == FormatCategory.Video && !IsTool && !_original.Media.JoinIntoOne && !_isSlideshow && !_isFrameSequence && !_isPictureAudioVideo && !_isAddSubtitles
         && !ShowCropFrame;
     public bool ShowVideoParts => ShowVideoSplit && VideoOutput.Value;
     /// <summary>ISO creation has no archive compression settings.</summary>
@@ -1688,6 +1697,9 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     public bool ShowSlideshow => _isSlideshow && MediaOptions.JoinTargets.Contains(TargetId) && TargetIsVideo;
     /// <summary>The frame-rate option for "Frames to video" on its supported video targets.</summary>
     public bool ShowFrameSequence => _isFrameSequence && MediaOptions.FrameSequenceTargets.Contains(TargetId);
+
+    /// <summary>The burn-in switch for "Add subtitles to video" on its supported video targets (#2563).</summary>
+    public bool ShowBurnSubtitles => _isAddSubtitles && MediaOptions.AddSubtitlesTargets.Contains(TargetId);
     /// <summary>The video of a Live / Motion Photo: MP4 and MOV (<see cref="MediaOptions.MotionPhotoTargets"/>).</summary>
     public bool ShowExtractMotionPhoto => !IsTool && MediaOptions.MotionPhotoTargets.Contains(TargetId);
     /// <summary>
@@ -1977,6 +1989,8 @@ public sealed partial class PresetEditorViewModel : ObservableObject
             ? Math.Clamp(SequenceFrameRate, MediaOptions.MinSequenceFrameRate, MediaOptions.MaxSequenceFrameRate)
             : MediaOptions.DefaultSequenceFrameRate;
         media.PictureAudioVideo = _isPictureAudioVideo && MediaOptions.PictureAudioVideoTargets.Contains(TargetId);
+        media.AddSubtitles = _isAddSubtitles && MediaOptions.AddSubtitlesTargets.Contains(TargetId);
+        media.BurnSubtitles = media.AddSubtitles && BurnSubtitles;
         media.LivePhoto = IsLivePhoto ? _livePhotoValue : LivePhotoKind.None;
         static double Seconds(double value, double fallback, double min, double max) =>
             double.IsFinite(value) ? Math.Clamp(value, min, max) : fallback;
