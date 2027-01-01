@@ -110,6 +110,7 @@ public static class BuiltInData
             Kind = PresetKind.Tool, Output = { FileNamePattern = "{name}_cropped" },
         },
         .. ImageEditPresets(),
+        .. ImageSlicesPresets(),
         .. HidePresets(),
         .. CleanPresets(),
         .. AnnotatePresets(),
@@ -518,6 +519,9 @@ public static class BuiltInData
 
     /// <summary>Id of the built-in "Cover art" tool (settings schema 165): on the back of the audio donut.</summary>
     public const string CoverArtId = "tool-cover-art";
+
+    /// <summary>The "Web page slices" group (#1701): six aspect ratios of PNG tiles from a saved page or tall picture.</summary>
+    public const string ImageSlicesGroupId = "group-image-slices";
 
     /// <summary>
     /// "Cover art" (settings schema 165, #2260): replaces or removes the cover picture of MP3, M4A and FLAC files
@@ -973,6 +977,36 @@ public static class BuiltInData
         new() { Id = "to-woff", Name = "WOFF", TargetFormat = "woff" },
         new() { Id = "to-woff2", Name = "WOFF2", TargetFormat = "woff2" },
         new() { Id = "to-eot", Name = "EOT", TargetFormat = "eot" },
+    ];
+
+    /// <summary>
+    /// "Web page slices" (#1701, settings schema 168): six PNG presets that cut a saved web page or tall picture into
+    /// same-ratio tiles, padding the last with white, plus the group that fans them out on a donut. All six keep their
+    /// own options per preset, so each ratio keeps its own background, limit, overlap and scale. In the palette only on
+    /// existing libraries; a new install can place the group on any donut (web pages, images, PDF).
+    /// </summary>
+    public static List<Preset> ImageSlicesPresets() =>
+    [
+        .. ImageSlicesOptions.Ratios.Select(ratio =>
+        {
+            var id = ratio.Replace('.', '-').Replace(':', '-');
+            return new Preset
+            {
+                Id = $"slice-{id}",
+                NameKey = $"preset.slice_{id}",
+                ShortName = ratio,
+                Icon = "filmstrip",
+                TargetFormat = "png",
+                Image = { Slices = new ImageSlicesOptions { Ratio = ratio } },
+                Output = { Location = OutputLocation.Subfolder, SubfolderName = "{name}_slices" },
+            };
+        }),
+        new()
+        {
+            Id = ImageSlicesGroupId, NameKey = "preset.group_image_slices", TargetFormat = Preset.GroupTarget,
+            Kind = PresetKind.Group, Icon = "filmstrip",
+            SubPresetIds = ImageSlicesOptions.Ratios.Select(ratio => $"slice-{ratio.Replace('.', '-').Replace(':', '-')}").ToList(),
+        },
     ];
 
     /// <summary>

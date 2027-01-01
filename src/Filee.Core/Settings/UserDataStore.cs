@@ -1691,6 +1691,11 @@ internal static class SettingsMigrations
                 .ToList();
             changed |= LearnExtensions(profiles, out _, embroideryExtensions);
         }
+        // v168: "Web page slices" (#1701), the six ratio presets and their group, in the palette only; existing
+        // donuts keep their slots (FORMAT-RULES rule 7).
+        if (from < 168)
+            foreach (var preset in BuiltInData.ImageSlicesPresets().Where(p => presets.All(existing => existing.Id != p.Id)))
+                changed |= AddLikeNewLibrary(presets, preset.Id);
         return changed;
     }
 

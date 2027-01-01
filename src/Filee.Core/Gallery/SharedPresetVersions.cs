@@ -109,6 +109,12 @@ internal static class SharedPresetVersions
         ["presets[].image.watermark.margin"] = Next,
         ["presets[].image.watermark.opacity"] = Next,
         ["presets[].image.watermark.colour"] = Next,
+        ["presets[].image.slices"] = Next,
+        ["presets[].image.slices.ratio"] = Next,
+        ["presets[].image.slices.background"] = Next,
+        ["presets[].image.slices.maxTiles"] = Next,
+        ["presets[].image.slices.overlapPercent"] = Next,
+        ["presets[].image.slices.scalePercent"] = Next,
     };
 
     /// <summary>Formats added after <see cref="First"/>, by id: a preset's target, or a donut's extension of theirs.</summary>

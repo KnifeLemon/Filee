@@ -83,6 +83,10 @@ internal static partial class SharedText
     public static string? JoinBackground(string text) =>
         text == ImageOptions.TransparentJoin ? null : HexColour(text);
 
+    /// <summary>A positive width:height ratio, e.g. "16:9" or "2.35:1" (<see cref="ImageSlicesOptions.Ratio"/>).</summary>
+    public static string? SliceRatio(string text) =>
+        ImageSlicesOptions.TryParseRatio(text, out _) ? null : "is not a ratio like 16:9";
+
     /// <summary>Pages as the editor takes them ("1-3,5"), or empty.</summary>
     public static string? PageRange(string text) =>
         Conversion.PageRange.Check(text, null).IsValid ? null : "is not a page range like 1-3,5";

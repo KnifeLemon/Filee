@@ -181,6 +181,13 @@ internal static class SharedPresetRules
                 ("opacity", new IntRule(WatermarkOptions.MinOpacity, WatermarkOptions.MaxOpacity)),
                 ("colour", Enum<WatermarkColour>())) with
             { Nullable = true }),
+            ("slices", Obj(
+                ("ratio", new StringRule(16, SharedText.SliceRatio)),
+                ("background", Colour),
+                ("maxTiles", new IntRule(ImageSlicesOptions.MinMaxTiles, ImageSlicesOptions.MaxMaxTiles)),
+                ("overlapPercent", new IntRule(0, ImageSlicesOptions.MaxOverlapPercent)),
+                ("scalePercent", new IntRule(ImageSlicesOptions.MinScalePercent, ImageSlicesOptions.MaxScalePercent))) with
+            { Nullable = true }),
             ("resizePercent", new IntRule(1, 1000)),
             ("longEdge", new IntRule(1, CustomImageSize.MaxSide)),
             ("width", new IntRule(1, CustomImageSize.MaxSide)),

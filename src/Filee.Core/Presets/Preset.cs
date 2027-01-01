@@ -499,6 +499,10 @@ public sealed class Preset
     [JsonIgnore]
     public bool IsCoverArtTool => IsTool && Tool == CoverArtTool;
 
+    /// <summary>True when this preset cuts its result into picture tiles (<see cref="ImageOptions.Slices"/>).</summary>
+    [JsonIgnore]
+    public bool SlicesPicture => Image.Slices is not null;
+
     /// <summary>Transient cover edit carried by one conversion job.</summary>
     [JsonIgnore]
     public CoverEdit? CoverEdit { get; set; }
@@ -1211,9 +1215,20 @@ public sealed class ImageOptions
         }
     }
 
+    /// <summary>
+    /// "Slice into pictures" (#1701): the rendered page or tall picture is cut into PNG tiles of one aspect ratio;
+    /// null on every ordinary preset. Not written when null, so an older Filee skips the field.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ImageSlicesOptions? Slices { get; set; }
+
+    /// <summary>True when this preset cuts its result into picture tiles (<see cref="Slices"/>).</summary>
+    [JsonIgnore]
+    public bool SlicesPicture => Slices is not null;
+
     /// <summary>Whether the preset edits picture content, size, or playback speed.</summary>
     [JsonIgnore]
-    public bool EditsPicture => Resize != ResizeMode.None || Grayscale || CleanScan != CleanScanMode.Off || TrimTransparent || RemoveBackground || MaxCompression || ChangesSpeed || CustomSize is not null || MinShortEdge is not null;
+    public bool EditsPicture => Slices is not null || Resize != ResizeMode.None || Grayscale || CleanScan != CleanScanMode.Off || TrimTransparent || RemoveBackground || MaxCompression || ChangesSpeed || CustomSize is not null || MinShortEdge is not null;
 
     /// <summary>Scale in percent when <see cref="Resize"/> is <see cref="ResizeMode.Percent"/>.</summary>
     public int ResizePercent { get; set; } = 50;
@@ -1470,6 +1485,7 @@ public sealed class ImageOptions
         copy.Watermark = Watermark?.Clone();
         copy.Raw = Raw?.Clone();
         copy.BackdropLook = BackdropLook?.Clone();
+        copy.Slices = Slices?.Clone();
         copy.CustomSize = CustomSize is { } size
             ? new CustomImageSize { Width = size.Width, Height = size.Height, LockAspect = size.LockAspect, ShrinkOnly = size.ShrinkOnly, Unit = size.Unit, Dpi = size.Dpi }
             : null;
