@@ -71,6 +71,22 @@ public sealed class GribToNetCdfConverter : IConverter
                     variables.Add(latVar);
                     variables.Add(lonVar);
                 }
+                else if (!field.PointGrid)
+                {
+                    // Projected grids whose Dx/Dy are absent still need CF x/y coordinate variables for their dimensions.
+                    var yVar = new NetCdfVariable(latName, [latDim], NetCdf3Writer.NcDouble,
+                        doubles: Enumerable.Range(0, field.Nj).Select(i => (double)i).ToArray());
+                    yVar.Attributes.Add(new("standard_name", NetCdf3Writer.NcChar, Text: "projection_y_coordinate"));
+                    yVar.Attributes.Add(new("long_name", NetCdf3Writer.NcChar, Text: "y coordinate of projection"));
+                    yVar.Attributes.Add(new("units", NetCdf3Writer.NcChar, Text: "1"));
+                    var xVar = new NetCdfVariable(lonName, [lonDim], NetCdf3Writer.NcDouble,
+                        doubles: Enumerable.Range(0, field.Ni).Select(i => (double)i).ToArray());
+                    xVar.Attributes.Add(new("standard_name", NetCdf3Writer.NcChar, Text: "projection_x_coordinate"));
+                    xVar.Attributes.Add(new("long_name", NetCdf3Writer.NcChar, Text: "x coordinate of projection"));
+                    xVar.Attributes.Add(new("units", NetCdf3Writer.NcChar, Text: "1"));
+                    variables.Add(yVar);
+                    variables.Add(xVar);
+                }
                 var crsName = "";
                 if (field.GridMappingName.Length > 0 && field.ProjectionAttributes is { } crsAttrs)
                 {

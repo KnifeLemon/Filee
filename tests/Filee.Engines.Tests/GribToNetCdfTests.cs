@@ -388,6 +388,27 @@ public class GribToNetCdfTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal(Enumerable.Range(0, 12).Select(i => 250f + i), nc.Data[dataName]);
     }
 
+    [Fact]
+    public async Task Projected_grid_without_grid_lengths_writes_cf_xy_coordinates()
+    {
+        // Polar stereographic template 3.20 with missing Dx/Dy: CRS plus x/y coordinate variables.
+        var grid = new List<byte>(new byte[51]);
+        grid[16] = 0; grid[17] = 0; grid[18] = 0; grid[19] = 3; // Ni = 3
+        grid[20] = 0; grid[21] = 0; grid[22] = 0; grid[23] = 2; // Nj = 2
+        grid[49] = 0; grid[50] = 0;
+        var s5 = Concat(U32(6), B(0, 0), Float(250), S16(0), S16(0), B(8, 0));
+        var grib = TemplateMessage(20, grid.ToArray(), s5, PackBits([0, 1, 2, 3, 4, 5], 8), 6);
+        var nc = NcFile.Parse(await ConvertAsync(grib));
+        Assert.Contains("x", nc.Variables);
+        Assert.Contains("y", nc.Variables);
+        Assert.Contains("crs", nc.Variables);
+        Assert.Equal("projection_x_coordinate", nc.Attributes["x"]["standard_name"]);
+        Assert.Equal("projection_y_coordinate", nc.Attributes["y"]["standard_name"]);
+        Assert.Equal("polar_stereographic", nc.Attributes["crs"]["grid_mapping_name"]);
+        Assert.Equal(Enumerable.Range(0, 3).Select(i => (float)i), nc.Data["x"]);
+        Assert.Equal(Enumerable.Range(0, 2).Select(i => (float)i), nc.Data["y"]);
+    }
+
     private static byte[] BuildSection(int number, byte[] content) =>
         Concat(U32((uint)(5 + content.Length)), [(byte)number], content);
 
