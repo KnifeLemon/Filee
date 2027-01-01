@@ -503,7 +503,7 @@ public sealed class RawDevelopWindowTests : IDisposable
         var (window, vm) = OpenOn([Dng("shot.dng")], Preset(), (path, _) => saved.Add(path));
         try
         {
-            window.FindControl<RadioButton>("SplitChoice")!.Focus(NavigationMethod.Tab);
+            window.CompareArea.FindControl<RadioButton>("SplitChoice")!.Focus(NavigationMethod.Tab);
             Press(window, Avalonia.Input.Key.Right);
             Assert.Equal(RawCompare.After, vm.Compare);
             Press(window, Avalonia.Input.Key.Right);

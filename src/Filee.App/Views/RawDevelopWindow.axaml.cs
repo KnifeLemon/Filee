@@ -1,28 +1,23 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
 using Avalonia.Media;
 using Avalonia.VisualTree;
+using Filee.App.Controls;
 using Filee.App.ViewModels;
 
 namespace Filee.App.Views;
 
 /// <summary>
-/// The "Develop RAW" window (<see cref="RawDevelopViewModel"/>): the split drawn on the picture and dragged, and the
-/// keys.
+/// The "Develop RAW" window (<see cref="RawDevelopViewModel"/>): the shared compare control for before, split and after,
+/// and the keys.
 /// </summary>
 public partial class RawDevelopWindow : Window
 {
     /// <summary>The focus came from the keyboard (Tab, arrows), not from a click.</summary>
     private bool _focusByKeyboard;
-
-    private bool _dragging;
-
-    /// <summary>
-    /// The clip last laid on the before picture: a new one only when the split or the picture changes.
-    /// </summary>
-    private Rect _clip;
 
     public RawDevelopWindow()
     {
@@ -37,37 +32,11 @@ public partial class RawDevelopWindow : Window
             if (e.Key is Key.Enter or Key.Space && !ControlTakes(e))
                 e.Handled = true;
         }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
-        PreviewArea.PointerPressed += (_, e) =>
-        {
-            if (ViewModel is not { IsSplit: true } || !e.GetCurrentPoint(PreviewArea).Properties.IsLeftButtonPressed)
-                return;
-            _dragging = true;
-            e.Pointer.Capture(PreviewArea);
-            MoveSplit(e);
-        };
-        PreviewArea.PointerMoved += (_, e) =>
-        {
-            if (_dragging)
-                MoveSplit(e);
-        };
-        PreviewArea.PointerReleased += (_, e) =>
-        {
-            _dragging = false;
-            e.Pointer.Capture(null);
-        };
-        PreviewArea.PointerCaptureLost += (_, _) => _dragging = false; // the window lost the mouse mid-drag
-        PreviewArea.LayoutUpdated += (_, _) => PlaceSplit();
         DataContextChanged += (_, _) =>
         {
             if (DataContext is not RawDevelopViewModel vm)
                 return;
             vm.CloseRequested += Close;
-            vm.PropertyChanged += (_, e) =>
-            {
-                if (e.PropertyName is nameof(RawDevelopViewModel.SplitPosition) or nameof(RawDevelopViewModel.Compare)
-                    or nameof(RawDevelopViewModel.AfterImage) or nameof(RawDevelopViewModel.BeforeImage))
-                    PlaceSplit();
-            };
             Closed += (_, _) => vm.Dispose();
         };
     }
@@ -93,55 +62,14 @@ public partial class RawDevelopWindow : Window
         Position = new PixelPoint(x, y);
     }
 
-    private RawDevelopViewModel? ViewModel => DataContext as RawDevelopViewModel;
+    /// <summary>The shared compare control in this window.</summary>
+    internal CompareView CompareArea => Compare;
 
     /// <summary>The picture as shown (before and after with the split): what the tests look at.</summary>
-    internal Panel PreviewPicture => Picture;
+    internal Panel PreviewPicture => Compare.PreviewPicture;
 
-    /// <summary>Where the picture is drawn in the preview area, scaled to fit.</summary>
-    private Rect PictureBounds()
-    {
-        var size = (ViewModel?.AfterImage ?? ViewModel?.BeforeImage)?.Size ?? default;
-        if (size.Width <= 0 || size.Height <= 0 || Picture.TranslatePoint(default, PreviewArea) is not { } origin)
-            return default;
-        var scale = Math.Min(PreviewArea.Bounds.Width / size.Width, PreviewArea.Bounds.Height / size.Height);
-        return new Rect(origin, new Size(size.Width * scale, size.Height * scale));
-    }
-
-    private void MoveSplit(PointerEventArgs e)
-    {
-        var bounds = PictureBounds();
-        if (ViewModel is { } vm && bounds.Width > 0)
-            vm.SplitPosition = Math.Clamp((e.GetPosition(PreviewArea).X - bounds.X) / bounds.Width, 0, 1);
-    }
-
-    /// <summary>Cuts before at the split and lays the line, the handle and the labels on the picture.</summary>
-    private void PlaceSplit()
-    {
-        if (ViewModel is not { } vm)
-            return;
-        var size = (vm.AfterImage ?? vm.BeforeImage)?.Size ?? default;
-        var split = vm.IsSplit ? vm.SplitPosition : 1;
-        var clip = new Rect(0, 0, size.Width * split, size.Height);
-        if (clip != _clip || BeforeClip.Clip is null)
-        {
-            _clip = clip;
-            BeforeClip.Clip = new RectangleGeometry(clip);
-        }
-        var bounds = PictureBounds();
-        if (bounds.Width <= 0)
-            return;
-        var x = bounds.X + bounds.Width * vm.SplitPosition;
-        Canvas.SetLeft(SplitLine, x - SplitLine.Width / 2);
-        Canvas.SetTop(SplitLine, bounds.Y);
-        SplitLine.Height = bounds.Height;
-        Canvas.SetLeft(SplitHandle, x - SplitHandle.Width / 2);
-        Canvas.SetTop(SplitHandle, bounds.Y + (bounds.Height - SplitHandle.Height) / 2);
-        Canvas.SetLeft(BeforeTag, bounds.X);
-        Canvas.SetTop(BeforeTag, bounds.Y);
-        Canvas.SetLeft(AfterTag, bounds.Right - AfterTag.DesiredSize.Width); // its size with its margin, as before's
-        Canvas.SetTop(AfterTag, bounds.Y);
-    }
+    /// <summary>The area the picture is drawn in, scaled to fit.</summary>
+    internal Panel PreviewArea => Compare.PreviewAreaPanel;
 
     /// <summary>
     /// The control that has the focus, reached with the keyboard, takes <paramref name="e"/>'s key as it would anywhere
@@ -210,5 +138,9 @@ public partial class RawDevelopWindow : Window
         next.Focus(NavigationMethod.Directional);
         if (next.Command?.CanExecute(next.CommandParameter) == true)
             next.Command.Execute(next.CommandParameter);
+        else
+            next.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     }
+
+    private RawDevelopViewModel? ViewModel => DataContext as RawDevelopViewModel;
 }
