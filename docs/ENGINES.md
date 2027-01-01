@@ -10,6 +10,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | Vector graphics | built in (Svg.Skia, SkiaSharp, ACadSharp) | **SVG/SVGZ → PDF (vector) and images**, SVG ↔ SVGZ, **SVG → DXF** (→ DWG with the CAD engine), **raster images → SVG (tracing)**, PDF-compatible AI/AIT → PDF, **HP-GL / HP-GL/2 plot files (PLT) → SVG**, PDF and images (pen moves, packed PE polylines, arcs and filled polygons; text labels are not drawn), **52 machine embroidery formats (including Tajima DST, Janome JEF, Brother PES, Melco EXP, Pfaff VP3, Husqvarna Viking HUS, Brother PEC, Singer XXX and Janome SEW) → SVG** (stitches shaded like thread and DST sequins as discs, or plain lines above 5,000 stitches, a sequin counting as 8, and for DXF / DWG; DST has no thread colours, so a palette colour per thread, JEF and PES in their threads' Janome and Brother chart colours; → PNG, JPG, PDF from there) **and into each other** (Filee's own readers and writers: each thread in the nearest chart colour, a JEF centred in its hoop; DST loses the colours, and its sequins aren't written to JEF or PES; nine popular targets sit in the Embroidery folder, and a target equal to every selected file's own format is left out of the donut), **Obsidian boards (JSON Canvas `.canvas`) → SVG** (→ PDF, PNG, … from there) **and Markdown** (→ DOCX, HTML, TXT, … from there), **Excalidraw drawings (`.excalidraw`) → SVG** (→ PDF, PNG, … from there), **XMind mind maps (`.xmind`) → SVG** (laid out by Filee itself, sheets stacked; → PNG, JPG, DXF, … from there) **and multi-page PDF** (one sheet per page), **draw.io diagrams (`.drawio`, `.dio`) → SVG** (the first page with something on it; → PNG, JPG, DXF, … from there) **and multi-page PDF**, **MOL chemical structures (V2000 `.mol`) → PNG, SVG** (→ PDF, JPG, … from there), **Gerber PCB layers → SVG** (RS-274X / X2, see [below](#gerber-pcb-layers); → PDF, PNG, DXF from there) |
 | ICNS | built in | images → ICNS (16–1024 px), ICNS → images |
 | XPS reader | built in (SkiaSharp) | **XPS and OpenXPS → PDF** (vector, text kept as text; → images through PDFium), see [below](#xps-reader) |
+| **Apple Wallet passes** | built in (SkiaSharp, QRCoder) | **`.pkpass` → PDF** (vector card; a second page for the back of the pass and NFC), **PNG, JPG, WEBP and other images**, **HTML, DOCX, HWPX, TXT, Markdown**: colours, logo/strip/background/thumbnail/footer pictures, field groups, localization, back fields, QR, PDF417, Aztec, Code 128, Code 39, Codabar, EAN-13 and Interleaved 2 of 5 barcodes (fallback shows the message), see [below](#apple-wallet-passes-pkpass) |
 | PDFsharp | built in (library) | images → PDF (CMYK pictures stay CMYK; CALS raster embeds its CCITT Group 4 stream directly), merge, split, page ranges, page organising, lossless rotate and crop-box edits, pages per sheet (N-up), spreadsheet print-studio assembly, **compression** (smaller PDFs, see below), PDFs without their metadata |
 | PDFium | built in (library) | PDF → images (multi-page TIFF/GIF supported); CMYK pages → CMYK JPG/TIFF through Ghostscript when it is installed |
 | Unhwp | built in (library) | HWP/HWPX → TXT, Markdown, HTML (pictures in a `<name>_files` folder next to the Markdown, embedded in the HTML) |
@@ -1207,6 +1208,45 @@ isn't read.
   keeps the text selectable in the document's own font.
 - **Left out**: VisualBrush, opacity masks and JPEG XR pictures. A shape with such a fill is drawn as a thin gray
   outline (an opacity mask is ignored) and the file gets the notice `notice.xps_left_out`.
+
+## Apple Wallet passes (.pkpass)
+
+Apple Wallet passes (#2418) are ZIP packages with `pass.json`, optional pictures, localization folders, the legacy
+manifest and signature, and the pass fields. `PkPass/PkPassPackage.cs` reads the ZIP defensively: entries are looked
+up by name and never extracted, names that climb out of the package are ignored, at most 4,096 entries are read,
+`pass.json` is capped at 4 MB, each picture at 32 MB and the whole package at 128 MB, counted while decompressing
+too. `PkPass/PkPassReader.cs` reads the five styles (boardingPass with its transit type, coupon, eventTicket,
+storeCard, generic; the newer `posterEventTicket`/`posterGeneric` keys use their legacy layouts) and the header,
+primary, secondary, auxiliary and back fields. Colours are `rgb(r,g,b)` or `#rrggbb`; the foreground falls back to
+black or white to contrast with the background. Field values are formatted for the computer's regional culture:
+date/time styles, relative dates, currency, decimal/percent/scientific/spell-out numbers, and `attributedValue` (or old
+HTML in a back field's value) reduced to text and its first link. Non-bearing optional keys (`changeMessage`, `userInfo`
+and the like) are ignored.
+
+- **Localization**: the `.lproj` folder matching Filee's language (the UI culture, falling back through its parent
+  cultures and to `zh-Hans`/`zh-Hant` for Chinese regions) supplies
+  `pass.strings` (UTF-8 or UTF-16, with comments and escapes) and localized image overrides; lookups apply to field
+  labels, values, `attributedValue`, `logoText`, `description`, `organizationName` and barcode alt text. Untranslated
+  text and missing pictures fall back to the top-level package. Images prefer `@3x`, then `@2x`, then the base name.
+- **Drawing**: `PkPass/PkPassCardLayout.cs` measures and places the card at 375 CSS pixels wide with SkiaSharp: the
+  background colour and picture, branding row (logo, logo text, thumbnail), the field groups in columns (respecting
+  `textAlignment`), strip and footer pictures, and a white barcode box. `PkPassRenderer.cs` writes a vector PDF (plus a
+  details page for the back fields or NFC), PNG or the image engines' Magick image. HTML, DOCX, HWPX, TXT and Markdown
+  go through the HWPX/DOCX document model (`PkPassDocument.cs`): the card picture, front fields as a table, the back
+  fields, every barcode's format/message/alt text and the NFC payload; Markdown puts the card picture beside it in
+  `<name>_files`.
+- **Barcodes**: QR through QRCoder; PDF417 (`PkPassPdf417.cs`, byte compaction, RS over GF(929), ISO/IEC 15438 Annex A
+  pattern table), Aztec (`PkPassAztec.cs`, compact and full-range, GF(2^b) Reed-Solomon) and Code 128, Code 39,
+  Codabar, EAN-13 and Interleaved 2 of 5 (`PkPassLinearBarcodes.cs`) are encoded by Filee. The first barcode in the
+  pass that fits its format is drawn; when none can be drawn (an unsupported format, a payload too large or a
+  character outside the symbology) the card shows the barcode's format and message text in the white box instead,
+  and the log names the reason. This is a drawing fallback, not a scannable code.
+- **Not checked**: the manifest and PKCS#7 signature are not verified (the pass is read for its content, like any
+  other document). A file that is not a ZIP package, has no `pass.json` or names no pass style, or unpacks past the
+  limits fails with a clear message. Only the card front is drawn as a picture; the back fields and NFC appear in PDF
+  page 2 and the document/text outputs. Relative dates and spell-out numbers use English words ("in 3 days",
+  "2 hours ago", "forty-two"). Text on the card is drawn left-to-right without complex-script shaping, so Arabic,
+  Hebrew and Indic text may not join on the picture or PDF; the text exports keep it.
 
 ## PDF → XLSX
 
