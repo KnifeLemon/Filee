@@ -260,7 +260,10 @@ internal static class SilkNlsf16Cb0
         StageVectors = [128, 16, 8, 8, 8, 8, 8, 8, 8, 16],
         StageOffsets = [0, 128, 144, 152, 160, 168, 176, 184, 192, 200],
         CdfOffsets = [0, 129, 146, 155, 164, 173, 182, 191, 200, 209],
-        Cdf = Cdf, Middle = Middle, NDeltaMin = NDeltaMin, Q15 = Q15,
+        Cdf = Cdf,
+        Middle = Middle,
+        NDeltaMin = NDeltaMin,
+        Q15 = Q15,
     };
 }
 
@@ -401,6 +404,9 @@ internal static class SilkNlsf16Cb1
         StageVectors = [32, 8, 8, 8, 8, 8, 8, 8, 8, 8],
         StageOffsets = [0, 32, 40, 48, 56, 64, 72, 80, 88, 96],
         CdfOffsets = [0, 33, 42, 51, 60, 69, 78, 87, 96, 105],
-        Cdf = Cdf, Middle = Middle, NDeltaMin = NDeltaMin, Q15 = Q15,
+        Cdf = Cdf,
+        Middle = Middle,
+        NDeltaMin = NDeltaMin,
+        Q15 = Q15,
     };
 }
