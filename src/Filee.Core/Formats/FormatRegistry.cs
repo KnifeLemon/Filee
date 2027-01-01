@@ -469,6 +469,8 @@ public static class FormatRegistry
         // Audacity 3 and 4 projects (#1767): SQLite databases that Filee reads itself and mixes down to WAV. Not a sound
         // stream, so FFmpeg and the other audio tools never open one.
         new("aup4", "Audacity project", FormatCategory.Audio, ["aup4", "aup3"], Writable: false, Sound: false),
+        // SILK v3 speech streams (#2147): WeChat and QQ voice messages, read by Filee itself and decoded to WAV.
+        new("silk", "SILK", FormatCategory.Audio, ["silk"], Writable: false, Sound: false),
 
         // Archives
         // ANSYS Workbench project archives (#294) and AI agent skill packages (#2014) use the ZIP container.
