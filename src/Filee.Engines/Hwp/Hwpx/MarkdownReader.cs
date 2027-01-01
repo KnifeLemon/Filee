@@ -6,7 +6,9 @@
 // The YAML front matter's "title" becomes the document title. Raw HTML is skipped, except <br>. A code block is one
 // shaded box in a monospace font: a borderless one-column table with a row per line, so it can break across pages.
 
+using Filee.Core.Conversion;
 using Filee.Engines.Infrastructure;
+using Filee.Engines.Vector.Mermaid;
 using Markdig;
 using Markdig.Extensions.DefinitionLists;
 using Markdig.Extensions.Footnotes;
@@ -52,21 +54,26 @@ internal sealed class MarkdownReader
     private const int CodeEndPadding = 425;
     private readonly string _baseFolder;
     private readonly string? _resourceRoot;
+    private readonly string? _media;
+    private const int MaxDiagrams = 200;
+    private int _diagrams;
 
-    private MarkdownReader(string baseFolder, string? resourceRoot)
+    private MarkdownReader(string baseFolder, string? resourceRoot, string? media)
     {
         _baseFolder = baseFolder;
         _resourceRoot = resourceRoot;
+        _media = media;
     }
 
     /// <summary>Parses Markdown text.</summary>
     /// <param name="markdown">The document text.</param>
     /// <param name="baseFolder">Folder of the Markdown file: relative image paths are resolved against it.</param>
     /// <param name="resourceRoot">Folder images must be inside (e.g. an unpacked TXTZ book); default: <paramref name="baseFolder"/>.</param>
-    public static HDocument Read(string markdown, string baseFolder, string? resourceRoot = null)
+    /// <param name="media">Scratch folder for pictures generated from fenced mermaid code blocks.</param>
+    public static HDocument Read(string markdown, string baseFolder, string? resourceRoot = null, string? media = null)
     {
         var parsed = Markdown.Parse(markdown, Pipeline);
-        var reader = new MarkdownReader(baseFolder, resourceRoot);
+        var reader = new MarkdownReader(baseFolder, resourceRoot, media);
         var section = new HSection();
         reader.Blocks(parsed, section.Blocks, new Context());
         var document = new HDocument { Title = Title(parsed) };
@@ -108,7 +115,7 @@ internal sealed class MarkdownReader
                 CodeLines(math, output, context, Plain with { Italic = true });
                 break;
             case CodeBlock code:
-                output.Add(CodeBox(code, context));
+                output.Add(Mermaid(code, context) is { } diagram ? diagram : CodeBox(code, context));
                 break;
             case ThematicBreakBlock:
                 output.Add(NewParagraph(context));
@@ -162,6 +169,37 @@ internal sealed class MarkdownReader
                 paragraph.Inlines.Add(new HText(line, format));
             output.Add(paragraph);
         }
+    }
+
+    /// <summary>
+    /// A fenced <c>mermaid</c> code block becomes a rendered diagram picture (#2206). An unsupported or malformed
+    /// diagram stays as the code box, so the source text is never silently lost.
+    /// </summary>
+    private HParagraph? Mermaid(CodeBlock code, Context context)
+    {
+        if (code is not FencedCodeBlock fenced || !IsMermaid(fenced.Info) || _media is null || _diagrams >= MaxDiagrams)
+            return null;
+        try
+        {
+            Directory.CreateDirectory(_media);
+            var png = Path.Combine(_media, $"mermaid-{++_diagrams}.png");
+            MermaidEngine.WritePng(fenced.Lines.ToString(), png);
+            var paragraph = NewParagraph(context);
+            paragraph.Inlines.Add(new HImage(png));
+            return paragraph;
+        }
+        catch (ConversionRefusedException)
+        {
+            return null; // text fallback: the original source in a code box
+        }
+    }
+
+    internal static bool IsMermaid(string? info)
+    {
+        if (string.IsNullOrWhiteSpace(info))
+            return false;
+        var word = info.Trim().Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+        return word is not null && word.Equals("mermaid", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>

@@ -32,7 +32,8 @@ internal static class DocumentReaders
         ["dotx"] = DocxReader.Read,
         ["dotm"] = DocxReader.Read,
         ["txt"] = (path, _) => TextDocument(File.ReadAllBytes(path)),
-        ["md"] = (path, _) => MarkdownReader.Read(DecodeText(File.ReadAllBytes(path)), Path.GetDirectoryName(Path.GetFullPath(path))!),
+        ["md"] = (path, media) => MarkdownReader.Read(DecodeText(File.ReadAllBytes(path)),
+            Path.GetDirectoryName(Path.GetFullPath(path))!, media: media),
         ["xlsx"] = (path, media) => SheetDocument.Build(XlsxReader.Read(path, media)),
         ["xlsm"] = (path, media) => SheetDocument.Build(XlsxReader.Read(path, media)),
         ["xltx"] = (path, media) => SheetDocument.Build(XlsxReader.Read(path, media)),
@@ -63,6 +64,7 @@ internal static class DocumentReaders
         ["fb2"] = Fb2Reader.Read,
         ["htmlz"] = ZippedText.ReadHtmlz,
         ["txtz"] = ZippedText.ReadTxtz,
+        ["mermaid"] = MermaidDocumentReader.Read, // rendered to a PNG in the media folder
         ["xml"] = EInvoice.ReadDocument, // electronic invoices only (see Edge); other XML is data
     };
 

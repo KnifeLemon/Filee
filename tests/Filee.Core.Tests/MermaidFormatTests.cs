@@ -14,6 +14,8 @@ public class MermaidFormatTests
     [Theory]
     [InlineData("flowchart.mermaid")]
     [InlineData("DIAGRAM.MERMAID")]
+    [InlineData("flowchart.mmd")]
+    [InlineData("DIAGRAM.MMD")]
     public void Mermaid_files_are_read_only_vector_formats(string name)
     {
         var format = FormatRegistry.Detect(name);
@@ -32,17 +34,22 @@ public class MermaidFormatTests
         var profiles = BuiltInData.CreateProfiles();
         var vector = profiles.Single(p => p.Id == "vector");
         vector.Extensions.Remove("mermaid");
+        vector.Extensions.Remove("mmd");
 
         Assert.True(SettingsMigrations.ApplyToLibrary(167, presets, profiles));
         Assert.Contains("mermaid", vector.Extensions);
+        Assert.Contains("mmd", vector.Extensions);
         Assert.False(SettingsMigrations.ApplyToLibrary(167, presets, profiles));
         Assert.False(SettingsMigrations.ApplyToLibrary(168, presets, profiles));
 
         vector.Extensions.Remove("mermaid");
-        profiles.Insert(0, new ToolbarProfile { Id = "my-diagrams", Name = "Diagrams", Extensions = ["MERMAID"] });
+        vector.Extensions.Remove("mmd");
+        profiles.Insert(0, new ToolbarProfile { Id = "my-diagrams", Name = "Diagrams", Extensions = ["MERMAID", "MMD"] });
         Assert.False(SettingsMigrations.ApplyToLibrary(167, presets, profiles));
         Assert.DoesNotContain("mermaid", vector.Extensions, StringComparer.OrdinalIgnoreCase);
+        Assert.DoesNotContain("mmd", vector.Extensions, StringComparer.OrdinalIgnoreCase);
         Assert.Equal("my-diagrams", ProfileSelector.Select(profiles, ["chart.mermaid"])?.Id);
+        Assert.Equal("my-diagrams", ProfileSelector.Select(profiles, ["chart.mmd"])?.Id);
     }
 
     [Fact]
@@ -53,7 +60,10 @@ public class MermaidFormatTests
         store.Load();
         store.Settings.SchemaVersion = 167;
         foreach (var profile in store.Profiles)
+        {
             profile.Extensions.Remove("mermaid");
+            profile.Extensions.Remove("mmd");
+        }
         store.SaveLibrary();
         store.SaveSettings();
 
@@ -61,14 +71,17 @@ public class MermaidFormatTests
         upgraded.Load();
         var vector = upgraded.Profiles.Single(p => p.Id == "vector").Extensions;
         Assert.Contains("mermaid", vector);
+        Assert.Contains("mmd", vector);
         Assert.Equal(AppSettings.CurrentSchemaVersion, upgraded.Settings.SchemaVersion);
 
         vector.Remove("mermaid");
+        vector.Remove("mmd");
         upgraded.SaveLibrary();
         upgraded.SaveSettings();
         var reloaded = new UserDataStore(dir.Path);
         reloaded.Load();
         Assert.DoesNotContain("mermaid", reloaded.Profiles.Single(p => p.Id == "vector").Extensions);
+        Assert.DoesNotContain("mmd", reloaded.Profiles.Single(p => p.Id == "vector").Extensions);
     }
 
     [Fact]

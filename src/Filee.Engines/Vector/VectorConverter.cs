@@ -15,6 +15,7 @@ using Filee.Engines.Vector.Canvas;
 using Filee.Engines.Vector.Chemistry;
 using Filee.Engines.Vector.DrawIo;
 using Filee.Engines.Vector.Excalidraw;
+using Filee.Engines.Vector.Mermaid;
 using Filee.Engines.Vector.Tracing;
 using Filee.Engines.Vector.XMind;
 
@@ -75,6 +76,10 @@ public sealed class VectorConverter : IConverter, IImageTransformer
         // than drawio → svg → pdf while keeping drawio → svg → png cheaper than drawio → pdf → png via PDFium).
         new("drawio", "svg"),
         new("drawio", "pdf", 19),
+        // Mermaid text diagrams (#1309, #2206): laid out by Filee itself as SVG (then PNG, JPG, DXF, … from there),
+        // and directly to vector PDF so the diagram stays sharp at any zoom.
+        new("mermaid", "svg"),
+        new("mermaid", "pdf", 19),
         // Raster images are traced (other raster formats through PNG, e.g. ICNS; never vector files or documents).
         .. ImageEncoder.Readable.Select(source => new ConversionEdge(source, "svg", TraceCost, ImageSourcesOnly: true)),
     ];
@@ -101,6 +106,8 @@ public sealed class VectorConverter : IConverter, IImageTransformer
             ("xmind", "pdf") => await Task.Run(() => XMindToPdf(step, cancellationToken), cancellationToken),
             ("drawio", "svg") => await Task.Run(() => DrawIoToSvg(step, cancellationToken), cancellationToken),
             ("drawio", "pdf") => await Task.Run(() => DrawIoToPdf(step, cancellationToken), cancellationToken),
+            ("mermaid", "svg") => await Task.Run(() => MermaidToSvg(step, cancellationToken), cancellationToken),
+            ("mermaid", "pdf") => await Task.Run(() => MermaidToPdf(step, cancellationToken), cancellationToken),
             (_, "svg") => await Task.Run(() => RasterTracing.Run(step, progress, cancellationToken), cancellationToken),
             (_, "dxf") => await Task.Run(() => ToDxf(step, cancellationToken), cancellationToken),
             (_, "pdf") => await Task.Run(() => ToPdf(step, cancellationToken), cancellationToken),
@@ -281,6 +288,44 @@ public sealed class VectorConverter : IConverter, IImageTransformer
         {
             foreach (var drawing in drawings)
                 drawing.Dispose();
+        }
+    }
+
+    private static IReadOnlyList<string> MermaidToSvg(ConversionStep step, CancellationToken ct)
+    {
+        var svg = MermaidEngine.RenderSvg(MermaidParser.ReadText(step.InputPath), ct);
+        var output = step.Output.Allocate("svg");
+        if (output is null)
+            return [];
+        WriteAtomically(output, svg, ct);
+        return [output];
+    }
+
+    private static IReadOnlyList<string> MermaidToPdf(ConversionStep step, CancellationToken ct)
+    {
+        var svg = MermaidEngine.RenderSvg(MermaidParser.ReadText(step.InputPath), ct);
+        using var drawing = SvgRenderer.LoadBytes(new UTF8Encoding(false).GetBytes(svg), step.InputPath + ".svg");
+        ct.ThrowIfCancellationRequested();
+        var output = step.Output.Allocate("pdf");
+        if (output is null)
+            return [];
+        SvgRenderer.WritePdf(drawing, output, FormatRegistry.NameWithoutExtension(step.InputPath), step.Preset.Document.PdfA);
+        return [output];
+    }
+
+    private static void WriteAtomically(string path, string svg, CancellationToken ct)
+    {
+        var temp = path + ".tmp";
+        try
+        {
+            File.WriteAllText(temp, svg, new UTF8Encoding(false));
+            ct.ThrowIfCancellationRequested();
+            File.Move(temp, path, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(temp))
+                File.Delete(temp);
         }
     }
 

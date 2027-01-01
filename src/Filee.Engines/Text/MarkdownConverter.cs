@@ -9,6 +9,7 @@ using System.Text;
 using Filee.Core.Conversion;
 using Filee.Engines.Hwp.Hwpx;
 using Filee.Engines.Infrastructure;
+using Filee.Engines.Vector.Mermaid;
 using Markdig;
 using Markdig.Extensions.Alerts;
 using Markdig.Extensions.DefinitionLists;
@@ -29,8 +30,13 @@ public sealed class MarkdownConverter : IConverter
     public string DisplayName => "Text & Markdown (built-in)";
     public int MaxParallelism => 0;
 
-    // Cheaper than Pandoc's Markdown edges, so the built-in path wins for HTML and TXT.
-    public IReadOnlyList<ConversionEdge> Edges { get; } = [new("md", "html", 4), new("md", "txt", 5), new("txt", "txt", 4)];
+    // Cheaper than Pandoc's Markdown edges, so the built-in path wins for HTML and TXT. Mermaid source is kept as
+    // text for TXT targets when a plain-text copy is wanted; picture targets go through the rendering engine.
+    public IReadOnlyList<ConversionEdge> Edges { get; } =
+    [
+        new("md", "html", 4), new("md", "txt", 5), new("txt", "txt", 4),
+        new("mermaid", "txt", 4),
+    ];
 
     public EngineStatus GetStatus() => EngineStatus.Available(version: EngineVersions.Library("Markdig", typeof(Markdown)));
 
@@ -45,10 +51,11 @@ public sealed class MarkdownConverter : IConverter
         var content = step.To switch
         {
             "html" => ToHtml(markdown, Path.GetFullPath(step.InputPath), output),
-            "txt" => step.From == "txt" ? markdown : ToPlainText(markdown),
+            "txt" => step.From is "txt" or "mermaid" ? markdown : ToPlainText(markdown),
             _ => throw new NotSupportedException(step.To),
         };
-        await File.WriteAllTextAsync(output, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: step.To == "txt"), cancellationToken);
+        await File.WriteAllTextAsync(output, content,
+            new UTF8Encoding(encoderShouldEmitUTF8Identifier: step.To == "txt"), cancellationToken);
         progress?.Report(1);
         return [output];
     }
@@ -274,6 +281,7 @@ public sealed class MarkdownConverter : IConverter
     internal static string ToHtml(string markdown, string inputPath, string outputPath)
     {
         var document = Markdown.Parse(markdown, MarkdownReader.Pipeline);
+        ReplaceMermaidBlocks(document);
         var inputFolder = Path.GetDirectoryName(inputPath)!;
         if (!string.Equals(inputFolder, Path.GetDirectoryName(Path.GetFullPath(outputPath)), StringComparison.OrdinalIgnoreCase))
         {
@@ -297,6 +305,42 @@ public sealed class MarkdownConverter : IConverter
             ? string.Concat(heading.Descendants<LiteralInline>().Select(l => l.Content.ToString()))
             : Path.GetFileNameWithoutExtension(inputPath);
         return HtmlPage(title, writer.ToString());
+    }
+
+    /// <summary>
+    /// Replaces fenced <c>mermaid</c> code blocks with self-contained data-URI SVG pictures (#2206). Unsupported or
+    /// malformed diagrams stay as code so no source is lost.
+    /// </summary>
+    private static void ReplaceMermaidBlocks(MarkdownDocument document)
+    {
+        var count = 0;
+        foreach (var fenced in document.Descendants<FencedCodeBlock>().ToList())
+        {
+            if (!MarkdownReader.IsMermaid(fenced.Info))
+                continue;
+            if (++count > 200)
+                break;
+            string svg;
+            try
+            {
+                svg = MermaidEngine.RenderSvg(fenced.Lines.ToString());
+            }
+            catch (ConversionRefusedException)
+            {
+                continue; // text fallback: keep the original source in the code block
+            }
+            var encoded = Convert.ToBase64String(new UTF8Encoding(false).GetBytes(svg));
+            var html = new HtmlBlock(null)
+            {
+                Lines = new Markdig.Helpers.StringLineGroup($"""<div class="mermaid"><img src="data:image/svg+xml;base64,{encoded}" alt="Mermaid diagram"/></div>"""),
+            };
+            if (fenced.Parent is ContainerBlock parent)
+            {
+                var index = parent.IndexOf(fenced);
+                if (index >= 0)
+                    parent[index] = html;
+            }
+        }
     }
 
     /// <summary>Wraps an HTML fragment into a readable, self-contained page (UTF-8, Korean / Chinese fonts).</summary>

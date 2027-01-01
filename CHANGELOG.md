@@ -87,6 +87,7 @@ en: Embroidery designs convert between 52 machine formats, with six popular form
 en: The shortcut for selected files works in other file managers such as RustyFiles and Total Commander (Windows, turn it on in Settings)
 en: Phone HDR videos keep their colours as H.264, GIF or WebP, if your FFmpeg has zscale. Existing presets do this too; video presets have a choice under Video colour
 en: Cover art changes or removes the cover picture of MP3, M4A and FLAC songs without touching tags, lyrics, chapters or the sound
+en: Mermaid diagrams (.mermaid) and fenced mermaid blocks in Markdown are drawn as diagrams instead of source code
 zh: 在资源管理器中按 Ctrl + Alt + Space 打开圆环时，不再漏掉一个选中的文件
 zh: 历史记录无法保存后，后续转换不再一直等待
 zh: Photoshop 保存的分层 TIFF 会转换成一张图片，不再每个图层一张
@@ -123,6 +124,13 @@ zh: 封面工具可更换或移除 MP3、M4A 和 FLAC 歌曲的封面图片，�
 -->
 
 ### New formats
+
+- **Mermaid diagrams** (`.mermaid`, `.mmd`, #1309) and **fenced `mermaid` blocks in Markdown** (#2206). Filee lays out and
+  draws flowcharts, sequence, class, state, ER, pie and Gantt diagrams itself, with no browser or script runtime.
+  `.mermaid` files convert to SVG, vector PDF, PNG and the other image, document and HTML formats; `mermaid` blocks
+  in Markdown appear as pictures in PDF, Word, HWPX, EPUB and HTML instead of source code. Unsupported diagram kinds
+  and malformed input give clear errors, and unsupported blocks in Markdown stay as their source text. Other Mermaid
+  kinds (mindmap, gitGraph, C4, Sankey and more) aren't drawn yet.
 
 - **Embroidery designs convert between 52 machine formats** (by @Fahad090NP, #397). On top of DST, JEF and PES,
   Filee now reads and writes 49 more embroidery formats, including DSB, DSZ, EXP, HUS, PEC, SEW, TBF, U01, VP3,

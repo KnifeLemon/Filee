@@ -182,7 +182,7 @@ public static class FormatRegistry
         new("drawio", "draw.io diagram", FormatCategory.Vector, ["drawio", "dio"], Writable: false),
         // Mermaid text diagrams (#1309, #2206): laid out by Filee itself and drawn as SVG (then PDF, PNG, … from there),
         // and as a picture in documents. Also used for fenced mermaid blocks in Markdown.
-        new("mermaid", "Mermaid diagram", FormatCategory.Vector, ["mermaid"], Writable: false),
+        new("mermaid", "Mermaid diagram", FormatCategory.Vector, ["mermaid", "mmd"], Writable: false),
         new("fodg", "FODG", FormatCategory.Vector, ["fodg"], Writable: false),
 
         // PDF
