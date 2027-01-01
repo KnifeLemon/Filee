@@ -188,6 +188,12 @@ zh: 封面工具可更换或移除 MP3、M4A 和 FLAC 歌曲的封面图片，�
 
 ### New tools and features
 
+- **Installer programs (`.exe`) unpack without being run** (#1369, #1555, #1573, #1582, #1628, #1635). NSIS, Inno
+  Setup and 7-Zip, ZIP and CAB self-extracting installers now extract to a folder or convert to ZIP, 7Z, TAR and the
+  other archive targets. File names and folders stay as the installer has them; an installer dropped on Filee opens
+  the archives donut while other programs and libraries keep their icon conversion. Nothing is executed, and an
+  installer that isn't recognized or is damaged stays a program (its icon still converts).
+
 - **The update shows its progress inside the main window** (by @adnan-bhaldar), as a card instead of a window of its
   own.
 
