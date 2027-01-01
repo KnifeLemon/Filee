@@ -109,6 +109,7 @@ internal static class SharedPresetVersions
         ["presets[].image.watermark.margin"] = Next,
         ["presets[].image.watermark.opacity"] = Next,
         ["presets[].image.watermark.colour"] = Next,
+        ["presets[].action"] = Next,
     };
 
     /// <summary>Formats added after <see cref="First"/>, by id: a preset's target, or a donut's extension of theirs.</summary>
@@ -226,7 +227,11 @@ internal static class SharedPresetVersions
         [Preset.CleanTool] = "2.7.0",
         [Preset.ShiftDatesTool] = "2.8.0",
         [Preset.CoverArtTool] = "2.9.0",
+        [Preset.ReadCodeAction] = Next,
     };
+
+    /// <summary>The first Filee that reads <see cref="PresetKind.Action"/> (an older one reads it as a group).</summary>
+    public const string ActionKind = Next;
 
     /// <summary>The first Filee that knows every field written in <paramref name="root"/>, a preset.json that passed the allow-list.</summary>
     public static Version OfFields(JsonElement root)
@@ -281,6 +286,8 @@ internal static class SharedPresetVersions
                 needed = Newest(needed, PagesCompression);
             if (preset.Tool is { } tool)
                 needed = Newest(needed, Tools.GetValueOrDefault(tool));
+            if (preset.IsAction)
+                needed = Newest(needed, ActionKind);
         }
         foreach (var extension in bundle.Profiles.SelectMany(p => p.Extensions))
         {

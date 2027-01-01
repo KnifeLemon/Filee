@@ -124,8 +124,15 @@ public static class SharedBundleCheck
                     result.Add("preset.tool_not_allowed", FileName, at + ".tool",
                         $"the tool \"{preset.Tool}\" can't be shared (allowed: {string.Join(", ", SharedPresetRules.Tools.Select(t => t ?? Preset.CropTool).Distinct())})");
                     break;
+                case PresetKind.Action when !SharedPresetRules.Tools.Contains(preset.Action):
+                    result.Add("preset.tool_not_allowed", FileName, at + ".action",
+                        $"the action \"{preset.Action}\" can't be shared");
+                    break;
                 case not PresetKind.Tool when preset.Tool is not null:
                     result.Add("preset.tool_not_allowed", FileName, at + ".tool", "only a preset of the kind Tool has a tool");
+                    break;
+                case not PresetKind.Action when preset.Action is not null:
+                    result.Add("preset.tool_not_allowed", FileName, at + ".action", "only a preset of the kind Action has an action");
                     break;
             }
 
@@ -138,6 +145,11 @@ public static class SharedBundleCheck
             {
                 if (preset.TargetFormat != Preset.CopyTarget)
                     result.Add("preset.target_unknown", FileName, at + ".targetFormat", $"Copy to folder's target is \"{Preset.CopyTarget}\"");
+            }
+            else if (preset.IsAction)
+            {
+                if (preset.TargetFormat != Preset.ActionTarget)
+                    result.Add("preset.target_unknown", FileName, at + ".targetFormat", $"an action's target is \"{Preset.ActionTarget}\"");
             }
             else if (preset.TargetFormat != BuiltInData.SameAsSource
                      && (FormatRegistry.FindById(preset.TargetFormat) is null || preset.TargetFormat == Preset.CopyTarget))
@@ -184,7 +196,7 @@ public static class SharedBundleCheck
         var kinds = new List<string>();
         if (bundle.Presets.Any(p => p.Kind is PresetKind.Convert or PresetKind.Group))
             kinds.Add("convert");
-        if (bundle.Presets.Any(p => p.IsTool))
+        if (bundle.Presets.Any(p => p.IsTool || p.IsAction))
             kinds.Add("tool");
         if (bundle.Profiles.Count > 0)
             kinds.Add("toolbar");
