@@ -478,6 +478,8 @@
   "engine.archive.description": "ZIP, 7Z, RAR, TAR, ISO এবং অন্যান্য ফাইল আনপ্যাক করে, এবং ZIP, 7Z বা TAR.GZ প্যাক করে (7-Zip)।",
   "engine.ebook.name": "ই-বুক (বিল্ট-ইন)",
   "engine.ebook.description": "EPUB, MOBI, AZW3, FB2 এবং কমিকস (CBZ, CBR) থেকে পিডিএফ, EPUB, DOCX ও টেক্সটে রূপান্তর।\nডকুমেন্ট থেকে EPUB, Kobo-র জন্য EPUB থেকে KEPUB এবং পিডিএফ থেকে CBZ।",
+  "engine.zim.name": "Kiwix ZIM",
+  "engine.zim.description": "Kiwix offline website archives (.zim) to HTML, PDF, text, Markdown, EPUB and more.",
   "engine.subtitle.name": "সাবটাইটেল (বিল্ট-ইন)",
   "engine.subtitle.description": "সাবটাইটেল: SRT, ASS/SSA, WebVTT, SAMI (SMI), LRC, TTML, MicroDVD এবং SCC একে অপরে রূপান্তর, UTF-8 হিসেবে সংরক্ষিত।\nCP949 / EUC-KR-এ থাকা কোরিয়ান SMI এবং SRT ফাইল সঠিকভাবে পড়ে।",
   "engine.ffmpeg.description": "ভিডিও এবং অডিও: MP4, MOV, MKV, WEBM, MP3, M4A, WAV, FLAC এবং আরও অনেক কিছু।\nশব্দ ও সাবটাইটেল নিষ্কাশন করে, GIF ও APNG অ্যানিমেশন তৈরি করে এবং ছবিকে HEIC হিসেবে সংরক্ষণ করে।",
@@ -2595,5 +2597,12 @@
   "cover.none_one": "১টি গানে কভার নেই",
   "cover.none_many": "{0}টি গানে কভার নেই",
   "cover.large": "বড় ছবি: JPG হিসেবে সংরক্ষিত, {0} × {1}",
-  "error.cover_audio_unreadable": "এই অডিও ফাইলটি ক্ষতিগ্রস্ত বা এমনভাবে তৈরি যে Filee নিরাপদে পরিবর্তন করতে পারে না"
+  "error.cover_audio_unreadable": "এই অডিও ফাইলটি ক্ষতিগ্রস্ত বা এমনভাবে তৈরি যে Filee নিরাপদে পরিবর্তন করতে পারে না",
+  "error.zim_not_zim": "This isn\u0027t a Kiwix ZIM archive, or it is damaged",
+  "error.zim_unsupported_version": "This ZIM archive version isn\u0027t supported yet",
+  "error.zim_unsupported_compression": "This ZIM archive uses a compression Filee can\u0027t read yet",
+  "error.zim_too_large": "This ZIM archive is too large to convert",
+  "error.zim_too_many_entries": "This ZIM archive holds too many articles to convert",
+  "notice.zim_articles_left_out": "This ZIM holds more articles than fit in one document, so only the first part was converted",
+  "notice.zim_assets_left_out": "Some pictures or style sheets in this ZIM could not be embedded"
 }

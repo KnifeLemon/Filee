@@ -464,6 +464,8 @@
   "engine.archive.description": "ZIP、7Z、RAR、TAR、ISOなどを展開し、ZIP、7Z、TAR.GZ形式で圧縮します（7-Zip）。",
   "engine.ebook.name": "E-books (built-in)",
   "engine.ebook.description": "EPUB、MOBI、AZW3、FB2、コミック（CBZ、CBR）をPDF、EPUB、DOCX、テキストに変換します。\n文書からEPUB、EPUBからKobo用KEPUB、PDFからCBZへの変換にも対応します。",
+  "engine.zim.name": "Kiwix ZIM",
+  "engine.zim.description": "Kiwix offline website archives (.zim) to HTML, PDF, text, Markdown, EPUB and more.",
   "engine.subtitle.name": "Subtitles (built-in)",
   "engine.subtitle.description": "字幕形式（SRT、ASS/SSA、WebVTT、SAMI（SMI）、LRC、TTML、MicroDVD、SCC）を相互変換し、UTF-8で保存します。\nCP949 / EUC-KRの韓国語SMI、SRTファイルも正しく読み込めます。",
   "engine.ffmpeg.description": "動画と音声（MP4、MOV、MKV、WEBM、MP3、M4A、WAV、FLACなど）を変換します。\n音声や字幕の抽出、GIFやAPNGアニメーションの作成、画像のHEIC保存にも対応します。",
@@ -2599,5 +2601,12 @@
   "cover.none_one": "1 曲はカバーなし",
   "cover.none_many": "{0} 曲はカバーなし",
   "cover.large": "大きい画像：JPG で保存、{0} × {1}",
-  "error.cover_audio_unreadable": "この音声ファイルは壊れているか、Filee が安全に変更できない構造です"
+  "error.cover_audio_unreadable": "この音声ファイルは壊れているか、Filee が安全に変更できない構造です",
+  "error.zim_not_zim": "This isn\u0027t a Kiwix ZIM archive, or it is damaged",
+  "error.zim_unsupported_version": "This ZIM archive version isn\u0027t supported yet",
+  "error.zim_unsupported_compression": "This ZIM archive uses a compression Filee can\u0027t read yet",
+  "error.zim_too_large": "This ZIM archive is too large to convert",
+  "error.zim_too_many_entries": "This ZIM archive holds too many articles to convert",
+  "notice.zim_articles_left_out": "This ZIM holds more articles than fit in one document, so only the first part was converted",
+  "notice.zim_assets_left_out": "Some pictures or style sheets in this ZIM could not be embedded"
 }

@@ -178,10 +178,12 @@ public sealed class RhwpConverter : IConverter, ITextShapingCheck
 
     /// <summary>
     /// Whether the PDF of a document converted from <paramref name="sourcePath"/> is drawn with rhwp's direct backend:
-    /// one Filee wrote from a spreadsheet.
+    /// one Filee wrote from a spreadsheet, or the combined HTML page of a Kiwix ZIM archive (#1902). rhwp's SVG
+    /// backend is very slow on a multi-article ZIM document, while its direct backend keeps the text and pictures.
     /// </summary>
     internal static bool UsesDirectBackend(string sourcePath) =>
-        FormatRegistry.Detect(sourcePath) is { } format && SheetDocument.SourceFormats.Contains(format.Id);
+        FormatRegistry.Detect(sourcePath) is { } format
+        && (SheetDocument.SourceFormats.Contains(format.Id) || format.Id == "zim");
 
     /// <summary>
     /// The document rhwp renders: a copy with the fixes of <see cref="RhwpInput"/> (fonts, shape sizes, equation

@@ -6,6 +6,7 @@ using Filee.Engines.Archives;
 using Filee.Engines.Cad;
 using Filee.Engines.Data;
 using Filee.Engines.Ebooks;
+using Filee.Engines.Ebooks.Zim;
 using Filee.Engines.Email;
 using Filee.Engines.Fonts;
 using Filee.Engines.Formats;
@@ -95,6 +96,7 @@ public static class EngineRegistry
         new ImageTo3DConverter(),
         new GeoConverter(),
         new EbookConverter(),
+        new ZimConverter(),
         new PandocConverter(),
         new GhostscriptConverter(),
         new VisionConverter(), // before Tesseract: a Mac's OCR step (Tesseract reads the languages Vision doesn't)

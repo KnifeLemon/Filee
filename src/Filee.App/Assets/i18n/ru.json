@@ -471,6 +471,8 @@
   "engine.archive.description": "Распаковывает ZIP, 7Z, RAR, TAR, ISO и другие, упаковывает в ZIP, 7Z или TAR.GZ (7-Zip).",
   "engine.ebook.name": "E-books (built-in)",
   "engine.ebook.description": "EPUB, MOBI, AZW3, FB2 и комиксы (CBZ, CBR) — в PDF, EPUB, DOCX и текст.\nА ещё документы в EPUB, EPUB в KEPUB для Kobo и PDF в CBZ.",
+  "engine.zim.name": "Kiwix ZIM",
+  "engine.zim.description": "Kiwix offline website archives (.zim) to HTML, PDF, text, Markdown, EPUB and more.",
   "engine.subtitle.name": "Subtitles (built-in)",
   "engine.subtitle.description": "Субтитры: SRT, ASS/SSA, WebVTT, SAMI (SMI), LRC, TTML, MicroDVD и SCC друг в друга, с сохранением в UTF-8.\nКорейские SMI и SRT в CP949 / EUC-KR читаются правильно.",
   "engine.ffmpeg.description": "Видео и аудио: MP4, MOV, MKV, WEBM, MP3, M4A, WAV, FLAC и другие.\nА ещё достаёт звук и субтитры, делает анимации GIF и APNG и сохраняет картинки в HEIC.",
@@ -2619,5 +2621,12 @@
   "cover.none_one": "У 1 песни нет обложки",
   "cover.none_many": "Без обложки: {0}",
   "cover.large": "Большое изображение: сохранено как JPG, {0} × {1}",
-  "error.cover_audio_unreadable": "Этот аудиофайл повреждён или устроен так, что Filee не может безопасно его изменить"
+  "error.cover_audio_unreadable": "Этот аудиофайл повреждён или устроен так, что Filee не может безопасно его изменить",
+  "error.zim_not_zim": "This isn\u0027t a Kiwix ZIM archive, or it is damaged",
+  "error.zim_unsupported_version": "This ZIM archive version isn\u0027t supported yet",
+  "error.zim_unsupported_compression": "This ZIM archive uses a compression Filee can\u0027t read yet",
+  "error.zim_too_large": "This ZIM archive is too large to convert",
+  "error.zim_too_many_entries": "This ZIM archive holds too many articles to convert",
+  "notice.zim_articles_left_out": "This ZIM holds more articles than fit in one document, so only the first part was converted",
+  "notice.zim_assets_left_out": "Some pictures or style sheets in this ZIM could not be embedded"
 }
