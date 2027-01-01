@@ -39,6 +39,58 @@ public sealed class PresetGalleryCheckTests
         Assert.Equal(64, derived.Sha256.Length);
     }
 
+    [Fact]
+    public void A_shared_run_program_preset_passes_with_a_high_warning_and_needs_the_new_filee()
+    {
+        var program = new Preset
+        {
+            Id = "program",
+            Name = "My tool",
+            Kind = PresetKind.RunProgram,
+            TargetFormat = "pdf",
+            Program = new ProgramOptions
+            {
+                Executable = OperatingSystem.IsWindows() ? @"C:\Tools\convert.exe" : "/opt/convert",
+                Arguments = "{inputs} -o {output}",
+                AllFiles = true,
+                TimeoutSeconds = 120,
+                Accepts = ["xlsx", "folder"],
+            },
+        };
+        var result = Check(GalleryFiles.Bundle(program));
+
+        Assert.True(result.Ok, string.Join("\n", result.Errors));
+        var derived = Assert.IsType<PresetCheckDerived>(result.Derived);
+        Assert.Contains("program", derived.Kinds);
+        Assert.Equal(["runs_program"], derived.Warnings.Select(w => w.Code));
+        Assert.Contains("runs_program", SharedPresetWarnings.Codes(program));
+        Assert.Equal(SharedPresetWarnings.High, SharedPresetWarnings.SeverityOf("runs_program"));
+
+        var bundle = new PresetBundle { Presets = [program] };
+        Assert.Equal(SharedPresetVersions.Next, SharedPresetVersions.Of(bundle, new Version(SharedPresetVersions.First)));
+    }
+
+    [Fact]
+    public void A_shared_program_preset_cannot_smuggle_a_bad_command_or_extension()
+    {
+        var program = new Preset
+        {
+            Id = "program",
+            Name = "My tool",
+            Kind = PresetKind.RunProgram,
+            TargetFormat = "txt",
+            Program = new ProgramOptions { Executable = Path.Combine(Path.GetTempPath(), "convert"), Arguments = "{inputs}" },
+        };
+        var glued = GalleryFiles.With(p => p["program"]!["arguments"] = "--files={inputs}", program);
+        AssertFails(glued, "field.range", "presets[0].program.arguments");
+
+        var badExt = GalleryFiles.With(p => p["targetFormat"] = "..\\evil", program);
+        AssertFails(badExt, "preset.target_unknown", "presets[0].targetFormat");
+
+        var badAccept = GalleryFiles.With(p => p["program"]!["accepts"] = JsonNode.Parse("[\"not-a-format\"]"), program);
+        AssertFails(badAccept, "field.range", "presets[0].program.accepts");
+    }
+
     [Theory]
     [InlineData("odd", true)]
     [InlineData("1-10 reverse", true)]
@@ -142,7 +194,7 @@ public sealed class PresetGalleryCheckTests
             TargetFormat = "docx",
             Translate = { Enabled = true, Model = "llama3.1:8b" },
         }));
-        Assert.Equal(["high", "high", "high", "medium", "medium", "medium", "medium", "medium", "info", "info"], SharedPresetWarnings.All.Select(w => w.Severity));
+        Assert.Equal(["high", "high", "high", "high", "medium", "medium", "medium", "medium", "medium", "info", "info"], SharedPresetWarnings.All.Select(w => w.Severity));
     }
 
     [Theory]
