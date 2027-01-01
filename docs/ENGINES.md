@@ -634,17 +634,21 @@ so a separate ARM64 one would break their updates.
   camera's JPEG is read (Keep metadata on or off, the Develop RAW window too), and that JPEG is turned into sRGB, which
   is what viewers take a picture without a profile for and what the copied EXIF says. Without ExifTool, or when it can't
   read the file, the JPEG is used as it is and looks less colourful. LibRaw is told the white balance (as shot or auto)
-  and the demosaicing (AHD, modified AHD, DHT, DCB, PPG, VNG or linear); the other settings are applied to the decoded
-  picture after its sRGB curve (`RawDevelop`): exposure and the temperature and tint fine-tuning in linear light, the
-  tone sliders (highlights, shadows, whites, blacks) and contrast as curves that never turn back, saturation around the
-  Rec. 709 luma, then wavelet noise reduction and an unsharp mask. Their curves and strengths are Filee's own, not a
-  match for another program. They work on the 8-bit picture LibRaw gives after its automatic brightness (the Q8 build),
-  so a negative exposure darkens highlights that were already clipped but can't bring back their detail. Settings that
-  change nothing decode as before, and the settings apply only when the target is a picture (not a PDF, a video or a
-  vector), from the donut, watch folders and the command line alike. With "Adjust each picture before converting" the
-  RAWs dropped on the donut open **Develop RAW** first (`RawDevelopWindow`), after the save dialog when the preset asks
-  where to save; other files convert with the saved settings. It isn't offered for files from a browser, results for the
-  clipboard, or a preset that makes one file of all the pictures. The RAW is read at full size and scaled to 1600 px
+  and the demosaicing (AHD, modified AHD, DHT, DCB, PPG, VNG or linear), with its own automatic brightness turned
+  off. Filee applies that gain itself (`RawAutoBrightness`, #1890): it maps the picture's 99th percentile to white
+  as LibRaw does, so a normal photo keeps its brightness, but when that percentile is below the sensor's noise floor
+  (2 % of linear light) the frame keeps the light it recorded instead of stretching its noise to white, and the gain
+  ramps in above the floor. A nearly black dark frame therefore stays dark. The other settings are applied to the
+  decoded picture after its sRGB curve (`RawDevelop`): exposure and the temperature and tint fine-tuning in linear
+  light, the tone sliders (highlights, shadows, whites, blacks) and contrast as curves that never turn back, saturation
+  around the Rec. 709 luma, then wavelet noise reduction and an unsharp mask. Their curves and strengths are Filee's
+  own, not a match for another program. They work on the 8-bit picture LibRaw gives after Filee's automatic brightness
+  (the Q8 build), so a negative exposure darkens highlights that were already clipped but can't bring back their
+  detail. Settings that change nothing decode as before, and the settings apply only when the target is a picture
+  (not a PDF, a video or a vector), from the donut, watch folders and the command line alike. With "Adjust each picture
+  before converting" the RAWs dropped on the donut open **Develop RAW** first (`RawDevelopWindow`), after the save dialog
+  when the preset asks where to save; other files convert with the saved settings. It isn't offered for files from a
+  browser, results for the clipboard, or a preset that makes one file of all the pictures. The RAW is read at full size and scaled to 1600 px
   (`RawPreview`), again only when the white balance, demosaicing or picture change; each slider develops a copy with the
   same steps, shown before, after, or split by a handle. The preset editor's "Adjust with a preview…" opens it on a RAW
   of one's own to set the preset's settings. Watch folders and the command line use the saved settings without asking.
