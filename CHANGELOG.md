@@ -120,9 +120,17 @@ zh: Windows 上也可以用快捷键转换已复制的文件或图片（在“�
 zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他文件管理器（Windows，需在设置中开启）
 zh: 手机 HDR 视频转换为 H.264、GIF 或 WebP 时不再发灰（需要带 zscale 的 FFmpeg）。现有预设也会生效，可在视频预设的"视频颜色"中更改
 zh: 封面工具可更换或移除 MP3、M4A 和 FLAC 歌曲的封面图片，同时保持标签、歌词、章节和音频不变
+ko: Outlook 오프라인 캐시 파일(.ost)을 폴더나 ZIP에 메시지별 .eml 파일로 내보내요
+en: Outlook offline cache files (.ost) export as .eml files in a folder or ZIP
+zh: Outlook 脱机缓存文件（.ost）可导出为文件夹或 ZIP 中的 .eml 文件
 -->
 
 ### New formats
+
+- **Outlook offline caches (`.ost`)** (#2594). An `.ost` opens like a `.pst`: every message becomes an `.eml` file in
+  its folder tree, as a ZIP or a folder, with attachments and folders kept. Outlook 2013+ 4 KB-page caches with
+  compressed blocks and older 512-byte-page caches are read. Encrypted (Windows Information Protection) or
+  password-locked stores and damaged files are refused with a clear reason.
 
 - **Embroidery designs convert between 52 machine formats** (by @Fahad090NP, #397). On top of DST, JEF and PES,
   Filee now reads and writes 49 more embroidery formats, including DSB, DSZ, EXP, HUS, PEC, SEW, TBF, U01, VP3,
