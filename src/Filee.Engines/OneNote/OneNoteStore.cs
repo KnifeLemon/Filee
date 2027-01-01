@@ -175,13 +175,13 @@ internal sealed class OneNotePropertySet
                 case 0x5: value = new() { Kind = OneNoteValueKind.UInt32, Number = reader.U32() }; break;
                 case 0x6: value = new() { Kind = OneNoteValueKind.UInt64, Number = reader.U64() }; break;
                 case 0x7:
-                {
-                    var length = reader.U32();
-                    if (length > (uint)reader.Remaining)
-                        throw new InvalidDataException("OneNote property data is truncated.");
-                    value = new() { Kind = OneNoteValueKind.Bytes, Bytes = reader.Bytes((int)length).ToArray() };
-                    break;
-                }
+                    {
+                        var length = reader.U32();
+                        if (length > (uint)reader.Remaining)
+                            throw new InvalidDataException("OneNote property data is truncated.");
+                        value = new() { Kind = OneNoteValueKind.Bytes, Bytes = reader.Bytes((int)length).ToArray() };
+                        break;
+                    }
                 case 0x8: value = new() { Kind = OneNoteValueKind.ObjectId }; break;
                 case 0x9: value = new() { Kind = OneNoteValueKind.ObjectIds, Number = reader.U32() }; break;
                 case 0xA: value = new() { Kind = OneNoteValueKind.ObjectSpaceId }; break;
@@ -189,17 +189,17 @@ internal sealed class OneNotePropertySet
                 case 0xC: value = new() { Kind = OneNoteValueKind.ContextId }; break;
                 case 0xD: value = new() { Kind = OneNoteValueKind.ContextIds, Number = reader.U32() }; break;
                 case 0x10:
-                {
-                    var countSets = reader.U32();
-                    var nestedId = reader.U32();
-                    if (countSets > (uint)reader.Remaining / 2)
-                        throw new InvalidDataException("OneNote property array is invalid.");
-                    var sets = new List<OneNotePropertySet>((int)Math.Min(countSets, 1024));
-                    for (var i = 0; i < countSets; i++)
-                        sets.Add(Parse(ref reader, depth + 1));
-                    value = new() { Kind = OneNoteValueKind.PropertyValues, NestedPropertyId = nestedId, Sets = sets };
-                    break;
-                }
+                    {
+                        var countSets = reader.U32();
+                        var nestedId = reader.U32();
+                        if (countSets > (uint)reader.Remaining / 2)
+                            throw new InvalidDataException("OneNote property array is invalid.");
+                        var sets = new List<OneNotePropertySet>((int)Math.Min(countSets, 1024));
+                        for (var i = 0; i < countSets; i++)
+                            sets.Add(Parse(ref reader, depth + 1));
+                        value = new() { Kind = OneNoteValueKind.PropertyValues, NestedPropertyId = nestedId, Sets = sets };
+                        break;
+                    }
                 case 0x11:
                     value = new() { Kind = OneNoteValueKind.PropertySet, Set = Parse(ref reader, depth + 1) };
                     break;
@@ -647,11 +647,11 @@ internal sealed partial class OneNoteStore
             switch (node.Id)
             {
                 case 0x004:
-                {
-                    var reader = new OneNoteReader(node.Payload);
-                    rootId = OneNoteExGuid.Read(ref reader);
-                    break;
-                }
+                    {
+                        var reader = new OneNoteReader(node.Payload);
+                        rootId = OneNoteExGuid.Read(ref reader);
+                        break;
+                    }
                 case 0x008:
                     spaceNodes.Add(node);
                     break;
@@ -732,33 +732,33 @@ internal sealed partial class OneNoteStore
             switch (node.Id)
             {
                 case 0x05C:
-                {
-                    var reader = new OneNoteReader(node.Payload);
-                    var rid = OneNoteExGuid.Read(ref reader);
-                    var role = reader.U32();
-                    labels[(null, role)] = rid;
-                    index++;
-                    break;
-                }
+                    {
+                        var reader = new OneNoteReader(node.Payload);
+                        var rid = OneNoteExGuid.Read(ref reader);
+                        var role = reader.U32();
+                        labels[(null, role)] = rid;
+                        index++;
+                        break;
+                    }
                 case 0x05D:
-                {
-                    var reader = new OneNoteReader(node.Payload);
-                    var rid = OneNoteExGuid.Read(ref reader);
-                    var role = reader.U32();
-                    var context = OneNoteExGuid.Read(ref reader);
-                    labels[(context.Guid, role)] = rid;
-                    index++;
-                    break;
-                }
+                    {
+                        var reader = new OneNoteReader(node.Payload);
+                        var rid = OneNoteExGuid.Read(ref reader);
+                        var role = reader.U32();
+                        var context = OneNoteExGuid.Read(ref reader);
+                        labels[(context.Guid, role)] = rid;
+                        index++;
+                        break;
+                    }
                 case 0x01B:
                 case 0x01E:
                 case 0x01F:
-                {
-                    var revision = ParseRevision(nodes, ref index, revisions);
-                    revisions[revision.Id] = revision;
-                    labels[(revision.Context?.Guid, revision.Role)] = revision.Id;
-                    break;
-                }
+                    {
+                        var revision = ParseRevision(nodes, ref index, revisions);
+                        revisions[revision.Id] = revision;
+                        labels[(revision.Context?.Guid, revision.Role)] = revision.Id;
+                        break;
+                    }
                 case 0x01C:
                 case 0x08C:
                     index++;
@@ -942,39 +942,39 @@ internal sealed partial class OneNoteStore
                 case 0x028:
                     return true;
                 case 0x024:
-                {
-                    var r = new OneNoteReader(node.Payload);
-                    var tableIndex = r.U32();
-                    var guid = r.Guid();
-                    table.Add(tableIndex, guid);
-                    break;
-                }
-                case 0x025:
-                {
-                    var r = new OneNoteReader(node.Payload);
-                    var from = r.U32();
-                    var to = r.U32();
-                    if (parent?.GuidAt(from) is not { } guid)
-                        throw new InvalidDataException("OneNote identifier table depends on a missing entry.");
-                    table.Add(to, guid);
-                    break;
-                }
-                case 0x026:
-                {
-                    var r = new OneNoteReader(node.Payload);
-                    var fromStart = r.U32();
-                    var count = r.U32();
-                    var toStart = r.U32();
-                    if (count > 0x100000)
-                        throw new InvalidDataException("OneNote identifier table copy is too large.");
-                    for (var i = 0u; i < count; i++)
                     {
-                        if (parent?.GuidAt(fromStart + i) is not { } guid)
-                            throw new InvalidDataException("OneNote identifier table depends on a missing entry.");
-                        table.Add(toStart + i, guid);
+                        var r = new OneNoteReader(node.Payload);
+                        var tableIndex = r.U32();
+                        var guid = r.Guid();
+                        table.Add(tableIndex, guid);
+                        break;
                     }
-                    break;
-                }
+                case 0x025:
+                    {
+                        var r = new OneNoteReader(node.Payload);
+                        var from = r.U32();
+                        var to = r.U32();
+                        if (parent?.GuidAt(from) is not { } guid)
+                            throw new InvalidDataException("OneNote identifier table depends on a missing entry.");
+                        table.Add(to, guid);
+                        break;
+                    }
+                case 0x026:
+                    {
+                        var r = new OneNoteReader(node.Payload);
+                        var fromStart = r.U32();
+                        var count = r.U32();
+                        var toStart = r.U32();
+                        if (count > 0x100000)
+                            throw new InvalidDataException("OneNote identifier table copy is too large.");
+                        for (var i = 0u; i < count; i++)
+                        {
+                            if (parent?.GuidAt(fromStart + i) is not { } guid)
+                                throw new InvalidDataException("OneNote identifier table depends on a missing entry.");
+                            table.Add(toStart + i, guid);
+                        }
+                        break;
+                    }
                 default:
                     throw new InvalidDataException("OneNote global identifier table has an unexpected node.");
             }
@@ -1030,59 +1030,59 @@ internal sealed partial class OneNoteStore
             case 0x0A5:
             case 0x0C4:
             case 0x0C5:
-            {
-                if (node.DataRef is not { } dataRef)
-                    throw new InvalidDataException("OneNote object declaration has no property data.");
-                var props = OneNoteObjectPropSet.Parse(dataRef.Resolve(_data));
-                OneNoteCompactId.Read(ref reader);
-                var jcid = reader.U32();
-                reader.U8();
-                if (node.Id is 0x0A4 or 0x0C4)
+                {
+                    if (node.DataRef is not { } dataRef)
+                        throw new InvalidDataException("OneNote object declaration has no property data.");
+                    var props = OneNoteObjectPropSet.Parse(dataRef.Resolve(_data));
+                    OneNoteCompactId.Read(ref reader);
+                    var jcid = reader.U32();
                     reader.U8();
-                else
-                    reader.U32();
-                if (node.Id is 0x0C4 or 0x0C5)
-                    reader.Skip(16);
-                return new OneNoteObject { JcId = jcid, Props = props, Map = new OneNoteDesktopMapping(table) };
-            }
+                    if (node.Id is 0x0A4 or 0x0C4)
+                        reader.U8();
+                    else
+                        reader.U32();
+                    if (node.Id is 0x0C4 or 0x0C5)
+                        reader.Skip(16);
+                    return new OneNoteObject { JcId = jcid, Props = props, Map = new OneNoteDesktopMapping(table) };
+                }
             case 0x02D:
             case 0x02E:
-            {
-                if (node.DataRef is not { } dataRef)
-                    throw new InvalidDataException("OneNote object declaration has no property data.");
-                var props = OneNoteObjectPropSet.Parse(dataRef.Resolve(_data));
-                OneNoteCompactId.Read(ref reader);
-                var metadata = reader.U32();
-                var index = metadata & 0x3FF;
-                reader.Skip(2);
-                if (node.Id == 0x02D)
-                    reader.U8();
-                else
-                    reader.U32();
-                return new OneNoteObject { JcId = index | 0x20000u, Props = props, Map = new OneNoteDesktopMapping(table) };
-            }
+                {
+                    if (node.DataRef is not { } dataRef)
+                        throw new InvalidDataException("OneNote object declaration has no property data.");
+                    var props = OneNoteObjectPropSet.Parse(dataRef.Resolve(_data));
+                    OneNoteCompactId.Read(ref reader);
+                    var metadata = reader.U32();
+                    var index = metadata & 0x3FF;
+                    reader.Skip(2);
+                    if (node.Id == 0x02D)
+                        reader.U8();
+                    else
+                        reader.U32();
+                    return new OneNoteObject { JcId = index | 0x20000u, Props = props, Map = new OneNoteDesktopMapping(table) };
+                }
             case 0x072:
             case 0x073:
-            {
-                var oid = OneNoteCompactId.Read(ref reader);
-                _ = oid;
-                var jcid = reader.U32();
-                if (node.Id == 0x072)
-                    reader.U8();
-                else
-                    reader.U32();
-                var reference = reader.StorageString();
-                var extension = reader.StorageString();
-                var bytes = ResolveFileData(reference);
-                return new OneNoteObject
                 {
-                    JcId = jcid,
-                    Props = new OneNoteObjectPropSet(),
-                    Map = new OneNoteDesktopMapping(table),
-                    FileData = bytes,
-                    FileExtension = extension,
-                };
-            }
+                    var oid = OneNoteCompactId.Read(ref reader);
+                    _ = oid;
+                    var jcid = reader.U32();
+                    if (node.Id == 0x072)
+                        reader.U8();
+                    else
+                        reader.U32();
+                    var reference = reader.StorageString();
+                    var extension = reader.StorageString();
+                    var bytes = ResolveFileData(reference);
+                    return new OneNoteObject
+                    {
+                        JcId = jcid,
+                        Props = new OneNoteObjectPropSet(),
+                        Map = new OneNoteDesktopMapping(table),
+                        FileData = bytes,
+                        FileExtension = extension,
+                    };
+                }
             default:
                 throw new InvalidDataException($"OneNote object declaration 0x{node.Id:X} is not supported.");
         }

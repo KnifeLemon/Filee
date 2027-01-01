@@ -516,20 +516,20 @@ internal sealed partial class OneNoteStore
                     index.ManifestMappings.Add((reader.ExGuid(), ReadSerial(reader)));
                     break;
                 case StorageIndexCellMappingType:
-                {
-                    var cell = reader.CellId();
-                    var id = reader.ExGuid();
-                    var serial = ReadSerial(reader);
-                    index.CellMappings[cell] = new FssCellMapping(cell, id, serial);
-                    break;
-                }
+                    {
+                        var cell = reader.CellId();
+                        var id = reader.ExGuid();
+                        var serial = ReadSerial(reader);
+                        index.CellMappings[cell] = new FssCellMapping(cell, id, serial);
+                        break;
+                    }
                 case StorageIndexRevisionMappingType:
-                {
-                    var id = reader.ExGuid();
-                    var mapping = reader.ExGuid();
-                    index.RevisionMappings[id] = new FssRevisionMapping(mapping, ReadSerial(reader));
-                    break;
-                }
+                    {
+                        var id = reader.ExGuid();
+                        var mapping = reader.ExGuid();
+                        index.RevisionMappings[id] = new FssRevisionMapping(mapping, ReadSerial(reader));
+                        break;
+                    }
                 default:
                     throw new InvalidDataException("OneNote packaged storage index has an unexpected entry.");
             }
@@ -658,21 +658,21 @@ internal sealed partial class OneNoteStore
                     _ = reader.CompactU64();
                     break;
                 case ObjectGroupDataObjectType:
-                {
-                    var references = reader.ExGuidArray();
-                    var cells = reader.CellIdArray();
-                    var size = reader.CompactU64();
-                    if (size > (ulong)reader.Remaining)
-                        throw new InvalidDataException("OneNote packaged object data is truncated.");
-                    group.Objects.Add(new FssGroupData
                     {
-                        Kind = FssDataKind.Object,
-                        Group = references,
-                        Cells = cells,
-                        Data = reader.Memory((int)size),
-                    });
-                    break;
-                }
+                        var references = reader.ExGuidArray();
+                        var cells = reader.CellIdArray();
+                        var size = reader.CompactU64();
+                        if (size > (ulong)reader.Remaining)
+                            throw new InvalidDataException("OneNote packaged object data is truncated.");
+                        group.Objects.Add(new FssGroupData
+                        {
+                            Kind = FssDataKind.Object,
+                            Group = references,
+                            Cells = cells,
+                            Data = reader.Memory((int)size),
+                        });
+                        break;
+                    }
                 case ObjectGroupBlobReferenceType:
                     group.Objects.Add(new FssGroupData
                     {
