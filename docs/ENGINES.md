@@ -1904,8 +1904,8 @@ FLAC, OGG and the rest. No external program is needed to decode a `.silk`.
   (`error.silk_too_large`).
 - **Read only:** `.silk` is never written; `id silk` converts to WAV, and every audio target then goes through FFmpeg.
   Like Audacity projects, `.silk` is not treated as a sound FFmpeg can open directly by the media tools.
-- **Limits:** the decoder produces interoperable 16-bit PCM; the format has no encoder here. The hidden test paths
-  for concealment (a missing frame in the middle of a stream) approximate the speech instead of recovering it.
+- **Limits:** the format has no encoder here. A missing frame in the middle of a stream is concealed from the previous
+  pitch, gains and excitation; that approximates the speech instead of recovering it.
 
 ## MIDI ↔ MusicXML / MXL
 
