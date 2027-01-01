@@ -26,7 +26,7 @@ public sealed class EbookConverter : IConverter
     private static readonly string[] BookWriters = ["epub", "hwpx", "txt", "html", "md", "fb2", "htmlz", "txtz"];
 
     /// <summary>Documents that become e-books (their other conversions belong to the document engines).</summary>
-    private static readonly string[] DocumentReaders = ["html", "md", "txt", "docx"];
+    private static readonly string[] DocumentReaders = ["html", "md", "txt", "vba", "docx"];
 
     private static readonly string[] EbookWriters = ["epub", "fb2", "htmlz", "txtz"];
 
@@ -133,7 +133,7 @@ public sealed class EbookConverter : IConverter
                     var document = MarkdownReader.Read(HwpxConverter.DecodeText(File.ReadAllBytes(input)), Path.GetDirectoryName(Path.GetFullPath(input))!);
                     return new Book(document, new BookMetadata { Title = document.Title });
                 }
-            case "txt":
+            case "txt" or "vba":
                 {
                     var document = PlainText.ToDocument(HwpxConverter.DecodeText(File.ReadAllBytes(input)));
                     var toc = step.To == "epub" && PdfPageOutlineSidecar.TryRead(input, step.WorkDirectory) is { } sidecar

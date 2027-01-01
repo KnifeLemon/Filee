@@ -32,6 +32,7 @@ internal static class DocumentReaders
         ["dotx"] = DocxReader.Read,
         ["dotm"] = DocxReader.Read,
         ["txt"] = (path, _) => TextDocument(File.ReadAllBytes(path)),
+        ["vba"] = (path, _) => TextDocument(File.ReadAllBytes(path)),
         ["md"] = (path, _) => MarkdownReader.Read(DecodeText(File.ReadAllBytes(path)), Path.GetDirectoryName(Path.GetFullPath(path))!),
         ["xlsx"] = (path, media) => SheetDocument.Build(XlsxReader.Read(path, media)),
         ["xlsm"] = (path, media) => SheetDocument.Build(XlsxReader.Read(path, media)),

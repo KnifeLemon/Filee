@@ -29,26 +29,42 @@ public sealed class MarkdownConverter : IConverter
     public string DisplayName => "Text & Markdown (built-in)";
     public int MaxParallelism => 0;
 
-    // Cheaper than Pandoc's Markdown edges, so the built-in path wins for HTML and TXT.
-    public IReadOnlyList<ConversionEdge> Edges { get; } = [new("md", "html", 4), new("md", "txt", 5), new("txt", "txt", 4)];
+    // Cheaper than Pandoc's Markdown edges, so the built-in path wins for HTML and TXT. VBA modules (#2704) are plain
+    // source text: they convert to TXT and save as .bas or .cls without running or compiling anything.
+    public IReadOnlyList<ConversionEdge> Edges { get; } =
+    [
+        new("md", "html", 4), new("md", "txt", 5), new("txt", "txt", 4),
+        new("vba", "txt", 5), new("vba", "bas", 5), new("vba", "cls", 5),
+        new("txt", "bas", 5), new("txt", "cls", 5),
+    ];
 
     public EngineStatus GetStatus() => EngineStatus.Available(version: EngineVersions.Library("Markdig", typeof(Markdown)));
 
     public async Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken)
     {
-        var markdown = HwpxConverter.DecodeText(await File.ReadAllBytesAsync(step.InputPath, cancellationToken));
+        var bytes = await File.ReadAllBytesAsync(step.InputPath, cancellationToken);
         progress?.Report(0.3);
         var output = step.Output.Allocate(step.To);
         if (output is null)
             return [];
 
+        // Saving a VBA module as .bas or .cls keeps its bytes as they are: encoding and line endings survive.
+        if (step.From == "vba" && step.To is "bas" or "cls")
+        {
+            await File.WriteAllBytesAsync(output, bytes, cancellationToken);
+            progress?.Report(1);
+            return [output];
+        }
+
+        var markdown = HwpxConverter.DecodeText(bytes);
         var content = step.To switch
         {
             "html" => ToHtml(markdown, Path.GetFullPath(step.InputPath), output),
-            "txt" => step.From == "txt" ? markdown : ToPlainText(markdown),
+            "txt" => step.From is "txt" or "vba" ? markdown : ToPlainText(markdown),
+            "bas" or "cls" => markdown,
             _ => throw new NotSupportedException(step.To),
         };
-        await File.WriteAllTextAsync(output, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: step.To == "txt"), cancellationToken);
+        await File.WriteAllTextAsync(output, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: step.To is "txt" or "bas" or "cls"), cancellationToken);
         progress?.Report(1);
         return [output];
     }
