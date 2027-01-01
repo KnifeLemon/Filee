@@ -88,8 +88,8 @@ public sealed class UnhwpConverter : IConverter
                 return Write(step, text, progress) is { } written ? [written] : [];
             }
 
-            // Unhwp stops at a picture caption nested in its paragraph and skips line breaks inside HWPX paragraphs:
-            // it reads a copy with the caption moved out and the breaks as a character of the text.
+            // Unhwp stops at a caption, a note, a text box or a page header nested in a paragraph and skips line breaks
+            // inside HWPX paragraphs: it reads a copy with those moved out and the breaks as a character of the text.
             var captions = step.From == "hwpx" ? UnhwpCaptions.MoveOut(step.InputPath, step.WorkDirectory) : null;
             var marked = step.From == "hwpx" ? UnhwpLineBreaks.Mark(captions ?? step.InputPath, step.WorkDirectory) : null;
             using var document = Parse(marked?.Path ?? captions ?? step.InputPath);
@@ -113,9 +113,9 @@ public sealed class UnhwpConverter : IConverter
         }, cancellationToken);
 
     /// <summary>The plain text of an HWPX: its line breaks kept, and no blank lines from the edges of table cells.</summary>
-    private static string HwpxText(string hwpx, string workDirectory)
+    private static string HwpxText(string hwpx, string workDirectory, bool fromHwp = false)
     {
-        var captions = UnhwpCaptions.MoveOut(hwpx, workDirectory, trimCells: true);
+        var captions = UnhwpCaptions.MoveOut(hwpx, workDirectory, trimCells: true, fromHwp);
         var marked = UnhwpLineBreaks.Mark(captions ?? hwpx, workDirectory);
         using var document = Parse(marked?.Path ?? captions ?? hwpx);
         return marked is { } m ? UnhwpLineBreaks.Text(document.ToText(), m.Mark) : document.ToText();
@@ -134,7 +134,7 @@ public sealed class UnhwpConverter : IConverter
             return own;
         try
         {
-            var copy = HwpxText(hwpx, step.WorkDirectory);
+            var copy = HwpxText(hwpx, step.WorkDirectory, fromHwp: true);
             return SameText(own, copy) ? copy : own;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
