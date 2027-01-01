@@ -467,7 +467,7 @@ public class FsbTests(EngineFixture fx) : IClassFixture<EngineFixture>
             "-hide_banner", "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i",
             "sine=frequency=440:sample_rate=44100:duration=0.5", "-ac", "1", "-c:a", "libmp3lame", "-b:a", "128k",
             "-write_xing", "0", "-id3v2_version", "0", mp3,
-        ], TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+        ], TimeSpan.FromMinutes(2), TestContext.Current.CancellationToken);
         Assert.SkipUnless(encode.ExitCode == 0 && File.Exists(mp3), $"This FFmpeg can't encode MP3: {encode.StandardError}");
 
         var raw = await File.ReadAllBytesAsync(mp3, TestContext.Current.CancellationToken);
