@@ -224,6 +224,8 @@ public static class FormatRegistry
         // A signed envelope (CMS / PKCS #7, CAdES; #1010): Italian e-invoices (invoice.xml.p7m) and signed PDFs. It is
         // converted as the file inside it (IEnvelopeOpener), and named after it: invoice.pdf.p7m → invoice.pdf.
         new("p7m", "P7M", FormatCategory.Document, ["p7m"], Writable: false),
+        // IBM SPSS Statistics Viewer output (.spv, #647): tables, notes and charts from an SPSS analysis.
+        new("spv", "SPV (SPSS output)", FormatCategory.Document, ["spv"], Writable: false),
         // Generic backup copy (#1085): converted as the format recognised from its first bytes (IEnvelopeOpener), and
         // named after the file inside: report.pdf.bak → report.pdf, photo.bak → photo.png.
         new("bak", "BAK", FormatCategory.Document, ["bak"], Writable: false),
