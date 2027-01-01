@@ -506,7 +506,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     public string? DestinationError => IsCopyToFolder && Location.Value is not null && !BrowserSaveFolder && string.IsNullOrWhiteSpace(CustomFolder)
         ? _loc["presets.copy_choose_folder"] : null;
 
-    public bool IsTool => _original.IsTool;
+    public bool IsTool => _original.IsTool || _original.IsAction;
     public bool CanChangeTarget => !IsTool;
     /// <summary>Folder actions only offer directory-capable targets and preserve the source directory.</summary>
     public bool FolderInput { get; }

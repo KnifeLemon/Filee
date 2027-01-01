@@ -137,7 +137,7 @@ public sealed class PresetAvailability
         {
             if (preset.IsGroup)
                 return new(PresetUse.Usable, null);
-            if (preset.IsTool && _formats.Count > 0)
+            if ((preset.IsTool || preset.IsAction) && _formats.Count > 0)
             {
                 PresetJudgement first = default;
                 foreach (var format in _formats)
@@ -160,6 +160,11 @@ public sealed class PresetAvailability
     {
         if (preset.IsCopyToFolder)
             return new(PresetUse.Usable, null);
+        // "Read QR code": any picture among the files; the others are left out when the action runs.
+        if (preset.IsAction)
+            return preset.IsReadCodeAction && formats.Any(f => f.Category == FormatCategory.Image)
+                ? new(PresetUse.Usable, null)
+                : new(PresetUse.Unusable, _loc["error.images_only"]);
         // A custom upscaling model (#1869) that isn't added on this computer, or whose files are gone.
         if (preset.Upscale.Enabled && !Filee.Engines.Upscale.UpscaleModels.IsUsable(preset.Upscale.Model))
             return new(PresetUse.Unusable, _loc["error.upscale_model_missing"]);

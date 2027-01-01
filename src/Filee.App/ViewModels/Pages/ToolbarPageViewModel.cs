@@ -52,7 +52,7 @@ public sealed partial class ProfileItemViewModel(ToolbarProfile profile, ILocali
 }
 
 /// <summary>A preset chip in the "available presets" palette.</summary>
-public enum PaletteTab { All, Image, Document, Media, Edit, Model3DCad, Map, Archive, Font }
+public enum PaletteTab { All, Image, Document, Media, Edit, Actions, Model3DCad, Map, Archive, Font }
 
 public sealed record PaletteTabItem(PaletteTab Id, string Label);
 
@@ -76,6 +76,7 @@ public sealed partial class ToolbarPageViewModel : ObservableObject, IDisposable
             FormatCategory.Ebook, FormatCategory.Data]),
         (PaletteTab.Media, "toolbar.tab.media", [FormatCategory.Video, FormatCategory.Audio, FormatCategory.Subtitle]),
         (PaletteTab.Edit, "toolbar.tab.edit", []),
+        (PaletteTab.Actions, "toolbar.tab.actions", []),
         (PaletteTab.Model3DCad, "toolbar.tab.model3d_cad", [FormatCategory.Model3D, FormatCategory.Cad]),
         (PaletteTab.Map, "format.category.Geo", [FormatCategory.Geo]),
         (PaletteTab.Archive, "format.category.Archive", [FormatCategory.Archive]),
@@ -229,6 +230,8 @@ public sealed partial class ToolbarPageViewModel : ObservableObject, IDisposable
 
     internal static PaletteTab TabOf(Preset preset)
     {
+        if (preset.IsAction)
+            return PaletteTab.Actions;
         if (preset.IsTool || preset.TargetFormat == BuiltInData.SameAsSource)
             return PaletteTab.Edit;
         if (string.Equals(preset.FieldId, "geo", StringComparison.OrdinalIgnoreCase))
@@ -1312,7 +1315,8 @@ public sealed partial class ToolbarPageViewModel : ObservableObject, IDisposable
     }
 
     private string? Caption(Preset p) =>
-        p.IsGroup ? _loc.Format("donut.group_caption", p.SubPresetIds.Count)
+        p.IsAction ? null
+        : p.IsGroup ? _loc.Format("donut.group_caption", p.SubPresetIds.Count)
         : p.IsCopyToFolder ? _loc[p.Output.MoveInsteadOfCopy ? "presets.move_to_folder" : "presets.copy_to_folder"]
         : p.TargetFormat == BuiltInData.SameAsSource ? _loc["donut.same_format"] : FormatLabels.NameOf(_loc, p.TargetFormat);
 }
