@@ -63,6 +63,12 @@ public class EbookTests(EngineFixture fx) : IClassFixture<EngineFixture>
         foreach (var (from, to) in new[] { ("mobi", "epub"), ("azw3", "epub"), ("fb2", "epub"), ("epub", "fb2"), ("md", "epub"), ("docx", "epub"), ("epub", "txt"), ("cbr", "pdf"), ("pdf", "cbz"), ("azw4", "pdf"), ("htmlz", "txtz") })
             Assert.Equal("ebook", Assert.Single(planner.Plan(from, to)!.Steps).Converter.Id);
         Assert.Null(planner.Plan("epub", "mobi")); // needs calibre
+        // Not through TXT, which has no headings, tables or pictures.
+        foreach (var to in new[] { "epub", "fb2", "htmlz", "txtz" })
+        {
+            Assert.Equal("ebook", Assert.Single(planner.Plan("hwpx", to)!.Steps).Converter.Id);
+            Assert.Equal(["rhwp", "ebook"], planner.Plan("hwp", to)!.Steps.Select(s => s.Converter.Id));
+        }
     }
 
     [Fact]
@@ -283,6 +289,56 @@ public class EbookTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Contains("둘째 문단", EpubText(await ConvertAsync(txt, "epub")));
         Assert.Equal("웹 페이지", EpubAssert.Valid(await ConvertAsync(html, "epub")).Title);
         Assert.Contains("워드 문서 본문", EpubText(await ConvertAsync(docx, "epub")));
+    }
+
+    [Theory]
+    [InlineData("hwpx")]
+    [InlineData("hwp")]
+    public async Task Hwpx_becomes_an_epub_with_its_headings_tables_and_pictures(string format)
+    {
+        Assert.SkipUnless(format == "hwpx" || HasRhwp, "rhwp not found (pwsh build/fetch-engines.ps1 -Only rhwp)");
+        var dir = fx.NewFolder();
+        File.WriteAllBytes(Path.Combine(dir, "chart.png"), EbookBuilders.Png(120, 80, MagickColors.MediumPurple));
+        var html = Path.Combine(dir, "report.html");
+        await File.WriteAllTextAsync(html, "<h1>Title</h1><p>Text</p><table><tr><td>one</td><td>two</td></tr></table><p><img src=\"chart.png\"></p>", TestContext.Current.CancellationToken);
+
+        var epub = await ConvertAsync(await ConvertAsync(html, format), "epub");
+
+        EpubAssert.Valid(epub);
+        var blocks = EpubReader.ReadBook(epub, fx.NewFolder(), TestContext.Current.CancellationToken).Document.Sections.SelectMany(s => s.Blocks).ToList();
+        Assert.Contains(blocks, b => b is Hwp.Hwpx.HParagraph { HeadingLevel: 1 });
+        Assert.Contains(blocks, b => b is Hwp.Hwpx.HTable { Rows: [{ Cells.Count: 2 }] });
+        Assert.Contains(Hwp.Hwpx.HDocumentWalker.Inlines(blocks), i => i is Hwp.Hwpx.HImage);
+    }
+
+    [Theory]
+    [InlineData("In the box", "p")]
+    [InlineData("", "empty-line")]
+    public async Task A_text_box_alone_in_its_paragraph_is_kept_in_fb2(string text, string element)
+    {
+        static Hwp.Hwpx.HParagraph Paragraph(Hwp.Hwpx.HInline inline)
+        {
+            var paragraph = new Hwp.Hwpx.HParagraph();
+            paragraph.Inlines.Add(inline);
+            return paragraph;
+        }
+        var box = new Hwp.Hwpx.HTextBox { Width = 8000, Height = 3000 };
+        box.Blocks.Add(Paragraph(new Hwp.Hwpx.HText(text, default)));
+        var alone = Paragraph(box);
+        alone.Format = alone.Format with { Align = Hwp.Hwpx.HAlign.Center }; // centered text would be a subtitle
+        var section = new Hwp.Hwpx.HSection();
+        section.Blocks.AddRange([Paragraph(new Hwp.Hwpx.HText("Before", default)), alone, Paragraph(new Hwp.Hwpx.HText("After", default))]);
+        var document = new Hwp.Hwpx.HDocument();
+        document.Sections.Add(section);
+        var hwpx = Path.Combine(fx.NewFolder(), "box.hwpx");
+        Hwp.Hwpx.HwpxWriter.Write(document, hwpx);
+
+        var xml = XDocument.Load(await ConvertAsync(hwpx, "fb2"));
+
+        XNamespace ns = "http://www.gribuser.ru/xml/fictionbook/2.0";
+        var lines = xml.Descendants(ns + "section").First().Elements().ToList();
+        Assert.Equal(["Before", text, "After"], lines.Select(line => line.Value.Trim()));
+        Assert.Equal(element, lines[1].Name.LocalName);
     }
 
     [Fact]
