@@ -537,7 +537,7 @@ public class MidiTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
-    public void Planner_offers_only_direct_midi_to_musicxml_and_no_ffmpeg_or_whisper_routes()
+    public void Planner_keeps_notation_direct_and_reaches_sound_from_midi_only()
     {
         var planner = fx.Catalog.CreatePlanner();
         var route = planner.Plan("mid", "musicxml");
@@ -545,15 +545,27 @@ public class MidiTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var step = Assert.Single(route.Steps);
         Assert.Equal("midi", step.Converter.Id);
 
-        Assert.Null(planner.Plan("mid", "mp3"));
-        Assert.Null(planner.Plan("mid", "wav"));
+        var wav = planner.Plan("mid", "wav");
+        Assert.NotNull(wav);
+        Assert.Equal("midi", Assert.Single(wav!.Steps).Converter.Id);
+
+        if (fx.Converters.OfType<Filee.Engines.Media.FfmpegConverter>().Single() is { } ffmpeg
+            && fx.Catalog.StatusOf(ffmpeg).IsAvailable)
+        {
+            var mp3 = planner.Plan("mid", "mp3");
+            Assert.NotNull(mp3);
+            Assert.Equal(2, mp3!.Steps.Count);
+            Assert.Equal("midi", mp3.Steps[0].Converter.Id);
+            Assert.Equal("ffmpeg", mp3.Steps[1].Converter.Id);
+        }
+
         Assert.Null(planner.Plan("mid", "srt", caption: true));
         Assert.Null(planner.Plan("musicxml", "mp3"));
     }
 
     // ───────────────────────── Test SMF builder ─────────────────────────
 
-    private sealed class MidiTrackBuilder
+    internal sealed class MidiTrackBuilder
     {
         private readonly List<(long Tick, int Order, byte[] Payload)> _events = [];
         private int _order;
@@ -582,6 +594,32 @@ public class MidiTests(EngineFixture fx) : IClassFixture<EngineFixture>
         public MidiTrackBuilder KeySignature(long tick, int fifths, bool isMinor)
         {
             _events.Add((tick, _order++, [0xFF, 0x59, 0x02, unchecked((byte)(sbyte)fifths), (byte)(isMinor ? 1 : 0)]));
+            return this;
+        }
+
+        public MidiTrackBuilder Program(long tick, int channel, int program)
+        {
+            _events.Add((tick, _order++, [(byte)(0xC0 | (channel & 0x0F)), (byte)(program & 0x7F)]));
+            return this;
+        }
+
+        public MidiTrackBuilder Control(long tick, int channel, int controller, int value)
+        {
+            _events.Add((tick, _order++, [(byte)(0xB0 | (channel & 0x0F)), (byte)(controller & 0x7F), (byte)(value & 0x7F)]));
+            return this;
+        }
+
+        public MidiTrackBuilder PitchBend(long tick, int channel, int value)
+        {
+            _events.Add((tick, _order++,
+                [(byte)(0xE0 | (channel & 0x0F)), (byte)(value & 0x7F), (byte)((value >> 7) & 0x7F)]));
+            return this;
+        }
+
+        public MidiTrackBuilder Marker(long tick, string text)
+        {
+            var utf8 = Encoding.UTF8.GetBytes(text);
+            _events.Add((tick, _order++, [0xFF, 0x06, .. EncodeVlq((uint)utf8.Length), .. utf8]));
             return this;
         }
 
@@ -621,7 +659,7 @@ public class MidiTests(EngineFixture fx) : IClassFixture<EngineFixture>
         }
     }
 
-    private static class MidiBuilder
+    internal static class MidiBuilder
     {
         public static byte[] Format0(int tpq, MidiTrackBuilder track) =>
             RawSmf(0, tpq, extraUnknownChunk: false, track.Build());
