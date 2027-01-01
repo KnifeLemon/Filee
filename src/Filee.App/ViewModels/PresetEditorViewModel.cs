@@ -498,6 +498,14 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         _trashOriginal = _edit.Output.TrashOriginalAfterConvert;
         _moveInsteadOfCopy = _edit.Output.MoveInsteadOfCopy;
         _browserSaveFolder = _edit.Output.BrowserSaveFolder;
+        // "Run a program" (issue #966): read for every kind (the fields are empty for the others).
+        // "*" (same as source) shows as an empty output-extension field.
+        _programExecutable = _edit.Program.Executable;
+        _programArguments = _edit.Program.Arguments;
+        _programAllFiles = _edit.Program.AllFiles;
+        _programTimeout = _edit.Program.TimeoutSeconds;
+        _programOutputExt = _edit.TargetFormat == BuiltInData.SameAsSource ? "" : _edit.TargetFormat;
+        _programAccepts = string.Join(", ", _edit.Program.Accepts);
     }
 
     public string PresetId => _original.Id;
@@ -507,10 +515,14 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         ? _loc["presets.copy_choose_folder"] : null;
 
     public bool IsTool => _original.IsTool;
+    public bool IsRunProgram => _original.IsRunProgram;
     public bool CanChangeTarget => !IsTool;
     /// <summary>Folder actions only offer directory-capable targets and preserve the source directory.</summary>
     public bool FolderInput { get; }
-    public bool ShowReplaceOriginal => !FolderInput && !IsCopyToFolder;
+    public bool ShowTarget => !IsCopyToFolder && !IsRunProgram;
+    // Dates, replacing originals and ZIP results are not honoured by a program run: hide those switches.
+    public bool ShowKeepDates => ShowConversionOutput && !IsRunProgram;
+    public bool ShowReplaceOriginal => !FolderInput && !IsCopyToFolder && !IsRunProgram;
 
     public IReadOnlyList<Choice<string>> Targets { get; }
     public IReadOnlyList<Choice<ResizeMode>> ResizeModes { get; }
@@ -1518,7 +1530,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     public bool ShowPdf => !IsTool && !IsLivePhoto && !IsRasterBands && TargetCategory is not (FormatCategory.Video or FormatCategory.Audio or FormatCategory.Archive or FormatCategory.Font
         or FormatCategory.Subtitle or FormatCategory.Data or FormatCategory.Model3D or FormatCategory.Geo) && TargetId != "eml";
     /// <summary>"Save as ZIP" is offered for geospatial targets, whose results are several files (a Shapefile) or travel zipped.</summary>
-    public bool ShowZipResult => TargetCategory == FormatCategory.Geo;
+    public bool ShowZipResult => TargetCategory == FormatCategory.Geo && !IsRunProgram;
     public bool ShowPdfBuild => TargetId == "pdf";
     public bool ShowSourceBookmarks => ShowPdfBuild && Merge;
 
@@ -1734,8 +1746,77 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     /// <summary>An emptied box is no limit; at most 4 GB, the largest file FAT32 (and many sites) take.</summary>
     private static double SizeLimit(decimal? megabytes) => (double)Math.Clamp(megabytes ?? 0, 0, 4096);
 
+    // ───────── "Run a program" (issue #966) ─────────
+
+    /// <summary>The program card, instead of the conversion options: nothing else applies.</summary>
+    public bool ShowProgram => IsRunProgram;
+    public bool ShowProgramAccepts => IsRunProgram;
+    public bool ShowProgramCommand => IsRunProgram && ProgramCommandPreview.Length > 0;
+
+    /// <summary>The program to start, as a full path.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ProgramCommandPreview), nameof(ProgramExecutableError), nameof(IsValid))]
+    private string _programExecutable = "";
+
+    /// <summary>The command line with the placeholders (<see cref="ProgramTool"/>), as the user typed it.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ProgramCommandPreview), nameof(ProgramArgumentsError), nameof(IsValid))]
+    private string _programArguments = "";
+
+    /// <summary>Run once with all dropped files (<c>{inputs}</c>) instead of once per file (<c>{input}</c>).</summary>
+    [ObservableProperty] private bool _programAllFiles;
+
+    /// <summary>How long the program may run, in seconds; 0 = the default of ten minutes.</summary>
+    [ObservableProperty] private int _programTimeout;
+
+    /// <summary>The extension the file handed over as <c>{output}</c> gets; empty keeps the source's.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ProgramOutputExtError), nameof(IsValid))]
+    private string _programOutputExt = "";
+
+    /// <summary>The formats the program takes, as a comma separated list of ids or extensions.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ProgramAcceptsError), nameof(IsValid))]
+    private string _programAccepts = "";
+
+    /// <summary>The command the preset will run, placeholders left visible for the always-on preview.</summary>
+    public string ProgramCommandPreview
+    {
+        get
+        {
+            var executable = ProgramExecutable.Trim();
+            if (executable.Length == 0)
+                return "";
+            return (executable.Contains(' ') ? $"\"{executable}\"" : executable)
+                + (ProgramArguments.Trim().Length == 0 ? "" : " " + ProgramArguments.Trim());
+        }
+    }
+
+    /// <summary><see cref="ProgramOutputExt"/> as it is saved: a plain extension without dot, or "same as source" when empty.</summary>
+    private string OutputExtension
+    {
+        get
+        {
+            var ext = ProgramOutputExt.Trim().TrimStart('.').ToLowerInvariant();
+            return ext.Length == 0 ? BuiltInData.SameAsSource : ext;
+        }
+    }
+
+    /// <summary>Inline errors of the program card (the name field's pattern): null while the input is fine.</summary>
+    public string? ProgramExecutableError => !IsRunProgram ? null
+        : string.IsNullOrWhiteSpace(ProgramExecutable) ? _loc["presets.program_need_program"]
+        : !ProgramTool.IsUsableExecutable(ProgramExecutable) ? _loc["presets.program_need_absolute"]
+        : null;
+    public string? ProgramArgumentsError => IsRunProgram && !ProgramTool.InputsAlone(ProgramArguments)
+        ? _loc["presets.program_inputs_alone"] : null;
+    public string? ProgramOutputExtError => IsRunProgram && !ProgramTool.IsValidOutputExtension(OutputExtension)
+        ? _loc["presets.program_bad_ext"] : null;
+    public string? ProgramAcceptsError => IsRunProgram && ProgramAccepts
+        .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        .Any(a => ProgramTool.NormalizeAccept(a) is null)
+        ? _loc["presets.program_bad_accepts"] : null;
+
     public string? NameError => string.IsNullOrWhiteSpace(Name) ? _loc["presets.name_required"] : null;
-    public bool IsValid => NameError is null && SizeRangeError is null && DestinationError is null && CustomSizeError is null && CustomMaxHeightError is null && IsoLabelError is null;
+    public bool IsValid => NameError is null && SizeRangeError is null && DestinationError is null && CustomSizeError is null
+        && CustomMaxHeightError is null && IsoLabelError is null
+        && ProgramExecutableError is null && ProgramArgumentsError is null
+        && ProgramOutputExtError is null && ProgramAcceptsError is null;
 
     /// <summary>
     /// The custom maximum height box, while shown: must be in <see cref="MediaOptions.MinHeightLimit"/>–<see cref="MediaOptions.MaxHeightLimit"/> (#2103).
@@ -1766,7 +1847,8 @@ public sealed partial class PresetEditorViewModel : ObservableObject
             _original.Name = Name.Trim();
         Labels.Apply(_original);
 
-        _original.TargetFormat = TargetId;
+        // "Run a program" keeps an extension (the one {output} gets) instead of a format id.
+        _original.TargetFormat = IsRunProgram ? OutputExtension : TargetId;
         var image = _original.Image;
         image.Quality = Math.Clamp(Quality, 1, 100);
         // Only where the field is shown, as with SaveEveryFrame below: a limit left behind by a JPG target fits nothing.
@@ -2005,6 +2087,19 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         _original.Model.MeshQuality = CanMeshStep ? ModelMeshQuality.Value : default;
         _original.Translate.TargetLanguage = TargetLanguage.Value;
         _original.Translate.Enabled = ShowTranslate;
+        // "Run a program" (issue #966): the program, its command line and how long it may take.
+        if (IsRunProgram)
+        {
+            var program = _original.Program;
+            program.Executable = ProgramExecutable.Trim();
+            program.Arguments = ProgramArguments;
+            program.AllFiles = ProgramAllFiles;
+            program.TimeoutSeconds = Math.Clamp(ProgramTimeout, 0, 86_400);
+            // "xlsx, .docx, folder" → ["xlsx", "docx", "folder"]; empty takes every file.
+            program.Accepts = ProgramAccepts
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(ProgramTool.NormalizeAccept).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
         if (ShowUpscale)
         {
             _original.Upscale.Enabled = true;

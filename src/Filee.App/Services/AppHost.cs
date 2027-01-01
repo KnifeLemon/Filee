@@ -61,7 +61,8 @@ public static class AppHost
             EngineRegistry.FindMediaJoiner(sp.GetRequiredService<IReadOnlyList<IConverter>>()),
             sp.GetRequiredService<IPlatformServices>().MoveToTrash,
             sp.GetRequiredService<ImageMemoryGate>(),
-            sp.GetRequiredService<UserDataStore>()));
+            sp.GetRequiredService<UserDataStore>(),
+            EngineRegistry.CreateProgramRunner()));
 
         // Files dragged from a browser with only an address are downloaded without the browser's cookies.
         services.AddSingleton(_ => new WebDownloader(userAgent: $"Filee/{typeof(AppHost).Assembly.GetName().Version?.ToString(3)}"));

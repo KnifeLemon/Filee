@@ -19,6 +19,7 @@
 
 using System.ComponentModel;
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Threading;
 using Filee.App.Controls;
 using Filee.App.Services.Triggers;
@@ -461,6 +462,21 @@ public sealed class RadialController(
             return;
         }
 
+        // "Run a program" not confirmed on this computer (imported, or its command edited since): the full command is
+        // shown once for approval before anything runs (ConversionService refuses unconfirmed presets as a backstop).
+        if (preset.IsRunProgram)
+        {
+            KeepKeyboard(); // for the confirmation or refusal dialog
+            Close(animate: false);
+            if (conversions.ProgramExecutableRefusalText(preset) is { } badProgram)
+                _ = windows.MessageAsync(null, badProgram);
+            else if (!conversions.ProgramConfirmed(preset))
+                _ = ConfirmProgramThenStartAsync(sources, preset, web, _toClipboard, _onJob);
+            else
+                StartProgramJob(sources, preset, web, _toClipboard, _onJob);
+            return;
+        }
+
         // Merged PDFs, joined clips, slideshows, merged pictures and stacked GeoTIFF bands follow the order the user picks.
         if ((preset.TargetFormat == "pdf" && preset.Pdf.MergeIntoSingle || preset.JoinsIntoOneMedia || preset.JoinsImages || preset.StacksBands) && sources.Count > 1)
         {
@@ -568,6 +584,58 @@ public sealed class RadialController(
         _converted = true;
         ShowProgress(job);
         ReturnKeyboard(); // the ring shows the conversion; nothing here needs the keyboard any more
+    }
+
+    /// <summary>
+    /// Shows the full command of an imported or edited "Run a program" preset once; on approval, remembers its hash
+    /// and starts the conversion (including the save dialog when the preset asks every time).
+    /// </summary>
+    private async Task ConfirmProgramThenStartAsync(IReadOnlyList<string> sources, Preset preset, WebDrop? web, bool toClipboard,
+        Action<ConversionJob>? onJob)
+    {
+        try
+        {
+            if (!await windows.ConfirmProgramAsync(null, conversions.ProgramConfirmText(preset, sources)))
+                return;
+            conversions.ConfirmProgram(preset);
+            StartProgramJob(sources, preset, web, toClipboard, onJob);
+            web = null; // the conversion owns the browser drop now
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            log.LogError(ex, "Could not confirm running {Preset}", preset.Id);
+        }
+        finally
+        {
+            web?.Dispose();
+        }
+    }
+
+    /// <summary>Starts a confirmed "Run a program" job, into the toast (the donut has closed for the dialog).</summary>
+    private void StartProgramJob(IReadOnlyList<string> sources, Preset preset, WebDrop? web, bool toClipboard,
+        Action<ConversionJob>? onJob)
+    {
+        if (preset.Output.AskEveryTime && (web is null || preset.IsCopyToFolder))
+        {
+            _ = AskThenConvertAsync(sources, preset, toClipboard, web, onJob);
+            return;
+        }
+        var job = conversions.Start(sources, preset, showInToast: true, web, toClipboard);
+        if (job is null)
+        {
+            _ = RefuseIfTold(null);
+            return;
+        }
+        onJob?.Invoke(job.Job);
+    }
+
+    /// <summary>Says why a preset ran nothing, when the service has something the user should hear (#966).</summary>
+    private Task RefuseIfTold(Window? owner)
+    {
+        if (conversions.LastRefusalText is not { } text)
+            return Task.CompletedTask;
+        var target = owner ?? (_window is { IsVisible: true } visible ? visible : null);
+        return windows.MessageAsync(target, text);
     }
 
     private async Task MergeInOrderAsync(IReadOnlyList<string> files, Preset preset, WebDrop? web, bool toClipboard, bool keepOrder)
@@ -1003,6 +1071,8 @@ public sealed class RadialController(
                 (running, one) => windows.AskSaveLocationAsync(sources, running, one), toClipboard);
             if (job is not null)
                 onJob?.Invoke(job.Job);
+            else
+                await RefuseIfTold(null);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -1077,13 +1147,18 @@ public sealed class RadialController(
     }
 
     /// <summary>
-    /// Keeps folders for direct folder actions and combined archives; other presets convert only the files beside them,
-    /// and a DVD in the drive (the disc's root, #1606) as its VIDEO_TS.IFO, like a DVD folder's index dropped.
+    /// Keeps folders for direct folder actions, combined archives and "Run a program" presets that accept Folder;
+    /// other presets convert only the files beside them, and a DVD in the drive (the disc's root, #1606) as its
+    /// VIDEO_TS.IFO, like a DVD folder's index dropped. A program preset also filters by its accepted formats.
     /// </summary>
-    internal static IReadOnlyList<string> SourcesFor(Preset preset, IReadOnlyList<string> files) =>
-        preset.PacksIntoOneArchive || BuiltInData.AcceptsFolders(preset)
+    internal static IReadOnlyList<string> SourcesFor(Preset preset, IReadOnlyList<string> files)
+    {
+        if (preset.IsRunProgram)
+            return ProgramTool.SelectSources(preset, files);
+        return preset.PacksIntoOneArchive || BuiltInData.AcceptsFolders(preset)
             ? files
             : [.. files.Select(path => Directory.Exists(path) ? DvdVideoFolders.DiscIfo(path) : path).OfType<string>()];
+    }
 
     // ───────── Progress ring ─────────
 
