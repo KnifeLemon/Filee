@@ -2619,5 +2619,17 @@
   "cover.none_one": "1 bài hát không có ảnh bìa",
   "cover.none_many": "{0} bài hát không có ảnh bìa",
   "cover.large": "Ảnh lớn: lưu dưới dạng JPG, {0} × {1}",
-  "error.cover_audio_unreadable": "Tệp âm thanh này bị hỏng hoặc có cấu trúc mà Filee không thể chỉnh sửa an toàn"
+  "error.cover_audio_unreadable": "Tệp âm thanh này bị hỏng hoặc có cấu trúc mà Filee không thể chỉnh sửa an toàn",
+  "toolbar.tab.actions": "Hành động",
+  "preset.read_code": "Đọc mã QR",
+  "toast.read_code.one": "Mã QR trong {0}",
+  "toast.read_code.many": "{0} mã trong {1}",
+  "toast.read_code.none": "Không tìm thấy mã nào trong {0}",
+  "toast.read_code.empty_hint": "Đọc mã QR, Aztec, Data Matrix và PDF417. Thử ảnh sắc nét hoặc lớn hơn.",
+  "toast.read_code.error": "Không thể đọc {0}",
+  "toast.read_code.error_hint": "Ảnh này bị hỏng hoặc ở định dạng Filee không mở được.",
+  "toast.read_code.copy": "Sao chép",
+  "toast.read_code.open_link": "Mở liên kết",
+  "toast.read_code.copy_all": "Sao chép tất cả",
+  "toast.read_code.binary": "Dữ liệu nhị phân ({0})"
 }

@@ -3454,6 +3454,26 @@ Tesseract and is registered before it, so the route planner takes it; on Windows
 - Tests: `VisionLanguageTests`, `OcrTextLayerTests` and `VisionConverterTests` (a stand-in recognizer) run everywhere;
   `AppleVisionTests` read real pictures on macOS (CI's Apple silicon and Intel jobs).
 
+## Reading QR, Aztec, Data Matrix and PDF417 codes
+
+"Read QR code" (`action-read-code`, issue #875, palette-only action, settings schema 168) writes no file. It reads
+every picture dropped on its slice (non-pictures are left out) and shows one toast card per picture: the code's
+selectable text with **Copy**, **Open link** for `http(s)` and `mailto` addresses only (so a code cannot launch
+arbitrary schemes), and **Copy all** when there are several codes. Cards with codes stay until closed; a "No code
+found" card goes like any other notice and says which four symbologies are read. Everything is decoded locally.
+
+- **macOS:** `IPlatformServices.ReadCodes` calls Apple Vision (`VNDetectBarcodesRequest`) limited to QR, Aztec, Data
+  Matrix and PDF417 through the Objective-C runtime (`Filee.Platform.MacOS/VisionBarcodes.cs`, as Vision OCR does).
+  When Vision isn't available, can't open the picture or finds nothing, the ZXing.Net path runs too.
+- **Windows, Linux, and fallback:** `Filee.Engines/Magick/CodeReader.cs` opens the picture with ImageMagick using
+  Filee's security policy: first frame, auto-oriented, transparency composited on white, scaled to at most 3000 px a
+  side and 12 MP. ZXing.Net 0.16.11 (Apache-2.0, pure .NET, no native binary) decodes the grayscale pixels with
+  `TryHarder`, `DecodeMultiple` and the four 2D symbologies only; subsequent passes add contrast stretch / sharpening,
+  inverted pixels and 90/180/270-degree rotations, plus enlargement for small pictures. Results are deduplicated by
+  payload. ECI designators are honoured by ZXing.Net; byte-mode text is decoded as strict UTF-8 then Latin-1, and
+  non-text payloads are shown as hex. A drop reads at most 50 pictures and one picture returns at most 64 codes;
+  starting another read cancels the previous one.
+
 ## Whisper
 
 Filee transcribes speech in video and audio files into SRT subtitle files using OpenAI Whisper (`whisper.cpp`).

@@ -2619,5 +2619,17 @@
   "cover.none_one": "1 song has none",
   "cover.none_many": "{0} songs have none",
   "cover.large": "Large picture: saved as JPG, {0} × {1}",
-  "error.cover_audio_unreadable": "This audio file is damaged or built in a way Filee can't change safely"
+  "error.cover_audio_unreadable": "This audio file is damaged or built in a way Filee can't change safely",
+  "toolbar.tab.actions": "Actions",
+  "preset.read_code": "Read QR code",
+  "toast.read_code.one": "QR code in {0}",
+  "toast.read_code.many": "{0} codes in {1}",
+  "toast.read_code.none": "No code found in {0}",
+  "toast.read_code.empty_hint": "Reads QR, Aztec, Data Matrix and PDF417 codes. Try a sharper or larger picture.",
+  "toast.read_code.error": "Could not read {0}",
+  "toast.read_code.error_hint": "This picture is damaged, or in a format Filee can't open.",
+  "toast.read_code.copy": "Copy",
+  "toast.read_code.open_link": "Open link",
+  "toast.read_code.copy_all": "Copy all",
+  "toast.read_code.binary": "Binary data ({0})"
 }

@@ -2599,5 +2599,17 @@
   "cover.none_one": "1 canción sin portada",
   "cover.none_many": "{0} canciones sin portada",
   "cover.large": "Imagen grande: se guarda como JPG, {0} × {1}",
-  "error.cover_audio_unreadable": "Este archivo de audio está dañado o tiene una estructura que Filee no puede modificar de forma segura"
+  "error.cover_audio_unreadable": "Este archivo de audio está dañado o tiene una estructura que Filee no puede modificar de forma segura",
+  "toolbar.tab.actions": "Acciones",
+  "preset.read_code": "Leer código QR",
+  "toast.read_code.one": "Código QR en {0}",
+  "toast.read_code.many": "{0} códigos en {1}",
+  "toast.read_code.none": "No se encontró ningún código en {0}",
+  "toast.read_code.empty_hint": "Lee códigos QR, Aztec, Data Matrix y PDF417. Prueba con una imagen más nítida o más grande.",
+  "toast.read_code.error": "No se pudo leer {0}",
+  "toast.read_code.error_hint": "Esta imagen está dañada o en un formato que Filee no puede abrir.",
+  "toast.read_code.copy": "Copiar",
+  "toast.read_code.open_link": "Abrir enlace",
+  "toast.read_code.copy_all": "Copiar todo",
+  "toast.read_code.binary": "Datos binarios ({0})"
 }

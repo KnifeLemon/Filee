@@ -120,6 +120,9 @@ zh: Windows 上也可以用快捷键转换已复制的文件或图片（在“�
 zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他文件管理器（Windows，需在设置中开启）
 zh: 手机 HDR 视频转换为 H.264、GIF 或 WebP 时不再发灰（需要带 zscale 的 FFmpeg）。现有预设也会生效，可在视频预设的"视频颜色"中更改
 zh: 封面工具可更换或移除 MP3、M4A 和 FLAC 歌曲的封面图片，同时保持标签、歌词、章节和音频不变
+en: Read QR code is a new palette action that reads QR, Aztec, Data Matrix and PDF417 codes in pictures, with Copy and Open link for safe links
+ko: "QR 코드 읽기" 작업이 그림의 QR, Aztec, Data Matrix, PDF417 코드를 읽고 복사와 안전한 링크 열기를 제공합니다
+zh: 新增“读取二维码”操作，可读取图片中的 QR、Aztec、Data Matrix 和 PDF417 码并复制文本或打开安全链接
 -->
 
 ### New formats
