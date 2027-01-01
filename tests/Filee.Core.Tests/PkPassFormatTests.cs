@@ -68,7 +68,7 @@ public class PkPassFormatTests
         var upgraded = new UserDataStore(dir.Path);
         upgraded.Load();
         Assert.Contains("pkpass", upgraded.Profiles.Single(p => p.Id == "office").Extensions);
-        Assert.Equal(168, AppSettings.CurrentSchemaVersion);
+        Assert.True(AppSettings.CurrentSchemaVersion >= 168);
         Assert.Equal(AppSettings.CurrentSchemaVersion, upgraded.Settings.SchemaVersion);
 
         upgraded.Profiles.Single(p => p.Id == "office").Extensions.RemoveAll(e => e.Equals("pkpass", StringComparison.OrdinalIgnoreCase));

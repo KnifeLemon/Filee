@@ -99,7 +99,7 @@ internal static partial class PkPassValueFormat
             PkPassNumberStyle.SpellOut => SpellOut(value, culture),
             PkPassNumberStyle.Decimal => value.ToString("#,##0.###", culture),
             _ => value.ToString(CultureInfo.InvariantCulture) is var text && text.Contains('.', StringComparison.Ordinal)
-                ? value.ToString("0.###", culture)
+                ? value.ToString("#,##0.###", culture)
                 : value.ToString("N0", culture),
         };
     }

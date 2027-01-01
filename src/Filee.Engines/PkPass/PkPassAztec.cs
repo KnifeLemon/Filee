@@ -3,8 +3,6 @@
 // the bits are stuffed into codewords of 6..12 bits, check words computed over GF(2^b), and the layers laid out in a
 // spiral around the finder and mode message. Full-range symbols get the alternating reference grid.
 
-using System.Collections;
-
 namespace Filee.Engines.PkPass;
 
 /// <summary>Encodes Aztec Code symbols.</summary>

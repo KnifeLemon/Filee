@@ -60,6 +60,17 @@ public class PkPassTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public void Routes_use_the_built_in_pass_engines()
+    {
+        var planner = new RoutePlanner(fx.Converters);
+        foreach (var target in new[] { "pdf", "png", "jpg", "html", "txt", "md" })
+            Assert.Equal("pkpass", planner.Plan("pkpass", target)!.Steps[0].Converter.Id);
+        Assert.Equal("docx-writer", planner.Plan("pkpass", "docx")!.Steps[0].Converter.Id);
+        Assert.Equal("hwpx-writer", planner.Plan("pkpass", "hwpx")!.Steps[0].Converter.Id);
+        Assert.NotNull(planner.Plan("pkpass", "epub"));
+    }
+
+    [Fact]
     public async Task Wallet_pass_converts_to_pdf_images_and_documents_without_optional_engines()
     {
         var input = MakeRichPass();

@@ -18,10 +18,14 @@ internal static class PkPassReader
 
     static PkPassReader() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 
-    /// <summary>Reads <paramref name="path"/>, localizing and formatting for <paramref name="culture"/>.</summary>
+    /// <summary>
+    /// Reads <paramref name="path"/>, localizing for <paramref name="culture"/> (or the app's UI culture by default) and
+    /// formatting dates and numbers for it too (or the computer's regional culture by default).
+    /// </summary>
     public static PkPassFile Read(string path, CultureInfo? culture = null, ILogger? logger = null)
     {
-        culture ??= CultureInfo.CurrentCulture;
+        var formatCulture = culture ?? CultureInfo.CurrentCulture;
+        var localizationCulture = culture ?? (CultureInfo.CurrentUICulture.Name.Length > 0 ? CultureInfo.CurrentUICulture : formatCulture);
         using var package = new PkPassPackage(path);
         var json = package.Read("pass.json", PkPassPackage.MaxPassJsonBytes)
                    ?? throw new InvalidDataException("The file is not an Apple Wallet pass: pass.json is missing.");
@@ -44,7 +48,7 @@ internal static class PkPassReader
                 throw new InvalidDataException("The pass.json is not an Apple Wallet pass: its root is not a JSON object.");
             var (style, styleName, styleObject) = FindStyle(root)
                 ?? throw new InvalidDataException("The pass.json has no pass style (boardingPass, coupon, eventTicket, storeCard or generic).");
-            var (localization, strings) = LoadStrings(package, culture);
+            var (localization, strings) = LoadStrings(package, localizationCulture);
             string L(string? text) => text is null ? "" : strings.TryGetValue(text, out var translated) ? translated : text;
             string? LN(string? text) => text is null ? null : strings.TryGetValue(text, out var translated) ? translated : text;
             var background = PkPassColor.Parse(String(root, "backgroundColor"), PkPassColor.White);
@@ -68,11 +72,11 @@ internal static class PkPassReader
                 BackgroundColor = background,
                 ForegroundColor = foreground,
                 LabelColor = label,
-                HeaderFields = ParseFields(styleObject, "headerFields", L, culture),
-                PrimaryFields = ParseFields(styleObject, "primaryFields", L, culture),
-                SecondaryFields = ParseFields(styleObject, "secondaryFields", L, culture),
-                AuxiliaryFields = [.. ParseFields(styleObject, "auxiliaryFields", L, culture), .. ParseFields(styleObject, "additionalInfoFields", L, culture)],
-                BackFields = ParseFields(styleObject, "backFields", L, culture),
+                HeaderFields = ParseFields(styleObject, "headerFields", L, formatCulture),
+                PrimaryFields = ParseFields(styleObject, "primaryFields", L, formatCulture),
+                SecondaryFields = ParseFields(styleObject, "secondaryFields", L, formatCulture),
+                AuxiliaryFields = [.. ParseFields(styleObject, "auxiliaryFields", L, formatCulture), .. ParseFields(styleObject, "additionalInfoFields", L, formatCulture)],
+                BackFields = ParseFields(styleObject, "backFields", L, formatCulture),
                 Barcodes = barcodes,
                 Nfc = ParseNfc(root, L),
                 RelevantDate = ParseDate(String(root, "relevantDate")),
@@ -118,18 +122,28 @@ internal static class PkPassReader
         }
         if (folders.Count == 0)
             return (null, new Dictionary<string, string>(StringComparer.Ordinal));
-        string? chosenTag = null;
         for (var current = culture; current is not null && current.Name.Length > 0; current = current.Parent)
-        {
             if (folders.TryGetValue(current.Name, out var folder))
-            {
-                chosenTag = current.Name;
-                var bytes = package.Read($"{folder}/pass.strings", PkPassPackage.MaxStringsBytes);
-                var table = bytes is null ? new Dictionary<string, string>(StringComparer.Ordinal) : PkPassStrings.Parse(bytes);
-                return (chosenTag, table);
-            }
+                return (current.Name, ReadTable(package, folder));
+        // Chinese locales often name their folder by script (zh-Hans / zh-Hant) while the system culture says zh-CN or
+        // zh-TW; match the script when no exact or parent tag found.
+        if (culture.TwoLetterISOLanguageName.Equals("zh", StringComparison.OrdinalIgnoreCase))
+        {
+            var traditional = culture.Name.EndsWith("-TW", StringComparison.OrdinalIgnoreCase)
+                || culture.Name.EndsWith("-HK", StringComparison.OrdinalIgnoreCase)
+                || culture.Name.EndsWith("-MO", StringComparison.OrdinalIgnoreCase);
+            string[] tags = traditional ? ["zh-Hant", "zh-TW", "zh-HK"] : ["zh-Hans", "zh-CN", "zh-SG"];
+            foreach (var tag in tags)
+                if (folders.TryGetValue(tag, out var folder))
+                    return (tag, ReadTable(package, folder));
         }
         return (null, new Dictionary<string, string>(StringComparer.Ordinal));
+
+        static IReadOnlyDictionary<string, string> ReadTable(PkPassPackage package, string folder)
+        {
+            var bytes = package.Read($"{folder}/pass.strings", PkPassPackage.MaxStringsBytes);
+            return bytes is null ? new Dictionary<string, string>(StringComparer.Ordinal) : PkPassStrings.Parse(bytes);
+        }
     }
 
     private static IReadOnlyDictionary<string, byte[]> ReadImages(PkPassPackage package, string? localization, ILogger? logger)
