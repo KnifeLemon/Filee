@@ -137,6 +137,12 @@
           <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource general.collect_dropped_hint}" Margin="0,-6,0,0" />
           <ToggleSwitch Content="{DynamicResource general.zip_geo}" ContentTemplate="{StaticResource WrappingToggleLabel}" IsChecked="{Binding ZipGeoResults}" />
           <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource general.zip_geo_hint}" Margin="0,-6,0,0" />
+          <StackPanel>
+            <TextBlock Classes="label" Text="{DynamicResource general.preferred_terminal}" />
+            <TextBox Text="{Binding PreferredTerminal}" PlaceholderText="wt, powershell, gnome-terminal…"
+                     AutomationProperties.Name="{DynamicResource general.preferred_terminal}" />
+            <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource general.preferred_terminal_hint}" Margin="0,2,0,0" />
+          </StackPanel>
         </StackPanel>
       </Grid>
     </Border>

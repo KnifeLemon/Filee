@@ -92,6 +92,7 @@ public partial class ToastWindow : Window
         {
             foreach (var job in _presented) _service.SetToastVisible(job, false);
             _service.ToastJobs.CollectionChanged -= OnJobsChanged;
+            _service.ActionNotices.CollectionChanged -= OnJobsChanged;
         }
         _presented.Clear();
         foreach (var job in _orderedJobs) job.PropertyChanged -= OnJobPropertyChanged;
@@ -99,7 +100,10 @@ public partial class ToastWindow : Window
         if (_folded) SetFolded(false);
         _service = DataContext as ConversionService;
         if (_service is not null)
+        {
             _service.ToastJobs.CollectionChanged += OnJobsChanged;
+            _service.ActionNotices.CollectionChanged += OnJobsChanged;
+        }
         Dispatcher.UIThread.Post(UpdateVisibility);
     }
 
@@ -112,6 +116,7 @@ public partial class ToastWindow : Window
         {
             foreach (var job in _presented) _service.SetToastVisible(job, false);
             _service.ToastJobs.CollectionChanged -= OnJobsChanged;
+            _service.ActionNotices.CollectionChanged -= OnJobsChanged;
         }
         foreach (var job in _orderedJobs) job.PropertyChanged -= OnJobPropertyChanged;
         base.OnClosed(e);
@@ -160,12 +165,13 @@ public partial class ToastWindow : Window
                 job.PropertyChanged += OnJobPropertyChanged;
                 _orderedJobs.Add(job);
             }
-        if (service.ToastJobs.Count > 0 && !IsVisible)
+        var hasContent = service.ToastJobs.Count > 0 || service.ActionNotices.Count > 0;
+        if (hasContent && !IsVisible)
         {
             Show();
             PlaceBottomRight();
         }
-        else if (service.ToastJobs.Count == 0 && IsVisible)
+        else if (!hasContent && IsVisible)
         {
             Hide();
             OnLayoutUpdated(this, EventArgs.Empty);

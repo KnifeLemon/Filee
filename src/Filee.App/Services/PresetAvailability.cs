@@ -4,6 +4,7 @@ using Filee.Core.Conversion;
 using Filee.Core.Formats;
 using Filee.Core.Localization;
 using Filee.Core.Presets;
+using Filee.Core.Settings;
 using Filee.Engines.Media;
 using Filee.Engines.Metadata;
 
@@ -23,20 +24,22 @@ public sealed class PresetAvailability
     private readonly ILocalizer _loc;
     private readonly IReadOnlyList<EnginePackageState> _packages;
     private readonly Func<RoutePlanner> _installedPlanner;
+    private readonly DonutActionService? _actions;
+    private readonly UserDataStore? _store;
 
-    public PresetAvailability(ConverterCatalog catalog, ILocalizer loc, EngineDownloadService downloads)
-        : this(catalog, loc, downloads.Packages) { }
-
-    internal PresetAvailability(ConverterCatalog catalog, ILocalizer loc, IReadOnlyList<EnginePackageState> packages)
-        : this(catalog, loc, packages, catalog.CreatePlanner) { }
+    public PresetAvailability(ConverterCatalog catalog, ILocalizer loc, EngineDownloadService downloads,
+        DonutActionService actions, UserDataStore store)
+        : this(catalog, loc, downloads.Packages, catalog.CreatePlanner, actions, store) { }
 
     internal PresetAvailability(ConverterCatalog catalog, ILocalizer loc, IReadOnlyList<EnginePackageState> packages,
-        Func<RoutePlanner> installedPlanner)
+        Func<RoutePlanner>? installedPlanner = null, DonutActionService? actions = null, UserDataStore? store = null)
     {
         _catalog = catalog;
         _loc = loc;
         _packages = packages;
-        _installedPlanner = installedPlanner;
+        _installedPlanner = installedPlanner ?? catalog.CreatePlanner;
+        _actions = actions;
+        _store = store;
     }
 
     private static readonly HashSet<string> WritableSingleFrameRasterFormats =
@@ -158,6 +161,14 @@ public sealed class PresetAvailability
         Func<RoutePlanner> installedPlanner, Func<Func<RoutePlanner, bool>, EnginePackageState?> packageEnabling,
         IReadOnlyList<string>? filePaths = null, IReadOnlySet<string>? folders = null)
     {
+        // No-conversion actions (#857): their availability depends on the OS and the dropped files, not on formats.
+        if (preset.IsAction)
+        {
+            if (_actions is null)
+                return new(PresetUse.Usable, null);
+            var reason = _actions.UnavailableReason(preset, filePaths ?? [], _store?.Settings.PreferredTerminal);
+            return reason is null ? new(PresetUse.Usable, null) : new(PresetUse.Unusable, _loc[reason]);
+        }
         if (preset.IsCopyToFolder)
             return new(PresetUse.Usable, null);
         // A custom upscaling model (#1869) that isn't added on this computer, or whose files are gone.

@@ -62,6 +62,7 @@ public sealed partial class GeneralPageViewModel : ObservableObject, IDisposable
         _allowLocalNetwork = store.Settings.BrowserDrops.AllowLocalNetwork;
         _proxy = store.Settings.Proxy ?? "";
         _zipGeoResults = store.Settings.ZipGeoResults;
+        _preferredTerminal = store.Settings.PreferredTerminal;
         var imageParallelism = AppSettings.NormalizeImageParallelism(store.Settings.ImageParallelism);
         ImageParallelismChoices = AppSettings.ImageParallelismChoices(Environment.ProcessorCount, imageParallelism)
             .Select(v => new Choice<int>(v, v == 0 ? loc["general.image_parallelism_auto"] : v.ToString(CultureInfo.InvariantCulture)))
@@ -118,6 +119,12 @@ public sealed partial class GeneralPageViewModel : ObservableObject, IDisposable
 
     [ObservableProperty] private bool _collectDroppedFiles;
     [ObservableProperty] private bool _zipGeoResults;
+
+    /// <summary>Terminal program for the "Open in Terminal" donut action; blank uses the platform's choice.</summary>
+    [ObservableProperty] private string _preferredTerminal;
+
+    partial void OnPreferredTerminalChanged(string value) =>
+        Save(s => s.PreferredTerminal = value.Trim());
 
     /// <summary>Choices for how many ImageMagick picture conversions run at once (0 = Auto).</summary>
     public IReadOnlyList<Choice<int>> ImageParallelismChoices { get; }

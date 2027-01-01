@@ -58,9 +58,10 @@
             <TextBlock Classes="label" Text="{DynamicResource presets.copy_action}" IsVisible="{Binding IsCopyToFolder}" />
             <ComboBox x:Name="CopyActionBox" ItemsSource="{Binding CopyActions}" SelectedItem="{Binding CopyAction}" IsVisible="{Binding IsCopyToFolder}"
                       HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.copy_action}" />
+            <TextBlock Classes="caption" Text="{DynamicResource presets.action_hint}" TextWrapping="Wrap" IsVisible="{Binding IsAction}" />
             <ComboBox x:Name="TargetBox" Classes="targets" ItemsSource="{Binding Targets}" SelectedItem="{Binding TargetSelection}"
                       PlaceholderText="{Binding HiddenTarget}"
-                      IsEnabled="{Binding CanChangeTarget}" IsVisible="{Binding !IsCopyToFolder}"
+                      IsEnabled="{Binding CanChangeTarget}" IsVisible="{Binding ShowConversionOutput}"
                       HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" MaxDropDownHeight="420" AutomationProperties.Name="{DynamicResource presets.target}">
               <ComboBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:IChoice">
@@ -76,6 +77,8 @@
       </v:SliceLabelFieldsView.TargetContent>
     </v:SliceLabelFieldsView>
 
+    <!-- A donut action has no conversion options: only its label and icon are editable (#857). -->
+    <StackPanel Spacing="14" IsVisible="{Binding !IsAction}">
     <!-- Live / Motion Photo of a video (JPG, HEIC): the kind on a row of its own, so its names are never cut off -->
     <Border x:Name="LivePhotoCard" Classes="card" IsVisible="{Binding ShowLivePhotoChoice}" Padding="14">
       <StackPanel Spacing="10">
@@ -1226,5 +1229,6 @@
         </StackPanel>
       </StackPanel>
     </Border>
+    </StackPanel>
   </StackPanel>
 </UserControl>

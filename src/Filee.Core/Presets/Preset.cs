@@ -25,6 +25,13 @@ public enum PresetKind
 
     /// <summary>Copies files and folders byte for byte to a chosen destination.</summary>
     CopyToFolder,
+
+    /// <summary>
+    /// Runs a built-in action on the dropped files without making a converted file (#857): AirDrop / Share, Copy path,
+    /// Open in Terminal. Like a tool, never offered where a conversion is picked; users place it on a back face or in a
+    /// group from the toolbar editor's palette.
+    /// </summary>
+    Action,
 }
 
 /// <summary>
@@ -372,14 +379,30 @@ public sealed class Preset
     [JsonIgnore]
     public bool StacksBands => Image.RasterBands == RasterBands.Stack && TargetFormat == "tiff";
 
-    /// <summary>True for a <see cref="PresetKind.Tool"/>.</summary>
+    /// <summary>True for a <see cref="PresetKind.Tool"/>, a folder copy or a donut action: none is a plain conversion.</summary>
     [JsonIgnore]
-    public bool IsTool => Kind is PresetKind.Tool or PresetKind.CopyToFolder;
+    public bool IsTool => Kind is PresetKind.Tool or PresetKind.CopyToFolder or PresetKind.Action;
 
     [JsonIgnore]
     public bool IsCopyToFolder => Kind == PresetKind.CopyToFolder;
 
+    /// <summary>True for a built-in no-conversion action (#857).</summary>
+    [JsonIgnore]
+    public bool IsAction => Kind == PresetKind.Action;
+
     public const string CopyTarget = "copy-to-folder";
+
+    /// <summary><see cref="TargetFormat"/> of an action: no format at all, like <see cref="GroupTarget"/>.</summary>
+    public const string ActionTarget = "donut-action";
+
+    /// <summary>Built-in "AirDrop / Share" action (#857), macOS only.</summary>
+    public const string AirDropShareId = "action-airdrop-share";
+
+    /// <summary>Built-in "Copy path" action (#857), on every platform.</summary>
+    public const string CopyPathId = "action-copy-path";
+
+    /// <summary>Built-in "Open in Terminal" action (#857).</summary>
+    public const string OpenTerminalId = "action-open-terminal";
 
     /// <summary><see cref="Tool"/> of the interactive crop (also a tool saved without one, from before clips).</summary>
     public const string CropTool = "crop";

@@ -171,6 +171,8 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         ];
         if (preset.IsCopyToFolder)
             Targets = [new Choice<string>(Preset.CopyTarget, loc["presets.copy_to_folder"])];
+        if (preset.IsAction)
+            Targets = [new Choice<string>(Preset.ActionTarget, loc["presets.action"])];
         ResizeModes = Enum.GetValues<ResizeMode>().Select(v => new Choice<ResizeMode>(v, loc[$"presets.resize.{v}"])).ToList();
         ResizeFilters = Enum.GetValues<ResizeFilter>().Select(v => new Choice<ResizeFilter>(v, loc[$"presets.resize_filter.{v}"])).ToList();
         Rotations = Enum.GetValues<ImageRotation>().Select(v => new Choice<ImageRotation>(v, loc[$"presets.rotation.{v}"])).ToList();
@@ -502,11 +504,12 @@ public sealed partial class PresetEditorViewModel : ObservableObject
 
     public string PresetId => _original.Id;
     public bool IsCopyToFolder => _original.IsCopyToFolder;
-    public bool ShowConversionOutput => !IsCopyToFolder;
+    public bool ShowConversionOutput => !IsCopyToFolder && !IsAction;
     public string? DestinationError => IsCopyToFolder && Location.Value is not null && !BrowserSaveFolder && string.IsNullOrWhiteSpace(CustomFolder)
         ? _loc["presets.copy_choose_folder"] : null;
 
     public bool IsTool => _original.IsTool;
+    public bool IsAction => _original.IsAction;
     public bool CanChangeTarget => !IsTool;
     /// <summary>Folder actions only offer directory-capable targets and preserve the source directory.</summary>
     public bool FolderInput { get; }
@@ -1765,6 +1768,9 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         if (_original.NameKey is null || Name.Trim() != _loc.DisplayName(_original))
             _original.Name = Name.Trim();
         Labels.Apply(_original);
+        // A donut action has no conversion options: only its label and icon can be edited (#857).
+        if (IsAction)
+            return true;
 
         _original.TargetFormat = TargetId;
         var image = _original.Image;

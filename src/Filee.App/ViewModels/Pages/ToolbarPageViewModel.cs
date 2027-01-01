@@ -52,7 +52,7 @@ public sealed partial class ProfileItemViewModel(ToolbarProfile profile, ILocali
 }
 
 /// <summary>A preset chip in the "available presets" palette.</summary>
-public enum PaletteTab { All, Image, Document, Media, Edit, Model3DCad, Map, Archive, Font }
+public enum PaletteTab { All, Image, Document, Media, Edit, Actions, Model3DCad, Map, Archive, Font }
 
 public sealed record PaletteTabItem(PaletteTab Id, string Label);
 
@@ -76,6 +76,7 @@ public sealed partial class ToolbarPageViewModel : ObservableObject, IDisposable
             FormatCategory.Ebook, FormatCategory.Data]),
         (PaletteTab.Media, "toolbar.tab.media", [FormatCategory.Video, FormatCategory.Audio, FormatCategory.Subtitle]),
         (PaletteTab.Edit, "toolbar.tab.edit", []),
+        (PaletteTab.Actions, "toolbar.tab.actions", []),
         (PaletteTab.Model3DCad, "toolbar.tab.model3d_cad", [FormatCategory.Model3D, FormatCategory.Cad]),
         (PaletteTab.Map, "format.category.Geo", [FormatCategory.Geo]),
         (PaletteTab.Archive, "format.category.Archive", [FormatCategory.Archive]),
@@ -229,6 +230,8 @@ public sealed partial class ToolbarPageViewModel : ObservableObject, IDisposable
 
     internal static PaletteTab TabOf(Preset preset)
     {
+        if (preset.IsAction)
+            return PaletteTab.Actions;
         if (preset.IsTool || preset.TargetFormat == BuiltInData.SameAsSource)
             return PaletteTab.Edit;
         if (string.Equals(preset.FieldId, "geo", StringComparison.OrdinalIgnoreCase))
@@ -782,18 +785,21 @@ public sealed partial class ToolbarPageViewModel : ObservableObject, IDisposable
     /// </summary>
     public bool Insert(string presetId, int index)
     {
-        if (BelongsOnBack(_store.FindPreset(presetId)))
+        var moving = _store.FindPreset(presetId);
+        if (BelongsOnBack(moving))
         {
-            // Copy to folder goes on a back face only, and so does a group holding one: a group open in the editor may
-            // be on a front face too, of this donut or another one.
+            // Copy to folder and donut actions go on a back face only, and so does a group holding one: a group open in
+            // the editor may be on a front face too, of this donut or another one.
+            var action = moving?.IsAction == true || moving?.IsGroup == true
+                && moving.SubPresetIds.Any(id => _store.FindPreset(id)?.IsAction == true);
             if (OpenGroup is { } group && _store.Profiles.Any(p => p.PresetIds.Contains(group.Id)))
             {
-                Message = _loc["group.copy_front"];
+                Message = _loc[action ? "group.actions_front" : "group.copy_front"];
                 return false;
             }
             if (OpenGroup is null && !EditingBack)
             {
-                Message = _loc["presets.copy_back"];
+                Message = _loc[action ? "presets.actions_back" : "presets.copy_back"];
                 return false;
             }
         }
@@ -881,8 +887,9 @@ public sealed partial class ToolbarPageViewModel : ObservableObject, IDisposable
         Commit();
     }
 
-    private bool BelongsOnBack(Preset? preset) => preset is not null && (preset.IsCopyToFolder
-        || preset.IsGroup && preset.SubPresetIds.Any(id => _store.FindPreset(id)?.IsCopyToFolder == true));
+    private bool BelongsOnBack(Preset? preset) => preset is not null && (preset.IsCopyToFolder || preset.IsAction
+        || preset.IsGroup && preset.SubPresetIds.Any(id => _store.FindPreset(id) is { } child
+            && (child.IsCopyToFolder || child.IsAction)));
 
     [RelayCommand]
     private async Task NewFolderCopy()
@@ -1314,5 +1321,6 @@ public sealed partial class ToolbarPageViewModel : ObservableObject, IDisposable
     private string? Caption(Preset p) =>
         p.IsGroup ? _loc.Format("donut.group_caption", p.SubPresetIds.Count)
         : p.IsCopyToFolder ? _loc[p.Output.MoveInsteadOfCopy ? "presets.move_to_folder" : "presets.copy_to_folder"]
+        : p.IsAction ? null
         : p.TargetFormat == BuiltInData.SameAsSource ? _loc["donut.same_format"] : FormatLabels.NameOf(_loc, p.TargetFormat);
 }

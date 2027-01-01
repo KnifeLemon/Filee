@@ -214,7 +214,7 @@ public sealed class DonutSettings
 public sealed class AppSettings
 {
     /// <summary>Current schema version. Increase when the format changes and add a migration.</summary>
-    public const int CurrentSchemaVersion = 167;
+    public const int CurrentSchemaVersion = 168;
 
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
 
@@ -404,6 +404,13 @@ public sealed class AppSettings
     /// page breaks as Excel prints them.
     /// </summary>
     public bool LibreOfficeForSheets { get; set; }
+
+    /// <summary>
+    /// Terminal program for the "Open in Terminal" donut action (#857): an executable name on PATH or a full path,
+    /// with no arguments. Blank uses the platform's own choice (Windows Terminal or PowerShell, Terminal on macOS, the
+    /// first common terminal on Linux). Missing in older settings, which reads as blank, so it needs no schema step.
+    /// </summary>
+    public string PreferredTerminal { get; set; } = "";
 
     /// <summary>Every conversion keeps the created and modified dates of the original, whatever the preset says.</summary>
     public bool KeepFileDates { get; set; }
