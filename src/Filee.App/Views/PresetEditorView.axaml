@@ -58,9 +58,11 @@
             <TextBlock Classes="label" Text="{DynamicResource presets.copy_action}" IsVisible="{Binding IsCopyToFolder}" />
             <ComboBox x:Name="CopyActionBox" ItemsSource="{Binding CopyActions}" SelectedItem="{Binding CopyAction}" IsVisible="{Binding IsCopyToFolder}"
                       HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource presets.copy_action}" />
+            <TextBlock Classes="caption" Text="{DynamicResource presets.action_hint}" TextWrapping="Wrap"
+                       IsVisible="{Binding IsAction}" />
             <ComboBox x:Name="TargetBox" Classes="targets" ItemsSource="{Binding Targets}" SelectedItem="{Binding TargetSelection}"
                       PlaceholderText="{Binding HiddenTarget}"
-                      IsEnabled="{Binding CanChangeTarget}" IsVisible="{Binding !IsCopyToFolder}"
+                      IsEnabled="{Binding CanChangeTarget}" IsVisible="{Binding ShowConversionOutput}"
                       HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" MaxDropDownHeight="420" AutomationProperties.Name="{DynamicResource presets.target}">
               <ComboBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:IChoice">
@@ -1174,7 +1176,7 @@
     <TextBlock Text="{Binding CopyHint}" IsVisible="{Binding IsCopyToFolder}" TextWrapping="Wrap" />
 
     <!-- Output -->
-    <Border Classes="card" Padding="14">
+    <Border Classes="card" Padding="14" IsVisible="{Binding !IsAction}">
       <StackPanel Spacing="10">
         <TextBlock Classes="h2" Text="{DynamicResource presets.group.output}" />
         <Grid ColumnDefinitions="*,12,*">

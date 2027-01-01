@@ -484,10 +484,11 @@ public sealed partial class RadialViewModel(UserDataStore store, ILocalizer loc,
                 Label = caption ? loc.DonutName(p) : loc.RingName(p),
                 Caption = !caption ? null
                     : p.IsCopyToFolder ? loc[p.Output.MoveInsteadOfCopy ? "presets.move_to_folder" : "presets.copy_to_folder"]
+                    : p.IsAction ? loc["clipboard_image.caption"]
                     : p.TargetFormat == BuiltInData.SameAsSource
                         ? string.Join("/", formats.Select(f => f.DisplayName).Take(2))
                         : FormatLabels.NameOf(loc, p.TargetFormat),
-                KeepsCaption = p.IsCopyToFolder,
+                KeepsCaption = p.IsCopyToFolder || p.IsAction,
                 IsEnabled = reason is null,
                 DisabledReason = reason,
                 FullName = loc.DisplayName(p),

@@ -215,5 +215,6 @@ internal static partial class SliceIcons
         ["tool-cover-art"] = "album",
         ["pdf-nup"] = "book-open-variant",
         ["crop-video"] = "crop-landscape",
+        ["action-copy-image"] = "content-copy",
     };
 }

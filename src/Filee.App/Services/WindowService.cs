@@ -37,6 +37,7 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     private EngineUpdateNoticeWindow? _engineNotice;
     private FeedbackNoticeWindow? _feedbackNotice;
     private FormatRequestNoticeWindow? _formatRequestNotice;
+    private ActionNoticeWindow? _actionNotice;
     private WhatsNewWindow? _whatsNew;
     private FileeConnectQrWindow? _connectQrWindow;
     private FileeConnectWindow? _connectWindow;
@@ -1677,6 +1678,36 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         };
         _formatRequestNotice = notice;
         notice.Show();
+    }
+
+    /// <summary>
+    /// Shows the brief status card for a no-output action such as "Copy image" (#1597), above any conversion toast
+    /// or other bottom-right notice that is showing now.
+    /// </summary>
+    public void ShowActionNotice(string message, bool isError = false)
+    {
+        _actionNotice?.Close();
+        var notice = new ActionNoticeWindow(message, isError)
+        {
+            BottomOffset = BottomRightNoticeOffset(),
+        };
+        PrepareWindow(notice);
+        notice.Closed += (_, _) =>
+        {
+            if (_actionNotice == notice)
+                _actionNotice = null;
+        };
+        _actionNotice = notice;
+        notice.Show();
+    }
+
+    private int BottomRightNoticeOffset()
+    {
+        var offset = 0;
+        foreach (var window in new Window?[] { _formatRequestNotice, _engineNotice, _feedbackNotice, _updateNotice, _toast })
+            if (window is { IsVisible: true })
+                offset += (int)Math.Ceiling(window.Bounds.Height) + 12;
+        return offset;
     }
 
     /// <summary>Opens the preset popup. Returns true when the user saved (the preset object was updated).</summary>

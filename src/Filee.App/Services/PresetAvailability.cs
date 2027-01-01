@@ -4,6 +4,7 @@ using Filee.Core.Conversion;
 using Filee.Core.Formats;
 using Filee.Core.Localization;
 using Filee.Core.Presets;
+using Filee.Engines.Magick;
 using Filee.Engines.Media;
 using Filee.Engines.Metadata;
 
@@ -160,6 +161,11 @@ public sealed class PresetAvailability
     {
         if (preset.IsCopyToFolder)
             return new(PresetUse.Usable, null);
+        // "Copy image" reads every picture format the image engine opens; other files can't be pasted as a picture.
+        if (preset.IsAction)
+            return preset.IsCopyImageAction && formats.Any(f => ImageEncoder.Sources.Contains(f.Id))
+                ? new(PresetUse.Usable, null)
+                : new(PresetUse.Unusable, _loc["error.images_only"]);
         // A custom upscaling model (#1869) that isn't added on this computer, or whose files are gone.
         if (preset.Upscale.Enabled && !Filee.Engines.Upscale.UpscaleModels.IsUsable(preset.Upscale.Model))
             return new(PresetUse.Unusable, _loc["error.upscale_model_missing"]);
