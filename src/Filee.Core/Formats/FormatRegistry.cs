@@ -275,6 +275,13 @@ public static class FormatRegistry
             ["txt", "log", "cxlog", "py", "pac", "bat", "cmd", "command", "lua", "css", "ps1", "sql", "ahk", "ini", "rsc",
              "c", "h", "cpp", "cc", "cxx", "hpp", "hh", "hxx", "cs", "dart", "hql", "dbml", "java", "ino", "pde", "jsp",
              "jsx", "tsx", "vbs", "patch", "diff", "xsr"]),
+        // VBA class modules and standard modules (#2704): exported by the VBE of Excel, Access and Visual Basic 6, read
+        // as plain source text and never run or compiled. A .cls that is a LaTeX class file (ClassModuleSniff) is
+        // detected as LaTeX instead.
+        new("vba", "VBA module", FormatCategory.Text, ["cls", "bas"], Writable: false),
+        // Output targets that save text as a VBA standard module or class module (.bas, .cls).
+        new("bas", "BAS (VBA module)", FormatCategory.Text, ["bas"], Writable: true, Readable: false),
+        new("cls", "CLS (VBA class module)", FormatCategory.Text, ["cls"], Writable: true, Readable: false),
         new("md", "Markdown", FormatCategory.Text, ["md", "markdown"]),
         new("html", "HTML", FormatCategory.Text, ["html", "htm", "xhtml"]),
         // A web page saved with its pictures in one MIME file (Chrome, Edge, Word); read as the page it holds.
@@ -650,6 +657,24 @@ public static class FormatRegistry
     public static FileFormat? Detect(string path)
     {
         var extension = ExtensionOf(path);
+        // .cls is shared by VBA class modules and LaTeX class files: the content decides (#2704).
+        if (string.Equals(extension, "cls", StringComparison.OrdinalIgnoreCase) && File.Exists(path))
+        {
+            try
+            {
+                var info = new FileInfo(path);
+                if (info.Length is > 0 and <= 32 * 1024 * 1024)
+                {
+                    var head = new byte[Math.Min(info.Length, 64 * 1024)];
+                    using var stream = File.OpenRead(path);
+                    stream.ReadExactly(head, 0, head.Length);
+                    if (ClassModuleSniff.IsLatexClass(head))
+                        return ById.GetValueOrDefault("tex");
+                }
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
         if (EmbroiderySniff.IsSharedExtension(extension))
         {
             if (File.Exists(path))
