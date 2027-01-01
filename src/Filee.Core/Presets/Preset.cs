@@ -329,6 +329,14 @@ public sealed class Preset
         Media.PictureAudioVideo && MediaOptions.PictureAudioVideoTargets.Contains(TargetFormat);
 
     /// <summary>
+    /// True for "Add subtitles to video" (#2563): exactly one video and one or more external subtitle files become one
+    /// video with the subtitles as tracks, or burned into the picture (<see cref="MediaOptions.AddSubtitles"/>).
+    /// </summary>
+    [JsonIgnore]
+    public bool AddsSubtitlesToVideo =>
+        Media.AddSubtitles && MediaOptions.AddSubtitlesTargets.Contains(TargetFormat);
+
+    /// <summary>
     /// True for "Merge images": every dropped picture goes, in order, into one image (<see cref="ImageOptions.JoinIntoOne"/>)
     /// of a picture format, or of the first picture's format for <see cref="BuiltInData.SameAsSource"/>.
     /// </summary>
@@ -522,6 +530,7 @@ public sealed class Preset
     /// </summary>
     public bool SplitsVideoOf(string sourceFormat) =>
         Media.Splits && !CutsClipOf(sourceFormat) && !CropsVideo && !JoinsIntoOneMedia && !EncodesFrameSequence && !CombinesPictureAndAudio
+        && !AddsSubtitlesToVideo
         && Formats.FormatRegistry.FindById(TargetFormat)?.Category == Formats.FormatCategory.Video
         && Formats.FormatRegistry.FindById(sourceFormat)?.Category == Formats.FormatCategory.Video;
 
@@ -2250,6 +2259,22 @@ public sealed class MediaOptions
     public bool PictureAudioVideo { get; set; }
 
     /// <summary>
+    /// Video targets that can carry external subtitle tracks: MP4, M4V, MOV, MKV and WebM (the containers FFmpeg
+    /// writes timed text into). Burning subtitles into the picture also writes one of these targets.
+    /// </summary>
+    public static readonly IReadOnlyList<string> AddSubtitlesTargets = ["mp4", "m4v", "mov", "mkv", "webm"];
+
+    /// <summary>
+    /// Video target (<see cref="AddSubtitlesTargets"/>): exactly one video and one or more external subtitle files are
+    /// combined into one video holding the subtitles as a soft track, or burned into the picture when
+    /// <see cref="BurnSubtitles"/> is on (#2563).
+    /// </summary>
+    public bool AddSubtitles { get; set; }
+
+    /// <summary>With <see cref="AddSubtitles"/>: encode the subtitle into the picture instead of adding a soft track.</summary>
+    public bool BurnSubtitles { get; set; }
+
+    /// <summary>
     /// Video target (<see cref="FrameSequenceTargets"/>): dropped numbered images are grouped into sequences by folder,
     /// prefix and extension, sorted numerically, and encoded into one video per sequence at
     /// <see cref="SequenceFrameRate"/> frames per second (#2033).
@@ -2356,6 +2381,7 @@ public sealed class MediaOptions
         || TurnUpright
         || HdrVideo == HdrVideo.AlwaysSdr
         || RemoveMetadata
+        || AddSubtitles
         || Splits
         || Clip is { Parts.Count: > 0 };
 

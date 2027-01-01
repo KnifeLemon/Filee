@@ -38,6 +38,9 @@ public static class BuiltInData
     /// <summary>The "Picture + audio to video" preset (#2562): one picture and one audio file into one video.</summary>
     public const string PictureAudioVideoId = "picture-audio-video";
 
+    /// <summary>The "Add subtitles to video" preset (#2563): one video and its subtitle files into one video.</summary>
+    public const string AddSubtitlesId = "add-subtitles";
+
     /// <summary>The "Sign PDF" tool (#2290): drawn, typed or photographed signatures put on a copy of a PDF.</summary>
     public const string PdfSignId = "tool-pdf-sign";
 
@@ -200,6 +203,7 @@ public static class BuiltInData
         .. MediaToolPresets(),
         .. FrameSequencePresets(),
         .. PictureAudioVideoPresets(),
+        .. AddSubtitlesPresets(),
         .. MergeImagesPresets(),
         new() { Id = "to-docx", Name = "DOCX", TargetFormat = "docx" },
         new() { Id = "to-hwpx", Name = "HWPX", TargetFormat = "hwpx" },
@@ -628,6 +632,21 @@ public static class BuiltInData
         {
             Id = PictureAudioVideoId, NameKey = "preset.picture_audio_video", TargetFormat = "mp4",
             Media = { PictureAudioVideo = true },
+        },
+    ];
+
+    /// <summary>
+    /// "Add subtitles to video" (#2563, added in settings schema 168): one video and its external subtitle files
+    /// (SRT, ASS/SSA, WebVTT, ...) into one MP4 with a soft subtitle track; the preset editor can burn them into the
+    /// picture instead. On the front of the mixed donut for new installs; existing libraries receive it in the palette
+    /// only.
+    /// </summary>
+    public static List<Preset> AddSubtitlesPresets() =>
+    [
+        new()
+        {
+            Id = AddSubtitlesId, NameKey = "preset.add_subtitles", TargetFormat = "mp4",
+            Media = { AddSubtitles = true }, Output = { FileNamePattern = "{name}_subtitled" },
         },
     ];
 
@@ -1092,7 +1111,7 @@ public static class BuiltInData
                 "data" => (["to-json", "to-yaml", "to-xml", "to-csv", "to-xlsx"], ["to-ods", "to-html", "to-md", "zip-all"]),
                 "models" => (["to-glb", "to-stl", "to-obj", "to-3mf", "to-png"], ["zip-all"]),
                 "geo" => (["to-geojson", "to-shp", "to-kml", "to-csv", "to-gpx"], ["zip-all"]),
-                "mixed" => (["to-pdf", "merge-pdf", "zip-all", "to-png", "to-txt", PictureAudioVideoId], ["to-jpg", "to-docx"]),
+                "mixed" => (["to-pdf", "merge-pdf", "zip-all", "to-png", "to-txt", PictureAudioVideoId, AddSubtitlesId], ["to-jpg", "to-docx"]),
                 _ => throw new InvalidOperationException(
                     $"The donut \"{profile.Id}\" of ProfilesSchema58() has no new-install layout here. " +
                     "A donut added later goes into CreateProfiles(), not into ProfilesSchema58()."),

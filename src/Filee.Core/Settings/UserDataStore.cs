@@ -1691,6 +1691,10 @@ internal static class SettingsMigrations
                 .ToList();
             changed |= LearnExtensions(profiles, out _, embroideryExtensions);
         }
+        // v168: "Add subtitles to video" (#2563), after "Picture + audio to video" as in a new library; in the palette
+        //       only, the user's donuts stay as they are.
+        if (from < 168 && presets.All(p => p.Id != BuiltInData.AddSubtitlesId))
+            changed |= AddLikeNewLibrary(presets, BuiltInData.AddSubtitlesId);
         return changed;
     }
 
