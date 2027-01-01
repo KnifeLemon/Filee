@@ -180,6 +180,9 @@ public static class FormatRegistry
         // draw.io (diagrams.net) XML diagrams (#1220), plain or deflate-compressed: read by Filee itself and drawn as
         // SVG (then PNG, PDF and other images from there).
         new("drawio", "draw.io diagram", FormatCategory.Vector, ["drawio", "dio"], Writable: false),
+        // Mermaid text diagrams (#1309, #2206): laid out by Filee itself and drawn as SVG (then PDF, PNG, … from there),
+        // and as a picture in documents. Also used for fenced mermaid blocks in Markdown.
+        new("mermaid", "Mermaid diagram", FormatCategory.Vector, ["mermaid"], Writable: false),
         new("fodg", "FODG", FormatCategory.Vector, ["fodg"], Writable: false),
 
         // PDF
