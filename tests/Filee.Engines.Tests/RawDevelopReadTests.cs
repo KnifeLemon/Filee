@@ -81,6 +81,16 @@ public sealed class RawDevelopReadTests(EngineFixture fx) : IClassFixture<Engine
         Assert.Equal(before[0].GetPixels().ToByteArray(PixelMapping.RGB)!, ReadRgb(dng, "raw", Preset()));
     }
 
+    [Theory]
+    [InlineData(200, 0, 20)] // a dark frame (#1890): noise of 0.3 % of the sensor's range stays nearly black
+    [InlineData(2000, 100, 255)] // a flat picture five stops too dark is brightened as before
+    public void A_dark_frame_stays_dark_and_a_dark_photo_is_brightened(int brightest, int from, int to)
+    {
+        var path = Path.Combine(fx.NewFolder(), "dark.dng");
+        File.WriteAllBytes(path, GraphicsBuilders.NoiseDng(60, 40, brightest));
+        Assert.InRange(ReadRgb(path, "raw", Preset()).Average(v => (double)v), from, to);
+    }
+
     private string BayerDng()
     {
         var path = Path.Combine(fx.NewFolder(), "sensor.dng");

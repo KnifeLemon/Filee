@@ -184,6 +184,19 @@ internal static class GraphicsBuilders
     public static byte[] BayerDng(int width, int height) => Dng(width, height, 1, camera: null, bayer: true);
 
     /// <summary>
+    /// <see cref="LinearDng"/> of random samples from 0 to <paramref name="brightest"/> (of 65535): a dark frame's noise
+    /// when that is low.
+    /// </summary>
+    public static byte[] NoiseDng(int width, int height, int brightest)
+    {
+        var random = new Random(1890);
+        var pixels = new byte[width * height * 6];
+        for (var i = 0; i < pixels.Length; i += 2)
+            BinaryPrimitives.WriteUInt16LittleEndian(pixels.AsSpan(i), (ushort)random.Next(brightest + 1));
+        return Dng(width, height, 1, camera: null, samples: pixels);
+    }
+
+    /// <summary>
     /// <see cref="LinearDng"/> as a camera writes it: with an EXIF directory (exposure 10/13 s, f/6.3, ISO 100, 85 mm,
     /// lens, date, a maker note and a wrong picture size), GPS (45° 30' N, 73° 34' W), artist and copyright, XMP
     /// (rating 3), and a JPEG <paramref name="thumbnail"/> in IFD1 and again in a sub-directory of IFD1 (as Samsung's
@@ -193,9 +206,9 @@ internal static class GraphicsBuilders
         Dng(width, height, orientation, (thumbnail, description));
 
     private static byte[] Dng(int width, int height, ushort orientation, (byte[] Thumbnail, string? Description)? camera,
-        bool bayer = false)
+        bool bayer = false, byte[]? samples = null)
     {
-        var pixels = bayer ? WarmBayerPixels(width, height) : RedBluePixels(width, height);
+        var pixels = samples ?? (bayer ? WarmBayerPixels(width, height) : RedBluePixels(width, height));
         // XYZ → camera: the camera is linear sRGB, so this is the XYZ → linear sRGB matrix.
         int[] colorMatrix = [32406, -15372, -4986, -9689, 18758, 415, 557, -2040, 10570];
         var ifd0 = new List<(ushort Tag, ushort Type, uint Count, byte[] Value)>

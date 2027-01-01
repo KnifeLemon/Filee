@@ -180,6 +180,11 @@ internal static class ImageReader
         try
         {
             images.Read(path, settings);
+            if (RawDarkFrame.MayBe(images[0]) && RawDarkFrame.TryRead(path, settings) is { } dark)
+            {
+                images.Dispose();
+                images = dark;
+            }
             RawTone.ToSrgb(images);
             foreach (var image in images)
                 RawDevelop.Apply(image, raw, cancellationToken: cancellationToken);
