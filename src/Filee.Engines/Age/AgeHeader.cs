@@ -245,8 +245,6 @@ internal sealed class AgeHeader
         text.Append(ArmorBegin).Append('\n');
         for (var i = 0; i < body.Length; i += ColumnsPerLine)
             text.Append(body, i, Math.Min(ColumnsPerLine, body.Length - i)).Append('\n');
-        if (body.Length % ColumnsPerLine == 0)
-            text.Append('\n');
         text.Append(ArmorEnd).Append('\n');
         return Encoding.ASCII.GetBytes(text.ToString());
     }

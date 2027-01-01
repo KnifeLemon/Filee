@@ -80,7 +80,8 @@ public sealed class AgeConverter : IConverter, IPassphraseEnvelopeOpener
                         return Array.Empty<string>();
                     staging = TemporaryBeside(output);
                     DecryptFile(step.InputPath, staging, passphrase, progress, cancellationToken);
-                    File.Move(staging, output, overwrite: false);
+                    // The allocator only hands out an existing path when "Overwrite" was chosen.
+                    File.Move(staging, output, overwrite: true);
                     staging = null;
                     progress?.Report(1);
                     return [output];
@@ -95,7 +96,7 @@ public sealed class AgeConverter : IConverter, IPassphraseEnvelopeOpener
                     return Array.Empty<string>();
                 staging = TemporaryBeside(encrypted);
                 EncryptFile(step.InputPath, staging, passphrase, progress, cancellationToken);
-                File.Move(staging, encrypted, overwrite: false);
+                File.Move(staging, encrypted, overwrite: true);
                 staging = null;
                 progress?.Report(1);
                 return [encrypted];
