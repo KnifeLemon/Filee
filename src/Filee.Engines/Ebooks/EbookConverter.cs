@@ -1,7 +1,7 @@
 // Built-in e-book conversions, no external program: EPUB, MOBI / AZW / AZW3 / PRC, FB2, HTMLZ and TXTZ are read into
 // the HWPX document model and written as EPUB, HWPX (→ PDF / images through rhwp and PDFium), TXT, HTML, Markdown,
-// FB2, HTMLZ or TXTZ; HTML, Markdown, TXT and DOCX become e-books too. Comics (CBZ / CBR / CB7 / CBT / CBC) become
-// PDF, fixed-layout EPUB or CBZ, PDF becomes CBZ, and AZW4 (Print Replica) gives back its PDF. A ZIP or RAR of
+// FB2, HTMLZ or TXTZ; HTML, Markdown, TXT, DOCX and HWPX become e-books too. Comics (CBZ / CBR / CB7 / CBT / CBC)
+// become PDF, fixed-layout EPUB or CBZ, PDF becomes CBZ, and AZW4 (Print Replica) gives back its PDF. A ZIP or RAR of
 // pictures is copied as it is under the comic name, CBZ or CBR (#1482). EPUB ↔ KEPUB (Kobo) adds or removes Kobo's
 // sentence markup and keeps the rest of the book as it is.
 // Formats only calibre reads or writes (LIT, LRF, PDB, MOBI / AZW3 output, ...) are in CalibreConverter.
@@ -26,7 +26,7 @@ public sealed class EbookConverter : IConverter
     private static readonly string[] BookWriters = ["epub", "hwpx", "txt", "html", "md", "fb2", "htmlz", "txtz"];
 
     /// <summary>Documents that become e-books (their other conversions belong to the document engines).</summary>
-    private static readonly string[] DocumentReaders = ["html", "md", "txt", "docx"];
+    private static readonly string[] DocumentReaders = ["html", "md", "txt", "docx", "hwpx"];
 
     private static readonly string[] EbookWriters = ["epub", "fb2", "htmlz", "txtz"];
 
@@ -144,6 +144,13 @@ public sealed class EbookConverter : IConverter
             case "docx":
                 {
                     var document = DocxReader.Read(input, media);
+                    return new Book(document, new BookMetadata { Title = document.Title });
+                }
+            case "hwpx":
+                {
+                    // Read into the model like a DOCX. Without this the cheapest way is through TXT, which has no
+                    // headings, tables or pictures. An HWP gets here through rhwp's HWPX copy.
+                    var document = HwpxReader.Read(input, media);
                     return new Book(document, new BookMetadata { Title = document.Title });
                 }
             default:
