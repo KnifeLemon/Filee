@@ -1699,6 +1699,13 @@ internal static class SettingsMigrations
                 .ToList();
             changed |= LearnExtensions(profiles, out _, embroideryExtensions);
         }
+        // v168: the two Shelf actions (#874), in the palette only: existing libraries and donuts stay as they are.
+        if (from < 168)
+        {
+            foreach (var id in new[] { Preset.AddToShelfId, Preset.ShowShelfId })
+                if (presets.All(p => p.Id != id))
+                    changed |= AddLikeNewLibrary(presets, id);
+        }
         return changed;
     }
 

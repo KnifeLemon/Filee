@@ -139,6 +139,11 @@ public static class SharedBundleCheck
                 if (preset.TargetFormat != Preset.CopyTarget)
                     result.Add("preset.target_unknown", FileName, at + ".targetFormat", $"Copy to folder's target is \"{Preset.CopyTarget}\"");
             }
+            else if (preset.IsAction)
+            {
+                if (preset.TargetFormat != Preset.ActionTarget)
+                    result.Add("preset.target_unknown", FileName, at + ".targetFormat", $"An action's target is \"{Preset.ActionTarget}\"");
+            }
             else if (preset.TargetFormat != BuiltInData.SameAsSource
                      && (FormatRegistry.FindById(preset.TargetFormat) is null || preset.TargetFormat == Preset.CopyTarget))
             {
