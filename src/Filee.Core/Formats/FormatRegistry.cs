@@ -15,6 +15,12 @@ public static class FormatRegistry
     /// </summary>
     public const string Program = "exe";
 
+    /// <summary>
+    /// Windows installer programs (.exe; #1369): NSIS, Inno Setup, and 7-Zip, ZIP and CAB self-extractors. They are
+    /// read as archives, never run; other .exe files stay <see cref="Program"/>.
+    /// </summary>
+    public const string Installer = "installer";
+
     /// <summary>All known formats. Order is the order shown in format pickers.</summary>
     public static IReadOnlyList<FileFormat> Known { get; } =
     [
@@ -505,6 +511,9 @@ public static class FormatRegistry
         new("msix", "MSIX / AppX (Windows app package)", FormatCategory.Archive, ["msix", "appx", "msixbundle", "appxbundle"], Writable: false),
         // Windows Installer packages (#1960): OLE compound file whose database names the files inside its CABs; never run.
         new("msi", "MSI (Windows Installer)", FormatCategory.Archive, ["msi"], Writable: false),
+        // Installer programs (.exe; #1369), told apart from other programs by their contents and unpacked without
+        // running them. Readable is false so "exe" stays mapped to Program for paths that aren't files on disk.
+        new(Installer, "Installer (EXE)", FormatCategory.Archive, ["exe"], Writable: false, Readable: false),
         // Minecraft Bedrock packs, add-ons, worlds and world templates, and Modrinth modpacks (#824, #898): ZIP archives
         // under their own extensions, written with their marker file (manifest.json, level.dat, modrinth.index.json) at
         // the top.
@@ -650,6 +659,8 @@ public static class FormatRegistry
     public static FileFormat? Detect(string path)
     {
         var extension = ExtensionOf(path);
+        if (extension.Equals("exe", StringComparison.OrdinalIgnoreCase) && File.Exists(path))
+            return InstallerFormat.IsInstaller(path) ? ById[Installer] : ById[Program];
         if (EmbroiderySniff.IsSharedExtension(extension))
         {
             if (File.Exists(path))
@@ -687,10 +698,11 @@ public static class FormatRegistry
     public static bool IsSound(string formatId) => FindById(formatId)?.IsSound == true;
 
     /// <summary>
-    /// True for a Windows program or library (<see cref="Program"/>). Filee reads its icon when the file is dropped or
-    /// named, but never opens one (it would start the program) and never takes one from a folder by itself.
+    /// True for a Windows program, library or installer (<see cref="Program"/> or <see cref="Installer"/>). Filee reads
+    /// its icon when the file is dropped or named, or unpacks an installer, but never opens one (it would start the
+    /// program) and never takes one from a folder by itself.
     /// </summary>
-    public static bool IsProgram(string path) => Detect(path)?.Id == Program;
+    public static bool IsProgram(string path) => Detect(path)?.Id is Program or Installer;
 
     /// <summary>
     /// The extension of <paramref name="path"/> without the dot, including known two-part extensions
