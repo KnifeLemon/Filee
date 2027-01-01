@@ -19,6 +19,13 @@ internal sealed record MediaTarget(string Muxer, string? VideoCodec, string? Aud
 /// <param name="Weight">Share of the whole conversion's progress (the passes of one conversion add up to 1).</param>
 internal sealed record FfmpegPass(IReadOnlyList<string> Arguments, double Weight);
 
+/// <summary>One external subtitle input mapped into a video ("Add subtitles to video", #2563).</summary>
+/// <param name="Path">Normalised UTF-8 subtitle file.</param>
+/// <param name="Format">Its format: <c>srt</c>, <c>ass</c> or <c>ssa</c>.</param>
+/// <param name="Language">ISO 639-2 track language, or null.</param>
+/// <param name="Title">Track title shown by players, or null.</param>
+internal sealed record ExternalSubtitleTrack(string Path, string Format, string? Language, string? Title);
+
 /// <summary>Encoding choices and command lines.</summary>
 internal static partial class MediaEncoding
 {
@@ -221,11 +228,19 @@ internal static partial class MediaEncoding
     /// False when a hardware encode has already failed with the pictures decoded on the chip: the retry keeps the
     /// encoder but decodes (and scales) on the processor, as before the decoder was moved to the chip.
     /// </param>
+    /// <param name="externalSubtitles">
+    /// Extra subtitle files mapped as additional tracks of a video target (#2563); their codec is chosen for the
+    /// container and their language and title tags are written on the streams.
+    /// </param>
+    /// <param name="burnFilter">
+    /// A video filter burned into the picture ("Add subtitles to video" burn-in, #2563): the video is always encoded,
+    /// with this filter appended after scaling and colour conversion.
+    /// </param>
     /// <exception cref="InvalidOperationException">The file lacks the stream the target needs (e.g. no audio track).</exception>
     public static IReadOnlyList<FfmpegPass> Plan(string input, string output, string target, MediaOptions options, MediaInfo info, string workDirectory,
         CoverExtras? cover = null, IReadOnlySet<string>? encoders = null, HardwareEncoder? hardware = null, double animationSpeed = 1,
         ClipRange? clip = null, string? crop = null, bool subtitles = true, SeekPoint? clipSeek = null, ImageOptions? image = null,
-        bool decodeOnGpu = true)
+        bool decodeOnGpu = true, IReadOnlyList<ExternalSubtitleTrack>? externalSubtitles = null, string? burnFilter = null)
     {
         if (clip is { } part && VideoTargets.TryGetValue(target, out var clipTarget))
             return [new FfmpegPass(Video(input, output, target, clipTarget, options, info, encoders, hardware, part, clipSeek: clipSeek,
@@ -240,7 +255,7 @@ internal static partial class MediaEncoding
             return [new FfmpegPass(PosterFrame(input, output, info), 1)];
         if (VideoTargets.TryGetValue(target, out var video))
             return [new FfmpegPass(Video(input, output, target, video, options, info, encoders, hardware, crop: crop, keepSubtitles: subtitles,
-                decodeOnGpu: decodeOnGpu), 1)];
+                decodeOnGpu: decodeOnGpu, externalSubtitles: externalSubtitles, burnFilter: burnFilter), 1)];
         if (AudioTargets.TryGetValue(target, out var audio))
             return [new FfmpegPass(Audio(input, output, target, audio, options, info, cover), 1)];
         if (SubtitleTargets.ContainsKey(target))
@@ -312,7 +327,8 @@ internal static partial class MediaEncoding
 
     private static List<string> Video(string input, string output, string target, MediaTarget spec, MediaOptions options, MediaInfo info,
         IReadOnlySet<string>? encoders, HardwareEncoder? hardware, ClipRange? clip = null, string? crop = null, bool keepSubtitles = true,
-        SeekPoint? clipSeek = null, bool decodeOnGpu = true)
+        SeekPoint? clipSeek = null, bool decodeOnGpu = true, IReadOnlyList<ExternalSubtitleTrack>? externalSubtitles = null,
+        string? burnFilter = null)
     {
         var video = info.Video ?? throw new InvalidOperationException("The file has no video stream.");
         // A clip, a crop or a raw stream is encoded anyway, at the preset's quality.
@@ -335,6 +351,11 @@ internal static partial class MediaEncoding
         var soundInput = clip is not null && seek is { Origin: not null } && tracks.Count > 0 ? 1 : 0;
         if (soundInput == 1)
             args.AddRange([.. seek!.Value.EncodeInput, "-vn", "-i", input]);
+        // External subtitle files are inputs of their own, after the picture (and a clip's sound input).
+        var external = clip is null && keepSubtitles ? externalSubtitles ?? [] : [];
+        var externalInput = soundInput == 1 ? 2 : 1;
+        foreach (var track in external)
+            args.AddRange(["-i", track.Path]);
         // After every input: an -ss before the sound's -i would seek it instead of cutting the output.
         args.AddRange([.. seek?.CutOutput ?? [], "-map", "0:V:0"]);
         for (var i = 0; i < tracks.Count; i++)
@@ -344,6 +365,8 @@ internal static partial class MediaEncoding
         var subtitles = clip is null && keepSubtitles ? SubtitleTracks(target, info) : [];
         foreach (var (index, _) in subtitles)
             args.AddRange(["-map", $"0:{index}"]);
+        for (var i = 0; i < external.Count; i++)
+            args.AddRange(["-map", $"{externalInput + i}:0"]);
         // An MKV's attachments are the fonts its styled (ASS) subtitles are drawn with.
         var fonts = clip is null && keepSubtitles && target == "mkv" && info.HasAttachments;
         if (fonts)
@@ -361,14 +384,14 @@ internal static partial class MediaEncoding
         List<string> codec = [];
         var toSdr = ToSdr(target, options, video);
         var encoded = toSdr ? AsSdr(video) : video;
-        if (clip is null && crop is null && !info.RawStream && CanCopyVideo(target, video, options))
+        if (clip is null && crop is null && burnFilter is null && !info.RawStream && CanCopyVideo(target, video, options))
         {
             args.AddRange(["-c:v", "copy"]);
             // Apple plays HEVC in MP4/MOV only under the "hvc1" tag (FFmpeg keeps "hev1" from some sources).
             if (video.Codec == "hevc" && target is "mp4" or "m4v" or "mov")
                 args.AddRange(["-tag:v", "hvc1"]);
         }
-        else if (hardware is not null && HardwareCodec(target, options, info, encode: clip is not null || crop is not null) == hardware.Codec)
+        else if (hardware is not null && burnFilter is null && HardwareCodec(target, options, info, encode: clip is not null || crop is not null) == hardware.Codec)
         {
             // VA-API's device and CUDA's decoder are input options, so they go before the input. With NVDEC the pictures
             // stay on the chip (scale_cuda scales them there, transpose_cuda turns a phone's portrait video), which saves
@@ -386,7 +409,7 @@ internal static partial class MediaEncoding
         {
             var pal = IsPal(video.FrameRate);
             args.AddRange(["-vf", (toSdr ? BeforeToSdr(video) : "") + cut + crop + (target is "vob" or "dv" ? DvdOrDvFilter(video, pal) : ScaleFilter(options.MaxHeight, hap ? 4 : 2))
-                + (toSdr ? "," + ToSdrFilter(video, rgb: hap, alpha: video.HasAlpha) : "")]);
+                + (toSdr ? "," + ToSdrFilter(video, rgb: hap, alpha: video.HasAlpha) : "") + (burnFilter is null ? "" : "," + burnFilter)]);
             // Only this path keeps alpha: a still picture and an edited clip pass through format=yuv420p first (PlanStill, ClipGraphOf).
             codec = [.. VideoCodecArguments(target, VideoEncoder(target, spec.VideoCodec!, options.VideoCodec, encoders), options.Quality,
                 encoded, pal, alpha: video.HasAlpha, videoCodec: effectiveCodec)];
@@ -415,6 +438,28 @@ internal static partial class MediaEncoding
         }
         for (var i = 0; i < subtitles.Count; i++)
             args.AddRange([$"-c:s:{i}", subtitles[i].Codec]);
+        // External subtitle tracks (#2563): Matroska takes the normalised SRT/ASS/SSA as they are; MP4/MOV convert
+        // text to timed text and WebM to WebVTT. Their language and title tags make them chooseable in players.
+        for (var i = 0; i < external.Count; i++)
+        {
+            var ordinal = subtitles.Count + i;
+            var track = external[i];
+            if (!SubtitleEncoders.TryGetValue(target, out var encoder))
+                throw new NotSupportedException($"FFmpeg cannot write subtitles into '{target}'.");
+            var subtitleCodec = target == "mkv" ? "copy" : encoder;
+            args.AddRange([$"-c:s:{ordinal}", subtitleCodec]);
+            if (!string.IsNullOrWhiteSpace(track.Language))
+                args.AddRange([$"-metadata:s:s:{ordinal}", "language=" + track.Language]);
+            if (!string.IsNullOrWhiteSpace(track.Title))
+            {
+                args.AddRange([$"-metadata:s:s:{ordinal}", "title=" + track.Title]);
+                // MP4/MOV players show handler_name as the track name.
+                args.AddRange([$"-metadata:s:s:{ordinal}", "handler_name=" + track.Title]);
+            }
+            // The first external track is the default when the video carried no subtitle track of its own.
+            if (subtitles.Count == 0)
+                args.AddRange([$"-disposition:s:{ordinal}", i == 0 ? "default" : "0"]);
+        }
         if (fonts)
             args.AddRange(["-c:t", "copy"]);
 
@@ -446,6 +491,14 @@ internal static partial class MediaEncoding
         }
         return kept;
     }
+
+    /// <summary>
+    /// The video filter that burns a normalised subtitle file into the picture (#2563). The file name is relative to
+    /// the working directory the burn pass runs in (the job's scratch folder), so no path characters need escaping.
+    /// ASS and SSA keep their styles through libass; every other text format is normalised SRT.
+    /// </summary>
+    internal static string BurnFilter(string fileName, string format) =>
+        format is "ass" or "ssa" ? $"ass={fileName}" : $"subtitles={fileName}";
 
     /// <summary>
     /// The text subtitle encoder of a video target that holds text subtitles but not pictures (timed text in MP4, M4V and
