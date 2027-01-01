@@ -307,6 +307,56 @@
       </StackPanel>
     </Border>
 
+    <!-- "Slice into picture tiles" (#1701): a tall web page or picture cut into same-ratio PNG tiles, with the
+         padding colour, tile limit, overlap and pre-scale stored per preset. -->
+    <Border x:Name="SlicesCard" Classes="card" IsVisible="{Binding ShowSlices}" Padding="14">
+      <StackPanel Spacing="10" DataContext="{Binding Slices}" x:DataType="vm:SlicesCardViewModel">
+        <TextBlock Classes="h2" Text="{DynamicResource slices.title}" />
+        <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource slices.intro}" />
+        <CheckBox Content="{DynamicResource slices.on}" IsChecked="{Binding IsOn}" />
+        <StackPanel Spacing="8" IsVisible="{Binding IsOn}">
+          <StackPanel Spacing="4">
+            <TextBlock Classes="label" Text="{DynamicResource slices.ratio}" />
+            <ComboBox ItemsSource="{Binding Ratios}" SelectedItem="{Binding Ratio}" HorizontalAlignment="Stretch"
+                      AutomationProperties.Name="{DynamicResource slices.ratio}" />
+          </StackPanel>
+          <Grid ColumnDefinitions="*,10,*">
+            <StackPanel Spacing="4">
+              <TextBlock Classes="label" Text="{DynamicResource slices.background}" />
+              <TextBox Text="{Binding Background}" AutomationProperties.Name="{DynamicResource slices.background}" />
+            </StackPanel>
+            <StackPanel Grid.Column="2" Spacing="4">
+              <DockPanel>
+                <TextBlock DockPanel.Dock="Right" Text="{Binding MaxTiles}" FontWeight="SemiBold" />
+                <TextBlock Classes="label" Text="{DynamicResource slices.max_tiles}" />
+              </DockPanel>
+              <Slider Minimum="1" Maximum="40" Value="{Binding MaxTiles}" TickFrequency="1" IsSnapToTickEnabled="True"
+                      AutomationProperties.Name="{DynamicResource slices.max_tiles}" />
+            </StackPanel>
+          </Grid>
+          <Grid ColumnDefinitions="*,10,*">
+            <StackPanel Spacing="4">
+              <DockPanel>
+                <TextBlock DockPanel.Dock="Right" Text="{Binding OverlapPercent}" FontWeight="SemiBold" />
+                <TextBlock Classes="label" Text="{DynamicResource slices.overlap}" />
+              </DockPanel>
+              <Slider Minimum="0" Maximum="25" Value="{Binding OverlapPercent}" TickFrequency="1" IsSnapToTickEnabled="True"
+                      AutomationProperties.Name="{DynamicResource slices.overlap}" />
+            </StackPanel>
+            <StackPanel Grid.Column="2" Spacing="4">
+              <DockPanel>
+                <TextBlock DockPanel.Dock="Right" Text="{Binding ScalePercent}" FontWeight="SemiBold" />
+                <TextBlock Classes="label" Text="{DynamicResource slices.scale}" />
+              </DockPanel>
+              <Slider Minimum="25" Maximum="400" Value="{Binding ScalePercent}" TickFrequency="5" IsSnapToTickEnabled="True"
+                      AutomationProperties.Name="{DynamicResource slices.scale}" />
+            </StackPanel>
+          </Grid>
+          <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource slices.hint}" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+
     <!-- Watermark (#2093): a logo of one's own on every picture the preset writes. Off until a logo is chosen; then
          its place (a 3 × 3 picker, laid out left to right in every language, as the picture is), size, margin and
          opacity as parts of each picture's shorter side, its colour, and a preview on a tall dark and a wide light

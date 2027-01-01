@@ -124,6 +124,9 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     /// <summary>"From the preset gallery (…)" for a preset installed from there (#1530); null for every other.</summary>
     public string? GalleryNote { get; }
 
+    /// <summary>The "Slice into pictures" card (#1701): PNG tiles of one ratio from a page or tall picture.</summary>
+    public SlicesCardViewModel Slices { get; }
+
     /// <summary>The Watermark card (#2093): a logo on every picture the preset writes.</summary>
     public WatermarkCardViewModel LogoWatermark { get; }
 
@@ -147,6 +150,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         _loc = loc;
         FolderInput = folderInput || preset.TargetFormat == "iso";
         Labels = new SliceLabelFields(preset, loc);
+        Slices = new SlicesCardViewModel(_edit.Image.Slices);
         LogoWatermark = new WatermarkCardViewModel(_edit.Image.Watermark, loc);
         LogoWatermark.PropertyChanged += (_, e) =>
         {
@@ -1487,6 +1491,9 @@ public sealed partial class PresetEditorViewModel : ObservableObject
 
     /// <summary>A tool (Crop) keeps the source as it is: none of the image options apply.</summary>
     public bool ShowImage => !IsTool && !IsRasterBands && TargetIsImage && !IsLivePhoto;
+
+    /// <summary>"Slice into pictures" writes PNG tiles, so its card belongs to a PNG target only.</summary>
+    public bool ShowSlices => ShowImage && TargetId == "png";
     /// <summary>JPG and HEIC: a video can become a Live / Motion Photo instead of one still frame.</summary>
     public bool ShowLivePhotoChoice => !IsTool && LivePhotoKinds.Count > 1;
     /// <summary>A Live / Motion Photo is chosen and the target can be written as it: its clip options are shown.</summary>
@@ -1814,6 +1821,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         image.Grayscale = Grayscale;
         // Only for pictures: on another target the files would fail ("works on images only") with the card hidden.
         image.Watermark = ShowImage ? LogoWatermark.ToOptions() : null;
+        image.Slices = ShowSlices ? Slices.ToOptions() : null;
         image.CleanScan = CleanScan.Value;
         image.RemoveBackground = RemoveBackground;
         image.BackgroundTolerance = Math.Clamp(BackgroundTolerance, 0, 100);
