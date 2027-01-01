@@ -22,7 +22,7 @@ updates:
     ignore:
       - dependency-name: "PDFsharp"
         versions: [">= 6.5"]
-      # SkiaSharp 4 conflicts with Avalonia 12.1, which uses SkiaSharp 3.119; these two need it from the next minor on.
+      # SkiaSharp 4 conflicts with Avalonia 12.2, which uses SkiaSharp 3.119; these two need it from the next minor on.
       - dependency-name: "SkiaSharp*"
         versions: [">= 4"]
       - dependency-name: "PDFtoImage"
