@@ -317,9 +317,43 @@ public class SvgaTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public void A_zip_1x_spec_reads_json_vector_shapes_keeps_and_255_colours()
+    {
+        const string spec = """
+        {"ver":"1.1.0","movie":{"viewBox":{"width":8,"height":8},"fps":20,"frames":2},
+         "images":{},"sprites":[{"imageKey":"vector","frames":[
+           {"alpha":0.5,"shapes":[
+             {"type":"rect","args":{"x":0,"y":0,"width":4,"height":4,"cornerRadius":0},"styles":{"fill":[255,0,0,255]}}
+           ]},
+           {"alpha":1,"shapes":[{"type":"keep"}]}
+         ]},{"imageKey":"more.vector","frames":[
+           {"alpha":1,"shapes":[
+             {"type":"ellipse","args":{"x":6,"y":2,"radiusX":2,"radiusY":2},"styles":{"fill":[0,0,1,1]}},
+             {"type":"shape","args":{"d":"M1 6 L7 6 L7 7 L1 7 Z"},"styles":{"fill":[0,1,0,1]}}
+           ]},
+           {"alpha":1,"shapes":[]}
+         ]}]}
+        """;
+        var bytes = Zip(("movie.spec", Encoding.UTF8.GetBytes(spec)));
+        var path = Write(bytes, "json-vector.svga");
+
+        using var frames = Svga.Read(path, TestContext.Current.CancellationToken);
+        Assert.Equal(2, frames.Count);
+        var first = RawRgba(frames[0]);
+        Assert.Equal("#FF000080", Color(first, 8, 1, 1)); // half-alpha red JSON rect, 0..255 RGB
+        Assert.Equal("#0000FFFF", Color(first, 8, 6, 2)); // blue ellipse, 0..1 colour
+        Assert.Equal("#00FF00FF", Color(first, 8, 3, 6)); // green path
+        Assert.Equal("#00000000", Color(first, 8, 3, 5));
+
+        var second = RawRgba(frames[1]);
+        Assert.Equal("#FF0000FF", Color(second, 8, 1, 1)); // keep shape with the new frame alpha
+        Assert.Equal("#00000000", Color(second, 8, 6, 2)); // no shapes on the other sprite's next frame
+    }
+
+    [Fact]
     public void A_zip_with_movie_binary_loads_pictures_from_the_package()
     {
-        var binary = MovieMessage(2, 2, 20, 1, sprites:
+        var binary = MovieMessage(2, 2, 20, 1, images: [("pic", "pic"u8.ToArray())], sprites:
         [
             SpriteMessage("pic", [FrameMessage(1, LayoutMessage(0, 0, 2, 2), TransformMessage())]),
         ]);

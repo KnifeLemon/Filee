@@ -34,8 +34,8 @@ internal sealed class SvgaRenderer : IDisposable
         _scaleY = height / movie.ViewHeight;
         _previousShapes = new List<SvgaShape>?[movie.Sprites.Count];
         _audioKeys = new HashSet<string>(movie.Audios.Select(audio => audio.AudioKey), StringComparer.Ordinal);
-        var mattes = new Dictionary<string, int>(StringComparer.Ordinal);
-        var matteAssets = new Dictionary<string, int>(StringComparer.Ordinal);
+        var mattes = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var matteAssets = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         for (var i = 0; i < movie.Sprites.Count; i++)
         {
             var sprite = movie.Sprites[i];
@@ -59,7 +59,7 @@ internal sealed class SvgaRenderer : IDisposable
             var sprites = new List<int>();
             while (i < movie.Sprites.Count
                 && !SvgaMovie.IsMatte(movie.Sprites[i].ImageKey)
-                && string.Equals(movie.Sprites[i].MatteKey, matteKey, StringComparison.Ordinal))
+                && string.Equals(movie.Sprites[i].MatteKey, matteKey, StringComparison.OrdinalIgnoreCase))
             {
                 sprites.Add(i);
                 i++;
