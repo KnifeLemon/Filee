@@ -14,7 +14,8 @@ namespace Filee.Core.Platform;
 public sealed class TerminalLauncher(
     Func<string, bool>? exists = null,
     Action<ProcessStartInfo>? start = null,
-    OSPlatform? os = null) : ITerminalLauncher
+    OSPlatform? os = null,
+    Func<string, string?>? resolve = null) : ITerminalLauncher
 {
     /// <summary>Linux terminals in the agreed order (#857).</summary>
     public static readonly string[] LinuxTerminals =
@@ -23,6 +24,7 @@ public sealed class TerminalLauncher(
     private readonly Func<string, bool> _exists = exists ?? File.Exists;
     private readonly Action<ProcessStartInfo> _start = start ?? DefaultStart;
     private readonly OSPlatform _os = os ?? CurrentOs();
+    private readonly Func<string, string?>? _resolve = resolve;
 
     private static OSPlatform CurrentOs() =>
         OperatingSystem.IsWindows() ? OSPlatform.Windows
@@ -48,7 +50,8 @@ public sealed class TerminalLauncher(
         {
             // wt -d <folder> (Windows Terminal), else PowerShell in the folder. PowerShell inherits the start directory,
             // so no -Command string and no quoting of the path is needed.
-            if ((Resolve("wt.exe") ?? WindowsApps("wt.exe")) is { } wt)
+            var wt = _resolve is not null ? _resolve("wt.exe") : Resolve("wt.exe") ?? WindowsApps("wt.exe");
+            if (wt is not null && _exists(wt))
                 return new TerminalLaunch(wt, ["-d", folder], folder);
             var powershell = SystemEnvironment("SystemRoot", "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
                 is { } bundled && _exists(bundled) ? bundled
@@ -123,6 +126,8 @@ public sealed class TerminalLauncher(
     {
         if (command.Length == 0)
             return null;
+        if (_resolve is not null)
+            return _resolve(command) is { } found && _exists(found) ? found : null;
         if (command.Contains(Path.DirectorySeparatorChar) || command.Contains(Path.AltDirectorySeparatorChar)
             || command.Contains(':'))
             return _exists(command) ? Path.GetFullPath(command) : null;

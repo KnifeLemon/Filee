@@ -42,8 +42,7 @@ public sealed class DonutActionService(
         {
             Preset.AirDropShareId when paths.Count == 0 => airDrop.UnavailableReason([]),
             Preset.AirDropShareId => existing.Count == 0 ? "action.no_files" : airDrop.UnavailableReason(existing),
-            Preset.CopyPathId => !clipboard.IsAvailable ? "action.copy_path_failed"
-                : paths.Count > 0 && existing.Count == 0 ? "action.no_files" : null,
+            Preset.CopyPathId => paths.Count > 0 && existing.Count == 0 ? "action.no_files" : null,
             Preset.OpenTerminalId => terminal.UnavailableReason(preferredTerminal) ??
                 (paths.Count > 0 && existing.Count == 0 ? "action.no_files" : null),
             _ => "action.unknown",
