@@ -226,6 +226,7 @@ internal static class SharedPresetVersions
         [Preset.CleanTool] = "2.7.0",
         [Preset.ShiftDatesTool] = "2.8.0",
         [Preset.CoverArtTool] = "2.9.0",
+        [Preset.GeotagTool] = Next,
     };
 
     /// <summary>The first Filee that knows every field written in <paramref name="root"/>, a preset.json that passed the allow-list.</summary>

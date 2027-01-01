@@ -118,6 +118,7 @@ public static class BuiltInData
         .. UpscalePresets(),
         .. ShiftDatesPresets(),
         .. CoverArtPresets(),
+        .. GeotagPresets(),
         new()
         {
             Id = "tool-sheet-studio", NameKey = "preset.sheet_studio", TargetFormat = "pdf",
@@ -530,6 +531,22 @@ public static class BuiltInData
         {
             Id = CoverArtId, NameKey = "preset.cover_art", TargetFormat = SameAsSource,
             Kind = PresetKind.Tool, Tool = Preset.CoverArtTool, Output = { FileNamePattern = "{name}_cover" },
+        },
+    ];
+
+    /// <summary>Id of the built-in "Geotag from a track" tool (settings schema 168): in the palette, on no donut.</summary>
+    public const string GeotagId = "tool-geotag";
+
+    /// <summary>
+    /// "Geotag from a track" (settings schema 168, #2094): each photo placed on a GPX track by its capture time and
+    /// written with ExifTool, the picture untouched. In the palette only, after "Cover art".
+    /// </summary>
+    public static List<Preset> GeotagPresets() =>
+    [
+        new()
+        {
+            Id = GeotagId, NameKey = "preset.geotag", TargetFormat = SameAsSource,
+            Kind = PresetKind.Tool, Tool = Preset.GeotagTool, Output = { FileNamePattern = "{name}_geotagged" },
         },
     ];
 

@@ -221,6 +221,11 @@ public sealed class PresetAvailability
             return formats.Any(f => f.Id is "mp3" or "m4a" or "flac")
                 ? new(PresetUse.Usable, null)
                 : new(PresetUse.Unusable, _loc["error.unsupported_source"]);
+        // The GPX track can be dropped with the photos: it is the photos that decide whether the tool can work.
+        if (preset.IsGeotagTool)
+            return formats.Any(f => f.Category == FormatCategory.Image && ExifTool.Writes(f.Id)) ? new(PresetUse.Usable, null)
+                : formats.Any(f => f.Category == FormatCategory.Image) ? new(PresetUse.Unusable, _loc["error.unsupported_source"])
+                : new(PresetUse.Unusable, _loc["error.images_only"]);
 
         if (preset.IsTool)
         {

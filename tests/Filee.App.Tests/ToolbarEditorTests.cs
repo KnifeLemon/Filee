@@ -804,6 +804,22 @@ public class PresetAvailabilityTests
     }
 
     [AvaloniaFact]
+    public void Geotag_is_usable_with_a_photo_among_the_files()
+    {
+        // A GPX track can be dropped with the photos; it's the photos that decide whether the tool can work.
+        using var f = new Fixture();
+        var geotag = f.Preset(BuiltInData.GeotagId);
+
+        Assert.Null(f.Availability.Check(geotag, [Fixture.Format("jpg")]));
+        Assert.Null(f.Availability.Check(geotag, [Fixture.Format("jpg"), Fixture.Format("gpx")]));
+        Assert.Null(f.Availability.Check(geotag, [Fixture.Format("mp4"), Fixture.Format("heic"), Fixture.Format("gpx")]));
+        Assert.Equal(f.Loc["error.images_only"], f.Availability.Check(geotag, [Fixture.Format("mp4")]));
+        Assert.Equal(f.Loc["error.images_only"], f.Availability.Check(geotag, [Fixture.Format("gpx")]));
+        Assert.Equal(f.Loc["error.unsupported_source"], f.Availability.Check(geotag, [Fixture.Format("bmp"), Fixture.Format("ico")]));
+        Assert.Null(f.Availability.Check(geotag, [Fixture.Format("bmp"), Fixture.Format("jpg")]));
+    }
+
+    [AvaloniaFact]
     public void The_palette_session_matches_check_and_sorts_the_reasons()
     {
         using var f = new Fixture();
