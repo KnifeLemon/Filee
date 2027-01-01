@@ -87,6 +87,8 @@ public static class FormatRegistry
         new("ilbm", "IFF ILBM (Deluxe Paint)", FormatCategory.Image, ["lbm", "ilbm", "iff"], Writable: false),
         // Aseprite and LibreSprite sprites (#2351), read only by Filee itself: layers, blend modes, frame times.
         new("aseprite", "Aseprite", FormatCategory.Image, ["aseprite"], Writable: false),
+        // Hemera Photo-Object cutouts (#2677), read by Filee itself: a JPEG photograph with its PNG transparency mask.
+        new("hpi", "Hemera Photo-Object (HPI)", FormatCategory.Image, ["hpi"], Writable: false),
         // iPhone Live Photo as one ZIP (iCloud downloads): the photo, or its video with FFmpeg.
         new("livp", "Live Photo (LIVP)", FormatCategory.Image, ["livp"], Writable: false),
         // A Windows program or library (#1188), read as its icon: the picture Explorer shows for the file.
