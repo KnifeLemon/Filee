@@ -1,0 +1,199 @@
+<!-- "Geotag from a track" (#2094): the GPX track dropped with the photos (or chosen here), each camera's settings,
+     a locally drawn preview of the track and photo dots, the table of photos with their times and position (or why
+     none), and Geotag, which starts one ordinary conversion of the photos that change. -->
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Filee.App.ViewModels"
+        xmlns:controls="using:Filee.App.Controls"
+        x:Class="Filee.App.Views.GeotagWindow"
+        x:DataType="vm:GeotagViewModel"
+        Title="{DynamicResource preset.geotag}"
+        Icon="avares://Filee/Assets/Icons/filee.ico"
+        Width="820" Height="820" MinWidth="620" MinHeight="600">
+  <Window.Styles>
+    <Style Selector="TextBlock.section">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Margin" Value="0,4,0,2" />
+    </Style>
+    <Style Selector="NumericUpDown.amount">
+      <Setter Property="Width" Value="64" />
+      <Setter Property="Minimum" Value="0" />
+      <Setter Property="Increment" Value="1" />
+      <Setter Property="TextConverter" Value="{x:Static vm:ShiftDatesViewModel.Amount}" />
+      <Setter Property="ShowButtonSpinner" Value="False" />
+      <Setter Property="HorizontalContentAlignment" Value="Right" />
+    </Style>
+    <Style Selector="TextBlock.unit">
+      <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Margin" Value="0,0,5,0" />
+    </Style>
+  </Window.Styles>
+
+  <Grid RowDefinitions="*,Auto">
+    <DockPanel x:Name="Body" Grid.Row="0" Margin="20,16,20,10">
+      <ScrollViewer x:Name="Options" DockPanel.Dock="Top" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Spacing="8">
+          <StackPanel Spacing="3">
+            <TextBlock Classes="h2" Text="{DynamicResource preset.geotag}" />
+            <TextBlock Classes="caption" Text="{Binding TrackInfo}" TextWrapping="Wrap" />
+          </StackPanel>
+
+          <!-- No ExifTool: why nothing is read, and ExifTool when it would help. -->
+          <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="10" Padding="12,8" IsVisible="{Binding NeedsExifTool}">
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Classes="accent" Content="{DynamicResource metadata.install}" Padding="12,4"
+                      Command="{Binding InstallCommand}" Margin="12,0,0,0" IsVisible="{Binding CanInstall}" />
+              <TextBlock TextWrapping="Wrap" VerticalAlignment="Center" Text="{Binding Notice}" AutomationProperties.LiveSetting="Polite" />
+            </DockPanel>
+          </Border>
+
+          <!-- The GPX track: chosen in the drop, chosen here, or missing with its reason. -->
+          <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="10" Padding="10,8">
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Content="{DynamicResource geotag.track_choose}" Command="{Binding ChooseTrackCommand}"
+                      Margin="10,0,0,0" VerticalAlignment="Center" />
+              <StackPanel Spacing="2">
+                <TextBlock Classes="section" Text="{DynamicResource geotag.track}" Margin="0" />
+                <TextBlock Classes="caption" Text="{Binding TrackName}" TextWrapping="Wrap" />
+                <TextBlock Classes="caption" Text="{Binding TrackInfo}" TextWrapping="Wrap" IsVisible="{Binding Track, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                <TextBlock Classes="caption" Text="{Binding TrackError}" TextWrapping="Wrap" IsVisible="{Binding TrackError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                <TextBlock Classes="caption" Text="{Binding TrackNotice}" TextWrapping="Wrap" IsVisible="{Binding TrackNotice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              </StackPanel>
+            </DockPanel>
+          </Border>
+
+          <!-- Photos of one camera share the zone, the clock error and the point limit. -->
+          <TextBlock Classes="section" Text="{DynamicResource geotag.camera}" />
+          <ComboBox x:Name="CameraBox" ItemsSource="{Binding Groups}" SelectedItem="{Binding SelectedGroup}"
+                    HorizontalAlignment="Stretch" AutomationProperties.Name="{DynamicResource geotag.camera}" />
+          <WrapPanel Margin="0,0,0,0">
+            <TextBlock Classes="caption" Text="{Binding SelectedGroup.Details}" VerticalAlignment="Center" Margin="0,0,14,4" />
+            <TextBlock Classes="caption" Text="{DynamicResource geotag.zone_camera}" VerticalAlignment="Center" Margin="0,0,6,4" />
+            <ComboBox ItemsSource="{Binding Zones}" SelectedItem="{Binding SelectedGroup.CameraZone}" Width="136" Margin="0,0,10,4"
+                      AutomationProperties.Name="{DynamicResource geotag.zone_camera}" />
+            <TextBlock Classes="caption" Text="{DynamicResource geotag.zone_local}" VerticalAlignment="Center" Margin="0,0,6,4" />
+            <ComboBox ItemsSource="{Binding Zones}" SelectedItem="{Binding SelectedGroup.TargetZone}" Width="136" Margin="0,0,10,4"
+                      AutomationProperties.Name="{DynamicResource geotag.zone_local}" />
+          </WrapPanel>
+          <WrapPanel>
+            <TextBlock Classes="caption" Text="{DynamicResource geotag.clock}" VerticalAlignment="Center" Margin="0,0,6,4"
+                       ToolTip.Tip="{DynamicResource geotag.clock_hint}" />
+            <ComboBox ItemsSource="{Binding Signs}" SelectedIndex="{Binding SelectedGroup.ClockSignIndex}" Width="60" Margin="0,0,5,4"
+                      AutomationProperties.Name="{DynamicResource geotag.clock}" />
+            <NumericUpDown Classes="amount" Value="{Binding SelectedGroup.ClockHours}" Maximum="48" Margin="0,0,4,4"
+                           AutomationProperties.Name="{DynamicResource shift.unit_hours}" />
+            <TextBlock Classes="unit" Text="{DynamicResource shift.unit_hours}" />
+            <NumericUpDown Classes="amount" Value="{Binding SelectedGroup.ClockMinutes}" Maximum="59" Margin="0,0,4,4"
+                           AutomationProperties.Name="{DynamicResource shift.unit_minutes}" />
+            <TextBlock Classes="unit" Text="{DynamicResource shift.unit_minutes}" />
+            <NumericUpDown Classes="amount" Value="{Binding SelectedGroup.ClockSeconds}" Maximum="59" Margin="0,0,4,4"
+                           AutomationProperties.Name="{DynamicResource shift.unit_seconds}" />
+            <TextBlock Classes="unit" Text="{DynamicResource shift.unit_seconds}" />
+            <TextBlock Classes="caption" Text="{DynamicResource geotag.max_gap}" VerticalAlignment="Center" Margin="14,0,6,4" />
+            <NumericUpDown Classes="amount" Value="{Binding SelectedGroup.MaxGapMinutes}" Maximum="1440" Margin="0,0,4,4"
+                           AutomationProperties.Name="{DynamicResource geotag.max_gap}" />
+            <TextBlock Classes="unit" Text="{DynamicResource geotag.minutes}" />
+          </WrapPanel>
+
+          <!-- Clock offset from a photograph of a phone clock (G3). -->
+          <Expander Header="{DynamicResource clock.from_photo}" HorizontalAlignment="Stretch">
+            <StackPanel Spacing="4" Margin="0,4,0,0">
+              <TextBlock Classes="caption" Text="{DynamicResource clock.from_hint}" TextWrapping="Wrap" />
+              <TextBlock Classes="caption" Text="{Binding ClockPhotoTime}" TextWrapping="Wrap"
+                         IsVisible="{Binding ClockPhotoTime, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              <WrapPanel>
+                <TextBox x:Name="PhoneTimeBox" Text="{Binding PhoneTime}" Width="200" Margin="0,0,8,4"
+                         PlaceholderText="yyyy-MM-dd HH:mm:ss" AutomationProperties.Name="{DynamicResource clock.from_time}" />
+                <Button Content="{DynamicResource clock.use}" Command="{Binding UseClockFromPhotoCommand}"
+                        VerticalAlignment="Top" Margin="0,0,8,4" />
+                <TextBlock Classes="caption" Text="{Binding ClockFromText}" VerticalAlignment="Center" Margin="0,0,8,4" />
+              </WrapPanel>
+              <TextBlock Classes="caption danger" Text="{Binding ClockFromError}" TextWrapping="Wrap"
+                         IsVisible="{Binding ClockFromError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            </StackPanel>
+          </Expander>
+
+          <StackPanel Spacing="2">
+            <CheckBox Content="{DynamicResource geotag.also_dates}" IsChecked="{Binding SelectedGroup.AlsoCorrectDates}" />
+            <CheckBox Content="{DynamicResource geotag.replace_positions}" IsChecked="{Binding SelectedGroup.ReplacePositions}"
+                      ToolTip.Tip="{DynamicResource geotag.replace_positions_hint}" />
+            <CheckBox x:Name="DiskBox" Content="{DynamicResource shift.disk}" IsChecked="{Binding FileDatesShown}"
+                      IsEnabled="{Binding ReplaceOriginal}" ToolTip.Tip="{DynamicResource shift.disk_hint}" ToolTip.ShowOnDisabled="True" />
+          </StackPanel>
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- The track and photo dots drawn locally: no map tiles and no network. -->
+      <Border DockPanel.Dock="Top" x:Name="PreviewArea" Margin="0,10,0,10" MinHeight="170" Height="200" CornerRadius="10"
+              BorderThickness="1" BorderBrush="{DynamicResource SubtleBorderBrush}" Background="{DynamicResource SurfaceAltBrush}">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Top" Classes="caption" Text="{DynamicResource geotag.preview_title}" Margin="10,6,0,0" />
+          <controls:TrackPreview x:Name="Preview" Track="{Binding Track}" Photos="{Binding PreviewPhotos}"
+                                 TrackBrush="{DynamicResource AccentBrush}" PhotoBrush="{DynamicResource SuccessBrush}"
+                                 KeptBrush="{DynamicResource WarningBrush}" MutedBrush="{DynamicResource TextSecondaryBrush}"
+                                 Foreground="{DynamicResource TextPrimaryBrush}" />
+        </DockPanel>
+      </Border>
+
+      <!-- Every photo of the chosen camera: its times, the position matched on the track, or why none. -->
+      <Border x:Name="PhotosArea" MinHeight="120" CornerRadius="10" BorderThickness="1"
+              BorderBrush="{DynamicResource SubtleBorderBrush}" Padding="6,6">
+        <DockPanel>
+          <Grid DockPanel.Dock="Top" ColumnDefinitions="1.2*,1.1*,1.1*,1.4*" Margin="0,0,0,4">
+            <TextBlock Grid.Column="0" Classes="caption" Text="{DynamicResource geotag.col_photo}" Margin="6,0" />
+            <TextBlock Grid.Column="1" Classes="caption" Text="{DynamicResource geotag.col_camera}" Margin="6,0" />
+            <TextBlock Grid.Column="2" Classes="caption" Text="{DynamicResource geotag.col_local}" Margin="6,0" />
+            <TextBlock Grid.Column="3" Classes="caption" Text="{DynamicResource geotag.col_position}" Margin="6,0" />
+          </Grid>
+          <TextBlock DockPanel.Dock="Top" Classes="caption" Text="{Binding ReadingText}" Margin="8,4" AutomationProperties.LiveSetting="Polite"
+                     IsVisible="{Binding IsReading}" />
+          <ListBox x:Name="Photos" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" Background="Transparent" SelectionMode="Single">
+            <ListBox.Styles>
+              <Style Selector="ListBoxItem" x:DataType="vm:GeotagRowViewModel">
+                <Setter Property="AutomationProperties.Name" Value="{Binding Spoken}" />
+              </Style>
+            </ListBox.Styles>
+            <ListBox.ItemTemplate>
+              <DataTemplate DataType="vm:GeotagRowViewModel">
+                <Grid ColumnDefinitions="1.2*,1.1*,1.1*,1.4*">
+                  <TextBlock Grid.Column="0" Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontSize="13" Margin="2,0,6,0"
+                             ToolTip.Tip="{Binding Path}" />
+                  <TextBlock Grid.Column="1" Text="{Binding CameraTime}" FontSize="13" Foreground="{DynamicResource TextSecondaryBrush}"
+                             TextTrimming="CharacterEllipsis" Margin="0,0,6,0" />
+                  <TextBlock Grid.Column="2" Text="{Binding LocalTime}" FontSize="13" Foreground="{DynamicResource TextSecondaryBrush}"
+                             TextTrimming="CharacterEllipsis" Margin="0,0,6,0" />
+                  <TextBlock Grid.Column="3" Text="{Binding Position}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                             IsVisible="{Binding !IsLeft}" />
+                  <TextBlock Grid.Column="3" Text="{Binding Reason}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"
+                             TextWrapping="Wrap" IsVisible="{Binding IsLeft}" />
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
+      </Border>
+    </DockPanel>
+
+    <Border x:Name="Footer" Grid.Row="1" Padding="20,12" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource SubtleBorderBrush}"
+            Background="{DynamicResource SurfaceBrush}">
+      <StackPanel Spacing="10">
+        <TextBlock Classes="caption danger" Text="{Binding Error}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive"
+                   IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        <CheckBox x:Name="ReplaceBox" Content="{DynamicResource metadata.replace}" IsChecked="{Binding ReplaceOriginal}"
+                  ToolTip.Tip="{DynamicResource metadata.replace_hint}" />
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+            <Button x:Name="CloseButton" Content="{DynamicResource common.close}" Command="{Binding CloseCommand}" />
+            <Button x:Name="SaveButton" Classes="accent" Content="{Binding SaveText}" Command="{Binding SaveCommand}" />
+          </StackPanel>
+          <Border Background="{DynamicResource AccentSoftBrush}" CornerRadius="999" Padding="10,3" VerticalAlignment="Center"
+                  HorizontalAlignment="Left" Margin="0,0,12,0"
+                  IsVisible="{Binding Summary, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+            <TextBlock Text="{Binding Summary}" FontSize="12" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+          </Border>
+        </DockPanel>
+      </StackPanel>
+    </Border>
+  </Grid>
+</Window>
