@@ -66,6 +66,8 @@
          stream sizes of untrusted .msg files; brings OpenMcdf (MPL-2.0), RtfPipe and UTF.Unknown (MPL-1.1). -->
     <PackageVersion Include="MsgReader" Version="6.2.3" />
     <PackageVersion Include="SharpGLTF.Core" Version="1.0.7" />
+    <!-- Pinned for age's scrypt, X25519 and ML-KEM-768 (RFC 7914, RFC 7748, FIPS 203); MIT, managed only. -->
+    <PackageVersion Include="BouncyCastle.Cryptography" Version="2.7.0" />
   </ItemGroup>
 
   <ItemGroup Label="Tests">
