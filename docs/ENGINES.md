@@ -58,6 +58,12 @@ DOCX, XLSX, XLS, XLSB, ODS and PPTX → PDF need neither Microsoft Office nor Li
 and rendered by rhwp. Anything the built-in readers understand (including PDF) is written as DOCX by the DOCX writer.
 LibreOffice's and Pandoc's costs are set so the built-in route always wins where one exists.
 
+Actions that convert nothing — *Add to Shelf*, *Show Shelf* (#874) and *Copy to folder* — use no conversion engine.
+They live in the toolbar editor's *Actions* tab, can be placed on a donut's back face or in a group, and act on the
+files themselves: *Add to Shelf* keeps references in `shelf.json`, *Show Shelf* opens the floating panel, and
+*Copy to folder* writes the files to a chosen folder. Only the panel's thumbnails use the same picture and video
+readers as Home's recent conversions (`HistoryThumbnails`), and only when a row is visible.
+
 Except for text that needs shaping. rhwp draws one glyph per character from left to right without OpenType shaping,
 so Arabic and Hebrew come out unjoined and in the wrong order, and Indic vowel signs and conjuncts as separate glyphs
 with dotted circles (#185 Gujarati, #202 Arabic). Its PDF edges are marked `Unshaped`, and rhwp tells

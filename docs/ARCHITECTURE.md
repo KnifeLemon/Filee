@@ -1105,6 +1105,31 @@ Filee Connect (`Filee.App.Services.Connect`) is an embedded local Wi-Fi server p
 - **Shared Folder Manager**: Enforces a 2 GB total quota in `UserDataStore.Directory / ConnectShared` (fully supporting Portable mode) with instant ZIP streaming on folder download. Files outside the safe allowlist are stored as `{id}.bin` to prevent Explorer NTLM leak attacks.
 - **Workflow**: A global trigger gesture (`Ctrl + Alt + Left Click` on Windows/Linux, `⌥ Option + ⇧ Shift + Left Click` on macOS, or custom configuration for new installs) opens the Donut with the Filee Connect slice. Selecting it presents a QR code modal (`FileeConnectQrWindow`), and scanning it from any phone browser automatically transitions to the desktop Filee Connect application window (`FileeConnectWindow`) and mobile light-mode web client.
 
+## Shelf (#874)
+
+The Shelf parks file references between two places that aren't open at the same time.
+
+- **Core**: `Filee.Core.Files.Shelf` and `ShelfItem` own the list rules — each path once (`FileSystemPaths.Comparer`),
+  order kept, follow or mark on refresh, up to 2,000 rows and 20 undo steps, with a `Changed` event on every
+  mutation. `UserDataStore.LoadShelf` / `SaveShelf` read and atomically write `shelf.json` beside `settings.json`.
+  Nothing on disk is ever copied or deleted.
+- **Presets**: `PresetKind.Action` (`action-add-to-shelf`, `action-show-shelf`) lives in the toolbar editor's *Actions*
+  tab, on no default donut. Settings schema 168 adds both to existing libraries without touching any donut.
+  `PresetAvailability` judges them usable for any file; `ConversionService` refuses them, and `RadialController`
+  hands the drop to `ShelfService` before closing the donut.
+- **App**: `ShelfService` owns `Shelf`, `ShelfViewModel` and `ShelfWindow` (frameless, topmost, `ShowActivated=false`).
+  `ShelfWindow` reads drops through `DraggedFiles` (saving browser drops via `WebDropFetcher` first), starts a native
+  file drag with `DragDrop.DoDragDropAsync` and `IStorageProvider` file items (`Copy | Move`), opens the donut when
+  the gesture modifier is held, and supports multi-select, Delete, Ctrl+A, Ctrl+Z, Enter and Escape.
+  `ShelfPlacement` fits the panel onto an attached screen, beside the pointer for *Add to Shelf* or at its saved
+  place/size for *Show Shelf*, across monitor and DPI changes.
+- **Platform**: `IPlatformServices.CreateBookmark` / `ResolveBookmark` are null except on macOS, where
+  `NativeMethods` uses CoreFoundation bookmarks resolved without UI or mounting, refusing Trash targets.
+  `RaiseTopmost`, `RestoreWindow`, `AcceptFileDrags` and `RememberFrontApp` keep the panel visible and well-behaved
+  on Windows, Linux (including native Wayland) and macOS.
+
+See [SHELF.md](SHELF.md) for the user-facing guide and limits.
+
 ## macOS installer and updates
 
 macOS packages contain a signed `Filee.app` in both the disk image and the architecture-specific archive. The archive's

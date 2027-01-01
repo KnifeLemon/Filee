@@ -120,7 +120,18 @@ zh: Windows 上也可以用快捷键转换已复制的文件或图片（在“�
 zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他文件管理器（Windows，需在设置中开启）
 zh: 手机 HDR 视频转换为 H.264、GIF 或 WebP 时不再发灰（需要带 zscale 的 FFmpeg）。现有预设也会生效，可在视频预设的"视频颜色"中更改
 zh: 封面工具可更换或移除 MP3、M4A 和 FLAC 歌曲的封面图片，同时保持标签、歌词、章节和音频不变
+en: New Shelf: a floating panel to park files from the donut and drag them somewhere else later
 -->
+
+### Shelf
+
+- **Shelf** (#874): a small always-on-top panel for parking files between places that aren't open at the same time.
+  *Add to Shelf* and *Show Shelf* are built-in actions in the toolbar editor's *Actions* tab; place them on a back
+  face or in a group, or open the Shelf from the tray / menu-bar menu or *Settings → General*. Drop files onto the
+  panel, drag rows out to Explorer, Finder or an app, or drag with the donut's gesture modifier held to open the
+  donut on them. Multi-select, Delete, Ctrl+Z undo, Clear, size and position persistence, and missing-file markers
+  are included. The Shelf holds references only: nothing is copied and removing a row never deletes a file from
+  disk. On macOS, CoreFoundation bookmarks follow moved or renamed files. See [docs/SHELF.md](docs/SHELF.md).
 
 ### New formats
 

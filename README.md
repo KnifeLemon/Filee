@@ -162,6 +162,7 @@ To undo it, remove the entries in Windows Security → App & browser control →
 - **A file list on Home**: turn on *Collect dropped files in a list* in General settings, and files dropped on Home (including those dragged from a browser) wait in a list instead of opening the donut.
   Drag the cards or use Alt+↑ / Alt+↓ to set the order, Delete to remove one, and *Choose action* to open the donut for the list in that order.
   The list empties when that conversion completes.
+- **Shelf**: a small always-on-top panel for parking files between places that aren't open together. Drop files onto it, or drag *Add to Shelf* from *Settings → Donut toolbar → Actions* onto a donut's back face or into a group. Drag rows out to Explorer, Finder or another app; drag with the gesture modifier held to open the donut on them. The Shelf holds references only, so nothing is copied and removing a row never deletes a file. *Show Shelf* is also in the tray / menu-bar menu. See [Shelf](docs/SHELF.md).
 - **Other ways in**: the right-click menu, a keyboard shortcut, the drop zone and the [`filee` command](#command-line).
 - Light and dark themes with your own accent colour and donut opacity, in English, Español, 日本語, 한국어, 简体中文, 繁體中文, Polski, हिन्दी, Русский, العربية (right to left), Português (Brasil), Français, नेपाली, ไทย, Türkçe, Português (Portugal), Deutsch, Italiano, Bahasa Indonesia, Tiếng Việt, বাংলা, فارسی (right to left), Монгол and Українська.
 
