@@ -66,6 +66,8 @@
          stream sizes of untrusted .msg files; brings OpenMcdf (MPL-2.0), RtfPipe and UTF.Unknown (MPL-1.1). -->
     <PackageVersion Include="MsgReader" Version="6.2.3" />
     <PackageVersion Include="SharpGLTF.Core" Version="1.0.7" />
+    <!-- 8.4 is the last release whose macOS native library still loads on macOS 13 (Filee's minimum). -->
+    <PackageVersion Include="Rhino3dm" Version="8.4.0" />
   </ItemGroup>
 
   <ItemGroup Label="Tests">

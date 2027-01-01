@@ -35,6 +35,7 @@
     <PackageReference Include="Tomlyn" />
     <PackageReference Include="MsgReader" />
     <PackageReference Include="SharpGLTF.Core" />
+    <PackageReference Include="Rhino3dm" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
   </ItemGroup>
 
