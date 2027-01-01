@@ -1,15 +1,16 @@
-<!-- "Choose the compression" (#1353): opens when files are dropped on a preset that asks for its compression
-     (RadialController, Preset.AskCompression). It shows the preset editor's own setting for each kind of file dropped
-     (picture quality, video quality, audio bitrate, PDF level) and the size they will roughly come to. Enter starts
-     it, Esc or closing the window starts nothing. -->
+<!-- "Choose the compression" (#1353, #2092): opens when files are dropped on a preset that asks for its compression
+     (RadialController, Preset.AskCompression). For a drop of pictures it grows into a real before/after preview with a
+     draggable split, zoom and the exact size of the picture shown; other drops keep the small window with an estimate.
+     Enter starts it, Esc or closing the window starts nothing. -->
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Filee.App.ViewModels"
+        xmlns:c="using:Filee.App.Controls"
         x:Class="Filee.App.Views.AskCompressionWindow"
         x:DataType="vm:AskCompressionViewModel"
         Title="{DynamicResource compression.title}"
         Icon="avares://Filee/Assets/Icons/filee.ico"
-        Width="540" SizeToContent="Height" CanResize="False"
+        Width="1000" Height="606" MinWidth="760" MinHeight="500"
         WindowStartupLocation="CenterScreen">
   <DockPanel>
     <Border DockPanel.Dock="Bottom" Padding="20,12" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource SubtleBorderBrush}"
@@ -19,7 +20,9 @@
         <Button x:Name="StartCompression" Classes="accent" Content="{DynamicResource preset.compress_image}" Click="OnStart" IsDefault="True" />
       </StackPanel>
     </Border>
-    <StackPanel Margin="20,18,20,16" Spacing="14">
+
+    <!-- The small window: video, sound, PDFs, and pictures that can't be previewed. -->
+    <StackPanel x:Name="CompactBody" IsVisible="{Binding !IsPicturePreview}" Margin="20,18,20,16" Spacing="14">
       <TextBlock Classes="h2" Text="{DynamicResource compression.title}" />
       <!-- The files and their size now. -->
       <Border x:Name="FilesCard" Padding="14,10" CornerRadius="10" Background="{DynamicResource SurfaceAltBrush}">
@@ -79,5 +82,66 @@
            line) changes only when asked. -->
       <CheckBox x:Name="RememberChoice" Content="{DynamicResource compression.remember}" IsChecked="{Binding Remember}" />
     </StackPanel>
+
+    <!-- The picture preview: before/after split, exact size for this picture, quality on the right. -->
+    <Grid x:Name="PreviewBody" IsVisible="{Binding IsPicturePreview}" ColumnDefinitions="*,340" Margin="0,0,0,0">
+      <c:CompareView x:Name="Compare"
+                     BeforeImage="{Binding BeforeImage}" AfterImage="{Binding AfterImage}"
+                     Compare="{Binding Compare, Mode=TwoWay}" SplitPosition="{Binding SplitPosition, Mode=TwoWay}"
+                     Zoom="{Binding Zoom, Mode=TwoWay}"
+                     BeforeLabel="{Binding BeforeLabel}" AfterLabel="{Binding AfterLabel}"
+                     WorkingText="{Binding WorkingText}" ErrorText="{Binding ErrorText}"
+                     CounterText="{Binding CounterText}" ShowNavigation="{Binding ShowAllEstimate}"
+                     CanGoPrev="{Binding CanGoPrev}" CanGoNext="{Binding CanGoNext}"
+                     PrevCommand="{Binding PrevCommand}" NextCommand="{Binding NextCommand}"
+                     BeforeModeText="{DynamicResource compression.original_mode}"
+                     SplitModeText="{DynamicResource compression.split_mode}"
+                     AfterModeText="{DynamicResource compression.compressed_mode}"
+                     FitText="{DynamicResource compression.fit}"
+                     Margin="16,14,16,14" />
+      <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" Padding="0,16,20,12">
+        <StackPanel Spacing="14">
+          <TextBlock Classes="h2" Text="{DynamicResource compression.title}" />
+          <Border x:Name="PreviewFilesCard" Padding="14,10" CornerRadius="10" Background="{DynamicResource SurfaceAltBrush}">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+              <PathIcon Width="18" Height="18" VerticalAlignment="Center" Data="{StaticResource Icon.File}"
+                        Foreground="{DynamicResource TextSecondaryBrush}" />
+              <StackPanel Grid.Column="1" Spacing="2">
+                <TextBlock x:Name="PreviewFilesText" Text="{Binding FilesText}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                           ToolTip.Tip="{Binding FilesText}" />
+                <TextBlock x:Name="PreviewSizeNow" Classes="caption" Text="{Binding SizeNowText}" />
+              </StackPanel>
+            </Grid>
+          </Border>
+          <StackPanel x:Name="PreviewImageQuality">
+            <DockPanel>
+              <TextBlock DockPanel.Dock="Right" Text="{Binding Quality}" FontWeight="SemiBold" />
+              <TextBlock Classes="label" Text="{DynamicResource presets.quality}" />
+            </DockPanel>
+            <Slider x:Name="PreviewQualitySlider" Minimum="1" Maximum="100" Value="{Binding Quality}" TickFrequency="1" IsSnapToTickEnabled="True"
+                    AutomationProperties.Name="{DynamicResource presets.quality}" />
+          </StackPanel>
+          <Border x:Name="ExactCard" Padding="14,10" CornerRadius="10" BorderThickness="1" BorderBrush="{DynamicResource SubtleBorderBrush}">
+            <StackPanel Spacing="4">
+              <TextBlock Classes="label" Text="{Binding ThisPictureHeading}" />
+              <TextBlock x:Name="ExactText" Text="{Binding ThisPictureText}" FontWeight="SemiBold" TextWrapping="Wrap"
+                         Classes.caption="{Binding IsComputingExact}" />
+              <TextBlock x:Name="ExactHint" Classes="caption" Text="{Binding ThisPictureHint}" TextWrapping="Wrap" />
+            </StackPanel>
+          </Border>
+          <Border x:Name="PreviewEstimateCard" IsVisible="{Binding ShowAllEstimate}"
+                  Padding="14,10" CornerRadius="10" BorderThickness="1" BorderBrush="{DynamicResource SubtleBorderBrush}">
+            <StackPanel Spacing="4">
+              <TextBlock Classes="label" Text="{Binding AllFilesHeading}" />
+              <TextBlock x:Name="PreviewEstimateText" Text="{Binding EstimateText}" FontWeight="SemiBold" TextWrapping="Wrap"
+                         Classes.caption="{Binding IsEstimating}" />
+              <TextBlock x:Name="PreviewEstimateHint" Classes="caption" Text="{Binding HintText}" TextWrapping="Wrap" />
+            </StackPanel>
+          </Border>
+          <CheckBox x:Name="PreviewRememberChoice" Content="{DynamicResource compression.remember}" IsChecked="{Binding Remember}"
+                    IsVisible="{Binding !IsForPreset}" />
+        </StackPanel>
+      </ScrollViewer>
+    </Grid>
   </DockPanel>
 </Window>

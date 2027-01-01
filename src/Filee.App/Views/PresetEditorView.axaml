@@ -147,6 +147,10 @@
             <TextBlock Classes="label" Text="{DynamicResource presets.quality}" />
           </DockPanel>
           <Slider Minimum="1" Maximum="100" Value="{Binding Quality}" TickFrequency="1" IsSnapToTickEnabled="True" AutomationProperties.Name="{DynamicResource presets.quality}" />
+          <!-- #2092: choose the quality saved in the preset by eye, on a picture of your own. -->
+          <Button x:Name="AdjustQualityPreview" Content="{DynamicResource compression.adjust_preview}"
+                  IsVisible="{Binding ShowQualityPreview}" HorizontalAlignment="Left" Margin="0,4,0,0"
+                  Click="OnAdjustQualityPreview" />
           <!-- #1353: a small window asks for the quality of the pictures dropped on the donut, with the size they come to. -->
           <StackPanel Spacing="2" IsVisible="{Binding ShowAskCompressionImage}">
             <CheckBox x:Name="AskCompressionImage" Content="{DynamicResource presets.ask_compression}" IsChecked="{Binding AskCompression}" />

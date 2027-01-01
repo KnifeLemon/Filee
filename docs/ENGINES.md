@@ -304,6 +304,17 @@ so a separate ARM64 one would break their updates.
     16,383 px) and keeps up to 30 frames a second, so its files are large. "Ask every time" for the compression offers the
     picture quality for a video → WebP (`AskedCompression.KindOf`); its size estimate reads a picture tile, so it can
     show "unknown" for a video.
+  - **Before/after preview** (#2092): when a drop holds only pictures that "Ask every time" offers a lossy quality for
+    (JPG, WebP, AVIF, JPEG XL), *Choose the compression* shows the real compressed picture against the original with a
+    draggable split, *Original / Split / Compressed* and *Fit / 100 % / 200 %* zoom (square pixels above 100 %, one
+    picture pixel per screen pixel at 100 %, including the display scale and window zoom), with pan. Both sides go
+    through `ImageEncoder.ApplyOptions`; the visible region is encoded on a worker thread up to 1280 px for quick
+    slider feedback, and once the slider rests the whole picture is encoded through `ImageEncoder.MeasureOne` (the
+    same `Write` and `FitToSize` steps as the conversion) to give the exact byte count and the quality really used.
+    A newer slider position cancels the one waiting, and closing the window cancels it too. Above 24 MP for AVIF and
+    JPEG XL (or 64 MP for JPG and WebP) only the zoomed region is encoded and the exact size is left unknown. An
+    animated source shows its first frame with a note, transparency is flattened as the preset says, and a preset's
+    *Adjust with a preview…* opens the same view without converting anything.
   - **Animated AVIF** (#1200) needs no FFmpeg, but goes much faster with it. ImageMagick reads the frames and applies
     the preset either way. With FFmpeg and its libaom-av1 encoder (Filee's FFmpeg download has it),
     `Media/AvifSequenceWriter.cs` packs the frames into an APNG in the work folder (`Magick/Apng.cs`, exact delays) and

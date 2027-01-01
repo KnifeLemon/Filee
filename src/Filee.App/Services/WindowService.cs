@@ -381,9 +381,12 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         var sourceBytes = asked.Sum(f => File.Exists(f) ? new FileInfo(f).Length : 0);
         var logger = services.GetService<ILogger<WindowService>>();
         using var closing = new CancellationTokenSource();
-        var reading = Filee.Engines.CompressionEstimator.ReadAsync(asked, preset, logger, closing.Token);
+        var preview = AskedCompression.IsPicturePreviewDrop(preset, asked) ? new CompressionPreviewOptions(asked) : null;
+        var reading = preview is { Files.Count: 1 } ? null
+            : Filee.Engines.CompressionEstimator.ReadAsync(asked, preset, logger, closing.Token);
         using var vm = new AskCompressionViewModel(preset, asked, sourceBytes,
-            async (choice, ct) => await (await reading).EstimateAsync(choice, ct), loc);
+            async (choice, ct) => reading is null ? null : await (await reading).EstimateAsync(choice, ct), loc,
+            preview: preview);
         var dialog = new AskCompressionWindow { DataContext = vm };
         dialog.StartCompression.Content = loc.DisplayName(preset);
         PrepareWindow(dialog);
@@ -400,17 +403,41 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
         // The pictures read for the estimate are let go once it is no longer shown, after the estimate under way ends.
         vm.Dispose();
         await closing.CancelAsync();
-        try
+        if (reading is not null)
         {
-            var estimator = await reading;
-            await Task.Run(estimator.Dispose);
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        {
-            if (ex is not OperationCanceledException)
-                logger?.LogInformation(ex, "Reading the files for the compression estimate failed");
+            try
+            {
+                var estimator = await reading;
+                await Task.Run(estimator.Dispose);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                if (ex is not OperationCanceledException)
+                    logger?.LogInformation(ex, "Reading the files for the compression estimate failed");
+            }
         }
         return dialog.Result;
+    }
+
+    /// <summary>
+    /// The preset editor's "Adjust with a preview…" (#2092): opens the same before/after view on a picture of the
+    /// user's choosing. "Use this quality" gives <paramref name="use"/> the quality; nothing is converted.
+    /// </summary>
+    public AskCompressionWindow ShowCompressionPreviewAsync(string path, Preset preset, Action<int> use, Window owner)
+    {
+        var vm = new AskCompressionViewModel(preset, [path], File.Exists(path) ? new FileInfo(path).Length : 0,
+            (_, _) => Task.FromResult<long?>(null), loc,
+            preview: new CompressionPreviewOptions([path]), isForPreset: true);
+        var dialog = new AskCompressionWindow { DataContext = vm };
+        PrepareWindow(dialog);
+        dialog.Closed += (_, _) =>
+        {
+            if (dialog.Result is { } answer)
+                use(answer.Choice.ImageQuality);
+            vm.Dispose();
+        };
+        _ = dialog.ShowDialog(owner);
+        return dialog;
     }
 
     /// <summary>The pages of a PDF, or null when it can't be read (damaged, locked with a password, gone).</summary>

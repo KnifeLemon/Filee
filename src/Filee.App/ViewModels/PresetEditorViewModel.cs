@@ -1560,6 +1560,14 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     /// </summary>
     public bool ShowAskCompressionImage => ShowImage && ShowQuality && !_original.JoinsImages && !IsRasterBands
         && (TargetId == BuiltInData.SameAsSource || AskedCompression.LossyImageTargets.Contains(TargetId));
+    /// <summary>
+    /// "Adjust with a preview…" (#2092) under the Quality slider: the same before/after view for choosing the quality
+    /// saved in the preset by eye, for the lossy picture targets that "Ask every time" applies to.
+    /// </summary>
+    public bool ShowQualityPreview => ShowAskCompressionImage;
+
+    /// <summary>The target format for the quality preview's file picker.</summary>
+    internal string PreviewTargetId => TargetId;
     public bool ShowAskCompressionMedia => !IsTool && ShowMediaQuality && !_original.JoinsIntoOneMedia && !_original.EncodesFrameSequence && !_original.CombinesPictureAndAudio;
     public bool ShowAskCompressionPdf => ShowPdfCompression && !Merge;
 
@@ -1760,14 +1768,27 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     {
         if (!IsValid)
             return false;
+        ApplyTo(_original);
+        return true;
+    }
 
+    /// <summary>A copy with the editor's current settings, for the quality preview (#2092) without saving.</summary>
+    internal Preset ForQualityPreview()
+    {
+        var copy = _original.Clone();
+        ApplyTo(copy);
+        return copy;
+    }
+
+    private void ApplyTo(Preset preset)
+    {
         // Keep a built-in preset's translatable name unless the user actually renamed it.
-        if (_original.NameKey is null || Name.Trim() != _loc.DisplayName(_original))
-            _original.Name = Name.Trim();
-        Labels.Apply(_original);
+        if (preset.NameKey is null || Name.Trim() != _loc.DisplayName(preset))
+            preset.Name = Name.Trim();
+        Labels.Apply(preset);
 
-        _original.TargetFormat = TargetId;
-        var image = _original.Image;
+        preset.TargetFormat = TargetId;
+        var image = preset.Image;
         image.Quality = Math.Clamp(Quality, 1, 100);
         // Only where the field is shown, as with SaveEveryFrame below: a limit left behind by a JPG target fits nothing.
         image.MaxSizeMb = ShowQuality ? SizeLimit(Megabytes(ImageMaxSize)) : 0;
@@ -1843,7 +1864,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         // Only where the option is shown: a speed chosen for GIF and left behind by a JPG target saves nothing.
         image.AnimationSpeed = ShowAnimationSpeed ? AnimationSpeed.Value : 1;
 
-        var pdf = _original.Pdf;
+        var pdf = preset.Pdf;
         pdf.MergeIntoSingle = Merge;
         pdf.SourceBookmarks = SourceBookmarks;
         pdf.InsertBlankPageBetweenFiles = InsertBlankPageBetweenFiles;
@@ -1857,7 +1878,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         pdf.EditableSlides = EditableSlides;
         pdf.PageRange = PageRange.Trim();
         pdf.AskPageRange = ShowAskPages && AskPageRange;
-        _original.AskCompression = AskCompression && (ShowAskCompressionImage || ShowAskCompressionMedia || ShowAskCompressionPdf);
+        preset.AskCompression = AskCompression && (ShowAskCompressionImage || ShowAskCompressionMedia || ShowAskCompressionPdf);
         var (split, every, parts, ranges) = PageOutputs.Settings(PageOutput.Value, GroupKind.Value, GroupSize);
         pdf.SplitPages = split;
         // One PDF keeps the numbers of a split, as the pages window does, for when it is chosen again.
@@ -1905,12 +1926,12 @@ public sealed partial class PresetEditorViewModel : ObservableObject
             pdf.PageSize = PdfPageSize.FitImage;
             pdf.MarginMm = 0;
         }
-        _original.Document.PdfA = PdfA;
+        preset.Document.PdfA = PdfA;
         // Only where the option is shown, as with SaveEveryFrame below.
-        _original.Document.LeaveOutPictures = ShowLeaveOutPictures && LeaveOutPictures;
-        _original.Document.MergedCells = MergedCells.Value;
+        preset.Document.LeaveOutPictures = ShowLeaveOutPictures && LeaveOutPictures;
+        preset.Document.MergedCells = MergedCells.Value;
 
-        var media = _original.Media;
+        var media = preset.Media;
         media.Quality = ShowMediaQuality ? MediaQuality.Value : Core.Presets.MediaQuality.Balanced;
         media.MaxHeight = ShowCustomMaxHeight ? Math.Clamp(CustomMaxHeight ?? 1080, MediaOptions.MinHeightLimit, MediaOptions.MaxHeightLimit) : MaxHeight.Value;
         if (ShowCropFrame)
@@ -1986,34 +2007,34 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         media.RingtoneStart = Seconds(RingtoneStart, 0, 0, 24 * 3600);
         media.RingtoneLength = Seconds(RingtoneLength, MediaOptions.DefaultRingtoneLength, MediaOptions.MinRingtoneLength, MediaOptions.MaxRingtoneLength);
         media.AskRingtonePart = ShowRingtone && AskRingtonePart;
-        _original.Archive.IsoFileSystem = IsoFileSystem.Value;
-        _original.Archive.IsoVolumeLabel = IsoVolumeLabel;
-        _original.Archive.AskIsoVolumeLabel = AskIsoVolumeLabel;
-        _original.Archive.Level = ArchiveLevel.Value;
-        _original.Archive.CombineIntoOne = TargetId != "iso" && CombineIntoOne;
-        _original.Trace.Mode = TraceMode.Value;
-        _original.Trace.Colors = Math.Clamp(TraceColors, TracingOptions.MinColors, TracingOptions.MaxColors);
-        _original.Trace.Detail = Math.Clamp(TraceDetail, 0, 100);
-        _original.Trace.LimitPathCommands = LimitPathCommands;
+        preset.Archive.IsoFileSystem = IsoFileSystem.Value;
+        preset.Archive.IsoVolumeLabel = IsoVolumeLabel;
+        preset.Archive.AskIsoVolumeLabel = AskIsoVolumeLabel;
+        preset.Archive.Level = ArchiveLevel.Value;
+        preset.Archive.CombineIntoOne = TargetId != "iso" && CombineIntoOne;
+        preset.Trace.Mode = TraceMode.Value;
+        preset.Trace.Colors = Math.Clamp(TraceColors, TracingOptions.MinColors, TracingOptions.MaxColors);
+        preset.Trace.Detail = Math.Clamp(TraceDetail, 0, 100);
+        preset.Trace.LimitPathCommands = LimitPathCommands;
         // Only where they are shown: a version chosen for DWG and left behind by a PNG target is not kept, nor
         // black and white chosen for PDF and left behind by a DWG target.
-        _original.Cad.Version = ShowCad ? CadVersion.Value : default;
-        _original.Cad.Colors = ShowCadColors ? CadColors.Value : default;
+        preset.Cad.Version = ShowCad ? CadVersion.Value : default;
+        preset.Cad.Colors = ShowCadColors ? CadColors.Value : default;
         // A view kept while the card is hidden by the field switches: turning them on again shows it unchanged.
-        _original.Gcode.View = ShowCadColors ? GcodeView.Value : default;
-        _original.Model.FileUnit = ShowFileUnit ? FileUnit.Value : default;
-        _original.Model.MeshQuality = CanMeshStep ? ModelMeshQuality.Value : default;
-        _original.Translate.TargetLanguage = TargetLanguage.Value;
-        _original.Translate.Enabled = ShowTranslate;
+        preset.Gcode.View = ShowCadColors ? GcodeView.Value : default;
+        preset.Model.FileUnit = ShowFileUnit ? FileUnit.Value : default;
+        preset.Model.MeshQuality = CanMeshStep ? ModelMeshQuality.Value : default;
+        preset.Translate.TargetLanguage = TargetLanguage.Value;
+        preset.Translate.Enabled = ShowTranslate;
         if (ShowUpscale)
         {
-            _original.Upscale.Enabled = true;
-            _original.Upscale.Model = SelectedUpscaleModel?.Id;
-            _original.Upscale.Scale = UpscaleScale;
-            _original.Upscale.TileSize = UpscaleOptions.EffectiveTileSize(UpscaleTileSize.Value);
+            preset.Upscale.Enabled = true;
+            preset.Upscale.Model = SelectedUpscaleModel?.Id;
+            preset.Upscale.Scale = UpscaleScale;
+            preset.Upscale.TileSize = UpscaleOptions.EffectiveTileSize(UpscaleTileSize.Value);
         }
 
-        var output = _original.Output;
+        var output = preset.Output;
         // Asking keeps the location it had: a Filee that can't ask (or one from before it) saves there.
         output.AskEveryTime = Location.Value is null;
         if (Location.Value is { } location)
@@ -2031,7 +2052,6 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         output.TrashOriginalAfterConvert = ShowReplaceOriginal && TrashOriginal;
         output.MoveInsteadOfCopy = IsCopyToFolder && MoveInsteadOfCopy;
         output.BrowserSaveFolder = ShowBrowserSaveFolder && BrowserSaveFolder;
-        return true;
     }
 
     /// <summary>Playback multipliers using the user's regional decimal separator.</summary>
