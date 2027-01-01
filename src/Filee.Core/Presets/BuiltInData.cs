@@ -110,7 +110,6 @@ public static class BuiltInData
             Kind = PresetKind.Tool, Output = { FileNamePattern = "{name}_cropped" },
         },
         .. ImageEditPresets(),
-        .. ImageSlicesPresets(),
         .. HidePresets(),
         .. CleanPresets(),
         .. AnnotatePresets(),
@@ -236,6 +235,7 @@ public static class BuiltInData
             Id = "save-browser", NameKey = "preset.save_browser", TargetFormat = Preset.CopyTarget, Kind = PresetKind.CopyToFolder,
             Output = { Location = OutputLocation.CustomFolder, BrowserSaveFolder = true },
         },
+        .. ImageSlicesPresets(),
     ];
 
     /// <summary>The default embroidery folder on the donut: the most used machine formats.</summary>
@@ -993,7 +993,7 @@ public static class BuiltInData
             return new Preset
             {
                 Id = $"slice-{id}",
-                NameKey = $"preset.slice_{id}",
+                NameKey = $"preset.slice_{id.Replace('-', '_')}",
                 ShortName = ratio,
                 Icon = "filmstrip",
                 TargetFormat = "png",
