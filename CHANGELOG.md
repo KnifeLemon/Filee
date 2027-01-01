@@ -87,6 +87,7 @@ en: Embroidery designs convert between 52 machine formats, with six popular form
 en: The shortcut for selected files works in other file managers such as RustyFiles and Total Commander (Windows, turn it on in Settings)
 en: Phone HDR videos keep their colours as H.264, GIF or WebP, if your FFmpeg has zscale. Existing presets do this too; video presets have a choice under Video colour
 en: Cover art changes or removes the cover picture of MP3, M4A and FLAC songs without touching tags, lyrics, chapters or the sound
+en: Microsoft Paint projects (.paint) open as pictures and any picture can be saved as one
 zh: 在资源管理器中按 Ctrl + Alt + Space 打开圆环时，不再漏掉一个选中的文件
 zh: 历史记录无法保存后，后续转换不再一直等待
 zh: Photoshop 保存的分层 TIFF 会转换成一张图片，不再每个图层一张
@@ -137,6 +138,11 @@ zh: 封面工具可更换或移除 MP3、M4A 和 FLAC 歌曲的封面图片，�
 
 - **DPX pictures (`.dpx`)** (by @YusufMntm, #2057). Film frames of scanners and colour grading programs open and save
   like any other picture. They are in the Design & print field.
+
+- **Microsoft Paint layered projects (`.paint`)** (#2191). Microsoft Paint's own project files open as the picture
+  Paint shows them: every layer composited over the canvas fill at its offset, then converted to PNG, JPG, WebP, PDF
+  and the other image formats. Filee reads the HEIF/MIAF container itself; protected or damaged files and unsupported
+  pixel layouts give a clear message. Any picture also saves as a one-layer `.paint` file that Paint opens.
 
 - **Y4M, IVF and NUT videos** (by @YusufMntm, #2057). Raw YUV4MPEG2 frames, VP9 in IVF and FFV1 with PCM sound in NUT,
   read and written, in the Video production field. Y4M and IVF hold no sound, so it is left out.

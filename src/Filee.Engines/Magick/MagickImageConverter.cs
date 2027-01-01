@@ -26,7 +26,7 @@ public sealed class MagickImageConverter(ILogger? logger = null) : IConverter, I
     /// </summary>
     private static readonly HashSet<string> SkipPingEstimate = new(StringComparer.Ordinal)
     {
-        "raw", "pdn", "xcf", "vtf", "blp", "ilbm", "aseprite", "fits", "hgt", "kra", "ora", "livp", "ani", "dcm", "emf", "wmf", FormatRegistry.Program,
+        "raw", "pdn", "paint", "xcf", "vtf", "blp", "ilbm", "aseprite", "fits", "hgt", "kra", "ora", "livp", "ani", "dcm", "emf", "wmf", FormatRegistry.Program,
     };
 
     public string Id => "magick";
@@ -94,6 +94,7 @@ public sealed class MagickImageConverter(ILogger? logger = null) : IConverter, I
         // Paint.NET's and GIMP's own files, written by Filee (PaintNetWriter, XcfWriter); layers are kept between them
         // and PSD.
         .. ImageEncoder.Sources.Where(source => source != "pdn").Select(source => ImageEncoder.Edge(source, "pdn")),
+        .. ImageEncoder.Sources.Where(source => source != "paint").Select(source => ImageEncoder.Edge(source, "paint")),
         .. ImageEncoder.Sources.Where(source => source != "xcf").Select(source => ImageEncoder.Edge(source, "xcf")),
         // Valve's texture for the Source engine (Garry's Mod and others), written by Filee (VtfWriter).
         .. ImageEncoder.Sources.Where(source => source != "vtf").Select(source => ImageEncoder.Edge(source, "vtf")),
@@ -144,7 +145,7 @@ public sealed class MagickImageConverter(ILogger? logger = null) : IConverter, I
 
     public bool CanRead(string format) => ImageEncoder.Sources.Contains(format);
 
-    public bool CanWrite(string format) => format is "pdn" or "xcf" or "vtf" || ImageEncoder.Writable.Contains(format);
+    public bool CanWrite(string format) => format is "pdn" or "paint" or "xcf" or "vtf" || ImageEncoder.Writable.Contains(format);
 
     /// <summary>"Merge images": the pictures one under another or side by side in one image (<see cref="ImageJoiner"/>).</summary>
     public Task JoinAsync(IReadOnlyList<(string Path, string Format)> inputs, string outputPath, string format,

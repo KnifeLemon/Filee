@@ -46,6 +46,8 @@ internal static class ImageReader
             return ReadPackaged(OpenRaster.ReadMerged(path), "png", preset);
         if (formatId == "pdn")
             return [PaintNet.ReadFlattened(path)];
+        if (formatId == "paint")
+            return [PaintProject.ReadFlattened(path, cancellationToken)];
         if (formatId == "xcf")
             return [Xcf.ReadFlattened(path, cancellationToken)];
         if (formatId == "vtf")
