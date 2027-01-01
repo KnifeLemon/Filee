@@ -78,7 +78,7 @@ public static class FormatFields
         (FormatGrade.Specialist,
         [
             "jp2", "psd", "psb", "ppm", "icns", "qoi", "dds", "cur", "xpm", "xbm", "pam", "pfm", "miff", "dcm",
-            "aseprite", "exr", "hdr", "dpx", "fits", "hgt", "xcf", "kra", "ora", "pdn", "pal", "gpl", "act", "raw", "eps", "ps", "ai", "cdr", "cgm", "plt", "dst", "jef", "pes", "fodg",
+            "aseprite", "svga", "exr", "hdr", "dpx", "fits", "hgt", "xcf", "kra", "ora", "pdn", "pal", "gpl", "act", "raw", "eps", "ps", "ai", "cdr", "cgm", "plt", "dst", "jef", "pes", "fodg",
             "10o", "101", "a100", "bro", "csd", "emb-dat", "dsb", "dsz", "emd", "exp", "exy", "fxy", "gt", "hus", "inb", "iqp",
             "emb-jefplus", "emb-jpx", "ksm", "m3", "max", "mit", "new", "emb-pcd", "pcq", "pcm", "pcs", "pec", "phb", "phc",
             "pmu", "pum", "sew", "sef", "shv", "emb-spx", "sst", "stc", "stx", "emb-tap", "tbf", "u01", "vip", "vp3", "vp4",
@@ -116,6 +116,8 @@ public static class FormatFields
         (["dds", "vtf", "blp", "usm", "bik", "mcpack", "mcaddon", "mcworld", "mctemplate", "mrpack", "gma", "vpk", "bsp", "mdl", "smd", "cue"], ["game"]),
         // Aseprite and LibreSprite sprites (#2351): pixel art for games and design work.
         (["aseprite"], ["game", "design"]),
+        // SVGA animations (#2215): motion graphics made for apps and websites, by designers and developers.
+        (["svga"], ["design", "developer"]),
         // Medical imaging and astronomy.
         (["dcm", "fits"], ["science"]),
         // SRTM elevation tiles: read as images/GeoTIFFs, made for maps and GIS.
