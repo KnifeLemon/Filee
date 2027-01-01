@@ -52,7 +52,7 @@ public sealed partial class ProfileItemViewModel(ToolbarProfile profile, ILocali
 }
 
 /// <summary>A preset chip in the "available presets" palette.</summary>
-public enum PaletteTab { All, Image, Document, Media, Edit, Model3DCad, Map, Archive, Font }
+public enum PaletteTab { All, Image, Document, Media, Edit, Model3DCad, Map, Archive, Font, Actions }
 
 public sealed record PaletteTabItem(PaletteTab Id, string Label);
 
@@ -80,6 +80,7 @@ public sealed partial class ToolbarPageViewModel : ObservableObject, IDisposable
         (PaletteTab.Map, "format.category.Geo", [FormatCategory.Geo]),
         (PaletteTab.Archive, "format.category.Archive", [FormatCategory.Archive]),
         (PaletteTab.Font, "format.category.Font", [FormatCategory.Font]),
+        (PaletteTab.Actions, "toolbar.tab.actions", []),
     ];
 
     private readonly UserDataStore _store;
@@ -229,6 +230,8 @@ public sealed partial class ToolbarPageViewModel : ObservableObject, IDisposable
 
     internal static PaletteTab TabOf(Preset preset)
     {
+        if (preset.IsAction)
+            return PaletteTab.Actions;
         if (preset.IsTool || preset.TargetFormat == BuiltInData.SameAsSource)
             return PaletteTab.Edit;
         if (string.Equals(preset.FieldId, "geo", StringComparison.OrdinalIgnoreCase))
@@ -881,8 +884,8 @@ public sealed partial class ToolbarPageViewModel : ObservableObject, IDisposable
         Commit();
     }
 
-    private bool BelongsOnBack(Preset? preset) => preset is not null && (preset.IsCopyToFolder
-        || preset.IsGroup && preset.SubPresetIds.Any(id => _store.FindPreset(id)?.IsCopyToFolder == true));
+    private bool BelongsOnBack(Preset? preset) => preset is not null && (preset.IsAction || preset.IsCopyToFolder
+        || preset.IsGroup && preset.SubPresetIds.Any(id => _store.FindPreset(id) is { } child && (child.IsAction || child.IsCopyToFolder)));
 
     [RelayCommand]
     private async Task NewFolderCopy()
@@ -1312,7 +1315,8 @@ public sealed partial class ToolbarPageViewModel : ObservableObject, IDisposable
     }
 
     private string? Caption(Preset p) =>
-        p.IsGroup ? _loc.Format("donut.group_caption", p.SubPresetIds.Count)
+        p.IsAction ? null
+        : p.IsGroup ? _loc.Format("donut.group_caption", p.SubPresetIds.Count)
         : p.IsCopyToFolder ? _loc[p.Output.MoveInsteadOfCopy ? "presets.move_to_folder" : "presets.copy_to_folder"]
         : p.TargetFormat == BuiltInData.SameAsSource ? _loc["donut.same_format"] : FormatLabels.NameOf(_loc, p.TargetFormat);
 }

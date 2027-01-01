@@ -158,7 +158,7 @@ public sealed class PresetAvailability
         Func<RoutePlanner> installedPlanner, Func<Func<RoutePlanner, bool>, EnginePackageState?> packageEnabling,
         IReadOnlyList<string>? filePaths = null, IReadOnlySet<string>? folders = null)
     {
-        if (preset.IsCopyToFolder)
+        if (preset.IsCopyToFolder || preset.IsAction)
             return new(PresetUse.Usable, null);
         // A custom upscaling model (#1869) that isn't added on this computer, or whose files are gone.
         if (preset.Upscale.Enabled && !Filee.Engines.Upscale.UpscaleModels.IsUsable(preset.Upscale.Model))
