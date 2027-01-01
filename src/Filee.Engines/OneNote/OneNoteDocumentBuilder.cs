@@ -1,3 +1,5 @@
+// Builds the HWPX document model from a parsed OneNote section: pages, text, lists, tables, pictures, files and ink.
+
 using Filee.Engines.Hwp.Hwpx;
 
 namespace Filee.Engines.OneNote;

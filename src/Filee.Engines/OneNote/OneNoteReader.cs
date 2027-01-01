@@ -1,3 +1,5 @@
+// Entry point that reads a Microsoft OneNote .one section into Filee's document model.
+
 using Filee.Engines.Hwp.Hwpx;
 
 namespace Filee.Engines.OneNote;

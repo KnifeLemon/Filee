@@ -1,3 +1,5 @@
+// Rasterizes OneNote ink strokes into a transparent PNG picture.
+
 using System.Buffers.Binary;
 using System.IO.Compression;
 

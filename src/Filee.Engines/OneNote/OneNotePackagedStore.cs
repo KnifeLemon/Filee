@@ -1,3 +1,5 @@
+// Reads newer packaged OneNote sections (FSSHTTPB container) into the shared section model.
+
 using System.Buffers.Binary;
 using System.Text;
 

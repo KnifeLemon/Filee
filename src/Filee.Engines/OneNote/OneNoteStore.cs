@@ -1,3 +1,5 @@
+// Reads classic desktop OneNote revision-store sections (.one) into the shared section model.
+
 using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;

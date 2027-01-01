@@ -1,3 +1,5 @@
+// OneNote section, page, block, table, run and ink model shared by both section readers.
+
 using System.Buffers.Binary;
 using System.Text;
 using Filee.Engines.Hwp.Hwpx;

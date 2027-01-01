@@ -1,3 +1,5 @@
+// OneNote ink PNG rendering, transparency, builder placement and multi-byte path decoding tests.
+
 using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text;
