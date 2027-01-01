@@ -328,8 +328,8 @@ public static class FormatRegistry
         // GenBank is output-only since Filee doesn't read GenBank files.
         new("dna", "SnapGene DNA", FormatCategory.Data, ["dna"], Writable: false),
         new("gb", "GenBank", FormatCategory.Data, ["gb", "gbk", "genbank"], Writable: true, Readable: false),
-        // Gridded weather and climate data (#244): GRIB2 in, NetCDF-3 classic out.
-        new("grib", "GRIB2", FormatCategory.Data, ["grib", "grib2"], Writable: false),
+        // Gridded weather and climate data (#244): GRIB edition 1 and 2 in, NetCDF-3 classic out.
+        new("grib", "GRIB", FormatCategory.Data, ["grib", "grib2"], Writable: false),
         new("nc", "NetCDF", FormatCategory.Data, ["nc"], Writable: true, Readable: false),
         // Final Cut Pro X timelines (.fcpxml, #588) converted to Final Cut Pro 7 XML (.xml) for Premiere Pro and DaVinci
         // Resolve. FCP7 XML is output-only so dropping a plain .xml file still opens as generic XML.

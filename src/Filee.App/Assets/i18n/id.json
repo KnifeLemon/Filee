@@ -428,9 +428,9 @@
   "engine.hls.description": "Menggabungkan daftar putar HLS lokal tanpa enkripsi (.m3u8) yang segmen MPEG-TS atau MP4 terfragmentasinya berada di folder yang sama, lalu melanjutkan konversinya.",
   "engine.data.name": "Data (bawaan)",
   "engine.data.description": "Saling konversi antara JSON, JSON Lines, YAML, TOML, XML, dan CSV.\nKontak vCard dan kalender iCalendar ke CSV dan sebaliknya.\nKomentar diabaikan. CSV hanya menampung tabel data.",
-
-  "engine.grib-to-netcdf.name": "GRIB to NetCDF",
-  "engine.grib-to-netcdf.description": "GRIB edition 1 and 2 weather and climate grids (.grib, .grib2) to CF-1.8 NetCDF-3 (.nc), including ERA5 data. Decoded in Filee without external tools.",  "engine.fcpxml.name": "Final Cut Pro XML (bawaan)",
+  "engine.grib-to-netcdf.name": "GRIB to NetCDF (bawaan)",
+  "engine.grib-to-netcdf.description": "Kisi cuaca dan iklim GRIB edisi 1 dan 2 (.grib, .grib2) ke CF-1.8 NetCDF-3 (.nc), termasuk data ERA5. Didekode di Filee tanpa alat eksternal.",
+  "engine.fcpxml.name": "Final Cut Pro XML (bawaan)",
   "engine.fcpxml.description": "Mengonversi timeline Final Cut Pro X (.fcpxml) menjadi Final Cut Pro 7 XML (.xml) untuk Premiere Pro dan DaVinci Resolve.",
   "engine.vector.name": "Grafik vektor (bawaan)",
   "engine.vector.description": "SVG dan SVGZ ke PDF vektor, gambar, dan DXF; gambar divektorisasi ke SVG; file Illustrator yang disimpan dengan konten PDF.",

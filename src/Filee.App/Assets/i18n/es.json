@@ -428,9 +428,9 @@
   "engine.hls.description": "Une listas HLS locales y sin cifrar (.m3u8) cuyos segmentos MPEG-TS o MP4 fragmentados están en la misma carpeta y continúa su conversión.",
   "engine.data.name": "Data (built-in)",
   "engine.data.description": "JSON, JSON Lines, YAML, TOML, XML y CSV entre sí.\nContactos vCard y eventos de iCalendar a CSV y viceversa.\nLos comentarios se descartan. CSV solo admite tablas.",
-
-  "engine.grib-to-netcdf.name": "GRIB to NetCDF",
-  "engine.grib-to-netcdf.description": "GRIB edition 1 and 2 weather and climate grids (.grib, .grib2) to CF-1.8 NetCDF-3 (.nc), including ERA5 data. Decoded in Filee without external tools.",  "engine.fcpxml.name": "Final Cut Pro XML (integrado)",
+  "engine.grib-to-netcdf.name": "GRIB to NetCDF (integrado)",
+  "engine.grib-to-netcdf.description": "Cuadrículas meteorológicas y climáticas de GRIB versión 1 y 2 (.grib, .grib2) a CF-1.8 NetCDF-3 (.nc), incluidos los datos ERA5. Se decodifican en Filee sin herramientas externas.",
+  "engine.fcpxml.name": "Final Cut Pro XML (integrado)",
   "engine.fcpxml.description": "Convierte líneas de tiempo de Final Cut Pro X (.fcpxml) a Final Cut Pro 7 XML (.xml) para Premiere Pro y DaVinci Resolve.",
   "engine.vector.name": "Vector graphics (built-in)",
   "engine.vector.description": "SVG y SVGZ a PDF vectorial, imágenes y DXF; imágenes trazadas a SVG; archivos de Illustrator guardados con contenido PDF.",

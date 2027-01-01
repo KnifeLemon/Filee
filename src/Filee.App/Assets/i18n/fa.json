@@ -442,9 +442,9 @@
   "engine.hls.description": "فهرست‌های پخش HLS محلی و رمزنگاری‌نشده (.m3u8) را که بخش‌های MPEG-TS یا MP4 تکه‌تکه آن‌ها در همان پوشه قرار دارد به هم متصل کرده و ادامه تبدیل را انجام می‌دهد.",
   "engine.data.name": "داده (داخلی)",
   "engine.data.description": "تبدیل متقابل JSON، JSON Lines، YAML، TOML، XML و CSV.\nمخاطبین vCard و رویدادهای iCalendar به CSV و برعکس.\nتوضیحات حذف می‌شوند. CSV فقط جداول را نگه می‌دارد.",
-
-  "engine.grib-to-netcdf.name": "GRIB to NetCDF",
-  "engine.grib-to-netcdf.description": "GRIB edition 1 and 2 weather and climate grids (.grib, .grib2) to CF-1.8 NetCDF-3 (.nc), including ERA5 data. Decoded in Filee without external tools.",  "engine.fcpxml.name": "Final Cut Pro XML (داخلی)",
+  "engine.grib-to-netcdf.name": "GRIB to NetCDF (داخلی)",
+  "engine.grib-to-netcdf.description": "شبکه‌های هواشناسی و اقلیمی GRIB نسخه‌های ۱ و ۲ (.grib، .grib2) به CF-1.8 NetCDF-3 (.nc)، شامل داده‌های ERA5. بدون ابزار بیرونی در Filee رمزگشایی می‌شود.",
+  "engine.fcpxml.name": "Final Cut Pro XML (داخلی)",
   "engine.fcpxml.description": "تایم‌لاین‌های Final Cut Pro X (.fcpxml) را به Final Cut Pro 7 XML (.xml) برای Premiere Pro و DaVinci Resolve تبدیل می‌کند.",
   "engine.vector.name": "گرافیک برداری (داخلی)",
   "engine.vector.description": "تبدیل SVG و SVGZ به PDF برداری، تصاویر و DXF؛ تبدیل تصاویر شطرنجی به برداری SVG؛ فایل‌های Illustrator ذخیره‌شده با محتوای PDF.",
