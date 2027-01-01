@@ -141,7 +141,23 @@ public class AskCompressionPreviewTests
             preset.Output = previousOutput;
             preset.Image = previousImage;
             store.SaveLibrary();
-            Directory.Delete(folder, true);
+            Delete(folder);
+        }
+    }
+
+    private static void Delete(string folder)
+    {
+        for (var i = 0; i < 30; i++)
+        {
+            try
+            {
+                Directory.Delete(folder, true);
+                return;
+            }
+            catch (IOException) when (i < 29)
+            {
+                Thread.Sleep(50);
+            }
         }
     }
 
