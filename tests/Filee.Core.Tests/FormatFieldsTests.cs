@@ -37,7 +37,7 @@ public class FormatFieldsTests
         "lzma", "m3u8", "m4s", "man", "mcaddon", "mcpack", "mctemplate", "mcw", "mcworld", "mdb", "mdl", "mediawiki", "mid", "miff", "mng", "mobi",
         "mod", "mol", "mp2", "mpc", "mrpack", "msi", "msix", "musicxml", "mxf", "mxl", "nex", "nov", "nupkg", "nut", "obj", "oeb", "omv", "ora",
         "org", "osm", "otf", "pal", "pam", "pcd", "pcx", "pdb", "pdn", "pes", "pfm", "phy", "plist", "plt", "ply", "pml", "ppm", "prc", "ps", "psb", "psd",
-        "psw", "qoi", "ras", "raw", "rb", "ris", "rm", "rpm", "rst", "rtz", "s3m", "scc", "scel", "sda", "sdc", "sdw", "sgi", "shp", "smd", "snb", "spx",
+        "psw", "qoi", "ras", "raw", "rb", "rbxl", "rbxlx", "rbxm", "rbxmx", "ris", "rm", "rpm", "rst", "rtz", "s3m", "scc", "scel", "sda", "sdc", "sdw", "sgi", "shp", "smd", "snb", "spx",
         "ssa", "step", "stl", "sub", "sup", "swf", "tak", "tar", "tar7z", "tbz2", "tcr", "tex", "textile", "tgz", "tlz", "toml",
         "tta", "ttc", "ttf", "ttml", "txtz", "txz", "typ", "tz", "tzst", "usm", "vob", "voc", "vpk", "vtf", "w64", "wbmp", "wmf", "woff", "woff2",
         "wpd", "wtv", "wv", "xbm", "xcf", "xlt", "xm", "xpm", "xz", "y4m", "yaml", "z", "zst", "zxp"
@@ -79,7 +79,7 @@ public class FormatFieldsTests
         { "model3d", ["3ds", "3mf", "fbx", "gcode", "glb", "gltf", "obj", "ply", "step", "stl"] },
         { "geo", ["fit", "geojson", "gpkg", "gpx", "hgt", "kml", "kmz", "osm", "rtz", "shp"] },
         { "font", ["eot", "fon", "otf", "ttc", "ttf", "woff", "woff2"] },
-        { "game", ["aseprite", "bik", "blp", "bsp", "cue", "dds", "flc", "gma", "ilbm", "it", "mcaddon", "mcpack", "mctemplate", "mcworld", "mdl", "mrpack", "pal", "smd", "tga", "usm", "vpk", "vtf", "xm"] },
+        { "game", ["aseprite", "bik", "blp", "bsp", "cue", "dds", "flc", "gma", "ilbm", "it", "mcaddon", "mcpack", "mctemplate", "mcworld", "mdl", "mrpack", "pal", "rbxl", "rbxlx", "rbxm", "rbxmx", "smd", "tga", "usm", "vpk", "vtf", "xm"] },
         { "design", ["act", "ai", "aseprite", "cdr", "dpx", "dst", "eps", "exr", "gpl", "hdr", "jef", "jp2", "kra", "ora", "pal", "pcd", "pdn", "pes", "plt", "ps", "psb", "psd", "raw", "xcf",
             "101", "10o", "a100", "bro", "csd", "dsb", "dsz", "emb-dat", "emb-jefplus", "emb-jpx", "emb-pcd", "emb-spx", "emb-tap",
             "emd", "exp", "exy", "fxy", "gt", "hus", "inb", "iqp", "ksm", "m3", "max", "mit", "new", "pcm", "pcq", "pcs", "pec",
@@ -88,7 +88,7 @@ public class FormatFieldsTests
         { "developer", [
                 "aab", "ani", "apks", "bz2", "cab", "caf", "chm", "cpio", "cur", "deb", "fodg", "fodp", "fods", "fodt",
                 "gz", "har", "icns", "ipynb", "jar", "jsonl", "lz", "lzma", "m3u8", "m4s", "man", "mdb", "miff", "msi", "msix", "nupkg", "pam", "pfm",
-                "plist", "ppm", "qoi", "rpm", "tar", "tar7z", "tbz2", "tgz", "tlz", "toml", "txz", "tzst", "xbm", "xpm", "xz", "yaml", "zst", "zxp"
+                "plist", "ppm", "qoi", "rbxl", "rbxlx", "rbxm", "rbxmx", "rpm", "tar", "tar7z", "tbz2", "tgz", "tlz", "toml", "txz", "tzst", "xbm", "xpm", "xz", "yaml", "zst", "zxp"
             ] },
         { "writing", ["adoc", "bib", "cgm", "chm", "dbk", "htmlz", "mediawiki", "org", "ris", "rst", "scel", "tex", "textile", "txtz", "typ"] },
         { "video-pro", [
@@ -155,7 +155,7 @@ public class FormatFieldsTests
             {
                 [FormatGrade.Everyday] = 19,
                 [FormatGrade.General] = 110,
-                [FormatGrade.Specialist] = 225,
+                [FormatGrade.Specialist] = 229,
                 [FormatGrade.Legacy] = 56,
             },
             counts);

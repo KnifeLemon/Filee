@@ -178,6 +178,10 @@ internal static class SharedPresetVersions
         ["gsm"] = Next,
         ["bib"] = Next,
         ["idx"] = Next,
+        ["rbxl"] = Next,
+        ["rbxlx"] = Next,
+        ["rbxm"] = Next,
+        ["rbxmx"] = Next,
     };
 
     /// <summary>
@@ -218,6 +222,7 @@ internal static class SharedPresetVersions
         ["patch"] = Next,
         ["diff"] = Next,
         ["xsr"] = Next,
+        ["luau"] = Next,
     };
 
     /// <summary>Tools added to <see cref="SharedPresetRules.Tools"/> after <see cref="First"/>, by name.</summary>

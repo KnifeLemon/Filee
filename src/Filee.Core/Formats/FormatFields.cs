@@ -89,7 +89,7 @@ public static class FormatFields
             "dts", "tar", "tgz", "tbz2", "txz", "tar7z", "tlz", "tzst", "gz", "bz2", "xz", "lz", "lzma", "zst", "jar", "zxp", "nupkg", "apks",
             "aab", "msix", "msi", "mcpack", "mcaddon", "mcworld", "mctemplate", "mrpack", "cab", "gerber",
             "cpio", "deb", "rpm", "dwg", "dwfx", "ttf", "otf", "ttc", "woff", "woff2", "ass", "ssa", "ttml", "scc", "sup", "idx", "glb", "gltf",
-            "stl", "obj", "3mf", "ply", "fbx", "3ds", "step", "gcode", "geojson", "kml", "kmz", "gpx", "shp", "fit", "osm", "gpkg", "rtz", "xm", "it", "mid", "musicxml", "mxl", "aup4", "ani", "vtf", "blp", "gma", "vpk", "bsp", "mdl", "smd", "cue"
+            "stl", "obj", "3mf", "ply", "fbx", "3ds", "step", "gcode", "geojson", "kml", "kmz", "gpx", "shp", "fit", "osm", "gpkg", "rtz", "xm", "it", "mid", "musicxml", "mxl", "aup4", "ani", "vtf", "blp", "gma", "vpk", "bsp", "rbxl", "rbxlx", "rbxm", "rbxmx", "mdl", "smd", "cue"
         ]),
         (FormatGrade.Legacy,
         [
@@ -114,6 +114,8 @@ public static class FormatFields
         (["pal"], ["design", "game"]),
         // Game textures and cutscenes, Minecraft packs and modpacks, emulator disc images.
         (["dds", "vtf", "blp", "usm", "bik", "mcpack", "mcaddon", "mcworld", "mctemplate", "mrpack", "gma", "vpk", "bsp", "mdl", "smd", "cue"], ["game"]),
+        // Roblox places and models hold game scripts made by game developers and developers in general (#2267).
+        (["rbxl", "rbxlx", "rbxm", "rbxmx"], ["game", "developer"]),
         // Aseprite and LibreSprite sprites (#2351): pixel art for games and design work.
         (["aseprite"], ["game", "design"]),
         // Medical imaging and astronomy.

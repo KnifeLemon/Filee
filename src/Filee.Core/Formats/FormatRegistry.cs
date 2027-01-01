@@ -272,7 +272,7 @@ public static class FormatRegistry
         // translated (issues #273, #284, #254, #388, #368, #607, #536, #630, #661,
         // #660, #864, #828, #980, #997, #854, #1176, #1383, #1789, #2233, #2500, #2510, #2603).
         new("txt", "TXT", FormatCategory.Text,
-            ["txt", "log", "cxlog", "py", "pac", "bat", "cmd", "command", "lua", "css", "ps1", "sql", "ahk", "ini", "rsc",
+            ["txt", "log", "cxlog", "py", "pac", "bat", "cmd", "command", "lua", "luau", "css", "ps1", "sql", "ahk", "ini", "rsc",
              "c", "h", "cpp", "cc", "cxx", "hpp", "hh", "hxx", "cs", "dart", "hql", "dbml", "java", "ino", "pde", "jsp",
              "jsx", "tsx", "vbs", "patch", "diff", "xsr"]),
         new("md", "Markdown", FormatCategory.Text, ["md", "markdown"]),
@@ -521,6 +521,12 @@ public static class FormatRegistry
         new("vpk", "Valve pak (VPK)", FormatCategory.Archive, ["vpk"], Writable: false),
         // Source engine maps: the files packed into a map (its pakfile lump, a ZIP) unpack like an archive.
         new("bsp", "Source map (BSP)", FormatCategory.Archive, ["bsp"], Writable: false),
+        // Roblox places (.rbxl binary, .rbxlx XML) and models (.rbxm binary, .rbxmx XML), #2267: read only, their
+        // Script, LocalScript and ModuleScript sources are extracted as .luau files in the place's own tree.
+        new("rbxl", "Roblox place (RBXL)", FormatCategory.Archive, ["rbxl"], Writable: false),
+        new("rbxlx", "Roblox place (RBXLX)", FormatCategory.Archive, ["rbxlx"], Writable: false),
+        new("rbxm", "Roblox model (RBXM)", FormatCategory.Archive, ["rbxm"], Writable: false),
+        new("rbxmx", "Roblox model (RBXMX)", FormatCategory.Archive, ["rbxmx"], Writable: false),
         new("cab", "CAB", FormatCategory.Archive, ["cab"], Writable: false),
         new("cpio", "CPIO", FormatCategory.Archive, ["cpio"], Writable: false),
         new("deb", "DEB", FormatCategory.Archive, ["deb"], Writable: false),

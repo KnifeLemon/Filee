@@ -1691,6 +1691,10 @@ internal static class SettingsMigrations
                 .ToList();
             changed |= LearnExtensions(profiles, out _, embroideryExtensions);
         }
+        // v168: Roblox places and models (.rbxl, .rbxlx, .rbxm, .rbxmx, #2267) learn the archives donut, and extracted
+        //       scripts (.luau) learn the text donut; custom claims stay put.
+        if (from < 168)
+            changed |= LearnExtensions(profiles, out _, ["rbxl", "rbxlx", "rbxm", "rbxmx", "luau"]);
         return changed;
     }
 
