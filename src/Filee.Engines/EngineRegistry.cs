@@ -81,6 +81,7 @@ public static class EngineRegistry
         new SubtitleConverter(),
         new Music.MidiConverter(),
         new Media.Audacity.AudacityConverter(),
+        new Media.Silk.SilkConverter(),
         new WicImageConverter(),
         new WhisperConverter(loggers?.CreateLogger<WhisperConverter>()),
         new ExifToolConverter(),
