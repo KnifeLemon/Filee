@@ -1334,15 +1334,22 @@ public sealed partial class JobQueue : IAsyncDisposable
         if (IsEmptyFile(file.SourcePath))
             return Fail(file, "error.empty_file", null);
 
-        // An envelope (a signed .p7m) is converted as the file inside it: the route opens it first, and everything
-        // below that depends on the format (same format, frames, OCR, …) asks about the file inside.
+        // An envelope (a signed .p7m, or an age file, #2089) is converted as the file inside it: the route opens it
+        // first, and everything below that depends on the format (same format, frames, OCR, …) asks about the file inside.
         var from = source;
         var opener = _catalog.All.OfType<IEnvelopeOpener>().FirstOrDefault(o => o.Opens(source.Id));
         if (opener is not null)
         {
             try
             {
-                from = FormatRegistry.Get(opener.InnerFormat(file.SourcePath, source.Id));
+                var inner = opener is IPassphraseEnvelopeOpener secret
+                    ? secret.InnerFormat(file.SourcePath, source.Id, job.ArchivePassword)
+                    : opener.InnerFormat(file.SourcePath, source.Id);
+                from = FormatRegistry.Get(inner);
+            }
+            catch (ArchivePasswordException ex)
+            {
+                return Fail(file, ex.WrongPassword ? "error.age_wrong_passphrase" : "error.age_passphrase_required", null);
             }
             catch (ConversionRefusedException ex)
             {

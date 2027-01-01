@@ -1032,7 +1032,7 @@ public static class BuiltInData
     ];
 
     /// <summary>
-    /// Sequence alignment targets (#1798): in the palette only, after the data presets, in the Science & medical field
+    /// Sequence alignment targets (#1798): in the palette only, after the data presets, in the Science &amp; medical field
     /// (off in a new install). No donut slice converts from an alignment, so these are the way from one to another.
     /// </summary>
     public static List<Preset> SequenceAlignmentPresets() =>
