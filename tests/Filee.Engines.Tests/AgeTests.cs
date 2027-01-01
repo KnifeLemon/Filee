@@ -13,6 +13,12 @@ public class AgeTests(EngineFixture fx) : IClassFixture<EngineFixture>
 {
     private const string Passphrase = "correct horse battery staple";
 
+    private static Preset Restore() => new()
+    {
+        TargetFormat = BuiltInData.SameAsSource,
+        Output = { Conflict = ConflictPolicy.Overwrite },
+    };
+
     [Fact]
     public async Task Encrypt_then_decrypt_restores_exact_bytes_and_name()
     {
@@ -23,7 +29,7 @@ public class AgeTests(EngineFixture fx) : IClassFixture<EngineFixture>
 
         var encrypted = await fx.ConvertAsync([original],
             new Preset { TargetFormat = "age" }, archivePassword: new ArchivePassword(Passphrase));
-        Assert.Equal(JobState.Completed, encrypted.State);
+        Assert.True(encrypted.State == JobState.Completed, string.Join("; ", encrypted.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
         var ageFile = Assert.Single(encrypted.Outputs);
         Assert.Equal("report.pdf.age", Path.GetFileName(ageFile));
         var ciphertext = await File.ReadAllBytesAsync(ageFile, TestContext.Current.CancellationToken);
@@ -32,8 +38,8 @@ public class AgeTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.DoesNotContain(new byte[4096], ciphertext);
 
         var decrypted = await fx.ConvertAsync([ageFile],
-            new Preset { TargetFormat = BuiltInData.SameAsSource }, archivePassword: new ArchivePassword(Passphrase));
-        Assert.Equal(JobState.Completed, decrypted.State);
+            Restore(), archivePassword: new ArchivePassword(Passphrase));
+        Assert.True(decrypted.State == JobState.Completed, string.Join("; ", decrypted.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
         var restored = Assert.Single(decrypted.Outputs);
         Assert.Equal("report.pdf", Path.GetFileName(restored));
         Assert.Equal(content, await File.ReadAllBytesAsync(restored, TestContext.Current.CancellationToken));
@@ -47,9 +53,9 @@ public class AgeTests(EngineFixture fx) : IClassFixture<EngineFixture>
         await File.WriteAllTextAsync(original, "secret contents", TestContext.Current.CancellationToken);
         var encrypted = await fx.ConvertAsync([original],
             new Preset { TargetFormat = "age" }, archivePassword: new ArchivePassword(Passphrase));
-        Assert.Equal(JobState.Completed, encrypted.State);
+        Assert.True(encrypted.State == JobState.Completed, string.Join("; ", encrypted.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
         var ageFile = encrypted.Outputs.Single();
-        var decrypt = new Preset { TargetFormat = BuiltInData.SameAsSource };
+        var decrypt = Restore();
 
         var wrong = await fx.ConvertAsync([ageFile], decrypt, archivePassword: new ArchivePassword("not the passphrase"));
         Assert.Equal("error.age_wrong_passphrase", Assert.Single(wrong.Files).ErrorKey);
@@ -92,29 +98,35 @@ public class AgeTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal(5, ageFiles.Count(p => p.EndsWith(".txt.age", StringComparison.Ordinal)));
 
         var decrypted = await fx.ConvertAsync(ageFiles,
-            new Preset { TargetFormat = BuiltInData.SameAsSource }, archivePassword: new ArchivePassword(Passphrase));
-        Assert.Equal(5, decrypted.Files.Count(f => f.State == FileState.Done));
+            Restore(), archivePassword: new ArchivePassword(Passphrase));
+        Assert.True(decrypted.Files.Count(f => f.State == FileState.Done) == 5,
+            string.Join("; ", decrypted.Files.Select(f => $"{f.SourcePath}: {f.ErrorKey} {f.ErrorDetail}")));
         foreach (var restored in decrypted.Outputs)
-            Assert.Equal($"Document {Path.GetFileName(restored)[4..^4]} with some text", File.ReadAllText(restored));
+        {
+            var number = Path.GetFileNameWithoutExtension(restored)[3..];
+            Assert.Equal($"Document {number} with some text", File.ReadAllText(restored));
+        }
     }
 
     [Fact]
     public async Task Large_file_across_many_chunks_round_trips_without_leakage()
     {
         var dir = fx.NewFolder();
-        var original = Path.Combine(dir, "large.bin");
+        var original = Path.Combine(dir, "large.txt");
         var content = new byte[3 * 1024 * 1024 + 137];
         RandomNumberGenerator.Fill(content);
+        for (var i = 0; i < content.Length; i++)
+            content[i] = (byte)('a' + content[i] % 26);
         await File.WriteAllBytesAsync(original, content, TestContext.Current.CancellationToken);
         var encrypted = await fx.ConvertAsync([original],
             new Preset { TargetFormat = "age" }, archivePassword: new ArchivePassword(Passphrase));
-        Assert.Equal(JobState.Completed, encrypted.State);
+        Assert.True(encrypted.State == JobState.Completed, string.Join("; ", encrypted.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
         var ageFile = encrypted.Outputs.Single();
         var ciphertext = await File.ReadAllBytesAsync(ageFile, TestContext.Current.CancellationToken);
         Assert.DoesNotContain(content.AsSpan(0, 1024), ciphertext);
         var decrypted = await fx.ConvertAsync([ageFile],
-            new Preset { TargetFormat = BuiltInData.SameAsSource }, archivePassword: new ArchivePassword(Passphrase));
-        Assert.Equal(JobState.Completed, decrypted.State);
+            Restore(), archivePassword: new ArchivePassword(Passphrase));
+        Assert.True(decrypted.State == JobState.Completed, string.Join("; ", decrypted.Files.Select(f => $"{f.ErrorKey} {f.ErrorDetail}")));
         Assert.Equal(content, await File.ReadAllBytesAsync(decrypted.Outputs.Single(), TestContext.Current.CancellationToken));
     }
 

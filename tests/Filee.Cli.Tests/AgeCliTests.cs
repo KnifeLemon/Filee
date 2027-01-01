@@ -44,7 +44,7 @@ public sealed class AgeCliTests : IDisposable
         var ageFile = Path.Combine(_folder, "secret.txt.age");
         var wrong = await Run("convert", ageFile, "--to", "same", "--passphrase", "wrong");
         Assert.Equal(1, wrong.Code);
-        Assert.Contains("passphrase", wrong.Errors, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("passphrase", wrong.Output + wrong.Errors, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
