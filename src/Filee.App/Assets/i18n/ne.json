@@ -428,6 +428,8 @@
   "engine.hls.description": "एउटै फोल्डरमा रहेका MPEG-TS वा खण्डित MP4 खण्डहरू भएका स्थानीय, इन्क्रिप्ट नगरिएका HLS प्लेलिस्ट (.m3u8) जोडेर रूपान्तरण गर्छ।",
   "engine.data.name": "Data (built-in)",
   "engine.data.description": "JSON, JSON Lines, YAML, TOML, XML र CSV एकअर्कामा।\nvCard सम्पर्कहरू र iCalendar घटनाहरू CSV मा, र CSV बाट तिनीहरूमा।\nटिप्पणीहरू हटाइन्छन्। CSV मा तालिका मात्र रहन्छ।",
+  "engine.grib-to-netcdf.name": "GRIB to NetCDF",
+  "engine.grib-to-netcdf.description": "GRIB edition 1 and 2 weather and climate grids (.grib, .grib2) to CF-1.8 NetCDF-3 (.nc), including ERA5 data. Decoded in Filee without external tools.",
   "engine.fcpxml.name": "Final Cut Pro XML (अन्तर्निहित)",
   "engine.fcpxml.description": "Premiere Pro र DaVinci Resolve का लागि Final Cut Pro X टाइमलाइन (.fcpxml) लाई Final Cut Pro 7 XML (.xml) मा रूपान्तरण गर्छ।",
   "engine.vector.name": "Vector graphics (built-in)",

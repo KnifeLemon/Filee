@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using Filee.Core.Conversion;
+using Filee.Engines.Infrastructure;
 
 namespace Filee.Engines.Grib;
 
@@ -15,7 +16,7 @@ public sealed class GribToNetCdfConverter : IConverter
 
     public IReadOnlyList<ConversionEdge> Edges { get; } = [new("grib", "nc", DirectOnly: true)];
 
-    public EngineStatus GetStatus() => EngineStatus.Available("GRIB → NetCDF", "built-in");
+    public EngineStatus GetStatus() => EngineStatus.Available("GRIB → NetCDF", EngineVersions.BuiltIn);
 
     public Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress,
         CancellationToken cancellationToken) =>

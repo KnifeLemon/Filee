@@ -427,6 +427,8 @@
   "engine.hls.description": "Об'єднує локальні незашифровані списки HLS (.m3u8), чиї сегменти MPEG-TS або фрагментованого MP4 лежать у тій самій теці, і передає на подальшу конвертацію.",
   "engine.data.name": "Дані (вбудований)",
   "engine.data.description": "JSON, JSON Lines, YAML, TOML, XML і CSV одне в одне.\nКонтакти vCard і події iCalendar у CSV і назад.\nКоментарі відкидаються. CSV зберігає лише таблиці.",
+  "engine.grib-to-netcdf.name": "GRIB to NetCDF",
+  "engine.grib-to-netcdf.description": "GRIB edition 1 and 2 weather and climate grids (.grib, .grib2) to CF-1.8 NetCDF-3 (.nc), including ERA5 data. Decoded in Filee without external tools.",
   "engine.fcpxml.name": "Final Cut Pro XML (вбудований)",
   "engine.fcpxml.description": "Конвертує таймлайни Final Cut Pro X (.fcpxml) у Final Cut Pro 7 XML (.xml) для Premiere Pro та DaVinci Resolve.",
   "engine.vector.name": "Векторна графіка (вбудований)",

@@ -428,6 +428,8 @@
   "engine.hls.description": "รวมเพลย์ลิสต์ HLS ในเครื่องที่ไม่ได้เข้ารหัส (.m3u8) ซึ่งมีชิ้นส่วน MPEG-TS หรือ MP4 แบบแบ่งส่วนอยู่ในโฟลเดอร์เดียวกัน แล้วแปลงต่อ",
   "engine.data.name": "Data (built-in)",
   "engine.data.description": "JSON, JSON Lines, YAML, TOML, XML และ CSV สลับกันได้\nรายชื่อติดต่อ vCard และกิจกรรม iCalendar เป็น CSV และกลับกัน\nความคิดเห็นจะถูกตัดออก CSV เก็บเฉพาะตารางเท่านั้น",
+  "engine.grib-to-netcdf.name": "GRIB to NetCDF",
+  "engine.grib-to-netcdf.description": "GRIB edition 1 and 2 weather and climate grids (.grib, .grib2) to CF-1.8 NetCDF-3 (.nc), including ERA5 data. Decoded in Filee without external tools.",
   "engine.fcpxml.name": "Final Cut Pro XML (ในตัว)",
   "engine.fcpxml.description": "แปลงไทม์ไลน์ Final Cut Pro X (.fcpxml) เป็น Final Cut Pro 7 XML (.xml) สำหรับ Premiere Pro และ DaVinci Resolve",
   "engine.vector.name": "Vector graphics (built-in)",

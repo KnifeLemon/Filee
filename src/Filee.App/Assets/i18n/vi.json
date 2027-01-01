@@ -435,6 +435,8 @@
   "engine.hls.description": "Ghép các danh sách phát HLS cục bộ không mã hóa (.m3u8) có các phân đoạn MPEG-TS hoặc MP4 phân mảnh nằm cùng thư mục rồi chuyển đổi tiếp.",
   "engine.data.name": "Dữ liệu (tích hợp)",
   "engine.data.description": "JSON, JSON Lines, YAML, TOML, XML và CSV chuyển đổi qua lại.\nDanh bạ vCard và sự kiện iCalendar sang CSV và ngược lại.\nChú thích bị bỏ đi. CSV chỉ chứa bảng.",
+  "engine.grib-to-netcdf.name": "GRIB to NetCDF",
+  "engine.grib-to-netcdf.description": "GRIB edition 1 and 2 weather and climate grids (.grib, .grib2) to CF-1.8 NetCDF-3 (.nc), including ERA5 data. Decoded in Filee without external tools.",
   "engine.fcpxml.name": "Final Cut Pro XML (tích hợp)",
   "engine.fcpxml.description": "Chuyển đổi dòng thời gian Final Cut Pro X (.fcpxml) sang Final Cut Pro 7 XML (.xml) cho Premiere Pro và DaVinci Resolve.",
   "engine.vector.name": "Đồ họa vector (tích hợp)",
