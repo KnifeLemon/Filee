@@ -7,6 +7,7 @@ using Avalonia.Platform.Storage;
 using Filee.App.Services;
 using Filee.App.ViewModels;
 using Filee.Core.Formats;
+using Filee.Core.Presets;
 
 namespace Filee.App.Views;
 
@@ -140,6 +141,25 @@ public partial class PresetEditorView : UserControl
         });
         if (files.FirstOrDefault()?.TryGetLocalPath() is { } path)
             await vm.LogoWatermark.ChooseAsync(path);
+    }
+
+    /// <summary>
+    /// The CMYK print profile's Choose… (#1027): an ICC profile file of one's own, read and checked to be a CMYK profile.
+    /// </summary>
+    private async void OnChooseCmykProfile(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not PresetEditorViewModel vm || TopLevel.GetTopLevel(this) is not { } top)
+            return;
+        var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            AllowMultiple = false,
+            FileTypeFilter = [new FilePickerFileType(Avalonia.Application.Current?.FindResource("presets.cmyk_profile_files") as string ?? "ICC profiles")
+            {
+                Patterns = [.. PrinterProfiles.Extensions.SelectMany(x => new[] { $"*{x}", $"*{x.ToUpperInvariant()}" })],
+            }],
+        });
+        if (files.FirstOrDefault()?.TryGetLocalPath() is { } path)
+            vm.ChooseCmykProfile(path);
     }
 
     /// <summary>The arrow keys, Home and End on the 3 × 3 picker of the watermark's place.</summary>

@@ -103,6 +103,9 @@ public sealed partial class PresetEditorViewModel : ObservableObject
 {
     private static readonly HashSet<string> LossyTargets = ["jpg", "webp", "avif", "heic", "jxl"];
 
+    /// <summary>CMYK profiles installed on this computer, read once for the editor's profile list; a profile of one's own is chosen with the file picker.</summary>
+    private static readonly Lazy<IReadOnlyList<InstalledProfile>> InstalledCmykProfiles = new(PrinterProfiles.Installed);
+
     /// <summary>Audio targets without a bitrate or quality to choose.</summary>
     private static readonly HashSet<string> LosslessAudioTargets = ["wav", "flac", "aiff", "wv", "tta", "w64"];
 
@@ -175,6 +178,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         ResizeFilters = Enum.GetValues<ResizeFilter>().Select(v => new Choice<ResizeFilter>(v, loc[$"presets.resize_filter.{v}"])).ToList();
         Rotations = Enum.GetValues<ImageRotation>().Select(v => new Choice<ImageRotation>(v, loc[$"presets.rotation.{v}"])).ToList();
         Flips = Enum.GetValues<ImageFlip>().Select(v => new Choice<ImageFlip>(v, loc[$"presets.flip.{v}"])).ToList();
+        ColorModes = Enum.GetValues<ImageColorMode>().Select(v => new Choice<ImageColorMode>(v, loc[$"presets.color_mode.{v}"])).ToList();
         PageSizes = Enum.GetValues<PdfPageSize>().Select(v => new Choice<PdfPageSize>(v, loc[$"presets.page_size.{v}"])).ToList();
         CompressionLevels = Enum.GetValues<PdfCompression>().Select(v => new Choice<PdfCompression>(v, loc[$"presets.pdf_compression.{v}"])).ToList();
         // Each language under its own name; one not downloaded yet shows its size (it downloads with the first file).
@@ -460,6 +464,29 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         _keepMetadata = _edit.Image.KeepMetadata;
         _keepColorProfile = _edit.Image.KeepColorProfile;
         _grayscale = _edit.Image.Grayscale;
+        _colorMode = ColorModes.FirstOrDefault(m => m.Value == _edit.Image.ColorMode) ?? ColorModes[0];
+        var selectedProfile = PrinterProfiles.Normalize(_edit.Image.CmykProfile);
+        List<Choice<string>> profileChoices =
+        [
+            new(PrinterProfiles.Fogra39, loc["presets.cmyk_profile.fogra39"]),
+            new(PrinterProfiles.Swop, loc["presets.cmyk_profile.swop"]),
+            new(PrinterProfiles.Auto, loc["presets.cmyk_profile.auto"]),
+            .. InstalledCmykProfiles.Value.Select(p => new Choice<string>(p.Path, p.Name, Path.GetFileName(p.Path))),
+        ];
+        var selectedChoice = profileChoices.FirstOrDefault(c => string.Equals(c.Value, selectedProfile, StringComparison.OrdinalIgnoreCase));
+        if (selectedChoice is null)
+        {
+            // A profile of one's own (or one that has been removed since it was chosen): shown by its description, or
+            // marked missing so the editor says why a conversion would refuse it.
+            var state = PrinterProfiles.Inspect(selectedProfile, out var description);
+            var label = state == ProfileFileState.Ok && !string.IsNullOrWhiteSpace(description)
+                ? description
+                : loc.Format("presets.cmyk_profile_missing", PrinterProfiles.FileNameFor(selectedProfile));
+            selectedChoice = new Choice<string>(selectedProfile, label, Path.GetFileName(selectedProfile));
+            profileChoices.Add(selectedChoice);
+        }
+        CmykProfiles = new ObservableCollection<Choice<string>>(profileChoices);
+        _cmykProfile = selectedChoice;
         _removeBackground = _edit.Image.RemoveBackground;
         _backgroundTolerance = _edit.Image.BackgroundTolerance;
         _keepEnclosedBackground = _edit.Image.KeepEnclosedBackground;
@@ -608,6 +635,12 @@ public sealed partial class PresetEditorViewModel : ObservableObject
 
     /// <summary>Pictures: "Clean up as a scan" off, colour, grey or black and white (ImageOptions.CleanScan, #1512).</summary>
     public IReadOnlyList<Choice<CleanScanMode>> CleanScanModes { get; }
+
+    /// <summary>RGB as before, or CMYK for print through an ICC print profile (ImageOptions.ColorMode, #1027).</summary>
+    public IReadOnlyList<Choice<ImageColorMode>> ColorModes { get; }
+
+    /// <summary>The print profiles the CMYK colour mode offers: built-in ones, installed ones, and a profile of one's own (#1027).</summary>
+    public ObservableCollection<Choice<string>> CmykProfiles { get; }
     public IReadOnlyList<Choice<MediaQuality>> MediaQualities { get; }
 
     /// <summary>Tables → spreadsheet: which merged cells stay merged (DocumentOptions.MergedCells).</summary>
@@ -682,7 +715,8 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         nameof(ShowIso), nameof(IsoLabelError), nameof(ShowArchive), nameof(ShowArchiveOptions), nameof(ShowExtractNote),
         nameof(ShowSaveEveryFrame), nameof(ShowAnimationSpeed), nameof(ShowTrace), nameof(ShowCad), nameof(ShowCadColors), nameof(ShowGcode), nameof(ShowFileUnit), nameof(ShowStep), nameof(ShowExtractMotionPhoto), nameof(ShowSlideshow), nameof(ShowFrameSequence),
         nameof(ShowLivePhotoChoice), nameof(LivePhotoKinds), nameof(LivePhotoChoice), nameof(IsLivePhoto), nameof(LivePhotoHint),
-        nameof(ShowImageSize), nameof(SizeRangeError), nameof(CustomSizeError), nameof(CustomMaxHeightError), nameof(IsValid))]
+        nameof(ShowImageSize), nameof(SizeRangeError), nameof(CustomSizeError), nameof(CustomMaxHeightError), nameof(IsValid),
+        nameof(ShowColorMode), nameof(ShowCmykProfile), nameof(CanChooseCmykProfile))]
     private Choice<string> _target;
 
     // A target whose fields are all turned off isn't added to Targets (the list follows the switches), but it stays the
@@ -1043,6 +1077,17 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         }
     }
     [ObservableProperty] private bool _grayscale;
+
+    /// <summary>RGB or CMYK for print (ImageOptions.ColorMode, #1027).</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowCmykProfile), nameof(CanChooseCmykProfile))]
+    private Choice<ImageColorMode> _colorMode;
+
+    /// <summary>The chosen print profile (ImageOptions.CmykProfile, #1027).</summary>
+    [ObservableProperty] private Choice<string> _cmykProfile;
+
+    /// <summary>Why a profile file chosen on this computer couldn't be used as a CMYK profile; null when fine.</summary>
+    [ObservableProperty] private string? _cmykProfileError;
+
     [ObservableProperty] private bool _removeBackground;
     [ObservableProperty] private int _backgroundTolerance;
     [ObservableProperty] private bool _keepEnclosedBackground;
@@ -1415,6 +1460,13 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     partial void OnResizeChanged(Choice<ResizeMode>? oldValue, Choice<ResizeMode> newValue) => Choices.Restore(oldValue, newValue, v => Resize = v);
     partial void OnRotationChanged(Choice<ImageRotation>? oldValue, Choice<ImageRotation> newValue) => Choices.Restore(oldValue, newValue, v => Rotation = v);
     partial void OnFlipChanged(Choice<ImageFlip>? oldValue, Choice<ImageFlip> newValue) => Choices.Restore(oldValue, newValue, v => Flip = v);
+    partial void OnColorModeChanged(Choice<ImageColorMode>? oldValue, Choice<ImageColorMode> newValue) =>
+        Choices.Restore(oldValue, newValue, v => ColorMode = v);
+    partial void OnCmykProfileChanged(Choice<string>? oldValue, Choice<string> newValue)
+    {
+        if (!Choices.Restore(oldValue, newValue, v => CmykProfile = v))
+            CmykProfileError = null;
+    }
     partial void OnPageSizeChanged(Choice<PdfPageSize>? oldValue, Choice<PdfPageSize> newValue) => Choices.Restore(oldValue, newValue, v => PageSize = v);
     partial void OnLocationChanged(Choice<OutputLocation?>? oldValue, Choice<OutputLocation?> newValue) => Choices.Restore(oldValue, newValue, v => Location = v);
     partial void OnConflictChanged(Choice<ConflictPolicy>? oldValue, Choice<ConflictPolicy> newValue) => Choices.Restore(oldValue, newValue, v => Conflict = v);
@@ -1514,6 +1566,38 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     /// <summary>Colour-mapped PNG preview for single-band GeoTIFF / .hgt rasters (#155): shown when PNG and Maps is on (or already set).</summary>
     public bool ShowRasterColours => !IsTool && !IsRasterBands && TargetId == "png" && (_geoShown || _edit.Image.RasterColours != Core.Presets.RasterColours.Off);
     public bool ShowIco => TargetId == "ico";
+
+    /// <summary>Pictures whose target can hold CMYK (JPG, TIFF, or the source's own format) show the colour mode (#1027).</summary>
+    public bool ShowColorMode => ShowImage && (TargetId == BuiltInData.SameAsSource || ImageOptions.CmykTargets.Contains(TargetId));
+
+    /// <summary>The print profile choice is shown while the colour mode is CMYK.</summary>
+    public bool ShowCmykProfile => ShowColorMode && ColorMode.Value == ImageColorMode.Cmyk;
+
+    /// <summary>A CMYK target is chosen, so a profile can be picked.</summary>
+    public bool CanChooseCmykProfile => ShowColorMode;
+
+    /// <summary>
+    /// Chooses an ICC profile file of one's own for the CMYK mode (#1027). Only a readable CMYK ICC profile is taken;
+    /// anything else is refused with a message and the current choice stays.
+    /// </summary>
+    public bool ChooseCmykProfile(string path)
+    {
+        if (PrinterProfiles.Inspect(path, out var description) != ProfileFileState.Ok)
+        {
+            CmykProfileError = _loc["presets.cmyk_profile_error"];
+            return false;
+        }
+        var full = Path.GetFullPath(path);
+        var choice = CmykProfiles.FirstOrDefault(c => string.Equals(c.Value, full, StringComparison.OrdinalIgnoreCase));
+        if (choice is null)
+        {
+            choice = new Choice<string>(full, string.IsNullOrWhiteSpace(description) ? Path.GetFileNameWithoutExtension(full) : description, Path.GetFileName(full));
+            CmykProfiles.Add(choice);
+        }
+        CmykProfileError = null;
+        CmykProfile = choice;
+        return true;
+    }
     /// <summary>PDF options (also used when a PDF source becomes images) mean nothing for media, archive, font, subtitle, data, e-mail, 3D and geospatial targets.</summary>
     public bool ShowPdf => !IsTool && !IsLivePhoto && !IsRasterBands && TargetCategory is not (FormatCategory.Video or FormatCategory.Audio or FormatCategory.Archive or FormatCategory.Font
         or FormatCategory.Subtitle or FormatCategory.Data or FormatCategory.Model3D or FormatCategory.Geo) && TargetId != "eml";
@@ -1812,6 +1896,10 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         image.KeepMetadata = KeepMetadata;
         image.KeepColorProfile = KeepColorProfile;
         image.Grayscale = Grayscale;
+        // Only where the colour mode is offered: on another target a CMYK left behind would fail with nothing on screen
+        // to turn it off, so it goes back to RGB (and the profile to the built-in default).
+        image.ColorMode = ShowColorMode ? ColorMode.Value : ImageColorMode.Rgb;
+        image.CmykProfile = ShowColorMode ? PrinterProfiles.Normalize(CmykProfile.Value) : PrinterProfiles.Default;
         // Only for pictures: on another target the files would fail ("works on images only") with the card hidden.
         image.Watermark = ShowImage ? LogoWatermark.ToOptions() : null;
         image.CleanScan = CleanScan.Value;
