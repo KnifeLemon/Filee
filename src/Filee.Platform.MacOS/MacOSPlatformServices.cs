@@ -237,6 +237,10 @@ public sealed class MacOSPlatformServices : IPlatformServices
             NativeMethods.AddDraggedTypes(windowHandle, PasteboardPaths.DragTypes);
     }
 
+    public string? CreateBookmark(string path) => NativeMethods.CreateShelfBookmark(path);
+
+    public string? ResolveBookmark(string bookmark) => NativeMethods.ResolveShelfBookmark(bookmark);
+
     internal static IReadOnlyList<string> ParseSelection(string json) =>
         JsonSerializer.Deserialize<string[]>(json) ?? [];
 

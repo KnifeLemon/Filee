@@ -404,6 +404,68 @@ internal static class NativeMethods
         }
     }
 
+    /// <summary>Creates a CoreFoundation bookmark for the Shelf (#874): follows a move or rename, unlike a plain path.</summary>
+    internal static string? CreateShelfBookmark(string path)
+    {
+        var url = FileUrl(path);
+        if (url == 0)
+            return null;
+        nint data = 0;
+        try
+        {
+            data = CFURLCreateBookmarkData(0, url, 0, 0, 0, out var error);
+            if (data == 0)
+            {
+                Release(error);
+                return null;
+            }
+            var length = CFDataGetLength(data);
+            if (length <= 0 || length > 64 * 1024)
+                return null;
+            var bytes = new byte[(int)length];
+            Marshal.Copy(CFDataGetBytePtr(data), bytes, 0, bytes.Length);
+            return Convert.ToBase64String(bytes);
+        }
+        finally
+        {
+            Release(data);
+            CFRelease(url);
+        }
+    }
+
+    /// <summary>Resolves a Shelf bookmark without UI or mounting; a file in the Trash counts as gone, as for aliases.</summary>
+    internal static string? ResolveShelfBookmark(string bookmark)
+    {
+        byte[] bytes;
+        try { bytes = Convert.FromBase64String(bookmark); }
+        catch (FormatException) { return null; }
+        if (bytes.Length == 0 || bytes.Length > 64 * 1024)
+            return null;
+        var data = CFDataCreate(0, bytes, bytes.Length);
+        if (data == 0)
+            return null;
+        nint target = 0;
+        try
+        {
+            const nuint withoutUi = 1 << 8, withoutMounting = 1 << 9;
+            target = CFURLCreateByResolvingBookmarkData(0, data, withoutUi | withoutMounting, 0, 0, out _, out var error);
+            Release(error);
+            if (target == 0)
+                return null;
+            var buffer = new byte[4096];
+            if (!CFURLGetFileSystemRepresentation(target, true, buffer, buffer.Length))
+                return null;
+            var resolved = System.Text.Encoding.UTF8.GetString(buffer, 0, Array.IndexOf(buffer, (byte)0))
+                .Normalize(System.Text.NormalizationForm.FormC);
+            return !InTrash(resolved) && (File.Exists(resolved) || Directory.Exists(resolved)) ? resolved : null;
+        }
+        finally
+        {
+            Release(target);
+            Release(data);
+        }
+    }
+
     private static bool IsAliasFile(nint url)
     {
         if (!CFURLCopyResourcePropertyForKey(url, IsAliasFileKey, out var value, out var error))
@@ -457,6 +519,15 @@ internal static class NativeMethods
     [DllImport(CoreFoundation)]
     [return: MarshalAs(UnmanagedType.I1)]
     private static extern bool CFURLWriteBookmarkDataToFile(nint bookmark, nint fileUrl, nuint options, out nint error);
+
+    [DllImport(CoreFoundation)]
+    private static extern nint CFDataCreate(nint allocator, byte[] buffer, nint length);
+
+    [DllImport(CoreFoundation)]
+    private static extern nint CFDataGetBytePtr(nint data);
+
+    [DllImport(CoreFoundation)]
+    private static extern nint CFDataGetLength(nint data);
 
     private readonly struct AutoreleasePool : IDisposable
     {
