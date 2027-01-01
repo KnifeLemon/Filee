@@ -168,7 +168,11 @@ internal static class SvgaProto
                     break;
             }
         }
-        var sprite = new SvgaSprite { ImageKey = imageKey, MatteKey = matteKey };
+        var sprite = new SvgaSprite
+        {
+            ImageKey = imageKey,
+            MatteKey = matteKey,
+        };
         sprite.Frames.AddRange(frames);
         return sprite;
     }
@@ -213,7 +217,10 @@ internal static class SvgaProto
         }
         var frame = new SvgaFrame
         {
-            Alpha = alpha, Layout = layout, Transform = transform, ClipPath = clipPath,
+            Alpha = alpha,
+            Layout = layout,
+            Transform = transform,
+            ClipPath = clipPath,
         };
         frame.Shapes.AddRange(shapes);
         return frame;
