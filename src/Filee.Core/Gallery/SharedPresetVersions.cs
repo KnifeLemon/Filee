@@ -109,6 +109,13 @@ internal static class SharedPresetVersions
         ["presets[].image.watermark.margin"] = Next,
         ["presets[].image.watermark.opacity"] = Next,
         ["presets[].image.watermark.colour"] = Next,
+        // "Run a program" (#966).
+        ["presets[].program"] = Next,
+        ["presets[].program.executable"] = Next,
+        ["presets[].program.arguments"] = Next,
+        ["presets[].program.allFiles"] = Next,
+        ["presets[].program.timeoutSeconds"] = Next,
+        ["presets[].program.accepts"] = Next,
     };
 
     /// <summary>Formats added after <see cref="First"/>, by id: a preset's target, or a donut's extension of theirs.</summary>
