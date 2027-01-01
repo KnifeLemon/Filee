@@ -948,6 +948,8 @@ public static class BuiltInData
         new() { Id = "to-musicxml", Name = "MusicXML", TargetFormat = "musicxml" },
         // MIDI from MusicXML or compressed MXL (#2236): palette only, in the Pro audio field.
         new() { Id = "to-mid", Name = "MIDI", TargetFormat = "mid" },
+        // Compressed MusicXML from MIDI or MusicXML (#2236): palette only, in the Pro audio field.
+        new() { Id = "to-mxl", Name = "MXL", TargetFormat = "mxl" },
 
         // Archives
         new() { Id = "to-iso", NameKey = "preset.iso_image", TargetFormat = "iso" },

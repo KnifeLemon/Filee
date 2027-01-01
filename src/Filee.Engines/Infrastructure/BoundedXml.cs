@@ -93,12 +93,48 @@ internal sealed class BoundedXml
     }
 
     /// <summary>XML already in memory (a flat OpenDocument file).</summary>
-    public static XDocument Bytes(byte[] xml, string name, LoadOptions options)
+    public static XDocument Bytes(byte[] xml, string name, LoadOptions options) =>
+        Bytes(xml, name, options, DtdProcessing.Prohibit);
+
+    /// <summary>XML already in memory, with the DTD handling of the format and optional element budget.</summary>
+    public static XDocument Bytes(byte[] xml, string name, LoadOptions options, DtdProcessing dtd, long maxElements = 0,
+        string elementsErrorKey = "error.document_too_large")
     {
         if (xml.Length > MaxPartBytes)
             throw TooLarge(name, "over " + Size(MaxPartBytes));
         using var stream = new MemoryStream(xml);
-        return Parse(stream, name, options, DtdProcessing.Prohibit);
+        return Parse(stream, name, options, dtd, maxElements, elementsErrorKey);
+    }
+
+    /// <summary>Raw bytes of a package part, bounded while decompressing against both part and package limits.</summary>
+    public byte[] ReadBytes(ZipArchiveEntry entry, long maxPart, CancellationToken ct = default)
+    {
+        var name = entry.FullName;
+        if (entry.Length > maxPart)
+            throw TooLarge(name, "over " + Size(maxPart));
+        using var stream = new CountingStream(entry.Open(), count =>
+        {
+            if (count > maxPart)
+                throw TooLarge(name, "over " + Size(maxPart));
+            if (_read + count > _maxPackage)
+                throw TooLarge(name, "the package unpacks to over " + Size(_maxPackage));
+        });
+        try
+        {
+            using var output = new MemoryStream();
+            var buffer = new byte[81920];
+            int read;
+            while ((read = stream.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                ct.ThrowIfCancellationRequested();
+                output.Write(buffer, 0, read);
+            }
+            return output.ToArray();
+        }
+        finally
+        {
+            _read += stream.Count;
+        }
     }
 
     private static XDocument Parse(Stream stream, string name, LoadOptions options, DtdProcessing dtd,

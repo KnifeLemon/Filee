@@ -464,8 +464,9 @@ public static class FormatRegistry
         new("mid", "MIDI", FormatCategory.Audio, ["mid", "midi"], Sound: false),
         // MusicXML 4.0 partwise sheet music (#382, #2236), read to MIDI and written from MIDI by Filee itself.
         new("musicxml", "MusicXML", FormatCategory.Audio, ["musicxml"], Sound: false),
-        // Compressed MusicXML (.mxl, #2236), read only: the ZIP container's selected rootfile is read as MusicXML.
-        new("mxl", "MXL (compressed MusicXML)", FormatCategory.Audio, ["mxl"], Writable: false, Sound: false),
+        // Compressed MusicXML (.mxl, #2236): the ZIP container's selected rootfile is read or unpacked, and
+        // MusicXML or MIDI can be written into a new MXL package.
+        new("mxl", "MXL (compressed MusicXML)", FormatCategory.Audio, ["mxl"], Sound: false),
         // Audacity 3 and 4 projects (#1767): SQLite databases that Filee reads itself and mixes down to WAV. Not a sound
         // stream, so FFmpeg and the other audio tools never open one.
         new("aup4", "Audacity project", FormatCategory.Audio, ["aup4", "aup3"], Writable: false, Sound: false),
@@ -645,36 +646,49 @@ public static class FormatRegistry
 
     /// <summary>
     /// Detects the format of a file from its extension. Extensions shared with other file types are checked
-    /// against the file's header first, so embroidery designs reach the embroidery readers.
+    /// against the file's header first, so embroidery designs reach the embroidery readers and uncompressed
+    /// MusicXML saved as .xml reaches the MusicXML reader.
     /// </summary>
     public static FileFormat? Detect(string path)
     {
         var extension = ExtensionOf(path);
         if (EmbroiderySniff.IsSharedExtension(extension))
         {
-            if (File.Exists(path))
-            {
-                try
-                {
-                    var info = new FileInfo(path);
-                    if (info.Length is > 4 and <= 32 * 1024 * 1024)
-                    {
-                        var head = new byte[Math.Min(info.Length, 64 * 1024)];
-                        using var stream = File.OpenRead(path);
-                        stream.ReadExactly(head, 0, head.Length);
-                        if (EmbroiderySniff.DetectId(head, info.Length, extension) is { } id)
-                            return ById.GetValueOrDefault(id);
-                    }
-                }
-                catch (IOException) { }
-                catch (UnauthorizedAccessException) { }
-            }
+            if (TryReadHead(path, minLength: 5) is { } head && EmbroiderySniff.DetectId(head.Bytes, head.Length, extension) is { } id)
+                return ById.GetValueOrDefault(id);
 
             // A shared extension never resolves to an embroidery format by name alone.
             var fallback = FindByExtension(extension);
             return fallback is not null && IsEmbroidery(fallback.Id) ? null : fallback;
         }
+        if (extension.Equals("xml", StringComparison.OrdinalIgnoreCase)
+            && TryReadHead(path, minLength: 1) is { } xmlHead && MusicXmlSniff.IsScore(xmlHead.Bytes))
+            return ById.GetValueOrDefault("musicxml");
         return FindByExtension(extension);
+    }
+
+    private static (byte[] Bytes, long Length)? TryReadHead(string path, long minLength)
+    {
+        if (!File.Exists(path))
+            return null;
+        try
+        {
+            var info = new FileInfo(path);
+            if (info.Length < minLength || info.Length > 32 * 1024 * 1024)
+                return null;
+            var head = new byte[Math.Min(info.Length, 64 * 1024)];
+            using var stream = File.OpenRead(path);
+            stream.ReadExactly(head, 0, head.Length);
+            return (head, info.Length);
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     /// <summary>

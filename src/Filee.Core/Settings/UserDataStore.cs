@@ -1691,6 +1691,9 @@ internal static class SettingsMigrations
                 .ToList();
             changed |= LearnExtensions(profiles, out _, embroideryExtensions);
         }
+        // v168: compressed MusicXML output (.mxl, #2236) enters the palette, after MIDI as in a new library.
+        if (from < 168 && presets.All(p => p.Id != "to-mxl"))
+            changed |= AddLikeNewLibrary(presets, "to-mxl");
         return changed;
     }
 
