@@ -4,6 +4,7 @@
 // the icon that went in.
 
 using System.Buffers.Binary;
+using System.Text;
 using Filee.Core.Conversion;
 using Filee.Core.Formats;
 using Filee.Core.Presets;
@@ -238,6 +239,26 @@ public class ProgramIconTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var pngs = Enumerable.Range(0, 3)
             .Count(i => icon.AsSpan((int)BinaryPrimitives.ReadUInt32LittleEndian(icon.AsSpan(6 + i * 16 + 12))).StartsWith(png));
         Assert.Equal(1, pngs);
+    }
+
+    [Fact]
+    public async Task An_installer_program_still_converts_to_its_icon()
+    {
+        byte[] installer =
+        [
+            .. Program(IconResources(UsualIcon())), 0, 0, 0, 0, 0xEF, 0xBE, 0xAD, 0xDE,
+            .. Encoding.ASCII.GetBytes("NullsoftInst"),
+        ];
+        var program = Save(installer);
+
+        Assert.Equal(FormatRegistry.Installer, FormatRegistry.Detect(program)?.Id);
+        var job = await fx.ConvertAsync([program], new Preset { TargetFormat = "png" });
+
+        Assert.True(job.State == JobState.Completed, Failures(job));
+        var output = Assert.Single(job.Outputs);
+        using var png = new MagickImage(output);
+        Assert.Equal((256u, 256u), (png.Width, png.Height));
+        Assert.Equal(MagickColors.Blue, Colour(output));
     }
 
     [Fact]
