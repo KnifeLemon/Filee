@@ -113,7 +113,8 @@ public sealed class ConversionService
         if (preset.IsRunProgram && !ProgramConfirmed(preset))
         {
             _log?.LogInformation("Run a program preset {Preset} is not confirmed on this computer; it does not run", preset.Id);
-            LastRefusalText = ProgramExecutableRefusalText(preset) ?? _loc["error.program_not_confirmed"];
+            LastRefusalText = ProgramExecutableRefusalText(preset) is { } badProgram
+                ? _loc[badProgram] : _loc["error.program_not_confirmed"];
             web?.Dispose();
             return null;
         }
