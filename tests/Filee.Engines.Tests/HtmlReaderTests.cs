@@ -523,6 +523,30 @@ public class HtmlReaderTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public void A_pipe_in_a_table_cell_stays_in_its_cell_in_markdown()
+    {
+        var section = new HSection();
+        section.Blocks.AddRange(Parse("""
+            <table><tr><th>Key</th><th>Use</th></tr>
+            <tr><td>a|b</td><td><code>x|y</code> <b>c|d</b></td></tr>
+            <tr><td>e\|f</td><td><code>g\|h</code> <a href="https://example.com/?q=i|j">k|l</a></td></tr></table>
+            <p>Not in a table: <code>m|n</code></p>
+            """).Blocks);
+        var document = new HDocument();
+        document.Sections.Add(section);
+
+        var markdown = MarkdownWriter.Write(document, _ => null);
+
+        Assert.Contains(@"| a\|b | `x\|y` **c\|d** |", markdown, StringComparison.Ordinal);
+        // A backslash of the text is escaped itself, one of code isn't: GitHub only takes out the one that hides the pipe.
+        Assert.Contains(@"| e\\\|f | `g\\|h` [k\|l](<https://example.com/?q=i\|j>) |", markdown, StringComparison.Ordinal);
+        Assert.Contains("Not in a table: `m|n`", markdown, StringComparison.Ordinal);
+        var table = Assert.Single(MarkdownReader.Read(markdown, fx.Root).Sections.SelectMany(s => s.Blocks).OfType<HTable>());
+        Assert.All(table.Rows, row => Assert.Equal(2, row.Cells.Count));
+        Assert.Equal(["Key", "a|b", @"e\|f"], table.Rows.Select(row => string.Concat(HDocumentWalker.Inlines(row.Cells[0].Blocks).OfType<HText>().Select(t => t.Text))));
+    }
+
+    [Fact]
     public async Task Html_becomes_hwpx_and_pdf_with_built_in_engines()
     {
         var dir = fx.NewFolder();

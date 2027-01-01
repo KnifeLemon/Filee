@@ -131,7 +131,7 @@ internal sealed class MarkdownWriter
                     column++;
                 if (column >= columns)
                     break;
-                cells[column] = CellText(cell.Blocks, table.Rows[r].Header).Replace("|", "\\|", StringComparison.Ordinal);
+                cells[column] = CellText(cell.Blocks, table.Rows[r].Header, inTable: true);
                 for (var cc = column; cc < Math.Min(columns, column + cell.ColSpan); cc++)
                     freeFrom[cc] = Math.Max(freeFrom[cc], r + cell.RowSpan);
                 column += cell.ColSpan;
@@ -150,19 +150,19 @@ internal sealed class MarkdownWriter
     /// The Markdown of a cell on one line. A table nested in the cell keeps its text in reading order: its cells
     /// separated by a space and its rows by " / ", since a pipe table cannot hold a table or a line break.
     /// </summary>
-    private string CellText(List<HBlock> blocks, bool header) =>
+    private string CellText(List<HBlock> blocks, bool header, bool inTable) =>
         string.Join(" ", blocks.Select(block => block switch
         {
             // Header cells are bold by nature: no ** inside them.
-            HParagraph p => Inlines(header ? p.Inlines.Select(i => i is HText t ? new HText(t.Text, t.Format with { Bold = null }) : i).ToList() : p.Inlines)
+            HParagraph p => Inlines(header ? p.Inlines.Select(i => i is HText t ? new HText(t.Text, t.Format with { Bold = null }) : i).ToList() : p.Inlines, inTable)
                 .Replace("\\\n", " ", StringComparison.Ordinal).Replace("\n", " ", StringComparison.Ordinal),
             HTable table => string.Join(" / ", table.Rows
-                .Select(row => string.Join(" ", row.Cells.Select(c => CellText(c.Blocks, header || row.Header)).Where(t => t.Length > 0)))
+                .Select(row => string.Join(" ", row.Cells.Select(c => CellText(c.Blocks, header || row.Header, inTable)).Where(t => t.Length > 0)))
                 .Where(t => t.Length > 0)),
             _ => "",
         }).Where(t => t.Length > 0));
 
-    private string Inlines(List<HInline> inlines)
+    private string Inlines(List<HInline> inlines, bool inTable = false)
     {
         var sb = new StringBuilder();
         foreach (var inline in inlines)
@@ -170,7 +170,7 @@ internal sealed class MarkdownWriter
             switch (inline)
             {
                 case HText text:
-                    sb.Append(Run(text.Text, text.Format));
+                    sb.Append(Run(text.Text, text.Format, inTable));
                     break;
                 case HLineBreak:
                     sb.Append("\\\n");
@@ -180,14 +180,14 @@ internal sealed class MarkdownWriter
                     break;
                 case HLink link:
                     {
-                        var content = Inlines(link.Content);
+                        var content = Inlines(link.Content, inTable);
                         // Bookmarks have no Markdown form: links inside the document keep their text only.
-                        sb.Append(link.Target.StartsWith('#') || content.Trim().Length == 0 ? content : $"[{content}](<{link.Target}>)");
+                        sb.Append(link.Target.StartsWith('#') || content.Trim().Length == 0 ? content : $"[{content}](<{Raw(link.Target, inTable)}>)");
                         break;
                     }
                 case HImage image:
                     if (_imageTarget(image.Path) is { } target)
-                        sb.Append($"![](<{target}>)");
+                        sb.Append($"![](<{Raw(target, inTable)}>)");
                     break;
                 case HNote note:
                     {
@@ -199,19 +199,25 @@ internal sealed class MarkdownWriter
                     }
                 case HTextBox box:
                     // A table in the box keeps its text the way a table nested in a cell does (CellText).
-                    sb.AppendJoin(' ', box.Blocks.Where(b => b is HParagraph or HTable).Select(b => b is HParagraph p ? Inlines(p.Inlines) : CellText([b], header: false)));
+                    sb.AppendJoin(' ', box.Blocks.Where(b => b is HParagraph or HTable).Select(b => b is HParagraph p ? Inlines(p.Inlines, inTable) : CellText([b], header: false, inTable)));
                     break;
             }
         }
         return sb.ToString();
     }
 
-    private static string Run(string text, HCharFormat format)
+    /// <summary>
+    /// Code or a link target, which <see cref="Escape"/> leaves alone: in a table its pipes would end the cell. Those of
+    /// text are escaped already, and a second backslash would escape the first one and not the pipe.
+    /// </summary>
+    private static string Raw(string text, bool inTable) => inTable ? text.Replace("|", "\\|", StringComparison.Ordinal) : text;
+
+    private static string Run(string text, HCharFormat format, bool inTable)
     {
         if (text.Trim().Length == 0)
             return text;
         if (format.Shade == HtmlReader.CodeShade)
-            return text.Contains('`') ? $"`` {text} ``" : $"`{text}`";
+            return text.Contains('`') ? $"`` {Raw(text, inTable)} ``" : $"`{Raw(text, inTable)}`";
 
         // Emphasis markers must touch the text: spaces stay outside.
         var core = Escape(text.Trim());
