@@ -161,8 +161,8 @@ internal static class ImageReader
     /// <summary>
     /// A camera RAW developed with <paramref name="raw"/> (#1551): the camera's JPEG when it is asked for and there is
     /// one of the picture's size, otherwise the RAW data decoded by LibRaw with the white balance and demosaicing,
-    /// LibRaw's BT.709 curve turned into sRGB, which Filee would otherwise take it for (#1545), then the other
-    /// settings, which stop at <paramref name="cancellationToken"/> before their longest steps.
+    /// Filee's automatic brightness and BT.709 curve turned into sRGB, which Filee would otherwise take it for (#1545,
+    /// #1890), then the other settings, which stop at <paramref name="cancellationToken"/> before their longest steps.
     /// </summary>
     /// <param name="locateExifTool">
     /// Finds the ExifTool that reads whether the camera's JPEG is Adobe RGB (<see cref="CameraJpeg"/>); Filee's by
@@ -180,7 +180,7 @@ internal static class ImageReader
         try
         {
             images.Read(path, settings);
-            RawTone.ToSrgb(images);
+            RawTone.Develop(images);
             foreach (var image in images)
                 RawDevelop.Apply(image, raw, cancellationToken: cancellationToken);
             return images;
@@ -269,7 +269,9 @@ internal static class ImageReader
     /// Camera RAW: LibRaw decodes every camera format; forcing the DNG coder also covers extensions ImageMagick doesn't
     /// register (.srw) and ".raw", which ImageMagick would otherwise read as headerless pixel data. LibRaw doesn't
     /// rotate (ImageMagick records the orientation), so ApplyOptions' AutoOrient turns it. The white balance and
-    /// demosaicing of <paramref name="raw"/> (#1551) are the only Camera RAW settings LibRaw takes.
+    /// demosaicing of <paramref name="raw"/> (#1551) are the only Camera RAW settings LibRaw takes. LibRaw's automatic
+    /// brightness is off and Filee applies its own (<see cref="RawAutoBrightness"/>), which leaves a dark frame dark
+    /// (#1890).
     /// </summary>
     private static void SetRawDefines(MagickReadSettings settings, RawDevelopOptions raw)
     {
@@ -289,7 +291,7 @@ internal static class ImageReader
                 RawDemosaic.ModifiedAhd => DngInterpolation.ModifiedAhd,
                 _ => DngInterpolation.Ahd,
             },
-            DisableAutoBrightness = false,
+            DisableAutoBrightness = true,
         });
     }
 

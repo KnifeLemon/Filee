@@ -62,9 +62,18 @@ public sealed class RawDevelopReadTests(EngineFixture fx) : IClassFixture<Engine
     }
 
     [Fact]
+    public void LibRaw_is_told_not_to_stretch_the_tones()
+    {
+        // #1890: Filee applies its own automatic brightness (RawAutoBrightness), which leaves a dark frame dark.
+        var settings = ImageReader.Settings("raw", Preset());
+        Assert.Equal("true", settings.GetDefine(MagickFormat.Dng, "no-auto-bright"));
+    }
+
+    [Fact]
     public void A_preset_without_settings_reads_the_pixels_main_read()
     {
-        // As before #1551: LibRaw with the camera's white balance, sRGB and AHD, its BT.709 curve turned into sRGB.
+        // As before #1551, with #1890's own automatic brightness: LibRaw with the camera's white balance, sRGB and AHD,
+        // its brightness off, then Filee's brightness and sRGB curve.
         var dng = Dng();
         using var before = new MagickImageCollection();
         var settings = new MagickReadSettings { Format = MagickFormat.Dng };
@@ -74,10 +83,10 @@ public sealed class RawDevelopReadTests(EngineFixture fx) : IClassFixture<Engine
             UseAutoWhiteBalance = false,
             OutputColor = DngOutputColor.SRGB,
             InterpolationQuality = DngInterpolation.Ahd,
-            DisableAutoBrightness = false,
+            DisableAutoBrightness = true,
         });
         before.Read(dng, settings);
-        RawTone.ToSrgb(before);
+        RawTone.Develop(before);
         Assert.Equal(before[0].GetPixels().ToByteArray(PixelMapping.RGB)!, ReadRgb(dng, "raw", Preset()));
     }
 
