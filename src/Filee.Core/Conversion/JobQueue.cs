@@ -1648,7 +1648,13 @@ public sealed partial class JobQueue : IAsyncDisposable
                             // Likewise the size limit: only the result has to fit, not a picture passed to the next engine.
                             if ((preset.Image.MaxSizeMb > 0 || preset.Image.MinSizeMb > 0 || preset.Media.MaxSizeMb > 0 || preset.Media.MaxSizePercent > 0) && !(isLast && finalOutput))
                                 preset = WithoutSizeLimit(preset);
-                            var stepInfo = new ConversionStep(input, step.From, step.To, preset, allocator, workDir, step.FrameSequence,
+                            var stepAllocator = allocator;
+                            if (isLast && s > 0 && inputs.Count > 1
+                                && IntermediateSuffix(file.SourcePath, file.IsFolder, input) is { Length: > 0 } suffix)
+                            {
+                                stepAllocator = new SuffixAllocator(allocator, suffix);
+                            }
+                            var stepInfo = new ConversionStep(input, step.From, step.To, preset, stepAllocator, workDir, step.FrameSequence,
                                 key => file.NoticeKey = key, step.MotionPhoto, step.LivePhoto, fonts =>
                                 {
                                     // Replace the collection as one value: the UI can enumerate its snapshot while this
@@ -1833,6 +1839,21 @@ public sealed partial class JobQueue : IAsyncDisposable
             kept.Add(path);
         }
         return kept;
+    }
+
+    /// <summary>
+    /// The suffix an intermediate file got from the step that made it (<c>_track2</c>), when it was named after the
+    /// source, so a later step can give its own outputs the same suffix instead of colliding.
+    /// </summary>
+    private static string IntermediateSuffix(string sourcePath, bool sourceIsFolder, string intermediatePath)
+    {
+        var baseName = sourceIsFolder
+            ? Path.GetFileName(Path.TrimEndingDirectorySeparator(sourcePath))
+            : FormatRegistry.NameWithoutExtension(sourcePath);
+        var name = Path.GetFileNameWithoutExtension(intermediatePath);
+        return name.Length > baseName.Length && name.StartsWith(baseName, StringComparison.Ordinal)
+            ? name[baseName.Length..]
+            : "";
     }
 
     /// <summary>Hands out the names of <paramref name="inner"/> with <paramref name="suffix"/> added, e.g. "clip.ar.srt".</summary>
