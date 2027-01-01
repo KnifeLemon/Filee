@@ -132,6 +132,8 @@ internal static class Help
         Usage: filee convert <files or folders...> (--to <format> | --preset <preset>) [options]
 
         Files can be wildcards (*.heic). Folders convert the files in them that Filee knows.
+        A "Run a program" preset from the app runs your own program with no shell; it must be approved once in
+        the app first. With that preset, --keep-dates and --zip do not apply.
 
         Options:
           -t, --to <format>      Target format, e.g. jpg, png, pdf, docx, mp4 (see 'filee formats'); same-audio

@@ -90,10 +90,12 @@ internal static class Cli
 
     private static async Task<int> ConvertAsync(CliOptions options, CliHost host, TextWriter output, TextWriter errors, CancellationToken cancellationToken)
     {
-        if (ResolvePreset(options, host, output, errors) is not { } preset)
+        if (ResolvePreset(options, host, output, errors, forWatch: false) is not { } preset)
             return UsageError;
         if (options.Output is not null)
             UseFolder(preset, options.Output);
+        if (preset.IsRunProgram && (options.KeepDates || options.Zip))
+            errors.WriteLine("filee: --keep-dates and --zip do not apply to a Run a program preset.");
 
         var missing = new List<string>();
         var files = ExpandInputs(options.Inputs, options.Recursive, missing,
@@ -106,8 +108,13 @@ internal static class Cli
                 errors.WriteLine($"filee: not found: {path}");
             return UsageError;
         }
+        // A Run a program preset sees only the formats it accepts (issue #966 review).
+        if (preset.IsRunProgram)
+            files = ProgramTool.SelectSources(preset, files);
         if (files.Count == 0)
-            return Fail(options, output, errors, ErrorKeys.NoFiles, "no files to convert.", NothingToDo);
+            return Fail(options, output, errors, ErrorKeys.NoFiles,
+                preset.IsRunProgram ? "no files match this program preset's accepted formats." : "no files to convert.",
+                NothingToDo);
         // Without it files stay as given, and a folder or wildcard as the file system lists it.
         IReadOnlyList<string> ordered = options.Sort is { } sort
             ? FileSorter.Sort(files.Select(FileStamp.Read).ToList(), file => file, sort, foldersTogether: true).Select(file => file.FilePath).ToList()
@@ -140,7 +147,7 @@ internal static class Cli
 
     private static async Task<int> WatchAsync(CliOptions options, CliHost host, TextWriter output, TextWriter errors, CancellationToken cancellationToken)
     {
-        if (ResolvePreset(options, host, output, errors) is not { } preset)
+        if (ResolvePreset(options, host, output, errors, forWatch: true) is not { } preset)
             return UsageError;
         var rule = new WatchRule
         {
@@ -320,7 +327,7 @@ internal static class Cli
     private static string TargetName(string target) => target == BuiltInData.SameAsAudio ? SameAudioName : target;
 
     /// <summary>The preset from --to or --preset, with --quality and --overwrite/--skip applied (a copy).</summary>
-    private static Preset? ResolvePreset(CliOptions options, CliHost host, TextWriter output, TextWriter errors)
+    private static Preset? ResolvePreset(CliOptions options, CliHost host, TextWriter output, TextWriter errors, bool forWatch)
     {
         Preset? Refuse(string key, string message)
         {
@@ -367,6 +374,27 @@ internal static class Cli
             if (found.IsTool)
             {
                 return Refuse(ErrorKeys.UnknownPreset, $"'{wanted}' is an interactive tool, not a conversion.");
+            }
+            // Watch folders never run a program: it would run without anyone watching (the v1 boundary of #966).
+            if (found.IsRunProgram && forWatch)
+            {
+                return Refuse(ErrorKeys.Usage, $"'{wanted}' runs a program, which 'filee watch' does not run. Use 'filee convert' instead.");
+            }
+            // An imported bundle replaces presets by id, so a program preset runs only after its command was approved
+            // in the app once, on this computer (#966). The queue cannot ask.
+            if (found.IsRunProgram)
+            {
+                if (!ProgramTool.IsUsableExecutable(found.Program.Executable))
+                    return Refuse(ErrorKeys.Usage, $"'{wanted}' has no full program path. Set one in Filee's preset editor.");
+                if (!ProgramTool.IsValidOutputExtension(found.TargetFormat))
+                    return Refuse(ErrorKeys.Usage, $"'{wanted}' has an invalid output extension. Fix it in Filee's preset editor.");
+                if (!ProgramTool.InputsAlone(found.Program.Arguments))
+                    return Refuse(ErrorKeys.Usage, $"'{wanted}' uses {{inputs}} inside a longer argument. Fix it in Filee's preset editor.");
+                if (!ProgramTool.IsConfirmed(host.Store.Settings, found))
+                {
+                    return Refuse(ErrorKeys.Usage, $"'{wanted}' runs a program that has not been confirmed on this computer. "
+                        + "Run it once from Filee's toolbar to see and approve its command.");
+                }
             }
             preset = found.Clone();
         }
