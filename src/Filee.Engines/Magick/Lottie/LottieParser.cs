@@ -48,7 +48,7 @@ internal static class LottieParser
         {
             Span<byte> magic = stackalloc byte[2];
             if (compressed.Read(magic) != 2 || magic[0] != 0x1F || magic[1] != 0x8B)
-                throw Refuse("This is not a gzip-compressed .tgs file (missing gzip header).");
+                throw new Refusal("This is not a gzip-compressed .tgs file (missing gzip header).");
             compressed.Position = 0;
             using var gzip = new GZipStream(compressed, CompressionMode.Decompress);
             using var output = new MemoryStream();
@@ -62,16 +62,16 @@ internal static class LottieParser
                     break;
                 total += read;
                 if (total > MaxJsonBytes)
-                    throw Refuse("The Lottie JSON inside the .tgs is too large (over 32 MB unpacked).");
+                    throw new Refusal("The Lottie JSON inside the .tgs is too large (over 32 MB unpacked).");
                 output.Write(buffer, 0, read);
             }
             if (total == 0)
-                throw Refuse("The gzip-compressed .tgs file holds no Lottie animation.");
+                throw new Refusal("The gzip-compressed .tgs file holds no Lottie animation.");
             return output.ToArray();
         }
-        catch (InvalidDataException ex) when (ex.Message.StartsWith("The ", StringComparison.Ordinal))
+        catch (Refusal refusal)
         {
-            throw;
+            throw Refuse(refusal.Message);
         }
         catch (InvalidDataException)
         {
@@ -633,6 +633,9 @@ internal static class LottieParser
     }
 
     private static InvalidDataException Refuse(string message) => new(message);
+
+    /// <summary>Distinguishes Filee's clear .tgs refusals from a damaged gzip stream.</summary>
+    private sealed class Refusal(string message) : Exception(message);
 
     /// <summary>Counts parsed nodes so a small JSON cannot build an unbounded object graph.</summary>
     private sealed class Budget
