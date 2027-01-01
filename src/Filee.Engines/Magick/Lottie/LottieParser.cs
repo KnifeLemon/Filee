@@ -66,7 +66,7 @@ internal static class LottieParser
                 output.Write(buffer, 0, read);
             }
             if (total == 0)
-                throw Refuse("The .tgs file holds no Lottie animation.");
+                throw Refuse("The gzip-compressed .tgs file holds no Lottie animation.");
             return output.ToArray();
         }
         catch (InvalidDataException ex) when (ex.Message.StartsWith("The ", StringComparison.Ordinal))

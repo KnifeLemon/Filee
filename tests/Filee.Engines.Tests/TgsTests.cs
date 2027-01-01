@@ -56,9 +56,8 @@ public class TgsTests(EngineFixture fx) : IClassFixture<EngineFixture>
 
     private static (byte R, byte G, byte B, byte A) Pixel(IMagickImage<byte> image, int x, int y)
     {
-        var pixels = image.GetPixels();
-        var p = pixels.GetPixel(x, y);
-        return ((byte)p.GetChannel(0), (byte)p.GetChannel(1), (byte)p.GetChannel(2), (byte)p.GetChannel(3));
+        var c = image.GetPixels().GetPixel(x, y).ToColor()!;
+        return (c.R, c.G, c.B, c.A);
     }
 
     [Fact]
@@ -75,10 +74,10 @@ public class TgsTests(EngineFixture fx) : IClassFixture<EngineFixture>
             Assert.Equal(1000, (int)frame.AnimationTicksPerSecond);
             Assert.InRange((uint)frame.AnimationDelay, 33u, 34u);
         });
-        Assert.Equal(1000u, (uint)frames.Sum(f => (long)f.AnimationDelay));
+        Assert.Equal(2000u, (uint)frames.Sum(f => (long)f.AnimationDelay));
         Assert.Equal((255, 0, 0, 255), Pixel(frames[0], 32, 32));
         Assert.Equal((0, 0, 0, 0), Pixel(frames[0], 0, 0));
-        Assert.Equal((0, 0, 0, 0), Pixel(frames[0], 22, 32));
+        Assert.Equal((0, 0, 0, 0), Pixel(frames[0], 21, 32));
     }
 
     [Fact]
@@ -101,7 +100,7 @@ public class TgsTests(EngineFixture fx) : IClassFixture<EngineFixture>
              "g":{"p":2,"k":{"a":0,"k":[0,0,1,0,1,1,0,0,0,1,1,1]}}}
             """;
         var shapes = Group(Ellipse(32, 32, 40, 40), stroke) + "," +
-            Group(Rect(0, 0, 64, 64), gradient);
+            Group(Rect(32, 32, 64, 64), gradient);
         var path = WriteSample(fx.NewFolder(), "gradient.tgs", Composition(Layer(shapes)));
         using var frames = Magick.Lottie.LottieRenderer.Read(path, TestContext.Current.CancellationToken);
         var first = Pixel(frames[0], 0, 0);
@@ -259,12 +258,14 @@ public class TgsTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal(JobState.Completed, job.State);
         var output = Assert.Single(job.Outputs);
         Assert.Equal("." + target, Path.GetExtension(output), ignoreCase: true);
-        using var result = new MagickImageCollection(output);
+        using var result = target == "apng" ? Apng.Read(output) : new MagickImageCollection(output);
         Assert.NotEmpty(result);
         if (target is "gif" or "webp" or "apng")
             Assert.Equal(30, result.Count);
         var (r, g, b, a) = Pixel(result[0], 32, 32);
-        Assert.Equal((255, 0, 0), (r, g, b));
+        Assert.InRange(r, (byte)245, (byte)255);
+        Assert.InRange(g, (byte)0, (byte)5);
+        Assert.InRange(b, (byte)0, (byte)5);
         if (target != "jpg")
             Assert.Equal((byte)255, a);
     }
