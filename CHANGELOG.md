@@ -163,6 +163,11 @@ zh: 封面工具可更换或移除 MP3、M4A 和 FLAC 歌曲的封面图片，�
   aren't in the MIDI, and the result says so. Add "MIDI" to a donut in Settings; the format belongs to the Pro audio
   field.
 
+- **Compressed MusicXML output and unpacking** (by @Fahad090NP, #2236). MXL (`.mxl`) files unpack to plain MusicXML or
+  XML, and MIDI or MusicXML becomes a new `.mxl` package. Uncompressed MusicXML saved as `.xml` is recognized too;
+  instrument programs and mapped percussion are written to MIDI, cue notes keep their place without sounding, and
+  differing chord durations follow the score. Add "MXL" to a donut or use it from the palette.
+
 - **References (`.ris`) become a table** (by @luis3698, #2386). Files exported by Zotero, EndNote and library databases
   convert to CSV, Excel and the other table formats, one row per reference, with its title, authors, year, publication,
   DOI, abstract and more.
