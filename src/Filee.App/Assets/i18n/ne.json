@@ -442,6 +442,8 @@
   "engine.gcode.description": "3D प्रिन्टर र CNC मेसिनका टूलपाथ (G-code) लाई PDF, SVG र चित्रमा, वा स्लाइसरकै पूर्वावलोकन।",
   "engine.xps.name": "XPS (built-in)",
   "engine.xps.description": "XPS र OpenXPS कागजात (Windows को फाइलमा प्रिन्ट) बाट PDF र चित्र।",
+  "engine.pkpass.name": "Apple Wallet ??? (???????)",
+  "engine.pkpass.description": "??, ?????, ???? ? ?????????? Apple Wallet ??? (.pkpass) ??? PDF, ?????, HTML, Word, HWPX ? ????? ????????? ?????",
   "engine.slides-md.name": "स्लाइडबाट Markdown (built-in)",
   "engine.slides-md.description": "PowerPoint स्लाइड (PPTX, PPTM, POTX, POTM, PPSX, PPSM) लाई Markdown मा, प्रत्येक स्लाइड एउटा खण्ड: शीर्षक, सूची, तालिका, तस्बिर र वक्ताका टिप्पणी, reveal.js का लागि तयार।",
   "engine.palette.name": "रङ प्यालेट (built-in)",

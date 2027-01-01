@@ -441,6 +441,8 @@
   "engine.gcode.description": "3D принтер болон CNC машины замыг (G-code) PDF, SVG, зураг руу, эсвэл слайсерын өөрийн урьдчилан харах зураг руу.",
   "engine.xps.name": "XPS (суурилагдсан)",
   "engine.xps.description": "XPS ба OpenXPS баримт бичгийг (Windows-ийн файл руу хэвлэх) PDF болон зураг руу.",
+  "engine.pkpass.name": "Apple Wallet ????????? (????????????)",
+  "engine.pkpass.description": "Apple Wallet ????????? (.pkpass)-? ????, ?????, ???, ??? ????? ???? PDF, ?????, HTML, Word, HWPX ????? ????? ??? ?????????.",
   "engine.slides-md.name": "Слайдыг Markdown руу (суурилагдсан)",
   "engine.slides-md.description": "PowerPoint слайдыг (PPTX, PPTM, POTX, POTM, PPSX, PPSM) Markdown руу, слайд бүрийг нэг хэсэг болгон: гарчиг, жагсаалт, хүснэгт, зураг, илтгэгчийн тэмдэглэлтэй, reveal.js-д бэлэн.",
   "engine.palette.name": "Өнгөний палитр (суурилагдсан)",

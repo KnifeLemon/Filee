@@ -442,6 +442,8 @@
   "engine.gcode.description": "3D プリンターと CNC マシンのツールパス (G-code) を PDF、SVG、画像に。スライサーのプレビューも使えます。",
   "engine.xps.name": "XPS (built-in)",
   "engine.xps.description": "XPS・OpenXPS 文書（Windows のファイルへ印刷）を PDF と画像に。",
+  "engine.pkpass.name": "Apple Wallet ?? (????)",
+  "engine.pkpass.description": "Apple Wallet ???.pkpass????????????????? PDF????HTML?Word?HWPX?????????",
   "engine.slides-md.name": "スライドを Markdown に (built-in)",
   "engine.slides-md.description": "PowerPoint のスライド (PPTX、PPTM、POTX、POTM、PPSX、PPSM) を Markdown に。スライドごとに区切り、タイトル、箇条書き、表、画像、発表者ノートを残します。reveal.js でそのまま使えます。",
   "engine.palette.name": "カラーパレット (built-in)",

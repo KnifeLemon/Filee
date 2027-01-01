@@ -21,6 +21,7 @@ using Filee.Engines.Models3D;
 using Filee.Engines.Ocr;
 using Filee.Engines.Office;
 using Filee.Engines.Pdf;
+using Filee.Engines.PkPass;
 using Filee.Engines.Signed;
 using Filee.Engines.Subtitles;
 using Filee.Engines.Text;
@@ -90,6 +91,7 @@ public static class EngineRegistry
         new CadConverter(),
         new Xps.XpsConverter(loggers?.CreateLogger<Xps.XpsConverter>()),
         new Gcode.GcodeConverter(loggers?.CreateLogger<Gcode.GcodeConverter>()),
+        new PkPassConverter(loggers?.CreateLogger<PkPassConverter>()),
         new ModelConverter(),
         new MayoConverter(),
         new ImageTo3DConverter(),

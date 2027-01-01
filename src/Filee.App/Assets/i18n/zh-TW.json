@@ -449,6 +449,8 @@
   "engine.gcode.description": "將 3D 印表機和 CNC 機台的刀具路徑 (G-code) 轉為 PDF、SVG 和圖片，或使用切片軟體儲存的預覽圖。",
   "engine.xps.name": "XPS (built-in)",
   "engine.xps.description": "XPS 與 OpenXPS 文件（Windows 列印至檔案）轉為 PDF 與圖片。",
+  "engine.pkpass.name": "Apple Wallet ??????",
+  "engine.pkpass.description": "? Apple Wallet ???.pkpass???? PDF????HTML?Word?HWPX ???????????????????",
   "engine.slides-md.name": "投影片轉 Markdown (built-in)",
   "engine.slides-md.description": "PowerPoint 投影片（PPTX、PPTM、POTX、POTM、PPSX、PPSM）轉為 Markdown，每張投影片一節：保留標題、清單、表格、圖片和演講者備忘稿，可直接用於 reveal.js。",
   "engine.palette.name": "調色盤 (built-in)",

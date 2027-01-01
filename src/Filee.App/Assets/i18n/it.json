@@ -441,6 +441,8 @@
 "engine.gcode.description": "Percorsi di stampanti 3D e macchine CNC (G-code) in PDF, SVG e immagini, o l'anteprima dello slicer.",
 "engine.xps.name": "XPS (integrato)",
 "engine.xps.description": "Documenti XPS e OpenXPS (stampa su file di Windows) in PDF e immagini.",
+"engine.pkpass.name": "Pass Apple Wallet (integrato)",
+"engine.pkpass.description": "Pass Apple Wallet (.pkpass) in PDF, immagini, HTML, Word, HWPX e testo, con colori, immagini, lingue e codici a barre.",
 "engine.slides-md.name": "Diapositive in Markdown (integrato)",
 "engine.slides-md.description": "Diapositive di PowerPoint (PPTX, PPTM, POTX, POTM, PPSX, PPSM) in Markdown, una sezione per diapositiva: titoli, elenchi, tabelle, immagini e note del relatore, pronto per reveal.js.",
 "engine.palette.name": "Tavolozze di colori (integrato)",
