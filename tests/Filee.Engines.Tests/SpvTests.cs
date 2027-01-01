@@ -451,6 +451,21 @@ public class SpvTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public void Empty_categories_yield_only_the_title_without_failing()
+    {
+        var spec = new SpvTableSpec { Title = "Empty", Subtype = "Empty" };
+        spec.Dimensions.Add(new SpvDimSpec { Name = "Layer", Kind = 2 });
+        spec.Dimensions.Add(new SpvDimSpec { Name = "Row", Kind = 0, Roots = [SpvCatSpec.Leaf("R", 0)] });
+        spec.Dimensions.Add(new SpvDimSpec { Name = "Col", Kind = 1, Roots = [SpvCatSpec.Leaf("C", 0)] });
+        spec.Layers.Add(0);
+        spec.Rows.Add(1);
+        spec.Columns.Add(2);
+        var blocks = SpvLightTable.Parse(spec.Build()).BuildBlocks();
+        Assert.Single(blocks);
+        Assert.IsType<HParagraph>(blocks[0]);
+    }
+
+    [Fact]
     public void Large_synthetic_table_parses_and_lays_out_within_the_budget()
     {
         var spec = new SpvTableSpec { Title = "Large", Subtype = "Large" };

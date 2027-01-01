@@ -17,6 +17,8 @@ internal static class SpvPivotLayout
     {
         var rows = ReversedLayouts(table, table.RowDimensions);
         var columns = ReversedLayouts(table, table.ColumnDimensions);
+        if (table.LayerDimensions.Any(i => table.Dimensions[i].Flatten().Count == 0))
+            return null;
         var rowLeafCounts = rows.Select(r => r.Leaves.Count).ToArray();
         var columnLeafCounts = columns.Select(c => c.Leaves.Count).ToArray();
         var rowCount = Product(rowLeafCounts);
@@ -26,7 +28,7 @@ internal static class SpvPivotLayout
         var labelColumns = rows.Sum(r => r.MaxDepth);
         var dataColumns = columnCount;
         var totalColumns = labelColumns + dataColumns;
-        if (totalColumns > HwpxWriter.MaxTableColumns || (long)totalColumns * (rowCount + 32) > HwpxWriter.MaxTableCells)
+        if (totalColumns > HwpxWriter.MaxTableColumns || (long)totalColumns * ((long)rowCount + 32) > HwpxWriter.MaxTableCells)
             throw new ConversionRefusedException("error.document_too_large", "The SPSS output table is too large to lay out.");
         if (rowCount > 200_000)
             throw new ConversionRefusedException("error.document_too_large", "The SPSS output table has too many rows.");
@@ -292,14 +294,16 @@ internal static class SpvPivotLayout
 
     private static int Product(int[] values)
     {
-        var product = 1;
+        long product = 1;
         foreach (var value in values)
         {
             if (value <= 0)
                 return 0;
-            product = checked(product * value);
+            product *= value;
+            if (product > int.MaxValue)
+                return int.MaxValue;
         }
-        return product;
+        return (int)product;
     }
 
     private static int SuffixProduct(int[] values, int start)
@@ -457,8 +461,15 @@ internal sealed class DimLayout
                     rangeAt[depth][i] = range;
             }
         }
-        return new DimLayout { Dimension = dimension, Name = name, Leaves = leaves, GroupDepth = maxDepth,
-            Segments = segments, RangeAt = rangeAt };
+        return new DimLayout
+        {
+            Dimension = dimension,
+            Name = name,
+            Leaves = leaves,
+            GroupDepth = maxDepth,
+            Segments = segments,
+            RangeAt = rangeAt,
+        };
     }
 
     private static IEnumerable<GroupRange> BuildRanges(List<LeafInfo> leaves, int depth)
