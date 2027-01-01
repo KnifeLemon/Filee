@@ -112,3 +112,18 @@ placement still fits. Being able to run on a donut's files doesn't by itself put
 A test is planned that runs the availability checks (`PresetAvailability`) over every default slot × the inputs of
 its donut, so these differences show up in CI. An explicit "intended inputs" declaration is added only for the
 features where that test keeps showing a misleading gap.
+
+### 10. Page operations follow the pages selected
+
+Where a preset's usefulness depends on facts inside the files rather than on their formats, `PresetAvailability`
+greys the slice out with a reason instead of removing it from the user's layout (rule 7 still holds: no saved slot is
+rewritten). For PDFs, the page count is read cheaply and cached while the file is unchanged:
+
+- *Split PDF* is greyed out when every selected PDF has at most one page (also inside the Edit group).
+- *Pages* is greyed out when the selected PDFs have at most one page in total; two single-page PDFs still open it,
+  because their pages can be rearranged.
+- A PDF that is unreadable, password-protected, missing or a temporary placeholder has no known page count and never
+  causes a slice to be greyed out on a guess.
+
+For multiple PDFs, *Merge PDF* stays on the PDF donut's back face (`Tab`), where all the other file-changing tools
+live (rule 6); it is never hidden when only one PDF is selected, since it still converts that file as usual (rule 8).
