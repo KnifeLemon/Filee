@@ -318,7 +318,6 @@ public sealed partial class AskCompressionViewModel : ObservableObject, IDisposa
     internal async Task EstimateAsync(TimeSpan delay)
     {
         _pending?.Cancel();
-        _pending?.Dispose();
         var pending = _pending = new CancellationTokenSource();
         var choice = Result();
         IsEstimating = true;
@@ -417,7 +416,6 @@ public sealed partial class AskCompressionViewModel : ObservableObject, IDisposa
         if (_preview is null)
             return;
         _sessionCts?.Cancel();
-        _sessionCts?.Dispose();
         var cts = _sessionCts = new CancellationTokenSource();
         var path = _preview.Files[CurrentIndex];
         CompressionPreviewSession? session = null;
@@ -462,7 +460,6 @@ public sealed partial class AskCompressionViewModel : ObservableObject, IDisposa
         if (_session is not { } session || _viewportWidth <= 0 || _viewportHeight <= 0)
             return;
         _regionCts?.Cancel();
-        _regionCts?.Dispose();
         var cts = _regionCts = new CancellationTokenSource();
         var quality = !IsComputingExact && ExactBytes is not null ? ExactQuality : EffectiveQuality;
         var zoom = Zoom;
@@ -531,7 +528,6 @@ public sealed partial class AskCompressionViewModel : ObservableObject, IDisposa
         if (_session is null)
             return;
         _fullCts?.Cancel();
-        _fullCts?.Dispose();
         var cts = _fullCts = new CancellationTokenSource();
         var applied = AskedCompression.Apply(_preset, Result());
         IsComputingExact = true;
@@ -574,19 +570,25 @@ public sealed partial class AskCompressionViewModel : ObservableObject, IDisposa
     public void Dispose()
     {
         _disposed = true;
-        _pending?.Cancel();
-        _pending?.Dispose();
-        _sessionCts?.Cancel();
-        _sessionCts?.Dispose();
-        _regionCts?.Cancel();
-        _regionCts?.Dispose();
-        _fullCts?.Cancel();
-        _fullCts?.Dispose();
+        CancelAndDispose(ref _pending);
+        CancelAndDispose(ref _sessionCts);
+        CancelAndDispose(ref _regionCts);
+        CancelAndDispose(ref _fullCts);
         _session?.Dispose();
         _session = null;
         BeforeImage?.Dispose();
         AfterImage?.Dispose();
         BeforeImage = null;
         AfterImage = null;
+    }
+
+    private static void CancelAndDispose(ref CancellationTokenSource? field)
+    {
+        var cts = field;
+        field = null;
+        if (cts is null)
+            return;
+        cts.Cancel();
+        cts.Dispose();
     }
 }
