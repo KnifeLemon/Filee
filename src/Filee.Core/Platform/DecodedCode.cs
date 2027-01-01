@@ -12,12 +12,13 @@ public enum CodeSymbology
 }
 
 /// <summary>One decoded code from a picture.</summary>
-/// <param name="Text">The payload as displayable text, without trailing line breaks.</param>
+/// <param name="Text">The payload as displayable text, without trailing line breaks, or hex when <see cref="IsBinary"/>.</param>
 /// <param name="Symbology">The symbology that carried <see cref="Text"/>.</param>
-public sealed record DecodedCode(string Text, CodeSymbology Symbology)
+/// <param name="IsBinary">True when the payload isn't text and <see cref="Text"/> holds hex digits.</param>
+public sealed record DecodedCode(string Text, CodeSymbology Symbology, bool IsBinary = false)
 {
     /// <summary>Whether Open link may launch <see cref="Text"/> in the system browser or mail app.</summary>
-    public bool IsLink => CodeLink.KindOf(Text) != CodeLinkKind.None;
+    public bool IsLink => !IsBinary && CodeLink.KindOf(Text) != CodeLinkKind.None;
 }
 
 /// <summary>Which safe scheme a code's text uses, if any.</summary>
