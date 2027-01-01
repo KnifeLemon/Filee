@@ -41,12 +41,10 @@ public sealed class AgeConverter : IConverter, IPassphraseEnvelopeOpener
         if (passphrase is null || passphrase.Value.Length == 0)
             throw new ArchivePasswordException("", wrongPassword: false);
         using var input = File.OpenRead(path);
-        if (!TryOpenWithPassphrase(input, passphrase.Value, out var key, out var failure))
+        if (!TryOpenWithPassphrase(input, passphrase.Value, out var key, out var head, out var failure))
             throw MapFailure(failure);
         try
         {
-            if (!AgeStream.TryDecryptFirstChunk(input, key, out var head))
-                throw new ConversionRefusedException("error.age_damaged");
             var inner = InnerName(path);
             var byName = FormatRegistry.Detect(inner);
             if (byName is not null && byName.Id != "age")
@@ -150,15 +148,16 @@ public sealed class AgeConverter : IConverter, IPassphraseEnvelopeOpener
         }
     }
 
-    private static bool TryOpenWithPassphrase(Stream input, string passphrase, out byte[] key, out AgeFailure failure)
+    private static bool TryOpenWithPassphrase(Stream input, string passphrase, out byte[] key,
+        out byte[] firstChunk, out AgeFailure failure)
     {
         var start = input.Position;
-        if (AgeFile.TryOpenHeader(input, [new AgeScryptIdentity(passphrase)], out key, out failure))
+        if (AgeFile.TryOpenAndProbe(input, [new AgeScryptIdentity(passphrase)], out key, out firstChunk, out failure))
             return true;
         if (failure == AgeFailure.NoMatch && Normalize(passphrase) is { } nfc)
         {
             input.Position = start;
-            return AgeFile.TryOpenHeader(input, [new AgeScryptIdentity(nfc)], out key, out failure);
+            return AgeFile.TryOpenAndProbe(input, [new AgeScryptIdentity(nfc)], out key, out firstChunk, out failure);
         }
         return false;
     }

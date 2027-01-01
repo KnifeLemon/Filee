@@ -54,6 +54,42 @@ internal static class AgeFile
         return DecryptBinary(input, destination, identities, progress, cancellationToken, head, headLength);
     }
 
+    /// <summary>
+    /// Opens and authenticates an age file (binary or armored) and decrypts just its first plaintext chunk, which is
+    /// enough to identify the file inside without writing it out.
+    /// </summary>
+    public static bool TryOpenAndProbe(Stream input, IReadOnlyList<AgeIdentity> identities,
+        out byte[] fileKey, out byte[] firstChunk, out AgeFailure failure)
+    {
+        fileKey = [];
+        firstChunk = [];
+        var head = new byte[AgeHeader.MaxHeaderBytes];
+        var headLength = ReadUpTo(input, head);
+        if (LooksArmored(head.AsSpan(0, headLength)))
+        {
+            using var armoredStream = new MemoryStream();
+            armoredStream.Write(head, 0, headLength);
+            input.CopyTo(armoredStream);
+            if (!AgeHeader.TryDearmor(armoredStream.GetBuffer().AsSpan(0, (int)armoredStream.Length), out var binary))
+            {
+                failure = AgeFailure.ArmorFailure;
+                return false;
+            }
+            using var decoded = new MemoryStream(binary, writable: false);
+            return TryOpenAndProbe(decoded, identities, out fileKey, out firstChunk, out failure);
+        }
+        // Replay the buffered header into a seekable stream so armor and binary share one path.
+        using var replay = new MemoryStream(head, 0, headLength, writable: false);
+        if (!TryOpenHeader(replay, identities, out fileKey, out failure))
+            return false;
+        if (!AgeStream.TryDecryptFirstChunk(replay, fileKey, out firstChunk))
+        {
+            failure = AgeFailure.PayloadFailure;
+            return false;
+        }
+        return true;
+    }
+
     /// <summary>Opens and authenticates the header of a binary age file, leaving <paramref name="input"/> at the payload.</summary>
     public static bool TryOpenHeader(Stream input, IReadOnlyList<AgeIdentity> identities, out byte[] fileKey, out AgeFailure failure)
     {

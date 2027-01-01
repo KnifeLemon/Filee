@@ -131,6 +131,27 @@ public class AgeTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public async Task Armored_age_file_decrypts_through_the_converter_pipeline()
+    {
+        var dir = fx.NewFolder();
+        var original = Path.Combine(dir, "note.txt");
+        await File.WriteAllTextAsync(original, "Armored age content", TestContext.Current.CancellationToken);
+        var encrypted = await fx.ConvertAsync([original],
+            new Preset { TargetFormat = "age" }, archivePassword: new ArchivePassword(Passphrase));
+        Assert.True(encrypted.State == JobState.Completed, "encrypt failed");
+        var ageFile = encrypted.Outputs.Single();
+        var armored = AgeHeader.Armor(await File.ReadAllBytesAsync(ageFile, TestContext.Current.CancellationToken));
+        var armoredPath = Path.Combine(dir, "note.txt.age");
+        File.Delete(ageFile);
+        await File.WriteAllBytesAsync(armoredPath, armored, TestContext.Current.CancellationToken);
+
+        var restored = await fx.ConvertAsync([armoredPath], Restore(), archivePassword: new ArchivePassword(Passphrase));
+        Assert.True(restored.State == JobState.Completed,
+            "restore failed: " + string.Join("; ", restored.Files.Select(f => $"{f.State} {f.ErrorKey} {f.ErrorDetail}")));
+        Assert.Equal("Armored age content", File.ReadAllText(restored.Outputs.Single()));
+    }
+
+    [Fact]
     public void Passphrase_round_trip_and_armor_with_pinned_Utf8()
     {
         var plaintext = Encoding.UTF8.GetBytes("Passphrase with NFC é and 한글\n");
