@@ -248,7 +248,6 @@ public sealed class CliTests : IDisposable
     [Fact]
     public async Task Zip_to_iso_converts_archive_contents_without_manual_extraction()
     {
-        Assert.SkipUnless(new Filee.Engines.Archives.ArchiveConverter().GetStatus().IsAvailable, "Bundled 7-Zip is required.");
         var input = Path.Combine(_folder, "backup.zip");
         using (var zip = System.IO.Compression.ZipFile.Open(input, System.IO.Compression.ZipArchiveMode.Create))
         using (var writer = new StreamWriter(zip.CreateEntry("contents.txt").Open())) writer.Write("archived contents");

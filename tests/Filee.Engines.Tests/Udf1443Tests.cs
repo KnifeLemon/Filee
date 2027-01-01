@@ -44,7 +44,7 @@ public sealed class Udf1443Tests : IDisposable
         stored.Position = length - 1;
         Assert.Equal(99, stored.ReadByte());
         var sevenZip = SevenZip.Locate();
-        Assert.SkipUnless(sevenZip is not null, "Bundled 7-Zip is required.");
+        Assert.NotNull(sevenZip);
         var entries = await sevenZip.ListAsync(output, TestContext.Current.CancellationToken);
         Assert.Contains(entries, e => e.Path == "large.bin" && e.Size == length);
     }
@@ -52,7 +52,6 @@ public sealed class Udf1443Tests : IDisposable
     [Fact]
     public async Task Zip_to_udf_preserves_the_selected_filesystem_and_readable_contents()
     {
-        Assert.SkipUnless(new ArchiveConverter().GetStatus().IsAvailable, "Bundled 7-Zip is required.");
         var archive = Path.Combine(_root, "source.zip");
         using (var zip = ZipFile.Open(archive, ZipArchiveMode.Create))
         {

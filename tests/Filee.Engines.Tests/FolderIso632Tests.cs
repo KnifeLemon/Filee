@@ -382,7 +382,6 @@ public sealed class FolderIso632Tests : IDisposable
     [Fact]
     public void Archive_to_iso_uses_a_direct_archive_route_without_enabling_unrelated_inputs()
     {
-        Assert.SkipUnless(new ArchiveConverter().GetStatus().IsAvailable, "Bundled 7-Zip is required.");
         var planner = new ConverterCatalog([new ArchiveConverter(), new FolderIsoConverter()]).CreatePlanner();
         Assert.Equal("archive", Assert.Single(planner.Plan("zip", "iso")!.Steps).Converter.Id);
         Assert.Null(planner.Plan("png", "iso"));

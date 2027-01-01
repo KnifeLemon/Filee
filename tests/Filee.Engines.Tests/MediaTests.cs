@@ -3028,39 +3028,29 @@ public class MediaTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [Fact]
     public async Task Lyrics_are_kept_where_players_read_them()
     {
-        // #2077: MP3 gets a real USLT frame (FFmpeg reports it as "lyrics" or "lyrics-<description>" depending on
-        // its version), and foobar2000's UNSYNCEDLYRICS becomes M4A's ©lyr.
+        // #2077: MP3 gets a real USLT frame (FFmpeg reads it back as lyrics-XXX), and foobar2000's UNSYNCEDLYRICS
+        // becomes M4A's ©lyr.
         SkipUnlessInstalled();
         var folder = fx.NewFolder();
         var flac = Path.Combine(folder, "song.flac");
         await RunAsync(Tools!.Value.Ffmpeg, ["-hide_banner", "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=duration=2",
             "-metadata", "title=Song", "-metadata", "UNSYNCEDLYRICS=첫 줄\nsecond line", flac]);
 
-        async Task<Dictionary<string, string>> Tags(string file)
-        {
-            var json = (await ProcessRunner.RunAsync(Tools.Value.Ffprobe,
-                ["-v", "error", "-show_entries", "format_tags", "-of", "json", file], TimeSpan.FromMinutes(1), CancellationToken.None)).StandardOutput;
-            using var document = JsonDocument.Parse(json);
-            return document.RootElement.GetProperty("format").TryGetProperty("tags", out var element)
-                ? element.Deserialize<Dictionary<string, string>>()!
-                : [];
-        }
-        static string? Lyrics(Dictionary<string, string> tags) => tags
-            .FirstOrDefault(t => t.Key.Equals("lyrics", StringComparison.OrdinalIgnoreCase) ||
-                                 t.Key.StartsWith("lyrics-", StringComparison.OrdinalIgnoreCase)).Value;
+        async Task<string> Tags(string file) => (await ProcessRunner.RunAsync(Tools.Value.Ffprobe,
+            ["-v", "error", "-show_entries", "format_tags", "-of", "json", file], TimeSpan.FromMinutes(1), CancellationToken.None)).StandardOutput;
 
         var mp3 = await ConvertAsync(flac, "mp3");
         var mp3Tags = await Tags(mp3);
-        Assert.StartsWith("첫 줄", Lyrics(mp3Tags));
-        Assert.DoesNotContain("UNSYNCEDLYRICS", mp3Tags.Keys);
-        Assert.Equal("Song", mp3Tags.GetValueOrDefault("title"));
+        Assert.Contains("\"lyrics-XXX\": \"첫 줄", mp3Tags);
+        Assert.DoesNotContain("UNSYNCEDLYRICS", mp3Tags);
+        Assert.Contains("\"title\": \"Song\"", mp3Tags);
 
-        Assert.StartsWith("첫 줄", Lyrics(await Tags(await ConvertAsync(flac, "m4a"))));
+        Assert.Contains("\"lyrics\": \"첫 줄", await Tags(await ConvertAsync(flac, "m4a")));
 
         // And back: an MP3's USLT lyrics are a LYRICS comment in FLAC.
         var back = Path.Combine(fx.NewFolder(), "song.mp3");
         File.Copy(mp3, back);
-        Assert.StartsWith("첫 줄", Lyrics(await Tags(await ConvertAsync(back, "flac"))));
+        Assert.Contains("\"lyrics\": \"첫 줄", await Tags(await ConvertAsync(back, "flac")), StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

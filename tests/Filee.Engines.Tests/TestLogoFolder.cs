@@ -14,7 +14,6 @@ internal static class TestLogoFolder
     internal static void Use()
     {
         var folder = Path.Combine(Path.GetTempPath(), "filee-tests-logos-" + Environment.ProcessId);
-        Directory.CreateDirectory(folder);
         WatermarkLogos.Folder = folder;
         AppDomain.CurrentDomain.ProcessExit += (_, _) =>
         {

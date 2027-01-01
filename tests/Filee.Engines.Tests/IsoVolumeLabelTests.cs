@@ -49,7 +49,6 @@ public sealed class IsoVolumeLabelTests : IDisposable
     [InlineData(IsoFileSystem.Udf201, true, "Custom disc", "Custom disc")]
     public async Task Archive_labels_use_the_original_name_and_remove_compound_extensions(IsoFileSystem filesystem, bool tar, string custom, string expected)
     {
-        Assert.SkipUnless(new ArchiveConverter().GetStatus().IsAvailable, "Bundled 7-Zip is required.");
         var source = Path.Combine(_root, "holiday" + (tar ? ".tar.gz" : ".zip"));
         if (tar)
         {
