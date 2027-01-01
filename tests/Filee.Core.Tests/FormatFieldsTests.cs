@@ -40,7 +40,7 @@ public class FormatFieldsTests
         "psw", "qoi", "ras", "raw", "rb", "ris", "rm", "rpm", "rst", "rtz", "s3m", "scc", "scel", "sda", "sdc", "sdw", "sgi", "shp", "smd", "snb", "spx",
         "ssa", "step", "stl", "sub", "sup", "swf", "tak", "tar", "tar7z", "tbz2", "tcr", "tex", "textile", "tgz", "tlz", "toml",
         "tta", "ttc", "ttf", "ttml", "txtz", "txz", "typ", "tz", "tzst", "usm", "vob", "voc", "vpk", "vtf", "w64", "wbmp", "wmf", "woff", "woff2",
-        "wpd", "wtv", "wv", "xbm", "xcf", "xlt", "xm", "xpm", "xz", "y4m", "yaml", "z", "zst", "zxp"
+        "wpd", "wtv", "wv", "xbm", "xcf", "xlt", "xm", "xpm", "xz", "y4m", "yaml", "z", "zim", "zst", "zxp"
     ];
 
     public static TheoryData<string, string[]> HiddenWithOneFieldOff => new()
@@ -88,9 +88,9 @@ public class FormatFieldsTests
         { "developer", [
                 "aab", "ani", "apks", "bz2", "cab", "caf", "chm", "cpio", "cur", "deb", "fodg", "fodp", "fods", "fodt",
                 "gz", "har", "icns", "ipynb", "jar", "jsonl", "lz", "lzma", "m3u8", "m4s", "man", "mdb", "miff", "msi", "msix", "nupkg", "pam", "pfm",
-                "plist", "ppm", "qoi", "rpm", "tar", "tar7z", "tbz2", "tgz", "tlz", "toml", "txz", "tzst", "xbm", "xpm", "xz", "yaml", "zst", "zxp"
+                "plist", "ppm", "qoi", "rpm", "tar", "tar7z", "tbz2", "tgz", "tlz", "toml", "txz", "tzst", "xbm", "xpm", "xz", "yaml", "zim", "zst", "zxp"
             ] },
-        { "writing", ["adoc", "bib", "cgm", "chm", "dbk", "htmlz", "mediawiki", "org", "ris", "rst", "scel", "tex", "textile", "txtz", "typ"] },
+        { "writing", ["adoc", "bib", "cgm", "chm", "dbk", "htmlz", "mediawiki", "org", "ris", "rst", "scel", "tex", "textile", "txtz", "typ", "zim"] },
         { "video-pro", [
                 "ac3", "ass", "cavs", "dav", "dts", "dv", "eac3", "fcp7xml", "fcpxml", "h264", "h265", "idx", "ivf", "mp2", "mxf", "nov", "nut", "scc", "ssa", "sup", "ttml", "y4m"
             ] },
@@ -155,7 +155,7 @@ public class FormatFieldsTests
             {
                 [FormatGrade.Everyday] = 19,
                 [FormatGrade.General] = 110,
-                [FormatGrade.Specialist] = 225,
+                [FormatGrade.Specialist] = 226,
                 [FormatGrade.Legacy] = 56,
             },
             counts);

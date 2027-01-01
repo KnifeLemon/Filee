@@ -351,6 +351,8 @@ public static class FormatRegistry
         new("htmlz", "HTMLZ", FormatCategory.Ebook, ["htmlz"]),
         new("txtz", "TXTZ", FormatCategory.Ebook, ["txtz"]),
         new("chm", "CHM", FormatCategory.Ebook, ["chm"], Writable: false),
+        // Kiwix offline website archives (.zim, #1902): read only, converted to HTML and from there to PDF and more.
+        new("zim", "Kiwix ZIM", FormatCategory.Ebook, ["zim"], Writable: false),
         new("lit", "LIT", FormatCategory.Ebook, ["lit"]),
         new("lrf", "LRF", FormatCategory.Ebook, ["lrf"]),
         new("pdb", "PDB", FormatCategory.Ebook, ["pdb"]),
