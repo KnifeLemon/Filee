@@ -150,15 +150,185 @@ public class PstTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
-    public async Task Ost_file_is_refused_with_ost_key()
+    public async Task Ost_password_marker_is_not_a_lock_but_a_real_hash_is_refused()
     {
-        var builder = new PstBuilder { ClientMagic = 0x4F53 }; // "SO"
-        builder.Folders.Add(new PstBuilder.FolderSpec("Inbox"));
-        var pst = WritePst("cache.pst", builder.Build().Bytes);
+        var unlocked = WritePst("unlocked.ost", PstBuilder.CreateSample(isOst: true, passwordHash: -1).Build().Bytes);
+        var zipPath = await ConvertOkAsync(unlocked, "zip");
+        using (var zip = ZipFile.OpenRead(zipPath))
+            Assert.Equal(3, zip.Entries.Count);
 
-        var job = await fx.ConvertAsync([pst], new Preset { TargetFormat = "zip" });
+        var locked = WritePst("locked.ost", PstBuilder.CreateSample(isOst: true, passwordHash: 0x12345678).Build().Bytes);
+        var job = await fx.ConvertAsync([locked], new Preset { TargetFormat = "zip" });
         Assert.Equal(JobState.Failed, job.State);
-        Assert.Equal("error.pst_ost_unsupported", Assert.Single(job.Files).ErrorKey);
+        Assert.Equal("error.pst_password_protected", Assert.Single(job.Files).ErrorKey);
+    }
+
+    [Fact]
+    public async Task Ost_512_page_mailbox_exports_eml_files_as_zip_and_folder()
+    {
+        var ost = WritePst("cache.ost", PstBuilder.CreateSample(cryptMethod: PstEncoding.CryptPermute, isOst: true).Build().Bytes);
+
+        var zipPath = await ConvertOkAsync(ost, "zip");
+        using (var zip = ZipFile.OpenRead(zipPath))
+        {
+            Assert.Equal(
+            [
+                "Inbox/1 - Welcome aboard.eml",
+                "Inbox/2 - Quarterly report.eml",
+                "Work/Alpha/1 - Nested update.eml",
+            ], zip.Entries.Select(e => e.FullName).Order(StringComparer.Ordinal).ToList());
+            var msg = await MimeMessage.LoadAsync(zip.GetEntry("Inbox/2 - Quarterly report.eml")!.Open(), Ct);
+            Assert.Equal("Quarterly report", msg.Subject);
+            Assert.Equal("report.pdf", Assert.IsType<MimePart>(Assert.Single(msg.Attachments)).FileName);
+        }
+
+        var folder = await ConvertOkAsync(ost, FormatRegistry.Folder);
+        Assert.True(File.Exists(Path.Combine(folder, "Inbox", "1 - Welcome aboard.eml")));
+        Assert.True(File.Exists(Path.Combine(folder, "Work", "Alpha", "1 - Nested update.eml")));
+    }
+
+    [Theory]
+    [InlineData(PstEncoding.CryptNone)]
+    [InlineData(PstEncoding.CryptPermute)]
+    [InlineData(PstEncoding.CryptCyclic)]
+    public async Task Ost_4k_pages_with_compressed_blocks_export_eml_files(byte cryptMethod)
+    {
+        var bigText = "<<<OST4KBODY>>>" + new string('A', 20_000) + "<<<OST4KEND>>>";
+        var bigAttachment = Encoding.ASCII.GetBytes(new string('Z', 24_000));
+        var builder = PstBuilder.CreateSample(cryptMethod: cryptMethod, isOst: true, is4K: true);
+        builder.Folders[0].Messages.Add(new PstBuilder.MessageSpec
+        {
+            Subject = "Large compressed item",
+            SenderName = "Zed",
+            SenderEmail = "zed@example.com",
+            BodyText = bigText,
+            Recipients = { ("Bob", "bob@example.com", 1) },
+            Attachments = { ("big.txt", bigAttachment, "text/plain", null) },
+        });
+
+        var built = builder.Build();
+        Assert.True(built.FirstCompressedBlockOffset >= 0);
+        var ost = WritePst("cache-4k.ost", built.Bytes);
+
+        var zipPath = await ConvertOkAsync(ost, "zip");
+        using var zip = ZipFile.OpenRead(zipPath);
+        Assert.Equal(4, zip.Entries.Count);
+        Assert.NotNull(zip.GetEntry("Inbox/3 - Large compressed item.eml"));
+        var msg = await MimeMessage.LoadAsync(zip.GetEntry("Inbox/3 - Large compressed item.eml")!.Open(), Ct);
+        Assert.Equal("Large compressed item", msg.Subject);
+        Assert.Contains("<<<OST4KBODY>>>" + new string('A', 20_000) + "<<<OST4KEND>>>", msg.TextBody);
+        var attachment = Assert.IsAssignableFrom<MimePart>(Assert.Single(msg.Attachments));
+        using var decoded = new MemoryStream();
+        await attachment.Content!.DecodeToAsync(decoded, Ct);
+        Assert.Equal(bigAttachment, decoded.ToArray());
+
+        var folder = await ConvertOkAsync(ost, FormatRegistry.Folder);
+        Assert.True(File.Exists(Path.Combine(folder, "Inbox", "3 - Large compressed item.eml")));
+    }
+
+    [Fact]
+    public async Task Ost_4k_multi_page_trees_and_compressed_table_export_all_messages()
+    {
+        var builder = new PstBuilder { ClientMagic = 0x4F53, Is4K = true };
+        var inbox = new PstBuilder.FolderSpec("Inbox");
+        for (var i = 0; i < 160; i++)
+        {
+            inbox.Messages.Add(new PstBuilder.MessageSpec
+            {
+                Subject = $"Calendar item {i}",
+                SenderName = "Calendar",
+                SenderEmail = "calendar@example.com",
+                BodyText = $"Event number {i}",
+            });
+        }
+        builder.Folders.Add(inbox);
+
+        var built = builder.Build();
+        Assert.True(built.FirstCompressedBlockOffset >= 0);
+        var ost = WritePst("calendar-4k.ost", built.Bytes);
+        var zipPath = await ConvertOkAsync(ost, "zip");
+        using var zip = ZipFile.OpenRead(zipPath);
+        Assert.Equal(160, zip.Entries.Count);
+        Assert.NotNull(zip.GetEntry("Inbox/1 - Calendar item 0.eml"));
+        Assert.NotNull(zip.GetEntry("Inbox/160 - Calendar item 159.eml"));
+        var last = await MimeMessage.LoadAsync(zip.GetEntry("Inbox/160 - Calendar item 159.eml")!.Open(), Ct);
+        Assert.Equal("Event number 159", (last.TextBody ?? "").Trim());
+    }
+
+    [Fact]
+    public async Task Ost_mailbox_and_ipm_subtree_wrappers_are_removed()
+    {
+        var builder = new PstBuilder { ClientMagic = 0x4F53, UseIpmSubTree = false };
+        var rootPublic = new PstBuilder.FolderSpec("Root - Public");
+        var rootMailbox = new PstBuilder.FolderSpec("Root - Mailbox");
+        var ipmSubtree = new PstBuilder.FolderSpec("IPM_SUBTREE");
+        var inbox = new PstBuilder.FolderSpec("Inbox");
+        inbox.Messages.Add(new PstBuilder.MessageSpec
+        {
+            Subject = "Clean path",
+            SenderName = "Alice",
+            SenderEmail = "alice@example.com",
+            BodyText = "Nested under wrapper folders.",
+        });
+        ipmSubtree.Subfolders.Add(inbox);
+        rootMailbox.Subfolders.Add(ipmSubtree);
+        rootMailbox.Subfolders.Add(new PstBuilder.FolderSpec("Views"));
+        builder.Folders.Add(rootPublic);
+        builder.Folders.Add(rootMailbox);
+
+        var ost = WritePst("wrapped.ost", builder.Build().Bytes);
+        var zipPath = await ConvertOkAsync(ost, "zip");
+        using var zip = ZipFile.OpenRead(zipPath);
+        Assert.Equal("Inbox/1 - Clean path.eml", Assert.Single(zip.Entries).FullName);
+    }
+
+    [Fact]
+    public async Task Exchange_only_and_malformed_addresses_keep_display_names()
+    {
+        var builder = new PstBuilder { ClientMagic = 0x4F53 };
+        var inbox = new PstBuilder.FolderSpec("Inbox");
+        inbox.Messages.Add(new PstBuilder.MessageSpec
+        {
+            Subject = "Directory addresses",
+            SenderName = "Exchange User",
+            SenderEmail = "EX:/o=Example/ou=Exchange Administrative Group/cn=Recipients/cn=user",
+            BodyText = "Body",
+            Recipients = { ("Bad Recipient", "not an address", 1) },
+        });
+        builder.Folders.Add(inbox);
+
+        var ost = WritePst("addresses.ost", builder.Build().Bytes);
+        var zipPath = await ConvertOkAsync(ost, "zip");
+        using var zip = ZipFile.OpenRead(zipPath);
+        using var entryStream = Assert.Single(zip.Entries).Open();
+        using var buffer = new MemoryStream();
+        await entryStream.CopyToAsync(buffer, Ct);
+        var bytes = buffer.ToArray();
+        var raw = Encoding.UTF8.GetString(bytes);
+        Assert.Contains("From: Exchange User <>", raw);
+        Assert.Contains("To: Bad Recipient <>", raw);
+        var eml = await MimeMessage.LoadAsync(new MemoryStream(bytes), Ct);
+        Assert.Equal("Body", eml.TextBody?.Trim());
+    }
+
+    [Fact]
+    public async Task Corrupt_compressed_ost_block_is_refused_honestly()
+    {
+        var builder = PstBuilder.CreateSample(isOst: true, is4K: true);
+        builder.Folders[0].Messages.Add(new PstBuilder.MessageSpec
+        {
+            Subject = "Compressed",
+            BodyText = new string('Q', 12_000),
+        });
+        var built = builder.Build();
+        Assert.True(built.FirstCompressedBlockOffset >= 0);
+        var bytes = (byte[])built.Bytes.Clone();
+        bytes[built.FirstCompressedBlockOffset + 2] ^= 0xFF;
+        var ost = WritePst("corrupt-4k.ost", bytes);
+
+        var job = await fx.ConvertAsync([ost], new Preset { TargetFormat = "zip" });
+        Assert.Equal(JobState.Failed, job.State);
+        Assert.Equal("error.pst_invalid", Assert.Single(job.Files).ErrorKey);
     }
 
     [Fact]
@@ -173,6 +343,16 @@ public class PstTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var jobCrypt = await fx.ConvertAsync([badCrypt], new Preset { TargetFormat = "zip" });
         Assert.Equal(JobState.Failed, jobCrypt.State);
         Assert.Equal("error.pst_unsupported_encryption", Assert.Single(jobCrypt.Files).ErrorKey);
+
+        var wip = WritePst("wip.ost", new PstBuilder { ClientMagic = 0x4F53, Is4K = true, VersionOverride = 37 }.Build().Bytes);
+        var jobWip = await fx.ConvertAsync([wip], new Preset { TargetFormat = "zip" });
+        Assert.Equal(JobState.Failed, jobWip.State);
+        Assert.Equal("error.pst_unsupported_encryption", Assert.Single(jobWip.Files).ErrorKey);
+
+        var wipCrypt = WritePst("wip-crypt.ost", new PstBuilder { ClientMagic = 0x4F53, Is4K = true, CryptMethod = 0x10 }.Build().Bytes);
+        var jobWipCrypt = await fx.ConvertAsync([wipCrypt], new Preset { TargetFormat = "zip" });
+        Assert.Equal(JobState.Failed, jobWipCrypt.State);
+        Assert.Equal("error.pst_unsupported_encryption", Assert.Single(jobWipCrypt.Files).ErrorKey);
     }
 
     [Fact]
@@ -190,6 +370,14 @@ public class PstTests(EngineFixture fx) : IClassFixture<EngineFixture>
         var badPagePath = WritePst("bad-page.pst", badPage);
         var jobPage = await fx.ConvertAsync([badPagePath], new Preset { TargetFormat = "zip" });
         Assert.Equal("error.pst_invalid", Assert.Single(jobPage.Files).ErrorKey);
+
+        // Bad page type on a 4 KB-page OST NBT page
+        var built4k = PstBuilder.CreateSample(isOst: true, is4K: true).Build();
+        var bad4kPage = (byte[])built4k.Bytes.Clone();
+        bad4kPage[built4k.NbtRootOffset + 4072] = 0xFF;
+        var bad4kPath = WritePst("bad-4k-page.ost", bad4kPage);
+        var job4kPage = await fx.ConvertAsync([bad4kPath], new Preset { TargetFormat = "zip" });
+        Assert.Equal("error.pst_invalid", Assert.Single(job4kPage.Files).ErrorKey);
 
         // BTree self-cycle: turn NBT root into cLevel=1 pointing back to itself
         var cycle = (byte[])built.Bytes.Clone();

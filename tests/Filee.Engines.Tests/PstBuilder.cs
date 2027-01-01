@@ -1,9 +1,10 @@
-// Builds small valid Outlook .pst files (Unicode 64-bit and ANSI 32-bit, per [MS-PST]) in memory for tests: header,
-// BBT/NBT BTree pages (including multi-page trees), external data blocks (NONE / PERMUTE / CYCLIC), XBLOCK data trees,
-// SLBLOCK subnode trees, HN/BTH Property Contexts and Table Contexts, store PC, folders, messages, recipients and
-// attachments.
+// Builds small valid Outlook .pst/.ost files (Unicode 64-bit, ANSI 32-bit and version 36 4 KB pages with deflate
+// compression, per [MS-PST]) in memory for tests: header, BBT/NBT BTree pages (including multi-page trees), external
+// data blocks (NONE / PERMUTE / CYCLIC), XBLOCK data trees, SLBLOCK subnode trees, HN/BTH Property Contexts and Table
+// Contexts, store PC, folders, messages, recipients and attachments.
 
 using System.Buffers.Binary;
+using System.IO.Compression;
 using System.Text;
 using Filee.Engines.Email;
 
@@ -19,6 +20,8 @@ internal sealed class PstBuilder
     private const uint NidRecipientTable = 0x0692;
 
     public bool IsUnicode { get; init; } = true;
+    public bool Is4K { get; init; }
+    public bool CompressBlocks { get; init; } = true;
     public byte CryptMethod { get; init; } = PstEncoding.CryptNone;
     public ushort ClientMagic { get; init; } = 0x4D53; // "SM" (PST); 0x4F53 ("SO") for OST
     public ushort? VersionOverride { get; init; }
@@ -72,12 +75,24 @@ internal sealed class PstBuilder
         public bool EmbedSelfCycle { get; set; }
     }
 
-    public sealed record BuiltPst(byte[] Bytes, int NbtRootOffset, int BbtRootOffset);
+    public sealed record BuiltPst(byte[] Bytes, int NbtRootOffset, int BbtRootOffset, int FirstCompressedBlockOffset = -1);
 
     /// <summary>Builds a standard sample mailbox with 2 top folders (1 nested) and 3 messages (text, HTML+attachment, nested).</summary>
-    public static PstBuilder CreateSample(byte cryptMethod = PstEncoding.CryptNone, bool isUnicode = true)
+    public static PstBuilder CreateSample(
+        byte cryptMethod = PstEncoding.CryptNone,
+        bool isUnicode = true,
+        bool isOst = false,
+        bool is4K = false,
+        int passwordHash = 0)
     {
-        var builder = new PstBuilder { CryptMethod = cryptMethod, IsUnicode = isUnicode };
+        var builder = new PstBuilder
+        {
+            CryptMethod = cryptMethod,
+            IsUnicode = isUnicode,
+            Is4K = is4K,
+            ClientMagic = isOst ? (ushort)0x4F53 : (ushort)0x4D53,
+            PasswordHash = passwordHash,
+        };
 
         var inbox = new FolderSpec("Inbox");
         inbox.Messages.Add(new MessageSpec
@@ -124,7 +139,9 @@ internal sealed class PstBuilder
 
     public BuiltPst Build()
     {
-        var writer = new Writer(IsUnicode, CryptMethod, ClientMagic, VersionOverride);
+        if (Is4K && !IsUnicode)
+            throw new InvalidOperationException("4 KB pages require the Unicode format.");
+        var writer = new Writer(IsUnicode, Is4K, CompressBlocks, CryptMethod, ClientMagic, VersionOverride);
 
         // Allocate folder NIDs cleanly: root 0x0122, optional IPM subtree 0x8022, then folders/messages.
         uint nextFolderIndex = 0x401;
@@ -442,6 +459,8 @@ internal sealed class PstBuilder
     private sealed class Writer
     {
         private readonly bool _isUnicode;
+        private readonly bool _is4K;
+        private readonly bool _compressBlocks;
         private readonly byte _cryptMethod;
         private readonly ushort _clientMagic;
         private readonly ushort? _versionOverride;
@@ -449,15 +468,18 @@ internal sealed class PstBuilder
         private readonly List<PstBlockEntry> _blocks = [];
         private readonly List<PstNodeEntry> _nodes = [];
         private ulong _nextBid = 4; // BIDs increment by 4; bit 1 (0x02) marks internal blocks
+        private int _firstCompressedBlockOffset = -1;
 
-        public Writer(bool isUnicode, byte cryptMethod, ushort clientMagic, ushort? versionOverride)
+        public Writer(bool isUnicode, bool is4K, bool compressBlocks, byte cryptMethod, ushort clientMagic, ushort? versionOverride)
         {
             _isUnicode = isUnicode;
+            _is4K = is4K;
+            _compressBlocks = compressBlocks;
             _cryptMethod = cryptMethod;
             _clientMagic = clientMagic;
             _versionOverride = versionOverride;
-            // Reserve 1024 bytes for the header (page-aligned at 0x400).
-            _stream.Write(new byte[1024]);
+            // Reserve the header page (1024 bytes for 512-byte pages, 4096 for the 4 KB page format).
+            _stream.Write(new byte[is4K ? 4096 : 1024]);
         }
 
         public void AddNode(uint nid, ulong bidData, ulong bidSub, uint nidParent) =>
@@ -469,8 +491,8 @@ internal sealed class PstBuilder
             _nextBid += 4;
             var encoded = (byte[])data.Clone();
             PstEncoding.Encode(encoded, _cryptMethod, bid);
-            var offset = WriteAlignedBlock(encoded);
-            _blocks.Add(new PstBlockEntry(bid, offset, (ushort)data.Length));
+            var (offset, storedSize) = WriteAlignedBlock(bid, encoded);
+            _blocks.Add(new PstBlockEntry(bid, offset, storedSize));
             return bid;
         }
 
@@ -478,8 +500,8 @@ internal sealed class PstBuilder
         {
             var bid = _nextBid | 0x02UL;
             _nextBid += 4;
-            var offset = WriteAlignedBlock(data);
-            _blocks.Add(new PstBlockEntry(bid, offset, (ushort)data.Length));
+            var (offset, storedSize) = WriteAlignedBlock(bid, data);
+            _blocks.Add(new PstBlockEntry(bid, offset, storedSize));
             return bid;
         }
 
@@ -493,8 +515,8 @@ internal sealed class PstBuilder
         public void WriteSubnodeBlockAt(ulong reservedBid, List<PstSubnodeEntry> subnodes)
         {
             var buf = EncodeSubnodeBlock(subnodes);
-            var offset = WriteAlignedBlock(buf);
-            _blocks.Add(new PstBlockEntry(reservedBid, offset, (ushort)buf.Length));
+            var (offset, storedSize) = WriteAlignedBlock(reservedBid, buf);
+            _blocks.Add(new PstBlockEntry(reservedBid, offset, storedSize));
         }
 
         /// <summary>
@@ -508,14 +530,14 @@ internal sealed class PstBuilder
 
             var encoded = (byte[])leafBlock.Clone();
             PstEncoding.Encode(encoded, _cryptMethod, 0);
-            var sharedOffset = WriteAlignedBlock(encoded);
+            var (sharedOffset, sharedSize) = WriteAlignedBlock(0, encoded);
 
             var chunkBids = new List<ulong>(repeatCount);
             for (var i = 0; i < repeatCount; i++)
             {
                 var bid = _nextBid;
                 _nextBid += 4;
-                _blocks.Add(new PstBlockEntry(bid, sharedOffset, (ushort)leafBlock.Length));
+                _blocks.Add(new PstBlockEntry(bid, sharedOffset, sharedSize));
                 chunkBids.Add(bid);
             }
 
@@ -778,16 +800,48 @@ internal sealed class PstBuilder
             return WriteInternalBlock(xblock);
         }
 
-        private ulong WriteAlignedBlock(byte[] data)
+        private (ulong Offset, ushort StoredSize) WriteAlignedBlock(ulong bid, byte[] data)
         {
-            AlignTo(64);
-            var offset = (ulong)_stream.Position;
-            _stream.Write(data);
-            var trailerSize = _isUnicode ? 16 : 12;
-            var total = data.Length + trailerSize;
-            var padded = (total + 63) & ~63;
-            _stream.Write(new byte[padded - data.Length]);
-            return offset;
+            if (!_is4K)
+            {
+                AlignTo(64);
+                var offset = (ulong)_stream.Position;
+                _stream.Write(data);
+                var trailerSize = _isUnicode ? 16 : 12;
+                var total = data.Length + trailerSize;
+                var padded = (total + 63) & ~63;
+                _stream.Write(new byte[padded - data.Length]);
+                return (offset, (ushort)data.Length);
+            }
+
+            AlignTo(512);
+            var blockOffset = (ulong)_stream.Position;
+            var stored = data;
+            if (_compressBlocks && data.Length > 0)
+            {
+                using var compressedStream = new MemoryStream();
+                using (var zlib = new ZLibStream(compressedStream, CompressionLevel.Optimal, leaveOpen: true))
+                    zlib.Write(data);
+                var compressed = compressedStream.ToArray();
+                if (compressed.Length < data.Length)
+                    stored = compressed;
+            }
+
+            var storedSize = stored.Length;
+            var chunkSize = (storedSize + 24 + 511) / 512 * 512;
+            if (storedSize > 65512)
+                throw new InvalidOperationException("4 KB block data is too large for the test builder.");
+            _stream.Write(stored);
+            _stream.Write(new byte[chunkSize - storedSize - 24]);
+            var footer = new byte[24];
+            BinaryPrimitives.WriteUInt16LittleEndian(footer, (ushort)storedSize);
+            BinaryPrimitives.WriteUInt64LittleEndian(footer.AsSpan(8), bid);
+            BinaryPrimitives.WriteUInt16LittleEndian(footer.AsSpan(16), 2);
+            BinaryPrimitives.WriteUInt16LittleEndian(footer.AsSpan(18), (ushort)data.Length);
+            _stream.Write(footer);
+            if (storedSize != data.Length && _firstCompressedBlockOffset < 0)
+                _firstCompressedBlockOffset = (int)blockOffset;
+            return (blockOffset, (ushort)storedSize);
         }
 
         private void AlignTo(int alignment)
@@ -808,8 +862,8 @@ internal sealed class PstBuilder
             // Write [MS-PST] HEADER
             BinaryPrimitives.WriteUInt32LittleEndian(span, 0x4E444221u); // "!BDN"
             BinaryPrimitives.WriteUInt16LittleEndian(span[8..], _clientMagic);
-            BinaryPrimitives.WriteUInt16LittleEndian(span[10..], _versionOverride ?? (_isUnicode ? (ushort)23 : (ushort)14));
-            BinaryPrimitives.WriteUInt16LittleEndian(span[12..], 19);
+            BinaryPrimitives.WriteUInt16LittleEndian(span[10..], _versionOverride ?? (_is4K ? (ushort)36 : _isUnicode ? (ushort)23 : (ushort)14));
+            BinaryPrimitives.WriteUInt16LittleEndian(span[12..], _is4K ? (ushort)12 : (ushort)19);
             span[14] = 0x01;
             span[15] = 0x01;
 
@@ -834,12 +888,12 @@ internal sealed class PstBuilder
                 span[0x1CD] = _cryptMethod;
             }
 
-            return new BuiltPst(bytes, nbtRoot, bbtRoot);
+            return new BuiltPst(bytes, nbtRoot, bbtRoot, _firstCompressedBlockOffset);
         }
 
         private int WriteBTree(bool isNbt)
         {
-            var entriesArea = _isUnicode ? 488 : 496;
+            var entriesArea = _is4K ? 4056 : _isUnicode ? 488 : 496;
             byte ptype = isNbt ? (byte)0x81 : (byte)0x80;
             int leafEntrySize = isNbt
                 ? (_isUnicode ? 32 : 16)
@@ -957,20 +1011,34 @@ internal sealed class PstBuilder
 
         private int WritePage(byte ptype, byte cEnt, byte cbEnt, byte cLevel, byte[] entries)
         {
-            AlignTo(512);
+            var pageSize = _is4K ? 4096 : 512;
+            AlignTo(pageSize);
             var offset = (int)_stream.Position;
-            var page = new byte[512];
+            var page = new byte[pageSize];
             Buffer.BlockCopy(entries, 0, page, 0, entries.Length);
 
-            var metaOffset = _isUnicode ? 488 : 496;
-            page[metaOffset] = cEnt;
-            page[metaOffset + 1] = (byte)(metaOffset / cbEnt);
-            page[metaOffset + 2] = cbEnt;
-            page[metaOffset + 3] = cLevel;
+            if (_is4K)
+            {
+                const int entriesArea = 4056;
+                BinaryPrimitives.WriteUInt16LittleEndian(page.AsSpan(entriesArea), cEnt);
+                BinaryPrimitives.WriteUInt16LittleEndian(page.AsSpan(entriesArea + 2), (ushort)(entriesArea / cbEnt));
+                page[entriesArea + 4] = cbEnt;
+                page[entriesArea + 5] = cLevel;
+                page[4072] = ptype;
+                page[4073] = ptype;
+            }
+            else
+            {
+                var metaOffset = _isUnicode ? 488 : 496;
+                page[metaOffset] = cEnt;
+                page[metaOffset + 1] = (byte)(metaOffset / cbEnt);
+                page[metaOffset + 2] = cbEnt;
+                page[metaOffset + 3] = cLevel;
 
-            var trailerOffset = _isUnicode ? 496 : 500;
-            page[trailerOffset] = ptype;
-            page[trailerOffset + 1] = ptype;
+                var trailerOffset = _isUnicode ? 496 : 500;
+                page[trailerOffset] = ptype;
+                page[trailerOffset + 1] = ptype;
+            }
 
             _stream.Write(page);
             return offset;

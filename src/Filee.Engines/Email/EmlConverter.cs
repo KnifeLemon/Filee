@@ -21,7 +21,7 @@ using MimeKit;
 
 namespace Filee.Engines.Email;
 
-/// <summary>EML and MSG → HTML, TXT and ZIP (attachments); MSG → EML; PST → ZIP / folder of EMLs; MHTML → HTML.</summary>
+/// <summary>EML and MSG → HTML, TXT and ZIP (attachments); MSG → EML; PST/OST → ZIP / folder of EMLs; MHTML → HTML.</summary>
 public sealed partial class EmlConverter : IConverter
 {
     public string Id => "email";
@@ -38,14 +38,15 @@ public sealed partial class EmlConverter : IConverter
     [
         new("eml", "html"), new("eml", "txt"), new("eml", "zip"),
         new("msg", "eml"), new("msg", "html"), new("msg", "txt"), new("msg", "zip"),
-        // Outlook mailbox (.pst): one .eml per message in its PST folder tree, as a ZIP or an extracted folder (#1056).
+        // Outlook mailbox (.pst, #1056; .ost, #2594): one .eml per message in its folder tree, as a ZIP or a folder.
         new("pst", "zip"), new("pst", FormatRegistry.Folder),
+        new("ost", "zip"), new("ost", FormatRegistry.Folder),
         // A web archive becomes its page; every HTML target follows from there. The HWPX and DOCX writers read it
         // directly (DocumentReaders), one step shorter.
         new("mhtml", "html"),
     ];
 
-    public EngineStatus GetStatus() => EngineStatus.Available("EML, MSG → HTML, TXT, ZIP (attachments); MSG → EML; PST → ZIP, folder (EML); MHTML → HTML",
+    public EngineStatus GetStatus() => EngineStatus.Available("EML, MSG → HTML, TXT, ZIP (attachments); MSG → EML; PST/OST → ZIP, folder (EML); MHTML → HTML",
         $"{EngineVersions.BuiltIn} · {EngineVersions.Library("MimeKitLite", typeof(MimeKit.MimeMessage))} · {EngineVersions.Library("MsgReader", typeof(MsgReader.Outlook.Storage))}");
 
     public Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken) =>
@@ -62,7 +63,7 @@ public sealed partial class EmlConverter : IConverter
                 progress?.Report(1);
                 return [html];
             }
-            if (step.From == "pst")
+            if (step.From is "pst" or "ost")
             {
                 if (step.To == FormatRegistry.Folder)
                 {
