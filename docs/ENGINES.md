@@ -2624,6 +2624,43 @@ it suggests ranking calibre above the HWPX writer for e-books). The other engine
 minutes, Ghostscript 5, Pandoc 2 and calibre 10 (it made the 640-page novel's PDF in a minute); WeasyPrint 5 minutes
 without output, 30 in all.
 
+## age encryption (.age, #2089)
+
+Filee reads and writes the [age v1](https://c2sp.org/age) format itself (`Age/AgeConverter.cs`, id `age`), with
+`BouncyCastle.Cryptography 2.7.0` pinned for scrypt, X25519 and ML-KEM-768; no external program is installed or
+downloaded, and nothing leaves the computer. Every file is encrypted under a fresh 128-bit random file key, wrapped
+for the recipient in a textual header, and the payload is encrypted in 64 KiB ChaCha20-Poly1305 chunks with a
+STREAM counter nonce whose final bit marks the end of the file (HKDF-SHA-256 for the header MAC, payload key and
+X25519 wrapping key). The output is hidden in a temporary file beside the destination and renamed only after all
+chunks authenticate, so a failed or cancelled encryption or decryption never leaves a half-written file.
+
+| Recipient type | Read | Write |
+|---|---|---|
+| `scrypt` (passphrase) | RFC 7914 scrypt (`r=8`, `p=1`, up to `2^20`; capped at 1 GiB memory), UTF-8 passphrase as typed, one NFC retry after a failure, ChaCha20-Poly1305 with a fixed zero nonce around the file key | Yes, work factor `2^18` and a fresh 16-byte salt; one scrypt stanza per file, never mixed with other stanzas |
+| `X25519` (`age1…` / `AGE-SECRET-KEY-…`) | RFC 7748 X25519, all-zero shared secret rejected, 32-byte stanza body required | Yes (for interoperability and tests; not exposed in the app yet) |
+| `mlkem768x25519` (`age1pq1…` / `AGE-SECRET-KEY-PQ-…`) | X-Wing hybrid KEM with ML-KEM-768 and X25519, HPKE Base (KEM id `0x647a`, HKDF-SHA-256, ChaCha20-Poly1305), SHA3-256 combiner, 1120-byte encapsulated key | Yes (post-quantum recipient; not exposed in the app yet) |
+| ASCII armor (`-----BEGIN AGE ENCRYPTED FILE-----`) | Strict PEM without headers, 64-column unpadded base64, canonical encoding checked | Yes |
+
+Decryption treats `.age` as an envelope: the header is unwrapped, the first payload chunk is authenticated to learn
+what is inside (the surrounding file name, such as `report.pdf.age`, is used when it names a known format), and
+`JobQueue` then plans the route from that format. The passphrase is held only on the `ConversionJob` in memory,
+never on a preset, in history, in an export, in the log or on a command line. Decryption distinguishes a wrong
+passphrase (`error.age_wrong_passphrase`) from a damaged or tampered file (`error.age_damaged`).
+
+The reader and writer are checked against all 147 official [C2SP CCTV age vectors](https://github.com/C2SP/CCTV/tree/main/age)
+as xUnit tests (`AgeCctvTests.cs`), plus round-trips with the independent `age` reference implementation on real files.
+
+Command line (passphrase files only in this step):
+
+```
+filee convert report.pdf --to age --passphrase -
+filee convert report.pdf.age --to same --passphrase -
+```
+
+`-` reads the passphrase from stdin so it never appears in the shell's history or in another process's command line.
+For the app's passphrase window, key recipients, watched folders and "Pack the files into one first", see #2089's
+later steps.
+
 ## Archives
 
 Folders can be packed directly as ZIP, 7Z, TAR, TAR.GZ, TAR.BZ2 or TAR.XZ. The Folders donut offers the existing
