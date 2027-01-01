@@ -3523,3 +3523,24 @@ Filee upscales and restores images locally using an offline AI super-resolution 
   - **Settings → Engines**: "Upscayl (AI image upscaler)" engine package provides the local `upscayl-bin` binary, with models downloaded on demand with live progress and uninstall support in the Upscale dialog.
 - **Tile size**: Leaving tile size on **Automatic** lets `upscayl-bin` pick on its own (no `-t` flag); choosing a smaller tile size (512 down to 32 px) passes `-t` so large images use less GPU memory at the cost of speed. If the GPU runs out of memory during upscaling, Filee reports a graphics-memory error and suggests a smaller tile size or a lighter model instead of showing the upscaler's raw crash output.
 - **Supported formats**: PNG, JPG, WEBP, ICO, AVIF, BMP, and TIFF.
+
+## Donut actions (no conversion)
+
+Three built-in presets called **actions** use the OS rather than a conversion engine (#857). They convert nothing and
+write no new file; they live in the **Actions** tab of **Settings → Donut toolbar**'s palette, go on a back face or in
+a group slice there, accept any file type including folders, and are on no default donut. They don't appear on
+**Settings → Presets**, in watch folders or in `filee presets`, and aren't shared in preset bundles. Browser drops are
+saved into the browser download folder first, as tools already do, before the action runs on those files.
+
+| Action | What it does | Availability |
+|---|---|---|
+| **AirDrop / Share** | Opens the macOS `NSSharingService` AirDrop picker (`com.apple.share.AirDrop.send`) for the dropped files. | macOS only. On Windows and Linux the slice is greyed out with "AirDrop is only available on macOS for now"; on macOS it is greyed out when AirDrop is off or can't take the items (`canPerformWithItems:`). Windows Share (`DataTransferManager`) isn't implemented yet. |
+| **Copy path** | Puts the full paths of the dropped files on the clipboard, one per line: quoted with `\` separators and CRLF on Windows (as Explorer's *Copy as path*), plain absolute paths with LF on macOS and Linux (as Finder's *Copy as Pathname*). The toast says "Copied 1 path" or "Copied {0} paths". | Every platform. Paths containing a line break are refused so one line stays one path. |
+| **Open in Terminal** | Opens a terminal in the first dropped folder, or in the first file's parent folder when files come from several folders. | Windows: `wt -d <folder>` when Windows Terminal is installed, else PowerShell with the folder as its working directory. macOS: `open -a Terminal <folder>`. Linux: the first found of `x-terminal-emulator`, `gnome-terminal`, `konsole`, `xfce4-terminal`, `kitty`, `alacritty`, `xterm`. None found → greyed out with the reason. |
+
+**Settings → General → Terminal app** overrides the terminal program with an executable name on `PATH` or a full
+path (no arguments); a configured program that isn't found greys the slice out with that reason. Every terminal is
+started with `ProcessStartInfo.ArgumentList` and `WorkingDirectory` (never a shell command line), so folder names with
+spaces or shell metacharacters are passed safely. AirDrop uses AppKit's Objective-C runtime through
+`src/Filee.Platform.MacOS/MacOSAirDrop.cs`, and the other actions go through the mockable `IAirDropService`,
+`ITextClipboard` and `ITerminalLauncher` contracts in `Filee.Core.Platform`.
