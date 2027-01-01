@@ -53,6 +53,7 @@ ko: 윈도우에서도 복사한 파일이나 이미지를 단축키로 변환�
 ko: 선택한 파일 단축키를 RustyFiles, Total Commander 같은 다른 파일 관리자에서도 쓸 수 있어요 (윈도우, 설정에서 켜세요)
 ko: 휴대폰 HDR 동영상을 H.264, GIF, WebP로 바꿔도 색이 흐려지지 않아요(zscale이 있는 FFmpeg 필요). 기존 프리셋에도 적용되고, 동영상 프리셋의 "동영상 색"에서 바꿀 수 있어요
 ko: MP3, M4A, FLAC 노래의 앨범 커버를 태그, 가사, 챕터와 소리는 그대로 두고 바꾸거나 지울 수 있어요
+ko: FMOD 사운드 뱅크(.fsb)를 열어 각 서브사운드를 WAV, MP3 등 오디오로 변환하고 루프를 유지해요
 en: In File Explorer, Ctrl + Alt + Space no longer leaves out one of the selected files
 en: Conversions no longer wait forever after the history could not be saved
 en: A TIFF saved with layers in Photoshop becomes one picture, not one per layer
@@ -87,6 +88,7 @@ en: Embroidery designs convert between 52 machine formats, with six popular form
 en: The shortcut for selected files works in other file managers such as RustyFiles and Total Commander (Windows, turn it on in Settings)
 en: Phone HDR videos keep their colours as H.264, GIF or WebP, if your FFmpeg has zscale. Existing presets do this too; video presets have a choice under Video colour
 en: Cover art changes or removes the cover picture of MP3, M4A and FLAC songs without touching tags, lyrics, chapters or the sound
+en: FMOD sound banks (.fsb) convert each subsound to WAV, MP3 and other audio, keeping loops
 zh: 在资源管理器中按 Ctrl + Alt + Space 打开圆环时，不再漏掉一个选中的文件
 zh: 历史记录无法保存后，后续转换不再一直等待
 zh: Photoshop 保存的分层 TIFF 会转换成一张图片，不再每个图层一张
@@ -120,6 +122,7 @@ zh: Windows 上也可以用快捷键转换已复制的文件或图片（在“�
 zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他文件管理器（Windows，需在设置中开启）
 zh: 手机 HDR 视频转换为 H.264、GIF 或 WebP 时不再发灰（需要带 zscale 的 FFmpeg）。现有预设也会生效，可在视频预设的"视频颜色"中更改
 zh: 封面工具可更换或移除 MP3、M4A 和 FLAC 歌曲的封面图片，同时保持标签、歌词、章节和音频不变
+zh: FMOD 声音库（.fsb）可将每个子声音转换为 WAV、MP3 等音频，并保留循环点
 -->
 
 ### New formats
@@ -185,6 +188,12 @@ zh: 封面工具可更换或移除 MP3、M4A 和 FLAC 歌曲的封面图片，�
 
 - **Phone recordings in GSM 06.10 (`.gsm`)** (by @clean99, #2595). Raw `.gsm` files from call centres and Asterisk
   convert to MP3, WAV, M4A and other audio.
+
+- **FMOD sound banks (`.fsb`)** (#2706). FSB1 to FSB5 banks used by games and FMOD Studio open without FMOD: every
+  subsound becomes its own WAV (named after its subsound), loops are kept in the WAV, and FFmpeg turns the WAVs into
+  MP3 and every other audio target. PCM, GC ADPCM, IMA ADPCM, VAG, FADPCM and MPEG audio are decoded; banks in Vorbis,
+  Opus, CELT, XMA, ATRAC9, XWMA or HEVAG say so clearly instead of writing broken files. The format belongs to the
+  Games and Pro audio fields; existing audio donuts learn `.fsb` automatically.
 
 ### New tools and features
 
