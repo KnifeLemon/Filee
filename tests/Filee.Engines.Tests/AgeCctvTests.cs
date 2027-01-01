@@ -56,7 +56,8 @@ public class AgeCctvTests
 
         using var input = new MemoryStream(file, writable: false);
         using var output = new MemoryStream();
-        var result = AgeFile.Decrypt(input, output, identities, cancellationToken: TestContext.Current.CancellationToken);
+        var result = AgeFile.Decrypt(input, output, identities,
+            cancellationToken: TestContext.Current.CancellationToken, armored: armored ? true : null);
         var actual = result switch
         {
             AgeFailure.Ok => "success",
@@ -72,6 +73,37 @@ public class AgeCctvTests
         {
             var hash = Convert.ToHexString(SHA256.HashData(output.ToArray())).ToLowerInvariant();
             Assert.Equal(metadata.GetValueOrDefault("payload"), hash);
+        }
+        // Round-trip the armor and the header encoding the same way the reference testkit does.
+        if (armored && expect != "armor failure")
+        {
+            Assert.True(AgeHeader.TryDearmor(file, out var decoded));
+            var normalized = Encoding.ASCII.GetString(file).Replace("\r\n", "\n").Trim() + "\n";
+            Assert.Equal(normalized, Encoding.ASCII.GetString(AgeHeader.Armor(decoded)));
+            file = decoded;
+        }
+        if (!armored && expect != "header failure" && metadata.TryGetValue("file key", out var fileKeyHex))
+        {
+            Assert.True(AgeHeader.TryParse(file, out var header, out var consumed, out _));
+            var (reencoded, _) = AgeHeader.Write(header!.Stanzas, Convert.FromHexString(fileKeyHex));
+            Assert.Equal(file[..consumed], reencoded);
+        }
+        if (expect == "success" && metadata.TryGetValue("file key", out var keyHex))
+        {
+            Assert.True(AgeHeader.TryParse(file, out _, out var consumed, out _));
+            var nonce = file.AsSpan(consumed, 16);
+            var payloadKey = AgeStream.PayloadKey(Convert.FromHexString(keyHex), nonce);
+            using var decrypted = new MemoryStream();
+            Assert.True(AgeStream.Decrypt(new MemoryStream(file[(consumed + 16)..]), decrypted, payloadKey,
+                cancellationToken: TestContext.Current.CancellationToken));
+            Assert.Equal(output.ToArray(), decrypted.ToArray());
+            using var reencrypted = new MemoryStream();
+            AgeStream.Encrypt(new MemoryStream(decrypted.ToArray()), reencrypted, payloadKey,
+                cancellationToken: TestContext.Current.CancellationToken);
+            using var roundTripped = new MemoryStream();
+            Assert.True(AgeStream.Decrypt(new MemoryStream(reencrypted.ToArray()[16..]), roundTripped, payloadKey,
+                cancellationToken: TestContext.Current.CancellationToken));
+            Assert.Equal(decrypted.ToArray(), roundTripped.ToArray());
         }
     }
 }

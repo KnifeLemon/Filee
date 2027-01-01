@@ -212,7 +212,7 @@ internal sealed class AgeHybridIdentity(byte[] secret) : AgeIdentity
     private const int BodySize = 16 + 16;
     private const ushort KemId = 0x647a;
     private const ushort KdfId = 0x0001;
-    private const ushort AeadId = 0x0001;
+    private const ushort AeadId = 0x0003;
     private static readonly byte[] XWingLabel = [0x5c, 0x2e, 0x2f, 0x2f, 0x5e, 0x5c];
 
     private readonly byte[] _seed = secret;
