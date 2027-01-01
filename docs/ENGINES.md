@@ -35,6 +35,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | Color palettes | built in | **PAL (RIFF, JASC-PAL or a raw 768-byte palette), GIMP GPL, Adobe ACT → GPL, ACT**, a list of HEX codes (**TXT, JSON**) or a **swatch (SVG**; → PNG, JPG, PDF from there), see [below](#color-palettes-pal-gpl-act) |
 | **MIDI** | built in | **Standard MIDI files (`.mid`, `.midi`, format 0 and 1, or RIFF RMID) → MusicXML 4.0 partwise (`.musicxml`); MusicXML (`.musicxml`) and compressed MusicXML (`.mxl`) → Standard MIDI format 1 (`.mid`)**, see [below](#midi--musicxml--mxl) |
 | **Audacity projects** | built in | **Audacity 3 and 4 projects (`.aup3`, `.aup4`) → 32-bit float WAV**, then FFmpeg to the other audio formats, see [below](#audacity-projects) |
+| **SILK voice** | built in | **WeChat and QQ SILK v3 voice messages (`.silk`) → 24 kHz mono 16-bit WAV**, then FFmpeg to the other audio formats, see [below](#silk-voice) |
 | **Cover editor** | built in (ImageMagick for pictures) | **the Cover art tool**: adds, replaces or removes the embedded cover picture of **MP3, M4A and FLAC** files directly in their tags (ID3v2.2–2.4 `APIC`/`PIC`, M4A `covr` with `stco`/`co64` offsets shifted, FLAC `PICTURE` blocks) without FFmpeg, keeping every other tag, lyrics, chapters and the sound untouched (see ARCHITECTURE.md, *Cover art tool*) |
 | 3D models (SharpGLTF for glTF) | built in (library) | **GLB, glTF, STL, OBJ (+ MTL), 3MF, PLY ↔ each other**; FBX, 3DS → each of them; → PNG, JPG, … (an isometric preview) |
 | Pictures to 3D relief | built in | **PNG, JPG, WEBP, … (every picture ImageMagick reads) → GLB, glTF, STL, OBJ, 3MF, PLY**: a relief, brighter areas higher |
@@ -1882,6 +1883,29 @@ which FFmpeg turns into MP3, M4A, FLAC and the rest.
 - **Limits:** 256 tracks, 10,000 clips, 200,000 blocks and envelope points, a 32 MB document, and a mix of at most
   12 hours and the 4 GB a WAV holds (about 3 hours 20 minutes of stereo at 44.1 kHz).
 - The old `.aup` format (XML beside a `_data` folder) isn't read.
+
+## SILK voice
+
+The SILK voice engine (`Media/Silk/`, id `silk`, #2147) reads SILK v3 speech streams (`.silk`), the voice-message
+format of WeChat and QQ, with Filee's own fixed-point C# decoder. It decodes the range-coded parameters, excitation
+pulses, long-term and short-term prediction, and writes 24 kHz mono 16-bit PCM WAV, which FFmpeg turns into MP3, M4A,
+FLAC, OGG and the rest. No external program is needed to decode a `.silk`.
+
+- **Headers and packets:** accepts the standard `#!SILK_V3` header, the WeChat `0x02`-prefixed form, and either after
+  an `#!AMR\n` prefix. Packets are two-byte little-endian length-prefixed; a negative length (such as `0xFFFF`) ends
+  the stream, a zero length is a discontinuous-transmission frame concealed as a 20 ms frame, and payloads over 1024
+  bytes are refused.
+- **Sample rates:** the stream's internal rate (8, 12, 16 or 24 kHz) is read from the bitstream; every frame becomes
+  20 ms (480 samples) of 24 kHz mono WAV, with the lower internal rates interpolated by a windowed-sinc resampler.
+  Rate changes between packets restart the resampler cleanly.
+- **Damaged input:** a missing or wrong header is `error.silk_not_silk`; a damaged or cut-short stream is
+  `error.silk_damaged`; a header without any audio is `error.no_audio`. A file whose last packet is cut short still
+  converts all complete frames and adds `notice.silk_truncated`. The result is limited to 12 hours of audio
+  (`error.silk_too_large`).
+- **Read only:** `.silk` is never written; `id silk` converts to WAV, and every audio target then goes through FFmpeg.
+  Like Audacity projects, `.silk` is not treated as a sound FFmpeg can open directly by the media tools.
+- **Limits:** the decoder produces interoperable 16-bit PCM; the format has no encoder here. The hidden test paths
+  for concealment (a missing frame in the middle of a stream) approximate the speech instead of recovering it.
 
 ## MIDI ↔ MusicXML / MXL
 
