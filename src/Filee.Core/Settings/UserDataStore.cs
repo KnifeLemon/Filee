@@ -1691,6 +1691,9 @@ internal static class SettingsMigrations
                 .ToList();
             changed |= LearnExtensions(profiles, out _, embroideryExtensions);
         }
+        // v168: Outlook offline cache files (.ost, #2594) learn the documents donut; custom claims stay put.
+        if (from < 168)
+            changed |= LearnExtensions(profiles, out _, ["ost"]);
         return changed;
     }
 
