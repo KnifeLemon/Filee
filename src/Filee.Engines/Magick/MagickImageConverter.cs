@@ -16,7 +16,7 @@ namespace Filee.Engines.Magick;
 /// DDS, PCX, CUR, XPM, XBM, WBMP, PAM, PFM, SGI, Sun Raster, MIFF and DPX, reads and writes Paint.NET's PDN and GIMP's XCF
 /// (Filee's own readers and writers, keeping layers between PDN, XCF and PSD), and reads HEIC, camera RAW, DICOM,
 /// Photo CD, OpenEXR, Radiance HDR, FITS, SRTM elevation tiles (HGT), CALS raster drawings (CAL), Deluxe Paint
-/// pictures (ILBM / PBM), animated cursors (ANI) and (on Windows) EMF/WMF.
+/// pictures (ILBM / PBM), Aseprite sprites, SVGA animations, animated cursors (ANI) and (on Windows) EMF/WMF.
 /// </summary>
 public sealed class MagickImageConverter(ILogger? logger = null) : IConverter, ITiffMerger, IImageTransformer, IImageJoiner, IRasterBandStacker, IMemoryEstimator
 {
@@ -26,7 +26,7 @@ public sealed class MagickImageConverter(ILogger? logger = null) : IConverter, I
     /// </summary>
     private static readonly HashSet<string> SkipPingEstimate = new(StringComparer.Ordinal)
     {
-        "raw", "pdn", "xcf", "vtf", "blp", "ilbm", "aseprite", "fits", "hgt", "kra", "ora", "livp", "ani", "dcm", "emf", "wmf", FormatRegistry.Program,
+        "raw", "pdn", "xcf", "vtf", "blp", "ilbm", "aseprite", "svga", "fits", "hgt", "kra", "ora", "livp", "ani", "dcm", "emf", "wmf", FormatRegistry.Program,
     };
 
     public string Id => "magick";
