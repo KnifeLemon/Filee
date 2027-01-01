@@ -254,6 +254,18 @@ public interface IPlatformServices
     /// active space so that file and folder pickers open on the active full-screen Space without switching Spaces.
     /// </summary>
     void MoveToActiveSpace(nint windowHandle) { }
+
+    /// <summary>
+    /// Creates a persistent reference to a file or folder for the Shelf (base64 CoreFoundation bookmark on macOS),
+    /// so a move or rename can be followed. Null where the platform has none; the Shelf then uses the path as it is.
+    /// </summary>
+    string? CreateBookmark(string path) => null;
+
+    /// <summary>
+    /// Resolves a bookmark created by <see cref="CreateBookmark"/> without showing UI or mounting volumes, returning
+    /// the current path, or null when the item is gone (including in the Trash). Default none.
+    /// </summary>
+    string? ResolveBookmark(string bookmark) => null;
 }
 
 /// <summary>

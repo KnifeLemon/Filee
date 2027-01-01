@@ -1,6 +1,7 @@
 // System.Text.Json source generation for everything Filee persists. Reflection-free and trim-safe.
 
 using System.Text.Json.Serialization;
+using Filee.Core.Files;
 using Filee.Core.History;
 using Filee.Core.Presets;
 using Filee.Core.Profiles;
@@ -24,6 +25,7 @@ namespace Filee.Core.Settings;
 [JsonSerializable(typeof(BatchProgressHeader))]
 [JsonSerializable(typeof(BatchProgressRecord))]
 [JsonSerializable(typeof(CustomTheme))]
+[JsonSerializable(typeof(ShelfState))]
 internal sealed partial class FileeJsonContext : JsonSerializerContext;
 
 /// <summary>File format used to import / export presets and profiles.</summary>
