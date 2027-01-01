@@ -52,7 +52,7 @@ internal static class Grib2Spectral
             var op = Math.Pow((double)n * (n + 1), p);
             scales[n] = op != 0 ? 1 / op : 0;
         }
-        var packed = new Grib2Reader.BitReader(payload.Slice(unpackedBytes).ToArray());
+        var packed = new Grib2Reader.BitReader(payload.Slice(unpackedBytes).ToArray(), zeroPad: true);
         var hpos = 0;
         var subK = (int)ks;
         var maxv = j + 1;

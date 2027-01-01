@@ -22,13 +22,14 @@ public sealed class GribToNetCdfConverter : IConverter
         Task.Run<IReadOnlyList<string>>(() =>
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var fields = Grib2Reader.Read(File.ReadAllBytes(step.InputPath));
+            var fields = Grib2Reader.Read(File.ReadAllBytes(step.InputPath), step.InputPath);
             progress?.Report(0.4);
             cancellationToken.ThrowIfCancellationRequested();
 
             var dimensions = new List<NetCdfDimension>();
             var variables = new List<NetCdfVariable>();
             var grids = new List<(GribField Field, int LatDim, int LonDim, string LatName, string LonName, string CrsName)>();
+            var matrixDims = new List<(int Nr, int Nc, int NrDim, int NcDim)>();
             var globals = new List<NetCdfAttribute>
             {
                 new("Conventions", NetCdf3Writer.NcChar, Text: "CF-1.8"),
@@ -103,7 +104,22 @@ public sealed class GribToNetCdfConverter : IConverter
             {
                 var grid = grids.First(g => SameGrid(g.Field, field));
                 var name = UniqueName(usedNames, field.Parameter, field.Level, field.LevelUnits);
-                var varDims = field.PointGrid ? new[] { grid.LatDim } : new[] { grid.LatDim, grid.LonDim };
+                int[] varDims;
+                if (field.MatrixNr > 0)
+                {
+                    var tag = matrixDims.Count == 0 ? "" : "_" + matrixDims.Count.ToString(CultureInfo.InvariantCulture);
+                    var pair = matrixDims.FindIndex(d => d.Nr == field.MatrixNr && d.Nc == field.MatrixNc);
+                    if (pair < 0)
+                    {
+                        pair = matrixDims.Count;
+                        matrixDims.Add((field.MatrixNr, field.MatrixNc, dimensions.Count, dimensions.Count + 1));
+                        dimensions.Add(new("nr" + tag, field.MatrixNr));
+                        dimensions.Add(new("nc" + tag, field.MatrixNc));
+                    }
+                    varDims = [grid.LatDim, grid.LonDim, matrixDims[pair].NrDim, matrixDims[pair].NcDim];
+                }
+                else
+                    varDims = field.PointGrid ? [grid.LatDim] : [grid.LatDim, grid.LonDim];
                 var variable = new NetCdfVariable(name, varDims, NetCdf3Writer.NcFloat, floats: field.Values);
                 variable.Attributes.Add(new("long_name", NetCdf3Writer.NcChar, Text: field.LongName));
                 variable.Attributes.Add(new("units", NetCdf3Writer.NcChar, Text: field.Units));

@@ -17,7 +17,7 @@ internal static class Grib2Grids
     private const int MaxPoints = 10_000_000;
 
     public static GribGrid Parse(int template, ReadOnlySpan<byte> t, int optOctets, int optInterpretation,
-        int numberOfDataPoints)
+        int numberOfDataPoints, string? inputPath = null)
     {
         return template switch
         {
@@ -30,7 +30,7 @@ internal static class Grib2Grids
             12 => TransverseMercator(t),
             140 => LambertAzimuthal(t),
             150 => Healpix(t, numberOfDataPoints),
-            101 => IconUnstructured(t, numberOfDataPoints),
+            101 => IconUnstructured(t, numberOfDataPoints, inputPath),
             50 => Spectral(t, numberOfDataPoints),
             63 => Bifourier(t, numberOfDataPoints),
             _ => throw new InvalidDataException(
@@ -650,12 +650,14 @@ internal static class Grib2Grids
     private static int Pll(int f) => new[] { 1, 3, 5, 7, 0, 2, 4, 6, 1, 3, 5, 7 }[f];
 
     /// <summary>ICON unstructured grid (template 3.101); coordinates live in an external UUID reference grid.</summary>
-    private static GribGrid IconUnstructured(ReadOnlySpan<byte> t, int numberOfDataPoints)
+    private static GribGrid IconUnstructured(ReadOnlySpan<byte> t, int numberOfDataPoints, string? inputPath)
     {
         if (t.Length < 21 || numberOfDataPoints < 1)
             throw new InvalidDataException("GRIB: truncated ICON unstructured grid template.");
         var uuid = Convert.ToHexString(t.Slice(5, 16)).ToLowerInvariant();
-        return new GribGrid(numberOfDataPoints, 1, [], [], 0, false, "unstructured_grid",
+        var coords = Grib2ReferenceGrid.Load(uuid, numberOfDataPoints, inputPath);
+        return new GribGrid(numberOfDataPoints, 1, coords?.Latitudes ?? [], coords?.Longitudes ?? [],
+            0, false, "unstructured_grid",
         [
             new("grid_mapping_name", NetCdf3Writer.NcChar, Text: "unstructured_grid"),
             new("grid_uuid", NetCdf3Writer.NcChar, Text: uuid),

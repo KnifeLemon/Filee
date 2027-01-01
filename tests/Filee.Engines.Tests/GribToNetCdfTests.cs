@@ -309,7 +309,7 @@ public class GribToNetCdfTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     private static byte[] TemplateMessage(ushort gridTemplate, byte[] gridPayload,
-        byte[] section5Payload, byte[] section7Payload, int pointCount)
+        byte[] section5Payload, byte[] section7Payload, int pointCount, byte[]? section6Content = null)
     {
         var section3 = BuildSection(3,
         [
@@ -324,7 +324,8 @@ public class GribToNetCdfTests(EngineFixture fx) : IClassFixture<EngineFixture>
             .. U16(2026), 3, 1, 0, 0, 0, 0, 1,
         ]);
         var body = Concat(section1, section3, section4,
-            BuildSection(5, section5Payload), BuildSection(6, [254]), BuildSection(7, section7Payload),
+            BuildSection(5, section5Payload), BuildSection(6, section6Content ?? [254]),
+            BuildSection(7, section7Payload),
             Encoding.ASCII.GetBytes("7777"));
         var total = new byte[8];
         BinaryPrimitives.WriteUInt64BigEndian(total, (ulong)(16 + body.Length));
@@ -408,6 +409,131 @@ public class GribToNetCdfTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal(Enumerable.Range(0, 3).Select(i => (float)i), nc.Data["x"]);
         Assert.Equal(Enumerable.Range(0, 2).Select(i => (float)i), nc.Data["y"]);
     }
+
+    [Fact]
+    public async Task Short_spectral_complex_section_uses_the_end_marker_and_zero_tail()
+    {
+        // Same T1 field as above, but Section 7 omits the packed values entirely.
+        var grid = Concat(U32(1), U32(1), U32(1), B(1, 1));
+        var s5 = Concat(
+            U32(6), B(0, 51), Float(100), S16(0), S16(0), B(8),
+            U32(0), U16(0), U16(0), U16(0), U32(2), B(1));
+        var unpacked = Concat(Float(7.5f), Float(8.5f));
+        var grib = TemplateMessage(50, grid, s5, unpacked, 6);
+        var nc = NcFile.Parse(await ConvertAsync(grib));
+        var dataName = nc.Variables.Single(v => v is not ("latitude" or "longitude" or "crs"));
+        // The four "7777" bytes supply 0x37 (55) for each of the four missing packed reads.
+        Assert.Equal(new[] { 7.5f, 8.5f, 155f, 0f, 155f, 155f }, nc.Data[dataName]);
+    }
+
+    [Fact]
+    public async Task Icon_unstructured_grid_loads_external_uuid_reference_coordinates()
+    {
+        var uuid = Convert.FromHexString("c6b12daa91ad64045b26c1b6452a2a20");
+        var grid = Concat(B(6), B(0, 0, 0, 1), uuid);
+        var s5 = Concat(U32(3), B(0, 0), Float(250), S16(0), S16(0), B(8, 0));
+        var grib = TemplateMessage(101, grid, s5, PackBits([0, 1, 2], 8), 3);
+
+        var folder = Directory.CreateTempSubdirectory("filee-icon-ref-");
+        try
+        {
+            var input = Path.Combine(folder.FullName, "icon.grib2");
+            File.WriteAllBytes(input, grib);
+            File.WriteAllBytes(Path.Combine(folder.FullName, "ref.nc"), ReferenceGrid(uuid, [10, 20, 30], [100, 110, 120]));
+            var job = await fx.ConvertAsync([input], new Preset { TargetFormat = "nc" });
+            Assert.True(job.State == JobState.Completed, string.Join("; ", job.Files.Select(f => f.ErrorDetail)));
+            var nc = NcFile.Parse(await File.ReadAllBytesAsync(job.Outputs.Single(), TestContext.Current.CancellationToken));
+            Assert.Contains("latitude", nc.Variables);
+            Assert.Contains("longitude", nc.Variables);
+            Assert.Equal(new[] { 10f, 20f, 30f }, nc.Data["latitude"]);
+            Assert.Equal(new[] { 100f, 110f, 120f }, nc.Data["longitude"]);
+            Assert.Equal("c6b12daa91ad64045b26c1b6452a2a20", nc.Attributes["crs"]["grid_uuid"]);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>A minimal CDF-1 ICON cell reference grid with latitude/longitude variables and a UUID attribute.</summary>
+    private static byte[] ReferenceGrid(byte[] uuid, float[] lat, float[] lon)
+    {
+        var name = "uuidOfHGrid"u8.ToArray();
+        var uuidText = Convert.ToHexString(uuid);
+        var dimName = "point"u8.ToArray();
+        var latName = "latitude"u8.ToArray();
+        var lonName = "longitude"u8.ToArray();
+        var bytes = new List<byte>();
+        void Write(byte[] data) { bytes.AddRange(data); }
+        void Int(int value) => Write(U32((uint)value));
+        void Padded(byte[] text)
+        {
+            Int(text.Length);
+            Write(text);
+            while (bytes.Count % 4 != 0)
+                bytes.Add(0);
+        }
+        Write(Encoding.ASCII.GetBytes("CDF\u0001"));
+        Int(0); // numrecs
+        Int(10); // dim_list
+        Int(1);
+        Padded(dimName);
+        Int(lat.Length);
+        Int(12); // gatt_list
+        Int(1);
+        Padded(name);
+        Int(2); // NC_CHAR
+        Int(uuidText.Length);
+        Write(Encoding.UTF8.GetBytes(uuidText));
+        while (bytes.Count % 4 != 0)
+            bytes.Add(0);
+        Int(11); // var_list
+        Int(2);
+        var begins = new List<int>();
+        foreach (var varName in new[] { latName, lonName })
+        {
+            Padded(varName);
+            Int(1); // rank
+            Int(0); // dimid = point
+            Int(12); Int(0); // no attributes
+            Int(5); // NC_FLOAT
+            Int(lat.Length * 4);
+            begins.Add(bytes.Count);
+            Int(0); // begin, filled below
+        }
+        Int(0); // end of var_list
+        while (bytes.Count % 4 != 0)
+            bytes.Add(0);
+        var dataStart = bytes.Count;
+        foreach (var values in new[] { lat, lon })
+            foreach (var value in values)
+                Write(Float(value));
+        var result = bytes.ToArray();
+        for (var i = 0; i < begins.Count; i++)
+            BinaryPrimitives.WriteInt32BigEndian(result.AsSpan(begins[i], 4), dataStart + i * lat.Length * 4);
+        return result;
+    }
+
+    [Fact]
+    public async Task Matrix_of_values_packing_writes_a_four_dimensional_variable()
+    {
+        // 2x2 grid, primary bitmap keeps points 0 and 2; NR=1, NC=2; secondary bitmap keeps 3 cells.
+        var s5 = Concat(U32(3), B(0, 1), Float(100), S16(0), S16(0), B(8, 0, 1),
+            U32(3), U16(1), U16(2), B(0, 0, 0, 0, 0, 0, 0, 0));
+        var section7 = Concat(B(0b1011_0000), B(10, 20, 30));
+        var grib = TemplateMessage(0, RegularGrid(2, 2), s5, section7, 4, [0, 0b1010_0000]);
+        var nc = NcFile.Parse(await ConvertAsync(grib));
+        var dataName = nc.Variables.Single(v => v is not ("latitude" or "longitude" or "crs"));
+        Assert.Equal([110f, 9.96921e+36f, 9.96921e+36f, 9.96921e+36f, 120f, 130f, 9.96921e+36f, 9.96921e+36f],
+            nc.Data[dataName].Select(v => v > 1e30 ? 9.96921e+36f : v));
+    }
+
+    private static byte[] RegularGrid(int ni, int nj) => Concat(
+        B(6, 0), U32(6367470), B(0), U32(0), B(0), U32(0),
+        U32((uint)ni), U32((uint)nj), U32(0), U32(0),
+        S32(60_000_000), S32(10_000_000), B(0),
+        S32(59_000_000), S32(11_000_000),
+        U32(1_000_000), U32(1_000_000), B(0));
 
     private static byte[] BuildSection(int number, byte[] content) =>
         Concat(U32((uint)(5 + content.Length)), [(byte)number], content);

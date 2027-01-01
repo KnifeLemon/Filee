@@ -37,16 +37,21 @@ internal sealed class GribField
     public bool NorthToSouth { get; init; }
     public int ScanningMode { get; init; }
     public float[] Values { get; init; } = [];
+    /// <summary>When non-zero, Values holds Ni·Nj·MatrixNr·MatrixNc cells (matrix-of-values packing).</summary>
+    public int MatrixNr { get; init; }
+    public int MatrixNc { get; init; }
 }
 
 /// <summary>Strict GRIB2 parser for the templates needed by ERA5 and similar regular grids.</summary>
 internal static class Grib2Reader
 {
-    private const int MaxPoints = 10_000_000;
+    internal const int MaxPoints = 10_000_000;
     private const int MaxMessages = 512;
 
-    public static List<GribField> Read(byte[] data) =>
-        data.Length >= 8 && data[7] == 1 ? Grib1Reader.Read(data) : ReadEdition2(ExpandRepeatedFields(data));
+    public static List<GribField> Read(byte[] data, string? inputPath = null) =>
+        data.Length >= 8 && data[7] == 1
+            ? Grib1Reader.Read(data)
+            : ReadEdition2(ExpandRepeatedFields(data), inputPath);
 
     /// <summary>Splits multi-field GRIB2 messages (repeated Sections 4-7, or an all-ones total length)
     /// into self-contained single-field messages that share Sections 1 and 3.</summary>
@@ -131,7 +136,7 @@ internal static class Grib2Reader
         return output.ToArray();
     }
 
-    private static List<GribField> ReadEdition2(byte[] data)
+    private static List<GribField> ReadEdition2(byte[] data, string? inputPath)
     {
         if (data.Length < 16)
             throw new InvalidDataException("GRIB: file too short.");
@@ -167,7 +172,7 @@ internal static class Grib2Reader
             int refGroupLengthBase = 0, lengthIncrement = 0, lastGroupLength = 0, scaledLengthBits = 0;
             int groups = 0, missingMode = 0, spatialOrder = 0, extraOctets = 0, ieeePrecision = 0;
             double refValue = 0, step = 0;
-            byte[]? bitmap = null, packed = null, section5 = null;
+            byte[]? bitmap = null, packed = null, section5 = null, trailing = [];
 
             var cursor = pos + 16;
             while (cursor + 5 <= end)
@@ -208,7 +213,7 @@ internal static class Grib2Reader
                             bifJ = (int)BinaryPrimitives.ReadUInt32BigEndian(s.Slice(19, 4));
                             bifTrunc = s[23];
                         }
-                        grid = Grib2Grids.Parse(gridTemplate.Value, s.Slice(14), s[10], s[11], dataPoints);
+                        grid = Grib2Grids.Parse(gridTemplate.Value, s.Slice(14), s[10], s[11], dataPoints, inputPath);
                         ni = grid.Ni;
                         nj = grid.Nj;
                         latitudes = grid.Latitudes;
@@ -275,6 +280,9 @@ internal static class Grib2Reader
                         break;
                     case 7:
                         packed = s.Slice(5).ToArray();
+                        trailing = end - cursor - length >= 4
+                            ? data.AsSpan(end - 4, 4).ToArray() // the "7777" end marker
+                            : [];
                         break;
                     case 8:
                         if (length != 5 || cursor + 5 > data.Length ||
@@ -308,6 +316,12 @@ internal static class Grib2Reader
                          CountBitmapBits(previousBitmap, checked(ni * nj)) == numPresent
                     ? previousBitmap : null;
 
+            Grib2MatrixField? matrix = null;
+            if (repTemplate == 1 && section5 is not null &&
+                (section5[20] == 1 || section5.Length > 21 && section5[21] == 1))
+                matrix = Grib2Matrix.TryDecode(section5, packed,
+                    bitmapIndicator is 0 or 254 ? bitmap : null, ni, nj, numPresent);
+
             float[] values;
             switch (repTemplate.Value)
             {
@@ -335,7 +349,8 @@ internal static class Grib2Reader
                     values = Grib2Packings.SpectralSimple(section5!, packed, grid!.Ni);
                     break;
                 case 51:
-                    values = Grib2Spectral.DecodeSpectralComplex(section5!, packed,
+                    values = Grib2Spectral.DecodeSpectralComplex(section5!,
+                        trailing.Length > 0 ? Concat(packed, trailing) : packed,
                         spectralJ, spectralK, spectralM, grid!.Ni);
                     break;
                 case 53:
@@ -351,9 +366,15 @@ internal static class Grib2Reader
                         throw new InvalidDataException($"GRIB: packing template 5.{repTemplate} is not supported.");
                     break;
             }
-            var mapped = ExpandGrid(values, grid!, bitmapIndicator is 0 or 254 ? bitmap : null);
+            if (matrix is not null)
+                values = matrix.Values;
+            var mapped = matrix is not null
+                ? values
+                : ExpandGrid(values, grid!, bitmapIndicator is 0 or 254 ? bitmap : null);
             fields.Add(new GribField
             {
+                MatrixNr = matrix?.Nr ?? 0,
+                MatrixNc = matrix?.Nc ?? 0,
                 Discipline = discipline,
                 Centre = centre,
                 Parameter = product["parameter"],
@@ -497,6 +518,14 @@ internal static class Grib2Reader
         _ => "",
     };
 
+    private static byte[] Concat(byte[] first, byte[] second)
+    {
+        var result = new byte[first.Length + second.Length];
+        first.CopyTo(result, 0);
+        second.CopyTo(result, first.Length);
+        return result;
+    }
+
     /// <summary>Bit reader over the Section 7 payload (bits numbered from the MSB of each octet).</summary>
     private static uint ReadDescriptor(ReadOnlySpan<byte> bytes)
     {
@@ -506,8 +535,10 @@ internal static class Grib2Reader
         return value;
     }
 
-    internal sealed class BitReader(byte[] data, long startBit = 0)
+    internal sealed class BitReader(byte[] data, long startBit = 0, bool zeroPad = false)
     {
+        private readonly bool _zeroPad = zeroPad;
+
         public uint Read(int bits)
         {
             if (bits is < 0 or > 32)
@@ -519,7 +550,13 @@ internal static class Grib2Reader
             {
                 var bitIndex = Position;
                 if (bitIndex >= (long)data.Length * 8)
+                {
+                    // Legacy spectral-complex sections can end a few octets early; their missing
+                    // trailing bits decode as zero once the message's end marker is consumed.
+                    if (_zeroPad)
+                        return value;
                     throw new InvalidDataException("GRIB: packed data ended early.");
+                }
                 value = (value << 1) | (uint)((data[bitIndex >> 3] >> (7 - (int)(bitIndex & 7))) & 1);
                 Position++;
             }
