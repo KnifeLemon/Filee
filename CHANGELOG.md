@@ -33,6 +33,7 @@ ko: 인쇄용 PDF의 CMYK 색이 JPG와 TIFF에서 그대로 유지돼요
 ko: 엑셀 파일에서 5로 끝나는 숫자를 엑셀과 똑같이 반올림해요 (2.5 → 3)
 ko: 꽉 찬 PDF 쪽을 워드로 바꿀 때 마지막 부분이 다음 쪽으로 밀리는 일이 줄었어요
 ko: DPX 이미지와 Y4M, IVF, NUT 동영상을 열고 저장하고, OpenRaster 그림(.ora)을 열 수 있어요
+ko: 텔레그램 애니메이션 스티커(.tgs)를 GIF, WebP, APNG, MP4, PNG, JPG 등으로 변환할 수 있어요
 ko: 리눅스 Hyprland에서 Filee를 켠 뒤 처음 여는 도넛이 화면 구석이 아니라 커서 위치에 열려요
 ko: 맥 파인더 메뉴로 도넛을 열 때 화면 왼쪽 위가 아니라 커서 위치에 열려요
 ko: STEP 모델(.step, .stp)을 STL, 3MF, 이미지 등으로 변환해요 (윈도우나 리눅스에서 Mayo 설치 필요)
@@ -66,6 +67,7 @@ en: CMYK colours of print PDFs stay as they are in JPG and TIFF
 en: Numbers in Excel files that end in 5 are rounded as Excel shows them, no longer one too low
 en: The end of a full PDF page slips onto the next page in Word less often
 en: Opens and saves DPX pictures and Y4M, IVF and NUT videos, and opens OpenRaster art (.ora)
+en: Telegram animated stickers (.tgs) convert to GIF, WebP, APNG, MP4, PNG, JPG and more
 en: On Linux with Hyprland, the first donut after Filee starts opens at the cursor, not in the corner of the screen
 en: On Macs, the donut from Finder's menu opens at the pointer, not in the corner of the screen
 en: STEP models (.step, .stp) convert to STL, 3MF, pictures and more, with Mayo installed on Windows or Linux
@@ -123,6 +125,12 @@ zh: 封面工具可更换或移除 MP3、M4A 和 FLAC 歌曲的封面图片，�
 -->
 
 ### New formats
+
+- **Telegram animated stickers (`.tgs`)** (#2224). Filee reads and renders the gzip-compressed Lottie animations
+  itself, at the sticker's own frame rate and duration, and converts them to animated GIF, WebP, APNG and MP4 (or
+  other videos), or to a single PNG, JPG and other still pictures. Shapes, gradients, masks, mattes, transforms and
+  keyframe easing are drawn; real JavaScript expressions and visual layer effects are refused with a clear message.
+  They are in the Design & print and Video production fields.
 
 - **Embroidery designs convert between 52 machine formats** (by @Fahad090NP, #397). On top of DST, JEF and PES,
   Filee now reads and writes 49 more embroidery formats, including DSB, DSZ, EXP, HUS, PEC, SEW, TBF, U01, VP3,
