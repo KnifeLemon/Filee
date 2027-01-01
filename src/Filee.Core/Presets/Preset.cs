@@ -25,6 +25,12 @@ public enum PresetKind
 
     /// <summary>Copies files and folders byte for byte to a chosen destination.</summary>
     CopyToFolder,
+
+    /// <summary>
+    /// Acts on files without making any output file (Copy image to clipboard). Never offered where a conversion is
+    /// picked (preset list, watch folders, <c>filee --preset</c>); placeable on either donut face.
+    /// </summary>
+    Action,
 }
 
 /// <summary>
@@ -214,6 +220,15 @@ public sealed class Preset
     public const string GroupTarget = "group";
 
     /// <summary>
+    /// <see cref="TargetFormat"/> of a no-output action: not a format, so an older Filee reads it as unknown rather
+    /// than as a conversion, and field switches always show it.
+    /// </summary>
+    public const string ActionTarget = "action";
+
+    /// <summary><see cref="PresetKind.Action"/> that puts a picture on the system clipboard (#1597).</summary>
+    public const string CopyImageAction = "copy-image";
+
+    /// <summary>
     /// <see cref="PresetKind.Group"/>: the presets (by <see cref="Id"/>) its donut slice fans out in a small ring
     /// outside it, e.g. "Rotate" → left 90° / right 90° / 180°. At most <see cref="MaxSubPresets"/>, never groups.
     /// Ignored for a conversion.
@@ -372,12 +387,20 @@ public sealed class Preset
     [JsonIgnore]
     public bool StacksBands => Image.RasterBands == RasterBands.Stack && TargetFormat == "tiff";
 
-    /// <summary>True for a <see cref="PresetKind.Tool"/>.</summary>
+    /// <summary>True for a <see cref="PresetKind.Tool"/>, a Copy to folder, or a no-output action: none converts files.</summary>
     [JsonIgnore]
-    public bool IsTool => Kind is PresetKind.Tool or PresetKind.CopyToFolder;
+    public bool IsTool => Kind is PresetKind.Tool or PresetKind.CopyToFolder or PresetKind.Action;
 
     [JsonIgnore]
     public bool IsCopyToFolder => Kind == PresetKind.CopyToFolder;
+
+    /// <summary>True for a <see cref="PresetKind.Action"/> that makes no output file.</summary>
+    [JsonIgnore]
+    public bool IsAction => Kind == PresetKind.Action;
+
+    /// <summary>True for "Copy image to clipboard" (#1597).</summary>
+    [JsonIgnore]
+    public bool IsCopyImageAction => IsAction && Tool == CopyImageAction;
 
     public const string CopyTarget = "copy-to-folder";
 

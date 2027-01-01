@@ -226,6 +226,7 @@ internal static class SharedPresetVersions
         [Preset.CleanTool] = "2.7.0",
         [Preset.ShiftDatesTool] = "2.8.0",
         [Preset.CoverArtTool] = "2.9.0",
+        [Preset.CopyImageAction] = Next,
     };
 
     /// <summary>The first Filee that knows every field written in <paramref name="root"/>, a preset.json that passed the allow-list.</summary>
@@ -279,6 +280,8 @@ internal static class SharedPresetVersions
             // An older Filee rejects the "Pages" compression level (#2405)
             if (preset.Pdf.Compression == PdfCompression.Pages)
                 needed = Newest(needed, PagesCompression);
+            if (preset.IsAction)
+                needed = Newest(needed, Next); // an older Filee reads the Action kind as a group
             if (preset.Tool is { } tool)
                 needed = Newest(needed, Tools.GetValueOrDefault(tool));
         }

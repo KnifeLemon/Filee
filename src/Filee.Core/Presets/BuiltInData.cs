@@ -41,6 +41,9 @@ public static class BuiltInData
     /// <summary>The "Sign PDF" tool (#2290): drawn, typed or photographed signatures put on a copy of a PDF.</summary>
     public const string PdfSignId = "tool-pdf-sign";
 
+    /// <summary>The "Copy image" action (#1597): puts the picture itself on the clipboard, in the palette only.</summary>
+    public const string CopyImageId = "action-copy-image";
+
     /// <summary>Whether a conversion target accepts a folder directly.</summary>
     public static bool SupportsFolderTarget(string target) => target is "iso" or "zip" or "7z" or "tar" or "tgz" or "tbz2" or "txz";
 
@@ -234,6 +237,12 @@ public static class BuiltInData
         {
             Id = "save-browser", NameKey = "preset.save_browser", TargetFormat = Preset.CopyTarget, Kind = PresetKind.CopyToFolder,
             Output = { Location = OutputLocation.CustomFolder, BrowserSaveFolder = true },
+        },
+        // "Copy image" (#1597): a no-output action, on no donut; the user puts it on either face in Settings → Donut toolbar.
+        new()
+        {
+            Id = CopyImageId, NameKey = "preset.copy_image", TargetFormat = Preset.ActionTarget, Kind = PresetKind.Action,
+            Tool = Preset.CopyImageAction,
         },
     ];
 
@@ -1032,7 +1041,7 @@ public static class BuiltInData
     ];
 
     /// <summary>
-    /// Sequence alignment targets (#1798): in the palette only, after the data presets, in the Science & medical field
+    /// Sequence alignment targets (#1798): in the palette only, after the data presets, in the Science &amp; medical field
     /// (off in a new install). No donut slice converts from an alignment, so these are the way from one to another.
     /// </summary>
     public static List<Preset> SequenceAlignmentPresets() =>
