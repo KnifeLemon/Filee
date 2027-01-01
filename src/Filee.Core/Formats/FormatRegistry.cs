@@ -205,6 +205,9 @@ public static class FormatRegistry
         // Windows' print-to-file page formats (ECMA-388); read by the built-in XPS reader (#613).
         new("xps", "XPS", FormatCategory.Document, ["xps"], Writable: false),
         new("oxps", "OpenXPS", FormatCategory.Document, ["oxps"], Writable: false),
+        // Apple Wallet passes (#2418): a ZIP with pass.json, images, localization and a barcode; read by Filee's own
+        // reader and drawn as the card, with the fields and back of the pass for documents and text.
+        new("pkpass", "Apple Wallet pass", FormatCategory.Document, ["pkpass"], Writable: false),
         // Autodesk's drawing sheets, an XPS package whose 2D sheets are XPS pages (#999); old binary DWF isn't read.
         new("dwfx", "DWFx", FormatCategory.Document, ["dwfx"], Writable: false),
         new("wpd", "WPD", FormatCategory.Document, ["wpd"], Writable: false),
