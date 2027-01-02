@@ -59,6 +59,7 @@ en: A TIFF saved with layers in Photoshop becomes one picture, not one per layer
 en: Smaller copies and masks inside a TIFF, such as a map's overviews, no longer become extra pictures or pages
 en: Compress PDF makes PDFs full of vector drawings smaller
 en: Tables in a PDF stay tables in Word when a cell holds emoji or text too long for it
+en: PDF tables without borders become real Word tables
 en: Urdu PDFs keep the spaces between words when converted to Word or text
 en: Urdu PDFs no longer come out backwards when converted to Word or text
 en: Urdu PDFs in Nastaleeq fonts convert to Word or text with far fewer stray symbols and scattered letters
@@ -277,6 +278,11 @@ zh: 封面工具可更换或移除 MP3、M4A 和 FLAC 歌曲的封面图片，�
   because OneMira gave us a recorder, not money. The logo opens the [sponsors page](https://filee.sh/sponsors/).
 
 ### Fixes
+
+- **Borderless PDF tables become Word tables** (#138). Tables aligned by spaces alone, or marked only by
+  horizontal rules, are recognised conservatively in PDF → DOCX, HWPX and the other document targets.
+  Wrapped cells, multi-page tables, tight rows and pictures beside a table keep their layout, and ordinary
+  prose stays prose.
 
 - **Fewer wrong warnings about missing fonts** (#2607). On Windows, Filee said that fonts such as **Arial Narrow** were
   missing although they were installed, because Word uses another name for them than Windows' font settings. The warning

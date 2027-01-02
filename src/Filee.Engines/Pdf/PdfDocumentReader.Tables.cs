@@ -12,8 +12,9 @@
 //
 // Conservative on purpose: a grid needs 2 rows and 2 columns, merged cells must be rectangles, text must sit in the
 // cells (a rule through a word means a chart or a strike-through, not a table) and at least two cells hold text.
-// Anything else stays text in reading order as before. Tables without rules (aligned by white space only) are not
-// detected; a table running over several pages becomes one table per page.
+// Anything else stays text in reading order as before. Tables without vertical rules (aligned by white space and
+// optional horizontal rules) are detected conservatively by PdfDocumentReader.BorderlessTables; a table running over
+// several pages becomes one table per page.
 
 using Filee.Engines.Hwp.Hwpx;
 using UglyToad.PdfPig.Content;
@@ -58,7 +59,7 @@ internal sealed partial class PdfDocumentReader
         public int Column { get; } = column;
         public int RowSpan { get; } = rowSpan;
         public int ColumnSpan { get; } = columnSpan;
-        public PdfRectangle Bounds { get; } = bounds;
+        public PdfRectangle Bounds { get; set; } = bounds;
         public List<TextWord> Words { get; } = [];
 
         /// <summary>Picture items (<see cref="Item.IsPicture"/>) that lie in the cell (<see cref="PlacePictures"/>).</summary>
@@ -83,6 +84,9 @@ internal sealed partial class PdfDocumentReader
 
         /// <summary>Distance from a cell's left edge to its text in left-aligned cells (the PDF's cell padding).</summary>
         public double Padding { get; set; }
+
+        /// <summary>Borderless rows have no drawn boundaries, so Word should size their height to the text.</summary>
+        public bool AutoRowHeight { get; init; }
 
         public string Text => string.Join(' ', Cells.SelectMany(c => c.Words).Select(w => w.Text));
     }
@@ -555,10 +559,17 @@ internal sealed partial class PdfDocumentReader
                 .FirstOrDefault(c => Inside(c.Bounds, center) && Intersection(c.Bounds, box) >= 0.5 * Area(box));
             if (cell is null)
             {
-                // A stamp set over the table crosses the cells (the SURRENDER stamp of a bill of lading): no cell
-                // holds it, and as a paragraph it would drop out of the table to the reading order's place. It
-                // floats over the table at its place on the paper instead.
-                if (tables.Any(t => Inside(t.Bounds, center)))
+                // A stamp over the table, or a picture beside it (a sketch alongside a spec sheet), would drop out of
+                // the table to the reading order's place - below it. Anchor such pictures at their place on the page.
+                var beside = tables.Any(t =>
+                {
+                    var b = t.Bounds;
+                    var vertical = Math.Min(box.Top, b.Top) - Math.Max(box.Bottom, b.Bottom);
+                    var gap = Math.Max(0, Math.Max(b.Left - box.Right, box.Left - b.Right));
+                    return vertical >= 0.4 * Math.Min(box.Top - box.Bottom, b.Top - b.Bottom) &&
+                           gap <= Math.Max(40, 0.25 * (box.Right - box.Left));
+                });
+                if (beside || tables.Any(t => Inside(t.Bounds, center)))
                     picture.OnTable = true;
                 rest.Add(picture);
             }
@@ -588,6 +599,7 @@ internal sealed partial class PdfDocumentReader
         var table = new HTable
         {
             ColumnCount = grid.Columns.Length - 1,
+            Borderless = grid.AutoRowHeight,
             ColumnWidths = [.. grid.Columns.Zip(grid.Columns.Skip(1), (a, b) => Hwp(b - a))],
             Borders = HBorders.Empty,
             CellMargin = new HInsets(Hwp(padding), Hwp(padding), Hwp(1), Hwp(1)),
@@ -600,7 +612,12 @@ internal sealed partial class PdfDocumentReader
             table.Indent = Hwp(grid.Bounds.Left - item.ContainerLeft);
 
         for (var r = 0; r < grid.Rows.Length - 1; r++)
-            table.Rows.Add(new HRow { Height = Hwp(grid.Rows[r] - grid.Rows[r + 1]) });
+        {
+            var height = Hwp(grid.Rows[r] - grid.Rows[r + 1]);
+            // A tight PDF row (under 16 pt) grows in Word once a normal line of text and its padding are added; a
+            // fixed at-least height would push a dense table onto another page, so let Word size those rows itself.
+            table.Rows.Add(new HRow { Height = grid.AutoRowHeight || height < 1600 ? null : height });
+        }
         var noHeadings = new Dictionary<double, int>();
         foreach (var cell in grid.Cells.OrderBy(c => c.Row).ThenBy(c => c.Column))
         {
