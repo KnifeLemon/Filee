@@ -5,6 +5,7 @@ using Filee.App.ViewModels;
 using Filee.Core.Conversion;
 using Filee.Core.Localization;
 using Filee.Core.Platform;
+using Filee.Core.Presets;
 using Filee.Core.Settings;
 using Filee.Core.Web;
 using Filee.Engines;
@@ -66,6 +67,11 @@ public static class AppHost
         // Files dragged from a browser with only an address are downloaded without the browser's cookies.
         services.AddSingleton(_ => new WebDownloader(userAgent: $"Filee/{typeof(AppHost).Assembly.GetName().Version?.ToString(3)}"));
         services.AddSingleton<EngineDownloadService>();
+        // No-conversion donut actions (#857): AirDrop uses NSSharingService on macOS and is greyed out elsewhere.
+        services.AddSingleton<IAirDropService>(_ => OperatingSystem.IsMacOS() ? new MacOSAirDrop() : new UnsupportedAirDropService());
+        services.AddSingleton<ITextClipboard, AvaloniaTextClipboard>();
+        services.AddSingleton<ITerminalLauncher, TerminalLauncher>();
+        services.AddSingleton<DonutActionService>();
         services.AddSingleton<PresetAvailability>();
         services.AddSingleton<RadialViewModel>();
         services.AddSingleton<ConversionService>();

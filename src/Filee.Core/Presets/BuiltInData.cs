@@ -46,7 +46,7 @@ public static class BuiltInData
 
     /// <summary>Whether a preset accepts folders without converting their individual files.</summary>
     public static bool AcceptsFolders(Preset preset) => !preset.IsGroup
-        && (preset.IsCopyToFolder || SupportsFolderTarget(preset.TargetFormat));
+        && (preset.IsCopyToFolder || preset.IsAction || SupportsFolderTarget(preset.TargetFormat));
 
     /// <summary>The preset that makes Valve textures (.vtf).</summary>
     public const string VtfId = "to-vtf";
@@ -235,6 +235,18 @@ public static class BuiltInData
             Id = "save-browser", NameKey = "preset.save_browser", TargetFormat = Preset.CopyTarget, Kind = PresetKind.CopyToFolder,
             Output = { Location = OutputLocation.CustomFolder, BrowserSaveFolder = true },
         },
+        .. DonutActionPresets(),
+    ];
+
+    /// <summary>
+    /// Built-in no-conversion donut actions (#857): in the toolbar editor's palette only, on no default donut. Users add
+    /// them to a back face or a group slice; they accept any file type and never write a converted file.
+    /// </summary>
+    public static List<Preset> DonutActionPresets() =>
+    [
+        new() { Id = Preset.AirDropShareId, NameKey = "preset.airdrop_share", TargetFormat = Preset.ActionTarget, Kind = PresetKind.Action },
+        new() { Id = Preset.CopyPathId, NameKey = "preset.copy_path", TargetFormat = Preset.ActionTarget, Kind = PresetKind.Action },
+        new() { Id = Preset.OpenTerminalId, NameKey = "preset.open_terminal", TargetFormat = Preset.ActionTarget, Kind = PresetKind.Action },
     ];
 
     /// <summary>The default embroidery folder on the donut: the most used machine formats.</summary>

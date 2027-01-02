@@ -169,5 +169,6 @@ public sealed partial class GroupEditorViewModel : ObservableObject
     private GroupMember MemberOf(Preset preset) => new(preset.Id, _loc.DisplayName(preset), CaptionOf(preset));
 
     private string? CaptionOf(Preset preset) =>
-        preset.TargetFormat == BuiltInData.SameAsSource ? _loc["donut.same_format"] : FormatLabels.NameOf(_loc, preset.TargetFormat);
+        preset.IsAction ? null
+        : preset.TargetFormat == BuiltInData.SameAsSource ? _loc["donut.same_format"] : FormatLabels.NameOf(_loc, preset.TargetFormat);
 }

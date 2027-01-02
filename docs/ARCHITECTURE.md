@@ -704,6 +704,29 @@ hidden rows and manual breaks, then see the PDF that those settings will produce
   and only one large selected page, all decoded away from the UI thread; exporting never performs preview rendering.
   Cancellation closes LibreOffice and the temporary job folder is removed on success, error or window close.
 
+## Donut actions
+
+A `PresetKind.Action` preset (#857) converts nothing and writes no file: `AirDrop / Share`, `Copy path` and
+`Open in Terminal`. `Preset.IsTool` includes it, so the preset list, watch folders, `filee presets`, the recovery
+planner and shared-preset rules keep excluding it; `FormatFields.IsShown` accepts its `Preset.ActionTarget`. The
+three built-ins come from `BuiltInData.DonutActionPresets()` and enter an existing library in settings schema 168
+without touching any donut slot. They appear in `PaletteTab.Actions` and are restricted to a back face or a group
+on a back face (`ToolbarPageViewModel.BelongsOnBack`), never on a default donut. Their editor edits only the
+label and icon (`PresetEditorViewModel.IsAction`).
+
+`PresetAvailability` asks `DonutActionService.UnavailableReason` with the dropped paths (or no paths in the palette)
+so unsupported slices are greyed out with a localized reason. `RadialController.Convert` dispatches an action
+before the tool and conversion paths; browser drops are saved first through `ConversionService.SaveBrowserFilesAsync`
+just as tools do. Results become short `ConversionService.ActionNotices` in `ToastWindow`, such as "Copied 3 paths".
+
+`DonutActions` holds the pure rules: platform-specific path formatting and the folder `Open in Terminal` opens.
+`DonutActionService` injects `IAirDropService`, `ITextClipboard` and `ITerminalLauncher` so tests use real files
+with platform mocks. `MacOSAirDrop` calls `NSSharingService` through AppKit's Objective-C runtime; `UnsupportedAirDropService`
+greys AirDrop out elsewhere. `AvaloniaTextClipboard` writes text through Avalonia's clipboard backend;
+`TerminalLauncher` builds `ProcessStartInfo.ArgumentList` commands (Windows Terminal / PowerShell, macOS `open -a
+Terminal`, Linux's common terminals in order, or `AppSettings.PreferredTerminal`) so folder names are never
+interpreted by a shell.
+
 ## Settings and data
 
 `PortableMode.Initialize` runs in both entry points before logging, settings or engine discovery. A

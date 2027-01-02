@@ -162,6 +162,11 @@ To undo it, remove the entries in Windows Security → App & browser control →
 - **A file list on Home**: turn on *Collect dropped files in a list* in General settings, and files dropped on Home (including those dragged from a browser) wait in a list instead of opening the donut.
   Drag the cards or use Alt+↑ / Alt+↓ to set the order, Delete to remove one, and *Choose action* to open the donut for the list in that order.
   The list empties when that conversion completes.
+- **Actions that convert nothing**: **AirDrop / Share** (macOS), **Copy path** and **Open in Terminal** live in the
+  *Actions* tab of **Settings → Donut toolbar**'s palette. Drag any of them onto a back face or into a group there;
+  none is on a default donut. Copy path puts the full paths on the clipboard, one per line in the platform's form;
+  Open in Terminal opens the files' folder (or the first file's parent) with Windows Terminal or PowerShell, Terminal
+  on macOS, or the first common terminal on Linux, with an optional override in **Settings → General**.
 - **Other ways in**: the right-click menu, a keyboard shortcut, the drop zone and the [`filee` command](#command-line).
 - Light and dark themes with your own accent colour and donut opacity, in English, Español, 日本語, 한국어, 简体中文, 繁體中文, Polski, हिन्दी, Русский, العربية (right to left), Português (Brasil), Français, नेपाली, ไทย, Türkçe, Português (Portugal), Deutsch, Italiano, Bahasa Indonesia, Tiếng Việt, বাংলা, فارسی (right to left), Монгол and Українська.
 

@@ -36,6 +36,14 @@ internal static partial class SliceIcons
         [Preset.CleanTool] = "shield-outline",
     };
 
+    // Icons of the built-in no-conversion donut actions (#857), from the ShareAndMove group.
+    private static readonly Dictionary<string, string> ActionDefaults = new()
+    {
+        [Preset.AirDropShareId] = "share-variant-outline",
+        [Preset.CopyPathId] = "link-variant",
+        [Preset.OpenTerminalId] = "console",
+    };
+
     // Built on first use: the data is in another file of this class, and static fields of a class split over files
     // are not set up in a known order.
     private static Dictionary<string, int>? _index;
@@ -63,6 +71,7 @@ internal static partial class SliceIcons
     /// </summary>
     internal static string? DefaultFor(Preset preset) =>
         DefaultData.TryGetValue(preset.Id, out var key) ? key
+        : preset.IsAction && ActionDefaults.TryGetValue(preset.Id, out var action) ? action
         : preset.IsTool && ToolDefaults.TryGetValue(preset.Tool ?? Preset.CropTool, out var tool) ? tool
         : null;
 

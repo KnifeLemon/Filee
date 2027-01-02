@@ -87,7 +87,9 @@ only developers make can't come in for now; that is looked at again when such a 
 ### 7. New defaults reach new installs only
 
 A changed default donut applies to new installs. Existing users' donuts are never changed by a migration: no slot is
-moved, removed or added. A new tool reaches them through the toolbar editor's palette.
+moved, removed or added. A new tool reaches them through the toolbar editor's palette. The no-conversion donut actions
+(#857) follow the same rule: they are in the palette's *Actions* tab, on no default donut, and a migration adds them
+only to the library, never to a donut's slots.
 
 ## Features
 

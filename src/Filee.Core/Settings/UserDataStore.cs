@@ -1691,6 +1691,13 @@ internal static class SettingsMigrations
                 .ToList();
             changed |= LearnExtensions(profiles, out _, embroideryExtensions);
         }
+        // v168: the three no-conversion donut actions (#857) enter existing libraries, in the palette only and on no
+        // donut, exactly as in a new install.
+        if (from < 168)
+        {
+            foreach (var action in BuiltInData.DonutActionPresets().Where(p => presets.All(existing => existing.Id != p.Id)))
+                changed |= AddLikeNewLibrary(presets, action.Id);
+        }
         return changed;
     }
 

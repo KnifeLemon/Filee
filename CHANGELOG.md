@@ -401,6 +401,17 @@ zh: 封面工具可更换或移除 MP3、M4A 和 FLAC 歌曲的封面图片，�
   keeps the source's pixel format where it supports it. A transparent WebM still loses its alpha, and an HDR video
   becomes an ordinary one unless **Video colour** is set to keep HDR.
 
+- **Donut actions: AirDrop / Share, Copy path, Open in Terminal** (#857). Three new presets that convert nothing sit in
+  the **Actions** tab of **Settings → Donut toolbar**'s palette: **AirDrop / Share** opens macOS's AirDrop picker for
+  the files (greyed out with the reason on Windows and Linux, and when AirDrop can't take the files), **Copy path**
+  puts the files' full paths on the clipboard, one per line in the platform's form, with a "Copied 3 paths" toast, and
+  **Open in Terminal** opens a terminal in the files' folder, or in the first file's parent folder when several folders
+  are dropped. None is added to a default donut: drag them onto a back face or into a group there. On Windows,
+  Windows Terminal is used when installed, else PowerShell; on macOS, Terminal; on Linux, the first found of
+  `x-terminal-emulator`, `gnome-terminal`, `konsole`, `xfce4-terminal`, `kitty`, `alacritty` and `xterm`. An optional
+  **Terminal app** box in **Settings → General** picks a different one. Browser drops are saved first, as tools already
+  do. In every language.
+
 ## 2.8.0
 
 <!-- update

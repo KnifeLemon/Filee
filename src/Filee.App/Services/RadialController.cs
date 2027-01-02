@@ -26,6 +26,7 @@ using Filee.App.ViewModels;
 using Filee.App.Views;
 using Filee.Core.Conversion;
 using Filee.Core.Formats;
+using Filee.Core.Localization;
 using Filee.Core.Platform;
 using Filee.Core.Presets;
 using Filee.Core.Profiles;
@@ -43,8 +44,13 @@ public sealed class RadialController(
     UserDataStore store,
     IPlatformServices platform,
     TriggerService triggers,
-    ILogger<RadialController> log)
+    ILogger<RadialController> log,
+    DonutActionService? actions = null,
+    ILocalizer? loc = null)
 {
+    private readonly DonutActionService _donutActions = actions ?? AppHost.Get<DonutActionService>();
+    private readonly ILocalizer _actionLoc = loc ?? AppHost.Get<ILocalizer>();
+
     /// <summary>
     /// How long the ring shows a running job before the toast window takes over: the user's choice in Settings → Theme
     /// (<see cref="ThemeSettings.ProgressRingSeconds"/>), 5 seconds unless changed. Long enough for a typical office
@@ -445,6 +451,17 @@ public sealed class RadialController(
                 : $"none of the {files.Count} file(s) fit preset {slice.Id}");
             web?.Dispose();
             Close();
+            return;
+        }
+
+        if (preset.IsAction)
+        {
+            KeepKeyboard();
+            Close(animate: false);
+            if (web is null)
+                RunAction(sources, preset);
+            else
+                _ = RunActionForBrowserFilesAsync(web, preset);
             return;
         }
 
@@ -1065,6 +1082,35 @@ public sealed class RadialController(
         // On the donut's screen (where it was before it closed for the asks), as the tools open.
         if (raws.Count > 0)
             windows.ShowRawDevelopWindow(raws, preset, (file, with) => Start([file], with), near);
+    }
+
+    /// <summary>Runs a no-conversion donut action (#857) and reports its result in the toast.</summary>
+    private void RunAction(IReadOnlyList<string> files, Preset preset)
+    {
+        var outcome = _donutActions.Run(preset, files, store.Settings.PreferredTerminal);
+        if (outcome.Succeeded)
+        {
+            if (outcome.MessageKey is { } key)
+                conversions.ShowActionNotice(outcome.Count > 0 ? _actionLoc.Format(key, outcome.Count) : _actionLoc[key]);
+            log.LogInformation("Ran donut action {Action} on {Count} file(s)", preset.Id, files.Count);
+        }
+        else
+        {
+            var message = _actionLoc[outcome.MessageKey ?? "action.unknown"];
+            if (!string.IsNullOrWhiteSpace(outcome.Detail))
+                message += $" ({outcome.Detail})";
+            conversions.ShowActionNotice(message, isError: true);
+            log.LogWarning("Donut action {Action} failed: {Reason} {Detail}", preset.Id, outcome.MessageKey, outcome.Detail);
+        }
+    }
+
+    /// <summary>A donut action on files from a browser: they are saved first, then the action runs on the saved files.</summary>
+    private async Task RunActionForBrowserFilesAsync(WebDrop web, Preset preset)
+    {
+        var files = await conversions.SaveBrowserFilesAsync(web, (placeholder, ex) =>
+            log.LogWarning(ex, "Saving {File} from a browser for {Action} failed", Path.GetFileName(placeholder), preset.Id));
+        if (files.Count > 0)
+            RunAction(files, preset);
     }
 
     /// <summary>A tool (crop, clip) on files from a browser: they are saved first, then it opens on them.</summary>

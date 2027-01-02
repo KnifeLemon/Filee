@@ -69,7 +69,8 @@ public sealed class PresetGalleryCheckTests
     public void Every_built_in_preset_can_be_shared()
     {
         // Copies of the built-in presets are what most users start from: the allow-list's ranges must take them all.
-        var shareable = BuiltInData.CreatePresets();
+        // Built-in donut actions stay on this computer: they depend on the OS and can't be shared (#857).
+        var shareable = BuiltInData.CreatePresets().Where(p => !p.IsAction).ToList();
         foreach (var chunk in shareable.Chunk(SharedPresetRules.MaxPresets))
         {
             // A group with its members, so the references resolve.

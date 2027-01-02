@@ -482,7 +482,7 @@ public sealed partial class RadialViewModel(UserDataStore store, ILocalizer loc,
                 Id = p.Id,
                 // On a group's ring the group's name gives the context: "Rotate" → Left / Right / 180°.
                 Label = caption ? loc.DonutName(p) : loc.RingName(p),
-                Caption = !caption ? null
+                Caption = !caption || p.IsAction ? null
                     : p.IsCopyToFolder ? loc[p.Output.MoveInsteadOfCopy ? "presets.move_to_folder" : "presets.copy_to_folder"]
                     : p.TargetFormat == BuiltInData.SameAsSource
                         ? string.Join("/", formats.Select(f => f.DisplayName).Take(2))

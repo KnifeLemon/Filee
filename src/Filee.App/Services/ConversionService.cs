@@ -36,6 +36,20 @@ public sealed class ConversionService
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, JobViewModel> _byId = new();
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, TaskCompletionSource<ConversionJob>> _waiting = new();
 
+    /// <summary>A short toast line from a no-conversion donut action (#857), such as "Copied 3 paths".</summary>
+    public sealed record ActionNotice(string Text, bool IsError = false);
+
+    /// <summary>Notices from donut actions, newest first; UI thread only.</summary>
+    public ObservableCollection<ActionNotice> ActionNotices { get; } = [];
+
+    /// <summary>Shows a donut action's result in the toast and dismisses it after a few seconds.</summary>
+    public void ShowActionNotice(string text, bool isError = false)
+    {
+        var notice = new ActionNotice(text, isError);
+        ActionNotices.Insert(0, notice);
+        ScheduleToastDismissal(() => ActionNotices.Remove(notice), isError ? TimeSpan.FromSeconds(8) : TimeSpan.FromSeconds(4));
+    }
+
     /// <summary>Jobs that came from a watch folder: job id → rule id (for the history and for retrying).</summary>
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _watchJobs = new();
 

@@ -1332,6 +1332,18 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
+    public async Task Donut_actions_are_not_listed_by_filee_presets()
+    {
+        string[] actions = [Preset.AirDropShareId, Preset.CopyPathId, Preset.OpenTerminalId];
+        var (code, text, _) = await Run("presets");
+        Assert.Equal(Cli.Success, code);
+        Assert.All(actions, id => Assert.DoesNotContain(id, text));
+        var (_, json, _) = await Run("presets", "--json");
+        var ids = Result(json).GetProperty("presets").EnumerateArray().Select(p => p.GetProperty("id").GetString()).ToList();
+        Assert.All(actions, id => Assert.DoesNotContain(id, ids));
+    }
+
+    [Fact]
     public async Task Ai_presets_are_listed_only_while_the_policy_allows_ai()
     {
         async Task<(string Text, List<string?> Ids)> Listed()
