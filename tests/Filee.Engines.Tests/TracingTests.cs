@@ -542,12 +542,12 @@ public class TracingTests(EngineFixture fx) : IClassFixture<EngineFixture>
 
     // SVGZ is unpacked, a plot file's pen moves (HpglPlot) and an embroidery design's stitches (DstEmbroidery,
     // JefEmbroidery) are drawn as lines, an Obsidian board (JSON Canvas) as its cards, an Excalidraw scene as its
-    // elements, a MOL structure as its atoms and bonds, an XMind map as its topics and connectors, and a draw.io
-    // diagram as its shapes and edges: none of them is tracing.
+    // elements, a MOL structure as its atoms and bonds, an XMind map as its topics and connectors, a draw.io
+    // diagram as its shapes and edges, and a Mermaid diagram from its source: none of them is tracing.
     private static bool IsTracing(RouteStep step) =>
         step.Converter is VectorConverter && step.To == "svg"
         && !FormatRegistry.IsEmbroidery(step.From)
-        && step.From is not ("svgz" or "plt" or "gerber" or "canvas" or "excalidraw" or "mol" or "xmind" or "drawio");
+        && step.From is not ("svgz" or "plt" or "gerber" or "canvas" or "excalidraw" or "mol" or "xmind" or "drawio" or "mermaid");
 
     /// <summary>The vector engine without its tracing edges.</summary>
     private sealed class WithoutTracing(IConverter inner) : IConverter
