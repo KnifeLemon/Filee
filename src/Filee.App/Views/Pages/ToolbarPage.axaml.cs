@@ -4,8 +4,9 @@
 // position), the empty ring or the hole (append), or the palette box (remove a slice). A floating "ghost" chip follows
 // the pointer, and the donut opens a gap where the drop would land, with a translucent slice of the dragged preset in
 // it (DonutMenu.SetDropPreview). The Front / Back switch shows the other face of the profile, and the donut turns in to
-// it as the open donut does on Tab. A click on a group slice opens the group (ToolbarPageViewModel.OpenGroup): the
-// donut then shows its presets, and the same drags add, reorder and take them out of the group.
+// it as the open donut does on Tab; a slice dropped on the switch goes to the end of the other face, while the switch
+// is shown. A click on a group slice opens the group (ToolbarPageViewModel.OpenGroup): the donut then shows its
+// presets, and the same drags add, reorder and take them out of the group.
 //
 // The donut on screen: while Edit Donut Size is open, or a group is open in the editor, the donut is also shown at its
 // real size next to this window (DonutPreviewWindow), filled and styled as it opens for the selected profile's files.
@@ -884,10 +885,11 @@ public partial class ToolbarPage : UserControl
         if (_drag is not { Active: true })
             return;
         ShowGhost(_drag.Label, inRoot);
-        var (sliceTarget, overPalette) = FindTarget(inRoot);
+        var (sliceTarget, overPalette, overSwitch) = FindTarget(inRoot);
         var removing = overPalette && _drag.Source == Source.Slice;
         Donut.SetDropPreview(removing ? -1 : sliceTarget, _drag.Label, _drag.Source == Source.Slice ? _drag.SliceIndex : -1, _drag.IsGroup);
         PaletteBox.Classes.Set("over", removing);
+        FaceSwitch.Classes.Set("over", overSwitch);
     }
 
     private void OnRootPointerReleased(object? sender, PointerReleasedEventArgs e)
@@ -898,9 +900,12 @@ public partial class ToolbarPage : UserControl
 
         if (drag.Active && Vm is { } vm)
         {
-            var (sliceTarget, overPalette) = FindTarget(e.GetPosition(Root));
+            var (sliceTarget, overPalette, overSwitch) = FindTarget(e.GetPosition(Root));
             switch (drag.Source)
             {
+                case Source.Slice when overSwitch:
+                    vm.MoveToOtherFace(drag.SliceIndex);
+                    break;
                 case Source.Chip when drag.CanAdd && sliceTarget >= 0:
                     vm.Insert(drag.PresetId!, sliceTarget);
                     break;
@@ -918,11 +923,16 @@ public partial class ToolbarPage : UserControl
 
     /// <summary>
     /// Where would a drop land? Returns the position in the list after the drop (SliceCount = append; -1 = not on the
-    /// donut) and whether the pointer is over the palette. The slots are those of the donut with the gap open (one
-    /// more slice for a new preset), so the gap doesn't move away from under the pointer.
+    /// donut), whether the pointer is over the palette, and whether it is over the Front / Back switch (a slice being
+    /// dragged, the switch shown): that one wins over the donut and the palette. The slots are those of the donut with
+    /// the gap open (one more slice for a new preset), so the gap doesn't move away from under the pointer.
     /// </summary>
-    private (int SliceTarget, bool OverPalette) FindTarget(Point inRoot)
+    private (int SliceTarget, bool OverPalette, bool OverSwitch) FindTarget(Point inRoot)
     {
+        var overSwitch = _drag?.Source == Source.Slice && FaceSwitch.IsVisible
+            && new Rect(FaceSwitch.Bounds.Size).Contains(Root.TranslatePoint(inRoot, FaceSwitch)!.Value);
+        if (overSwitch)
+            return (-1, false, true);
         var overPalette = new Rect(PaletteBox.Bounds.Size).Contains(Root.TranslatePoint(inRoot, PaletteBox)!.Value);
         var point = Root.TranslatePoint(inRoot, Donut)!.Value;
         var count = Vm?.SliceCount ?? 0;
@@ -930,7 +940,7 @@ public partial class ToolbarPage : UserControl
         var target = Donut.HitTest(point).Kind == DonutHitKind.Center
             ? adding ? count : -1 // drop in the hole = append
             : Donut.SlotAt(point, adding ? count + 1 : count);
-        return (target, overPalette);
+        return (target, overPalette, false);
     }
 
     private void ShowGhost(string label, Point at)
@@ -970,5 +980,6 @@ public partial class ToolbarPage : UserControl
         Donut.SetDropPreview(-1);
         Donut.SetDimmedIndex(-1);
         PaletteBox.Classes.Set("over", false);
+        FaceSwitch.Classes.Set("over", false);
     }
 }

@@ -7,6 +7,7 @@ using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Filee.App.Controls;
@@ -1006,6 +1007,7 @@ public class ToolbarPaletteViewTests
         public Border Box => Page.FindControl<Border>("PaletteBox")!;
         public Border Ghost => Page.FindControl<Border>("Ghost")!;
         public DonutMenu Donut => Page.FindControl<DonutMenu>("Donut")!;
+        public Border FaceSwitch => Page.FindControl<Border>("FaceSwitch")!;
 
         /// <summary>The pointer of the last press on the page.</summary>
         public IPointer? Pressed { get; private set; }
@@ -2362,6 +2364,143 @@ public class ToolbarPaletteViewTests
         Assert.False(view.Ghost.IsVisible);
         Assert.Equal(otherBefore, other.PresetIds);
         Assert.Equal(shownBefore, shown.PresetIds);
+    }
+
+    private static ToolbarPageViewModel FacesPage(PresetAvailabilityTests.Fixture f, out ToolbarProfile profile, params string[] back)
+    {
+        profile = Profile("test-shown", "png");
+        profile.PresetIds = ["test-mp4", "test-wav", "test-pack"];
+        profile.BackPresetIds = [.. back];
+        var vm = f.Page(profile);
+        Dispatcher.UIThread.RunJobs();
+        return vm;
+    }
+
+    private static Point SwitchSegment(View view, int index) =>
+        view.Center(view.FaceSwitch.GetVisualDescendants().OfType<RadioButton>().ElementAt(index));
+
+    // The colour of a solid brush with its opacity folded into the alpha.
+    private static Color BrushColor(IBrush? brush)
+    {
+        var solid = (ISolidColorBrush)brush!;
+        return Color.FromArgb((byte)Math.Round(solid.Color.A * solid.Opacity), solid.Color.R, solid.Color.G, solid.Color.B);
+    }
+
+    // The border a face switch half draws in its template: its fill and its outline.
+    private static Border FaceBorder(RadioButton half) => half.GetVisualDescendants().OfType<Border>().First();
+
+    // A slice dropped on either half of the Front / Back switch goes to the end of the other face; the face being
+    // edited stays, and the half of the face it would go to shows as the drop target while the slice is over it.
+    [AvaloniaTheory]
+    [InlineData(false, 0)]
+    [InlineData(false, 1)]
+    [InlineData(true, 0)]
+    [InlineData(true, 1)]
+    public void A_slice_dropped_on_the_face_switch_goes_to_the_end_of_the_other_face(bool editingBack, int half)
+    {
+        using var f = new PresetAvailabilityTests.Fixture();
+        using var vm = FacesPage(f, out var profile, "test-jpg", "test-merge");
+        vm.EditingBack = editingBack;
+        Dispatcher.UIThread.RunJobs();
+        using var view = TallView(vm);
+        var (edited, other) = editingBack ? (profile.BackPresetIds!.ToList(), profile.PresetIds.ToList())
+            : (profile.PresetIds.ToList(), profile.BackPresetIds!.ToList());
+        var moved = edited[1];
+        edited.RemoveAt(1);
+        other.Add(moved);
+
+        view.DragSlice(1, SwitchSegment(view, half));
+
+        var halves = view.FaceSwitch.GetVisualDescendants().OfType<RadioButton>().ToList();
+        Assert.Contains("over", view.FaceSwitch.Classes);
+        Assert.Equal(-1, DonutField(view, "_previewSlot"));
+        var (target, kept) = (halves[editingBack ? 0 : 1], halves[editingBack ? 1 : 0]);
+        Assert.Equal(BrushColor(view.Page.FindResource("AccentSoftBrush") as IBrush), BrushColor(target.Background));
+        Assert.Equal(BrushColor(view.Page.FindResource("AccentBrush") as IBrush), BrushColor(FaceBorder(target).BorderBrush));
+        Assert.Equal(BrushColor(view.Page.FindResource("AccentBrush") as IBrush), BrushColor(kept.Background));
+        Assert.Equal(Colors.Transparent, BrushColor(FaceBorder(kept).BorderBrush));
+        Release(view, SwitchSegment(view, half));
+
+        Assert.Equal(editingBack ? other : edited, profile.PresetIds);
+        Assert.Equal(editingBack ? edited : other, profile.BackPresetIds);
+        Assert.Equal(editingBack, vm.EditingBack);
+        Assert.DoesNotContain("over", view.FaceSwitch.Classes);
+        Assert.False(view.Ghost.IsVisible);
+    }
+
+    [AvaloniaFact]
+    public void A_drop_on_the_face_switch_the_other_face_cannot_take_leaves_both_faces_and_the_highlight_cleared()
+    {
+        using var f = new PresetAvailabilityTests.Fixture();
+        for (var i = 0; i < ToolbarProfile.MaxSlices; i++)
+            f.Store.Presets.Add(new Preset { Id = $"test-fill-{i}", TargetFormat = "jpg" });
+        using var vm = FacesPage(f, out var profile, [.. Enumerable.Range(0, ToolbarProfile.MaxSlices).Select(i => $"test-fill-{i}")]);
+        using var view = TallView(vm);
+        var (front, back) = (profile.PresetIds.ToList(), profile.BackPresetIds!.ToList());
+        var onSwitch = SwitchSegment(view, 1);
+
+        // Out again: no highlight, and the donut shows where the slice would go.
+        view.DragSlice(1, onSwitch);
+        Assert.Contains("over", view.FaceSwitch.Classes);
+        view.Window.MouseMove(view.Center(view.Donut), RawInputModifiers.LeftMouseButton);
+        RenderTests.Pump();
+        Assert.DoesNotContain("over", view.FaceSwitch.Classes);
+
+        view.Window.MouseMove(onSwitch, RawInputModifiers.LeftMouseButton);
+        RenderTests.Pump();
+        Assert.Contains("over", view.FaceSwitch.Classes);
+        Release(view, onSwitch);
+
+        var loc = AppHost.Get<ILocalizer>();
+        Assert.Equal(front, profile.PresetIds);
+        Assert.Equal(back, profile.BackPresetIds);
+        Assert.DoesNotContain("over", view.FaceSwitch.Classes);
+        Assert.Equal(loc.Format("toolbar.max_reached", ToolbarProfile.MaxSlices), vm.Message);
+        Assert.Contains(view.Page.GetVisualDescendants().OfType<TextBlock>(),
+            t => t.Classes.Contains("danger") && t.Text == vm.Message && t.IsEffectivelyVisible);
+    }
+
+    [AvaloniaFact]
+    public void A_chip_dragged_over_the_face_switch_is_no_drop_target_there()
+    {
+        using var f = new PresetAvailabilityTests.Fixture();
+        using var vm = FacesPage(f, out var profile);
+        using var view = TallView(vm);
+        var (front, back) = (profile.PresetIds.ToList(), profile.BackPresetIds!.ToList());
+        var onSwitch = SwitchSegment(view, 1);
+
+        view.DragChip(view.Chip("test-jpg"));
+        view.Window.MouseMove(onSwitch, RawInputModifiers.LeftMouseButton);
+        RenderTests.Pump();
+        Assert.DoesNotContain("over", view.FaceSwitch.Classes);
+        Release(view, onSwitch);
+
+        Assert.Equal(front, profile.PresetIds);
+        Assert.Equal(back, profile.BackPresetIds);
+    }
+
+    [AvaloniaFact]
+    public void A_slice_dragged_to_where_the_face_switch_was_is_no_drop_target_while_a_group_is_open()
+    {
+        using var f = new PresetAvailabilityTests.Fixture();
+        using var vm = FacesPage(f, out var profile, "test-jpg");
+        Assert.True(vm.Insert("test-group", 0));
+        Dispatcher.UIThread.RunJobs();
+        using var view = TallView(vm);
+        var where = SwitchSegment(view, 1);
+        var (front, back, members) = (profile.PresetIds.ToList(), profile.BackPresetIds!.ToList(), f.Preset("test-group").SubPresetIds.ToList());
+
+        vm.OpenGroupAt(0);
+        RenderTests.Pump();
+        Assert.False(view.FaceSwitch.IsVisible);
+        Assert.True(new Rect(view.FaceSwitch.Bounds.Size).Contains(view.Window.TranslatePoint(where, view.FaceSwitch)!.Value));
+        view.DragSlice(0, where);
+        Assert.DoesNotContain("over", view.FaceSwitch.Classes);
+        Release(view, where);
+
+        Assert.Equal(front, profile.PresetIds);
+        Assert.Equal(back, profile.BackPresetIds);
+        Assert.Equal(members, f.Preset("test-group").SubPresetIds);
     }
 
     [AvaloniaFact]
