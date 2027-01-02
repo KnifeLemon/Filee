@@ -22,8 +22,8 @@ internal static class ImageEncoder
     /// raster (<c>.cal</c>, <c>.cals</c>) is read by Filee's own <see cref="Cals"/> (CCITT Group 4 wrapped in a
     /// one-strip TIFF for ImageMagick, or embedded directly into PDF). Deluxe Paint IFF ILBM / PBM (<c>.lbm</c>,
     /// <c>.ilbm</c>, <c>.iff</c>) is read by Filee's own <see cref="Ilbm"/>, Aseprite sprites (<c>.aseprite</c>) by
-    /// <see cref="Aseprite"/>. GIMP's XCF is read and written by Filee's own
-    /// <see cref="Xcf"/> and <see cref="XcfWriter"/>.
+    /// <see cref="Aseprite"/> and Hemera Photo-Object cutouts (<c>.hpi</c>) by <see cref="Hpi"/>. GIMP's XCF is read and
+    /// written by Filee's own <see cref="Xcf"/> and <see cref="XcfWriter"/>.
     /// </summary>
     public static readonly string[] Readable =
     [
@@ -103,9 +103,10 @@ internal static class ImageEncoder
     /// <summary>
     /// Packages of a picture and more, of which the picture is read (<see cref="ImageReader"/>): an iPhone LIVP, a Krita
     /// KRA, an OpenRaster ORA, a Paint.NET PDN (<see cref="PaintNet"/>), a Valve texture (VTF, <see cref="Vtf"/>), a
-    /// Blizzard texture (BLP, <see cref="Blp"/>), the icon of a Windows program or library (<see cref="ProgramIcon"/>).
+    /// Blizzard texture (BLP, <see cref="Blp"/>), a Hemera Photo-Object cutout (HPI, <see cref="Hpi"/>) and the icon of a
+    /// Windows program or library (<see cref="ProgramIcon"/>).
     /// </summary>
-    public static readonly string[] Packages = ["livp", "kra", "ora", "pdn", "vtf", "blp", FormatRegistry.Program];
+    public static readonly string[] Packages = ["livp", "kra", "ora", "pdn", "vtf", "blp", "hpi", FormatRegistry.Program];
 
     /// <summary>
     /// Every format ImageMagick reads as input: the raster formats, the picture of <see cref="Packages"/> and, on

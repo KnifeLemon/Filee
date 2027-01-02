@@ -53,6 +53,7 @@ ko: 윈도우에서도 복사한 파일이나 이미지를 단축키로 변환�
 ko: 선택한 파일 단축키를 RustyFiles, Total Commander 같은 다른 파일 관리자에서도 쓸 수 있어요 (윈도우, 설정에서 켜세요)
 ko: 휴대폰 HDR 동영상을 H.264, GIF, WebP로 바꿔도 색이 흐려지지 않아요(zscale이 있는 FFmpeg 필요). 기존 프리셋에도 적용되고, 동영상 프리셋의 "동영상 색"에서 바꿀 수 있어요
 ko: MP3, M4A, FLAC 노래의 앨범 커버를 태그, 가사, 챕터와 소리는 그대로 두고 바꾸거나 지울 수 있어요
+ko: Hemera 포토 이미지(.hpi)를 PNG, JPG 등으로 변환할 수 있어요
 en: In File Explorer, Ctrl + Alt + Space no longer leaves out one of the selected files
 en: Conversions no longer wait forever after the history could not be saved
 en: A TIFF saved with layers in Photoshop becomes one picture, not one per layer
@@ -87,6 +88,7 @@ en: Embroidery designs convert between 52 machine formats, with six popular form
 en: The shortcut for selected files works in other file managers such as RustyFiles and Total Commander (Windows, turn it on in Settings)
 en: Phone HDR videos keep their colours as H.264, GIF or WebP, if your FFmpeg has zscale. Existing presets do this too; video presets have a choice under Video colour
 en: Cover art changes or removes the cover picture of MP3, M4A and FLAC songs without touching tags, lyrics, chapters or the sound
+en: Hemera Photo-Object cutouts (.hpi) convert to PNG, JPG and other pictures, keeping their transparency
 zh: 在资源管理器中按 Ctrl + Alt + Space 打开圆环时，不再漏掉一个选中的文件
 zh: 历史记录无法保存后，后续转换不再一直等待
 zh: Photoshop 保存的分层 TIFF 会转换成一张图片，不再每个图层一张
@@ -120,6 +122,7 @@ zh: Windows 上也可以用快捷键转换已复制的文件或图片（在“�
 zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他文件管理器（Windows，需在设置中开启）
 zh: 手机 HDR 视频转换为 H.264、GIF 或 WebP 时不再发灰（需要带 zscale 的 FFmpeg）。现有预设也会生效，可在视频预设的"视频颜色"中更改
 zh: 封面工具可更换或移除 MP3、M4A 和 FLAC 歌曲的封面图片，同时保持标签、歌词、章节和音频不变
+zh: Hemera Photo-Object 剪贴画（.hpi）可以转换为 PNG、JPG 等图片，并保留透明背景
 -->
 
 ### New formats
@@ -137,6 +140,11 @@ zh: 封面工具可更换或移除 MP3、M4A 和 FLAC 歌曲的封面图片，�
 
 - **DPX pictures (`.dpx`)** (by @YusufMntm, #2057). Film frames of scanners and colour grading programs open and save
   like any other picture. They are in the Design & print field.
+
+- **Hemera Photo-Object cutouts (`.hpi`)** (#2677). The old Hemera clip-art cutouts, a JPEG photograph plus a PNG
+  transparency mask, convert to PNG, JPG, PDF and the other image formats with their transparent edges kept. They are
+  legacy pictures in the Old formats, Design & print and Games fields; if you already use Filee, your images donut
+  learns `.hpi`.
 
 - **Y4M, IVF and NUT videos** (by @YusufMntm, #2057). Raw YUV4MPEG2 frames, VP9 in IVF and FFV1 with PCM sound in NUT,
   read and written, in the Video production field. Y4M and IVF hold no sound, so it is left out.
