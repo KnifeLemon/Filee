@@ -341,7 +341,7 @@ public sealed class Preset
     /// doesn't have: then the result is written whatever its size.
     /// </summary>
     [JsonIgnore]
-    public bool KeepsSmallerOriginal => Output.OnlyIfSmaller && !Image.HidesAreas && !Image.HasWatermark;
+    public bool KeepsSmallerOriginal => Output.OnlyIfSmaller && !Image.HidesAreas && !Image.HasWatermark && Image.ColorMode != ImageColorMode.Cmyk;
 
     /// <summary>The target is a picture format, or the source's own (a picture's, for a picture).</summary>
     private bool MakesPictures =>
@@ -577,12 +577,14 @@ public sealed class Preset
     public Preset ForSharing()
     {
         var copy = WithoutPassword(mark: false);
-        if (copy.Gallery is not null || copy.Output.TrashOriginalAfterConvert || copy.Image.Watermark is { Logo: not null } or { LogoName: not null })
+        if (copy.Gallery is not null || copy.Output.TrashOriginalAfterConvert || copy.Image.Watermark is { Logo: not null } or { LogoName: not null }
+            || !PrinterProfiles.IsShared(copy.Image.CmykProfile))
         {
             copy = ReferenceEquals(copy, this) ? Clone() : copy;
             copy.Gallery = null;
             copy.Output.TrashOriginalAfterConvert = false;
             copy.Image.ForgetWatermarkLogo();
+            copy.Image.ForgetCmykProfile();
         }
         if (copy.Image.Backdrop?.Picture is null && copy.Image.BackdropLook?.Picture is null)
             return copy;
@@ -687,6 +689,21 @@ public enum ImageFlip
     Horizontal,
     /// <summary>Top ↔ bottom.</summary>
     Vertical,
+}
+
+/// <summary>How a picture is coloured when it is written (<see cref="ImageOptions.ColorMode"/>).</summary>
+public enum ImageColorMode
+{
+    /// <summary>
+    /// RGB as before: RGB and grey pictures stay as they are, and a picture that already is CMYK keeps its ink values.
+    /// </summary>
+    Rgb,
+    /// <summary>
+    /// CMYK for print, through the ICC profile chosen in <see cref="ImageOptions.CmykProfile"/>. RGB and grey pictures
+    /// are converted into that profile and carry it; a picture that already is CMYK keeps its ink values and its own
+    /// embedded profile. Only JPG and TIFF targets can hold CMYK.
+    /// </summary>
+    Cmyk,
 }
 
 /// <summary>Which way merged pictures follow each other (<see cref="ImageOptions.JoinIntoOne"/>).</summary>
@@ -1112,7 +1129,8 @@ public sealed class ImageOptions
     /// file is never passed on as it is.
     /// </summary>
     [JsonIgnore]
-    public bool ReworksPixels => TurnsOrMirrors || HidesAreas || HasAnnotations || AddsBackdrop || HasFrame || FrameCaption is not null || HasWatermark;
+    public bool ReworksPixels => TurnsOrMirrors || HidesAreas || HasAnnotations || AddsBackdrop || HasFrame || FrameCaption is not null || HasWatermark
+        || ColorMode == ImageColorMode.Cmyk;
 
     /// <summary>
     /// The logo watermark put on every picture (#2093); null for none. Not written when null, so a preset without one
@@ -1135,6 +1153,17 @@ public sealed class ImageOptions
             return;
         Watermark.Logo = null;
         Watermark.LogoName = null;
+    }
+
+    /// <summary>
+    /// Leaves out a CMYK profile path from this computer: a path is not one of ours to open, and another computer's
+    /// Filee would not find it. The profile selection goes back to the built-in default (Coated FOGRA39), which every
+    /// Filee has.
+    /// </summary>
+    public void ForgetCmykProfile()
+    {
+        if (!PrinterProfiles.IsShared(CmykProfile))
+            CmykProfile = PrinterProfiles.Default;
     }
 
     /// <summary>
@@ -1213,7 +1242,7 @@ public sealed class ImageOptions
 
     /// <summary>Whether the preset edits picture content, size, or playback speed.</summary>
     [JsonIgnore]
-    public bool EditsPicture => Resize != ResizeMode.None || Grayscale || CleanScan != CleanScanMode.Off || TrimTransparent || RemoveBackground || MaxCompression || ChangesSpeed || CustomSize is not null || MinShortEdge is not null;
+    public bool EditsPicture => Resize != ResizeMode.None || Grayscale || ColorMode == ImageColorMode.Cmyk || CleanScan != CleanScanMode.Off || TrimTransparent || RemoveBackground || MaxCompression || ChangesSpeed || CustomSize is not null || MinShortEdge is not null;
 
     /// <summary>Scale in percent when <see cref="Resize"/> is <see cref="ResizeMode.Percent"/>.</summary>
     public int ResizePercent { get; set; } = 50;
@@ -1281,6 +1310,28 @@ public sealed class ImageOptions
 
     /// <summary>Convert to grayscale.</summary>
     public bool Grayscale { get; set; }
+
+    /// <summary>
+    /// Target formats that hold CMYK pictures: JPG and TIFF (print work, #1027). Other targets refuse a
+    /// <see cref="ImageColorMode.Cmyk"/> preset rather than silently writing RGB.
+    /// </summary>
+    public static readonly IReadOnlySet<string> CmykTargets = new HashSet<string> { "jpg", "tiff" };
+
+    /// <summary>
+    /// RGB or CMYK (#1027). The default <see cref="ImageColorMode.Rgb"/> keeps the colour of the source
+    /// as before (CMYK pictures stay CMYK); <see cref="ImageColorMode.Cmyk"/> converts RGB pictures for print through
+    /// <see cref="CmykProfile"/> and keeps CMYK pictures as they are.
+    /// </summary>
+    [JsonConverter(typeof(LenientEnumJsonConverter<ImageColorMode>))]
+    public ImageColorMode ColorMode { get; set; }
+
+    /// <summary>
+    /// With <see cref="ColorMode"/> CMYK: the print profile, one of <see cref="PrinterProfiles.Fogra39"/> (the
+    /// default, Coated FOGRA39), <see cref="PrinterProfiles.Swop"/>, <see cref="PrinterProfiles.Auto"/> or the path
+    /// of a CMYK ICC profile of one's own (<see cref="PrinterProfiles"/>). A path stays on this computer: a shared or
+    /// exported preset falls back to <see cref="PrinterProfiles.Default"/>.
+    /// </summary>
+    public string CmykProfile { get; set; } = PrinterProfiles.Default;
 
     /// <summary>
     /// "Clean up as a scan" (#1512): straighten, trim and even out the light of a photo of a page. A field of its own,

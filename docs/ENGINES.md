@@ -501,6 +501,37 @@ so a separate ARM64 one would break their updates.
   colour space (else DeviceCMYK); a JPEG or HEIC source as JPEG data (ImageMagick writes CMYK JPEGs inverted with Adobe's
   APP14 marker, undone with a Decode array), others as their samples compressed losslessly; transparency as a soft
   mask. Grey and RGB pictures go in through PDFsharp as before.
+- **CMYK JPG and TIFF for print** (picture preset option *Colour mode*, `ImageOptions.ColorMode` and `CmykProfile`, #1027;
+  `Magick/CmykConversion.cs`, `Presets/PrinterProfiles.cs`). RGB and grey pictures can be written as CMYK JPG or TIFF
+  through an ICC print profile; JPG and TIFF targets only, and the editor offers the option for them (and for "same as
+  source"), resetting it to RGB for other targets. A preset that reaches an unsupported target fails with
+  `error.cmyk_target` rather than silently writing RGB; on a multi-step route only the final step converts (an
+  intermediate PNG can't hold CMYK).
+  - **Conversion.** ImageMagick (LittleCMS) transforms the picture with relative colorimetric intent: through its
+    embedded RGB profile when it has one (Display P3, Adobe RGB), else sRGB; grey pictures go through their grey
+    profile (or sRGB) first. Transparency is flattened onto the preset's background colour before the transform. The
+    CMYK picture carries the profile as its ICC profile and is written the way Photoshop expects a CMYK JPEG (Adobe
+    APP14, inverted channels). Removing metadata still strips the profile when *Keep colour profile* is off; with it on
+    the print profile stays.
+  - **Existing CMYK pictures are kept.** A picture that already is CMYK (JPG, TIFF, PSD, PDF/AI page) is never converted
+    to another profile: its ink values and its embedded ICC profile stay as they are (and if it has no embedded
+    profile it stays untagged, leaving the profile to the print shop). This is also the behaviour of the default RGB
+    mode, so existing presets work as before.
+  - **Profiles.** No ICC profile is bundled by Filee. Two are built into the Magick.NET library Filee already uses:
+    *Coated FOGRA39 (ISO 12647-2:2004)* (the default, selection `fogra39`) and *U.S. Web Coated (SWOP) v2* (`swop`).
+    `auto` uses the first CMYK profile installed on the computer: Filee reads the ICC description tag and colour space
+    from `.icc`/`.icm` files in the Windows colour folder (`%SystemRoot%\System32\spool\drivers\color`) and common
+    Adobe colour profile folders, ColorSync and Adobe folders on macOS, and `/usr/share/color/icc` (and its `colord`
+    folder), `/usr/local/share/color/icc` and the user's `~/.local/share/icc` / `~/.color/icc` on Linux. A profile file
+    of one's own is chosen with *Choose ICC file…* and must be a readable CMYK ICC profile of at most 16 MB (a valid
+    `acsp` header and declared size, CMYK data colour space). The choice is saved as `fogra39`, `swop`, `auto` or the
+    file's path; a path is this computer's and is never shared: exported, gallery-shared and imported presets fall back
+    to the default. Missing, unreadable or non-CMYK profiles fail the file with `error.cmyk_profile_missing` or
+    `error.cmyk_profile_invalid` naming the file (no profile found for `auto`: `error.cmyk_no_profile`), and such a
+    failure is not offered for automatic retry until the profile is chosen in the preset. The editor marks a chosen
+    file that has gone missing; choosing a non-CMYK file says why and keeps the current choice.
+  - **Built-in preset.** **JPG for print (CMYK)** (`jpg-cmyk`) writes `{name}_CMYK` at quality 90 with Coated FOGRA39.
+    It arrives in existing libraries in settings schema 168, in the palette only; no donut receives a new slot.
 - **KRA** (Krita's own file, a ZIP of the layers) is read as the merged picture Krita stores at its top for other
   programs (`mergedimage.png`, `Krita.ReadMerged`, at most 256 MB, in memory), so it looks as it does in Krita. A file
   without one gives a clear error. Krita's backup of the previous save, `name.kra~`, is the same file and is read the

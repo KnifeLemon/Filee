@@ -271,6 +271,28 @@
           <CheckBox Content="{DynamicResource presets.save_every_frame}" IsChecked="{Binding SaveEveryFrame}" IsVisible="{Binding ShowSaveEveryFrame}"
                     ToolTip.Tip="{DynamicResource presets.save_every_frame_hint}" Margin="0,0,18,6" />
         </WrapPanel>
+        <!-- Colour mode (#1027): RGB as before, or CMYK for print through an ICC print profile; JPG and TIFF targets. -->
+        <StackPanel x:Name="ColorModeSection" Spacing="6" IsVisible="{Binding ShowColorMode}">
+          <Grid ColumnDefinitions="*,12,*">
+            <StackPanel x:Name="ColorModeCell">
+              <TextBlock Classes="label" Text="{DynamicResource presets.color_mode}" />
+              <ComboBox x:Name="ColorModeBox" ItemsSource="{Binding ColorModes}" SelectedItem="{Binding ColorMode}" HorizontalAlignment="Stretch"
+                        ToolTip.Tip="{DynamicResource presets.color_mode_hint}" AutomationProperties.Name="{DynamicResource presets.color_mode}" />
+            </StackPanel>
+            <StackPanel x:Name="CmykProfileCell" Grid.Column="2" IsVisible="{Binding ShowCmykProfile}">
+              <TextBlock Classes="label" Text="{DynamicResource presets.cmyk_profile}" />
+              <DockPanel>
+                <Button x:Name="CmykProfileChoose" DockPanel.Dock="Right" Content="{DynamicResource presets.cmyk_profile.choose}"
+                        Click="OnChooseCmykProfile" Margin="6,0,0,0" AutomationProperties.Name="{DynamicResource presets.cmyk_profile.choose}" />
+                <ComboBox x:Name="CmykProfileBox" ItemsSource="{Binding CmykProfiles}" SelectedItem="{Binding CmykProfile}" HorizontalAlignment="Stretch"
+                          AutomationProperties.Name="{DynamicResource presets.cmyk_profile}" />
+              </DockPanel>
+            </StackPanel>
+          </Grid>
+          <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource presets.color_mode_hint}" />
+          <TextBlock Classes="caption danger" TextWrapping="Wrap" Text="{Binding CmykProfileError}"
+                     IsVisible="{Binding CmykProfileError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        </StackPanel>
         <StackPanel Spacing="6" IsVisible="{Binding ShowSaveEveryFrame}">
           <StackPanel Spacing="4" Margin="28,0,0,0" IsVisible="{Binding SaveEveryFrame}">
             <Grid ColumnDefinitions="Auto,12,120">

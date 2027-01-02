@@ -100,10 +100,15 @@ public sealed partial class JobViewModel : ObservableObject
     public bool CanRequestFormat => UnknownExtensions.Count > 0;
 
     /// <summary>
-    /// The failed files Retry converts again: not those that failed for want of a watermark logo (#2093).
+    /// The failed files Retry converts again: not those that failed for want of a watermark logo (#2093) or a CMYK
+    /// profile that has to be chosen in the preset first (#1027).
     /// </summary>
     public IEnumerable<string> FailedSources => Job.Files
-        .Where(f => f.State == FileState.Failed && f.ErrorKey != "error.watermark_no_logo").Select(f => f.SourcePath);
+        .Where(f => f.State == FileState.Failed && !NeedsPresetChange(f.ErrorKey)).Select(f => f.SourcePath);
+
+    /// <summary>Why a file fails again until its preset is changed: a missing watermark logo or CMYK profile (#2093, #1027).</summary>
+    private static bool NeedsPresetChange(string? errorKey) => errorKey is "error.watermark_no_logo" or "error.cmyk_no_profile"
+        or "error.cmyk_profile_missing" or "error.cmyk_profile_invalid";
 
     /// <summary>Marks a refresh as pending; returns false if one is already queued (coalesces UI updates).</summary>
     internal bool TryMarkPending() => Interlocked.Exchange(ref _refreshPending, 1) == 0;
@@ -127,7 +132,8 @@ public sealed partial class JobViewModel : ObservableObject
         CanRetry = _retry is not null && !IsRunning && failed.Count > 0
                    && (Job.Fetcher is null || failed.Any(f => File.Exists(f.SourcePath)))
                    && failed.Any(f => f.ErrorKey is not ("error.background_picture_changed" or "error.file_changed"
-                                                         or "error.watermark_no_logo"));
+                                                         or "error.watermark_no_logo" or "error.cmyk_no_profile"
+                                                         or "error.cmyk_profile_missing" or "error.cmyk_profile_invalid"));
         IReadOnlyList<string> unknown = IsRunning ? [] : FormatRequest.UnknownExtensions(
             failed.Where(f => f.ErrorKey == "error.unsupported_source").Select(f => f.SourcePath));
         if (!unknown.SequenceEqual(UnknownExtensions))

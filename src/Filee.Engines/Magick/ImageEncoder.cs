@@ -441,6 +441,18 @@ internal static class ImageEncoder
         if (options.Dpi is > 0)
             image.Density = new Density(options.Dpi.Value, options.Dpi.Value, DensityUnit.PixelsPerInch);
 
+        // Transparency is flattened before CMYK conversion: the background colour is an sRGB colour and is converted
+        // with the picture, not combined by formula into CMYK channels.
+        if (NoAlpha.Contains(targetFormat) && image.HasAlpha)
+        {
+            image.BackgroundColor = ParseColor(options.Background);
+            image.Alpha(AlphaAction.Remove);
+        }
+
+        // RGB -> CMYK for print (#1027), before the metadata goes: the chosen print profile is then kept or stripped
+        // with the other profiles, and a picture that already is CMYK keeps its ink values and embedded profile.
+        CmykConversion.Apply(image, options, targetFormat);
+
         if (!options.KeepMetadata)
         {
             var colorProfile = options.KeepColorProfile ? image.GetColorProfile() : null;
@@ -468,11 +480,6 @@ internal static class ImageEncoder
                     .Where(chunk => chunk.Trim() is not ("tEXt" or "zTXt") && !chunk.Trim().Equals("all", StringComparison.OrdinalIgnoreCase))));
         }
 
-        if (NoAlpha.Contains(targetFormat) && image.HasAlpha)
-        {
-            image.BackgroundColor = ParseColor(options.Background);
-            image.Alpha(AlphaAction.Remove);
-        }
         // Magick.NET-Q8 stores 8 bits per channel; a 16-bit source still keeps Depth = 16, which makes
         // ImageMagick write 16-bit files (or 12-bit AVIF) padded with duplicated 8-bit samples (#1547).
         if (image.Depth > 8)

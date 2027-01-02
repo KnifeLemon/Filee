@@ -38,6 +38,9 @@ public static class BuiltInData
     /// <summary>The "Picture + audio to video" preset (#2562): one picture and one audio file into one video.</summary>
     public const string PictureAudioVideoId = "picture-audio-video";
 
+    /// <summary>The "JPG for print" preset (#1027): RGB pictures as a CMYK JPG with an ICC print profile.</summary>
+    public const string JpgCmykId = "jpg-cmyk";
+
     /// <summary>The "Sign PDF" tool (#2290): drawn, typed or photographed signatures put on a copy of a PDF.</summary>
     public const string PdfSignId = "tool-pdf-sign";
 
@@ -63,6 +66,14 @@ public static class BuiltInData
         {
             Id = "jpg-70", Name = "JPG 70%", TargetFormat = "jpg",
             Image = { Quality = 70 }, Output = { FileNamePattern = "{name}_70" },
+        },
+        // Print work (#1027, added to libraries in settings schema 168): RGB and grey pictures become a CMYK JPG through
+        // an ICC print profile (Coated FOGRA39 unless the preset picks another). In the palette only; donuts stay as they are.
+        new()
+        {
+            Id = JpgCmykId, NameKey = "preset.jpg_cmyk", TargetFormat = "jpg",
+            Image = { Quality = 90, ColorMode = ImageColorMode.Cmyk, CmykProfile = PrinterProfiles.Default },
+            Output = { FileNamePattern = "{name}_CMYK" },
         },
         new() { Id = "to-webp", Name = "WEBP", TargetFormat = "webp", Image = { Quality = 85 } },
         new() { Id = "to-tiff", Name = "TIFF", TargetFormat = "tiff" },

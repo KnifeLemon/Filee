@@ -83,6 +83,10 @@ internal static partial class SharedText
     public static string? JoinBackground(string text) =>
         text == ImageOptions.TransparentJoin ? null : HexColour(text);
 
+    /// <summary>A CMYK print profile a shared preset may name: a built-in choice, never a path of one's own (#1027).</summary>
+    public static string? CmykProfile(string text) =>
+        PrinterProfiles.IsShared(text) ? null : "is not a CMYK profile choice Filee has (fogra39, swop or auto)";
+
     /// <summary>Pages as the editor takes them ("1-3,5"), or empty.</summary>
     public static string? PageRange(string text) =>
         Conversion.PageRange.Check(text, null).IsValid ? null : "is not a page range like 1-3,5";

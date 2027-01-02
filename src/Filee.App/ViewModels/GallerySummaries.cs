@@ -70,6 +70,8 @@ internal static class GallerySummaries
                 yield return loc[$"presets.flip.{image.Flip}"];
             if (image.Grayscale)
                 yield return loc["presets.grayscale"];
+            if (image.ColorMode == ImageColorMode.Cmyk)
+                yield return $"{loc["presets.color_mode"]}: {loc["presets.color_mode.Cmyk"]} ({PrinterProfiles.FileNameFor(image.CmykProfile)})";
             if (image.RemoveBackground)
                 yield return loc["presets.remove_background"];
             if (image.Watermark is { } watermark)

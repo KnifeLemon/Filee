@@ -489,6 +489,8 @@ public sealed class UserDataStore
             preset.Image.ForgetBackdropPictures();
             // A watermark logo is a copy in the Filee folder of the computer that made the bundle.
             preset.ForgetWatermarkLogo();
+            // A CMYK profile path belongs to the computer that made the bundle.
+            preset.Image.ForgetCmykProfile();
             // Sending originals to the Recycle Bin / Trash is on only where this user ticked it on this PC (#1387).
             preset.Output.TrashOriginalAfterConvert = false;
             Presets.RemoveAll(p => p.Id == preset.Id);
@@ -1691,6 +1693,10 @@ internal static class SettingsMigrations
                 .ToList();
             changed |= LearnExtensions(profiles, out _, embroideryExtensions);
         }
+        // v168: "JPG for print" (#1027), after "JPG 70%" as in a new library; in the palette only, the user's donuts
+        //       stay as they are.
+        if (from < 168 && presets.All(p => p.Id != BuiltInData.JpgCmykId))
+            changed |= AddLikeNewLibrary(presets, BuiltInData.JpgCmykId);
         return changed;
     }
 

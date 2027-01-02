@@ -196,6 +196,8 @@ internal static class SharedPresetRules
             ("dpi", new IntRule(1, CustomImageSize.MaxDpi) { Nullable = true }),
             ("keepMetadata", Flag),
             ("keepColorProfile", Flag),
+            ("colorMode", Enum<ImageColorMode>()),
+            ("cmykProfile", new StringRule(260, SharedText.CmykProfile)),
             ("maxCompression", Flag),
             ("keepSourceQuality", Flag),
             ("grayscale", Flag),

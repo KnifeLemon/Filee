@@ -155,9 +155,10 @@ public sealed class HistoryFailure
     public string? ErrorDetail { get; set; }
 
     /// <summary>
-    /// Retried with the preset its job ran with, it fails again: a watermark with no logo chosen (#2093). The logo is
-    /// chosen in the preset, then the file converted again.
+    /// Retried with the preset its job ran with, it fails again: a watermark with no logo chosen (#2093), or a CMYK
+    /// print profile that is missing or not one (#1027). Both are chosen in the preset, then the file converted again.
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore]
-    public bool FailsAgainAsItWas => ErrorKey == "error.watermark_no_logo";
+    public bool FailsAgainAsItWas => ErrorKey is "error.watermark_no_logo" or "error.cmyk_no_profile"
+        or "error.cmyk_profile_missing" or "error.cmyk_profile_invalid";
 }
