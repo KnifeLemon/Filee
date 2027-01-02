@@ -33,9 +33,9 @@ public class FormatFieldsTests
         "azw4", "bib", "bik", "blp", "bsp", "bz2", "cab", "caf", "cal", "cavs", "cdr", "cgm", "chm", "cpio", "cue", "cur", "cwk", "dav", "dbk", "dcm", "dds", "deb",
         "dff", "dna", "dot", "dpx", "dsf", "dss", "dst", "dts", "dv", "dwfx", "dwg", "eac3", "eot", "eps", "exr", "fasta", "fbx", "fcp7xml", "fcpxml", "fit", "fits",
         "flc", "flv", "fodg", "fodp", "fods", "fodt", "fon", "gb", "gcode", "geojson", "gerber", "glb", "gltf", "gma", "gpkg", "gpl", "gpx", "gsm", "gz", "h264", "h265", "har",
-        "hdr", "hgt", "htmlz", "icns", "idx", "ifo", "ilbm", "ipynb", "it", "ivf", "jar", "jef", "jp2", "jsonl", "kml", "kmz", "kra", "lha", "lit", "lrf", "lwp", "lz",
+        "hdr", "hdf", "hgt", "htmlz", "icns", "idx", "ifo", "ilbm", "ipynb", "it", "ivf", "jar", "jef", "jp2", "jsonl", "kml", "kmz", "kra", "lha", "lit", "lrf", "lwp", "lz",
         "lzma", "m3u8", "m4s", "man", "mcaddon", "mcpack", "mctemplate", "mcw", "mcworld", "mdb", "mdl", "mediawiki", "mid", "miff", "mng", "mobi",
-        "mod", "mol", "mp2", "mpc", "mrpack", "msi", "msix", "musicxml", "mxf", "mxl", "nex", "nov", "nupkg", "nut", "obj", "oeb", "omv", "ora",
+        "mod", "mol", "mp2", "mpc", "mrpack", "msi", "msix", "musicxml", "mxf", "mxl", "nc", "nex", "nov", "nupkg", "nut", "obj", "oeb", "omv", "ora",
         "org", "osm", "otf", "pal", "pam", "pcd", "pcx", "pdb", "pdn", "pes", "pfm", "phy", "plist", "plt", "ply", "pml", "ppm", "prc", "ps", "psb", "psd",
         "psw", "qoi", "ras", "raw", "rb", "ris", "rm", "rpm", "rst", "rtz", "s3m", "scc", "scel", "sda", "sdc", "sdw", "sgi", "shp", "smd", "snb", "spx",
         "ssa", "step", "stl", "sub", "sup", "swf", "tak", "tar", "tar7z", "tbz2", "tcr", "tex", "textile", "tgz", "tlz", "toml",
@@ -77,14 +77,14 @@ public class FormatFieldsTests
     {
         { "cad", ["3mf", "cal", "dwfx", "dwg", "dxf", "gcode", "gerber", "obj", "step", "stl"] },
         { "model3d", ["3ds", "3mf", "fbx", "gcode", "glb", "gltf", "obj", "ply", "step", "stl"] },
-        { "geo", ["fit", "geojson", "gpkg", "gpx", "hgt", "kml", "kmz", "osm", "rtz", "shp"] },
+        { "geo", ["fit", "geojson", "gpkg", "gpx", "hdf", "hgt", "kml", "kmz", "nc", "osm", "rtz", "shp"] },
         { "font", ["eot", "fon", "otf", "ttc", "ttf", "woff", "woff2"] },
         { "game", ["aseprite", "bik", "blp", "bsp", "cue", "dds", "flc", "gma", "ilbm", "it", "mcaddon", "mcpack", "mctemplate", "mcworld", "mdl", "mrpack", "pal", "smd", "tga", "usm", "vpk", "vtf", "xm"] },
         { "design", ["act", "ai", "aseprite", "cdr", "dpx", "dst", "eps", "exr", "gpl", "hdr", "jef", "jp2", "kra", "ora", "pal", "pcd", "pdn", "pes", "plt", "ps", "psb", "psd", "raw", "xcf",
             "101", "10o", "a100", "bro", "csd", "dsb", "dsz", "emb-dat", "emb-jefplus", "emb-jpx", "emb-pcd", "emb-spx", "emb-tap",
             "emd", "exp", "exy", "fxy", "gt", "hus", "inb", "iqp", "ksm", "m3", "max", "mit", "new", "pcm", "pcq", "pcs", "pec",
             "phb", "phc", "pmu", "pum", "sef", "sew", "shv", "sst", "stc", "stx", "tbf", "u01", "vip", "vp3", "vp4", "xxx", "z01", "zhs", "zxy"] },
-        { "science", ["bib", "dcm", "dna", "fasta", "fits", "gb", "ipynb", "jp2", "mol", "nex", "omv", "phy", "ris"] },
+        { "science", ["bib", "dcm", "dna", "fasta", "fits", "gb", "hdf", "ipynb", "jp2", "mol", "nc", "nex", "omv", "phy", "ris"] },
         { "developer", [
                 "aab", "ani", "apks", "bz2", "cab", "caf", "chm", "cpio", "cur", "deb", "fodg", "fodp", "fods", "fodt",
                 "gz", "har", "icns", "ipynb", "jar", "jsonl", "lz", "lzma", "m3u8", "m4s", "man", "mdb", "miff", "msi", "msix", "nupkg", "pam", "pfm",
@@ -155,7 +155,7 @@ public class FormatFieldsTests
             {
                 [FormatGrade.Everyday] = 19,
                 [FormatGrade.General] = 110,
-                [FormatGrade.Specialist] = 225,
+                [FormatGrade.Specialist] = 227,
                 [FormatGrade.Legacy] = 56,
             },
             counts);

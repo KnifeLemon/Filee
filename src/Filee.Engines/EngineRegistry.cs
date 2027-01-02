@@ -77,6 +77,7 @@ public static class EngineRegistry
         new BackupConverter(),
         new HlsPlaylistConverter(),
         new DataConverter(),
+        new Hdf.HdfToNetCdfConverter(),
         new FcpXmlConverter(),
         new SubtitleConverter(),
         new Music.MidiConverter(),

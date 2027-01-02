@@ -87,6 +87,7 @@ en: Embroidery designs convert between 52 machine formats, with six popular form
 en: The shortcut for selected files works in other file managers such as RustyFiles and Total Commander (Windows, turn it on in Settings)
 en: Phone HDR videos keep their colours as H.264, GIF or WebP, if your FFmpeg has zscale. Existing presets do this too; video presets have a choice under Video colour
 en: Cover art changes or removes the cover picture of MP3, M4A and FLAC songs without touching tags, lyrics, chapters or the sound
+en: HDF5 scientific data (.hdf), including CMIP6 climate grids, converts to NetCDF (.nc), CSV, JSON and a PNG heatmap
 zh: 在资源管理器中按 Ctrl + Alt + Space 打开圆环时，不再漏掉一个选中的文件
 zh: 历史记录无法保存后，后续转换不再一直等待
 zh: Photoshop 保存的分层 TIFF 会转换成一张图片，不再每个图层一张
@@ -123,6 +124,10 @@ zh: 封面工具可更换或移除 MP3、M4A 和 FLAC 歌曲的封面图片，�
 -->
 
 ### New formats
+
+- **HDF5 / NetCDF-4 scientific data becomes NetCDF** (#1206). Gridded climate data such as CMIP6 in `.hdf`, `.hdf5`, `.h5`
+  or `.hdf4` converts to CF-compatible NetCDF-3 classic (`.nc`) with named dimensions, coordinate variables,
+  attributes, fill values, groups and compressed chunks; also to CSV, JSON and a PNG heatmap. NetCDF is output only.
 
 - **Embroidery designs convert between 52 machine formats** (by @Fahad090NP, #397). On top of DST, JEF and PES,
   Filee now reads and writes 49 more embroidery formats, including DSB, DSZ, EXP, HUS, PEC, SEW, TBF, U01, VP3,

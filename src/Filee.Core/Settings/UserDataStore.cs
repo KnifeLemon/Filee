@@ -1691,6 +1691,13 @@ internal static class SettingsMigrations
                 .ToList();
             changed |= LearnExtensions(profiles, out _, embroideryExtensions);
         }
+        // v168: HDF5 scientific data (.hdf, #1206) learns the data donut, and "NetCDF" enters the palette.
+        if (from < 168)
+        {
+            if (presets.All(p => p.Id != "to-nc"))
+                changed |= AddLikeNewLibrary(presets, "to-nc");
+            changed |= LearnExtensions(profiles, out _, ["hdf", "hdf5", "h5"]);
+        }
         return changed;
     }
 

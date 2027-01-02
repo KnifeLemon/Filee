@@ -178,6 +178,8 @@ internal static class SharedPresetVersions
         ["gsm"] = Next,
         ["bib"] = Next,
         ["idx"] = Next,
+        ["hdf"] = Next,
+        ["nc"] = Next,
     };
 
     /// <summary>
