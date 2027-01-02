@@ -69,13 +69,27 @@ internal sealed class GeoLineString(
     public override GeoGeometry Map(Func<Coord, Coord> map) => new GeoLineString(Map(Points, map), Times, PointNames);
 }
 
-internal sealed class GeoMultiLineString(IReadOnlyList<IReadOnlyList<Coord>> lines) : GeoGeometry
+internal sealed class GeoMultiLineString : GeoGeometry
 {
-    public IReadOnlyList<IReadOnlyList<Coord>> Lines { get; } = lines;
+    private readonly IReadOnlyList<IReadOnlyList<Coord>> _lines;
+    private readonly IReadOnlyList<GeoLineString>? _timed;
+
+    public GeoMultiLineString(IReadOnlyList<IReadOnlyList<Coord>> lines) => _lines = lines;
+
+    public GeoMultiLineString(IReadOnlyList<GeoLineString> lines)
+    {
+        _timed = lines;
+        _lines = [.. lines.Select(l => l.Points)];
+    }
+
+    public IReadOnlyList<IReadOnlyList<Coord>> Lines => _lines;
     public override string TypeName => "MultiLineString";
-    public override IEnumerable<Coord> Coordinates() => Lines.SelectMany(l => l);
-    public override GeoGeometry Map(Func<Coord, Coord> map) => new GeoMultiLineString([.. Lines.Select(l => (IReadOnlyList<Coord>)Map(l, map))]);
-    public override IEnumerable<GeoGeometry> Parts() => Lines.Select(l => new GeoLineString(l));
+    public override IEnumerable<Coord> Coordinates() => _lines.SelectMany(l => l);
+    public override GeoGeometry Map(Func<Coord, Coord> map) =>
+        _timed is not null
+            ? new GeoMultiLineString([.. _timed.Select(l => (GeoLineString)l.Map(map))])
+            : new GeoMultiLineString([.. _lines.Select(l => (IReadOnlyList<Coord>)Map(l, map))]);
+    public override IEnumerable<GeoGeometry> Parts() => _timed is not null ? _timed : _lines.Select(l => (GeoGeometry)new GeoLineString(l));
 }
 
 /// <summary>A polygon: the first ring is the outer boundary, the others are holes. Rings are closed (first = last).</summary>

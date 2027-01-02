@@ -1,10 +1,10 @@
 // GPX 1.0 / 1.1 in and out. Reading turns every waypoint into a Point, every route into a LineString and every track
 // into a LineString (one segment) or MultiLineString (several), with name, comment, description, source, symbol, type,
 // time and the point's elevation (as the height). "gpx_type" says which of the three a feature was. Per-point times of
-// tracks are not kept. Writing puts Points into waypoints (skipping companion points already carried by a sibling
-// route line, as in RTZ), lines into tracks (or routes when gpx_type says "route"), and the outlines of polygons into
-// tracks, since GPX has no areas; only the fields above survive. Writing keeps point times when a line has them. GPX
-// is WGS 84.
+// tracks and routes are kept on the line (GeoLineString.Times), so a GPX track can be used to geotag photos by their
+// capture time. Writing puts Points into waypoints (skipping companion points already carried by a sibling route line,
+// as in RTZ), lines into tracks (or routes when gpx_type says "route"), and the outlines of polygons into tracks, since
+// GPX has no areas; only the fields above survive. Writing keeps point times when a line has them. GPX is WGS 84.
 
 using System.Globalization;
 using System.Xml;
@@ -44,25 +44,25 @@ internal static class GpxFormat
                 case "rte":
                     {
                         var routePoints = element.Elements().Where(e => e.Name.LocalName == "rtept").ToList();
-                        var line = routePoints.Select(Position).ToList();
+                        var line = Line(routePoints);
                         var names = routePoints
-                            .Select(p => p.Elements().FirstOrDefault(e => e.Name.LocalName == "name")?.Value.Trim())
+                            .Select(p => Child(p, "name"))
                             .Select(n => string.IsNullOrEmpty(n) ? null : n)
                             .ToList();
                         var pointNames = names.Any(n => n is not null) ? names : null;
-                        dataset.Features.Add(new GeoFeature(line.Count < 2 ? null : new GeoLineString(line, pointNames: pointNames), Properties(element, "route")));
+                        dataset.Features.Add(new GeoFeature(line.Points.Count < 2 ? null : new GeoLineString(line.Points, line.Times, pointNames), Properties(element, "route")));
                         break;
                     }
                 case "trk":
                     {
                         var segments = element.Elements().Where(e => e.Name.LocalName == "trkseg")
-                            .Select(s => s.Elements().Where(e => e.Name.LocalName == "trkpt").Select(Position).ToList())
-                            .Where(l => l.Count >= 2).Select(l => (IReadOnlyList<Coord>)l).ToList();
+                            .Select(s => Line(s.Elements().Where(e => e.Name.LocalName == "trkpt").ToList()))
+                            .Where(l => l.Points.Count >= 2).ToList();
                         GeoGeometry? geometry = segments.Count switch
                         {
                             0 => null,
-                            1 => new GeoLineString(segments[0]),
-                            _ => new GeoMultiLineString(segments),
+                            1 => new GeoLineString(segments[0].Points, segments[0].Times),
+                            _ => new GeoMultiLineString(segments.Select(l => new GeoLineString(l.Points, l.Times)).ToList()),
                         };
                         dataset.Features.Add(new GeoFeature(geometry, Properties(element, "track")));
                         break;
@@ -77,12 +77,31 @@ internal static class GpxFormat
         var properties = new List<KeyValuePair<string, object?>> { new("gpx_type", kind) };
         foreach (var name in new[] { "name", "cmt", "desc", "src", "sym", "number", "type", "time" })
         {
-            var value = element.Elements().FirstOrDefault(e => e.Name.LocalName == name)?.Value.Trim();
+            var value = Child(element, name);
             if (!string.IsNullOrEmpty(value))
                 properties.Add(new(name, name == "number" ? GeoText.Typed(value) : value));
         }
         return properties;
     }
+
+    /// <summary>The points of one segment or route, with their UTC times (null where a point says none).</summary>
+    private static (List<Coord> Points, List<DateTime?>? Times) Line(List<XElement> points)
+    {
+        var coords = new List<Coord>(points.Count);
+        var times = new List<DateTime?>(points.Count);
+        var anyTime = false;
+        foreach (var point in points)
+        {
+            coords.Add(Position(point));
+            var time = PointTime(Child(point, "time"));
+            anyTime |= time is not null;
+            times.Add(time);
+        }
+        return (coords, anyTime ? times : null);
+    }
+
+    private static string? Child(XElement parent, string name) =>
+        parent.Elements().FirstOrDefault(e => e.Name.LocalName == name)?.Value.Trim();
 
     private static Coord Position(XElement point)
     {
@@ -90,8 +109,8 @@ internal static class GpxFormat
             throw new InvalidDataException($"A GPX <{point.Name.LocalName}> has no valid lat and lon.");
         if (lat is < -90 or > 90 || lon is < -180 or > 360)
             throw new InvalidDataException($"A GPX <{point.Name.LocalName}> is outside the Earth (lat {lat}, lon {lon}).");
-        var elevation = point.Elements().FirstOrDefault(e => e.Name.LocalName == "ele")?.Value;
-        return new Coord(lon, lat, elevation is not null && GeoXml.TryNumber(elevation.Trim(), out var z) ? z : double.NaN);
+        var elevation = Child(point, "ele");
+        return new Coord(lon, lat, elevation is not null && GeoXml.TryNumber(elevation, out var z) ? z : double.NaN);
     }
 
     // ---- Writing ----
@@ -221,4 +240,8 @@ internal static class GpxFormat
         text is not null && DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var time)
             ? time.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture)
             : null;
+
+    private static DateTime? PointTime(string? text) =>
+        text is not null && DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var time) ? time.UtcDateTime : null;
 }

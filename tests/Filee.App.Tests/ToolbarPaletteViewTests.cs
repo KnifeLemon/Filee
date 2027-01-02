@@ -1121,7 +1121,7 @@ public class ToolbarPaletteViewTests
     // "Save as it is" (#1617), a copy to folder, is usable for every file and would sit in every palette these tests list.
     private static void WithoutPictureEditTools(PresetAvailabilityTests.Fixture f) =>
         f.Store.Presets.RemoveAll(p => p.IsAnnotateTool || p.IsBackgroundTool || p.IsMetadataTool || p.IsUpscaleTool || p.IsCleanTool
-                                       || p.IsShiftDatesTool || p.IsCopyToFolder);
+                                       || p.IsShiftDatesTool || p.IsGeotagTool || p.IsCopyToFolder);
 
     private static ToolbarProfile Profile(string id, params string[] extensions) => new()
     {
@@ -1847,7 +1847,7 @@ public class ToolbarPaletteViewTests
     {
         using var f = new PresetAvailabilityTests.Fixture();
         // "Double size" (#2143) and "Shift dates" (#2094) would add chips that push the palette past this page
-        f.Store.Presets.RemoveAll(p => p.Id == "double-size" || p.IsShiftDatesTool);
+        f.Store.Presets.RemoveAll(p => p.Id == "double-size" || p.IsShiftDatesTool || p.IsGeotagTool);
         var windows = OpenMain();
         try
         {
@@ -2037,7 +2037,7 @@ public class ToolbarPaletteViewTests
         using var f = new PresetAvailabilityTests.Fixture();
         // "Save as it is" (#1617), "Frames to video" (#2033), "Double size" (#2143) and "Shift dates" (#2094) would add
         // chips to the palette these drags cross
-        f.Store.Presets.RemoveAll(p => p.IsCopyToFolder || p.Id is BuiltInData.FramesToVideoId or "double-size" || p.IsShiftDatesTool);
+        f.Store.Presets.RemoveAll(p => p.IsCopyToFolder || p.Id is BuiltInData.FramesToVideoId or "double-size" || p.IsShiftDatesTool || p.IsGeotagTool);
         using var vm = ThreeSlices(f, out var shown);
         using var view = TallView(vm);
         var to = chip ? view.Center(view.Donut) : view.Center(view.Box);
@@ -2340,7 +2340,7 @@ public class ToolbarPaletteViewTests
         using var f = new PresetAvailabilityTests.Fixture();
         // "Save as it is" (#1617), "Frames to video" (#2033), "Double size" (#2143) and "Shift dates" (#2094) would add
         // chips to the palette these drags cross
-        f.Store.Presets.RemoveAll(p => p.IsCopyToFolder || p.Id is BuiltInData.FramesToVideoId or "double-size" || p.IsShiftDatesTool);
+        f.Store.Presets.RemoveAll(p => p.IsCopyToFolder || p.Id is BuiltInData.FramesToVideoId or "double-size" || p.IsShiftDatesTool || p.IsGeotagTool);
         var (page, shown, other) = TwoDonuts(f);
         using var vm = page;
         Dispatcher.UIThread.RunJobs();

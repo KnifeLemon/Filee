@@ -24,6 +24,7 @@ internal static class GallerySummaries
         [Preset.UpscaleTool] = "preset.upscale",
         [Preset.ShiftDatesTool] = "preset.shift_dates",
         [Preset.CoverArtTool] = "preset.cover_art",
+        [Preset.GeotagTool] = "preset.geotag",
     };
 
     private static readonly HashSet<string> LossyPictures = ["jpg", "webp", "avif", "heic", "jxl"];

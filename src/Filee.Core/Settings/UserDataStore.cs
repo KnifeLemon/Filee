@@ -1691,6 +1691,9 @@ internal static class SettingsMigrations
                 .ToList();
             changed |= LearnExtensions(profiles, out _, embroideryExtensions);
         }
+        // v168: "Geotag from a track" (#2094), after "Cover art" as in a new library, in the palette only.
+        if (from < 168 && presets.All(p => p.Id != BuiltInData.GeotagId))
+            changed |= AddLikeNewLibrary(presets, BuiltInData.GeotagId);
         return changed;
     }
 

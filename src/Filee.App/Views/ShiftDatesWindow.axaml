@@ -87,6 +87,23 @@
             </WrapPanel>
           </StackPanel>
 
+          <Expander Header="{DynamicResource clock.from_photo}" HorizontalAlignment="Stretch">
+            <StackPanel Spacing="4" Margin="0,4,0,0">
+              <TextBlock Classes="caption" Text="{DynamicResource clock.from_hint}" TextWrapping="Wrap" />
+              <TextBlock Classes="caption" Text="{Binding ClockPhotoTime}" TextWrapping="Wrap"
+                         IsVisible="{Binding ClockPhotoTime, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              <WrapPanel>
+                <TextBox x:Name="PhoneTimeBox" Text="{Binding PhoneTime}" Width="200" Margin="0,0,8,4"
+                         PlaceholderText="yyyy-MM-dd HH:mm:ss" AutomationProperties.Name="{DynamicResource clock.from_time}" />
+                <Button Content="{DynamicResource clock.use}" Command="{Binding UseClockFromPhotoCommand}"
+                        VerticalAlignment="Top" Margin="0,0,8,4" />
+                <TextBlock Classes="caption" Text="{Binding ClockFromText}" VerticalAlignment="Center" />
+              </WrapPanel>
+              <TextBlock Classes="caption danger" Text="{Binding ClockFromError}" TextWrapping="Wrap"
+                         IsVisible="{Binding ClockFromError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            </StackPanel>
+          </Expander>
+
           <TextBlock Classes="section" Text="{DynamicResource shift.which}" />
           <StackPanel Spacing="2">
             <CheckBox Content="{DynamicResource shift.taken}" IsChecked="{Binding ShiftDatesShown}" IsEnabled="{Binding !DatesLocked}" />

@@ -173,6 +173,7 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     private ImageEditWindow? _imageEdit;
     private UpscaleWindow? _upscaleWindow;
     private ShiftDatesWindow? _shiftDatesWindow;
+    private GeotagWindow? _geotagWindow;
     private CoverArtWindow? _coverArtWindow;
 
     internal ClipWindow? ClipWindow => _clipWindow;
@@ -186,6 +187,7 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     internal ImageEditWindow? ImageEdit => _imageEdit;
     internal UpscaleWindow? UpscaleWindow => _upscaleWindow;
     internal ShiftDatesWindow? ShiftDatesWindow => _shiftDatesWindow;
+    internal GeotagWindow? GeotagWindow => _geotagWindow;
     private readonly HashSet<SpreadsheetPrintStudioWindow> _spreadsheetStudios = [];
 
     internal IReadOnlyCollection<SpreadsheetPrintStudioWindow> SpreadsheetStudios => _spreadsheetStudios;
@@ -523,6 +525,8 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
             ShowShiftDatesWindow(files, preset);
         else if (preset.IsCoverArtTool)
             ShowCoverArtWindow(files, preset);
+        else if (preset.IsGeotagTool)
+            ShowGeotagWindow(files, preset);
         // Before the crop: the print studio and the PDF page tools have no Tool of their own, which reads as a crop
         // ("Crop PDF" is one and opens the crop overlay).
         else if (preset.Id == "tool-sheet-studio")
@@ -1069,6 +1073,29 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
             trimmer.Request();
         };
         _shiftDatesWindow = win;
+        win.Show();
+        win.Activate();
+    }
+
+    /// <summary>Opens the "Geotag from a track" window on the photos and GPX files (#2094).</summary>
+    public void ShowGeotagWindow(IReadOnlyList<string> files, Preset preset)
+    {
+        if (files.Count == 0)
+            return;
+        _geotagWindow?.Close();
+        var conversions = services.GetRequiredService<ConversionService>();
+        var vm = new GeotagViewModel(files, preset, loc, services.GetRequiredService<UserDataStore>(), new GeotagEngines(),
+            (paths, conversion) => conversions.Start(paths, conversion), services.GetService<ILogger<GeotagViewModel>>());
+        var win = new GeotagWindow { DataContext = vm };
+        vm.InstallRequested += () => ShowMain("engines");
+        PrepareWindow(win);
+        win.Closed += (_, _) =>
+        {
+            if (_geotagWindow == win)
+                _geotagWindow = null;
+            trimmer.Request();
+        };
+        _geotagWindow = win;
         win.Show();
         win.Activate();
     }

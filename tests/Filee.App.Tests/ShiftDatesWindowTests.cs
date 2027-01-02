@@ -929,4 +929,40 @@ public sealed class ShiftDatesWindowTests : IDisposable
             theme.Apply(new ThemeSettings { Mode = ThemeMode.Light }, "en");
         }
     }
+
+    [AvaloniaFact]
+    public void Clock_from_a_photo_sets_the_shift_amount()
+    {
+        TestServices.EnsureInitialized("en");
+        var exifTool = new FakeExifTool();
+        exifTool.Dates["clock.jpg"] = Taken("2026:06:14 02:33:17");
+        var (vm, _) = Create(exifTool, "clock.jpg");
+        vm.PhoneTime = "2026-06-14 09:35:30";
+
+        Assert.Equal("+7 h 2 min 13 s", vm.ClockFromText);
+        vm.UseClockFromPhotoCommand.Execute(null);
+        Assert.Equal("2026-06-14 09:35:30", vm.Rows[0].After);
+
+        vm.PhoneTime = "not a time";
+        Assert.Equal(AppHost.Get<ILocalizer>()["clock.from_invalid"], vm.ClockFromError);
+    }
+
+    [AvaloniaFact]
+    public void The_clock_from_a_photo_card_renders_for_the_visual_record()
+    {
+        TestServices.EnsureInitialized("en");
+        var exifTool = new FakeExifTool();
+        exifTool.Dates["DSC_0412.JPG"] = Taken("2026:06:14 02:33:17");
+        var (vm, _) = Create(exifTool, "DSC_0412.JPG", "DSC_0436.JPG", "DSC_0611.NEF", "IMG_2201.HEIC", "DSC_0437.MOV");
+        vm.Hours = 7;
+        vm.Minutes = 2;
+        vm.Seconds = 13;
+        vm.PhoneTime = "2026-06-14 09:35:30";
+        vm.UseClockFromPhotoCommand.Execute(null);
+        var window = new ShiftDatesWindow { DataContext = vm };
+        window.Show();
+        RenderTests.Pump();
+        RenderTests.Save(window, "issue-2094-shift-clock-en.png");
+        window.Close();
+    }
 }

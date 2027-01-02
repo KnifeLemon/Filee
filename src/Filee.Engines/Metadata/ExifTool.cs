@@ -794,7 +794,7 @@ public static partial class ExifTool
         var remaining = fields.Where(f => f.Editable && !edits.Set.ContainsKey(f.Key)
                                           && (edits.RemoveLocation && IsLocation(f) || edits.RemoveAll && !KeptByRemoveAll(f)));
         var missing = edits.Set.Where(e => e.Value.Count > 0 && (!written.TryGetValue(e.Key, out var field)
-                                                                 || (edits.ExactValues || IsIptc(e.Key) && e.Value.Any(item => !item.All(char.IsAscii))) && !SameValues(field.Items, e.Value)))
+                                                                 || (edits.ExactValues || IsIptc(e.Key) && e.Value.Any(item => !item.All(char.IsAscii))) && !SameValues(e.Key, field.Items, e.Value)))
             .Select(e => e.Key)
             .Concat(edits.Remove.Concat(byName).Concat(edits.Set.Where(e => e.Value.Count == 0).Select(e => e.Key)).Where(written.ContainsKey))
             .Concat(remaining.Select(f => f.Key))
@@ -804,10 +804,51 @@ public static partial class ExifTool
     }
 
     /// <summary>
-    /// The values read back are those written: a date as the same date ("Z" is "+00:00"), the rest as text.
+    /// The values read back are those written: a date as the same date ("Z" is "+00:00"), GPS coordinates as the same
+    /// position (ExifTool prints them as degrees, minutes and seconds), refs in either spelling, the rest as text.
     /// </summary>
-    private static bool SameValues(IReadOnlyList<string> read, IReadOnlyList<string> asked) =>
-        read.Count == asked.Count && read.Zip(asked).All(p => p.First == p.Second || DateValue.SameAs(p.First, p.Second));
+    private static bool SameValues(string key, IReadOnlyList<string> read, IReadOnlyList<string> asked) =>
+        read.Count == asked.Count && read.Zip(asked).All(p => p.First == p.Second
+            || DateValue.SameAs(p.First, p.Second)
+            || SameGps(key, p.First, p.Second));
+
+    private static bool SameGps(string key, string read, string asked)
+    {
+        if (key == "GPS:GPSLatitudeRef" || key == "GPS:GPSLongitudeRef")
+        {
+            var spelled = asked switch
+            {
+                "N" or "S" or "E" or "W" => asked.ToUpperInvariant() switch
+                {
+                    "N" => "North",
+                    "S" => "South",
+                    "E" => "East",
+                    _ => "West",
+                },
+                _ => null
+            };
+            return spelled is not null && read.Equals(spelled, StringComparison.OrdinalIgnoreCase);
+        }
+        if (key is not ("GPS:GPSLatitude" or "GPS:GPSLongitude"))
+            return false;
+        return Coordinate(read) is { } a && Coordinate(asked) is { } b && Math.Abs(Math.Abs(a) - Math.Abs(b)) < 1e-5;
+    }
+
+    /// <summary>A decimal or ExifTool's "35 deg 0' 18.00\"" coordinate, or null.</summary>
+    private static double? Coordinate(string text)
+    {
+        if (double.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var decimalDegrees))
+            return decimalDegrees;
+        var match = Dms().Match(text);
+        if (!match.Success)
+            return null;
+        double Part(string name) => double.Parse(match.Groups[name].Value, System.Globalization.CultureInfo.InvariantCulture);
+        var total = Part("d") + Part("m") / 60.0 + Part("s") / 3600.0;
+        return match.Groups["sign"].Success && match.Groups["sign"].Value == "-" ? -total : total;
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\A(?<sign>[+-])?(?<d>[0-9]+) deg (?<m>[0-9]+)' (?<s>[0-9]+(?:\.[0-9]+)?)""")]
+    private static partial System.Text.RegularExpressions.Regex Dms();
 
     /// <summary>
     /// <paramref name="key"/> ("XMP-dc:Title") when it is a group and a field name and nothing else; throws otherwise,

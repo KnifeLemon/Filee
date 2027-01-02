@@ -440,10 +440,17 @@ public sealed class Preset
     public const string CoverArtTool = "cover-art";
 
     /// <summary>
+    /// <see cref="Tool"/> of "Geotag from a track" (settings schema 168, #2094): places each photo on a GPX track by
+    /// its capture time and writes the position with ExifTool, each photo's own (<see cref="MetadataEdits.PerFile"/>).
+    /// </summary>
+    public const string GeotagTool = "geotag";
+
+    /// <summary>
     /// <see cref="PresetKind.Tool"/>: which window it opens, <see cref="CropTool"/> (or null, as saved before there
     /// were other tools), <see cref="ClipTool"/>, <see cref="ImageEditTool"/>, <see cref="HideTool"/>,
     /// <see cref="AnnotateTool"/>, <see cref="BackgroundTool"/>, <see cref="MetadataTool"/>, <see cref="UpscaleTool"/>,
-    /// <see cref="CleanTool"/>, <see cref="ShiftDatesTool"/> or <see cref="CoverArtTool"/>. A tool this version doesn't
+    /// <see cref="CleanTool"/>, <see cref="ShiftDatesTool"/>, <see cref="CoverArtTool"/> or <see cref="GeotagTool"/>.
+    /// A tool this version doesn't
     /// know (from a newer Filee) opens nothing. Ignored for other kinds.
     /// </summary>
     public string? Tool { get; set; }
@@ -498,6 +505,10 @@ public sealed class Preset
     /// <summary>True for "Cover art".</summary>
     [JsonIgnore]
     public bool IsCoverArtTool => IsTool && Tool == CoverArtTool;
+
+    /// <summary>True for "Geotag from a track".</summary>
+    [JsonIgnore]
+    public bool IsGeotagTool => IsTool && Tool == GeotagTool;
 
     /// <summary>Transient cover edit carried by one conversion job.</summary>
     [JsonIgnore]

@@ -156,6 +156,13 @@ public sealed partial class ShiftDatesViewModel : ObservableObject, IDisposable
     /// <summary>What is wrong with <see cref="FirstPhotoTime"/>, or "".</summary>
     [ObservableProperty] private string _firstPhotoError = "";
 
+    // ───────── Clock from a photo (G3) ─────────
+
+    [ObservableProperty] private string _clockPhotoTime = "";
+    [ObservableProperty] private string _phoneTime = "";
+    [ObservableProperty] private string _clockFromText = "";
+    [ObservableProperty] private string _clockFromError = "";
+
     /// <summary>The zone written, and the one Change the time zone only converts to.</summary>
     [ObservableProperty] private ShiftZone _zone;
 
@@ -417,7 +424,7 @@ public sealed partial class ShiftDatesViewModel : ObservableObject, IDisposable
     /// <paramref name="text"/> with every script's digits (as an Arabic, Persian, Hindi, Bengali, Thai or full-width
     /// keyboard types them) as 0–9.
     /// </summary>
-    private static string WesternDigits(string text) => string.Create(text.Length, text, (chars, from) =>
+    internal static string WesternDigits(string text) => string.Create(text.Length, text, (chars, from) =>
     {
         for (var i = 0; i < from.Length; i++)
             chars[i] = CharUnicodeInfo.GetDecimalDigitValue(from[i]) is var digit and >= 0 ? (char)('0' + digit) : from[i];
@@ -511,6 +518,54 @@ public sealed partial class ShiftDatesViewModel : ObservableObject, IDisposable
     /// </summary>
     private static string Isolated(string text) =>
         CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft ? $"\u2066{text}\u2069" : text;
+
+    // ───────── Clock from a photo (G3) ─────────
+
+    private TimeSpan? _clockOffsetFromPhoto;
+
+    partial void OnPhoneTimeChanged(string value) => PreviewClockFromPhoto();
+
+    /// <summary>Compares the phone's time in the reference photo with the camera's date taken.</summary>
+    public void PreviewClockFromPhoto()
+    {
+        ClockFromError = "";
+        _clockOffsetFromPhoto = null;
+        var photo = _photos.FirstOrDefault(p => p.Dates is not null);
+        if (photo?.Fields is { } fields && DateShift.TakenOf(fields) is { } taken)
+        {
+            ClockPhotoTime = Shown(taken);
+            if (DateTime.TryParseExact(WesternDigits(PhoneTime.Trim()), ShownDate, CultureInfo.InvariantCulture,
+                DateTimeStyles.None, out var phone))
+            {
+                _clockOffsetFromPhoto = Geotag.OffsetFromPhoto(fields, phone);
+                if (_clockOffsetFromPhoto is { } value)
+                {
+                    var abs = value.Duration();
+                    ClockFromText = (value < TimeSpan.Zero ? "−" : "+")
+                                    + $"{abs.Days * 24 + abs.Hours} h {abs.Minutes} min {abs.Seconds} s";
+                }
+            }
+            else if (PhoneTime.Length > 0)
+            {
+                ClockFromError = _loc["clock.from_invalid"];
+            }
+        }
+    }
+
+    [RelayCommand]
+    private void UseClockFromPhoto()
+    {
+        PreviewClockFromPhoto();
+        if (_clockOffsetFromPhoto is not { } offset)
+            return;
+        var abs = offset.Duration();
+        IsMoveBy = true;
+        SignIndex = offset < TimeSpan.Zero ? 1 : 0;
+        Days = (int)(abs.Days * 24 + abs.Hours) / 24;
+        Hours = (int)(abs.Days * 24 + abs.Hours) % 24;
+        Minutes = abs.Minutes;
+        Seconds = abs.Seconds;
+    }
 
     // ───────── Shift ─────────
 
