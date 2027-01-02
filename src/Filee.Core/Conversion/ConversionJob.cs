@@ -107,7 +107,8 @@ public sealed class ConversionJob
         // A Shapefile's .dbf, .shx, .prj, ... dropped with its .shp are part of it, not files to convert on their own;
         // multiple IFOs (and sibling VOBs/BUPs) of one VIDEO_TS folder collapse to one IFO so the disc converts once. An
         // archive target takes the files as they are, in one archive or one each, so every file chosen stays.
-        if (!preset.IsCopyToFolder)
+        // A user's program gets the exact files the user chose, including companion and disc files it may need.
+        if (!preset.IsCopyToFolder && !preset.IsRunProgram)
         {
             var nonFolders = Formats.CompanionFiles.WithoutCompanions(sources.Where(s => folderSources?.Contains(s) != true).ToList());
             if (Formats.FormatRegistry.FindById(preset.TargetFormat)?.Category != Formats.FormatCategory.Archive)

@@ -46,7 +46,8 @@ public static class BuiltInData
 
     /// <summary>Whether a preset accepts folders without converting their individual files.</summary>
     public static bool AcceptsFolders(Preset preset) => !preset.IsGroup
-        && (preset.IsCopyToFolder || SupportsFolderTarget(preset.TargetFormat));
+        && (preset.IsCopyToFolder || SupportsFolderTarget(preset.TargetFormat)
+            || preset.IsRunProgram && preset.Program.AcceptsFolders);
 
     /// <summary>The preset that makes Valve textures (.vtf).</summary>
     public const string VtfId = "to-vtf";

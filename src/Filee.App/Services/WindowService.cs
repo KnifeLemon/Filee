@@ -1805,6 +1805,13 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
     public Task<bool> ConfirmAsync(Window owner, string message, bool destructive = false) =>
         ShowMessageAsync(owner, message, destructive, withCancel: true);
 
+    /// <summary>
+    /// The "Run a program" confirmation: shows the full command a preset will run in a scrolling box, with its own
+    /// title and buttons outside the box, and asks once (issue #966). True when the user approves.
+    /// </summary>
+    public Task<bool> ConfirmProgramAsync(Window? owner, string message) =>
+        ShowProgramMessageAsync(owner, message);
+
     /// <summary>A message with only an OK button. Without a visible owner it shows on its own, centred on the screen.</summary>
     public Task MessageAsync(Window? owner, string message) => ShowMessageAsync(owner, message, destructive: false, withCancel: false);
 
@@ -1878,6 +1885,71 @@ public sealed class WindowService(ILocalizer loc, IServiceProvider services, Mem
             return await dialog.ShowDialog<bool>(owner);
 
         // From the tray or the bottom-right notice there is no window to sit on: a normal window on top instead.
+        var closed = new TaskCompletionSource();
+        dialog.Closed += (_, _) => closed.TrySetResult();
+        dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        dialog.ShowInTaskbar = true;
+        dialog.Topmost = true;
+        dialog.Show();
+        dialog.Activate();
+        await closed.Task;
+        return answer;
+    }
+
+    /// <summary>The program confirmation: the command is in its own scrolling box so a long template never pushes the
+    /// buttons off screen, and its wording stays fully readable (issue #966 review).</summary>
+    private async Task<bool> ShowProgramMessageAsync(Window? owner, string message)
+    {
+        var dialog = new Window
+        {
+            Title = loc["confirm.program_title"],
+            Width = 560,
+            MaxHeight = 620,
+            SizeToContent = SizeToContent.Height,
+            CanResize = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            ShowInTaskbar = false,
+        };
+        PrepareWindow(dialog);
+        Motion.Track(dialog);
+        var yes = new Button { Content = loc["confirm.program_ok"], IsDefault = true };
+        yes.Classes.Add("accent");
+        var no = new Button { Content = loc["confirm.program_cancel"], IsCancel = true };
+        var answer = false;
+        yes.Click += (_, _) => { answer = true; dialog.Close(true); };
+        no.Click += (_, _) => dialog.Close(false);
+        dialog.Content = new StackPanel
+        {
+            Margin = new Thickness(22),
+            Spacing = 18,
+            Children =
+            {
+                new TextBlock { Text = loc["confirm.program_title"], Classes = { "h2" } },
+                new ScrollViewer
+                {
+                    MaxHeight = 320,
+                    HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
+                    Content = new Avalonia.Controls.TextBox
+                    {
+                        Text = message,
+                        IsReadOnly = true,
+                        TextWrapping = TextWrapping.Wrap,
+                        AcceptsReturn = true,
+                    },
+                },
+                new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    Spacing = 8,
+                    Children = { no, yes },
+                },
+            },
+        };
+        UiZoom.Track(dialog);
+        if (owner is { IsVisible: true })
+            return await dialog.ShowDialog<bool>(owner);
+
         var closed = new TaskCompletionSource();
         dialog.Closed += (_, _) => closed.TrySetResult();
         dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;

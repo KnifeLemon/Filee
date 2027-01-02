@@ -146,6 +146,10 @@ To undo it, remove the entries in Windows Security → App & browser control →
   See [FFmpeg encoding settings](docs/ENGINES.md#ffmpeg).
 - **A preset gallery**: *Settings → Presets → Preset gallery* installs presets other people shared on [filee.sh/presets](https://filee.sh/presets), next to yours.
   *Export for the gallery…* shares your own.
+- **Your own actions**: make a *Run a program* preset in *Settings → Donut toolbar* to run a program or script you chose on the dropped files or folders (once per file, or once with all files).
+  Choose its full path, arguments with placeholders (`{input}`, `{inputs}`, `{name}`, `{ext}`, `{dir}`, `{output}`, `{outputDir}`), accepted formats (including `folder`) and output extension.
+  Nothing goes through a shell; Filee shows the full command and asks for approval once before an imported or edited preset runs, and never runs such presets in watch folders.
+  See [Run a program](docs/ENGINES.md#run-a-program).
 - **Two sides to every donut**: press <kbd>Tab</kbd> or turn the mouse wheel while it is open to flip it over to less common formats and tools.
 - **Crop before converting**: the Crop slice opens pictures one by one.
   Drag the frame, pick a ratio or a circle, and only that part is saved.
@@ -211,8 +215,12 @@ The `filee` command uses the same engines and presets as the app (Setup or `inst
 ```
 filee convert photo.heic --to jpg
 filee convert *.png --to webp --quality 80 -o converted
+filee convert D:\project --recursive --preset merge-pdf --sort name -o out
 filee watch D:\Inbox --to pdf --move-originals
 ```
+
+A folder converted with `--recursive --preset merge-pdf --sort name` becomes one PDF in Explorer's order with one paper size and a bookmark per source file (both optional in the PDF preset).
+A *Run a program* preset also works through `filee convert --preset <name>` once you have approved it in the app; `filee watch` refuses it.
 
 Every command and option: [filee.sh/cli](https://filee.sh/cli/) or `filee help`.
 

@@ -80,6 +80,12 @@ public sealed class ConversionService
     /// <summary>Raised (UI thread) when a job the user started finished: any job but a watched folder's.</summary>
     public event EventHandler? UserJobFinished;
 
+    /// <summary>
+    /// Why the last <see cref="Start"/> ran nothing, when the user should be told: a program preset that is not
+    /// confirmed on this computer would otherwise close the donut in silence (#966).
+    /// </summary>
+    public string? LastRefusalText { get; private set; }
+
     /// <summary>Starts converting files with a preset.</summary>
     /// <param name="files">Source files.</param>
     /// <param name="preset">Preset to apply.</param>
@@ -96,8 +102,19 @@ public sealed class ConversionService
     public JobViewModel? Start(IReadOnlyList<string> files, Preset preset, bool showInToast = true, WebDrop? web = null,
         bool toClipboard = false, bool recoverable = true)
     {
+        LastRefusalText = null;
         if (files.Count == 0 || preset.IsGroup || preset.IsTool && !preset.IsCopyToFolder || preset.IsCopyToFolder && preset.Output.AskEveryTime)
         {
+            web?.Dispose();
+            return null;
+        }
+        // A "Run a program" preset that arrived by import (or whose command changed since) never runs until its full
+        // command was shown and approved on this computer (the donut asks; anything else that reaches here fails shut).
+        if (preset.IsRunProgram && !ProgramConfirmed(preset))
+        {
+            _log?.LogInformation("Run a program preset {Preset} is not confirmed on this computer; it does not run", preset.Id);
+            LastRefusalText = ProgramExecutableRefusalText(preset) is { } badProgram
+                ? _loc[badProgram] : _loc["error.program_not_confirmed"];
             web?.Dispose();
             return null;
         }
@@ -281,6 +298,46 @@ public sealed class ConversionService
 
     /// <summary>True when a source file (or folder) is still where it was.</summary>
     public static bool Exists(string path) => File.Exists(path) || Directory.Exists(path);
+
+    // ───────── "Run a program" (issue #966) ─────────
+
+    /// <summary>What is wrong with a program preset's path, when it can't be shown for approval at all.</summary>
+    public string? ProgramExecutableRefusalText(Preset preset) =>
+        preset.IsRunProgram && !ProgramTool.IsUsableExecutable(preset.Program.Executable)
+            ? _loc["error.program_not_absolute"] : null;
+
+    /// <summary>The command a "Run a program" preset runs for <paramref name="files"/>, with the placeholders expanded
+    /// (except {output} and {outputDir}, which stay visible): what the confirmation dialog and the editor preview display.</summary>
+    public static string ProgramCommand(Preset preset, IReadOnlyList<string> files)
+    {
+        var executable = preset.Program.Executable.Trim();
+        var args = ProgramTool.PreviewArguments(preset.Program.Arguments, files);
+        var parts = new[] { executable.Contains(' ') ? $"\"{executable}\"" : executable }
+            .Concat(args.Select(a => a.Contains(' ') ? $"\"{a}\"" : a));
+        return string.Join(" ", parts);
+    }
+
+    /// <summary>
+    /// The confirmation dialog's text: what will run, for the files being dropped. A big run's file list is cut to
+    /// the first five paths, with a line counting the rest; the command template itself is never cut (issue #966).
+    /// </summary>
+    public string ProgramConfirmText(Preset preset, IReadOnlyList<string> files)
+    {
+        var command = ProgramCommand(preset, files.Count > 5 ? [.. files.Take(5)] : files);
+        if (files.Count > 5)
+            command += "\n" + _loc.Format("confirm.program_more", files.Count - 5);
+        return _loc.Format("confirm.program_text", command);
+    }
+
+    /// <summary>True when this preset's exact program, template and mode were approved on this computer.</summary>
+    public bool ProgramConfirmed(Preset preset) => ProgramTool.IsConfirmed(_store.Settings, preset);
+
+    /// <summary>Records that the user approved this preset's current command, on this computer.</summary>
+    public void ConfirmProgram(Preset preset)
+    {
+        ProgramTool.MarkConfirmed(_store.Settings, preset);
+        _store.SaveSettings();
+    }
 
     private void RetryFailed(JobViewModel vm)
     {

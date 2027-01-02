@@ -158,6 +158,19 @@ public sealed class PresetAvailability
         Func<RoutePlanner> installedPlanner, Func<Func<RoutePlanner, bool>, EnginePackageState?> packageEnabling,
         IReadOnlyList<string>? filePaths = null, IReadOnlySet<string>? folders = null)
     {
+        if (preset.IsRunProgram)
+        {
+            // The program decides what it can read, limited by ProgramOptions.Accepts (with "folder" as a choice).
+            // A dropped folder counts as the Folder format, so accepting folders makes the slice usable for it (#966).
+            if (filePaths is { Count: > 0 })
+                return ProgramTool.SelectSources(preset, filePaths).Count > 0
+                    ? new(PresetUse.Usable, null) : new(PresetUse.Unusable, _loc["error.unsupported_source"]);
+            if (formats.Count == 0
+                || preset.Program.AcceptsEverything && formats.Any(f => f.Id != FormatRegistry.Folder)
+                || formats.Any(f => preset.Program.Accepts.Contains(f.Id, StringComparer.OrdinalIgnoreCase)))
+                return new(PresetUse.Usable, null);
+            return new(PresetUse.Unusable, _loc["error.unsupported_source"]);
+        }
         if (preset.IsCopyToFolder)
             return new(PresetUse.Usable, null);
         // A custom upscaling model (#1869) that isn't added on this computer, or whose files are gone.

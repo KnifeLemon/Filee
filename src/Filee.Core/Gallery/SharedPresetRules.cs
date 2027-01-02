@@ -73,10 +73,12 @@ internal static class SharedPresetRules
 
     /// <summary>
     /// The kinds of preset that may be shared: every kind there is. Copy to folder comes without its folder (the
-    /// installer chooses one); a warning says so.
+    /// installer chooses one); a program preset is never run until its full command was approved on this computer
+    /// (issue #966), and both carry a warning.
     /// </summary>
     public static readonly IReadOnlyList<string> Kinds =
-        [nameof(PresetKind.Convert), nameof(PresetKind.Group), nameof(PresetKind.Tool), nameof(PresetKind.CopyToFolder)];
+        [nameof(PresetKind.Convert), nameof(PresetKind.Group), nameof(PresetKind.Tool), nameof(PresetKind.CopyToFolder),
+            nameof(PresetKind.RunProgram)];
 
     /// <summary>
     /// The tools that may be shared (<see cref="Preset.Tool"/>; null is the crop): every tool there is. A tool that runs
@@ -393,6 +395,15 @@ internal static class SharedPresetRules
             ("targetLanguage", new StringRule(16, SharedText.LanguageCode)),
             ("sourceLanguage", new StringRule(16, SharedText.LanguageCode)),
             ("model", new StringRule(100, SharedText.OllamaModel) { Nullable = true }))),
+        ("program", Obj(
+            // An empty program is written on every ordinary preset; only a RunProgram preset needs a real path.
+            ("executable", new StringRule(500, e => e.Length == 0 || ProgramTool.IsUsableExecutable(e)
+                ? null : "is not a full path to a program")),
+            ("arguments", new StringRule(4000, a => ProgramTool.InputsAlone(a)
+                ? null : "{inputs} must stand alone as an argument")),
+            ("allFiles", Flag),
+            ("timeoutSeconds", new IntRule(0, 86_400)),
+            ("accepts", new ListRule(new StringRule(32, a => ProgramTool.NormalizeAccept(a) is null ? "is not a format Filee knows" : null), 64)))),
         ("upscale", Obj(
             ("enabled", Flag),
             ("model", new StringRule(80, SharedText.ModelId) { Nullable = true }),

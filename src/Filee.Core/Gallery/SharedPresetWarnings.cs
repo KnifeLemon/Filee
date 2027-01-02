@@ -16,6 +16,7 @@ public static class SharedPresetWarnings
     /// <summary>Every warning code, with its severity and what it means, most serious first.</summary>
     public static readonly IReadOnlyList<(string Code, string Severity, string Message)> All =
     [
+        ("runs_program", High, "Runs a program on your computer. Filee shows its full command and asks for your approval once before it runs."),
         ("replaces_original", High, "Replaces the original files: the result takes their place and the originals go to the Recycle Bin / Trash."),
         ("trashes_original", High, "Moves the original files to the Recycle Bin / Trash once their result in another format is complete."),
         ("moves_original", High, "Moves the original files into a folder instead of copying them."),
@@ -50,6 +51,8 @@ public static class SharedPresetWarnings
     {
         if (preset.IsGroup)
             yield break;
+        if (preset.IsRunProgram)
+            yield return "runs_program";
         var output = preset.Output;
         if (output.ReplaceOriginal)
             yield return "replaces_original";

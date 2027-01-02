@@ -139,6 +139,15 @@ public static class SharedBundleCheck
                 if (preset.TargetFormat != Preset.CopyTarget)
                     result.Add("preset.target_unknown", FileName, at + ".targetFormat", $"Copy to folder's target is \"{Preset.CopyTarget}\"");
             }
+            else if (preset.IsRunProgram)
+            {
+                if (!ProgramTool.IsUsableExecutable(preset.Program.Executable))
+                    result.Add("preset.program_executable", FileName, at + ".program.executable", "needs the full path to a program");
+                if (!ProgramTool.IsValidOutputExtension(preset.TargetFormat))
+                    result.Add("preset.target_unknown", FileName, at + ".targetFormat", "is not an output extension of letters and digits");
+                if (preset.Program.Accepts.Any(a => ProgramTool.NormalizeAccept(a) is null))
+                    result.Add("preset.program_accepts_unknown", FileName, at + ".program.accepts", "names a format Filee doesn't know");
+            }
             else if (preset.TargetFormat != BuiltInData.SameAsSource
                      && (FormatRegistry.FindById(preset.TargetFormat) is null || preset.TargetFormat == Preset.CopyTarget))
             {
@@ -186,6 +195,8 @@ public static class SharedBundleCheck
             kinds.Add("convert");
         if (bundle.Presets.Any(p => p.IsTool))
             kinds.Add("tool");
+        if (bundle.Presets.Any(p => p.IsRunProgram))
+            kinds.Add("program");
         if (bundle.Profiles.Count > 0)
             kinds.Add("toolbar");
         var from = bundle.Profiles.SelectMany(p => p.Extensions)

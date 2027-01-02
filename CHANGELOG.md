@@ -87,6 +87,7 @@ en: Embroidery designs convert between 52 machine formats, with six popular form
 en: The shortcut for selected files works in other file managers such as RustyFiles and Total Commander (Windows, turn it on in Settings)
 en: Phone HDR videos keep their colours as H.264, GIF or WebP, if your FFmpeg has zscale. Existing presets do this too; video presets have a choice under Video colour
 en: Cover art changes or removes the cover picture of MP3, M4A and FLAC songs without touching tags, lyrics, chapters or the sound
+en: Make your own "Run a program" presets to run a local program on files or folders, with placeholders, no shell, and an approval dialog before an imported command runs
 zh: 在资源管理器中按 Ctrl + Alt + Space 打开圆环时，不再漏掉一个选中的文件
 zh: 历史记录无法保存后，后续转换不再一直等待
 zh: Photoshop 保存的分层 TIFF 会转换成一张图片，不再每个图层一张
@@ -187,6 +188,16 @@ zh: 封面工具可更换或移除 MP3、M4A 和 FLAC 歌曲的封面图片，�
   convert to MP3, WAV, M4A and other audio.
 
 ### New tools and features
+
+- **Run a program** (#966, #465). Make your own action in *Settings → Donut toolbar → New → Run a program*: pick an
+  executable, argument placeholders (`{input}`, `{inputs}`, `{name}`, `{ext}`, `{dir}`, `{output}`, `{outputDir}`),
+  accepted formats (including `folder`) and an output extension. Run once per file or once with all files; a dropped
+  folder can go straight to your program as its path, so you control recursion. The program starts directly with no
+  shell, under Filee's timeout, cancellation and output rules; files it writes at `{output}` or in `{outputDir}` become
+  the results. Nothing ships with such a preset and none is downloaded. An imported or edited program preset never runs
+  until its full command has been shown and approved once on your computer, and watch folders refuse it. For the built-in
+  folder → one PDF flow, `filee convert <folder> --recursive --preset merge-pdf --sort name` merges in Explorer's order
+  with one paper size and a bookmark per source file.
 
 - **The update shows its progress inside the main window** (by @adnan-bhaldar), as a card instead of a window of its
   own.

@@ -236,7 +236,7 @@ public sealed partial class JobQueue
         // multiple outputs or derived sources and need their own eligibility rules.
         var output = preset.Output;
         return preset.TargetFormat is "jpg" or "png" or "webp" or "bmp" &&
-               !preset.IsCopyToFolder && !preset.IsTool && !preset.IsGroup && !preset.JoinsImages && !preset.StacksBands &&
+               !preset.IsCopyToFolder && !preset.IsRunProgram && !preset.IsTool && !preset.IsGroup && !preset.JoinsImages && !preset.StacksBands &&
                !preset.Upscale.Enabled && !preset.EditsMetadata && !preset.Translate.Enabled &&
                !preset.Image.HasFrame && !preset.Image.HasAnnotations && !preset.Image.HidesAreas && !preset.Image.AddsBackdrop &&
                string.IsNullOrEmpty(preset.Pdf.Password) && !preset.Pdf.PasswordLeftOut &&

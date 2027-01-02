@@ -3523,3 +3523,38 @@ Filee upscales and restores images locally using an offline AI super-resolution 
   - **Settings → Engines**: "Upscayl (AI image upscaler)" engine package provides the local `upscayl-bin` binary, with models downloaded on demand with live progress and uninstall support in the Upscale dialog.
 - **Tile size**: Leaving tile size on **Automatic** lets `upscayl-bin` pick on its own (no `-t` flag); choosing a smaller tile size (512 down to 32 px) passes `-t` so large images use less GPU memory at the cost of speed. If the GPU runs out of memory during upscaling, Filee reports a graphics-memory error and suggests a smaller tile size or a lighter model instead of showing the upscaler's raw crash output.
 - **Supported formats**: PNG, JPG, WEBP, ICO, AVIF, BMP, and TIFF.
+
+
+## Run a program
+
+A **Run a program** preset (#966) is a preset you create yourself in *Settings → Donut toolbar → New → Run a program*.
+It is not an engine in the converter catalog: the job queue starts your program directly, with no shell, and applies
+Filee's normal output allocation, conflict naming, timeout, cancellation and history to the run. Nothing ships with such
+a preset and Filee never downloads one.
+
+- **Program**: the full path to an executable, picked with *Browse* (relative paths and `C:calc.exe` are refused).
+  `ProcessRunner` starts it with `UseShellExecute = false`, one `ArgumentList` entry per argument, and working directory
+  set to the program's own folder. To use a shell, choose `cmd` / `sh` as the program yourself.
+- **Arguments**: placeholders expand in one pass, inside one argument, and are never split:
+  `{input}`, `{inputs}`, `{name}`, `{ext}`, `{dir}` (from the first input), `{output}` (the path Filee allocated) and
+  `{outputDir}`. `{inputs}` is the only placeholder that becomes several arguments, one per path, and only when it
+  stands alone as an argument (`--files={inputs}` is refused in the editor and in the queue).
+- **Modes**: *Run once per file* uses `{input}`; *Run once with all files* uses `{inputs}` in `FileSorter` name order,
+  folders together — the same order as `filee convert --sort name`. All-files mode also checks Windows' 32,767-character
+  command-line limit before starting, and suggests passing a folder instead of many paths.
+- **Accepted formats**: a comma-separated list of format ids or extensions (`xlsx, docx, folder`). Empty accepts any
+  file. Including `folder` passes a dropped folder's path itself so your program walks it; otherwise folders are
+  expanded as for other presets. The donut, the CLI and the queue all filter by this list.
+- **Output**: the file written at `{output}` if the program actually created or changed it, otherwise new files found
+  under `{outputDir}` (including sub folders the program made; symbolic links are skipped). With one input that produced
+  several files, all of them become the job's results. Exit code 0 with no new file fails with *no output*; a non-zero
+  exit code puts stderr (up to 500 characters) in the error detail and toast. The Mark of the Web of the sources is
+  passed on to the results. `--keep-dates`, `--zip`, *Replace the original* and *Keep dates* do not apply to this kind.
+- **Safety**: the full command is always visible in the editor. A preset that arrived by import (a shared bundle
+  replaces presets by id), or whose program, arguments or mode changed since, never runs until its full command has
+  been shown and approved once on that computer; approval is a SHA-256 hash of program path + argument template + mode
+  stored in `settings.json` (`ConfirmedPrograms`). Program file contents are not part of the hash. Watch folders and
+  `filee watch` refuse this preset kind (no one is there to approve a command), and shared presets of this kind carry a
+  high-severity `runs_program` warning in the gallery.
+- **CLI**: `filee convert <files> --preset <name>` runs an approved preset; an unapproved one is refused with a pointer
+  to approve it from the toolbar. A folder accepted by the preset is passed as its path instead of being expanded.

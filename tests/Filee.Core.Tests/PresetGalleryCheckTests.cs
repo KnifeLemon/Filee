@@ -39,6 +39,66 @@ public sealed class PresetGalleryCheckTests
         Assert.Equal(64, derived.Sha256.Length);
     }
 
+    [Fact]
+    public void A_shared_run_program_preset_carries_a_high_warning_and_needs_the_new_filee()
+    {
+        var program = new Preset
+        {
+            Id = "program",
+            Name = "My tool",
+            Kind = PresetKind.RunProgram,
+            TargetFormat = "pdf",
+            Program = new ProgramOptions
+            {
+                Executable = OperatingSystem.IsWindows() ? @"C:\Tools\convert.exe" : "/opt/convert",
+                Arguments = "{inputs} -o {output}",
+                AllFiles = true,
+                TimeoutSeconds = 120,
+                Accepts = ["xlsx", "folder"],
+            },
+        };
+        var result = Check(GalleryFiles.Bundle(program));
+
+        // On Windows every absolute program path names a drive, which the gallery's no-personal-paths rule refuses:
+        // a program preset is chosen on the recipient's own computer, never shipped with someone else's path.
+        if (OperatingSystem.IsWindows())
+            AssertFails(GalleryFiles.Bundle(program), "text.personal_path", "presets[0].program.executable");
+        else
+            Assert.True(result.Ok, string.Join("\n", result.Errors));
+        Assert.Contains("runs_program", SharedPresetWarnings.Codes(program));
+        Assert.Equal(SharedPresetWarnings.High, SharedPresetWarnings.SeverityOf("runs_program"));
+
+        using var exported = System.Text.Json.JsonDocument.Parse(GalleryFiles.Bundle(program));
+        Assert.Equal(SharedPresetVersions.Next, SharedPresetVersions.OfFields(exported.RootElement).ToString(3));
+        if (!OperatingSystem.IsWindows())
+        {
+            var derived = Assert.IsType<PresetCheckDerived>(result.Derived);
+            Assert.Contains("program", derived.Kinds);
+            Assert.Equal(["runs_program"], derived.Warnings.Select(w => w.Code));
+        }
+    }
+
+    [Fact]
+    public void A_shared_program_preset_cannot_smuggle_a_bad_command_or_extension()
+    {
+        var program = new Preset
+        {
+            Id = "program",
+            Name = "My tool",
+            Kind = PresetKind.RunProgram,
+            TargetFormat = "txt",
+            Program = new ProgramOptions { Executable = "", Arguments = "{inputs}" },
+        };
+        var glued = GalleryFiles.With(p => p["program"]!["arguments"] = "--files={inputs}", program);
+        AssertFails(glued, "field.value", "presets[0].program.arguments");
+
+        var badExt = GalleryFiles.With(p => p["targetFormat"] = "..\\evil", program);
+        AssertFails(badExt, "field.value", "presets[0].targetFormat");
+
+        var badAccept = GalleryFiles.With(p => p["program"]!["accepts"] = JsonNode.Parse("[\"not-a-format\"]"), program);
+        AssertFails(badAccept, "field.value", "presets[0].program.accepts");
+    }
+
     [Theory]
     [InlineData("odd", true)]
     [InlineData("1-10 reverse", true)]
@@ -142,7 +202,7 @@ public sealed class PresetGalleryCheckTests
             TargetFormat = "docx",
             Translate = { Enabled = true, Model = "llama3.1:8b" },
         }));
-        Assert.Equal(["high", "high", "high", "medium", "medium", "medium", "medium", "medium", "info", "info"], SharedPresetWarnings.All.Select(w => w.Severity));
+        Assert.Equal(["high", "high", "high", "high", "medium", "medium", "medium", "medium", "medium", "info", "info"], SharedPresetWarnings.All.Select(w => w.Severity));
     }
 
     [Theory]
@@ -341,7 +401,7 @@ public sealed class PresetGalleryCheckTests
     [InlineData("media.cropPosition", "\"middle\"", "field.value")]
     [InlineData("media.cropPosition", "\"x=0\"", "field.value")]
     [InlineData("translate.targetLanguage", "\"en; drop\"", "field.value")]
-    [InlineData("kind", "\"RunProgram\"", "field.value")]
+    [InlineData("kind", "\"Teleport\"", "field.value")]
     [InlineData("translate.model", "\"http://evil.example/m\"", "text.url")]
     [InlineData("image.hiddenAreas", "[{\"x\":2}]", "field.range")]
     [InlineData("image", "null", "field.type")]
