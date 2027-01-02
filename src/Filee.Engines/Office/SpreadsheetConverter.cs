@@ -12,7 +12,7 @@ namespace Filee.Engines.Office;
 /// <summary>Converts between spreadsheet formats in-process.</summary>
 public sealed class SpreadsheetConverter : IConverter
 {
-    private static readonly string[] Sources = ["xlsx", "xlsm", "xltx", "xls", "xlt", "xlsb", "ods", "csv", "tsv", "omv"];
+    private static readonly string[] Sources = ["xlsx", "xlsm", "xltx", "xls", "xlt", "xlsb", "ods", "csv", "tsv", "omv", "nc"];
     private static readonly string[] Targets = ["xlsx", "ods", "csv", "tsv"];
 
     public string Id => "spreadsheet";
@@ -84,6 +84,7 @@ public sealed class SpreadsheetConverter : IConverter
         "csv" => CsvFormat.Read(path),
         "tsv" => CsvFormat.ReadTsv(path),
         "omv" => OmvReader.Read(path, cancellationToken),
+        "nc" => NetCdf.NetCdfWorkbook.Read(path),
         _ => XlsxReader.Read(path),
     };
 

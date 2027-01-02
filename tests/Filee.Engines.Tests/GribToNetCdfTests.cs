@@ -927,8 +927,45 @@ public class GribToNetCdfTests(EngineFixture fx) : IClassFixture<EngineFixture>
         Assert.Equal(FormatCategory.Data, FormatRegistry.Get("grib").Category);
         Assert.False(FormatRegistry.Get("grib").Writable);
         Assert.True(FormatRegistry.Get("nc").Writable);
-        Assert.False(FormatRegistry.Get("nc").Readable);
+        Assert.True(FormatRegistry.Get("nc").Readable);
         var catalog = fx.Catalog;
         Assert.NotNull(catalog.CreatePlanner().Plan("grib", "nc"));
+        Assert.NotNull(catalog.CreatePlanner().Plan("nc", "csv"));
+        Assert.NotNull(catalog.CreatePlanner().Plan("nc", "xlsx"));
+        Assert.NotNull(catalog.CreatePlanner().Plan("nc", "json"));
+        Assert.NotNull(catalog.CreatePlanner().Plan("nc", "yaml"));
+    }
+
+    [Fact]
+    public async Task Written_netcdf_reads_back_to_json_csv_and_xlsx()
+    {
+        var folder = Directory.CreateTempSubdirectory("filee-nc-readback-");
+        try
+        {
+            var ncPath = Path.Combine(folder.FullName, "era5.nc");
+            File.WriteAllBytes(ncPath, await ConvertAsync(Message()));
+            var jsonJob = await fx.ConvertAsync([ncPath], new Preset { TargetFormat = "json" });
+            Assert.True(jsonJob.State == JobState.Completed, string.Join("; ", jsonJob.Files.Select(f => f.ErrorDetail)));
+            using (var json = System.Text.Json.JsonDocument.Parse(await File.ReadAllTextAsync(jsonJob.Outputs.Single(), TestContext.Current.CancellationToken)))
+            {
+                var root = json.RootElement;
+                Assert.Equal("NetCDF-3 classic (CDF-1)", root.GetProperty("format").GetString());
+                Assert.Equal("CF-1.8", root.GetProperty("attributes").GetProperty("Conventions").GetString());
+                Assert.Equal("K", root.GetProperty("variables").GetProperty("t_500Pa").GetProperty("attributes").GetProperty("units").GetString());
+                Assert.Equal(250, root.GetProperty("variables").GetProperty("t_500Pa").GetProperty("data")[0][0].GetDouble());
+            }
+            var csvJob = await fx.ConvertAsync([ncPath], new Preset { TargetFormat = "csv" });
+            Assert.True(csvJob.State == JobState.Completed, string.Join("; ", csvJob.Files.Select(f => f.ErrorDetail)));
+            Assert.True(csvJob.Outputs.Count() >= 3);
+            Assert.Contains(csvJob.Outputs, path => (Path.GetFileName(path) ?? "").Contains("t_500Pa", StringComparison.OrdinalIgnoreCase));
+            var xlsxJob = await fx.ConvertAsync([ncPath], new Preset { TargetFormat = "xlsx" });
+            Assert.True(xlsxJob.State == JobState.Completed, string.Join("; ", xlsxJob.Files.Select(f => f.ErrorDetail)));
+            using var zip = System.IO.Compression.ZipFile.OpenRead(xlsxJob.Outputs.Single());
+            Assert.Contains(zip.Entries, e => e.FullName == "xl/worksheets/sheet1.xml");
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
     }
 }
