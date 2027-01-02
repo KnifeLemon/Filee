@@ -128,6 +128,7 @@
   "download.badge_files": "{0} · {1} of {2} files",
 
   "error.unsupported_source": "This file type isn't supported",
+  "error.pdf_needs_pages": "No PDF has more than one page",
   "error.empty_file": "The file is empty (0 bytes). A file made with “New” in the right-click menu stays empty until you open it in its app and save it",
   "error.no_audio": "The file has no sound track",
   "error.p7m_unreadable": "This isn't a signed .p7m file Filee can open, or it is damaged",

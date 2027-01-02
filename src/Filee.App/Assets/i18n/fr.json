@@ -128,6 +128,7 @@
   "download.badge_files": "{0} · {1} sur {2} fichiers",
 
   "error.unsupported_source": "Ce type de fichier n'est pas pris en charge",
+  "error.pdf_needs_pages": "No PDF has more than one page",
   "error.empty_file": "Le fichier est vide (0 octet). Un fichier créé avec « Nouveau » dans le menu contextuel reste vide tant que vous ne l'avez pas ouvert et enregistré dans son application",
   "error.no_audio": "Le fichier n'a pas de piste son",
   "error.p7m_unreadable": "Ce n'est pas un fichier signé .p7m que Filee peut ouvrir, ou il est endommagé",

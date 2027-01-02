@@ -122,6 +122,7 @@
   "download.badge": "{0}/ث · {1}",
   "download.badge_files": "{0} · {1} من أصل {2} من الملفات",
   "error.unsupported_source": "نوع الملف هذا غير مدعوم",
+  "error.pdf_needs_pages": "No PDF has more than one page",
   "error.empty_file": "الملف فارغ (0 بايت). يبقى الملف المُنشأ باستخدام «جديد» من قائمة النقر بالزر الأيمن فارغًا حتى تفتحه في تطبيقه وتحفظه",
   "error.no_audio": "لا يحتوي الملف على مسار صوتي",
   "error.p7m_unreadable": "هذا ليس ملفًا موقّعًا (.p7m) يستطيع Filee فتحه، أو أنه تالف",

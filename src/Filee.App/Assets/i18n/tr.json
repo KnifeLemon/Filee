@@ -122,6 +122,7 @@
   "download.badge": "{0}/sn · {1}",
   "download.badge_files": "{0} · {2} dosyadan {1}",
   "error.unsupported_source": "Bu dosya türü desteklenmiyor",
+  "error.pdf_needs_pages": "No PDF has more than one page",
   "error.empty_file": "Dosya boş (0 bayt). Sağ tık menüsündeki “Yeni” ile oluşturulan dosya, uygulamasında açıp kaydedene kadar boş kalır",
   "error.no_audio": "Dosyada ses parçası yok",
   "error.p7m_unreadable": "Bu, Filee'nin açabileceği imzalı bir .p7m dosyası değil ya da dosya bozuk",

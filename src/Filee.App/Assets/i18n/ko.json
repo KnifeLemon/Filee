@@ -128,6 +128,7 @@
   "download.badge_files": "{0} · {2}개 중 {1}번째",
 
   "error.unsupported_source": "지원하지 않는 파일 형식이에요",
+  "error.pdf_needs_pages": "No PDF has more than one page",
   "error.empty_file": "빈 파일이에요(0바이트). 우클릭 메뉴의 “새로 만들기”로 만든 파일은 앱에서 열어 저장해야 내용이 생겨요",
   "error.no_audio": "파일에 소리 트랙이 없어요",
   "error.p7m_unreadable": "Filee가 열 수 있는 서명 파일(.p7m)이 아니거나 손상됐어요",

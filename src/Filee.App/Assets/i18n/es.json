@@ -122,6 +122,7 @@
   "download.badge": "{0}/s · {1}",
   "download.badge_files": "{0} · {1} de {2} archivos",
   "error.unsupported_source": "Este tipo de archivo no es compatible",
+  "error.pdf_needs_pages": "No PDF has more than one page",
   "error.empty_file": "El archivo está vacío (0 bytes). Un archivo creado con «Nuevo» en el menú contextual sigue vacío hasta que lo abres en su aplicación y lo guardas",
   "error.no_audio": "El archivo no tiene pista de sonido",
   "error.p7m_unreadable": "No es un archivo firmado .p7m que Filee pueda abrir, o está dañado",

@@ -121,6 +121,7 @@
 "download.badge": "{0}/s · {1}",
 "download.badge_files": "{0} · {1} di {2} file",
 "error.unsupported_source": "Questo tipo di file non è supportato",
+"error.pdf_needs_pages": "No PDF has more than one page",
 "error.empty_file": "Il file è vuoto (0 byte). Un file creato con “Nuovo” nel menu del clic destro resta vuoto finché non lo apri nella sua app e lo salvi",
 "error.no_audio": "Il file non ha una traccia audio",
 "error.p7m_unreadable": "Non è un file firmato .p7m che Filee riesce ad aprire, oppure è danneggiato",

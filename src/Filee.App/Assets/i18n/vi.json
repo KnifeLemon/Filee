@@ -128,6 +128,7 @@
   "download.badge_files": "{0} · {1}/{2} tệp",
 
   "error.unsupported_source": "Loại tệp này không được hỗ trợ",
+  "error.pdf_needs_pages": "No PDF has more than one page",
   "error.empty_file": "Tệp trống (0 byte). Tệp tạo bằng “Mới” trong menu chuột phải sẽ trống cho đến khi bạn mở nó trong ứng dụng tương ứng và lưu lại",
   "error.no_audio": "Tệp không có rãnh âm thanh",
   "error.p7m_unreadable": "Đây không phải tệp .p7m đã ký mà Filee mở được, hoặc tệp bị hỏng",

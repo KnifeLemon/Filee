@@ -128,6 +128,7 @@
   "download.badge_files": "{0} · 第 {1}/{2} 个文件",
 
   "error.unsupported_source": "不支持此文件类型",
+  "error.pdf_needs_pages": "No PDF has more than one page",
   "error.empty_file": "文件是空的（0 字节）。用右键菜单“新建”创建的文件，要在对应的应用中打开并保存后才有内容",
   "error.no_audio": "文件没有音轨",
   "error.p7m_unreadable": "这不是 Filee 能打开的已签名 .p7m 文件，或文件已损坏",

@@ -122,6 +122,7 @@
   "download.badge": "{0}/秒 · {1}",
   "download.badge_files": "{0} · {2}件中{1}件目",
   "error.unsupported_source": "このファイル形式には対応していません",
+  "error.pdf_needs_pages": "No PDF has more than one page",
   "error.empty_file": "ファイルが空です（0バイト）。右クリックメニューの「新規作成」で作ったファイルは、対応アプリで開いて保存するまで空のままです",
   "error.no_audio": "ファイルに音声トラックがありません",
   "error.p7m_unreadable": "Filee で開ける署名付きファイル（.p7m）ではないか、ファイルが壊れています",

@@ -122,6 +122,7 @@
   "download.badge": "{0}/วินาที · {1}",
   "download.badge_files": "{0} · {1} จาก {2} ไฟล์",
   "error.unsupported_source": "ไม่รองรับไฟล์ประเภทนี้",
+  "error.pdf_needs_pages": "No PDF has more than one page",
   "error.empty_file": "ไฟล์ว่างเปล่า (0 ไบต์) ไฟล์ที่สร้างขึ้นจากเมนูคลิกขวา 'สร้างใหม่' จะว่างเปล่าจนกว่าคุณจะเปิดในแอปและบันทึก",
   "error.no_audio": "ไฟล์ไม่มีแทร็กเสียง",
   "error.p7m_unreadable": "ไม่ใช่ไฟล์ .p7m ที่ลงนามซึ่ง Filee เปิดได้ หรือไฟล์เสียหาย",

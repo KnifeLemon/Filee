@@ -128,6 +128,7 @@
   "download.badge_files": "{0} · {1} de {2} ficheiros",
 
   "error.unsupported_source": "Este tipo de ficheiro não é suportado",
+  "error.pdf_needs_pages": "No PDF has more than one page",
   "error.empty_file": "O ficheiro está vazio (0 bytes). Um ficheiro criado com «Novo» no menu de contexto fica vazio até o abrires na respetiva aplicação e o guardares",
   "error.no_audio": "O ficheiro não tem faixa de som",
   "error.p7m_unreadable": "Este não é um ficheiro assinado .p7m que o Filee consiga abrir, ou está danificado",
