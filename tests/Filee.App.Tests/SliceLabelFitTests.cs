@@ -142,25 +142,37 @@ public class SliceLabelFitTests
     {
         // As today: "Remove metadata" with PDF under it on the PDF back face, "Compress image" with PNG on the image
         // back face, "Crop video" with "Group of 6" beside its chevron (once kept off a band across the slice).
-        var lost = EnglishFaces().SelectMany(f => f.Labels.Select((l, i) => (f.Face, Item: f.Items[i], Label: l)))
+        // Only captions with no room under their icon go: the icon stays and the caption goes (#2577).
+        var faces = EnglishFaces();
+        var lost = faces.SelectMany(f => f.Labels.Select((l, i) => (f.Face, Item: f.Items[i], Label: l)))
             .Where(x => x.Label.Text is { Caption: null } && x.Item.Caption is { Length: > 0 } c &&
                         !string.Equals(c, x.Item.Label, StringComparison.OrdinalIgnoreCase))
             .Select(x => $"{x.Face}: \"{x.Item.Label}\" without \"{x.Item.Caption}\"").ToList();
-        Assert.True(lost.Count == 0, string.Join("\n", lost));
+        (string Face, string Label, string Caption)[] allowed =
+        [
+            ("pdf back", "Edit", "Group of 6"),
+            ("video back", "Extract frames (PNG)", "PNG"),
+            ("embroidery front", "Embroidery", "Group of 6"),
+        ];
+        var expected = allowed
+            .Where(x => faces.Any(f => f.Face == x.Face && f.Items.Any(i => i.Label == x.Label && i.Caption == x.Caption)))
+            .Select(x => $"{x.Face}: \"{x.Label}\" without \"{x.Caption}\"")
+            .ToList();
+        Assert.Equal(expected, lost);
     }
 
     [AvaloniaFact]
-    public void Auto_shows_icons_only_where_they_cost_nothing()
+    public void Auto_keeps_its_icons_and_drops_only_the_captions_that_dont_fit()
     {
-        // The image back face has room in every slice for icon, name and caption, centred: icons. The PDF back face
-        // has room for icon and name in every slice, but not for everything each shows without its icon: names, with
-        // their captions, as today.
+        // The image back face has room in every slice for icon, name and caption, centred. The PDF back face has room
+        // for icon and name in every slice, and for the caption in every one but "Edit".
         var faces = EnglishFaces();
         var (_, _, images) = faces.Single(f => f.Face == "images back");
         Assert.All(images, l => Assert.Equal(SliceLabelKind.IconAndText, l.Kind));
         Assert.All(images, l => Assert.NotNull(l.Text!.Caption));
         var (_, items, pdf) = faces.Single(f => f.Face == "pdf back");
-        Assert.All(pdf.Where((_, i) => items[i].IconKey is not null), l => Assert.Equal(SliceLabelKind.Text, l.Kind));
+        Assert.All(pdf.Where((_, i) => items[i].IconKey is not null), l => Assert.Equal(SliceLabelKind.IconAndText, l.Kind));
+        Assert.Equal(["Edit"], items.Where((item, i) => item.IconKey is not null && pdf[i].Text!.Caption is null).Select(i => i.Label));
     }
 
     // The slices as the live donut gives them (RadialViewModel.ItemOf), without checking them against files.

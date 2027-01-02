@@ -267,6 +267,25 @@ public class SliceLabelLayoutTests
         }
     }
 
+    [AvaloniaFact]
+    public void Auto_keeps_a_presets_Along_the_ring_direction()
+    {
+        // Eight slices, hole 40 %, Label scale 110 %: Trace set to Along the ring keeps its bent name with its icon,
+        // though a caption is dropped and Auto shows icons.
+        string[] names = ["PNG", "JPG", "Trace", "WEBP", "GIF", "PDF", "AVIF", "Merge PDF"];
+        var inner = Outer * 0.40;
+        var slices = names.Select((n, i) => n switch
+        {
+            "Trace" => Slice(n, i, 8, LabelShow.Auto, "vector-curve", "SVG") with
+            { Direction = LabelDirection.AlongRing, Shape = Shape(i, 8) with { Inner = inner } },
+            "Merge PDF" => Slice(n, i, 8, LabelShow.Auto, "file-multiple-outline", "PDF") with
+            { Shape = Shape(i, 8) with { Inner = inner } },
+            _ => Slice(n, i, 8, LabelShow.Auto, "crop", n) with { Shape = Shape(i, 8) with { Inner = inner } },
+        }).ToList();
+        var trace = Layout().PlanRing(slices, 1.1, 1, showCaptions: true)[2];
+        Assert.True(trace is { Kind: SliceLabelKind.IconAndText, Text: { Curved: true, Whole: true } });
+    }
+
     [AvaloniaTheory]
     [InlineData("左", "右", "ページ")]          // Japanese
     [InlineData("左", "右", "页面")]            // Chinese
@@ -809,6 +828,40 @@ public class SliceLabelLayoutTests
         var full = layout.PlanRing(Face(Six, LabelShow.Auto), 1, 1, showCaptions: true);
         Assert.All(full, l => Assert.True(l is { Kind: SliceLabelKind.IconAndText, NameWhole: true }));
         Assert.Equal(13, full[0].Text!.Size);
+    }
+
+    [AvaloniaFact]
+    public void Auto_keeps_its_icons_when_a_slice_moves_where_its_caption_has_no_room()
+    {
+        // Seven slices, hole 52 %, Label scale 110 % (#2577): with Merge PDF and Trace swapped, Merge PDF has no room
+        // for its icon, name and caption. It drops the caption; once it took the icons of the whole ring with it.
+        var layout = Layout();
+        IReadOnlyList<SliceLabel> Plan(params (string Name, string? Caption)[] last)
+        {
+            (string Name, string? Caption)[] ring = [("PNG", null), ("JPG", null), ("WEBP", null), ("GIF", null), ("PDF", null), .. last];
+            return [.. layout.PlanRing([.. ring.Select((s, i) => new SliceLabelInput(s.Name, s.Caption, s.Caption is null ? null : "crop",
+                    LabelShow.Auto, Shape(i, ring.Length) with { Inner = Outer * 0.52 }))], 1.1, 1, showCaptions: true).Skip(5)];
+        }
+        var before = Plan(("Merge PDF", "PDF"), ("Trace", "SVG"));
+        Assert.All(before, l => Assert.Equal(SliceLabelKind.IconAndText, l.Kind));
+        Assert.Equal(["PDF", "SVG"], before.Select(l => l.Text!.Caption));
+
+        var swapped = Plan(("Trace", "SVG"), ("Merge PDF", "PDF"));
+        Assert.All(swapped, l => Assert.True(l is { Kind: SliceLabelKind.IconAndText, NameWhole: true } && SliceLabelLayout.OnMiddle(l)));
+        Assert.Equal(["SVG", null], swapped.Select(l => l.Text!.Caption));
+    }
+
+    [AvaloniaFact]
+    public void Auto_shows_no_icons_where_one_doesnt_fit_centred_with_its_whole_name()
+    {
+        // Six slices, hole 52 %: "Grayscale" has room for its icon and whole name only off its slice's middle.
+        var layout = Layout();
+        IReadOnlyList<SliceLabel> Plan(LabelShow show) => layout.PlanRing([.. Enumerable.Range(0, 6).Select(i =>
+            Slice(i == 2 ? "Grayscale" : "Crop", i, 6, show, "crop") with { Shape = Shape(i, 6) with { Inner = Outer * 0.52 } })], 1, 1, false);
+        var icons = Plan(LabelShow.IconAndText);
+        Assert.All(icons, l => Assert.True(l is { Kind: SliceLabelKind.IconAndText, NameWhole: true }));
+        Assert.False(SliceLabelLayout.OnMiddle(icons[2]));
+        Assert.All(Plan(LabelShow.Auto), l => Assert.Equal(SliceLabelKind.Text, l.Kind));
     }
 
     [AvaloniaFact]
