@@ -102,10 +102,11 @@ internal static class ImageEncoder
 
     /// <summary>
     /// Packages of a picture and more, of which the picture is read (<see cref="ImageReader"/>): an iPhone LIVP, a Krita
-    /// KRA, an OpenRaster ORA, a Paint.NET PDN (<see cref="PaintNet"/>), a Valve texture (VTF, <see cref="Vtf"/>), a
-    /// Blizzard texture (BLP, <see cref="Blp"/>), the icon of a Windows program or library (<see cref="ProgramIcon"/>).
+    /// KRA, an OpenRaster ORA, a Paint.NET PDN (<see cref="PaintNet"/>), a Microsoft Paint project (<see cref="PaintProject"/>),
+    /// a Valve texture (VTF, <see cref="Vtf"/>), a Blizzard texture (BLP, <see cref="Blp"/>), the icon of a Windows
+    /// program or library (<see cref="ProgramIcon"/>).
     /// </summary>
-    public static readonly string[] Packages = ["livp", "kra", "ora", "pdn", "vtf", "blp", FormatRegistry.Program];
+    public static readonly string[] Packages = ["livp", "kra", "ora", "pdn", "paint", "vtf", "blp", FormatRegistry.Program];
 
     /// <summary>
     /// Every format ImageMagick reads as input: the raster formats, the picture of <see cref="Packages"/> and, on
@@ -206,6 +207,7 @@ internal static class ImageEncoder
         "webp" => 16_383,
         "avif" => 16_384,
         "pdn" => PaintNetWriter.MaxSide,
+        "paint" => PaintProjectWriter.MaxSide,
         "xcf" => XcfWriter.MaxSide,
         "vtf" => VtfWriter.MaxSide,
         _ => double.PositiveInfinity,
@@ -548,10 +550,10 @@ internal static class ImageEncoder
         ImageOptions? options = null, string? sourcePath = null, bool animation = false, Action<string>? notice = null)
     {
         var written = new List<string>();
-        if (targetFormat is "pdn" or "xcf")
+        if (targetFormat is "pdn" or "xcf" or "paint")
         {
-            // Paint.NET's and GIMP's own files, written by Filee (PaintNetWriter, XcfWriter): one picture per file, as
-            // one layer.
+            // Paint.NET's, GIMP's and Microsoft Paint's own files, written by Filee (PaintNetWriter, XcfWriter,
+            // PaintProjectWriter): one picture per file, as one layer.
             for (var i = 0; i < frames.Count; i++)
             {
                 var layered = output.Allocate(targetFormat, frames.Count > 1 ? $"_p{i + 1}" : null);
@@ -761,6 +763,8 @@ internal static class ImageEncoder
             Apng.Write([image], path);
         else if (targetFormat == "pdn")
             PaintNetWriter.Write(image, path);
+        else if (targetFormat == "paint")
+            PaintProjectWriter.Write(image, path);
         else if (targetFormat == "xcf")
             XcfWriter.Write(image, path);
         else if (targetFormat == "vtf")

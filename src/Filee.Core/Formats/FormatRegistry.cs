@@ -78,6 +78,10 @@ public static class FormatRegistry
         new("ora", "OpenRaster", FormatCategory.Image, ["ora"], Writable: false),
         // Paint.NET's own file, read and written by Filee: layers merged for other pictures, kept between PDN and PSD.
         new("pdn", "Paint.NET (PDN)", FormatCategory.Image, ["pdn"]),
+        // Microsoft Paint's layered project (#2191): an ISOBMFF/HEIF file of uncompressed (DEFLATE-compressed) layers
+        // and an image overlay, read by Filee itself: layers merged as Paint shows them. Images are written as a .paint
+        // of one layer that Paint opens.
+        new("paint", "Microsoft Paint (PAINT)", FormatCategory.Image, ["paint"]),
         // Valve's texture for the Source engine (Garry's Mod, Counter-Strike: Source, Team Fortress 2), read and written by
         // Filee: DXT1 or DXT5 with every mipmap, the frames of an animated texture.
         new("vtf", "Valve Texture (VTF)", FormatCategory.Image, ["vtf"]),
