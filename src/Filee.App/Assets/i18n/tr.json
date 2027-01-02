@@ -2597,5 +2597,17 @@
   "cover.none_one": "1 şarkıda kapak yok",
   "cover.none_many": "{0} şarkıda kapak yok",
   "cover.large": "Büyük resim: JPG olarak kaydedilir, {0} × {1}",
-  "error.cover_audio_unreadable": "Bu ses dosyası bozuk veya Filee'nin güvenle değiştiremeyeceği bir yapıda"
+  "error.cover_audio_unreadable": "Bu ses dosyası bozuk veya Filee'nin güvenle değiştiremeyeceği bir yapıda",
+  "toolbar.tab.actions": "Eylemler",
+  "preset.read_code": "QR kodu oku",
+  "toast.read_code.one": "{0} içindeki QR kodu",
+  "toast.read_code.many": "{1} içindeki {0} kod",
+  "toast.read_code.none": "{0} içinde kod bulunamadı",
+  "toast.read_code.empty_hint": "QR, Aztec, Data Matrix ve PDF417 kodlarını okur. Daha net veya daha büyük bir resim deneyin.",
+  "toast.read_code.error": "{0} okunamadı",
+  "toast.read_code.error_hint": "Bu resim bozuk veya Filee'nin açamayacağı bir biçimde.",
+  "toast.read_code.copy": "Kopyala",
+  "toast.read_code.open_link": "Bağlantıyı aç",
+  "toast.read_code.copy_all": "Tümünü kopyala",
+  "toast.read_code.binary": "İkili veri ({0})"
 }

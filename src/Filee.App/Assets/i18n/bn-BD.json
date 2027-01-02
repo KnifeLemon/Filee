@@ -2595,5 +2595,17 @@
   "cover.none_one": "১টি গানে কভার নেই",
   "cover.none_many": "{0}টি গানে কভার নেই",
   "cover.large": "বড় ছবি: JPG হিসেবে সংরক্ষিত, {0} × {1}",
-  "error.cover_audio_unreadable": "এই অডিও ফাইলটি ক্ষতিগ্রস্ত বা এমনভাবে তৈরি যে Filee নিরাপদে পরিবর্তন করতে পারে না"
+  "error.cover_audio_unreadable": "এই অডিও ফাইলটি ক্ষতিগ্রস্ত বা এমনভাবে তৈরি যে Filee নিরাপদে পরিবর্তন করতে পারে না",
+  "toolbar.tab.actions": "ক্রিয়াকলাপ",
+  "preset.read_code": "QR কোড পড়ুন",
+  "toast.read_code.one": "{0}-এ QR কোড",
+  "toast.read_code.many": "{1}-এ {0}টি কোড",
+  "toast.read_code.none": "{0}-এ কোনো কোড পাওয়া যায়নি",
+  "toast.read_code.empty_hint": "QR, Aztec, Data Matrix এবং PDF417 কোড পড়ে। আরও স্পষ্ট বা বড় ছবি ব্যবহার করে দেখুন।",
+  "toast.read_code.error": "{0} পড়া যায়নি",
+  "toast.read_code.error_hint": "এই ছবিটি ক্ষতিগ্রস্ত অথবা এমন ফরম্যাটে যা Filee খুলতে পারে না।",
+  "toast.read_code.copy": "কপি",
+  "toast.read_code.open_link": "লিংক খুলুন",
+  "toast.read_code.copy_all": "সব কপি",
+  "toast.read_code.binary": "বাইনারি ডেটা ({0})"
 }

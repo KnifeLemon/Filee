@@ -2619,5 +2619,17 @@
   "cover.none_one": "У 1 песни нет обложки",
   "cover.none_many": "Без обложки: {0}",
   "cover.large": "Большое изображение: сохранено как JPG, {0} × {1}",
-  "error.cover_audio_unreadable": "Этот аудиофайл повреждён или устроен так, что Filee не может безопасно его изменить"
+  "error.cover_audio_unreadable": "Этот аудиофайл повреждён или устроен так, что Filee не может безопасно его изменить",
+  "toolbar.tab.actions": "Действия",
+  "preset.read_code": "Читать QR-код",
+  "toast.read_code.one": "QR-код в {0}",
+  "toast.read_code.many": "Кодов в {1}: {0}",
+  "toast.read_code.none": "Код не найден в {0}",
+  "toast.read_code.empty_hint": "Читает коды QR, Aztec, Data Matrix и PDF417. Попробуйте более чёткое или крупное изображение.",
+  "toast.read_code.error": "Не удалось прочитать {0}",
+  "toast.read_code.error_hint": "Это изображение повреждено или имеет формат, который Filee не может открыть.",
+  "toast.read_code.copy": "Копировать",
+  "toast.read_code.open_link": "Открыть ссылку",
+  "toast.read_code.copy_all": "Копировать все",
+  "toast.read_code.binary": "Двоичные данные ({0})"
 }

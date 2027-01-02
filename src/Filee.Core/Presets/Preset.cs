@@ -25,6 +25,12 @@ public enum PresetKind
 
     /// <summary>Copies files and folders byte for byte to a chosen destination.</summary>
     CopyToFolder,
+
+    /// <summary>
+    /// Reads the files without converting them and shows the result in a toast card (Read QR code). Like a tool,
+    /// never offered where a conversion is picked.
+    /// </summary>
+    Action,
 }
 
 /// <summary>
@@ -376,10 +382,17 @@ public sealed class Preset
     [JsonIgnore]
     public bool IsTool => Kind is PresetKind.Tool or PresetKind.CopyToFolder;
 
+    /// <summary>True for a <see cref="PresetKind.Action"/>.</summary>
+    [JsonIgnore]
+    public bool IsAction => Kind == PresetKind.Action;
+
     [JsonIgnore]
     public bool IsCopyToFolder => Kind == PresetKind.CopyToFolder;
 
     public const string CopyTarget = "copy-to-folder";
+
+    /// <summary><see cref="TargetFormat"/> of an action: no format at all.</summary>
+    public const string ActionTarget = "action";
 
     /// <summary><see cref="Tool"/> of the interactive crop (also a tool saved without one, from before clips).</summary>
     public const string CropTool = "crop";
@@ -447,6 +460,19 @@ public sealed class Preset
     /// know (from a newer Filee) opens nothing. Ignored for other kinds.
     /// </summary>
     public string? Tool { get; set; }
+
+    /// <summary>
+    /// <see cref="PresetKind.Action"/>: which no-output action runs (<see cref="ReadCodeAction"/>). Null on every
+    /// other preset. Shared presets only allow the actions in <see cref="Gallery.SharedPresetRules.Tools"/>.
+    /// </summary>
+    public string? Action { get; set; }
+
+    /// <summary><see cref="PresetKind.Action"/> that reads the QR, Aztec, Data Matrix and PDF417 codes in pictures.</summary>
+    public const string ReadCodeAction = "read-code";
+
+    /// <summary>True for "Read QR code".</summary>
+    [JsonIgnore]
+    public bool IsReadCodeAction => IsAction && Action == ReadCodeAction;
 
     /// <summary>True for the interactive crop.</summary>
     [JsonIgnore]

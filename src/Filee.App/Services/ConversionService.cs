@@ -12,6 +12,7 @@ using Filee.Core.Platform;
 using Filee.Core.Presets;
 using Filee.Core.Settings;
 using Filee.Core.Web;
+using Filee.Engines.Magick;
 using Microsoft.Extensions.Logging;
 
 namespace Filee.App.Services;
@@ -30,7 +31,10 @@ public sealed class ConversionService
     private readonly IPlatformServices _platform;
     private readonly WebDownloader _downloader;
     private readonly ToastLifetime<JobViewModel> _toastLifetime;
+    private readonly ToastLifetime<CodesNotice> _codeLifetime;
     private readonly HashSet<JobViewModel> _visibleToasts = [];
+    private readonly HashSet<CodesNotice> _visibleCodeToasts = [];
+    private CancellationTokenSource? _activeRead;
     private readonly HashSet<JobViewModel> _feedbackAfterDismiss = [];
     private readonly ILogger<ConversionService>? _log;
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, JobViewModel> _byId = new();
@@ -52,6 +56,7 @@ public sealed class ConversionService
         _platform = platform;
         _downloader = downloader;
         _toastLifetime = new ToastLifetime<JobViewModel>(Remove, (action, delay) => ScheduleToastDismissal(action, delay));
+        _codeLifetime = new ToastLifetime<CodesNotice>(RemoveCodeNotice, (action, delay) => ScheduleToastDismissal(action, delay));
         _queue.JobUpdated += OnJobUpdated;
         _queue.JobFinished += OnJobFinished;
     }
@@ -61,6 +66,12 @@ public sealed class ConversionService
 
     /// <summary>Requested toast cards, including those waiting for screen space. UI thread only.</summary>
     public ObservableCollection<JobViewModel> ToastJobs { get; } = [];
+
+    /// <summary>Result cards of "Read QR code", one per picture. Cards with codes stay until closed.</summary>
+    public ObservableCollection<CodesNotice> CodeNotices { get; } = [];
+
+    /// <summary>Most pictures one "Read QR code" drop reads, so a huge drop stays quick.</summary>
+    public const int MaxCodePictures = 50;
 
     internal Func<Action, TimeSpan, IDisposable> ScheduleToastDismissal { get; set; } =
         (action, delay) => DispatcherTimer.RunOnce(action, delay);
@@ -138,6 +149,107 @@ public sealed class ConversionService
                 Dispatcher.UIThread.Post(() => CopyResults(job));
         }
         return Track(job, showInToast);
+    }
+
+    /// <summary>
+    /// Runs "Read QR code" on <paramref name="files"/>: Apple Vision on macOS with ZXing.Net as fallback (and on
+    /// Windows / Linux), one toast card per picture. Writes no file and cancels any earlier run still going.
+    /// </summary>
+    public void ReadCodes(IReadOnlyList<string> files)
+    {
+        if (files.Count == 0)
+            return;
+        CancelReading();
+        var batch = files.Take(MaxCodePictures).Distinct(StringComparer.Ordinal).ToList();
+        var cts = new CancellationTokenSource();
+        _activeRead = cts;
+        _ = Task.Run(() => ReadCodesBatch(batch, cts.Token), cts.Token);
+    }
+
+    /// <summary>Stops an in-flight "Read QR code" run, if any.</summary>
+    public void CancelReading()
+    {
+        try
+        {
+            _activeRead?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+        _activeRead?.Dispose();
+        _activeRead = null;
+    }
+
+    private void ReadCodesBatch(IReadOnlyList<string> files, CancellationToken cancellationToken)
+    {
+        foreach (var path in files)
+        {
+            if (cancellationToken.IsCancellationRequested)
+                return;
+            IReadOnlyList<DecodedCode>? codes = null;
+            string? error = null;
+            try
+            {
+                codes = _platform.ReadCodes(path);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                _log?.LogWarning(ex, "Apple Vision could not read codes in {File}", path);
+            }
+            if (codes is null || codes.Count == 0)
+            {
+                try
+                {
+                    var zxing = CodeReader.Read(path, cancellationToken);
+                    codes = (codes ?? []).Concat(zxing)
+                        .GroupBy(c => c.Text, StringComparer.Ordinal)
+                        .Select(g => g.First())
+                        .ToList();
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    return;
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                {
+                    _log?.LogWarning(ex, "Reading codes in {File} failed", path);
+                    if (codes is null or { Count: 0 })
+                        error = ex.Message;
+                }
+            }
+            var found = codes ?? [];
+            var reported = found;
+            var failure = error;
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (cancellationToken.IsCancellationRequested)
+                    return;
+                AddCodeNotice(new CodesNotice(path, reported, _loc, RemoveCodeNotice, failure));
+            });
+        }
+    }
+
+    private void AddCodeNotice(CodesNotice notice)
+    {
+        CodeNotices.Insert(0, notice);
+        // Codes stay until closed; the "no code" and error cards go like any other notice.
+        if (!notice.HasCodes)
+            _codeLifetime.Finished(notice, KeepSuccess, _visibleCodeToasts.Contains(notice) || CodeNotices.Count == 1);
+    }
+
+    private void RemoveCodeNotice(CodesNotice notice)
+    {
+        _codeLifetime.Forget(notice);
+        _visibleCodeToasts.Remove(notice);
+        CodeNotices.Remove(notice);
+    }
+
+    /// <summary>The toast reports real layout visibility; waiting and hidden cards spend no dismissal time.</summary>
+    internal void SetCodeNoticeVisible(CodesNotice notice, bool visible)
+    {
+        if (visible) _visibleCodeToasts.Add(notice);
+        else _visibleCodeToasts.Remove(notice);
+        _codeLifetime.SetVisible(notice, visible);
     }
 
     /// <summary>Reads recovery records off the UI thread, without starting a conversion.</summary>

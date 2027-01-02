@@ -1121,7 +1121,7 @@ public class ToolbarPaletteViewTests
     // "Save as it is" (#1617), a copy to folder, is usable for every file and would sit in every palette these tests list.
     private static void WithoutPictureEditTools(PresetAvailabilityTests.Fixture f) =>
         f.Store.Presets.RemoveAll(p => p.IsAnnotateTool || p.IsBackgroundTool || p.IsMetadataTool || p.IsUpscaleTool || p.IsCleanTool
-                                       || p.IsShiftDatesTool || p.IsCopyToFolder);
+                                       || p.IsShiftDatesTool || p.IsCopyToFolder || p.IsAction);
 
     private static ToolbarProfile Profile(string id, params string[] extensions) => new()
     {
@@ -1171,7 +1171,7 @@ public class ToolbarPaletteViewTests
         using var view = new View(vm);
 
         Assert.True(view.Tabs.IsEffectivelyVisible);
-        Assert.Equal([PaletteTab.All, PaletteTab.Image, PaletteTab.Media, PaletteTab.Edit], view.TabIds);
+        Assert.Equal([PaletteTab.All, PaletteTab.Image, PaletteTab.Media, PaletteTab.Edit, PaletteTab.Actions], view.TabIds);
         Assert.Same(view.Tabs.Items[0], view.Tabs.SelectedItem);
         Assert.True(((ListBoxItem)view.Tabs.ContainerFromIndex(0)!).IsSelected);
         Assert.Equal(f.Loc["toolbar.tab.all"], ((PaletteTabItem)view.Tabs.Items[0]!).Label);

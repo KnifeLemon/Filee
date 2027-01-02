@@ -24,8 +24,8 @@ public partial class ToastWindow : Window
     private const int ScreenMargin = 12;
     private PixelRect? _area;
     private double _scaling = 1;
-    private readonly ObservableCollection<JobViewModel> _orderedJobs = [];
-    private readonly HashSet<JobViewModel> _presented = [];
+    private readonly ObservableCollection<object> _orderedJobs = [];
+    private readonly HashSet<object> _presented = [];
     private bool _folded;
 
     public ToastWindow()
@@ -90,16 +90,20 @@ public partial class ToastWindow : Window
         base.OnDataContextChanged(e);
         if (_service is not null)
         {
-            foreach (var job in _presented) _service.SetToastVisible(job, false);
-            _service.ToastJobs.CollectionChanged -= OnJobsChanged;
+            foreach (var card in _presented) SetVisible(card, false);
+            _service.ToastJobs.CollectionChanged -= OnCardsChanged;
+            _service.CodeNotices.CollectionChanged -= OnCardsChanged;
         }
         _presented.Clear();
-        foreach (var job in _orderedJobs) job.PropertyChanged -= OnJobPropertyChanged;
+        foreach (var job in _orderedJobs.OfType<JobViewModel>()) job.PropertyChanged -= OnJobPropertyChanged;
         _orderedJobs.Clear();
         if (_folded) SetFolded(false);
         _service = DataContext as ConversionService;
         if (_service is not null)
-            _service.ToastJobs.CollectionChanged += OnJobsChanged;
+        {
+            _service.ToastJobs.CollectionChanged += OnCardsChanged;
+            _service.CodeNotices.CollectionChanged += OnCardsChanged;
+        }
         Dispatcher.UIThread.Post(UpdateVisibility);
     }
 
@@ -110,10 +114,11 @@ public partial class ToastWindow : Window
         AppHost.Get<ILocalizer>().LanguageChanged -= OnLanguageChanged;
         if (_service is not null)
         {
-            foreach (var job in _presented) _service.SetToastVisible(job, false);
-            _service.ToastJobs.CollectionChanged -= OnJobsChanged;
+            foreach (var card in _presented) SetVisible(card, false);
+            _service.ToastJobs.CollectionChanged -= OnCardsChanged;
+            _service.CodeNotices.CollectionChanged -= OnCardsChanged;
         }
-        foreach (var job in _orderedJobs) job.PropertyChanged -= OnJobPropertyChanged;
+        foreach (var job in _orderedJobs.OfType<JobViewModel>()) job.PropertyChanged -= OnJobPropertyChanged;
         base.OnClosed(e);
     }
 
@@ -124,7 +129,7 @@ public partial class ToastWindow : Window
         // Shown again after a Hide(): folded, no layout pass reports the clean finished jobs, so they are counted here.
         if (IsVisible) { UpdateFolded(); return; }
         if (_service is not { } service) return;
-        foreach (var job in _presented) service.SetToastVisible(job, false);
+        foreach (var card in _presented) SetVisible(card, false);
         _presented.Clear();
     }
 
@@ -132,16 +137,18 @@ public partial class ToastWindow : Window
     private void OnLanguageChanged(object? sender, EventArgs e)
     {
         UpdateFolded();
+        foreach (var notice in _service?.CodeNotices ?? [])
+            notice.RefreshLanguage();
         // Only the text: which cards are seen stays with the layout pass, which may not have run since an unfold.
         if (!_folded && Jobs.ItemsPanelRoot is ToastStackPanel panel) ShowQueueCount(panel.PendingCount);
     }
 
     // After the change: showing the window inside CollectionChanged built the list with the new job already in it, and
     // the list then added it again, so one job had two cards (issue #60).
-    private void OnJobsChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    private void OnCardsChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        // At once: the posted update may already see the next batch's first job, which starts unfolded.
-        if (_folded && _service is { ToastJobs.Count: 0 }) SetFolded(false);
+        // At once: the posted update may already see the next batch's first card, which starts unfolded.
+        if (_folded && _service is { ToastJobs.Count: 0, CodeNotices.Count: 0 }) SetFolded(false);
         Dispatcher.UIThread.Post(UpdateVisibility);
     }
 
@@ -149,28 +156,39 @@ public partial class ToastWindow : Window
     {
         if (_closed || _service is not { } service)
             return;
-        foreach (var job in _orderedJobs.Where(job => !service.ToastJobs.Contains(job)).ToList())
+        // ToastJobs is newest first, so Reverse gives arrival order; CodeNotices is newest first too.
+        var wanted = service.CodeNotices.Reverse().Cast<object>().Concat(service.ToastJobs.Reverse()).ToHashSet();
+        foreach (var card in _orderedJobs.Where(card => !wanted.Contains(card)).ToList())
         {
-            job.PropertyChanged -= OnJobPropertyChanged;
-            _orderedJobs.Remove(job);
+            if (card is JobViewModel job) job.PropertyChanged -= OnJobPropertyChanged;
+            _orderedJobs.Remove(card);
         }
-        foreach (var job in service.ToastJobs.Reverse())
-            if (!_orderedJobs.Contains(job))
-            {
-                job.PropertyChanged += OnJobPropertyChanged;
-                _orderedJobs.Add(job);
-            }
-        if (service.ToastJobs.Count > 0 && !IsVisible)
+        foreach (var card in wanted.Where(card => !_orderedJobs.Contains(card)))
+        {
+            if (card is JobViewModel job) job.PropertyChanged += OnJobPropertyChanged;
+            _orderedJobs.Add(card);
+        }
+        // Newest first: code result cards come before the conversion cards already in the stack.
+        var index = 0;
+        foreach (var card in wanted)
+        {
+            var at = _orderedJobs.IndexOf(card);
+            if (at >= 0 && at != index)
+                _orderedJobs.Move(at, index);
+            index++;
+        }
+        var count = wanted.Count;
+        if (count > 0 && !IsVisible)
         {
             Show();
             PlaceBottomRight();
         }
-        else if (service.ToastJobs.Count == 0 && IsVisible)
+        else if (count == 0 && IsVisible)
         {
             Hide();
             OnLayoutUpdated(this, EventArgs.Empty);
         }
-        // Folded, a job coming or going changes no layout, so the line is counted here.
+        // Folded, a card coming or going changes no layout, so the line is counted here.
         UpdateFolded();
     }
 
@@ -212,14 +230,15 @@ public partial class ToastWindow : Window
     {
         if (_closed || !_folded || _service is not { } service) return;
         var loc = AppHost.Get<ILocalizer>();
-        var running = _orderedJobs.Count(job => job.IsRunning);
-        var failed = _orderedJobs.Count(HasFailed);
+        var running = _orderedJobs.OfType<JobViewModel>().Count(job => job.IsRunning);
+        var failed = _orderedJobs.OfType<JobViewModel>().Count(HasFailed);
         QueueFooter.IsVisible = true;
         SetText(RunningCount, running > 0 ? loc.Format("toast.running", running) : null);
         SetText(FailedCount, failed > 0 ? loc.Format("toast.failed_count", failed) : null);
-        var cancelled = _orderedJobs.Count > 0 && _orderedJobs.All(job => job.Job.State == JobState.Cancelled);
+        var jobs = _orderedJobs.OfType<JobViewModel>().ToList();
+        var cancelled = jobs.Count > 0 && jobs.All(job => job.Job.State == JobState.Cancelled);
         SetText(FoldedStatus, running + failed > 0 ? null : loc[cancelled ? "toast.cancelled" : "toast.done"]);
-        Present(service, _orderedJobs.Where(job => !job.IsRunning && !HasFailed(job)));
+        Present(service, _orderedJobs.Where(card => card is not JobViewModel job || (!job.IsRunning && !HasFailed(job))));
     }
 
     // A job can fail with no file marked failed (JobQueue's catch-all), so HasErrors alone would read it as clean.
@@ -238,11 +257,21 @@ public partial class ToastWindow : Window
     }
 
     /// <summary>Tells the service which cards are seen: only they spend their dismissal time.</summary>
-    private void Present(ConversionService service, IEnumerable<JobViewModel> seen)
+    private void Present(ConversionService service, IEnumerable<object> seen)
     {
         var visible = IsVisible ? seen.ToHashSet() : [];
-        foreach (var job in _presented.Except(visible).ToList()) { service.SetToastVisible(job, false); _presented.Remove(job); }
-        foreach (var job in visible.Except(_presented).ToList()) { service.SetToastVisible(job, true); _presented.Add(job); }
+        foreach (var card in _presented.Except(visible).ToList()) { SetVisible(card, false); _presented.Remove(card); }
+        foreach (var card in visible.Except(_presented).ToList()) { SetVisible(card, true); _presented.Add(card); }
+    }
+
+    private void SetVisible(object card, bool visible)
+    {
+        if (_service is not { } service)
+            return;
+        if (card is JobViewModel job)
+            service.SetToastVisible(job, visible);
+        else if (card is CodesNotice notice)
+            service.SetCodeNoticeVisible(notice, visible);
     }
 
     private void ShowQueueCount(int count) =>

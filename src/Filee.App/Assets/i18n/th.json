@@ -2599,5 +2599,17 @@
   "cover.none_one": "1 เพลงไม่มีภาพปก",
   "cover.none_many": "{0} เพลงไม่มีภาพปก",
   "cover.large": "รูปภาพขนาดใหญ่: บันทึกเป็น JPG, {0} × {1}",
-  "error.cover_audio_unreadable": "ไฟล์เสียงนี้เสียหายหรือมีโครงสร้างที่ Filee แก้ไขอย่างปลอดภัยไม่ได้"
+  "error.cover_audio_unreadable": "ไฟล์เสียงนี้เสียหายหรือมีโครงสร้างที่ Filee แก้ไขอย่างปลอดภัยไม่ได้",
+  "toolbar.tab.actions": "การดำเนินการ",
+  "preset.read_code": "อ่านคิวอาร์โค้ด",
+  "toast.read_code.one": "คิวอาร์โค้ดใน {0}",
+  "toast.read_code.many": "{0} โค้ดใน {1}",
+  "toast.read_code.none": "ไม่พบโค้ดใน {0}",
+  "toast.read_code.empty_hint": "อ่านโค้ด QR, Aztec, Data Matrix และ PDF417 ลองใช้ภาพที่คมชัดหรือใหญ่กว่านี้",
+  "toast.read_code.error": "ไม่สามารถอ่าน {0} ได้",
+  "toast.read_code.error_hint": "ภาพนี้เสียหายหรืออยู่ในรูปแบบที่ Filee เปิดไม่ได้",
+  "toast.read_code.copy": "คัดลอก",
+  "toast.read_code.open_link": "เปิดลิงก์",
+  "toast.read_code.copy_all": "คัดลอกทั้งหมด",
+  "toast.read_code.binary": "ข้อมูลไบนารี ({0})"
 }

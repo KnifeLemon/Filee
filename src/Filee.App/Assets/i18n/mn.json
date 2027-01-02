@@ -2595,5 +2595,17 @@
   "cover.none_one": "1 дуу зураггүй",
   "cover.none_many": "{0} дуу зураггүй",
   "cover.large": "Том зураг: JPG хэлбэрээр хадгална, {0} × {1}",
-  "error.cover_audio_unreadable": "Энэ аудио файл гэмтсэн эсвэл Filee аюулгүй өөрчлөх боломжгүй бүтэцтэй байна"
+  "error.cover_audio_unreadable": "Энэ аудио файл гэмтсэн эсвэл Filee аюулгүй өөрчлөх боломжгүй бүтэцтэй байна",
+  "toolbar.tab.actions": "Үйлдлүүд",
+  "preset.read_code": "QR код унших",
+  "toast.read_code.one": "{0} дахь QR код",
+  "toast.read_code.many": "{1} дахь {0} код",
+  "toast.read_code.none": "{0}-оос код олдсонгүй",
+  "toast.read_code.empty_hint": "QR, Aztec, Data Matrix, PDF417 кодыг уншина. Илүү тод эсвэл том зураг оролдоно уу.",
+  "toast.read_code.error": "{0}-г уншиж чадсангүй",
+  "toast.read_code.error_hint": "Энэ зураг гэмтсэн эсвэл Filee нээж чадахгүй форматтай байна.",
+  "toast.read_code.copy": "Хуулах",
+  "toast.read_code.open_link": "Холбоос нээх",
+  "toast.read_code.copy_all": "Бүгдийг хуулах",
+  "toast.read_code.binary": "Хоёртын өгөгдөл ({0})"
 }

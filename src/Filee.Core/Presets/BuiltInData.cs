@@ -118,6 +118,7 @@ public static class BuiltInData
         .. UpscalePresets(),
         .. ShiftDatesPresets(),
         .. CoverArtPresets(),
+        .. ReadCodePresets(),
         new()
         {
             Id = "tool-sheet-studio", NameKey = "preset.sheet_studio", TargetFormat = "pdf",
@@ -530,6 +531,23 @@ public static class BuiltInData
         {
             Id = CoverArtId, NameKey = "preset.cover_art", TargetFormat = SameAsSource,
             Kind = PresetKind.Tool, Tool = Preset.CoverArtTool, Output = { FileNamePattern = "{name}_cover" },
+        },
+    ];
+
+    /// <summary>Id of the built-in "Read QR code" action (settings schema 168, #875).</summary>
+    public const string ReadCodeId = "action-read-code";
+
+    /// <summary>
+    /// "Read QR code" (settings schema 168, #875): reads QR, Aztec, Data Matrix and PDF417 codes in pictures and shows
+    /// their text in the toast with Copy and, for http(s) / mailto links, Open link. Writes no file. In the palette's
+    /// Actions tab on no donut (the picture donuts are full); non-pictures among the dropped files are left out.
+    /// </summary>
+    public static List<Preset> ReadCodePresets() =>
+    [
+        new()
+        {
+            Id = ReadCodeId, NameKey = "preset.read_code", TargetFormat = Preset.ActionTarget,
+            Kind = PresetKind.Action, Action = Preset.ReadCodeAction,
         },
     ];
 

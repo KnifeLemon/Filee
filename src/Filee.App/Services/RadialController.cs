@@ -448,6 +448,18 @@ public sealed class RadialController(
             return;
         }
 
+        if (preset.IsAction)
+        {
+            log.LogInformation("Running {Action} on {Count} file(s)", preset.Action, sources.Count);
+            ReturnKeyboard(); // no window opens: the toast shows the result
+            Close(animate: false);
+            if (web is null)
+                conversions.ReadCodes(sources);
+            else
+                _ = ShowActionForBrowserFilesAsync(web, preset);
+            return;
+        }
+
         if (preset.IsTool && !preset.IsCopyToFolder)
         {
             log.LogInformation("Opening {Preset} for {Count} file(s)", preset.Id, sources.Count);
@@ -1076,14 +1088,29 @@ public sealed class RadialController(
             windows.ShowTool(files, preset, near);
     }
 
+    private async Task ShowActionForBrowserFilesAsync(WebDrop web, Preset preset)
+    {
+        var files = await conversions.SaveBrowserFilesAsync(web, (placeholder, ex) =>
+            log.LogWarning(ex, "Saving {File} from a browser for {Preset} failed", Path.GetFileName(placeholder), preset.Id));
+        var pictures = SourcesFor(preset, files);
+        if (pictures.Count > 0)
+            conversions.ReadCodes(pictures);
+    }
+
     /// <summary>
     /// Keeps folders for direct folder actions and combined archives; other presets convert only the files beside them,
     /// and a DVD in the drive (the disc's root, #1606) as its VIDEO_TS.IFO, like a DVD folder's index dropped.
+    /// "Read QR code" takes pictures only: non-pictures among the dropped files are left out.
     /// </summary>
-    internal static IReadOnlyList<string> SourcesFor(Preset preset, IReadOnlyList<string> files) =>
-        preset.PacksIntoOneArchive || BuiltInData.AcceptsFolders(preset)
+    internal static IReadOnlyList<string> SourcesFor(Preset preset, IReadOnlyList<string> files)
+    {
+        if (preset.IsReadCodeAction)
+            return [.. files.Where(path => !Directory.Exists(path)
+                && FormatRegistry.Detect(path) is { Category: FormatCategory.Image })];
+        return preset.PacksIntoOneArchive || BuiltInData.AcceptsFolders(preset)
             ? files
             : [.. files.Select(path => Directory.Exists(path) ? DvdVideoFolders.DiscIfo(path) : path).OfType<string>()];
+    }
 
     // ───────── Progress ring ─────────
 

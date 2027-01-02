@@ -118,6 +118,13 @@ public interface IPlatformServices
     ClipboardContent? ReadClipboard() => null;
 
     /// <summary>
+    /// Reads QR, Aztec, Data Matrix and PDF417 codes in <paramref name="path"/> with the platform's own framework
+    /// (Apple Vision on macOS). Null when this platform has no native reader or could not open the picture with it,
+    /// so the caller falls back to ZXing.Net. Everything stays on the computer.
+    /// </summary>
+    IReadOnlyList<DecodedCode>? ReadCodes(string path) => null;
+
+    /// <summary>
     /// Puts <paramref name="paths"/> on the clipboard as files, a single picture also as itself, so it pastes into
     /// a file manager, a chat or a document. Call it on the UI thread. False when it couldn't.
     /// </summary>
@@ -363,6 +370,7 @@ public sealed class NullPlatformServices : IPlatformServices
 {
     public bool SupportsGlobalPointerGestures => false;
     public bool SupportsSelectionShortcut => false;
+    public IReadOnlyList<DecodedCode>? ReadCodes(string path) => null;
     public bool IsFileManagerAt(int x, int y) => false;
     public string? ProcessNameAt(int x, int y) => null;
     public IReadOnlyList<string> GetFileManagerSelection() => [];

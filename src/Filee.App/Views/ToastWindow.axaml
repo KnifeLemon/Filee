@@ -91,6 +91,121 @@
     </Style>
   </Window.Styles>
 
+  <!-- Job progress cards and Read QR code result cards share the same stack and fold button. -->
+  <Window.DataTemplates>
+    <DataTemplate x:DataType="vm:CodesNotice">
+      <Border Classes="card" Padding="14,12">
+        <StackPanel Spacing="8">
+          <DockPanel>
+            <Button DockPanel.Dock="Right" Classes="icon" Command="{Binding DismissCommand}" Padding="4" VerticalAlignment="Top"
+                    AutomationProperties.Name="{DynamicResource common.close}">
+              <PathIcon Width="12" Height="12" Data="{StaticResource Icon.Close}" />
+            </Button>
+            <Button DockPanel.Dock="Right" Command="{Binding CopyAllCommand}" IsVisible="{Binding CanCopyAll}"
+                    Padding="10,4" Margin="0,0,6,0" VerticalAlignment="Center">
+              <Panel>
+                <TextBlock Text="{DynamicResource toast.read_code.copy_all}" IsVisible="{Binding !CopiedAll}" />
+                <TextBlock Text="{DynamicResource toast.copied}" IsVisible="{Binding CopiedAll}" />
+              </Panel>
+            </Button>
+            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+          </DockPanel>
+          <ItemsControl ItemsSource="{Binding Rows}" IsVisible="{Binding HasCodes}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:CodeRowViewModel">
+                <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{DynamicResource SoftRadius}"
+                        Padding="10,8" Margin="0,0,0,6">
+                  <StackPanel Spacing="6">
+                    <DockPanel>
+                      <PathIcon DockPanel.Dock="Left" Width="14" Height="14" Margin="0,0,8,0" VerticalAlignment="Center"
+                                Data="{StaticResource Icon.Link}" Foreground="{DynamicResource AccentBrush}"
+                                IsVisible="{Binding IsLink}" />
+                      <PathIcon DockPanel.Dock="Left" Width="14" Height="14" Margin="0,0,8,0" VerticalAlignment="Center"
+                                Data="{StaticResource Icon.Text}" IsVisible="{Binding !IsLink}" />
+                      <SelectableTextBlock Text="{Binding Text}" TextWrapping="Wrap" FontSize="13" VerticalAlignment="Center" />
+                    </DockPanel>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="6">
+                      <Button Padding="10,4" Command="{Binding CopyCommand}">
+                        <Panel>
+                          <TextBlock Text="{DynamicResource toast.read_code.copy}" IsVisible="{Binding !Copied}" />
+                          <TextBlock Text="{DynamicResource toast.copied}" IsVisible="{Binding Copied}" />
+                        </Panel>
+                      </Button>
+                      <Button Classes="accent" Padding="10,4" Command="{Binding OpenLinkCommand}" IsVisible="{Binding IsLink}"
+                              Content="{DynamicResource toast.read_code.open_link}" />
+                    </StackPanel>
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <TextBlock Classes="caption" Text="{Binding Hint}" TextWrapping="Wrap" IsVisible="{Binding !HasCodes}" />
+        </StackPanel>
+      </Border>
+    </DataTemplate>
+    <DataTemplate x:DataType="vm:JobViewModel">
+      <Border Classes="card" Padding="14,12">
+        <StackPanel Spacing="8">
+          <DockPanel>
+            <Button DockPanel.Dock="Right" Classes="icon" Command="{Binding DismissCommand}" Padding="4" VerticalAlignment="Top"
+                    AutomationProperties.Name="{DynamicResource common.close}">
+              <PathIcon Width="12" Height="12" Data="{StaticResource Icon.Close}" />
+            </Button>
+            <Button x:Name="CopyNotification" DockPanel.Dock="Right" Classes="icon" Click="OnCopyNotification"
+                    Padding="4" Margin="0,0,4,0" VerticalAlignment="Top"
+                    AutomationProperties.Name="{DynamicResource toast.copy}" ToolTip.Tip="{DynamicResource toast.copy}">
+              <PathIcon Width="12" Height="12" Data="{StaticResource Icon.Copy}" />
+            </Button>
+            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+          </DockPanel>
+          <Border Classes="download-badge" IsVisible="{Binding IsDownloading}" HorizontalAlignment="Left"
+                  Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1"
+                  CornerRadius="{DynamicResource SoftRadius}" Padding="8,2" Margin="0,0,0,-4" RenderTransformOrigin="0%,100%">
+            <Border.RenderTransform>
+              <ScaleTransform />
+            </Border.RenderTransform>
+            <TextBlock Text="{Binding DownloadText}" FontSize="11" FontWeight="SemiBold" />
+          </Border>
+          <ProgressBar Value="{Binding Progress}" Maximum="100" IsVisible="{Binding IsRunning}" />
+          <DockPanel>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
+              <Button Content="{DynamicResource toast.cancel}" Command="{Binding CancelCommand}" IsVisible="{Binding IsRunning}" Padding="10,4" />
+              <Button Command="{Binding RetryCommand}" IsVisible="{Binding CanRetry}" Padding="10,4">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <PathIcon Width="13" Height="13" Data="{StaticResource Icon.Refresh}" />
+                  <TextBlock Text="{DynamicResource common.retry}" />
+                </StackPanel>
+              </Button>
+              <Button Classes="accent" Command="{Binding OpenFolderCommand}" IsVisible="{Binding HasOutputs}" Padding="10,4">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <PathIcon Width="13" Height="13" Data="{StaticResource Icon.Folder}" />
+                  <TextBlock Text="{DynamicResource toast.open_folder}" />
+                </StackPanel>
+              </Button>
+            </StackPanel>
+            <TextBlock Classes="caption" Text="{Binding Status}" VerticalAlignment="Center" />
+          </DockPanel>
+          <ScrollViewer x:Name="ErrorScroller" MaxHeight="96" IsVisible="{Binding HasErrors}"
+                        HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+            <SelectableTextBlock FontSize="12" LineHeight="16" Foreground="{DynamicResource DangerBrush}"
+                                 Text="{Binding ErrorDetails}" TextWrapping="Wrap" />
+          </ScrollViewer>
+          <TextBlock Classes="caption" Text="{Binding Notices}" TextWrapping="Wrap" MaxLines="4"
+                     IsVisible="{Binding HasNotices}" />
+          <DockPanel IsVisible="{Binding HasMissingFonts}">
+            <Button DockPanel.Dock="Right" Padding="10,4" Click="OnGetFonts"
+                    Content="{DynamicResource toast.get_fonts}" IsVisible="{Binding CanGetFonts}" />
+            <TextBlock Classes="caption" Text="{Binding MissingFontsText}" TextWrapping="Wrap" MaxLines="3"
+                       Margin="0,0,8,0" VerticalAlignment="Center" />
+          </DockPanel>
+          <!-- Files of a type Filee doesn't know: open the GitHub "Format request" form (FormatRequest). -->
+          <Button HorizontalAlignment="Left" Padding="10,4" Click="OnRequestFormat"
+                  IsVisible="{Binding CanRequestFormat}" Content="{DynamicResource format_request.request}" />
+        </StackPanel>
+      </Border>
+    </DataTemplate>
+  </Window.DataTemplates>
+
   <Grid RowDefinitions="*,Auto">
   <!-- A single unusually tall card can still scroll; ordinary overflow waits in the queue. -->
   <ScrollViewer x:Name="StackScroller" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
@@ -100,69 +215,6 @@
         <c:ToastStackPanel />
       </ItemsPanelTemplate>
     </ItemsControl.ItemsPanel>
-    <ItemsControl.ItemTemplate>
-      <DataTemplate x:DataType="vm:JobViewModel">
-        <Border Classes="card" Padding="14,12">
-          <StackPanel Spacing="8">
-            <DockPanel>
-              <Button DockPanel.Dock="Right" Classes="icon" Command="{Binding DismissCommand}" Padding="4" VerticalAlignment="Top"
-                      AutomationProperties.Name="{DynamicResource common.close}">
-                <PathIcon Width="12" Height="12" Data="{StaticResource Icon.Close}" />
-              </Button>
-              <Button x:Name="CopyNotification" DockPanel.Dock="Right" Classes="icon" Click="OnCopyNotification"
-                      Padding="4" Margin="0,0,4,0" VerticalAlignment="Top"
-                      AutomationProperties.Name="{DynamicResource toast.copy}" ToolTip.Tip="{DynamicResource toast.copy}">
-                <PathIcon Width="12" Height="12" Data="{StaticResource Icon.Copy}" />
-              </Button>
-              <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-            </DockPanel>
-            <Border Classes="download-badge" IsVisible="{Binding IsDownloading}" HorizontalAlignment="Left"
-                    Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1"
-                    CornerRadius="{DynamicResource SoftRadius}" Padding="8,2" Margin="0,0,0,-4" RenderTransformOrigin="0%,100%">
-              <Border.RenderTransform>
-                <ScaleTransform />
-              </Border.RenderTransform>
-              <TextBlock Text="{Binding DownloadText}" FontSize="11" FontWeight="SemiBold" />
-            </Border>
-            <ProgressBar Value="{Binding Progress}" Maximum="100" IsVisible="{Binding IsRunning}" />
-            <DockPanel>
-              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
-                <Button Content="{DynamicResource toast.cancel}" Command="{Binding CancelCommand}" IsVisible="{Binding IsRunning}" Padding="10,4" />
-                <Button Command="{Binding RetryCommand}" IsVisible="{Binding CanRetry}" Padding="10,4">
-                  <StackPanel Orientation="Horizontal" Spacing="6">
-                    <PathIcon Width="13" Height="13" Data="{StaticResource Icon.Refresh}" />
-                    <TextBlock Text="{DynamicResource common.retry}" />
-                  </StackPanel>
-                </Button>
-                <Button Classes="accent" Command="{Binding OpenFolderCommand}" IsVisible="{Binding HasOutputs}" Padding="10,4">
-                  <StackPanel Orientation="Horizontal" Spacing="6">
-                    <PathIcon Width="13" Height="13" Data="{StaticResource Icon.Folder}" />
-                    <TextBlock Text="{DynamicResource toast.open_folder}" />
-                  </StackPanel>
-                </Button>
-              </StackPanel>
-              <TextBlock Classes="caption" Text="{Binding Status}" VerticalAlignment="Center" />
-            </DockPanel>
-            <ScrollViewer x:Name="ErrorScroller" MaxHeight="96" IsVisible="{Binding HasErrors}"
-                          HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-              <SelectableTextBlock FontSize="12" LineHeight="16" Foreground="{DynamicResource DangerBrush}"
-                                   Text="{Binding ErrorDetails}" TextWrapping="Wrap" />
-            </ScrollViewer>
-            <TextBlock Classes="caption" Text="{Binding Notices}" TextWrapping="Wrap" MaxLines="4"
-                       IsVisible="{Binding HasNotices}" />
-            <DockPanel IsVisible="{Binding HasMissingFonts}">
-              <Button DockPanel.Dock="Right" Padding="10,4" Click="OnGetFonts"
-                      Content="{DynamicResource toast.get_fonts}" IsVisible="{Binding CanGetFonts}" />
-              <TextBlock Classes="caption" Text="{Binding MissingFontsText}" TextWrapping="Wrap" MaxLines="3"
-                         Margin="0,0,8,0" VerticalAlignment="Center" />
-            </DockPanel>
-            <!-- Files of a type Filee doesn't know: open the GitHub "Format request" form (FormatRequest). -->
-            <Button HorizontalAlignment="Left" Padding="10,4" Click="OnRequestFormat"
-                    IsVisible="{Binding CanRequestFormat}" Content="{DynamicResource format_request.request}" />
-          </StackPanel>
-        </Border>
-      </DataTemplate>
-    </ItemsControl.ItemTemplate>
   </ItemsControl>
   </ScrollViewer>
   <!-- From two cards: the fold button beside the waiting count or, folded, the running and failed counts. The 20 px

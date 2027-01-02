@@ -414,7 +414,7 @@ public sealed class UserDataStore
     public Preset? FindPreset(string id) => Presets.FirstOrDefault(p => p.Id == id);
 
     /// <summary>The preset <paramref name="id"/> when it converts (a group or tool doesn't), for every place that runs one.</summary>
-    public Preset? FindConversion(string id) => Presets.FirstOrDefault(p => p.Id == id && !p.IsGroup && !p.IsTool);
+    public Preset? FindConversion(string id) => Presets.FirstOrDefault(p => p.Id == id && !p.IsGroup && !p.IsTool && !p.IsAction);
 
     /// <summary>
     /// Exports presets and profiles to a shareable JSON file, without PDF passwords or paths to one's own pictures.
@@ -1691,6 +1691,9 @@ internal static class SettingsMigrations
                 .ToList();
             changed |= LearnExtensions(profiles, out _, embroideryExtensions);
         }
+        // v168: "Read QR code" (#875), after "Cover art" as in a new library; in the palette only, so no donut changes.
+        if (from < 168 && presets.All(p => p.Id != BuiltInData.ReadCodeId))
+            changed |= AddLikeNewLibrary(presets, BuiltInData.ReadCodeId);
         return changed;
     }
 

@@ -80,6 +80,8 @@ public sealed class MacOSPlatformServices : IPlatformServices
 
     public bool SupportsClipboard => true;
 
+    public IReadOnlyList<DecodedCode>? ReadCodes(string path) => VisionBarcodes.Read(path);
+
     public ClipboardContent? ReadClipboard() => MacOSClipboard.Read();
 
     public bool CopyToClipboard(IReadOnlyList<string> paths) => MacOSClipboard.Write(paths);

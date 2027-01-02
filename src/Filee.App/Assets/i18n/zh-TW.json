@@ -2619,5 +2619,17 @@
   "cover.none_one": "1 首歌曲沒有封面",
   "cover.none_many": "{0} 首歌曲沒有封面",
   "cover.large": "大圖：將儲存為 JPG，{0} × {1}",
-  "error.cover_audio_unreadable": "此音訊檔案已損壞，或其結構導致 Filee 無法安全修改"
+  "error.cover_audio_unreadable": "此音訊檔案已損壞，或其結構導致 Filee 無法安全修改",
+  "toolbar.tab.actions": "操作",
+  "preset.read_code": "讀取 QR 碼",
+  "toast.read_code.one": "{0} 中的 QR 碼",
+  "toast.read_code.many": "{1} 中有 {0} 個碼",
+  "toast.read_code.none": "{0} 中找不到碼",
+  "toast.read_code.empty_hint": "可讀取 QR、Aztec、Data Matrix 與 PDF417 碼。請試試更清晰或更大的圖片。",
+  "toast.read_code.error": "無法讀取 {0}",
+  "toast.read_code.error_hint": "此圖片已損毀，或為 Filee 無法開啟的格式。",
+  "toast.read_code.copy": "複製",
+  "toast.read_code.open_link": "開啟連結",
+  "toast.read_code.copy_all": "全部複製",
+  "toast.read_code.binary": "二進位資料 ({0})"
 }

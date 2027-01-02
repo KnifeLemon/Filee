@@ -2595,5 +2595,17 @@
   "cover.none_one": "۱ آهنگ بدون جلد",
   "cover.none_many": "{0} آهنگ بدون جلد",
   "cover.large": "تصویر بزرگ: ذخیره به‌صورت JPG ({0} × {1})",
-  "error.cover_audio_unreadable": "این فایل صوتی آسیب دیده یا ساختاری دارد که Filee نمی‌تواند با اطمینان تغییر دهد"
+  "error.cover_audio_unreadable": "این فایل صوتی آسیب دیده یا ساختاری دارد که Filee نمی‌تواند با اطمینان تغییر دهد",
+  "toolbar.tab.actions": "عملیات",
+  "preset.read_code": "خواندن کد QR",
+  "toast.read_code.one": "کد QR در {0}",
+  "toast.read_code.many": "{0} کد در {1}",
+  "toast.read_code.none": "کدی در {0} یافت نشد",
+  "toast.read_code.empty_hint": "کدهای QR، Aztec، Data Matrix و PDF417 را می‌خواند. تصویری واضح‌تر یا بزرگ‌تر امتحان کنید.",
+  "toast.read_code.error": "نمی‌توان {0} را خواند",
+  "toast.read_code.error_hint": "این تصویر آسیب دیده یا با قالبی است که Filee نمی‌تواند باز کند.",
+  "toast.read_code.copy": "کپی",
+  "toast.read_code.open_link": "باز کردن پیوند",
+  "toast.read_code.copy_all": "کپی همه",
+  "toast.read_code.binary": "داده‌های دودویی ({0})"
 }

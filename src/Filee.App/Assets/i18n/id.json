@@ -2597,5 +2597,17 @@
   "cover.none_one": "1 lagu tanpa sampul",
   "cover.none_many": "{0} lagu tanpa sampul",
   "cover.large": "Gambar besar: disimpan sebagai JPG, {0} × {1}",
-  "error.cover_audio_unreadable": "File audio ini rusak atau tersusun dengan cara yang tidak dapat diubah Filee dengan aman"
+  "error.cover_audio_unreadable": "File audio ini rusak atau tersusun dengan cara yang tidak dapat diubah Filee dengan aman",
+  "toolbar.tab.actions": "Tindakan",
+  "preset.read_code": "Baca kode QR",
+  "toast.read_code.one": "Kode QR di {0}",
+  "toast.read_code.many": "{0} kode di {1}",
+  "toast.read_code.none": "Tidak ada kode ditemukan di {0}",
+  "toast.read_code.empty_hint": "Membaca kode QR, Aztec, Data Matrix dan PDF417. Coba gambar yang lebih tajam atau lebih besar.",
+  "toast.read_code.error": "Tidak dapat membaca {0}",
+  "toast.read_code.error_hint": "Gambar ini rusak atau berformat yang tidak dapat dibuka Filee.",
+  "toast.read_code.copy": "Salin",
+  "toast.read_code.open_link": "Buka tautan",
+  "toast.read_code.copy_all": "Salin semua",
+  "toast.read_code.binary": "Data biner ({0})"
 }

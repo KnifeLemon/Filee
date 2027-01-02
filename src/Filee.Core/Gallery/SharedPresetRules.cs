@@ -76,17 +76,19 @@ internal static class SharedPresetRules
     /// installer chooses one); a warning says so.
     /// </summary>
     public static readonly IReadOnlyList<string> Kinds =
-        [nameof(PresetKind.Convert), nameof(PresetKind.Group), nameof(PresetKind.Tool), nameof(PresetKind.CopyToFolder)];
+        [nameof(PresetKind.Convert), nameof(PresetKind.Group), nameof(PresetKind.Tool), nameof(PresetKind.CopyToFolder),
+            nameof(PresetKind.Action)];
 
     /// <summary>
-    /// The tools that may be shared (<see cref="Preset.Tool"/>; null is the crop): every tool there is. A tool that runs
-    /// a program or a command (none yet) must never be added here.
+    /// The tools and no-output actions that may be shared (<see cref="Preset.Tool"/> and <see cref="Preset.Action"/>;
+    /// null in <see cref="Preset.Tool"/> is the crop): every tool and action there is. One that runs a program or a
+    /// command must never be added here.
     /// </summary>
     public static readonly IReadOnlyList<string?> Tools =
     [
         null, Preset.CropTool, Preset.ClipTool, Preset.ImageEditTool, Preset.HideTool, Preset.AnnotateTool,
         Preset.BackgroundTool, Preset.MetadataTool, Preset.UpscaleTool, Preset.CleanTool, Preset.ShiftDatesTool,
-        Preset.CoverArtTool,
+        Preset.CoverArtTool, Preset.ReadCodeAction,
     ];
 
     /// <summary>
@@ -141,6 +143,7 @@ internal static class SharedPresetRules
         ("targetFormat", new StringRule(32, SharedText.Id)),
         ("kind", new EnumRule(Kinds)),
         ("tool", new StringRule(32, SharedText.Id) { Nullable = true }),
+        ("action", new StringRule(32, SharedText.Id) { Nullable = true }),
         ("subPresetIds", new ListRule(new StringRule(64, SharedText.Id), Preset.MaxSubPresets)),
         ("icon", new StringRule(48, SharedText.Id) { Nullable = true }),
         ("shortName", new StringRule(40) { Nullable = true }),
