@@ -521,7 +521,8 @@ internal sealed class SliceLabelLayout
             // Its caption under the name where it fits too ("1つに" says what it does only with "ZIP" under it).
             var caption = Needs(s) || showCaptions ? CaptionOf(s) : null;
             var fit = FitIconAndText(zones[i], s.Name, caption, size, CaptionSizeFor(size), icon, k, shorten, DirectionOf(i, way),
-                MinKept(s.Name), BendsOf(i), placement, captionNeeded: Needs(s));
+                MinKept(s.Name), BendsOf(i), placement, captionNeeded: Needs(s),
+                bendAlong: s.Show == LabelShow.Auto && s.Direction == LabelDirection.AlongRing && !Needs(s));
             if (fit is not { } f || (Needs(s) && f.Text.Caption is null) || (shorten && f.Text.Whole))
                 return null;
             return new SliceLabel(SliceLabelKind.IconAndText, f.Text, s.IconKey, f.Icon, icon, zones[i]);
@@ -782,7 +783,8 @@ internal sealed class SliceLabelLayout
     /// </summary>
     internal (LabelText Text, Point Icon)? FitIconAndText(SafeZone zone, string name, string? caption, double size,
         double captionSize, double iconSize, double scale, bool shorten, LabelDirection direction = LabelDirection.Auto,
-        int minKept = 1, bool? bends = null, IconPlacement placement = IconPlacement.Either, bool captionNeeded = false)
+        int minKept = 1, bool? bends = null, IconPlacement placement = IconPlacement.Either, bool captionNeeded = false,
+        bool bendAlong = false)
     {
         var units = Units(name);
         if (units.Count == 0)
@@ -805,10 +807,11 @@ internal sealed class SliceLabelLayout
         }
         // A name bent along the ring sits under the upright icon instead (above it as read, as in every other mode),
         // or beside it where the slice is too shallow for one above the other (a group ring's chip). Auto bends on a
-        // wide slice; a preset's Along the ring always bends, and never falls back to an upright stack.
+        // wide slice; an Auto candidate on a slice set to Along the ring keeps that direction and leaves the text
+        // fallback when it can't. Elsewhere Along the ring bends on a wide slice and otherwise keeps the upright stack.
         var bendsAlong = bends ?? CanBend(name);
-        var bent = direction == LabelDirection.AlongRing ? bendsAlong
-            : direction == LabelDirection.Auto && IsWide(zone) && bendsAlong;
+        var bent = bendAlong ? bendsAlong
+            : (direction is LabelDirection.Auto or LabelDirection.AlongRing) && IsWide(zone) && bendsAlong;
         if (bent)
         {
             foreach (var (lines, cap, whole) in options)
@@ -820,7 +823,7 @@ internal sealed class SliceLabelLayout
             }
             return null;
         }
-        if (direction == LabelDirection.AlongRing)
+        if (bendAlong)
             return null;
         // A deep slice: the icon above its name, both upright; where that can't show the name whole, the icon before a
         // name running out from the centre (the only way for Out from the centre). Whole names before shortened ones.
