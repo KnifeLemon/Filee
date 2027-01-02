@@ -156,7 +156,8 @@ public partial class ToastWindow : Window
     {
         if (_closed || _service is not { } service)
             return;
-        var wanted = service.CodeNotices.Cast<object>().Concat(service.ToastJobs).ToHashSet();
+        // ToastJobs is newest first, so Reverse gives arrival order; CodeNotices is newest first too.
+        var wanted = service.CodeNotices.Reverse().Cast<object>().Concat(service.ToastJobs.Reverse()).ToHashSet();
         foreach (var card in _orderedJobs.Where(card => !wanted.Contains(card)).ToList())
         {
             if (card is JobViewModel job) job.PropertyChanged -= OnJobPropertyChanged;
