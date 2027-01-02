@@ -108,21 +108,25 @@ public static class ProfileSelector
         {
             // Shared extensions (.dat, .jpx, .pcd, .spx, .tap, .exp, .max, ...) are checked by content so a
             // non-embroidery file never opens the embroidery donut, mixed drops still fall back to the mixed profile,
-            // and a user's own profile claiming an extension always wins in list order.
+            // and a user's own profile claiming an extension always wins in list order. Installer programs (.exe)
+            // open the archives donut; other programs and libraries keep opening the images donut for their icon.
             var checkedFiles = files
                 .Select(p =>
                 {
                     var ext = FormatRegistry.ExtensionOf(p);
                     var shared = EmbroiderySniff.IsSharedExtension(ext);
-                    var detected = shared && DetectFormats([p]) is [{ } format] ? format.Id : null;
+                    var detected = (shared || ext.Equals("exe", StringComparison.OrdinalIgnoreCase)) && DetectFormats([p]) is [{ } format]
+                        ? format.Id : null;
                     var isEmbroidery = detected is not null && FormatRegistry.IsEmbroidery(detected);
                     var unlistedEmbroidery = detected is "emb-dat" or "emb-jpx" or "emb-pcd" or "emb-spx" or "emb-tap";
-                    return (Ext: ext, Shared: shared, IsEmbroidery: isEmbroidery, UnlistedEmbroidery: unlistedEmbroidery);
+                    var isInstaller = detected == FormatRegistry.Installer;
+                    return (Ext: ext, Shared: shared, IsEmbroidery: isEmbroidery, UnlistedEmbroidery: unlistedEmbroidery, IsInstaller: isInstaller);
                 })
                 .ToList();
 
             bool ProfileMatches(ToolbarProfile p) => checkedFiles.All(f =>
-                !f.Shared ? p.Matches(f.Ext)
+                f.IsInstaller ? p.Id == "archives" || (p.Id != "images" && p.Matches(f.Ext))
+                : !f.Shared ? p.Matches(f.Ext)
                 : f.IsEmbroidery ? p.Matches(f.Ext) || (f.UnlistedEmbroidery && !p.IsFallback && p.Id == "embroidery")
                 : p.Id != "embroidery" && p.Matches(f.Ext));
 

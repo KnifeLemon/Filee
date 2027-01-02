@@ -54,10 +54,15 @@ internal sealed class SevenZip(string executable)
             : null;
 
     /// <summary>Lists the entries of an archive.</summary>
-    public async Task<IReadOnlyList<SevenZipEntry>> ListAsync(string archive, CancellationToken cancellationToken, string? password = null)
+    /// <param name="type">7-Zip archive type to force (<c>nsis</c>, <c>7z</c>, <c>zip</c>, <c>cab</c>), or null to detect it.</param>
+    public async Task<IReadOnlyList<SevenZipEntry>> ListAsync(string archive, CancellationToken cancellationToken,
+        string? password = null, string? type = null)
     {
-        var result = await RunAsync(["l", "-slt", "-sccUTF-8", "-bsp0", .. PasswordSwitch(password), "--", Path.GetFullPath(archive)],
-            cancellationToken, password);
+        List<string> args = ["l", "-slt", "-sccUTF-8", "-bsp0", .. PasswordSwitch(password)];
+        if (type is not null)
+            args.Add("-t" + type);
+        args.AddRange(["--", Path.GetFullPath(archive)]);
+        var result = await RunAsync(args, cancellationToken, password);
         if (result.ExitCode is not (0 or 1))
             throw Failure(archive, result, password is not null);
         return ParseListing(result.StandardOutput);
@@ -68,10 +73,13 @@ internal sealed class SevenZip(string executable)
     /// <paramref name="outputDirectory"/>. Clashing names ("A.txt" and "a.txt" on Windows) are renamed, not overwritten.
     /// On Windows the archive's Mark of the Web goes onto every unpacked file (-snz), as Explorer does.
     /// </summary>
+    /// <param name="type">7-Zip archive type to force (<c>nsis</c>, <c>7z</c>, <c>zip</c>, <c>cab</c>), or null to detect it.</param>
     public async Task ExtractAsync(string archive, string outputDirectory, IReadOnlyCollection<string> exclude,
-        string workDirectory, CancellationToken cancellationToken, string? password = null)
+        string workDirectory, CancellationToken cancellationToken, string? password = null, string? type = null)
     {
         List<string> args = ["x", "-y", "-aou", "-sccUTF-8", "-scsUTF-8", "-bsp0", "-bb0", .. PasswordSwitch(password), "-o" + Path.GetFullPath(outputDirectory)];
+        if (type is not null)
+            args.Add("-t" + type);
         if (OperatingSystem.IsWindows())
             args.Add("-snz");
         if (exclude.Count > 0)

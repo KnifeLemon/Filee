@@ -98,14 +98,14 @@ internal static class ImageEncoder
     /// <summary>
     /// Formats holding one picture in several sizes (icons, the icon of a program) or mipmaps: the largest is converted.
     /// </summary>
-    private static readonly HashSet<string> SizeVariants = ["ico", "cur", "dds", FormatRegistry.Program];
+    private static readonly HashSet<string> SizeVariants = ["ico", "cur", "dds", FormatRegistry.Program, FormatRegistry.Installer];
 
     /// <summary>
     /// Packages of a picture and more, of which the picture is read (<see cref="ImageReader"/>): an iPhone LIVP, a Krita
     /// KRA, an OpenRaster ORA, a Paint.NET PDN (<see cref="PaintNet"/>), a Valve texture (VTF, <see cref="Vtf"/>), a
     /// Blizzard texture (BLP, <see cref="Blp"/>), the icon of a Windows program or library (<see cref="ProgramIcon"/>).
     /// </summary>
-    public static readonly string[] Packages = ["livp", "kra", "ora", "pdn", "vtf", "blp", FormatRegistry.Program];
+    public static readonly string[] Packages = ["livp", "kra", "ora", "pdn", "vtf", "blp", FormatRegistry.Program, FormatRegistry.Installer];
 
     /// <summary>
     /// Every format ImageMagick reads as input: the raster formats, the picture of <see cref="Packages"/> and, on

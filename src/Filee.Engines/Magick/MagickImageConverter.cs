@@ -26,7 +26,8 @@ public sealed class MagickImageConverter(ILogger? logger = null) : IConverter, I
     /// </summary>
     private static readonly HashSet<string> SkipPingEstimate = new(StringComparer.Ordinal)
     {
-        "raw", "pdn", "xcf", "vtf", "blp", "ilbm", "aseprite", "fits", "hgt", "kra", "ora", "livp", "ani", "dcm", "emf", "wmf", FormatRegistry.Program,
+        "raw", "pdn", "xcf", "vtf", "blp", "ilbm", "aseprite", "fits", "hgt", "kra", "ora", "livp", "ani", "dcm", "emf", "wmf",
+        FormatRegistry.Program, FormatRegistry.Installer,
     };
 
     public string Id => "magick";
@@ -182,7 +183,7 @@ public sealed class MagickImageConverter(ILogger? logger = null) : IConverter, I
                 && step.To == "png")
                 return RasterColouring.WritePng(step, progress, cancellationToken);
             // A program's icon as ICO is the icon itself, with the sizes drawn for it, unless the preset changes it.
-            if (step.From == FormatRegistry.Program && step.To == "ico" && ProgramIcon.KeptAsItIs(step.Preset.Image))
+            if ((step.From is FormatRegistry.Program or FormatRegistry.Installer) && step.To == "ico" && ProgramIcon.KeptAsItIs(step.Preset.Image))
                 return ProgramIcon.Save(step, progress);
             // A Paint.NET file as PSD keeps its layers, unless the preset changes the picture.
             if (step.From == "pdn" && step.To is "psd" or "psb" && PaintNet.KeepsLayers(step.Preset.Image))

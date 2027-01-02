@@ -202,11 +202,18 @@ public static partial class ExifTool
     private static readonly HashSet<string> TiffExtensions = new(StringComparer.OrdinalIgnoreCase) { "tif", "tiff" };
 
     /// <summary>
-    /// The file to read goes on ExifTool's command line, as an argument of its own (where a line break in its name
-    /// starts no argument), except on Windows: Perl gets a command line in the ANSI code page, so a name outside it
-    /// goes through the UTF-8 argument file (Windows file names have no line breaks).
+    /// Whether the file to read goes through the UTF-8 argument file instead of ExifTool's command line: on Windows
+    /// Perl gets a command line in the ANSI code page, so a name outside it needs the argument file (Windows file names
+    /// have no line breaks). Held per asynchronous flow so a test that switches it for a file name with a line break
+    /// cannot change a concurrent run's command while its argument file is being written.
     /// </summary>
-    internal static bool PathsInArgumentFile { get; set; } = OperatingSystem.IsWindows();
+    private static readonly AsyncLocal<bool?> PathsInArgumentFileOverride = new();
+
+    internal static bool PathsInArgumentFile
+    {
+        get => PathsInArgumentFileOverride.Value ?? OperatingSystem.IsWindows();
+        set => PathsInArgumentFileOverride.Value = value;
+    }
 
     /// <summary>The program of the ExifTool in use (the user's, Filee's download, one on the PC), or null.</summary>
     public static string? Locate() =>
@@ -867,10 +874,11 @@ public static partial class ExifTool
         CancellationToken cancellationToken)
     {
         const string argFile = "args.txt";
-        await File.WriteAllTextAsync(Path.Combine(work, argFile), ArgumentFile(PathsInArgumentFile ? [.. lines, .. paths] : lines), new UTF8Encoding(false), cancellationToken);
+        var pathsInArgumentFile = PathsInArgumentFile;
+        await File.WriteAllTextAsync(Path.Combine(work, argFile), ArgumentFile(pathsInArgumentFile ? [.. lines, .. paths] : lines), new UTF8Encoding(false), cancellationToken);
         // The options first: ExifTool takes "-config" nowhere else.
         string[] command = [.. options, "-charset", "filename=utf8", "-api", "LargeFileSupport=1", "-@", argFile];
-        return PathsInArgumentFile ? command : [.. command, .. paths];
+        return pathsInArgumentFile ? command : [.. command, .. paths];
     }
 
     private static string? ErrorOf(ProcessResult result) =>

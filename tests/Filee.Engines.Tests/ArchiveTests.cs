@@ -44,6 +44,7 @@ public class ArchiveTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [InlineData("aab")]
     [InlineData("msix")]
     [InlineData("msi")]
+    [InlineData("installer")]
     [InlineData("7z")]
     [InlineData("rar")]
     [InlineData("tgz")]
@@ -986,6 +987,7 @@ public class ArchiveTests(EngineFixture fx) : IClassFixture<EngineFixture>
     [InlineData("aab")]
     [InlineData("msix")]
     [InlineData("msi")]
+    [InlineData("installer")]
     public void A_package_is_read_but_never_written(string package)
     {
         var planner = fx.Catalog.CreatePlanner(["archive"]);

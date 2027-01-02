@@ -56,7 +56,7 @@ internal static class ImageReader
             return Ilbm.Read(path, cancellationToken);
         if (formatId == "aseprite")
             return Aseprite.Read(path, cancellationToken);
-        if (formatId == FormatRegistry.Program)
+        if (formatId is FormatRegistry.Program or FormatRegistry.Installer)
             return ReadPackaged(ProgramIcon.Read(path), "ico", preset);
         if (formatId == "fits")
             return [FitsRendering.ToMagick(Fits.Read(path), preset.Image.FitsDebayer)];
