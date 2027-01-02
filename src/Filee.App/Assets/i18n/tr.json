@@ -464,6 +464,8 @@
   "engine.archive.description": "ZIP, 7Z, RAR, TAR, ISO ve diğer arşivleri açar; ZIP, 7Z veya TAR.GZ oluşturur (7-Zip).",
   "engine.ebook.name": "E-kitaplar (yerleşik)",
   "engine.ebook.description": "EPUB, MOBI, AZW3, FB2 ve çizgi romanları (CBZ, CBR) PDF, EPUB, DOCX ve metne dönüştürür.\nAyrıca belgeler → EPUB, Kobo için EPUB → KEPUB ve PDF → CBZ.",
+  "engine.zim.name": "Kiwix ZIM",
+  "engine.zim.description": "Kiwix offline website archives (.zim) to HTML, PDF, text, Markdown, EPUB and more.",
   "engine.subtitle.name": "Altyazılar (yerleşik)",
   "engine.subtitle.description": "Altyazılar: SRT, ASS/SSA, WebVTT, SAMI (SMI), LRC, TTML, MicroDVD ve SCC arasında dönüştürme; UTF-8 olarak kaydedilir.\nCP949 / EUC-KR kodlamalı Korece SMI ve SRT dosyalarını doğru okur.",
   "engine.ffmpeg.description": "Video ve ses: MP4, MOV, MKV, WEBM, MP3, M4A, WAV, FLAC ve daha fazlası.\nSes ve altyazı da çıkarır; GIF ve APNG animasyonları oluşturur, görselleri HEIC olarak kaydeder.",
@@ -2597,5 +2599,12 @@
   "cover.none_one": "1 şarkıda kapak yok",
   "cover.none_many": "{0} şarkıda kapak yok",
   "cover.large": "Büyük resim: JPG olarak kaydedilir, {0} × {1}",
-  "error.cover_audio_unreadable": "Bu ses dosyası bozuk veya Filee'nin güvenle değiştiremeyeceği bir yapıda"
+  "error.cover_audio_unreadable": "Bu ses dosyası bozuk veya Filee'nin güvenle değiştiremeyeceği bir yapıda",
+  "error.zim_not_zim": "This isn\u0027t a Kiwix ZIM archive, or it is damaged",
+  "error.zim_unsupported_version": "This ZIM archive version isn\u0027t supported yet",
+  "error.zim_unsupported_compression": "This ZIM archive uses a compression Filee can\u0027t read yet",
+  "error.zim_too_large": "This ZIM archive is too large to convert",
+  "error.zim_too_many_entries": "This ZIM archive holds too many articles to convert",
+  "notice.zim_articles_left_out": "This ZIM holds more articles than fit in one document, so only the first part was converted",
+  "notice.zim_assets_left_out": "Some pictures or style sheets in this ZIM could not be embedded"
 }

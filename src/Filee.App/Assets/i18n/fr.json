@@ -471,6 +471,8 @@
   "engine.archive.description": "Extrait ZIP, 7Z, RAR, TAR, ISO et plus, et crée des archives ZIP, 7Z ou TAR.GZ (7-Zip).",
   "engine.ebook.name": "Livres numériques (intégré)",
   "engine.ebook.description": "EPUB, MOBI, AZW3, FB2 et bandes dessinées (CBZ, CBR) en PDF, EPUB, DOCX et texte.\nAussi des documents en EPUB, EPUB en KEPUB pour Kobo et PDF en CBZ.",
+  "engine.zim.name": "Kiwix ZIM",
+  "engine.zim.description": "Kiwix offline website archives (.zim) to HTML, PDF, text, Markdown, EPUB and more.",
   "engine.subtitle.name": "Sous-titres (intégré)",
   "engine.subtitle.description": "Sous-titres : SRT, ASS/SSA, WebVTT, SAMI (SMI), LRC, TTML, MicroDVD et SCC entre eux, enregistrés en UTF-8.\nLes fichiers SMI et SRT coréens en CP949 / EUC-KR sont lus correctement.",
   "engine.ffmpeg.description": "Vidéo et audio : MP4, MOV, MKV, WEBM, MP3, M4A, WAV, FLAC et plus.\nExtrait aussi le son et les sous-titres, crée des animations GIF et APNG et enregistre des images en HEIC.",
@@ -2619,5 +2621,12 @@
   "cover.none_one": "1 morceau sans pochette",
   "cover.none_many": "{0} morceaux sans pochette",
   "cover.large": "Grande image : enregistrée en JPG, {0} × {1}",
-  "error.cover_audio_unreadable": "Ce fichier audio est endommagé ou structuré d'une façon que Filee ne peut pas modifier en toute sécurité"
+  "error.cover_audio_unreadable": "Ce fichier audio est endommagé ou structuré d'une façon que Filee ne peut pas modifier en toute sécurité",
+  "error.zim_not_zim": "This isn\u0027t a Kiwix ZIM archive, or it is damaged",
+  "error.zim_unsupported_version": "This ZIM archive version isn\u0027t supported yet",
+  "error.zim_unsupported_compression": "This ZIM archive uses a compression Filee can\u0027t read yet",
+  "error.zim_too_large": "This ZIM archive is too large to convert",
+  "error.zim_too_many_entries": "This ZIM archive holds too many articles to convert",
+  "notice.zim_articles_left_out": "This ZIM holds more articles than fit in one document, so only the first part was converted",
+  "notice.zim_assets_left_out": "Some pictures or style sheets in this ZIM could not be embedded"
 }

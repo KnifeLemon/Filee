@@ -478,6 +478,8 @@
   "engine.archive.description": "استخراج ZIP، 7Z، RAR، TAR، ISO و موارد دیگر، و فشرده‌سازی به ZIP، 7Z یا TAR.GZ (7-Zip).",
   "engine.ebook.name": "کتاب‌های الکترونیکی (داخلی)",
   "engine.ebook.description": "تبدیل EPUB، MOBI، AZW3، FB2 و کمیک‌ها (CBZ، CBR) به PDF، EPUB، DOCX و متن.\nهمچنین ویرایش فراداده و جلد، و جداسازی کتاب‌های دو فرمتی Kindle (MOBI + KF8).",
+  "engine.zim.name": "Kiwix ZIM",
+  "engine.zim.description": "Kiwix offline website archives (.zim) to HTML, PDF, text, Markdown, EPUB and more.",
   "engine.subtitle.name": "زیرنویس‌ها (داخلی)",
   "engine.subtitle.description": "زیرنویس‌ها: SRT، VTT، ASS، SSA، TTML و DFXP به یکدیگر، با زمان‌بندی و موقعیت‌های اصلی.",
   "engine.ffmpeg.description": "ویدیو و صدا را تبدیل و فشرده می‌کند، فایل‌های متحرک (GIF، APNG، WebP) می‌سازد، کلیپ‌ها را برش می‌دهد، صدا را استخراج می‌کند و گفتار را رونویسی می‌نماید.",
@@ -2595,5 +2597,12 @@
   "cover.none_one": "۱ آهنگ بدون جلد",
   "cover.none_many": "{0} آهنگ بدون جلد",
   "cover.large": "تصویر بزرگ: ذخیره به‌صورت JPG ({0} × {1})",
-  "error.cover_audio_unreadable": "این فایل صوتی آسیب دیده یا ساختاری دارد که Filee نمی‌تواند با اطمینان تغییر دهد"
+  "error.cover_audio_unreadable": "این فایل صوتی آسیب دیده یا ساختاری دارد که Filee نمی‌تواند با اطمینان تغییر دهد",
+  "error.zim_not_zim": "This isn\u0027t a Kiwix ZIM archive, or it is damaged",
+  "error.zim_unsupported_version": "This ZIM archive version isn\u0027t supported yet",
+  "error.zim_unsupported_compression": "This ZIM archive uses a compression Filee can\u0027t read yet",
+  "error.zim_too_large": "This ZIM archive is too large to convert",
+  "error.zim_too_many_entries": "This ZIM archive holds too many articles to convert",
+  "notice.zim_articles_left_out": "This ZIM holds more articles than fit in one document, so only the first part was converted",
+  "notice.zim_assets_left_out": "Some pictures or style sheets in this ZIM could not be embedded"
 }

@@ -464,6 +464,8 @@
   "engine.archive.description": "ZIP, 7z, TAR, GZ र अन्य अभिलेखहरू अनप्याक र सिर्जना गर्दछ।",
   "engine.ebook.name": "E-books (built-in)",
   "engine.ebook.description": "EPUB, MOBI, AZW3, FB2 र अन्य इ-पुस्तक ढाँचाहरू पढ्छ र रूपान्तरण गर्दछ।",
+  "engine.zim.name": "Kiwix ZIM",
+  "engine.zim.description": "Kiwix offline website archives (.zim) to HTML, PDF, text, Markdown, EPUB and more.",
   "engine.subtitle.name": "Subtitles (built-in)",
   "engine.subtitle.description": "उपशीर्षकहरू: SRT, ASS/SSA, WebVTT, SAMI (SMI), LRC, TTML, MicroDVD र SCC एकअर्कामा, UTF-8 मा सुरक्षित गरिन्छ।\nCP949 / EUC-KR मा कोरियाली SMI र SRT फाइलहरू सही रूपमा पढ्छ।",
   "engine.ffmpeg.description": "भिडियो र अडियो: MP4, MOV, MKV, WEBM, MP3, M4A, WAV, FLAC र थप।\nध्वनि र उपशीर्षक पनि निकाल्छ, GIF र APNG एनिमेसन बनाउँछ र छविहरूलाई HEIC मा सुरक्षित गर्दछ।",
@@ -2599,5 +2601,12 @@
   "cover.none_one": "१ गीतमा आवरण छैन",
   "cover.none_many": "{0} गीतमा आवरण छैन",
   "cover.large": "ठूलो तस्बिर: JPG का रूपमा सुरक्षित, {0} × {1}",
-  "error.cover_audio_unreadable": "यो अडियो फाइल बिग्रिएको छ वा Filee ले सुरक्षित रूपमा परिवर्तन गर्न नसक्ने ढाँचामा छ"
+  "error.cover_audio_unreadable": "यो अडियो फाइल बिग्रिएको छ वा Filee ले सुरक्षित रूपमा परिवर्तन गर्न नसक्ने ढाँचामा छ",
+  "error.zim_not_zim": "This isn\u0027t a Kiwix ZIM archive, or it is damaged",
+  "error.zim_unsupported_version": "This ZIM archive version isn\u0027t supported yet",
+  "error.zim_unsupported_compression": "This ZIM archive uses a compression Filee can\u0027t read yet",
+  "error.zim_too_large": "This ZIM archive is too large to convert",
+  "error.zim_too_many_entries": "This ZIM archive holds too many articles to convert",
+  "notice.zim_articles_left_out": "This ZIM holds more articles than fit in one document, so only the first part was converted",
+  "notice.zim_assets_left_out": "Some pictures or style sheets in this ZIM could not be embedded"
 }

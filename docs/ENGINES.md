@@ -28,7 +28,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | HLS playlists | built in | **M3U8 → TS or MP4** (local, unencrypted HLS playlists whose MPEG-TS or fragmented MP4 segments sit in the same folder), joined by byte-concatenation without FFmpeg, then converted on through FFmpeg's video/audio routes |
 | Data | built in (System.Text.Json, YamlDotNet, Tomlyn, System.Xml) | **JSON, JSON Lines, YAML, TOML, XML, CSV ↔ each other** (CSV for tables); **vCard, iCalendar ↔ CSV**; **RIS and BibTeX references (.ris, .bib) → CSV**; **electronic invoices (UBL, CII `.xml`) → CSV, and a page for Word, PDF, HTML …**; **property lists (.plist, XML and binary) → each of them and TXT**; **Access Jet 4 databases (.mdb) → JSON**; **Sogou Pinyin dictionaries (.scel) → TXT, Rime YAML**; **NEXUS, FASTA, PHYLIP sequence alignments ↔ each other**; **SnapGene DNA (.dna) → FASTA, GenBank (.gb)**; FreeMASTER oscilloscope TXT → CSV; spreadsheets, contacts and events reach JSON / YAML / TOML / XML through CSV |
 | Final Cut Pro XML | built in | **Final Cut Pro X timelines (`.fcpxml`, 1.6–1.11) → Final Cut Pro 7 XML (`.xml`, `<xmeml version="4">`)** for Adobe Premiere Pro and DaVinci Resolve: sequence frame rate and timecode, spine clips, gaps, connected clips on higher video / extra audio tracks, synchronized clips (`sync-clip`) with their video and separate sound trimmed to the sync clip's window, disabled clips, stereo audio tracks linked to picture; clips with only their picture or only their sound on (`srcEnable`), the picked clip of an audition; transitions become cuts, speed changes stay normal speed, and the first project sequence is converted. Titles, generators and multicam (`mc-clip`) are left out, with a notice; clips connected to a title or a multicam clip are kept |
-| **E-books** | built in | **EPUB, MOBI/AZW/AZW3/PRC, FB2, HTMLZ, TXTZ → EPUB, HWPX (→ PDF), TXT, HTML, Markdown, FB2, HTMLZ, TXTZ**; HTML, Markdown, TXT, DOCX → EPUB/FB2/HTMLZ/TXTZ; HTML → TXT; comics CBZ/CBR/CB7/CBT/CBC → PDF, EPUB, CBZ; PDF → CBZ; ZIP → CBZ, RAR → CBR (copied as they are); AZW4 → PDF; **EPUB ↔ KEPUB** (Kobo) |
+| **E-books** | built in | **EPUB, MOBI/AZW/AZW3/PRC, FB2, HTMLZ, TXTZ → EPUB, HWPX (→ PDF), TXT, HTML, Markdown, FB2, HTMLZ, TXTZ**; **Kiwix ZIM → HTML (→ PDF, TXT, Markdown, DOCX, EPUB, …)**; HTML, Markdown, TXT, DOCX → EPUB/FB2/HTMLZ/TXTZ; HTML → TXT; comics CBZ/CBR/CB7/CBT/CBC → PDF, EPUB, CBZ; PDF → CBZ; ZIP → CBZ, RAR → CBR (copied as they are); AZW4 → PDF; **EPUB ↔ KEPUB** (Kobo) |
 | CAD (ACadSharp + built-in renderer) | built in (library) | **DWG ↔ DXF**; DWG/DXF → **PDF** (vector), **SVG**, PNG, JPG, WEBP, TIFF, BMP, GIF, ICO, AVIF |
 | G-code | built in | **G-code (3D printers, CNC machines) → PDF** (vector), **SVG**, PNG, JPG, WEBP, TIFF, …: the toolpath from above or isometric, or the preview the slicer saved in the file |
 | **Subtitles** | built in | **SRT, YouTube SBV, ASS/SSA, WebVTT, SAMI (SMI), LRC, KuGou KRC, TTML, MicroDVD, SCC → SRT, ASS, WebVTT, SAMI, LRC, TTML, MicroDVD, TXT**, always UTF-8 (Korean CP949 / EUC-KR files read correctly); **Blu-ray picture subtitles (`.sup`)** read by Filee's own PGS reader, and **the subtitles of a DVD image or folder (`.iso`, `.ifo`) or a DVD rip (VobSub, `.idx` with its `.sub`)** by its DVD subpicture reader, text recognized with Tesseract or Apple Vision (see *Text recognition (OCR)*) |
@@ -2533,6 +2533,27 @@ writer, so every e-book also reaches HWPX, PDF and images. The document model is
   own (`DirectOnly`); an archive with no picture or a password-protected entry is refused. Filee never writes RAR.
 - Books with DRM (Adobe, Apple, Kindle) are refused with a clear message; Filee does not remove DRM. KFX and
   Topaz books are recognised and refused too.
+
+## Kiwix ZIM archives (.zim)
+
+`Ebooks/Zim` reads openZIM major versions 5 and 6 directly (#1902): the 80-byte header, NUL-terminated MIME list,
+path pointer list, directory entries (including redirects and the `M` metadata namespace), and clusters compressed
+with store, XZ/LZMA2 or Zstandard, with 32-bit or extended 64-bit cluster offset tables. All offsets, pointer tables,
+dirent strings and decompression sizes are checked against the file and bounded; scripts, `on*` attributes,
+`javascript:` links and external asset references are stripped.
+
+A ZIM is a whole offline website, often thousands of articles. `ZimConverter` produces **one self-contained HTML
+document** with a metadata header, a linked table of contents and the articles in reading order (the ZIM's main page
+first, then titles alphabetically). Article links (including redirects) become links to anchors in that document;
+pictures and style sheets from the archive are embedded as `data:` URIs, so the HTML stands on its own. Filee's
+normal routes then turn that HTML into **PDF**, TXT, Markdown, DOCX, EPUB, HWPX and pictures. If WeasyPrint is
+installed it prints that page directly; otherwise the HWPX writer and rhwp produce the PDF.
+
+One document has a limit of **1,000 articles and 64 MB of article text** (8 MB per article, 8 MB per embedded asset,
+1 MB of CSS). Small archives convert completely; larger ones convert the first part and show a notice. The ZIM's
+full-text search index (`X` / `S` namespaces) is not converted; scripts and JavaScript files are not run. ZIM files
+with more than 500,000 directory entries, unsupported compression (obsolete zlib / bzip2 clusters), or a damaged or
+truncated header, directory or cluster are refused with a clear reason.
 
 ## Calibre
 

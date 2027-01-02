@@ -464,6 +464,8 @@
   "engine.archive.description": "ZIP, 7Z, RAR, TAR, ISO और अन्य को खोलता है, और ZIP, 7Z या TAR.GZ में पैक करता है (7-Zip)।",
   "engine.ebook.name": "E-books (built-in)",
   "engine.ebook.description": "EPUB, MOBI, AZW3, FB2 और कॉमिक्स (CBZ, CBR) से PDF, EPUB, DOCX और टेक्स्ट।\nदस्तावेज़ों से EPUB, Kobo के लिए EPUB से KEPUB और PDF से CBZ भी।",
+  "engine.zim.name": "Kiwix ZIM",
+  "engine.zim.description": "Kiwix offline website archives (.zim) to HTML, PDF, text, Markdown, EPUB and more.",
   "engine.subtitle.name": "Subtitles (built-in)",
   "engine.subtitle.description": "सबटाइटल: SRT, ASS/SSA, WebVTT, SAMI (SMI), LRC, TTML, MicroDVD और SCC एक-दूसरे में, UTF-8 में सहेजे जाते हैं।\nCP949 / EUC-KR में कोरियाई SMI और SRT फ़ाइलें सही पढ़ी जाती हैं।",
   "engine.ffmpeg.description": "वीडियो और ऑडियो: MP4, MOV, MKV, WEBM, MP3, M4A, WAV, FLAC और अन्य।\nआवाज़ और सबटाइटल निकालता है, GIF और APNG एनिमेशन बनाता है और इमेज को HEIC में सहेजता है।",
@@ -2599,5 +2601,12 @@
   "cover.none_one": "1 गाने में कवर नहीं",
   "cover.none_many": "{0} गानों में कवर नहीं",
   "cover.large": "बड़ी तस्वीर: JPG के रूप में सहेजी जाएगी, {0} × {1}",
-  "error.cover_audio_unreadable": "यह ऑडियो फ़ाइल खराब है या इस तरह बनी है कि Filee इसे सुरक्षित रूप से बदल नहीं सकता"
+  "error.cover_audio_unreadable": "यह ऑडियो फ़ाइल खराब है या इस तरह बनी है कि Filee इसे सुरक्षित रूप से बदल नहीं सकता",
+  "error.zim_not_zim": "This isn\u0027t a Kiwix ZIM archive, or it is damaged",
+  "error.zim_unsupported_version": "This ZIM archive version isn\u0027t supported yet",
+  "error.zim_unsupported_compression": "This ZIM archive uses a compression Filee can\u0027t read yet",
+  "error.zim_too_large": "This ZIM archive is too large to convert",
+  "error.zim_too_many_entries": "This ZIM archive holds too many articles to convert",
+  "notice.zim_articles_left_out": "This ZIM holds more articles than fit in one document, so only the first part was converted",
+  "notice.zim_assets_left_out": "Some pictures or style sheets in this ZIM could not be embedded"
 }

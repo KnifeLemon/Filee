@@ -120,9 +120,15 @@ zh: Windows 上也可以用快捷键转换已复制的文件或图片（在“�
 zh: 选中文件的快捷键也可用于 RustyFiles、Total Commander 等其他文件管理器（Windows，需在设置中开启）
 zh: 手机 HDR 视频转换为 H.264、GIF 或 WebP 时不再发灰（需要带 zscale 的 FFmpeg）。现有预设也会生效，可在视频预设的"视频颜色"中更改
 zh: 封面工具可更换或移除 MP3、M4A 和 FLAC 歌曲的封面图片，同时保持标签、歌词、章节和音频不变
+en: Kiwix ZIM archives (.zim) convert to PDF, HTML, Word, text, Markdown, EPUB and more
 -->
 
 ### New formats
+
+- **Kiwix ZIM archives (`.zim`)** (#1902). Offline website archives from Kiwix open as one self-contained HTML document with
+  their articles, metadata, table of contents, embedded pictures and style sheets, and internal links working between
+  articles. From there Filee makes PDF, TXT, Markdown, DOCX, EPUB, HWPX and pictures. Small archives convert in full;
+  very large ones convert up to 1,000 articles (64 MB of text) and say so. ZIM's full-text search index isn't converted.
 
 - **Embroidery designs convert between 52 machine formats** (by @Fahad090NP, #397). On top of DST, JEF and PES,
   Filee now reads and writes 49 more embroidery formats, including DSB, DSZ, EXP, HUS, PEC, SEW, TBF, U01, VP3,

@@ -471,6 +471,8 @@
   "engine.archive.description": "Giải nén ZIP, 7Z, RAR, TAR, ISO và nhiều định dạng khác, và nén thành ZIP, 7Z hoặc TAR.GZ (7-Zip).",
   "engine.ebook.name": "Sách điện tử (tích hợp)",
   "engine.ebook.description": "EPUB, MOBI, AZW3, FB2 và truyện tranh (CBZ, CBR) sang PDF, EPUB, DOCX và văn bản.\nCũng chuyển tài liệu sang EPUB, EPUB sang KEPUB cho Kobo và PDF sang CBZ.",
+  "engine.zim.name": "Kiwix ZIM",
+  "engine.zim.description": "Kiwix offline website archives (.zim) to HTML, PDF, text, Markdown, EPUB and more.",
   "engine.subtitle.name": "Phụ đề (tích hợp)",
   "engine.subtitle.description": "Phụ đề: SRT, ASS/SSA, WebVTT, SAMI (SMI), LRC, TTML, MicroDVD và SCC chuyển đổi qua lại, lưu dưới dạng UTF-8.\nTệp SMI và SRT tiếng Hàn ở CP949 / EUC-KR được đọc đúng.",
   "engine.ffmpeg.description": "Video và âm thanh: MP4, MOV, MKV, WEBM, MP3, M4A, WAV, FLAC và nhiều định dạng khác.\nCũng trích xuất âm thanh và phụ đề, tạo ảnh động GIF và APNG và lưu ảnh dưới dạng HEIC.",
@@ -2619,5 +2621,12 @@
   "cover.none_one": "1 bài hát không có ảnh bìa",
   "cover.none_many": "{0} bài hát không có ảnh bìa",
   "cover.large": "Ảnh lớn: lưu dưới dạng JPG, {0} × {1}",
-  "error.cover_audio_unreadable": "Tệp âm thanh này bị hỏng hoặc có cấu trúc mà Filee không thể chỉnh sửa an toàn"
+  "error.cover_audio_unreadable": "Tệp âm thanh này bị hỏng hoặc có cấu trúc mà Filee không thể chỉnh sửa an toàn",
+  "error.zim_not_zim": "This isn\u0027t a Kiwix ZIM archive, or it is damaged",
+  "error.zim_unsupported_version": "This ZIM archive version isn\u0027t supported yet",
+  "error.zim_unsupported_compression": "This ZIM archive uses a compression Filee can\u0027t read yet",
+  "error.zim_too_large": "This ZIM archive is too large to convert",
+  "error.zim_too_many_entries": "This ZIM archive holds too many articles to convert",
+  "notice.zim_articles_left_out": "This ZIM holds more articles than fit in one document, so only the first part was converted",
+  "notice.zim_assets_left_out": "Some pictures or style sheets in this ZIM could not be embedded"
 }
