@@ -539,6 +539,24 @@ public class JobQueueTests
     }
 
     [Fact]
+    public async Task Multiple_intermediate_files_keep_their_suffix_through_the_last_step()
+    {
+        using var dir = new TempDir();
+        var source = dir.File("doc.hwpx");
+        var catalog = new ConverterCatalog([
+            new FakeConverter("rhwp", new ConversionEdge("hwpx", "pdf")) { OutputsPerInput = 2 },
+            new FakeConverter("pdfium", new ConversionEdge("pdf", "png")),
+        ]);
+        await using var queue = new JobQueue(catalog);
+
+        var job = await Run(queue, [source], new Preset { TargetFormat = "png" });
+
+        Assert.Equal(JobState.Completed, job.State);
+        Assert.Equal(["doc.hwpx", "doc_p1.png", "doc_p2.png"],
+            Directory.GetFiles(dir.Path).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public async Task Failures_are_isolated_per_file()
     {
         using var dir = new TempDir();

@@ -35,6 +35,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | Color palettes | built in | **PAL (RIFF, JASC-PAL or a raw 768-byte palette), GIMP GPL, Adobe ACT → GPL, ACT**, a list of HEX codes (**TXT, JSON**) or a **swatch (SVG**; → PNG, JPG, PDF from there), see [below](#color-palettes-pal-gpl-act) |
 | **MIDI** | built in | **Standard MIDI files (`.mid`, `.midi`, format 0 and 1, or RIFF RMID) → MusicXML 4.0 partwise (`.musicxml`); MusicXML (`.musicxml`) and compressed MusicXML (`.mxl`) → Standard MIDI format 1 (`.mid`)**, see [below](#midi--musicxml--mxl) |
 | **Audacity projects** | built in | **Audacity 3 and 4 projects (`.aup3`, `.aup4`) → 32-bit float WAV**, then FFmpeg to the other audio formats, see [below](#audacity-projects) |
+| **FMOD sound banks** | built in | **FMOD sound banks (`.fsb`, FSB1 to FSB5) → one 16-bit WAV per subsound**, loops kept, then FFmpeg to MP3 and the other audio formats; PCM, GC ADPCM, IMA ADPCM, VAG, FADPCM and MPEG audio are decoded, see [below](#fmod-sound-banks) |
 | **Cover editor** | built in (ImageMagick for pictures) | **the Cover art tool**: adds, replaces or removes the embedded cover picture of **MP3, M4A and FLAC** files directly in their tags (ID3v2.2–2.4 `APIC`/`PIC`, M4A `covr` with `stco`/`co64` offsets shifted, FLAC `PICTURE` blocks) without FFmpeg, keeping every other tag, lyrics, chapters and the sound untouched (see ARCHITECTURE.md, *Cover art tool*) |
 | 3D models (SharpGLTF for glTF) | built in (library) | **GLB, glTF, STL, OBJ (+ MTL), 3MF, PLY ↔ each other**; FBX, 3DS → each of them; → PNG, JPG, … (an isometric preview) |
 | Pictures to 3D relief | built in | **PNG, JPG, WEBP, … (every picture ImageMagick reads) → GLB, glTF, STL, OBJ, 3MF, PLY**: a relief, brighter areas higher |
@@ -1882,6 +1883,34 @@ which FFmpeg turns into MP3, M4A, FLAC and the rest.
 - **Limits:** 256 tracks, 10,000 clips, 200,000 blocks and envelope points, a 32 MB document, and a mix of at most
   12 hours and the 4 GB a WAV holds (about 3 hours 20 minutes of stereo at 44.1 kHz).
 - The old `.aup` format (XML beside a `_data` folder) isn't read.
+
+## FMOD sound banks
+
+The FMOD engine (`Media/Fsb/`, id `fsb`, #2706) reads FMOD sound banks (`.fsb`, FSB1 to FSB5) with Filee's own parser
+and turns every subsound into a 16-bit PCM WAV with its name, sample rate, channels and loop points; FFmpeg then turns
+each WAV into MP3 and the other audio targets. A bank with one subsound writes one file named after the source; a bank
+with several writes one WAV per subsound, appending the subsound's name (or `0001`, `0002`, … when it has none) to the
+source name, with `_2`, `_3` on duplicate names. The suffix is kept on the later files of routes through FFmpeg, so a
+bank converted to MP3 also gives one named MP3 per subsound. In the app the format is in the Games and Pro audio fields
+(off by default in a new install); existing libraries learn `.fsb` on the audio donut in settings schema 168, and
+dropped banks always show the audio donut.
+
+- **Containers:** FSB1 (one subsound), FSB2, FSB3 / 3.1 and FSB4 sample headers, including basic mini headers, duplicate
+  subsounds and extra per-subsound data; FSB5 version 0 and 1, bit-packed sample headers, channel, rate, loop, DSP
+  coefficient and Vorbis-layer chunks, name tables, and 32-byte aligned data. Loops from the FSB5 loop chunk and the
+  legacy mode flags (forward and ping-pong; `LOOP_OFF` respected) are written to the WAV `smpl` chunk. Encrypted legacy
+  banks are refused.
+- **Codecs decoded:** PCM8 (unsigned FSB5, signed or unsigned legacy), PCM16 (little or big endian), PCM24, PCM32,
+  PCM float, Nintendo GC ADPCM (interleaved 2-byte sub-frames and planar), IMA ADPCM (Xbox mono and stereo layouts and
+  the multichannel FSB layout), Sony PSX/VAG ADPCM (interleaved 16-byte blocks and planar), FADPCM, and MPEG audio.
+  MPEG frames are separated from FMOD's 2, 4 or 16-byte frame padding and decoded by FFmpeg, so MPEG banks need FFmpeg
+  installed (the result says so with `error.fsb_needs_ffmpeg` when it isn't).
+- **Not decoded yet:** Vorbis (FMOD banks store only the setup header's CRC, not the setup header itself), Opus, CELT,
+  XMA, ATRAC9, XWMA and HEVAG. Such banks are refused with `error.fsb_unsupported_codec` and the codec's name before any
+  output is written.
+- **Limits:** at most 65,536 subsounds, 64 MB sample-header and name tables, 1..32 channels, 1..768,000 Hz and 1 GiB
+  of decoded 16-bit PCM across the bank (`error.fsb_too_large`). Damaged, truncated or inconsistent banks are refused
+  with `error.fsb_invalid` and leave no partial files.
 
 ## MIDI ↔ MusicXML / MXL
 

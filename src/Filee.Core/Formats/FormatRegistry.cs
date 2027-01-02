@@ -469,6 +469,9 @@ public static class FormatRegistry
         // Audacity 3 and 4 projects (#1767): SQLite databases that Filee reads itself and mixes down to WAV. Not a sound
         // stream, so FFmpeg and the other audio tools never open one.
         new("aup4", "Audacity project", FormatCategory.Audio, ["aup4", "aup3"], Writable: false, Sound: false),
+        // FMOD sound banks (#2706): banks of subsounds (FSB1 to FSB5) that Filee reads itself and converts to WAV. Not a
+        // sound stream, so FFmpeg and the other audio tools never open one.
+        new("fsb", "FSB (FMOD Sound Bank)", FormatCategory.Audio, ["fsb"], Writable: false, Sound: false),
 
         // Archives
         // ANSYS Workbench project archives (#294) and AI agent skill packages (#2014) use the ZIP container.
