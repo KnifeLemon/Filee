@@ -471,6 +471,8 @@ public static class FormatRegistry
         new("aup4", "Audacity project", FormatCategory.Audio, ["aup4", "aup3"], Writable: false, Sound: false),
 
         // Archives
+        // age (#2089): post-quantum encrypted files, read and written by Filee itself with BouncyCastle.
+        new("age", "AGE (encrypted)", FormatCategory.Archive, ["age"]),
         // ANSYS Workbench project archives (#294) and AI agent skill packages (#2014) use the ZIP container.
         new("zip", "ZIP", FormatCategory.Archive, ["zip", "wbpz", "skill"]),
         new("7z", "7Z", FormatCategory.Archive, ["7z"]),
@@ -729,5 +731,5 @@ public static class FormatRegistry
     public static bool IsNamedEnvelope(string formatId) => Envelopes.Contains(formatId);
 
     /// <summary>Extensions of envelopes, which are named after the file inside (<see cref="NameWithoutExtension"/>).</summary>
-    private static readonly HashSet<string> Envelopes = new(["p7m", "bak"], StringComparer.OrdinalIgnoreCase);
+    private static readonly HashSet<string> Envelopes = new(["p7m", "bak", "age"], StringComparer.OrdinalIgnoreCase);
 }

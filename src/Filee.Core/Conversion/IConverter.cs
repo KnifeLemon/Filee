@@ -304,6 +304,16 @@ public interface IEnvelopeOpener
 }
 
 /// <summary>
+/// An envelope that needs a passphrase to know what is inside it (an age file, #2089). <see cref="JobQueue"/> passes
+/// the passphrase held on the job, in memory only, and asks for it again when it was wrong.
+/// </summary>
+public interface IPassphraseEnvelopeOpener : IEnvelopeOpener
+{
+    /// <summary>The format id of the file inside <paramref name="path"/>, opened with <paramref name="passphrase"/>.</summary>
+    string InnerFormat(string path, string format, ArchivePassword? passphrase);
+}
+
+/// <summary>
 /// An engine that reads which audio format a video's sound is copied into as it is (<see cref="BuiltInData.SameAsAudio"/>).
 /// <see cref="JobQueue"/> asks before planning, and plans the route to that format.
 /// </summary>

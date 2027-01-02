@@ -2,6 +2,7 @@
 
 using Filee.Core.Conversion;
 using Filee.Core.Platform;
+using Filee.Engines.Age;
 using Filee.Engines.Archives;
 using Filee.Engines.Cad;
 using Filee.Engines.Data;
@@ -73,6 +74,7 @@ public static class EngineRegistry
         new DocumentTablesConverter(),
         new EmlConverter(),
         new P7mConverter(),
+        new AgeConverter(),
         new WordBackupConverter(),
         new BackupConverter(),
         new HlsPlaylistConverter(),

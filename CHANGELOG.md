@@ -124,6 +124,14 @@ zh: 封面工具可更换或移除 MP3、M4A 和 FLAC 歌曲的封面图片，�
 
 ### New formats
 
+- **age encrypted files (`.age`, #2089)**: the command line can now encrypt any file with a passphrase to
+  `name.ext.age` (`filee convert report.pdf --to age --passphrase -`) and decrypt it back to its original format
+  (`filee convert report.pdf.age --to same --passphrase -`). `-` reads the passphrase from the input so it never
+  appears in the command line or history. Files use the frozen, open age v1 format: scrypt for the passphrase and
+  ChaCha20-Poly1305 in 64 KiB authenticated chunks. Decryption also reads X25519 and post-quantum
+  `MLKEM768-X25519` (`age1pq1…`) recipients and ASCII armored age files made by other tools. Everything happens
+  offline with no extra program. The app's passphrase window, key recipients and watched folders come later.
+
 - **Embroidery designs convert between 52 machine formats** (by @Fahad090NP, #397). On top of DST, JEF and PES,
   Filee now reads and writes 49 more embroidery formats, including DSB, DSZ, EXP, HUS, PEC, SEW, TBF, U01, VP3,
   VP4 and XXX. The Embroidery donut has an **Embroidery Formats** folder with nine popular targets (DST, JEF, PES,

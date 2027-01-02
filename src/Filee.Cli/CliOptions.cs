@@ -28,6 +28,9 @@ internal sealed record CliOptions
     /// <summary>--password: of the encrypted archives to unpack (#1791); "-" reads it from the input.</summary>
     public string? ArchivePassword { get; set; }
 
+    /// <summary>--passphrase: of age files to encrypt or decrypt (#2089); "-" reads it from the input.</summary>
+    public string? AgePassphrase { get; set; }
+
     /// <summary>--split-every: PDF → PDF in files of this many pages (#1259).</summary>
     public int? SplitEvery { get; set; }
 
@@ -130,6 +133,14 @@ internal sealed record CliOptions
                     options.ArchivePassword = attached ?? (i + 1 < args.Count ? args[++i] : null);
                     if (string.IsNullOrEmpty(options.ArchivePassword))
                         options.Error ??= "--password needs a value.";
+                    break;
+                case "--passphrase":
+                    // Taken as it is, also when it starts with a dash ("-" reads it from the input).
+                    if (attached is not null)
+                        attachedUsed = true;
+                    options.AgePassphrase = attached ?? (i + 1 < args.Count ? args[++i] : null);
+                    if (string.IsNullOrEmpty(options.AgePassphrase))
+                        options.Error ??= "--passphrase needs a value.";
                     break;
                 case "--merged-cells":
                     var merged = Value()?.ToLowerInvariant();

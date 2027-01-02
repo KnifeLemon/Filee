@@ -124,6 +124,14 @@ internal static class Cli
                 return Fail(options, output, errors, ErrorKeys.Usage, "--password -: no password on the input.");
             password = new ArchivePassword(typed);
         }
+        if (options.AgePassphrase is { } typedPassphrase)
+        {
+            typedPassphrase = typedPassphrase == "-" ? Console.In.ReadLine() ?? "" : typedPassphrase;
+            if (typedPassphrase.Length == 0)
+                return Fail(options, output, errors, ErrorKeys.Usage, "--passphrase -: no passphrase on the input.");
+            // The job holds one secret in memory, never on the preset, in history or in the log (#1791, #2089).
+            password = new ArchivePassword(typedPassphrase);
+        }
 
         var events = options.Json && !options.Quiet ? new JobEvents(errors, host.Texts, host.Catalog, progress: true) : null;
         var job = await RunJobAsync(ordered, preset, host, options.Json || options.Quiet ? null : output, events, cancellationToken, password);
@@ -331,6 +339,8 @@ internal static class Cli
         Preset preset;
         if (string.Equals(options.To, SameAudioName, StringComparison.OrdinalIgnoreCase))
             preset = new Preset { TargetFormat = BuiltInData.SameAsAudio };
+        else if (string.Equals(options.To, "same", StringComparison.OrdinalIgnoreCase))
+            preset = new Preset { TargetFormat = BuiltInData.SameAsSource };
         else if (options.To is not null)
         {
             if (FindFormat(options.To) is not { } format)

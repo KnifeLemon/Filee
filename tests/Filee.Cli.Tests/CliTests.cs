@@ -1712,7 +1712,8 @@ public sealed class CliTests : IDisposable
         (code, output, _) = await Run("formats", "fon");
         Assert.Equal(Cli.Success, code);
         var targets = output.Split('\n')[1].Split(',', StringSplitOptions.TrimEntries);
-        Assert.Equal(FontFormats.Order(), targets.Order());
+        // Any readable file can also be encrypted to .age (#2089).
+        Assert.Equal(FontFormats.Append("age").Order(), targets.Order());
 
         var (refused, _, errors) = await Run("convert", Fon("Fon-v2-fixed.fon"), "--to", "fon");
         Assert.Equal(Cli.UsageError, refused);

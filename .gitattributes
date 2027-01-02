@@ -26,3 +26,5 @@
 *.kmz     binary
 *.webp    binary
 *.gif     binary
+# CCTV age vectors are byte-exact fixtures: CRLF conversion would corrupt their headers and MACs.
+tests/Filee.Engines.Tests/AgeVectors/* -text
