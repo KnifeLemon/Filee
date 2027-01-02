@@ -41,7 +41,6 @@ public sealed class DataConverter : IConverter, IInvoiceCheck
         .. Trees.Append("csv").Select(to => new ConversionEdge("har", to)),
         .. Trees.Append("csv").Append("txt").Select(to => new ConversionEdge("plist", to)),
         new("mdb", "json"),
-        new("nc", "json"),
         // Text dumps of a word list, not documents: never a hop on the way to another format.
         new("scel", "txt", DirectOnly: true),
         new("scel", "yaml", DirectOnly: true),
@@ -240,7 +239,6 @@ public sealed class DataConverter : IConverter, IInvoiceCheck
         "xml" => XmlData.Read(path),
         "csv" => CsvData.Read(path),
         "plist" => PlistData.Read(path),
-        "nc" => NetCdf.NetCdfData.Read(path),
         _ => ReadText(HwpxConverter.DecodeText(File.ReadAllBytes(path)), format),
     };
 
