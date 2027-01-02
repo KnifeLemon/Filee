@@ -26,8 +26,14 @@ internal readonly record struct MidiTimeSignature(long Tick, int Numerator, int 
 /// <summary>A Key Signature (0x59) meta event.</summary>
 internal readonly record struct MidiKeySignature(long Tick, int Fifths, bool IsMinor);
 
+/// <summary>A MIDI Program Change (0xC0) event.</summary>
+internal readonly record struct MidiProgramChange(long Tick, int Channel, int Program);
+
 /// <summary>One track of note events; <see cref="Name"/> becomes a Track Name (0x03) meta event.</summary>
-internal sealed record MidiPartTrack(string? Name, IReadOnlyList<MidiNoteEvent> Notes);
+/// <param name="Name">Track name, written as a UTF-8 Track Name meta event when non-empty.</param>
+/// <param name="Notes">Note events played by this track.</param>
+/// <param name="ProgramChanges">Optional Program Change events for this track's channels.</param>
+internal sealed record MidiPartTrack(string? Name, IReadOnlyList<MidiNoteEvent> Notes, IReadOnlyList<MidiProgramChange>? ProgramChanges = null);
 
 /// <summary>A complete format 1 score ready to serialize.</summary>
 internal sealed record MidiScore(
@@ -137,6 +143,16 @@ internal static class MidiWriter
             {
                 var name = System.Text.Encoding.UTF8.GetBytes(track.Name.Trim());
                 events.Add(new TrackEvent(0, 0, trackOrder++, Meta(0x03, name)));
+            }
+            if (track.ProgramChanges is not null)
+            {
+                foreach (var change in track.ProgramChanges)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (change.Channel is < 0 or > 15 || change.Program is < 0 or > 127 || change.Tick < 0)
+                        throw new InvalidOperationException("Invalid MIDI program change event.");
+                    events.Add(new TrackEvent(change.Tick, 0, trackOrder++, [(byte)(0xC0 | change.Channel), (byte)change.Program]));
+                }
             }
             foreach (var note in track.Notes)
             {
