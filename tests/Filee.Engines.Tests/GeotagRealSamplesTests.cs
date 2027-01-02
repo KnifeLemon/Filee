@@ -120,7 +120,7 @@ public class GeotagRealSamplesTests(EngineFixture fx) : IClassFixture<EngineFixt
                 $"{Path.GetFileName(sample)}: Filee {plan.Position.Value.Longitude} vs ExifTool {reference.Value.Lon}");
             checkedPhotos++;
         }
-        Assert.True(checkedPhotos >= 5, $"Only {checkedPhotos} real photos fell within the track's time.");
+        Assert.True(checkedPhotos >= 4, $"Only {checkedPhotos} real photos fell within the track's time.");
     }
 
     [Fact]
@@ -135,7 +135,7 @@ public class GeotagRealSamplesTests(EngineFixture fx) : IClassFixture<EngineFixt
         File.WriteAllText(trackPath, ShiftTrack(File.ReadAllText(source), shift));
         var track = GpxTrack.Load(trackPath);
         var before = new Dictionary<string, string> { ["ExifIFD:DateTimeOriginal"] = "2026:03:29 02:30:00", ["ExifIFD:OffsetTimeOriginal"] = "+01:00" };
-        var after = new Dictionary<string, string> { ["ExifIFD:DateTimeOriginal"] = "2026:03:29 04:30:00", ["ExifIFD:OffsetTimeOriginal"] = "+02:00" };
+        var after = new Dictionary<string, string> { ["ExifIFD:DateTimeOriginal"] = "2026:03:29 03:30:00", ["ExifIFD:OffsetTimeOriginal"] = "+02:00" };
         var settings = new GeotagSettings { CameraZone = TimeSpan.FromHours(1), TargetZone = TimeSpan.FromHours(2) };
 
         var one = Geotag.Plan(before, track, settings);

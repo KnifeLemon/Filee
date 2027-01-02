@@ -5,6 +5,7 @@
 using Filee.Core.Conversion;
 using Filee.Core.Presets;
 using Filee.Engines.Metadata;
+using System.Globalization;
 using ImageMagick;
 
 namespace Filee.Engines.Tests;
@@ -77,13 +78,18 @@ public class GeotagMetadataTests(EngineFixture fx) : IClassFixture<EngineFixture
     }
 
     /// <summary>ExifTool's reference position for the same photo and GPX, in decimal degrees.</summary>
-    private static async Task<(double Lat, double Lon)> ReferenceAsync(string exifTool, string gpx, string photo)
+    private static async Task<(double Lat, double Lon)> ReferenceAsync(string exifTool, string gpx, string photo, DateTime utc)
     {
-        var args = ExifTool.ArgumentFile(["-j", "-G1", "-s", "-geotag=" + gpx, "-overwrite_original", photo]);
+        var args = ExifTool.ArgumentFile(["-j", "-G1", "-s", "-geotag=" + gpx.Replace('\\', '/'), "-overwrite_original", photo.Replace('\\', '/')]);
         var work = Path.Combine(Path.GetDirectoryName(photo)!, "ref-" + Guid.NewGuid().ToString("N")[..6]);
         Directory.CreateDirectory(work);
         try
         {
+            await ExifTool.WriteAsync(exifTool, photo, photo + ".ref", new MetadataEdits
+            {
+                Set = { ["ExifIFD:DateTimeOriginal"] = [utc.Add(TimeZoneInfo.Local.GetUtcOffset(utc)).ToString("yyyy':'MM':'dd HH':'mm':'ss", CultureInfo.InvariantCulture)] },
+            }, Token);
+            File.Move(photo + ".ref", photo, overwrite: true);
             var argFile = Path.Combine(work, "args");
             await File.WriteAllTextAsync(argFile, args, new System.Text.UTF8Encoding(false), Token);
             var process = new System.Diagnostics.Process
@@ -144,7 +150,7 @@ public class GeotagMetadataTests(EngineFixture fx) : IClassFixture<EngineFixture
 
         var copy = Path.Combine(fx.NewFolder(), "geotagged." + format);
         await ExifTool.WriteAsync(exifTool, path, copy, edits.ForFile(path)!, Token);
-        var reference = await ReferenceAsync(exifTool, gpx, refCopy);
+        var reference = await ReferenceAsync(exifTool, gpx, refCopy, Geotag.UtcOf((DateValue)DateShift.TakenOf(fields)!, Kyoto())!.Value);
 
         var gps = await GpsOf(exifTool, copy);
         Assert.Equal(35.005, plan.Position.Value.Latitude, 6);
