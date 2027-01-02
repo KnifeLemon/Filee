@@ -899,6 +899,29 @@ public class MetadataTests(EngineFixture fx) : IClassFixture<EngineFixture>
     }
 
     [Fact]
+    public async Task Switching_argument_file_mode_does_not_change_a_concurrent_run()
+    {
+        var original = ExifTool.PathsInArgumentFile;
+        var switched = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var concurrent = Task.Run(async () =>
+        {
+            await switched.Task;
+            Assert.Equal(original, ExifTool.PathsInArgumentFile);
+        });
+        try
+        {
+            ExifTool.PathsInArgumentFile = !original;
+            Assert.Equal(!original, ExifTool.PathsInArgumentFile);
+            switched.SetResult();
+            await concurrent;
+        }
+        finally
+        {
+            ExifTool.PathsInArgumentFile = original;
+        }
+    }
+
+    [Fact]
     public async Task What_ExifTool_says_it_did_is_checked_on_the_copy_not_taken_at_its_word()
     {
         if (OperatingSystem.IsWindows())
