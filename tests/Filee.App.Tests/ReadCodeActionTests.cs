@@ -268,7 +268,9 @@ public sealed class ReadCodeActionTests : IDisposable
         }
         var settings = new MagickReadSettings
         {
-            Format = MagickFormat.Rgb, Width = (uint)pixels.Width, Height = (uint)pixels.Height,
+            Format = MagickFormat.Rgb,
+            Width = (uint)pixels.Width,
+            Height = (uint)pixels.Height,
         };
         using var image = new MagickImage(rgb, settings);
         var path = Path.Combine(_folder, $"qr-{Guid.NewGuid():N}.png");
