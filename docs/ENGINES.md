@@ -15,6 +15,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | Unhwp | built in (library) | HWP/HWPX → TXT, Markdown, HTML (pictures in a `<name>_files` folder next to the Markdown, embedded in the HTML) |
 | Text & Markdown (Markdig) | built in (library) | **Markdown → HTML, TXT**; **TXT, LOG, CXLOG, PY, PAC, BAT, CMD, COMMAND, LUA, CSS, PS1, SQL, AHK, INI, RSC, C, H, CPP, CC, CXX, HPP, HH, HXX, CS, DART, HQL, DBML, JAVA, INO, PDE, JSP, JSX, TSX, VBS, PATCH, DIFF, XSR → UTF-8 TXT**, preserving source text without running scripts (and → PDF / DOCX through the HWPX writer, rhwp or LibreOffice) |
 | Spreadsheets (ExcelDataReader for XLS and XLSB) | built in (library) | **XLSX, XLS, XLSB, ODS, CSV, TSV, OMV (jamovi, read only) → XLSX, ODS, CSV, TSV** (one CSV / TSV per sheet) |
+| SPSS output (`.spv`) | built in | **SPSS Viewer output (`.spv`, #647) → DOCX, HWPX (→ PDF), HTML, TXT, Markdown; tables → XLSX, ODS, CSV**: tables, notes and charts read in-process (see [below](#spss-viewer-output-spv)) |
 | Office Open XML | built in | **DOCM / DOTX / DOTM ↔ DOCX, XLSM / XLTX ↔ XLSX, PPTM / POTX / POTM / PPSX / PPSM ↔ PPTX** (macros removed for macro-free types) |
 | Fonts | built in | **TTF, OTF, WOFF, WOFF2, EOT ↔ each other**; **FON (NE monochrome FNT v2/v3, supported single-byte charsets) and TTC / OTC collections → TTF, OTF, WOFF, WOFF2, EOT only**; CFF (PostScript) outlines become TrueType for TTF and EOT |
 | **HWPX writer** | built in | **DOCX (+ DOCM/DOTX/DOTM), XLSX (+ XLSM/XLTX), XLS, XLSB, ODS, CSV, TSV, PPTX (+ PPTM/POTX/POTM/PPSX/PPSM), PDF, OFD, HTML, MHTML, EPUB, MOBI/AZW3, FB2, HWPX, TXT, Markdown → HWPX** (and with rhwp → PDF and images); ODT, RTF, reStructuredText, LaTeX → HWPX with Pandoc |
@@ -940,6 +941,23 @@ makes one disposable copy per selected sheet region, applies that region's print
 render it. PDFsharp combines the resulting PDFs. The live preview follows this exact studio export path and uses
 PDFium/PDFtoImage for lazy thumbnails and the selected large page; the ordinary donut's PDF can differ because its
 built-in XLSX route reads the workbook into Filee's document model.
+
+## SPSS Viewer output (.spv)
+
+SPSS Statistics 16 and later save the Output Viewer as a ZIP archive: `META-INF/MANIFEST.MF`, structure members
+`outputViewer<number>.xml` / `outputViewer<number>_heading.xml`, and detail members for table data, charts and pictures.
+`Spv/SpvReader.cs` reads it into the HDocument model, so `.spv` converts through the built-in document writers
+(DOCX, HWPX, PDF through rhwp, HTML, TXT, Markdown) and its tables through `DocumentTablesConverter` (XLSX, ODS, CSV).
+
+| Part | Read |
+|---|---|
+| Structure XML | headings, containers, visible and hidden notes, HTML text (bold, italic, underline, colour, fonts, line breaks, alignment), tables, graphs, objects and images; namespaces and older schema URIs are ignored |
+| Light table binary (`_lightTableData.bin`, `_lightNotesData.bin`, `_lightWarningData.bin`) | title/subtitle/user title/corner/caption, footnotes and custom markers, eight area styles, table settings, locale/encoding (`UTF-8` when valid, else the declared code page), numeric formats (F, COMMA, DOLLAR, PCT, E, date/time, DOT, custom currencies, SYSMIS), nested dimensions with merged groups, row/column/layer axes, displayed layer, leaf indices, cells, value labels, subscripts and template strings with arguments |
+| Notes and warnings | two-column item/value tables with grouped section headings and indented items |
+| Charts (`_chart.xml` + `_chartData.bin`) | histogram, bar, clustered bar, boxplot, scatter/line and pie drawn to PNG with SkiaSharp from the legacy chart data; other chart types become a readable title, axis description and data table |
+| Legacy tables (`_table.xml` + `_tableData.bin`) | title and raw data variables as a readable table; the old pivot layout is not reconstructed |
+| Pictures | PNG (and other picture) members embedded in the document |
+| Not read | models, trees, PMML and statistics containers; SPSS 15 and older `.spo` compound files |
 
 ## Fonts
 

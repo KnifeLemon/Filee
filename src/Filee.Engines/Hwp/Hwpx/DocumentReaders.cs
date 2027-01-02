@@ -15,6 +15,7 @@ using Filee.Engines.Ofd;
 using Filee.Engines.Office;
 using Filee.Engines.Office.Sheets;
 using Filee.Engines.Pdf;
+using Filee.Engines.Spv;
 
 namespace Filee.Engines.Hwp.Hwpx;
 
@@ -64,6 +65,7 @@ internal static class DocumentReaders
         ["htmlz"] = ZippedText.ReadHtmlz,
         ["txtz"] = ZippedText.ReadTxtz,
         ["xml"] = EInvoice.ReadDocument, // electronic invoices only (see Edge); other XML is data
+        ["spv"] = SpvReader.Read,
     };
 
     /// <summary>

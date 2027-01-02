@@ -189,6 +189,7 @@ public class DocumentEngineTests(EngineFixture fx) : IClassFixture<EngineFixture
     [InlineData("report.docx", false)]
     [InlineData("form.hwpx", false)]
     [InlineData("form.hwp", false)]
+    [InlineData("output.spv", true)]
     public void Rhwp_draws_documents_written_from_spreadsheets_with_its_direct_backend(string source, bool direct)
     {
         Assert.Equal(direct, RhwpConverter.UsesDirectBackend(source));

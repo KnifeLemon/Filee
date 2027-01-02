@@ -22,7 +22,7 @@ namespace Filee.Engines.Office;
 public sealed class DocumentTablesConverter : IConverter
 {
     /// <summary>Word documents (and their macro and template variants), web pages and saved web pages.</summary>
-    private static readonly string[] Sources = ["docx", "docm", "dotx", "dotm", "html", "mhtml"];
+    private static readonly string[] Sources = ["docx", "docm", "dotx", "dotm", "html", "mhtml", "spv"];
 
     public string Id => "document-tables";
     public string DisplayName => "Document tables (built-in)";

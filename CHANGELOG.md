@@ -87,6 +87,7 @@ en: Embroidery designs convert between 52 machine formats, with six popular form
 en: The shortcut for selected files works in other file managers such as RustyFiles and Total Commander (Windows, turn it on in Settings)
 en: Phone HDR videos keep their colours as H.264, GIF or WebP, if your FFmpeg has zscale. Existing presets do this too; video presets have a choice under Video colour
 en: Cover art changes or removes the cover picture of MP3, M4A and FLAC songs without touching tags, lyrics, chapters or the sound
+en: SPSS output files (.spv) convert to Word, PDF, HWPX, HTML, text and Excel tables
 zh: 在资源管理器中按 Ctrl + Alt + Space 打开圆环时，不再漏掉一个选中的文件
 zh: 历史记录无法保存后，后续转换不再一直等待
 zh: Photoshop 保存的分层 TIFF 会转换成一张图片，不再每个图层一张
@@ -123,6 +124,12 @@ zh: 封面工具可更换或移除 MP3、M4A 和 FLAC 歌曲的封面图片，�
 -->
 
 ### New formats
+
+- **SPSS output (`.spv`)** (#647). The Output Viewer files of SPSS Statistics 16 and later open directly: tables keep
+  their row and column labels, grouped headers, merged cells, numeric formats and footnotes; notes and warnings become
+  item/value tables; charts (histogram, bar, clustered bar, boxplot, scatter/line and pie) are drawn into the page;
+  pictures are embedded. Convert to PDF, DOCX, HWPX, HTML, TXT or Markdown, and the tables to XLSX, ODS or CSV. Older
+  pre-light tables keep their title and data variables as a table. The format belongs to the Science field.
 
 - **Embroidery designs convert between 52 machine formats** (by @Fahad090NP, #397). On top of DST, JEF and PES,
   Filee now reads and writes 49 more embroidery formats, including DSB, DSZ, EXP, HUS, PEC, SEW, TBF, U01, VP3,
