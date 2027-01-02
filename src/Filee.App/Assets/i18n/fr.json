@@ -435,6 +435,8 @@
   "engine.hls.description": "Assemble les listes HLS locales non chiffrées (.m3u8) dont les segments MPEG-TS ou MP4 fragmentés se trouvent dans le même dossier, puis poursuit leur conversion.",
   "engine.data.name": "Données (intégré)",
   "engine.data.description": "JSON, JSON Lines, YAML, TOML, XML et CSV entre eux.\nContacts vCard et événements iCalendar en CSV et inversement.\nLes commentaires sont supprimés. Le CSV ne contient que des tableaux.",
+  "engine.grib-to-netcdf.name": "GRIB to NetCDF (intégré)",
+  "engine.grib-to-netcdf.description": "Grilles météorologiques et climatiques GRIB version 1 et 2 (.grib, .grib2) vers CF-1.8 NetCDF-3 (.nc), y compris les données ERA5. Décodées dans Filee sans outils externes.",
   "engine.fcpxml.name": "Final Cut Pro XML (intégré)",
   "engine.fcpxml.description": "Convertit les montages Final Cut Pro X (.fcpxml) en Final Cut Pro 7 XML (.xml) pour Premiere Pro et DaVinci Resolve.",
   "engine.vector.name": "Graphiques vectoriels (intégré)",

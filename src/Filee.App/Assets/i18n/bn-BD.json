@@ -442,6 +442,8 @@
   "engine.hls.description": "একই ফোল্ডারে থাকা MPEG-TS বা খণ্ডিত MP4 খণ্ডসহ স্থানীয়, এনক্রিপ্টবিহীন HLS প্লেলিস্ট (.m3u8) জুড়ে দিয়ে রূপান্তর চালিয়ে যায়।",
   "engine.data.name": "উপাত্ত/ডেটা (বিল্ট-ইন)",
   "engine.data.description": "JSON, JSON Lines, YAML, TOML, XML এবং CSV একে অপরে রূপান্তর।\nvCard পরিচিতি ও iCalendar ইভেন্ট CSV-তে এবং বিপরীতে।\nমন্তব্য বাদ দেওয়া হয়। CSV কেবল সারণি ধারণ করে।",
+  "engine.grib-to-netcdf.name": "GRIB to NetCDF (বিল্ট-ইন)",
+  "engine.grib-to-netcdf.description": "GRIB সংস্করণ ১ ও ২-এর আবহাওয়া ও জলবায়ুর গ্রিড (.grib, .grib2) থেকে CF-1.8 NetCDF-3 (.nc), ERA5 ডেটাসহ। বাহ্যিক টুল ছাড়াই Filee-তে ডিকোড হয়।",
   "engine.fcpxml.name": "Final Cut Pro XML (বিল্ট-ইন)",
   "engine.fcpxml.description": "Premiere Pro এবং DaVinci Resolve-এর জন্য Final Cut Pro X টাইমলাইন (.fcpxml) থেকে Final Cut Pro 7 XML (.xml) তৈরি করে।",
   "engine.vector.name": "ভেক্টর গ্রাফিক্স (বিল্ট-ইন)",

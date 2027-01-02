@@ -442,6 +442,8 @@
   "engine.hls.description": "فهرست‌های پخش HLS محلی و رمزنگاری‌نشده (.m3u8) را که بخش‌های MPEG-TS یا MP4 تکه‌تکه آن‌ها در همان پوشه قرار دارد به هم متصل کرده و ادامه تبدیل را انجام می‌دهد.",
   "engine.data.name": "داده (داخلی)",
   "engine.data.description": "تبدیل متقابل JSON، JSON Lines، YAML، TOML، XML و CSV.\nمخاطبین vCard و رویدادهای iCalendar به CSV و برعکس.\nتوضیحات حذف می‌شوند. CSV فقط جداول را نگه می‌دارد.",
+  "engine.grib-to-netcdf.name": "GRIB to NetCDF (داخلی)",
+  "engine.grib-to-netcdf.description": "شبکه‌های هواشناسی و اقلیمی GRIB نسخه‌های ۱ و ۲ (.grib، .grib2) به CF-1.8 NetCDF-3 (.nc)، شامل داده‌های ERA5. بدون ابزار بیرونی در Filee رمزگشایی می‌شود.",
   "engine.fcpxml.name": "Final Cut Pro XML (داخلی)",
   "engine.fcpxml.description": "تایم‌لاین‌های Final Cut Pro X (.fcpxml) را به Final Cut Pro 7 XML (.xml) برای Premiere Pro و DaVinci Resolve تبدیل می‌کند.",
   "engine.vector.name": "گرافیک برداری (داخلی)",

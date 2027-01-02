@@ -435,6 +435,8 @@
   "engine.hls.description": "Joins local, unencrypted HLS playlists (.m3u8) whose MPEG-TS or fragmented MP4 segments sit in the same folder, then converts them on.",
   "engine.data.name": "Data (built-in)",
   "engine.data.description": "JSON, JSON Lines, YAML, TOML, XML and CSV into each other.\nvCard contacts and iCalendar events to CSV and back.\nComments are dropped. CSV holds tables only.",
+  "engine.grib-to-netcdf.name": "GRIB to NetCDF (built-in)",
+  "engine.grib-to-netcdf.description": "GRIB edition 1 and 2 weather and climate grids (.grib, .grib2) to CF-1.8 NetCDF-3 (.nc), including ERA5 data. Decoded in Filee without external tools.",
   "engine.fcpxml.name": "Final Cut Pro XML (built-in)",
   "engine.fcpxml.description": "Converts Final Cut Pro X timelines (.fcpxml) into Final Cut Pro 7 XML (.xml) for Premiere Pro and DaVinci Resolve.",
   "engine.vector.name": "Vector graphics (built-in)",
