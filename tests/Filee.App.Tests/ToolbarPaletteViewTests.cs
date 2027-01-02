@@ -1171,7 +1171,7 @@ public class ToolbarPaletteViewTests
         using var view = new View(vm);
 
         Assert.True(view.Tabs.IsEffectivelyVisible);
-        Assert.Equal([PaletteTab.All, PaletteTab.Image, PaletteTab.Media, PaletteTab.Edit], view.TabIds);
+        Assert.Equal([PaletteTab.All, PaletteTab.Image, PaletteTab.Media, PaletteTab.Edit, PaletteTab.Actions], view.TabIds);
         Assert.Same(view.Tabs.Items[0], view.Tabs.SelectedItem);
         Assert.True(((ListBoxItem)view.Tabs.ContainerFromIndex(0)!).IsSelected);
         Assert.Equal(f.Loc["toolbar.tab.all"], ((PaletteTabItem)view.Tabs.Items[0]!).Label);
@@ -1201,7 +1201,7 @@ public class ToolbarPaletteViewTests
         Dispatcher.UIThread.RunJobs();
         using var view = new View(vm);
         Assert.False(view.Tabs.IsVisible);
-        Assert.Equal(["pdf-edit", "pdf-nup", "rotate", "flip", "crop-video", "embroidery-formats", "test-group"], view.Chips);
+        Assert.Equal(["pdf-edit", "pdf-nup", "rotate", "flip", "crop-video", "embroidery-formats", "test-group", "action-add-to-shelf", "action-show-shelf"], view.Chips);
 
         // PDF: one kind (Documents) that would only repeat All. Two tabs, but the row stays hidden.
         // (Without the PDF page tools, which would add the Edit kind.)
@@ -1211,10 +1211,10 @@ public class ToolbarPaletteViewTests
         vm.SelectedProfile = vm.Profiles[^1];
         Dispatcher.UIThread.RunJobs();
         RenderTests.Pump();
-        Assert.Equal([PaletteTab.All, PaletteTab.Document], view.TabIds);
+        Assert.Equal([PaletteTab.All, PaletteTab.Document, PaletteTab.Actions], view.TabIds);
         Assert.False(view.Tabs.IsVisible);
         Assert.Equal(PaletteTab.All, view.Selected);
-        Assert.Equal(["pdf-edit", "pdf-nup", "rotate", "flip", "crop-video", "embroidery-formats", "test-group", "merge-pdf", "test-merge"], view.Chips);
+        Assert.Equal(["pdf-edit", "pdf-nup", "rotate", "flip", "crop-video", "embroidery-formats", "test-group", "merge-pdf", "test-merge", "action-add-to-shelf", "action-show-shelf"], view.Chips);
 
         // PNG: several kinds, so the row shows.
         f.Store.Profiles.Add(Profile("tabs-png", "png"));
@@ -1223,7 +1223,7 @@ public class ToolbarPaletteViewTests
         Dispatcher.UIThread.RunJobs();
         RenderTests.Pump();
         Assert.True(view.Tabs.IsEffectivelyVisible);
-        Assert.Equal([PaletteTab.All, PaletteTab.Image, PaletteTab.Media, PaletteTab.Edit], view.TabIds);
+        Assert.Equal([PaletteTab.All, PaletteTab.Image, PaletteTab.Media, PaletteTab.Edit, PaletteTab.Actions], view.TabIds);
 
         // Two tabs that differ: a match of no kind and a PNG one. All has both, Image only the PNG one, so the row shows.
         f.Store.Presets.AddRange(
@@ -1237,7 +1237,7 @@ public class ToolbarPaletteViewTests
         Dispatcher.UIThread.RunJobs();
         RenderTests.Pump();
         view.Type("Odd pair");
-        Assert.Equal([PaletteTab.All, PaletteTab.Image], view.TabIds);
+        Assert.Equal([PaletteTab.All, PaletteTab.Image, PaletteTab.Actions], view.TabIds);
         Assert.True(view.Tabs.IsEffectivelyVisible);
         Assert.Equal(PaletteTab.All, view.Selected);
         Assert.Equal(["test-odd", "test-odd-png"], view.Chips.Order());
@@ -1367,7 +1367,7 @@ public class ToolbarPaletteViewTests
         Assert.Contains("test-jpg", view.Chips);
         Assert.Contains("Hidden WAV", f.Loc.DisplayName(f.Preset("test-wav")));
         view.Type("Hidden");
-        Assert.Equal([PaletteTab.All, PaletteTab.Image, PaletteTab.Media], view.TabIds);
+        Assert.Equal([PaletteTab.All, PaletteTab.Image, PaletteTab.Media, PaletteTab.Actions], view.TabIds);
         Assert.Equal(PaletteTab.Image, view.Selected);
         Assert.Equal(["test-jpg"], view.Chips);
 
@@ -1400,7 +1400,7 @@ public class ToolbarPaletteViewTests
         // Before the save: the search shows both, the WAV one dimmed under Media, the JPG one under Image.
         view.Type("Hidden");
         Assert.Equal("Hidden", view.Search.Text);
-        Assert.Equal([PaletteTab.All, PaletteTab.Image, PaletteTab.Media], view.TabIds);
+        Assert.Equal([PaletteTab.All, PaletteTab.Image, PaletteTab.Media, PaletteTab.Actions], view.TabIds);
         view.ClickTab(PaletteTab.Media);
         var wav = view.Chip("test-wav");
         Assert.Equal(PresetUse.Unusable, ((PaletteChip)wav.DataContext!).Use);
@@ -1437,7 +1437,7 @@ public class ToolbarPaletteViewTests
         Dispatcher.UIThread.RunJobs();
         RenderTests.Pump();
         Assert.Equal("Hidden", view.Search.Text);
-        Assert.Equal([PaletteTab.All, PaletteTab.Image], view.TabIds);
+        Assert.Equal([PaletteTab.All, PaletteTab.Image, PaletteTab.Actions], view.TabIds);
         Assert.False(view.Tabs.IsVisible);
         Assert.Equal(PaletteTab.All, view.Selected);
         Assert.Equal(["test-jpg", "test-wav"], view.Chips.Except(groups).Order());
@@ -1473,13 +1473,13 @@ public class ToolbarPaletteViewTests
         using var view = new View(vm);
         var faces = view.Page.FindControl<Border>("FaceSwitch")!.GetVisualDescendants().OfType<RadioButton>().ToList();
         var profiles = view.Page.GetVisualDescendants().OfType<ListBox>().Single(l => l.Classes.Contains("soft"));
-        Assert.Equal([PaletteTab.All, PaletteTab.Media, PaletteTab.Edit], view.TabIds);
+        Assert.Equal([PaletteTab.All, PaletteTab.Media, PaletteTab.Edit, PaletteTab.Actions], view.TabIds);
         // PNG judged once: going there later shows its tabs (Video & audio too) at once, so only the reset makes it All.
         profiles.SelectedItem = vm.Profiles.Single(p => p.Profile == png);
         Dispatcher.UIThread.RunJobs();
         profiles.SelectedItem = vm.Profiles.Single(p => p.Profile == jpg);
         RenderTests.Pump();
-        Assert.Equal([PaletteTab.All, PaletteTab.Media, PaletteTab.Edit], view.TabIds);
+        Assert.Equal([PaletteTab.All, PaletteTab.Media, PaletteTab.Edit, PaletteTab.Actions], view.TabIds);
         // The profile sits under every built-in one, and bringing its row into view scrolled the face switch away.
         view.Scroller.Offset = default;
         RenderTests.Pump();
@@ -1488,7 +1488,7 @@ public class ToolbarPaletteViewTests
         view.Click(faces[1]);
         Assert.True(vm.EditingBack);
         Assert.Equal(PaletteTab.Media, view.Selected);
-        Assert.Equal(["pdf-edit", "pdf-nup", "rotate", "flip", "crop-video", "embroidery-formats", "test-group", "extract-motion", "test-motion"], view.Chips);
+        Assert.Equal(["pdf-edit", "pdf-nup", "rotate", "flip", "crop-video", "embroidery-formats", "test-group", "extract-motion", "test-motion", "action-add-to-shelf", "action-show-shelf"], view.Chips);
         view.Click(faces[0]);
         Assert.False(vm.EditingBack);
         Assert.Equal(PaletteTab.Media, view.Selected);
@@ -1505,7 +1505,7 @@ public class ToolbarPaletteViewTests
         RenderTests.Pump();
         Assert.Equal(PaletteTab.All, view.Selected);
         view.ClickTab(PaletteTab.Edit);
-        Assert.Equal(["pdf-edit", "pdf-nup", "rotate", "flip", "crop-video", "embroidery-formats", "test-group", "tool-crop", "tool-image-edit", "tool-hide"], view.Chips);
+        Assert.Equal(["pdf-edit", "pdf-nup", "rotate", "flip", "crop-video", "embroidery-formats", "test-group", "tool-crop", "tool-image-edit", "tool-hide", "action-add-to-shelf", "action-show-shelf"], view.Chips);
         DoubleTap(view.Chip("tool-crop"));
         RenderTests.Pump();
         Assert.Equal(["tool-crop"], jpg.PresetIds);
@@ -1517,7 +1517,7 @@ public class ToolbarPaletteViewTests
         Assert.Equal(["tool-crop", "tool-image-edit", "tool-hide"], jpg.PresetIds);
         Assert.DoesNotContain(PaletteTab.Edit, view.TabIds);
         Assert.Equal(PaletteTab.All, view.Selected);
-        Assert.Equal(["pdf-edit", "pdf-nup", "rotate", "flip", "crop-video", "embroidery-formats", "test-group", "extract-motion", "test-motion"], view.Chips);
+        Assert.Equal(["pdf-edit", "pdf-nup", "rotate", "flip", "crop-video", "embroidery-formats", "test-group", "extract-motion", "test-motion", "action-add-to-shelf", "action-show-shelf"], view.Chips);
     }
 
     [AvaloniaFact]
@@ -2072,7 +2072,7 @@ public class ToolbarPaletteViewTests
         // A group made while searching: the search clears, the tab stays, and the group heads its chips.
         view.ClickTab(PaletteTab.Image);
         view.Type("Sample");
-        Assert.Equal([PaletteTab.All, PaletteTab.Image, PaletteTab.Media], view.TabIds);
+        Assert.Equal([PaletteTab.All, PaletteTab.Image, PaletteTab.Media, PaletteTab.Actions], view.TabIds);
         Assert.Equal(PaletteTab.Image, view.Selected);
         Assert.Equal(["test-jpg"], view.Chips);
         var group = new Preset { Id = "test-new-group", Kind = PresetKind.Group, SubPresetIds = ["test-jpg"] };
@@ -2118,7 +2118,7 @@ public class ToolbarPaletteViewTests
             Assert.Contains("dimmed", view.Chip(unusable.Id).Classes);
             Assert.False(((PaletteChip)view.Chip(unusable.Id).DataContext!).CanAdd);
             // Its name finds Media presets only: no tab row, so All (every tab of a hidden row is All's list).
-            Assert.Equal([PaletteTab.All, PaletteTab.Media], view.TabIds);
+            Assert.Equal([PaletteTab.All, PaletteTab.Media, PaletteTab.Actions], view.TabIds);
             Assert.False(view.Tabs.IsVisible);
             Assert.Equal(PaletteTab.All, view.Selected);
             Assert.Equal(PaletteTab.All, vm.SelectedTab!.Id);
@@ -2132,7 +2132,7 @@ public class ToolbarPaletteViewTests
             RenderTests.Pump();
             var second = f.Store.Presets[^1];
             Assert.Equal(f.Loc.DisplayName(second), view.Search.Text);
-            Assert.Equal([PaletteTab.All, PaletteTab.Image, PaletteTab.Media], view.TabIds);
+            Assert.Equal([PaletteTab.All, PaletteTab.Image, PaletteTab.Media, PaletteTab.Actions], view.TabIds);
             Assert.True(view.Tabs.IsEffectivelyVisible);
             Assert.Equal(PaletteTab.Media, view.Selected);
             Assert.Equal(PaletteTab.Media, vm.SelectedTab!.Id);
