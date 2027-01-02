@@ -1144,10 +1144,10 @@
       </StackPanel>
     </Border>
 
-    <!-- Solid STEP models need a mesh before they can be converted or drawn. -->
+    <!-- Solid STEP and Rhino models need a mesh before they can be converted or drawn. -->
     <Border x:Name="StepCard" Classes="card" IsVisible="{Binding ShowStep}" Padding="14">
       <StackPanel Spacing="10">
-        <TextBlock Classes="h2" Text="STEP" />
+        <TextBlock Classes="h2" Text="STEP &amp; Rhino" />
         <Grid ColumnDefinitions="*,12,*">
           <StackPanel>
             <TextBlock Classes="label" Text="{DynamicResource presets.model_mesh_quality}" />

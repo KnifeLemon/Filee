@@ -249,7 +249,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
         ModelMeshQualities = new[] { MeshQuality.Coarse, MeshQuality.Normal, MeshQuality.Fine }
             .Select(v => new Choice<MeshQuality>(v, loc[$"presets.model_mesh_quality.{v}"])).ToList();
         FileUnits = Enum.GetValues<ModelUnit>().Select(v => new Choice<ModelUnit>(v, loc[$"presets.file_unit.{v}"])).ToList();
-        _stepShown = turnedOff is null || FormatFields.IsShown("step", turnedOff);
+        _stepShown = turnedOff is null || FormatFields.IsShown("step", turnedOff) || FormatFields.IsShown("3dm", turnedOff);
         GcodeViews = Enum.GetValues<GcodeView>().Select(v => new Choice<GcodeView>(v, loc[$"presets.gcode_view.{v}"])).ToList();
         // G-code belongs to the 3D and CAD fields only: with both off, its card is left out like its files' slots.
         _gcodeShown = turnedOff is null || FormatFields.IsShown("gcode", turnedOff);
@@ -650,7 +650,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     private readonly bool _gcodeShown;
     private readonly bool _stepShown;
 
-    /// <summary>How finely the STEP importer meshes a solid.</summary>
+    /// <summary>How finely STEP and Rhino models are meshed.</summary>
     public IReadOnlyList<Choice<MeshQuality>> ModelMeshQualities { get; }
     public IReadOnlyList<Choice<ModelUnit>> FileUnits { get; }
     private readonly bool _geoShown;
@@ -1713,7 +1713,7 @@ public sealed partial class PresetEditorViewModel : ObservableObject
     /// <summary>The unit of 3D files that don't say theirs, for 3D targets: a picture looks the same in any unit.</summary>
     public bool ShowFileUnit => !IsTool && TargetCategory == FormatCategory.Model3D;
 
-    /// <summary>Targets for which a STEP model can be meshed, while the 3D or CAD field is on.</summary>
+    /// <summary>Targets for which a STEP or Rhino model can be meshed, while the 3D or CAD field is on.</summary>
     public bool ShowStep => _stepShown && CanMeshStep;
 
     private bool CanMeshStep => !IsTool && !IsRasterBands

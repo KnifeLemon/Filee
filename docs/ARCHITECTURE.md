@@ -20,6 +20,7 @@
                                                            ▼
             ┌──────────────────────────── Filee.Engines ────────────────────────────────────────┐
             │ Built in: Magick (images, RAW) · PdfSharp · Pdfium · PdfPig · Svg.Skia · ICNS      │
+            │   · Rhino3dm / openNURBS (Rhino .3dm)                                             │
             │ HwpxWriter + DocxWriter over DocumentReaders (DOCX, XLSX, XLS, ODS, PPTX,          │
             │   PDF, HTML, EPUB, MOBI, FB2, HWPX, Markdown) · Spreadsheets · OOXML variants      │
             │   · E-mail · Signed files · Data · E-books · CAD · Fonts · Subtitles · 3D models   │
