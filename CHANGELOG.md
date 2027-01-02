@@ -124,6 +124,13 @@ zh: 封面工具可更换或移除 MP3、M4A 和 FLAC 歌曲的封面图片，�
 
 ### New formats
 
+- **SVGA animations (`.svga`)** (#2215). Animations used in apps and on websites convert to animated GIF, WebP, APNG and
+  other animated pictures, to MP4 (through the GIF route, with FFmpeg) and to still PNG or JPG of the first frame. Filee
+  reads both 1.x ZIP packages with `movie.spec` and pictures and 2.x compressed protobuf files itself: bitmap sprites,
+  vector paths, rounded rectangles and ellipses, transforms, clip paths, alpha mattes and frame timing. Embedded audio
+  cues are read and checked but aren't added to the output. Very large animations and damaged files are refused with a
+  message.
+
 - **Embroidery designs convert between 52 machine formats** (by @Fahad090NP, #397). On top of DST, JEF and PES,
   Filee now reads and writes 49 more embroidery formats, including DSB, DSZ, EXP, HUS, PEC, SEW, TBF, U01, VP3,
   VP4 and XXX. The Embroidery donut has an **Embroidery Formats** folder with nine popular targets (DST, JEF, PES,
