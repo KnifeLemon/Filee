@@ -545,7 +545,8 @@ internal static class ImageEncoder
     /// </param>
     /// <param name="notice">Gets a note for the file's result (a size target that couldn't be met).</param>
     public static List<string> Write(IReadOnlyList<IMagickImage<byte>> frames, string targetFormat, IOutputAllocator output,
-        ImageOptions? options = null, string? sourcePath = null, bool animation = false, Action<string>? notice = null)
+        ImageOptions? options = null, string? sourcePath = null, bool animation = false, Action<string>? notice = null,
+        Action<uint>? usedQuality = null)
     {
         var written = new List<string>();
         if (targetFormat is "pdn" or "xcf")
@@ -623,13 +624,60 @@ internal static class ImageEncoder
                     notice?.Invoke("notice.shrink_missed");
             }
             else if (options is { MaxSizeMb: > 0 } or { MinSizeMb: > 0 })
-                FitToSize(frames[i], path, format, SizeLimit.Bytes(options.MaxSizeMb), SizeLimit.MinimumBytes(options.MinSizeMb), options.MaxSizeKeepsPixels);
+                FitToSize(frames[i], path, format, SizeLimit.Bytes(options.MaxSizeMb), SizeLimit.MinimumBytes(options.MinSizeMb),
+                    options.MaxSizeKeepsPixels, usedQuality: i == 0 ? usedQuality : null);
             // ImageMagick writes a CUR as an icon: made a cursor, its hotspot at the top left (CursorFile).
             if (targetFormat == "cur")
                 CursorFile.Write(path);
             written.Add(path);
         }
         return written;
+    }
+
+    /// <summary>
+    /// Writes one prepared frame exactly as <see cref="Write"/> does, into a temporary folder that is removed before
+    /// returning, and reports the bytes and the quality actually used (a size limit can lower it). The before/after
+    /// compression preview (#2092) shows this size as exact, so it goes through the same encoder and the same
+    /// <see cref="FitToSize"/> steps as the conversion.
+    /// </summary>
+    internal static (long Bytes, int Quality, uint Width, uint Height) MeasureOne(IMagickImage<byte> frame,
+        ImageOptions options, string targetFormat, string sourcePath, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var folder = Path.Combine(Path.GetTempPath(), "filee-preview-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var extension = OutputFormat(targetFormat, options, sourcePath).Extension;
+            string? written = null;
+            uint quality = frame.Quality;
+            var allocator = new MeasureAllocator(folder, extension, path => written = path);
+            Write([frame], targetFormat, allocator, options, sourcePath, usedQuality: q => quality = q);
+            if (written is null || !File.Exists(written))
+                throw new InvalidOperationException("The picture could not be encoded for the preview.");
+            return (new FileInfo(written).Length, (int)quality, frame.Width, frame.Height);
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+            catch (IOException)
+            {
+                // On Windows an antivirus can hold a handle for a moment; the folder is in the system temp directory.
+            }
+        }
+    }
+
+    private sealed class MeasureAllocator(string folder, string extension, Action<string> set) : IOutputAllocator
+    {
+        public string? Allocate(string ext, string? suffix = null)
+        {
+            var path = Path.Combine(folder, "preview." + (string.IsNullOrEmpty(ext) ? extension : ext));
+            set(path);
+            return path;
+        }
     }
 
     /// <summary>
@@ -678,13 +726,16 @@ internal static class ImageEncoder
     /// </param>
     /// <returns>Whether the file is within <paramref name="limit"/>.</returns>
     internal static bool FitToSize(IMagickImage<byte> image, string path, MagickFormat format, long limit, long minimum = 0,
-        bool keepPixels = false, bool keepSmallest = false)
+        bool keepPixels = false, bool keepSmallest = false, Action<uint>? usedQuality = null)
     {
         var size = new FileInfo(path).Length;
         if (limit <= 0)
             limit = long.MaxValue;
         if (size <= limit && size >= minimum)
+        {
+            usedQuality?.Invoke(image.Quality);
             return true;
+        }
         using var copy = image.Clone();
         var lossy = format is MagickFormat.Jpeg or MagickFormat.WebP or MagickFormat.Avif or MagickFormat.Jxl or MagickFormat.Jp2;
         var floor = Math.Min(MinFittedLongEdge, Math.Max(copy.Width, copy.Height));
@@ -714,6 +765,7 @@ internal static class ImageEncoder
             copy.Write(path, format);
             size = new FileInfo(path).Length;
         }
+        usedQuality?.Invoke(copy.Quality);
         if (size > limit)
         {
             if (keepSmallest)
@@ -746,6 +798,7 @@ internal static class ImageEncoder
                 copy.Quality = fits;
                 copy.Write(path, format);
             }
+            usedQuality?.Invoke(copy.Quality);
         }
         return true;
     }

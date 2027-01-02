@@ -72,6 +72,15 @@ public static class AskedCompression
         };
     }
 
+    /// <summary>
+    /// Whether <paramref name="files"/> holds only pictures that the window asks a lossy quality for, so
+    /// "Choose the compression" grows into the before/after preview (#2092). A video written as an animated WebP, a
+    /// lossless PNG, a HEIC or a mixed drop keeps the small window.
+    /// </summary>
+    public static bool IsPicturePreviewDrop(Preset preset, IReadOnlyList<string> files) =>
+        files.Count > 0 && files.All(f => FormatRegistry.Detect(f)?.Category == FormatCategory.Image
+            && KindOf(preset, f) == CompressionKind.Image);
+
     /// <summary>The kinds among <paramref name="paths"/>, in the order of <see cref="CompressionKind"/>.</summary>
     public static IReadOnlyList<CompressionKind> KindsOf(Preset preset, IEnumerable<string> paths) =>
         [.. paths.Select(path => KindOf(preset, path)).OfType<CompressionKind>().Distinct().Order()];

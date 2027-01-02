@@ -87,6 +87,7 @@ en: Embroidery designs convert between 52 machine formats, with six popular form
 en: The shortcut for selected files works in other file managers such as RustyFiles and Total Commander (Windows, turn it on in Settings)
 en: Phone HDR videos keep their colours as H.264, GIF or WebP, if your FFmpeg has zscale. Existing presets do this too; video presets have a choice under Video colour
 en: Cover art changes or removes the cover picture of MP3, M4A and FLAC songs without touching tags, lyrics, chapters or the sound
+en: See the compressed picture before compressing in Choose the compression, with a before/after split, zoom and the exact size (#2092)
 zh: 在资源管理器中按 Ctrl + Alt + Space 打开圆环时，不再漏掉一个选中的文件
 zh: 历史记录无法保存后，后续转换不再一直等待
 zh: Photoshop 保存的分层 TIFF 会转换成一张图片，不再每个图层一张
@@ -187,6 +188,13 @@ zh: 封面工具可更换或移除 MP3、M4A 和 FLAC 歌曲的封面图片，�
   convert to MP3, WAV, M4A and other audio.
 
 ### New tools and features
+
+- **See the compressed picture before compressing** (#2092). When you drop only pictures on a "Compress" tool that asks
+  every time, **Choose the compression** now shows the real compressed picture next to the original, split by a line you
+  can drag (or choose *Original*, *Split* or *Compressed*), with *Fit*, *100 %* and *200 %* zoom and pan. The size for
+  the picture shown is the exact size Filee writes at that quality, including a source-quality cap or a size limit; with
+  many pictures the arrows step through them and the total stays an estimate. The same view opens from **Adjust with a
+  preview…** under the quality slider in the preset editor, so a quality saved in a preset can be chosen by eye.
 
 - **The update shows its progress inside the main window** (by @adnan-bhaldar), as a card instead of a window of its
   own.

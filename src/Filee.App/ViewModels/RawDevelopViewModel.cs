@@ -9,6 +9,7 @@ using System.Globalization;
 using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Filee.App.Controls;
 using Filee.App.Services;
 using Filee.Core.Localization;
 using Filee.Core.Presets;
@@ -268,8 +269,12 @@ public sealed partial class RawDevelopViewModel : ObservableObject, IDisposable
 
     /// <summary>The RAW is being read (the first time, or again for another white balance or demosaicing).</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ReadingText))]
     [NotifyCanExecuteChangedFor(nameof(SaveCommand))]
     private bool _isReading = true;
+
+    /// <summary>The centred pill while the picture is being read, in the shared compare control (#2092).</summary>
+    public string? ReadingText => IsReading ? _loc["raw.reading"] : null;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsBefore), nameof(IsSplit), nameof(IsAfter))]
@@ -277,6 +282,9 @@ public sealed partial class RawDevelopViewModel : ObservableObject, IDisposable
 
     /// <summary>Where the split is, from 0 (all after) to 1 (all before), from the left.</summary>
     [ObservableProperty] private double _splitPosition = 0.5;
+
+    /// <summary>Fit, 100 % or 200 %: one picture pixel per screen pixel at 100 %.</summary>
+    [ObservableProperty] private CompareZoom _zoom;
 
     public bool IsBefore => Compare == RawCompare.Before;
     public bool IsSplit => Compare == RawCompare.Split;

@@ -1,0 +1,146 @@
+<!-- Shared before/after picture compare (#2092, #2069): the picture never mirrored (before on the left of the line in
+     every language), a draggable split, Fit / 100 % / 200 % zoom with pan, linked zoom for both sides, and the labels
+     showing what each side really is. Used by "Choose the compression" and "Develop RAW". -->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:Filee.App.Controls"
+             xmlns:vm="using:Filee.App.ViewModels"
+             x:Class="Filee.App.Controls.CompareView"
+             x:Name="Root"
+             x:DataType="controls:CompareView">
+  <UserControl.Styles>
+    <Style Selector="Border.compare.tag">
+      <Setter Property="Background" Value="#99000000" />
+      <Setter Property="CornerRadius" Value="999" />
+      <Setter Property="Padding" Value="9,2" />
+      <Setter Property="Margin" Value="10" />
+    </Style>
+    <Style Selector="Border.compare.tag > TextBlock">
+      <Setter Property="Foreground" Value="White" />
+      <Setter Property="FontSize" Value="12" />
+    </Style>
+    <Style Selector="Border.compare.float">
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SubtleBorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="999" />
+      <Setter Property="BoxShadow" Value="{DynamicResource CardShadow}" />
+    </Style>
+    <Style Selector="Border.compare.segments">
+      <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
+      <Setter Property="CornerRadius" Value="999" />
+      <Setter Property="Padding" Value="3" />
+    </Style>
+    <Style Selector="RadioButton.compare.segment">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="999" />
+      <Setter Property="Padding" Value="12,5" />
+      <Setter Property="FontSize" Value="12.5" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="VerticalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="RadioButton.compare.segment /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="TextAlignment" Value="Center" />
+    </Style>
+    <Style Selector="RadioButton.compare.segment:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentFaintBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    </Style>
+    <Style Selector="RadioButton.compare.segment:checked /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+      <Setter Property="BoxShadow" Value="0 1 3 0 #22000000" />
+    </Style>
+    <Style Selector="RadioButton.compare.segment:checked">
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+  </UserControl.Styles>
+
+  <Grid RowDefinitions="*,Auto">
+    <!-- Never mirrored: before stays on the left of the line in a right-to-left UI too. -->
+    <Panel x:Name="PreviewArea" FlowDirection="LeftToRight" Background="Transparent" ClipToBounds="True"
+           Focusable="True" KeyboardNavigation.IsTabStop="True">
+      <Panel x:Name="Picture" HorizontalAlignment="Left" VerticalAlignment="Top" ClipToBounds="True">
+        <Image x:Name="AfterPicture" Source="{Binding #Root.AfterImage}" Stretch="Fill" StretchDirection="Both"
+               RenderOptions.BitmapInterpolationMode="HighQuality" />
+        <Panel x:Name="BeforeClip" ClipToBounds="True">
+          <Image x:Name="BeforePicture" Source="{Binding #Root.BeforeImage}" Stretch="Fill" StretchDirection="Both"
+                 RenderOptions.BitmapInterpolationMode="HighQuality" />
+        </Panel>
+      </Panel>
+      <!-- The split's line, handle and labels, laid on the picture by the control. -->
+      <Canvas IsHitTestVisible="False">
+        <Rectangle x:Name="SplitLine" Width="2" Fill="White" />
+        <Border x:Name="SplitHandle" Width="36" Height="36" CornerRadius="18" Background="White" BoxShadow="0 1 4 0 #44000000">
+          <TextBlock Text="⇔" Foreground="#333333" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="15" />
+        </Border>
+        <Border x:Name="BeforeTag" Classes="compare tag">
+          <TextBlock x:Name="BeforeTagText" Text="{Binding #Root.BeforeLabel}" />
+        </Border>
+        <Border x:Name="AfterTag" Classes="compare tag">
+          <TextBlock x:Name="AfterTagText" Text="{Binding #Root.AfterLabel}" />
+        </Border>
+      </Canvas>
+      <Border x:Name="WorkingPill" Classes="compare float" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+              Padding="14,6" Margin="10" IsVisible="{Binding #Root.WorkingText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+        <TextBlock x:Name="WorkingTextControl" Classes="caption" Text="{Binding #Root.WorkingText}"
+                   AutomationProperties.LiveSetting="Polite" />
+      </Border>
+      <Border x:Name="ErrorPill" Classes="compare float" HorizontalAlignment="Center" VerticalAlignment="Center"
+              Padding="18,10" IsVisible="{Binding #Root.ErrorText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+        <TextBlock Classes="caption" Text="{Binding #Root.ErrorText}" TextWrapping="Wrap" MaxWidth="420"
+                   AutomationProperties.LiveSetting="Polite" />
+      </Border>
+    </Panel>
+
+    <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto" Margin="0,12,0,0" IsVisible="{Binding #Root.ShowControls}">
+      <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" IsVisible="{Binding #Root.ShowNavigation}">
+        <Button Classes="icon" x:Name="PrevButton" Command="{Binding #Root.PrevCommand}" IsEnabled="{Binding #Root.CanGoPrev}"
+                Padding="8,4" ToolTip.Tip="{DynamicResource compression.previous}" AutomationProperties.Name="{DynamicResource compression.previous}">
+          <TextBlock Text="‹" FontSize="18" />
+        </Button>
+        <TextBlock x:Name="CounterTextControl" Classes="caption" VerticalAlignment="Center" Margin="4,0"
+                   Text="{Binding #Root.CounterText}" />
+        <Button Classes="icon" x:Name="NextButton" Command="{Binding #Root.NextCommand}" IsEnabled="{Binding #Root.CanGoNext}"
+                Padding="8,4" ToolTip.Tip="{DynamicResource compression.next}" AutomationProperties.Name="{DynamicResource compression.next}">
+          <TextBlock Text="›" FontSize="18" />
+        </Button>
+      </StackPanel>
+      <Border Grid.Column="1" Classes="compare segments" HorizontalAlignment="Center">
+        <StackPanel Orientation="Horizontal">
+          <RadioButton x:Name="BeforeChoice" Classes="compare segment" Theme="{StaticResource {x:Type ToggleButton}}"
+                       GroupName="CompareMode" Content="{Binding #Root.BeforeModeText}"
+                       IsChecked="{Binding #Root.IsBefore, Mode=OneWay}" Click="OnBeforeClick"
+                       AutomationProperties.Name="{Binding #Root.BeforeModeText}" />
+          <RadioButton x:Name="SplitChoice" Classes="compare segment" Theme="{StaticResource {x:Type ToggleButton}}"
+                       GroupName="CompareMode" Content="{Binding #Root.SplitModeText}"
+                       IsChecked="{Binding #Root.IsSplit, Mode=OneWay}" Click="OnSplitClick"
+                       AutomationProperties.Name="{Binding #Root.SplitModeText}" />
+          <RadioButton x:Name="AfterChoice" Classes="compare segment" Theme="{StaticResource {x:Type ToggleButton}}"
+                       GroupName="CompareMode" Content="{Binding #Root.AfterModeText}"
+                       IsChecked="{Binding #Root.IsAfter, Mode=OneWay}" Click="OnAfterClick"
+                       AutomationProperties.Name="{Binding #Root.AfterModeText}" />
+        </StackPanel>
+      </Border>
+      <Border Grid.Column="2" Classes="compare segments" HorizontalAlignment="Right" IsVisible="{Binding #Root.ShowZoom}">
+        <StackPanel Orientation="Horizontal">
+          <RadioButton x:Name="FitChoice" Classes="compare segment" Theme="{StaticResource {x:Type ToggleButton}}"
+                       GroupName="CompareZoom" Content="{Binding #Root.FitText}"
+                       IsChecked="{Binding #Root.IsFit, Mode=OneWay}" Click="OnFitClick"
+                       AutomationProperties.Name="{Binding #Root.FitText}" />
+          <RadioButton x:Name="HundredChoice" Classes="compare segment" Theme="{StaticResource {x:Type ToggleButton}}"
+                       GroupName="CompareZoom" Content="100 %" IsChecked="{Binding #Root.IsHundred, Mode=OneWay}"
+                       Click="OnHundredClick" AutomationProperties.Name="100 %" />
+          <RadioButton x:Name="TwoHundredChoice" Classes="compare segment" Theme="{StaticResource {x:Type ToggleButton}}"
+                       GroupName="CompareZoom" Content="200 %" IsChecked="{Binding #Root.IsTwoHundred, Mode=OneWay}"
+                       Click="OnTwoHundredClick" AutomationProperties.Name="200 %" />
+        </StackPanel>
+      </Border>
+    </Grid>
+  </Grid>
+</UserControl>

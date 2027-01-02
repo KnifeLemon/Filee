@@ -7,6 +7,9 @@ using Avalonia.Platform.Storage;
 using Filee.App.Services;
 using Filee.App.ViewModels;
 using Filee.Core.Formats;
+using Filee.Core.Localization;
+using Filee.Core.Presets;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Filee.App.Views;
 
@@ -99,6 +102,33 @@ public partial class PresetEditorView : UserControl
         var path = folders.FirstOrDefault()?.TryGetLocalPath();
         if (path is not null)
             vm.CustomFolder = path;
+    }
+
+    /// <summary>
+    /// "Adjust with a preview…" (#2092): a picture of one's own opens in the before/after compression view with the
+    /// editor's current settings; "Use this quality" puts the chosen quality back into the editor.
+    /// </summary>
+    private async void OnAdjustQualityPreview(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not PresetEditorViewModel vm || TopLevel.GetTopLevel(this) is not Window top)
+            return;
+        var lossyExtensions = AskedCompression.LossyImageTargets
+            .SelectMany(id => FormatRegistry.FindById(id)?.Extensions ?? [])
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var extensions = vm.PreviewTargetId == BuiltInData.SameAsSource
+            ? lossyExtensions
+            : FormatRegistry.FindById(vm.PreviewTargetId)?.Extensions ?? lossyExtensions;
+        var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            AllowMultiple = false,
+            FileTypeFilter = [new FilePickerFileType(AppHost.Services.GetRequiredService<ILocalizer>()["compression.preview_picture_files"])
+            {
+                Patterns = [.. extensions.SelectMany(x => new[] { $"*.{x}", $"*.{x.ToUpperInvariant()}" })],
+            }],
+        });
+        if (files.FirstOrDefault()?.TryGetLocalPath() is not { } path)
+            return;
+        AppHost.Get<WindowService>().ShowCompressionPreviewAsync(path, vm.ForQualityPreview(), q => vm.Quality = q, top);
     }
 
     /// <summary>

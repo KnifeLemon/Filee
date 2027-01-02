@@ -70,7 +70,9 @@ public class AskCompressionTests
                 return job;
             await Task.Delay(20, Ct);
         }
-        throw new TimeoutException("The conversion didn't finish");
+        throw new TimeoutException("The conversion didn't finish: " + string.Join("; ", conversions.Jobs
+            .Where(j => !before.Contains(j.Job.Id))
+            .Select(j => $"{j.Job.State} [{string.Join(',', j.Job.Sources.Select(Path.GetFileName))}] {string.Join(',', j.Job.Files.Select(f => f.ErrorKey + ':' + f.ErrorDetail))}")));
     }
 
     private static void Press(Window window, Key key)
@@ -117,29 +119,45 @@ public class AskCompressionTests
             var vm = Assert.IsType<AskCompressionViewModel>(dialog.DataContext);
             Assert.False(radial.IsVisible);
             Assert.DoesNotContain(conversions.Jobs, j => !before.Contains(j.Job.Id));
-            Assert.Equal("holiday.jpg", dialog.FindControl<TextBlock>("FilesText")!.Text);
-            Assert.Equal($"Size now: {AskedCompression.SizeText(new FileInfo(photo).Length)}", dialog.FindControl<TextBlock>("SizeNow")!.Text);
+            Assert.True(vm.IsPicturePreview);
+            Assert.Equal("holiday.jpg", dialog.FindControl<TextBlock>("PreviewFilesText")!.Text);
+            Assert.Equal($"Size now: {AskedCompression.SizeText(new FileInfo(photo).Length)}", dialog.FindControl<TextBlock>("PreviewSizeNow")!.Text);
             Assert.Equal("Compress image", dialog.StartCompression.Content);
-            Assert.True(dialog.FindControl<Control>("ImageQuality")!.IsEffectivelyVisible);
-            Assert.False(dialog.FindControl<Control>("VideoQuality")!.IsEffectivelyVisible);
+            Assert.True(dialog.FindControl<Control>("PreviewBody")!.IsEffectivelyVisible);
+            Assert.False(dialog.FindControl<Control>("CompactBody")!.IsEffectivelyVisible);
             Assert.Equal(75, vm.Quality);
 
-            await WaitForEstimate(vm);
-            var atPreset = vm.EstimatedBytes!.Value;
-            Assert.StartsWith("About ", dialog.FindControl<TextBlock>("EstimateText")!.Text);
-            Assert.Contains("% smaller)", vm.EstimateText);
+            while (vm.ExactBytes is null || vm.IsComputingExact)
+            {
+                Dispatcher.UIThread.RunJobs();
+                await Task.Delay(10, Ct);
+            }
+            var atPreset = vm.ExactBytes!.Value;
+            Assert.StartsWith(AskedCompression.SizeText(atPreset), dialog.FindControl<TextBlock>("ExactText")!.Text);
+            Assert.Contains("% smaller)", vm.ThisPictureText);
             vm.Quality = 40;
-            await WaitForEstimate(vm);
-            var atForty = vm.EstimatedBytes!.Value;
+            while (vm.ExactBytes is null || vm.IsComputingExact || vm.ExactBytes == atPreset)
+            {
+                Dispatcher.UIThread.RunJobs();
+                await Task.Delay(10, Ct);
+            }
+            var atForty = vm.ExactBytes!.Value;
             Assert.True(atForty < atPreset, $"{atForty} vs {atPreset}");
-            var rememberBox = dialog.FindControl<CheckBox>("RememberChoice")!;
+            var rememberBox = dialog.FindControl<CheckBox>("PreviewRememberChoice")!;
             Assert.True(rememberBox.IsEffectivelyVisible);
             Assert.False(rememberBox.IsChecked);
             rememberBox.IsChecked = remember;
 
-            dialog.FindControl<Slider>("QualitySlider")!.Focus();
+            dialog.FindControl<Slider>("PreviewQualitySlider")!.Focus();
             Press(dialog, cancel ? Key.Escape : Key.Enter);
             Assert.False(dialog.IsVisible);
+            Assert.Equal(!cancel, dialog.Result is not null);
+            for (var i = 0; i < 100 && windows.AskCompression is not null; i++)
+            {
+                Dispatcher.UIThread.RunJobs();
+                await Task.Delay(10, Ct);
+            }
+            Assert.Null(windows.AskCompression);
 
             if (cancel)
             {
@@ -156,8 +174,8 @@ public class AskCompressionTests
             var output = Assert.Single(job.Job.Outputs);
             using (var written = new MagickImage(output))
                 Assert.InRange(written.Quality, 38u, 42u);
-            // The estimate was about right for this photo.
-            Assert.InRange(new FileInfo(output).Length, atForty * 0.75, atForty * 1.25);
+            // The size shown was the real output size.
+            Assert.Equal(atForty, new FileInfo(output).Length);
             // The saved preset still asks; it starts at 40 next time only when that was asked for.
             Assert.Equal((remember ? 40 : 75, true), (preset.Image.Quality, preset.AskCompression));
         }
