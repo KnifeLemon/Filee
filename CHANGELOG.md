@@ -146,6 +146,8 @@ zh: 封面工具可更换或移除 MP3、M4A 和 FLAC 歌曲的封面图片，�
 
 - **Tekla Structures reports (`.xsr`) convert like text** (by @clean99, #2603): to TXT, PDF, Word and the other text targets.
 
+- **VBA class and standard modules (`.cls`, `.bas`) convert like text** (#2704): to TXT, PDF, Word, HTML, Markdown and the other text targets, and to `.bas` and `.cls` as they are. The source is read in ANSI, UTF-8 or UTF-16 with its line endings and never run; CSV, JSON and XML list its source lines with line numbers. A LaTeX class file under `.cls` is detected as LaTeX. Macro-enabled workbooks (`.xlsm`) and Excel add-ins (`.xlam`) are not made from source text.
+
 - **Excalidraw drawings** (`.excalidraw`, by @HarryHeYu, #2480). `.excalidraw` files convert to SVG, PDF, PNG and the
   other vector targets. Filee draws rectangles, ellipses, diamonds, sticky notes, lines,
   arrows, freehand strokes, text and embedded pictures in their saved order, keeping rotation, colours, opacity,

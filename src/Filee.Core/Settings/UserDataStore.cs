@@ -1691,6 +1691,16 @@ internal static class SettingsMigrations
                 .ToList();
             changed |= LearnExtensions(profiles, out _, embroideryExtensions);
         }
+        // v168: VBA class and standard modules (.cls, .bas, #2704) learn the text donut and "BAS" / "CLS" join the
+        //       palette; custom claims stay put.
+        if (from < 168)
+        {
+            if (presets.All(p => p.Id != "to-bas"))
+                changed |= AddLikeNewLibrary(presets, "to-bas");
+            if (presets.All(p => p.Id != "to-cls"))
+                changed |= AddLikeNewLibrary(presets, "to-cls");
+            changed |= LearnExtensions(profiles, out _, ["cls", "bas"]);
+        }
         return changed;
     }
 

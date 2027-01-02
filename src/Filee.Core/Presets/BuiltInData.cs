@@ -207,6 +207,10 @@ public static class BuiltInData
         new() { Id = "to-odt", Name = "ODT", TargetFormat = "odt" },
         new() { Id = "to-rtf", Name = "RTF", TargetFormat = "rtf" },
         new() { Id = "to-txt", Name = "TXT", TargetFormat = "txt" },
+        // VBA module targets (#2704): in the palette only, after TXT. The source text is kept; .bas and .cls are not
+        // compiled or checked as VBA.
+        new() { Id = "to-bas", Name = "BAS", TargetFormat = "bas" },
+        new() { Id = "to-cls", Name = "CLS", TargetFormat = "cls" },
         new() { Id = "to-md", Name = "Markdown", TargetFormat = "md" },
         new() { Id = "to-html", Name = "HTML", TargetFormat = "html" },
         .. SpreadsheetPresets(),

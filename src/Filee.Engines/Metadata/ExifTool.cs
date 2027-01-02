@@ -495,7 +495,11 @@ public static partial class ExifTool
                 ReadLimit, cancellationToken, work, ReadMemoryLimit);
             // What it printed stops where it was stopped, or is only that it ran out.
             if (result.StoppedForMemory)
+            {
+                if (cancellationToken.IsCancellationRequested)
+                    throw new OperationCanceledException(cancellationToken);
                 throw new MetadataTooLargeException($"ExifTool needed more memory than a file's {what} need.");
+            }
             return (result, new ArraySegment<byte>(output.GetBuffer(), 0, (int)output.Length));
         }
         finally

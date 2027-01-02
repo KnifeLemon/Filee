@@ -49,6 +49,8 @@ public sealed class DataConverter : IConverter, IInvoiceCheck
         new("ris", "csv"),
         new("bib", "csv"),
         new("txt", "csv", DirectOnly: true),
+        // VBA modules become a table of their source lines (#2704): CSV and the data formats written from a table.
+        .. Trees.Append("csv").Select(to => new ConversionEdge("vba", to, DirectOnly: true)),
         .. Alignments.SelectMany(from => Alignments.Where(to => to != from).Select(to => new ConversionEdge(from, to))),
         // SnapGene DNA sequences: sequence-only FASTA or annotated GenBank, direct steps only.
         new("dna", "fasta", DirectOnly: true),
@@ -127,6 +129,34 @@ public sealed class DataConverter : IConverter, IInvoiceCheck
                 CsvFormat.WriteRows(table, csv);
                 progress?.Report(1);
                 return [csv];
+            }
+            if (step.From == "vba")
+            {
+                var source = HwpxConverter.DecodeText(File.ReadAllBytes(step.InputPath));
+                cancellationToken.ThrowIfCancellationRequested();
+                if (step.To == "csv")
+                {
+                    if (step.Output.Allocate("csv") is not { } csv)
+                        return [];
+                    CsvFormat.WriteRows(VbaSourceText.Rows(source), csv);
+                    progress?.Report(1);
+                    return [csv];
+                }
+                var vbaTree = VbaSourceText.Tree(source);
+                var vbaText = step.To switch
+                {
+                    "json" => JsonData.Write(vbaTree),
+                    "jsonl" => JsonData.WriteLines(vbaTree),
+                    "yaml" => YamlData.Write(vbaTree),
+                    "toml" => TomlData.Write(vbaTree),
+                    "xml" => XmlData.Write(vbaTree),
+                    _ => throw new NotSupportedException($"VBA module → {step.To} is not supported."),
+                };
+                if (step.Output.Allocate(step.To) is not { } vbaOutput)
+                    return [];
+                File.WriteAllText(vbaOutput, vbaText, Utf8);
+                progress?.Report(1);
+                return [vbaOutput];
             }
             if (step.From == "vcf")
             {

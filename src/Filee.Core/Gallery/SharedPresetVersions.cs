@@ -178,6 +178,9 @@ internal static class SharedPresetVersions
         ["gsm"] = Next,
         ["bib"] = Next,
         ["idx"] = Next,
+        ["vba"] = Next,
+        ["bas"] = Next,
+        ["cls"] = Next,
     };
 
     /// <summary>
