@@ -3,8 +3,8 @@
 using Avalonia;
 using Avalonia.Threading;
 using Filee.App.ViewModels;
-using Filee.Core.Conversion;
 using Filee.App.Views;
+using Filee.Core.Conversion;
 using Filee.Core.Files;
 using Filee.Core.Localization;
 using Filee.Core.Platform;

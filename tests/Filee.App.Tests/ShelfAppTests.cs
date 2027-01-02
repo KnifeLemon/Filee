@@ -143,7 +143,8 @@ public sealed class ShelfAppTests
             list.Focus();
             window.RaiseEvent(new KeyEventArgs
             {
-                RoutedEvent = InputElement.KeyDownEvent, Key = Key.Delete,
+                RoutedEvent = InputElement.KeyDownEvent,
+                Key = Key.Delete,
             });
             RenderTests.Pump();
             Assert.Single(service.ViewModel.Rows);
