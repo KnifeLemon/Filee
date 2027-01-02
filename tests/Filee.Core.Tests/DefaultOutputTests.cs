@@ -11,8 +11,9 @@ public class DefaultOutputTests
     {
         Assert.Equal(OutputLocation.Default, new Preset().Output.Location);
         // Only presets that need their own place keep it (PDF split pages go into a folder per document, split GeoTIFF
-        // bands go into a folder per raster, "Save as it is" into the folder for files from a browser).
-        Assert.All(BuiltInData.CreatePresets().Where(p => p.Id is not ("pdf-split" or "geo-split-bands" or "save-browser")),
+        // bands into a folder per raster, picture tiles into a folder per source, "Save as it is" into the browser
+        // downloads folder).
+        Assert.All(BuiltInData.CreatePresets().Where(p => p.Id is not ("pdf-split" or "geo-split-bands" or "save-browser") && !p.SlicesPicture),
             p => Assert.Equal(OutputLocation.Default, p.Output.Location));
     }
 

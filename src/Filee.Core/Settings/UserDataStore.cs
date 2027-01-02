@@ -689,6 +689,10 @@ internal static class SettingsMigrations
         if (settings.Triggers.Count == 0)
             settings.Triggers = TriggerGesture.Defaults();
 
+        // v169: optional headless-browser engine discovery (#1701); keep it last in the user's priority list.
+        if (!settings.EnginePriority.Contains("browser"))
+            settings.EnginePriority.Add("browser");
+
         settings.SchemaVersion = AppSettings.CurrentSchemaVersion;
     }
 
@@ -1691,6 +1695,11 @@ internal static class SettingsMigrations
                 .ToList();
             changed |= LearnExtensions(profiles, out _, embroideryExtensions);
         }
+        // "Web page slices" (#1701): the six ratio presets and their group, in the palette only; existing donuts keep
+        // their slots (FORMAT-RULES rule 7). Checked by id (not schema version), so a library saved at this schema by
+        // another build of Filee still gets them once, and re-running is a no-op.
+        foreach (var preset in BuiltInData.ImageSlicesPresets().Where(p => presets.All(existing => existing.Id != p.Id)))
+            changed |= AddLikeNewLibrary(presets, preset.Id);
         return changed;
     }
 

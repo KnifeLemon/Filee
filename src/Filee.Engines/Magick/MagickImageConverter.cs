@@ -97,6 +97,8 @@ public sealed class MagickImageConverter(ILogger? logger = null) : IConverter, I
         .. ImageEncoder.Sources.Where(source => source != "xcf").Select(source => ImageEncoder.Edge(source, "xcf")),
         // Valve's texture for the Source engine (Garry's Mod and others), written by Filee (VtfWriter).
         .. ImageEncoder.Sources.Where(source => source != "vtf").Select(source => ImageEncoder.Edge(source, "vtf")),
+        // "Slice into pictures" (#1701): the last step of a route whose source was rendered to PNG first.
+        new("png", "png", Slices: true),
     ];
 
     public EngineStatus GetStatus() =>
@@ -199,6 +201,9 @@ public sealed class MagickImageConverter(ILogger? logger = null) : IConverter, I
                 return XcfWriter.SaveFromPdn(step, progress, cancellationToken);
             if (step.From is "psd" or "psb" && step.To == "xcf" && PaintNet.KeepsLayers(step.Preset.Image))
                 return XcfWriter.SaveFromPsd(step, progress, cancellationToken);
+            // "Slice into pictures" (#1701): cut the rendered PNG into same-ratio tiles with a padded last one.
+            if (step.Preset.Image.Slices is not null)
+                return ImageSlicer.Slice(step, progress, cancellationToken);
             // Animated PNGs are often saved as .png: read them as APNG, so they stay animated as GIF or WebP. An AVIF is an
             // animation only when it is an image sequence.
             var from = step.From == "png" && Apng.IsAnimated(step.InputPath) ? "apng" : AvifSequence.SourceFormat(step.From, step.InputPath);

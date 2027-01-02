@@ -77,11 +77,16 @@ namespace Filee.Core.Conversion;
 /// (<see cref="Presets.Preset.CoverEdit"/>). It is never part of an ordinary route, and with
 /// <see cref="RoutePlanner.Plan"/> asking for it it is the whole route.
 /// </param>
+/// <param name="Slices">
+/// The edge cuts one picture into several PNG tiles of one aspect ratio (<see cref="Presets.ImageSlicesOptions"/>).
+/// It is never part of an ordinary route; with <see cref="RoutePlanner.Plan"/> asking for it, it is the last step
+/// after the source has become a PNG.
+/// </param>
 public readonly record struct ConversionEdge(
     string From, string To, int Cost = 10, bool ImageSourcesOnly = false, bool NotForImageSources = false,
     bool DirectOnly = false, bool FrameSequence = false, bool Unshaped = false, bool MotionPhoto = false, bool LivePhoto = false,
     bool Ocr = false, bool Caption = false, bool Translate = false, bool Metadata = false, bool Upscale = false,
-    IReadOnlyList<string>? Sources = null, bool Invoice = false, bool Cover = false);
+    IReadOnlyList<string>? Sources = null, bool Invoice = false, bool Cover = false, bool Slices = false, bool Browser = false);
 
 /// <summary>
 /// A conversion an engine refuses with a reason the user can act on, shown in their language (the file's

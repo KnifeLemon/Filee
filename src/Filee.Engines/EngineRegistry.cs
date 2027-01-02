@@ -3,6 +3,7 @@
 using Filee.Core.Conversion;
 using Filee.Core.Platform;
 using Filee.Engines.Archives;
+using Filee.Engines.Browser;
 using Filee.Engines.Cad;
 using Filee.Engines.Data;
 using Filee.Engines.Ebooks;
@@ -101,6 +102,7 @@ public static class EngineRegistry
         new TesseractConverter(loggers?.CreateLogger<TesseractConverter>()),
         new CalibreConverter(),
         new WeasyPrintConverter(),
+        new BrowserConverter(),
         new LibreOfficeConverter(env, loggers?.CreateLogger<LibreOfficeConverter>()),
     ];
 

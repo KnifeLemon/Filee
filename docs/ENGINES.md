@@ -284,6 +284,17 @@ so a separate ARM64 one would break their updates.
   black and white) and Tesseract reads that (`RoutePlanner.Plan(ocrThrough:)`); without Tesseract the PDF is made
   without text and the file gets the notice `notice.scan_without_text`. A 12 MP photo takes about 1.5 s here.
 
+- **Web page slices** (the six `slice-*` presets and their `group-image-slices` group, `ImageOptions.Slices`, #1701)
+  cuts one tall picture into a numbered sequence of PNG tiles of one aspect ratio — 2.35:1, 16:9, 9:16, 4:3, 3:4 or
+  1:1 — in a folder `<name>_slices` next to it. All tiles have the exact ratio: the last is padded below with the
+  preset's background colour (`#FFFFFF` by default), and consecutive tiles may overlap (`OverlapPercent`, 0–25 %) so a
+  line near a cut isn't split. Each preset stores its own ratio, padding colour, tile limit (at most 40), overlap and
+  pre-scale (25–400 %). Sources reach the slicing step as a PNG: a tall picture goes straight there, while HTML,
+  XHTML, MHTML and MHT take Filee's built-in page → PDF → PNG route first (or WeasyPrint / LibreOffice when a script
+  needs shaping); no browser is downloaded or run. A source that would exceed the tile limit or the 200-megapixel
+  output budget is refused with an actionable error, and a source over 64 megapixels is scaled down before slicing.
+  Ordinary HTML → PNG and picture conversions never take the slicing edge.
+
 - **Trim transparent borders** (preset *Trim transparent borders*, `ImageOptions.TrimTransparent`, #332) crops a PNG,
   WebP, … to the box around its pixels that aren't fully transparent (`ImageEncoder.TrimTransparentBorders`) and saves
   `name_trimmed` in the same format; the source is never overwritten. Only alpha counts: ImageMagick's own trim

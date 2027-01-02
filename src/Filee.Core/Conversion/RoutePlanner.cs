@@ -16,9 +16,10 @@ namespace Filee.Core.Conversion;
 /// <param name="Caption">The hop transcribes speech to SRT subtitles using Whisper (<see cref="ConversionEdge.Caption"/>).</param>
 /// <param name="Metadata">The hop writes metadata changes only (<see cref="ConversionEdge.Metadata"/>).</param>
 /// <param name="Cover">The hop writes cover art changes only (<see cref="ConversionEdge.Cover"/>).</param>
+/// <param name="Slices">The hop cuts the finished picture into PNG tiles (<see cref="ConversionEdge.Slices"/>).</param>
 public sealed record RouteStep(IConverter Converter, string From, string To, bool FrameSequence = false, bool Unshaped = false,
     bool MotionPhoto = false, bool LivePhoto = false, bool Caption = false, bool Translate = false, bool Metadata = false,
-    bool Upscale = false, bool Cover = false);
+    bool Upscale = false, bool Cover = false, bool Slices = false, bool Browser = false);
 
 /// <summary>A planned conversion from one format to another.</summary>
 public sealed record Route(IReadOnlyList<RouteStep> Steps, int Cost)
@@ -102,12 +103,36 @@ public sealed class RoutePlanner
     /// <see cref="ConversionEdge.Cover"/> edge from the format to itself, or none. Without it those edges are never
     /// taken.
     /// </param>
+    /// <param name="slices">
+    /// Cut the finished picture into PNG tiles (<see cref="Presets.Preset.SlicesPicture"/>): the route ends with one
+    /// <see cref="ConversionEdge.Slices"/> edge from PNG to PNG, after the cheapest route from
+    /// <paramref name="from"/> to PNG. Without it those edges are never taken.
+    /// </param>
     public Route? Plan(string from, string to, bool frames = false, bool shaping = false, bool motionPhoto = false, bool livePhoto = false,
         bool ocr = false, bool caption = false, bool translate = false, bool metadata = false, bool upscale = false,
-        string? ocrThrough = null, bool invoice = false, bool cover = false)
+        string? ocrThrough = null, bool invoice = false, bool cover = false, bool slices = false)
     {
         from = from.ToLowerInvariant();
         to = to.ToLowerInvariant();
+
+        if (slices)
+        {
+            if (to != "png")
+                return null;
+            var slicer = EdgesFrom("png").Where(e => e.Edge.To == "png" && e.Edge.Slices).OrderBy(e => e.Cost).FirstOrDefault();
+            if (slicer.Converter is null)
+                return null;
+            var step = new RouteStep(slicer.Converter, "png", "png", Slices: true);
+            if (from == "png")
+                return new Route([step], slicer.Cost);
+            // A browser on the computer renders the page faithfully when it is available; otherwise Filee's own
+            // page -> PDF -> PNG route is used (no browser download, no network).
+            var browser = EdgesFrom(from).Where(e => e.Edge.To == "png" && e.Edge.Browser).OrderBy(e => e.Cost).FirstOrDefault();
+            if (browser.Converter is not null)
+                return new Route([new RouteStep(browser.Converter, from, "png", Browser: true), step], browser.Cost + slicer.Cost);
+            var toPng = Plan(from, "png", shaping: shaping, ocr: ocr, caption: caption, invoice: invoice);
+            return toPng is null ? null : new Route([.. toPng.Steps, step], toPng.Cost + slicer.Cost);
+        }
 
         // Only a cover editor may write the file: FFmpeg rewrites tags and any other engine would re-encode it.
         if (cover)
@@ -183,7 +208,7 @@ public sealed class RoutePlanner
         {
             var best = EdgesFrom(from)
                 .Where(e => e.Edge.To == to && !e.Edge.FrameSequence && !e.Edge.MotionPhoto && !e.Edge.LivePhoto && !e.Edge.Ocr && !e.Edge.Caption && !e.Edge.Translate
-                    && !e.Edge.Metadata && !e.Edge.Upscale && !e.Edge.Cover)
+                    && !e.Edge.Metadata && !e.Edge.Upscale && !e.Edge.Cover && !e.Edge.Slices && !e.Edge.Browser)
                 .OrderBy(e => e.Cost)
                 .FirstOrDefault();
             return best.Converter is null
@@ -228,7 +253,7 @@ public sealed class RoutePlanner
             {
                 if (last && edge.To != to)
                     continue; // no step left after this one
-                if (edge.To == edge.From || edge.FrameSequence || edge.MotionPhoto || edge.LivePhoto || edge.Ocr || edge.Translate || edge.Caption || edge.Upscale || edge.Cover
+                if (edge.To == edge.From || edge.FrameSequence || edge.MotionPhoto || edge.LivePhoto || edge.Ocr || edge.Translate || edge.Caption || edge.Upscale || edge.Cover || edge.Slices || edge.Browser
                     || (edge.ImageSourcesOnly && !imageSource) || (edge.NotForImageSources && imageSource)
                     || (edge.Unshaped && shaping)
                     || (edge.Invoice && !invoice)
@@ -272,8 +297,9 @@ public sealed class RoutePlanner
     /// <param name="metadata">Write metadata changes only (see <see cref="Plan"/>).</param>
     /// <param name="cover">Write cover art changes only (see <see cref="Plan"/>).</param>
     public bool CanConvert(string from, string to, bool frames = false, bool motionPhoto = false, bool livePhoto = false, bool ocr = false, bool caption = false, bool translate = false,
-        bool metadata = false, bool upscale = false, bool cover = false) =>
-        Plan(from, to, frames, motionPhoto: motionPhoto, livePhoto: livePhoto, ocr: ocr, caption: caption, translate: translate, metadata: metadata, upscale: upscale, cover: cover) is not null;
+        bool metadata = false, bool upscale = false, bool cover = false, bool slices = false) =>
+        Plan(from, to, frames, motionPhoto: motionPhoto, livePhoto: livePhoto, ocr: ocr, caption: caption, translate: translate, metadata: metadata, upscale: upscale, cover: cover,
+            slices: slices) is not null;
 
     /// <summary>The engine <paramref name="converterId"/> is among those planned over, for work it does outside a route (PDF/A).</summary>
     public bool Includes(string converterId) =>
@@ -291,7 +317,7 @@ public sealed class RoutePlanner
     /// </param>
     public Route? PlanThrough(string from, string through, string to, bool frames = false, bool shaping = false, bool motionPhoto = false,
         bool livePhoto = false, bool ocr = false, bool caption = false, bool translate = false, bool upscale = false,
-        bool reprocess = false)
+        bool reprocess = false, bool slices = false)
     {
         from = from.ToLowerInvariant();
         through = through.ToLowerInvariant();
@@ -303,9 +329,9 @@ public sealed class RoutePlanner
         if (open.Converter is null)
             return null;
         var step = new RouteStep(open.Converter, from, through);
-        if (through == to && !(frames || motionPhoto || livePhoto || ocr || caption || translate || upscale || reprocess))
+        if (through == to && !(frames || motionPhoto || livePhoto || ocr || caption || translate || upscale || reprocess || slices))
             return new Route([step], open.Cost);
-        return Plan(through, to, frames, shaping, motionPhoto, livePhoto, ocr, caption, translate, upscale: upscale) is { } rest
+        return Plan(through, to, frames, shaping, motionPhoto, livePhoto, ocr, caption, translate, upscale: upscale, slices: slices) is { } rest
             ? new Route([step, .. rest.Steps], open.Cost + rest.Cost)
             : null;
     }

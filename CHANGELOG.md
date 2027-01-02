@@ -188,6 +188,13 @@ zh: 封面工具可更换或移除 MP3、M4A 和 FLAC 歌曲的封面图片，�
 
 ### New tools and features
 
+- **Web page slices** (#1701). Six PNG presets — **2.35:1**, **16:9**, **9:16**, **4:3**, **3:4** and **1:1**, also as
+  one **Web page slices** group — cut a tall picture or a saved web page (HTML, XHTML, MHTML, MHT) into tiles of one
+  exact ratio, padding the last with a background colour. Each preset keeps its own padding colour, tile limit
+  (at most 40), overlap and scale, editable in the preset editor. A long article becomes a carousel of ready-to-post
+  images, from Filee's own page rendering or a full-size browser screenshot; no browser download is needed. Ordinary
+  HTML → PNG and picture conversions are unchanged.
+
 - **The update shows its progress inside the main window** (by @adnan-bhaldar), as a card instead of a window of its
   own.
 

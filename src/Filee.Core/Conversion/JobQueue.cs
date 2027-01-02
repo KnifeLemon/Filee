@@ -1398,6 +1398,10 @@ public sealed partial class JobQueue : IAsyncDisposable
         var upscale = finalOutput && runWith.Upscale.Enabled;
         if (upscale && !UpscaleTool.CanUpscale(from.Id))
             return Fail(file, "error.no_route", $"{from.Id} → {target}", new RouteRequest(from.Id, target, Upscale: true));
+        // "Slice into pictures": the route ends with the PNG-to-PNG slicing edge, after the source is rendered to PNG
+        // (a tall web page through the built-in document route, or an ordinary picture directly). Image options belong
+        // to that last step only, never to an intermediate render.
+        var slices = finalOutput && runWith.SlicesPicture && target == "png";
         // "Recognize text": Tesseract writes a searchable PDF first, read on into DOCX, TXT, … from there. Also for the
         // PDFs that are merged into one.
         var ocr = (finalOutput || target == "pdf") && runWith.RecognizesTextOf(from.Id);
@@ -1418,9 +1422,9 @@ public sealed partial class JobQueue : IAsyncDisposable
         var invoice = opener is null && _catalog.All.OfType<IInvoiceCheck>().Any(c => c.IsInvoice(file.SourcePath, source.Id));
         var route = opener is null || metadata || cover
             ? planner.Plan(source.Id, target, frames, motionPhoto: motionPhoto, livePhoto: livePhoto, ocr: ocr, caption: caption, translate: translate || captionTranslate,
-                metadata: metadata, upscale: upscale, ocrThrough: ocrThrough, invoice: invoice, cover: cover)
+                metadata: metadata, upscale: upscale, ocrThrough: ocrThrough, invoice: invoice, cover: cover, slices: slices)
             : planner.PlanThrough(source.Id, from.Id, target, frames, motionPhoto: motionPhoto, livePhoto: livePhoto, ocr: ocr, caption: caption, translate: translate || captionTranslate,
-                upscale: upscale, reprocess: reprocess);
+                upscale: upscale, reprocess: reprocess, slices: slices);
         // No translator in the planner (Ollama not running): the captions are still written, untranslated, with a note.
         var captionsUntranslated = false;
         if (route is null && captionTranslate && !translate)
@@ -1444,7 +1448,7 @@ public sealed partial class JobQueue : IAsyncDisposable
         if (route is null)
             return Fail(file, "error.no_route", $"{from.Id} → {target}",
                 new RouteRequest(from.Id, target, Frames: frames, MotionPhoto: motionPhoto, LivePhoto: livePhoto, Ocr: ocr,
-                    Translate: translate || captionTranslate, Metadata: metadata, Upscale: upscale));
+                    Translate: translate || captionTranslate, Metadata: metadata, Upscale: upscale, Slices: slices));
 
         // A step that draws text without shaping (rhwp) would break Arabic, Hebrew, Indic or Thai text: such a file
         // takes a route without it (LibreOffice), or is refused with the reason rather than written broken. One
@@ -1477,10 +1481,10 @@ public sealed partial class JobQueue : IAsyncDisposable
         // Parts of a picture to hide likewise, once: a route that can't cover them must not write the picture uncovered.
         // "Clean scan" likewise once (#1512): its level run twice would crush the page; a route without such a step
         // simply doesn't clean.
-        var turnAt = runWith.Image.ReworksPixels || runWith.Image.CleanScan != CleanScanMode.Off ? route.FirstTransformStep() : -1;
-        if (runWith.Image.ReworksPixels && turnAt < 0)
+        var turnAt = !slices && (runWith.Image.ReworksPixels || runWith.Image.CleanScan != CleanScanMode.Off) ? route.FirstTransformStep() : -1;
+        if (!slices && runWith.Image.ReworksPixels && turnAt < 0)
             return Fail(file, CannotReworkKey(runWith.Image), $"{source.Id} → {target}");
-        var unturned = turnAt < 0 ? runWith : Unturned(runWith);
+        var unturned = slices ? WithoutImageEdits(runWith) : turnAt < 0 ? runWith : Unturned(runWith);
 
         file.State = FileState.Running;
         Notify(job);
@@ -1639,8 +1643,8 @@ public sealed partial class JobQueue : IAsyncDisposable
                         {
                             // Turned (and covered) once, in step turnAt: every other step gets the preset without rotation,
                             // flip and hidden parts, also one before it whose engine applies image options but doesn't say
-                            // it turns.
-                            var preset = s == turnAt ? runWith : unturned;
+                            // it turns. "Slice into pictures" edits only in its final slicing step.
+                            var preset = slices ? isLast ? runWith : unturned : s == turnAt ? runWith : unturned;
                             // Playback speed changes once, in the step that writes the output: an animation passed from one
                             // engine to another would otherwise change speed in both.
                             if (preset.Image.ChangesSpeed && !(isLast && finalOutput))
@@ -1778,6 +1782,16 @@ public sealed partial class JobQueue : IAsyncDisposable
             copy.Image.FrameCaption = null;
             copy.Image.FrameVideo = null;
             copy.Image.CleanScan = CleanScanMode.Off;
+            return copy;
+        }
+
+        // Intermediate steps of "Slice into pictures" must not apply the preset's image options: the picture is
+        // edited once, in the last step that cuts it into tiles.
+        static Preset WithoutImageEdits(Preset preset)
+        {
+            var copy = preset.Clone();
+            var slices = copy.Image.Slices;
+            copy.Image = new ImageOptions { Slices = slices };
             return copy;
         }
 

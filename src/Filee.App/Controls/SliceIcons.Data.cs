@@ -1,6 +1,8 @@
 // Generated from the slice icon list reviewed with the user (2026-10-29): Material Design Icons by Pictogrammers
 // (Apache-2.0, @mdi/svg 7.4.47; see THIRD-PARTY-NOTICES.md), 24 × 24 path data. Keys are the icons' own names.
 
+using Filee.Core.Presets;
+
 namespace Filee.App.Controls;
 
 internal static partial class SliceIcons
@@ -186,6 +188,7 @@ internal static partial class SliceIcons
         ["pdf-slides"] = "presentation",
         ["extract-frames-png"] = "filmstrip",
         ["extract-frames-jpg"] = "filmstrip",
+        [BuiltInData.ImageSlicesGroupId] = "filmstrip",
         ["extract-motion"] = "video-outline",
         ["live-photo-iphone"] = "motion-play-outline",
         ["motion-photo-android"] = "motion-play-outline",
