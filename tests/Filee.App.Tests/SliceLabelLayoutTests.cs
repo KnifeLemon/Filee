@@ -267,6 +267,25 @@ public class SliceLabelLayoutTests
         }
     }
 
+    [AvaloniaFact]
+    public void Auto_keeps_a_presets_Along_the_ring_direction()
+    {
+        // Eight slices, hole 40 %, Label scale 110 %: Trace set to Along the ring keeps its bent name with its icon,
+        // though a caption is dropped and Auto shows icons.
+        string[] names = ["PNG", "JPG", "Trace", "WEBP", "GIF", "PDF", "AVIF", "Merge PDF"];
+        var inner = Outer * 0.40;
+        var slices = names.Select((n, i) => n switch
+        {
+            "Trace" => Slice(n, i, 8, LabelShow.Auto, "vector-curve", "SVG") with
+            { Direction = LabelDirection.AlongRing, Shape = Shape(i, 8) with { Inner = inner } },
+            "Merge PDF" => Slice(n, i, 8, LabelShow.Auto, "file-multiple-outline", "PDF") with
+            { Shape = Shape(i, 8) with { Inner = inner } },
+            _ => Slice(n, i, 8, LabelShow.Auto, "crop", n) with { Shape = Shape(i, 8) with { Inner = inner } },
+        }).ToList();
+        var trace = Layout().PlanRing(slices, 1.1, 1, showCaptions: true)[2];
+        Assert.True(trace is { Kind: SliceLabelKind.IconAndText, Text: { Curved: true, Whole: true } });
+    }
+
     [AvaloniaTheory]
     [InlineData("左", "右", "ページ")]          // Japanese
     [InlineData("左", "右", "页面")]            // Chinese

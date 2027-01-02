@@ -803,10 +803,12 @@ internal sealed class SliceLabelLayout
                     options.Add((Split(cut, lines, size), null, false));
             }
         }
-        // On a wide slice an upright stack only fits where the ring runs up and down: the name bends along the ring
-        // under the upright icon instead (above it as read, as in every other mode), or beside it where the slice is
-        // too shallow for one above the other (a group ring's chip).
-        var bent = direction is LabelDirection.Auto or LabelDirection.AlongRing && IsWide(zone) && (bends ?? CanBend(name));
+        // A name bent along the ring sits under the upright icon instead (above it as read, as in every other mode),
+        // or beside it where the slice is too shallow for one above the other (a group ring's chip). Auto bends on a
+        // wide slice; a preset's Along the ring always bends, and never falls back to an upright stack.
+        var bendsAlong = bends ?? CanBend(name);
+        var bent = direction == LabelDirection.AlongRing ? bendsAlong
+            : direction == LabelDirection.Auto && IsWide(zone) && bendsAlong;
         if (bent)
         {
             foreach (var (lines, cap, whole) in options)
@@ -818,6 +820,8 @@ internal sealed class SliceLabelLayout
             }
             return null;
         }
+        if (direction == LabelDirection.AlongRing)
+            return null;
         // A deep slice: the icon above its name, both upright; where that can't show the name whole, the icon before a
         // name running out from the centre (the only way for Out from the centre). Whole names before shortened ones.
         var above = direction != LabelDirection.OutFromCentre && placement != IconPlacement.Before;
