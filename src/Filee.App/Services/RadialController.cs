@@ -43,6 +43,8 @@ public sealed class RadialController(
     UserDataStore store,
     IPlatformServices platform,
     TriggerService triggers,
+    ImageClipboardService clipboard,
+    Core.Localization.ILocalizer loc,
     ILogger<RadialController> log)
 {
     /// <summary>
@@ -445,6 +447,14 @@ public sealed class RadialController(
                 : $"none of the {files.Count} file(s) fit preset {slice.Id}");
             web?.Dispose();
             Close();
+            return;
+        }
+
+        if (preset.IsAction)
+        {
+            log.LogInformation("Running {Preset} for {Count} file(s)", preset.Id, sources.Count);
+            Close(animate: false); // gives the keyboard back so the user can paste into the app in front
+            _ = CopyImageAsync(sources, web, preset);
             return;
         }
 
@@ -1065,6 +1075,33 @@ public sealed class RadialController(
         // On the donut's screen (where it was before it closed for the asks), as the tools open.
         if (raws.Count > 0)
             windows.ShowRawDevelopWindow(raws, preset, (file, with) => Start([file], with), near);
+    }
+
+    /// <summary>
+    /// "Copy image" on dropped or browser files: browser files are saved first, decoding runs off the UI thread,
+    /// and the picture itself goes on the clipboard on the UI thread. No output file is created.
+    /// </summary>
+    private async Task CopyImageAsync(IReadOnlyList<string> files, WebDrop? web, Filee.Core.Presets.Preset preset)
+    {
+        try
+        {
+            var sources = web is null ? files : await conversions.SaveBrowserFilesAsync(web, (placeholder, ex) =>
+                log.LogWarning(ex, "Saving {File} from a browser for {Preset} failed", Path.GetFileName(placeholder), preset.Id));
+            var prepared = await Task.Run(() => clipboard.Prepare(sources));
+            var written = prepared.Picture is not null && platform.CopyPictureToClipboard(prepared.Picture);
+            var result = ImageClipboardService.Result(prepared, written, loc);
+            log.LogInformation("Copy image {Outcome}: {Message}", result.IsError ? "failed" : "succeeded", result.Message);
+            windows.ShowActionNotice(result.Message, result.IsError);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            log.LogError(ex, "Copy image failed");
+            windows.ShowActionNotice(loc["clipboard_image.decode_failed"], isError: true);
+        }
+        finally
+        {
+            web?.Dispose();
+        }
     }
 
     /// <summary>A tool (crop, clip) on files from a browser: they are saved first, then it opens on them.</summary>

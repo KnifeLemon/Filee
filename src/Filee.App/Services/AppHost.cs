@@ -69,6 +69,7 @@ public static class AppHost
         services.AddSingleton<PresetAvailability>();
         services.AddSingleton<RadialViewModel>();
         services.AddSingleton<ConversionService>();
+        services.AddSingleton<ImageClipboardService>();
         // "Mark this frame": the frames on their way to Annotate, deleted once marked (and when Filee quits); the
         // folders their copies went to, remembered for Cut a clip's tray; an earlier copy of a frame marked again to
         // the Trash.

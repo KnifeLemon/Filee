@@ -155,6 +155,7 @@ To undo it, remove the entries in Windows Security → App & browser control →
 - **Clean up PDF** removes the author, comments, attachments and scripts from a PDF; **Rasterize PDF** turns its pages into pictures.
 - **Shift dates** corrects the dates of photos taken with a camera set to the wrong time.
 - **Cover art** adds, replaces or removes the cover picture of MP3, M4A and FLAC songs without touching their tags, lyrics, chapters or sound.
+- **Copy image**: put the *Copy image* action on either face of the image donut in *Settings → Donut toolbar* to copy a picture itself to the system clipboard (pixels and transparency, no output file), ready to paste into an editor, document or chat.
 - **Many files at once**, in parallel.
   Routes with several steps (HWP → HWPX → DOCX) are found automatically.
 - **Watch folders** convert every file that lands in them.

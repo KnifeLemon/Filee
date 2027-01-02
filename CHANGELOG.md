@@ -53,6 +53,7 @@ ko: 윈도우에서도 복사한 파일이나 이미지를 단축키로 변환�
 ko: 선택한 파일 단축키를 RustyFiles, Total Commander 같은 다른 파일 관리자에서도 쓸 수 있어요 (윈도우, 설정에서 켜세요)
 ko: 휴대폰 HDR 동영상을 H.264, GIF, WebP로 바꿔도 색이 흐려지지 않아요(zscale이 있는 FFmpeg 필요). 기존 프리셋에도 적용되고, 동영상 프리셋의 "동영상 색"에서 바꿀 수 있어요
 ko: MP3, M4A, FLAC 노래의 앨범 커버를 태그, 가사, 챕터와 소리는 그대로 두고 바꾸거나 지울 수 있어요
+ko: 이미지 복사 도구로 파일을 만들지 않고 그림 자체(픽셀과 투명도)를 클립보드에 복사할 수 있어요. 설정 → 도넛 도구 모음에서 이미지 도넛의 앞면이나 뒷면에 추가하세요
 en: In File Explorer, Ctrl + Alt + Space no longer leaves out one of the selected files
 en: Conversions no longer wait forever after the history could not be saved
 en: A TIFF saved with layers in Photoshop becomes one picture, not one per layer
@@ -87,6 +88,7 @@ en: Embroidery designs convert between 52 machine formats, with six popular form
 en: The shortcut for selected files works in other file managers such as RustyFiles and Total Commander (Windows, turn it on in Settings)
 en: Phone HDR videos keep their colours as H.264, GIF or WebP, if your FFmpeg has zscale. Existing presets do this too; video presets have a choice under Video colour
 en: Cover art changes or removes the cover picture of MP3, M4A and FLAC songs without touching tags, lyrics, chapters or the sound
+en: Copy image puts a picture itself on the clipboard (pixels and transparency, no output file); add it to either face of the image donut in Settings → Donut toolbar
 zh: 在资源管理器中按 Ctrl + Alt + Space 打开圆环时，不再漏掉一个选中的文件
 zh: 历史记录无法保存后，后续转换不再一直等待
 zh: Photoshop 保存的分层 TIFF 会转换成一张图片，不再每个图层一张
@@ -400,6 +402,15 @@ zh: 封面工具可更换或移除 MP3、M4A 和 FLAC 歌曲的封面图片，�
   with transparency, converted to NUT was written as 8-bit 4:2:0, losing bit depth, colour detail and alpha. FFV1 now
   keeps the source's pixel format where it supports it. A transparent WebM still loses its alpha, and an HDR video
   becomes an ordinary one unless **Video colour** is set to keep HDR.
+
+### New features
+
+- **Copy image to the clipboard** (#1597). A new *Copy image* action in *Settings → Donut toolbar*'s palette can be
+  placed on either face of the image donut (or in a group). Dropping a picture on it copies the picture itself — its
+  pixels, transparency and colour profile, with no converted file created — so it pastes straight into Photoshop, an
+  image editor, a document or a chat. It reads every picture format Filee opens, applying EXIF orientation and taking
+  the first frame of an animation or layered file; with several pictures it copies the first and says so. On Linux,
+  `wl-copy` or `xclip` is needed for picture clipboard support.
 
 ## 2.8.0
 

@@ -291,6 +291,15 @@ so a separate ARM64 one would break their updates.
   borders, fully transparent ones and multi-frame animations (each frame alone would shift) come out as they are.
   Formats that can't be transparent (JPG, HEIC, …) have nothing to trim: the preset is greyed out for them, and a
   JPG in a mixed selection fails with that reason instead of being re-encoded.
+- **Copy image to the clipboard** (the *Copy image* action, #1597) uses the same `ImageReader` as every image conversion,
+  so every format in `ImageEncoder.Sources` can be pasted as a picture: PNG, JPG, WebP, TIFF, BMP, GIF, ICO, AVIF, HEIC,
+  JPEG XL, PSD/PSB, camera RAW, APNG, QOI, DDS, XCF, KRA, ORA, PDN, DICOM, FITS, HGT, CALS, ANI, ILBM, Aseprite and
+  Windows metafiles. Layered and animated sources give their first (composite) frame, icons their largest size, and
+  EXIF orientation is applied so the pasted pixels are upright. Pixels are never rescaled: the clipboard gets a lossless
+  PNG with the source's ICC profile and alpha, Windows also gets CF_DIBV5 with an alpha mask and CF_DIB (from which
+  Windows synthesizes CF_BITMAP), and macOS also gets TIFF. Pictures that would need more than 256 MiB of 32-bit pixels
+  are refused rather than allocated; with several dropped pictures the first readable one is copied and the status card
+  says so. No output file is written anywhere.
 - **Animations.** An animated GIF, WebP, APNG, MNG, JPEG XL or AVIF keeps every frame and its timing when converted to
   one of these (animated GIF ↔ animated WebP ↔ APNG ↔ MNG ↔ JPEG XL ↔ AVIF, WebP lossy or lossless as the preset says,
   #988) and becomes a multi-page TIFF;

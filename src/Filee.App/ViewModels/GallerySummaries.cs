@@ -36,6 +36,7 @@ internal static class GallerySummaries
             PresetKind.Group => loc.Format("gallery.what_group", string.Join(", ",
                 preset.SubPresetIds.Select(id => all.FirstOrDefault(p => p.Id == id)).OfType<Preset>().Select(loc.DisplayName))),
             PresetKind.Tool => loc[ToolNames.GetValueOrDefault(preset.Tool ?? Preset.CropTool, "preset.crop")],
+            PresetKind.Action => loc["preset.copy_image"],
             _ => preset.TargetFormat == BuiltInData.SameAsSource
                 ? loc["presets.same_as_source"]
                 : "→ " + (FormatLabels.NameOf(loc, preset.TargetFormat) ?? preset.TargetFormat.ToUpperInvariant()),

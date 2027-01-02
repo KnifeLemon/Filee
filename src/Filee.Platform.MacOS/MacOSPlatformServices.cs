@@ -84,6 +84,8 @@ public sealed class MacOSPlatformServices : IPlatformServices
 
     public bool CopyToClipboard(IReadOnlyList<string> paths) => MacOSClipboard.Write(paths);
 
+    public bool CopyPictureToClipboard(ClipboardPicture picture) => MacOSClipboard.WritePicture(picture);
+
     // AppKit exposes no public system drag-distance preference; match its usual four-point threshold.
     public int SystemDragThreshold => 4;
 

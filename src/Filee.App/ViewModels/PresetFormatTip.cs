@@ -80,6 +80,14 @@ public sealed partial class PresetFormatTip(
             return;
         }
 
+        if (preset.IsAction)
+        {
+            Title = loc.DisplayName(preset);
+            MakesBefore = loc["clipboard_image.tip"];
+            WorksWith = loc.Format("toolbar.chip_tip.works_with", availability.UsableFormats(preset, FormatRegistry.Known).Count);
+            return;
+        }
+
         if (!preset.PacksIntoOneArchive)
         {
             var usable = availability.UsableFormats(preset, FormatRegistry.Known);

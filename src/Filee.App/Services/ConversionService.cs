@@ -96,7 +96,8 @@ public sealed class ConversionService
     public JobViewModel? Start(IReadOnlyList<string> files, Preset preset, bool showInToast = true, WebDrop? web = null,
         bool toClipboard = false, bool recoverable = true)
     {
-        if (files.Count == 0 || preset.IsGroup || preset.IsTool && !preset.IsCopyToFolder || preset.IsCopyToFolder && preset.Output.AskEveryTime)
+        if (files.Count == 0 || preset.IsGroup || preset.IsAction || preset.IsTool && !preset.IsCopyToFolder
+            || preset.IsCopyToFolder && preset.Output.AskEveryTime)
         {
             web?.Dispose();
             return null;

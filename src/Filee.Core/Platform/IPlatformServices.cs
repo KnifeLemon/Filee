@@ -124,6 +124,12 @@ public interface IPlatformServices
     bool CopyToClipboard(IReadOnlyList<string> paths) => false;
 
     /// <summary>
+    /// Puts <paramref name="picture"/> on the clipboard as an image (not a file): PNG on every platform, plus CF_DIBV5
+    /// and CF_DIB on Windows and TIFF on macOS. Call it on the UI thread. False when the platform couldn't.
+    /// </summary>
+    bool CopyPictureToClipboard(ClipboardPicture picture) => false;
+
+    /// <summary>
     /// Whether a keyboard shortcut can get a file manager's selection by copying it (<see cref="Settings.TriggerGesture.CopySelection"/>).
     /// </summary>
     bool SupportsCopySelection => false;

@@ -1,0 +1,27 @@
+<!-- Short status card in the bottom-right corner for no-output donut actions (Copy image), replacing the conversion
+     toast when an action makes no file. -->
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Filee.App.Views.ActionNoticeWindow"
+        Title="Filee"
+        Width="380"
+        SizeToContent="Height"
+        WindowDecorations="None"
+        Background="Transparent"
+        TransparencyLevelHint="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        CanResize="False">
+  <Border Classes="card" Margin="12" Padding="16,14">
+    <DockPanel>
+      <Image DockPanel.Dock="Left" Source="avares://Filee/Assets/Icons/filee.png" Width="32" Height="32"
+             VerticalAlignment="Center" Margin="0,0,12,0" />
+      <Button DockPanel.Dock="Right" Classes="icon" Padding="4" VerticalAlignment="Top" Click="OnClose"
+              AutomationProperties.Name="{DynamicResource common.close}">
+        <PathIcon Width="12" Height="12" Data="{StaticResource Icon.Close}" />
+      </Button>
+      <TextBlock x:Name="MessageText" TextWrapping="Wrap" VerticalAlignment="Center" />
+    </DockPanel>
+  </Border>
+</Window>

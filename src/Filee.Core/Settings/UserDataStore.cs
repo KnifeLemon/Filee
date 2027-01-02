@@ -1691,6 +1691,9 @@ internal static class SettingsMigrations
                 .ToList();
             changed |= LearnExtensions(profiles, out _, embroideryExtensions);
         }
+        // v168: "Copy image" (#1597), after "Save as it is" as in a new library; palette only, donuts stay as they are.
+        if (from < 168 && presets.All(p => p.Id != BuiltInData.CopyImageId))
+            changed |= AddLikeNewLibrary(presets, BuiltInData.CopyImageId);
         return changed;
     }
 

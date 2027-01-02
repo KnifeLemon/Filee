@@ -920,6 +920,20 @@ copied, nothing is sent. The restored content
 is marked so clipboard history doesn't list it again. The files open the donut or Clean as a selection does, and the
 global hook ignores the injected Ctrl + C (`TriggerService.ExpectSentCopy`).
 
+A slice of kind `PresetKind.Action` makes no output file at all (the first one is **Copy image**, #1597). Built-in actions
+live in the toolbar editor's palette only, reach existing libraries through a settings migration without changing any
+donut, and can be placed on either face (or in a group). `RadialController.Convert` runs an action instead of starting a
+conversion job: browser drops are saved first as for tools, then `ImageClipboardService` decodes the first readable
+picture off the UI thread with `ImageReader`/`ImageEncoder.SelectFrames` (first frame of an animation or layered file,
+largest size of an icon, EXIF orientation applied), keeps its pixel dimensions, alpha and ICC profile, and builds
+PNG, Windows CF_DIBV5 (with alpha mask and optional embedded profile) and CF_DIB, plus TIFF for macOS
+(`ClipboardDib`, `ClipboardPicture`). `IPlatformServices.CopyPictureToClipboard` writes those bytes on the UI thread:
+Win32 `SetClipboardData` on Windows, `NSPasteboardItem` with `public.png` / `public.tiff` on macOS, and `wl-copy` or
+`xclip` with `image/png` on Linux. Only image formats are enabled by `PresetAvailability`; with several pictures the
+first one is copied and a short `ActionNoticeWindow` status card says which one and that the clipboard holds one
+picture, or why the copy failed (too large, missing, empty, unreadable, remote, platform unavailable). The donut returns
+the keyboard on close so the user can paste straight into the app in front.
+
 The donut, the toast and the notices are transparent windows. On Windows Filee keeps Avalonia's rendering defaults
 (ANGLE on Direct3D 11 composed through WinUI composition, then DirectComposition, then the window's redirection
 surface; software rendering when Direct3D 11 fails): each of them keeps per-pixel transparency. The log says what was

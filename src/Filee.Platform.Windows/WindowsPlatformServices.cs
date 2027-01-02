@@ -62,6 +62,8 @@ public sealed class WindowsPlatformServices : IPlatformServices
 
     public bool CopyToClipboard(IReadOnlyList<string> paths) => WindowsClipboard.Write(paths);
 
+    public bool CopyPictureToClipboard(ClipboardPicture picture) => WindowsClipboard.WritePicture(picture);
+
     public bool SupportsCopySelection => true;
 
     private readonly SelectionCopier _copier = new(new SelectionCopySystem());

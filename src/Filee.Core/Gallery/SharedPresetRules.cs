@@ -76,7 +76,8 @@ internal static class SharedPresetRules
     /// installer chooses one); a warning says so.
     /// </summary>
     public static readonly IReadOnlyList<string> Kinds =
-        [nameof(PresetKind.Convert), nameof(PresetKind.Group), nameof(PresetKind.Tool), nameof(PresetKind.CopyToFolder)];
+        [nameof(PresetKind.Convert), nameof(PresetKind.Group), nameof(PresetKind.Tool), nameof(PresetKind.CopyToFolder),
+         nameof(PresetKind.Action)];
 
     /// <summary>
     /// The tools that may be shared (<see cref="Preset.Tool"/>; null is the crop): every tool there is. A tool that runs
@@ -86,7 +87,7 @@ internal static class SharedPresetRules
     [
         null, Preset.CropTool, Preset.ClipTool, Preset.ImageEditTool, Preset.HideTool, Preset.AnnotateTool,
         Preset.BackgroundTool, Preset.MetadataTool, Preset.UpscaleTool, Preset.CleanTool, Preset.ShiftDatesTool,
-        Preset.CoverArtTool,
+        Preset.CoverArtTool, Preset.CopyImageAction,
     ];
 
     /// <summary>
