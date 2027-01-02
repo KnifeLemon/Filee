@@ -685,6 +685,11 @@
           <CheckBox x:Name="AskCompressionMedia" Content="{DynamicResource presets.ask_compression}" IsChecked="{Binding AskCompression}" />
           <TextBlock Classes="caption" TextWrapping="Wrap" Margin="28,0,0,0" Text="{DynamicResource presets.ask_compression_hint}" IsVisible="{Binding AskCompression}" />
         </StackPanel>
+        <!-- #2563: "Add subtitles to video" keeps a soft track by default; burn-in encodes them into the picture. -->
+        <StackPanel Spacing="2" IsVisible="{Binding ShowBurnSubtitles}">
+          <CheckBox x:Name="BurnSubtitles" Content="{DynamicResource presets.burn_subtitles}" IsChecked="{Binding BurnSubtitles}" />
+          <TextBlock Classes="caption" TextWrapping="Wrap" Margin="28,0,0,0" Text="{DynamicResource presets.burn_subtitles_hint}" />
+        </StackPanel>
         <StackPanel Spacing="2" IsVisible="{Binding ShowHardwareEncoding}">
           <CheckBox Content="{DynamicResource presets.hardware_encoding}" IsChecked="{Binding HardwareEncoding}" />
           <TextBlock Classes="caption" TextWrapping="Wrap" Margin="28,0,0,0" Text="{DynamicResource presets.hardware_encoding_hint}" />

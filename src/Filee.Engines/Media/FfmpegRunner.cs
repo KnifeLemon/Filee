@@ -35,7 +35,7 @@ internal static class FfmpegRunner
     /// <remarks>Below normal priority, as every engine (<see cref="ProcessRunner.Lower"/>).</remarks>
     public static async Task<ProcessResult> RunAsync(
         string ffmpeg, IReadOnlyList<string> arguments, Action<double>? onPosition, CancellationToken cancellationToken,
-        TimeSpan? stallTimeout = null)
+        TimeSpan? stallTimeout = null, string? workingDirectory = null)
     {
         // A run that reports the time of each picture (MediaEncoding.FrameProgress) writes -progress only to show it is
         // working while no picture is kept, and its out_time is wrong there.
@@ -57,7 +57,7 @@ internal static class FfmpegRunner
             RedirectStandardError = true,
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8,
-            WorkingDirectory = Path.GetDirectoryName(ffmpeg) ?? "",
+            WorkingDirectory = workingDirectory ?? Path.GetDirectoryName(ffmpeg) ?? "",
         };
         foreach (var argument in MediaInput.Arguments(arguments))
             psi.ArgumentList.Add(argument);

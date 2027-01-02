@@ -22,6 +22,8 @@ internal sealed record CliOptions
     /// <summary>--merged-cells: which merged cells of a document's tables stay merged in a spreadsheet.</summary>
     public Filee.Core.Presets.MergedCells? MergedCells { get; set; }
     public string? Pages { get; set; }
+    /// <summary>--burn-subtitles: with the "Add subtitles to video" preset, burn the subtitles into the picture.</summary>
+    public bool BurnSubtitles { get; set; }
     public Filee.Core.Presets.IsoFileSystem? IsoFileSystem { get; set; }
     public string? IsoLabel { get; set; }
 
@@ -223,6 +225,10 @@ internal sealed record CliOptions
                         else
                             options.Error ??= $"--split-parts must be a number of parts from 2 to {Filee.Core.Conversion.PageGroups.MaxSize}.";
                     }
+                    break;
+                case "--burn-subtitles":
+                    if (attached is null)
+                        options.BurnSubtitles = true;
                     break;
                 case "--overwrite":
                     options.Conflict = ConflictPolicy.Overwrite;

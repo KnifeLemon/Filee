@@ -160,6 +160,8 @@ public sealed partial class JobQueue : IAsyncDisposable
                 var frameSequence = job.Preset.EncodesFrameSequence && _mediaJoiner is not null;
                 // One picture and one audio file combined into one video matching the audio's length (#2562).
                 var pictureAudioVideo = job.Preset.CombinesPictureAndAudio && _mediaJoiner is not null;
+                // One video and its external subtitle files combined into one video (#2563).
+                var addSubtitles = job.Preset.AddsSubtitlesToVideo && _mediaJoiner is not null;
                 // Pictures one under another or side by side, in the order they were dropped.
                 var imageJoiner = job.Preset.JoinsImages ? _catalog.All.OfType<IImageJoiner>().FirstOrDefault() : null;
                 // GeoTIFF bands stacked into one multi-band GeoTIFF, in the order they were dropped.
@@ -167,6 +169,8 @@ public sealed partial class JobQueue : IAsyncDisposable
 
                 if (pictureAudioVideo)
                     await RunPictureAudioVideoAsync(job, planner, workDir);
+                else if (addSubtitles)
+                    await RunVideoSubtitlesAsync(job, workDir);
                 else if (frameSequence)
                     await RunFrameSequencesAsync(job, planner, workDir);
                 else if (join)
@@ -972,6 +976,114 @@ public sealed partial class JobQueue : IAsyncDisposable
             TryDeleteTempFile(tempOutput);
             allocator.Discard();
             _log.LogWarning(ex, "Combining picture and audio into {Output} failed", output);
+            foreach (var f in joined)
+                FailFile(job, f, "error.conversion_failed", ex.Message);
+        }
+        Notify(job);
+    }
+
+    /// <summary>
+    /// "Add subtitles to video" (#2563): validates that the drop is exactly one video and one or more subtitle files
+    /// (in any order), lets the media joiner mux them as tracks or burn them into the picture, and moves the finished
+    /// temporary file into the video-named output path so a failure or cancellation never touches an existing output.
+    /// </summary>
+    private async Task RunVideoSubtitlesAsync(ConversionJob job, string workDir)
+    {
+        var active = job.Files.Where(f => !Stopped(f)).ToList();
+        if (active.Count == 0 || job.CancellationToken.IsCancellationRequested)
+        {
+            Notify(job);
+            return;
+        }
+
+        var folders = active.Where(f => f.IsFolder).Select(f => f.SourcePath).ToHashSet(FileSystemPaths.Comparer);
+        var pair = VideoSubtitles.Plan(active.Select(f => f.SourcePath).ToList(), folders);
+        if (pair is null)
+        {
+            foreach (var f in active)
+                FailFile(job, f, VideoSubtitles.PairErrorKey, null);
+            return;
+        }
+
+        var videoFile = active[pair.VideoIndex];
+        var subtitleFiles = pair.Subtitles.Select(s => active[s.Index]).ToList();
+        var joined = new List<FileResult> { videoFile };
+        joined.AddRange(subtitleFiles);
+
+        var empty = joined.FirstOrDefault(f => IsEmptyFile(f.SourcePath));
+        if (empty is not null)
+        {
+            foreach (var f in joined)
+                FailFile(job, f, "error.empty_file", Path.GetFileName(empty.SourcePath));
+            return;
+        }
+
+        var target = FormatRegistry.Get(job.Preset.TargetFormat);
+        var extension = target.PrimaryExtension;
+        var allocator = CreateFinalAllocator(job, videoFile.SourcePath, 1, oneFile: true);
+        var output = allocator.Allocate(extension);
+        if (output is null)
+        {
+            foreach (var f in joined)
+            {
+                f.State = FileState.Skipped;
+                f.Progress = 1;
+            }
+            Notify(job);
+            return;
+        }
+
+        foreach (var f in joined)
+            f.State = FileState.Running;
+        Notify(job);
+        var floor = joined.Min(f => f.Progress);
+        var progress = new Progress<double>(p =>
+        {
+            var value = floor + (1 - floor) * Math.Clamp(p, 0, 1);
+            if (value <= videoFile.Progress)
+                return;
+            foreach (var f in joined)
+                f.Progress = value;
+            Notify(job);
+        });
+
+        List<string> inputs = [videoFile.SourcePath, .. subtitleFiles.Select(f => f.SourcePath)];
+        var tempOutput = Path.Combine(workDir, $"sub-{Guid.NewGuid():N}.{extension}");
+        try
+        {
+            await _mediaJoiner!.JoinAsync(inputs, tempOutput, target.Id, job.Preset, workDir,
+                progress, job.CancellationToken, key => videoFile.NoticeKey = key);
+            SizeLimit.Check(job.Preset, [tempOutput], joined.Select(f => f.SourcePath));
+            File.Move(tempOutput, output, overwrite: true);
+            if (SizeLimit.IsUnderMinimum(job.Preset, [output]))
+                videoFile.UnderMinimumSize = true;
+            videoFile.Outputs.Add(output);
+            foreach (var f in joined)
+            {
+                f.State = FileState.Done;
+                f.Progress = 1;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            TryDeleteTempFile(tempOutput);
+            allocator.Discard();
+            foreach (var f in joined)
+                f.State = FileState.Cancelled;
+        }
+        catch (ConversionRefusedException ex)
+        {
+            TryDeleteTempFile(tempOutput);
+            allocator.Discard();
+            _log.LogInformation("Adding subtitles to {Output} was refused: {Reason}", output, ex.Message);
+            foreach (var f in joined)
+                FailFile(job, f, ex.ErrorKey, ex.Detail);
+        }
+        catch (Exception ex)
+        {
+            TryDeleteTempFile(tempOutput);
+            allocator.Discard();
+            _log.LogWarning(ex, "Adding subtitles to {Output} failed", output);
             foreach (var f in joined)
                 FailFile(job, f, "error.conversion_failed", ex.Message);
         }

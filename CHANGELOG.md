@@ -79,6 +79,7 @@ en: Reference files (.ris) convert to CSV and Excel tables
 en: BibTeX references (.bib) become tables too, and call recordings (.gsm) convert to MP3, WAV and more
 en: Picture subtitles of DVD rips (.idx with .sub) are read as text and convert to SRT and more (with a text recognition engine)
 en: One picture and one audio file become a video
+en: A video and its external subtitle files become one video with switchable subtitle tracks, or subtitles burned into the picture
 en: After a crash in the middle of a batch, Home offers to convert the files that were left
 en: Electronic invoices (XRechnung and Peppol .xml) convert to PDF, Word and Excel
 en: MusicXML sheet music (.musicxml, .mxl) converts to MIDI

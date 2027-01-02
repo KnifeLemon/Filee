@@ -473,6 +473,8 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
         List<string> args;
         TimeSpan duration;
         double start;
+        // Burned-in subtitles use a scratch-relative file name; the burn pass runs in the scratch folder.
+        string? workingDirectory = null;
         // Told once the joined file is written: the clips this FFmpeg couldn't turn into SDR (#2090), and a remark.
         List<string> unconverted = [];
         string? remark = null;
@@ -521,6 +523,43 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
             var encoder = MediaEncoding.VideoEncoder(format, targetSpec.VideoCodec, media.VideoCodec, await EncodersOfAsync(ffmpeg));
             args = MediaJoining.PictureAudioVideo(picturePath, picture, audioPath, audioInfo, outputPath, format, media, encoder);
             duration = audioInfo.Duration ?? TimeSpan.Zero;
+            start = 0.05;
+        }
+        else if (media.AddSubtitles)
+        {
+            if (inputPaths.Count < 2)
+                throw new ConversionRefusedException(VideoSubtitles.PairErrorKey);
+            if (!MediaEncoding.VideoTargets.TryGetValue(format, out var targetSpec) || targetSpec.VideoCodec is null
+                || !MediaOptions.AddSubtitlesTargets.Contains(format))
+                throw new InvalidOperationException($"FFmpeg cannot write subtitles into a video as '{format}'.");
+            var subtitlePaths = inputPaths.Skip(1).ToList();
+            if (media.BurnSubtitles && subtitlePaths.Count != 1)
+                throw new ConversionRefusedException("error.burn_one_subtitle");
+            var videoPath = Path.GetFullPath(inputPaths[0]);
+            var videoFormat = FormatRegistry.Detect(videoPath)?.Id;
+            await RequireDemuxerAsync(ffmpeg, videoFormat);
+            var videoInput = MediaInput.For(videoPath, videoFormat, scratch);
+            var videoInfo = Probed(await MediaInfo.ProbeAsync(ffprobe, videoInput, cancellationToken));
+            if (videoInfo.Video is null)
+                throw new ConversionRefusedException("error.no_video");
+            var prepared = ExternalSubtitles.Prepare(subtitlePaths, videoPath, scratch, cancellationToken);
+            progress?.Report(0.05);
+            var encoders = await EncodersOfAsync(ffmpeg);
+            if (media.BurnSubtitles)
+            {
+                var subtitle = prepared[0];
+                var filter = MediaEncoding.BurnFilter(subtitle.RelativeName, subtitle.Format);
+                var passes = MediaEncoding.Plan(videoInput, outputPath, format, media, videoInfo, scratch, encoders: encoders, burnFilter: filter);
+                args = [.. passes[0].Arguments];
+                workingDirectory = scratch;
+            }
+            else
+            {
+                var tracks = prepared.Select(p => new ExternalSubtitleTrack(p.Path, p.Format, p.Language, p.Title)).ToList();
+                var passes = MediaEncoding.Plan(videoInput, outputPath, format, media, videoInfo, scratch, encoders: encoders, externalSubtitles: tracks);
+                args = [.. passes[0].Arguments];
+            }
+            duration = videoInfo.Duration ?? TimeSpan.Zero;
             start = 0.05;
         }
         else
@@ -595,7 +634,7 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
             }
         }
 
-        await RunJoinPassAsync(ffmpeg, args, duration, progress, start, 1, cancellationToken);
+        await RunJoinPassAsync(ffmpeg, args, duration, progress, start, 1, cancellationToken, workingDirectory);
         if (!File.Exists(outputPath) || new FileInfo(outputPath).Length == 0)
             throw new InvalidOperationException("FFmpeg did not write any output.");
         foreach (var path in unconverted)
@@ -626,13 +665,13 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
 
     /// <summary>Runs one join pass, mapping FFmpeg's position onto <paramref name="from"/> … <paramref name="to"/> of the progress.</summary>
     private static async Task RunJoinPassAsync(string ffmpeg, IReadOnlyList<string> arguments, TimeSpan? duration, IProgress<double>? progress,
-        double from, double to, CancellationToken cancellationToken)
+        double from, double to, CancellationToken cancellationToken, string? workingDirectory = null)
     {
         var total = duration?.TotalSeconds ?? 0;
         Action<double>? onPosition = progress is null || total <= 0
             ? null
             : seconds => progress.Report(from + (to - from) * Math.Clamp(seconds / total, 0, 1));
-        var result = await FfmpegRunner.RunAsync(ffmpeg, arguments, onPosition, cancellationToken);
+        var result = await FfmpegRunner.RunAsync(ffmpeg, arguments, onPosition, cancellationToken, workingDirectory: workingDirectory);
         if (result.ExitCode != 0)
         {
             var reason = FfmpegRunner.Summarize(result.StandardError);

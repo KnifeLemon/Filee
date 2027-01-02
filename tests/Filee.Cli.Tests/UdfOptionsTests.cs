@@ -31,4 +31,13 @@ public sealed class UdfOptionsTests
         Assert.Null(CliOptions.Parse(["convert", "folder", "--to", "iso"]).IsoFileSystem);
         Assert.NotNull(CliOptions.Parse(["convert", "folder", "--to", "iso", "--iso-filesystem", "udf250"]).Error);
     }
+
+    [Fact]
+    public void Burn_subtitles_flag_is_parsed()
+    {
+        var options = CliOptions.Parse(["convert", "movie.mp4", "movie.srt", "--preset", "add-subtitles", "--burn-subtitles"]);
+        Assert.Null(options.Error);
+        Assert.True(options.BurnSubtitles);
+        Assert.False(CliOptions.Parse(["convert", "movie.mp4", "--to", "mp4"]).BurnSubtitles);
+    }
 }

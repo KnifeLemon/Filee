@@ -238,6 +238,19 @@ public sealed class PresetGalleryVersionTests
         Assert.Equal(SharedPresetVersions.Next, MinVersion(root));
     }
 
+    [Theory]
+    [InlineData("true")]
+    [InlineData("false")]
+    public void A_preset_that_adds_or_burns_subtitles_needs_the_next_version(string value)
+    {
+        foreach (var field in new[] { "media.addSubtitles", "media.burnSubtitles" })
+        {
+            var root = AsTheFirstVersionWroteIt();
+            PresetGalleryCheckTests.Set(root["presets"]![0]!.AsObject(), field, JsonNode.Parse(value));
+            Assert.Equal(SharedPresetVersions.Next, MinVersion(root));
+        }
+    }
+
     [Fact]
     public void Every_listed_field_format_and_extension_is_one_the_app_knows()
     {

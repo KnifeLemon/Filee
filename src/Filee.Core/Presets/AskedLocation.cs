@@ -17,6 +17,7 @@ public static class AskedLocation
         || preset.PacksIntoOneArchive
         || preset.JoinsIntoOneMedia
         || preset.CombinesPictureAndAudio
+        || preset.AddsSubtitlesToVideo
         || preset.JoinsImages
         || preset.StacksBands;
 
