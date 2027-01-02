@@ -23,7 +23,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | PDF slides | built in (PDFium, PdfPig, PDFsharp) | **PDF → PPTX**: editable slides (the text as text boxes, the pictures as pictures of their own, over the rest of the page), or a picture of each page on its own slide with the page's text in the speaker notes |
 | PDF tables | built in (PdfPig) | **PDF → XLSX, ODS, CSV** (#267): each table drawn with lines on its own sheet, numbers and dates as real values, merged cells and column widths kept |
 | Document tables | built in | **DOCX (+ DOCM/DOTX/DOTM), HTML, MHTML → XLSX, ODS, CSV** (#1016): each table on its own sheet, numbers and dates as real values, merged cells, borders and column widths kept |
-| E-mail | built in (MimeKit, MsgReader) | **EML, Outlook MSG → HTML** (headers + body, inline pictures), **TXT**, **ZIP** (the attachments); **MSG → EML**; **Outlook PST → ZIP / folder** (one EML per message, in its PST folders); **MHTML → HTML** (the saved page in one file, pictures inlined; on to PDF, DOCX, HWPX, TXT, Markdown, EPUB from there) |
+| E-mail | built in (MimeKit, MsgReader) | **EML, Outlook MSG → HTML** (headers + body, inline pictures), **TXT**, **ZIP** (the attachments); **MSG → EML**; **Outlook PST/OST → ZIP / folder** (one EML per message, in its folders); **MHTML → HTML** (the saved page in one file, pictures inlined; on to PDF, DOCX, HWPX, TXT, Markdown, EPUB from there) |
 | Signed files | built in (System.Security.Cryptography.Pkcs) | **P7M → the signed file inside** (CMS / PKCS #7, CAdES: Italian e-invoices `*.xml.p7m`, signed PDFs `*.pdf.p7m`), then on from its format (P7M → PDF → JPG); the signature isn't checked |
 | HLS playlists | built in | **M3U8 → TS or MP4** (local, unencrypted HLS playlists whose MPEG-TS or fragmented MP4 segments sit in the same folder), joined by byte-concatenation without FFmpeg, then converted on through FFmpeg's video/audio routes |
 | Data | built in (System.Text.Json, YamlDotNet, Tomlyn, System.Xml) | **JSON, JSON Lines, YAML, TOML, XML, CSV ↔ each other** (CSV for tables); **vCard, iCalendar ↔ CSV**; **RIS and BibTeX references (.ris, .bib) → CSV**; **electronic invoices (UBL, CII `.xml`) → CSV, and a page for Word, PDF, HTML …**; **property lists (.plist, XML and binary) → each of them and TXT**; **Access Jet 4 databases (.mdb) → JSON**; **Sogou Pinyin dictionaries (.scel) → TXT, Rime YAML**; **NEXUS, FASTA, PHYLIP sequence alignments ↔ each other**; **SnapGene DNA (.dna) → FASTA, GenBank (.gb)**; FreeMASTER oscilloscope TXT → CSV; spreadsheets, contacts and events reach JSON / YAML / TOML / XML through CSV |
@@ -1615,10 +1615,14 @@ file reader), RtfPipe (MIT) and UTF.Unknown (MPL-1.1, charset detection for old 
   sheets kept, scripts removed) or the text body; pictures sent inline (`cid:`) become data URIs.
 - **EML → TXT**: the same headers and the text body (or the HTML body as text).
 - **EML → ZIP**: the attachments (attached messages as .eml) with safe, unique file names.
-- **Outlook PST → ZIP / folder** (`Email/PstFile.cs`, #1056, read only): Filee reads Unicode (64-bit) and ANSI (32-bit)
-  `.pst` mailbox files directly (NONE, PERMUTE and CYCLIC block encodings) and exports each message as an `.eml` file
-  (`<n> - <subject>.eml`) inside its PST folder hierarchy, sharing the same MAPI → MIME builder as MSG. Password-protected
-  `.pst` files, `.ost` offline caches and unsupported encryption methods are refused with a clear reason.
+- **Outlook PST/OST → ZIP / folder** (`Email/PstFile.cs`, #1056 and #2594, read only): Filee reads Unicode (64-bit) and
+  ANSI (32-bit) `.pst` mailboxes and `.ost` offline caches directly (NONE, PERMUTE and CYCLIC block encodings). Outlook
+  2013+ `.ost` files with 4 KB pages (version 36) and zlib-compressed blocks are read too; the redundant
+  `Root - Mailbox` and `IPM_SUBTREE` wrapper folders are dropped from the exported tree. Each message becomes an `.eml`
+  file (`<n> - <subject>.eml`) inside its folder hierarchy, sharing the same MAPI → MIME builder as MSG; Exchange-only or
+  malformed addresses keep their display names. Password-protected stores and unsupported encryption methods (Windows
+  Information Protection, version 37 or block encoding 0x10) are refused with a clear reason, and corrupt or truncated
+  files and broken compressed blocks fail as invalid mailboxes. An OST's `0xFFFFFFFF` password marker is not a lock.
 
 ### MHTML web archives
 

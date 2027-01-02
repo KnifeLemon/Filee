@@ -144,6 +144,7 @@ internal static class SharedPresetVersions
         ["sup"] = "2.6.0",
         ["xlsb"] = "2.6.0",
         ["pst"] = "2.7.0",
+        ["ost"] = Next,
         ["mol"] = "2.7.0",
         ["xmind"] = "2.7.0",
         ["cal"] = "2.7.0",

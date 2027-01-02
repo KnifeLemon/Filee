@@ -1,4 +1,4 @@
-// Shared MAPI → MIME builder for Outlook .msg (via MsgReader, MIT) and Outlook .pst (via PstFile).
+// Shared MAPI → MIME builder for Outlook .msg (via MsgReader, MIT) and Outlook .pst/.ost (via PstFile).
 // Carried over: sender, To / Cc / Bcc, subject, sent date, Message-ID, internet reply headers when present, the text
 // and HTML bodies (for MSG, MsgReader takes the HTML out of RTF-only messages), attachments, pictures shown in the
 // body (Content-ID) and attached Outlook items, which become attached .eml messages. Attachments that only link to a
@@ -178,7 +178,7 @@ internal static class OutlookMessage
         return mail;
     }
 
-    /// <summary>A sender or recipient; Exchange-only addresses (no "@") keep the name.</summary>
+    /// <summary>A sender or recipient; Exchange-only or malformed addresses keep their display name instead.</summary>
     private static MailboxAddress? Mailbox(string? name, string? address)
     {
         name = name?.Trim();
@@ -187,6 +187,15 @@ internal static class OutlookMessage
             return null;
         if (string.Equals(name, address, StringComparison.OrdinalIgnoreCase))
             name = null;
-        return new MailboxAddress(name ?? "", address ?? "");
+        if (!string.IsNullOrEmpty(address)
+            && address.Contains('@')
+            && MailboxAddress.TryParse(address, out var parsed)
+            && !string.IsNullOrEmpty(parsed.Address))
+        {
+            return new MailboxAddress(name ?? parsed.Name ?? "", parsed.Address);
+        }
+        if (!string.IsNullOrEmpty(name))
+            return new MailboxAddress(name, "");
+        return new MailboxAddress(address!, "");
     }
 }

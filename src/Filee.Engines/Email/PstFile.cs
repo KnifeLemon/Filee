@@ -1,7 +1,7 @@
-// Outlook mailbox (.pst) reader and exporter per [MS-PST]: validates the header and message store (refusing OST,
-// unsupported versions/encryption, and password-protected stores), walks the folder hierarchy and contents tables,
-// reads message, recipient and attachment properties into Filee's shared MAPI → MIME builder (OutlookMessage), and
-// exports one .eml file per message in its PST folder tree as a ZIP or an extracted folder.
+// Outlook mailbox (.pst and .ost) reader and exporter per [MS-PST]: validates the header and message store (refusing
+// unsupported versions/encryption and password-protected stores), walks the folder hierarchy and contents tables, reads
+// message, recipient and attachment properties into Filee's shared MAPI → MIME builder (OutlookMessage), and exports
+// one .eml file per message in its folder tree as a ZIP or an extracted folder.
 
 using System.Buffers.Binary;
 using System.IO.Compression;
@@ -14,7 +14,7 @@ using MimeKit;
 
 namespace Filee.Engines.Email;
 
-/// <summary>Reads an Outlook .pst mailbox and exports its messages as .eml files in their original folder layout.</summary>
+/// <summary>Reads an Outlook .pst or .ost mailbox and exports its messages as .eml files in their original folder layout.</summary>
 internal sealed class PstFile : IDisposable
 {
     private const uint NidMessageStore = 0x0021;
@@ -124,7 +124,9 @@ internal sealed class PstFile : IDisposable
             var storeSubnodes = ndb.ReadSubnodes(storeNode.BidSub, cancellationToken);
             var storePc = PstLtp.ReadPropertyContext(ndb, storeNode.BidData, storeSubnodes, cancellationToken);
 
-            if (storePc.GetInt32(PidTagPstPassword) is { } passwordHash && passwordHash != 0)
+            // OST stores write -1 here as a no-password marker; a real CRC-32 hash still means a locked store.
+            if (storePc.GetInt32(PidTagPstPassword) is { } passwordHash && passwordHash != 0
+                && !(ndb.IsOst && passwordHash == -1))
                 throw new ConversionRefusedException("error.pst_password_protected");
 
             storeCodePage = ResolveCodePage(storePc, defaultCodePage);
@@ -152,14 +154,14 @@ internal sealed class PstFile : IDisposable
 
     public void Dispose() => _ndb.Dispose();
 
-    /// <summary>Plans every exportable message in the PST with its sanitized relative folder segments and message NID.</summary>
+    /// <summary>Plans every exportable message in the mailbox with its sanitized relative folder segments and message NID.</summary>
     internal List<PlannedMessage> PlanMessages(CancellationToken cancellationToken)
     {
         var planned = new List<PlannedMessage>();
         var visitedFolders = new HashSet<uint>();
         var folderCount = 0;
 
-        var startNid = UnwrapSingleRootWrapper(_startFolderNid, cancellationToken);
+        var startNid = UnwrapRootWrappers(_startFolderNid, cancellationToken);
         WalkFolder(startNid, [], depth: 0, visitedFolders, ref folderCount, planned, cancellationToken);
         return planned;
     }
@@ -298,25 +300,47 @@ internal sealed class PstFile : IDisposable
         }
     }
 
-    private uint UnwrapSingleRootWrapper(uint folderNid, CancellationToken cancellationToken)
+    private uint UnwrapRootWrappers(uint folderNid, CancellationToken cancellationToken)
     {
-        if (folderNid != NidRootFolder)
-            return folderNid;
-
-        var rootMessages = ReadContentsMessageNids(folderNid, cancellationToken);
-        if (rootMessages.Count > 0)
-            return folderNid;
-
-        var children = ReadHierarchyFolderNids(folderNid, cancellationToken);
-        if (children.Count == 1)
+        var current = folderNid;
+        for (var depth = 0; depth < 3; depth++)
         {
-            var onlyChild = children[0];
-            var name = ReadFolderDisplayName(onlyChild, cancellationToken);
-            if (!string.IsNullOrWhiteSpace(name) && WrapperFolderNames.Contains(name.Trim()))
-                return onlyChild;
+            if (ReadContentsMessageNids(current, cancellationToken).Count > 0)
+                break;
+
+            var children = ReadHierarchyFolderNids(current, cancellationToken);
+            if (children.Count == 0)
+                break;
+
+            // A single "Top of Personal Folders", "Root - Mailbox", etc. wrapper is the store itself.
+            if (children.Count == 1 && IsWrapperFolderName(ReadFolderDisplayName(children[0], cancellationToken)))
+            {
+                current = children[0];
+                continue;
+            }
+
+            // Real OST stores have "Root - Public" beside "Root - Mailbox", whose contents hold "IPM_SUBTREE".
+            var mailbox = children.FirstOrDefault(child => string.Equals(
+                ReadFolderDisplayName(child, cancellationToken)?.Trim(), "Root - Mailbox", StringComparison.OrdinalIgnoreCase));
+            if (mailbox != 0)
+            {
+                current = mailbox;
+                continue;
+            }
+            var ipm = children.FirstOrDefault(child => string.Equals(
+                ReadFolderDisplayName(child, cancellationToken)?.Trim(), "IPM_SUBTREE", StringComparison.OrdinalIgnoreCase));
+            if (ipm != 0)
+            {
+                current = ipm;
+                continue;
+            }
+            break;
         }
-        return folderNid;
+        return current;
     }
+
+    private static bool IsWrapperFolderName(string? name) =>
+        !string.IsNullOrWhiteSpace(name) && WrapperFolderNames.Contains(name.Trim());
 
     private void WalkFolder(
         uint folderNid,

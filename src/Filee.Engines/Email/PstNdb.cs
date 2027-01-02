@@ -1,13 +1,15 @@
-// Low-level [MS-PST] Node Database (NDB) reader: validates the PST header (Unicode 64-bit and ANSI 32-bit, refusing
-// OST and unsupported versions or encryption), walks the Node BTree (NBT) and Block BTree (BBT), decodes external data
-// blocks, and resolves XBLOCK/XXBLOCK data trees and SLBLOCK/SIBLOCK subnode trees with strict DoS caps and cycle checks.
+// Low-level [MS-PST] Node Database (NDB) reader for Outlook .pst and .ost files: validates the header (Unicode 64-bit,
+// ANSI 32-bit, and Unicode 4 KB pages of version 36, refusing unsupported versions or encryption), walks the Node BTree
+// (NBT) and Block BTree (BBT), decodes external data blocks (including version 36 deflate-compressed blocks), and
+// resolves XBLOCK/XXBLOCK data trees and SLBLOCK/SIBLOCK subnode trees with strict DoS caps and cycle checks.
 
 using System.Buffers.Binary;
+using System.IO.Compression;
 using Filee.Core.Conversion;
 
 namespace Filee.Engines.Email;
 
-/// <summary>Safety caps enforced while reading and exporting a PST mailbox.</summary>
+/// <summary>Safety caps enforced while reading and exporting a PST or OST mailbox.</summary>
 internal sealed record PstLimits
 {
     public static PstLimits Default { get; } = new();
@@ -72,8 +74,10 @@ internal sealed class PstNdb : IDisposable
     private const ushort ClientPst = 0x4D53;  // "SM"
     private const ushort ClientOst = 0x4F53;  // "SO"
 
-    internal const int PageSize = 512;
-    private const int MaxBlockBytes = 8192;
+    private const int PageSize512 = 512;
+    private const int PageSize4K = 4096;
+    private const int MaxBlockBytes512 = 8192;
+    private const int MaxBlockBytes4K = 65536;
     private const byte PageTypeBbt = 0x80;
     private const byte PageTypeNbt = 0x81;
     private const byte BlockTypeDataTree = 0x01;
@@ -87,19 +91,34 @@ internal sealed class PstNdb : IDisposable
     private readonly PstReadBudget _fileReadBudget;
 
     public bool IsUnicode { get; }
+    public bool IsOst { get; }
+    public bool Is4KPage { get; }
+    public int PageSize => Is4KPage ? PageSize4K : PageSize512;
     public byte CryptMethod { get; }
     public PstLimits Limits { get; }
     public long FileReadBytes => _fileReadBudget.Used;
 
-    /// <summary>Maximum payload bytes in a single NDB block (8192 minus the block trailer), used by multi-block TCs.</summary>
-    public int MaxBlockPayloadBytes => IsUnicode ? 8176 : 8180;
+    /// <summary>Maximum payload bytes in a single NDB block (its size minus the block trailer), used by multi-block TCs.</summary>
+    public int MaxBlockPayloadBytes => Is4KPage ? MaxBlockBytes4K - 24 : IsUnicode ? 8192 - 16 : 8192 - 12;
 
-    private PstNdb(Stream stream, bool ownsStream, long fileLength, bool isUnicode, byte cryptMethod, PstLimits limits)
+    private int MaxBlockBytes => Is4KPage ? MaxBlockBytes4K : MaxBlockBytes512;
+
+    private PstNdb(
+        Stream stream,
+        bool ownsStream,
+        long fileLength,
+        bool isUnicode,
+        bool is4KPage,
+        bool isOst,
+        byte cryptMethod,
+        PstLimits limits)
     {
         _stream = stream;
         _ownsStream = ownsStream;
         _fileLength = fileLength;
         IsUnicode = isUnicode;
+        Is4KPage = is4KPage;
+        IsOst = isOst;
         CryptMethod = cryptMethod;
         Limits = limits;
         _fileReadBudget = new PstReadBudget(limits.MaxFileReadBytes, "read");
@@ -127,7 +146,7 @@ internal sealed class PstNdb : IDisposable
             throw new ConversionRefusedException("error.document_too_large", $"{fileLength / (1024 * 1024)} MB");
 
         // Header is at least 512 bytes for ANSI and 564 bytes for Unicode.
-        if (fileLength < PageSize)
+        if (fileLength < PageSize512)
             throw new ConversionRefusedException("error.pst_invalid", "header");
 
         Span<byte> header = stackalloc byte[564];
@@ -138,20 +157,35 @@ internal sealed class PstNdb : IDisposable
             throw new ConversionRefusedException("error.pst_invalid", "magic");
 
         var clientMagic = BinaryPrimitives.ReadUInt16LittleEndian(header[8..]);
-        if (clientMagic == ClientOst)
-            throw new ConversionRefusedException("error.pst_ost_unsupported");
-        if (clientMagic != ClientPst)
+        if (clientMagic is not (ClientPst or ClientOst))
             throw new ConversionRefusedException("error.pst_invalid", "client");
+        var isOst = clientMagic == ClientOst;
 
         var version = BinaryPrimitives.ReadUInt16LittleEndian(header[10..]);
         bool isUnicode;
+        bool is4KPage;
         if (version is 14 or 15)
         {
             isUnicode = false;
+            is4KPage = false;
         }
-        else if (version is >= 23 and < 36)
+        else if (version == 37)
+        {
+            // Office 365 / Outlook with Windows Information Protection: the payload may be encrypted with a key we lack.
+            throw new ConversionRefusedException("error.pst_unsupported_encryption", "WIP");
+        }
+        else if (version == 36)
+        {
+            // Outlook 2013+ OST files use 4 KB pages with compressed blocks.
+            isUnicode = true;
+            is4KPage = true;
+            if (fileLength < header.Length)
+                throw new ConversionRefusedException("error.pst_invalid", "header");
+        }
+        else if (version is >= 21 and < 36)
         {
             isUnicode = true;
+            is4KPage = false;
             if (fileLength < header.Length)
                 throw new ConversionRefusedException("error.pst_invalid", "header");
         }
@@ -177,7 +211,7 @@ internal sealed class PstNdb : IDisposable
             bbtRootOffset = BinaryPrimitives.ReadUInt32LittleEndian(header[0xC4..]);
         }
 
-        var ndb = new PstNdb(stream, ownsStream, fileLength, isUnicode, cryptMethod, limits);
+        var ndb = new PstNdb(stream, ownsStream, fileLength, isUnicode, is4KPage, isOst, cryptMethod, limits);
         ndb.LoadBTree(bbtRootOffset, PageTypeBbt, cancellationToken);
         ndb.LoadBTree(nbtRootOffset, PageTypeNbt, cancellationToken);
         return ndb;
@@ -195,7 +229,7 @@ internal sealed class PstNdb : IDisposable
 
     private void LoadBTree(ulong rootOffset, byte expectedPageType, CancellationToken cancellationToken)
     {
-        if (rootOffset < PageSize)
+        if (rootOffset < (ulong)PageSize)
             throw new ConversionRefusedException("error.pst_invalid", "btree root");
 
         var visitedPages = new HashSet<ulong>();
@@ -220,18 +254,34 @@ internal sealed class PstNdb : IDisposable
             throw new ConversionRefusedException("error.pst_invalid", "btree cycle");
         if (visitedPages.Count > Limits.MaxBTreePages)
             throw new ConversionRefusedException("error.document_too_large", $"pages > {Limits.MaxBTreePages}");
-        if (offset > (ulong)_fileLength || (ulong)_fileLength - offset < PageSize)
+        if (offset > (ulong)_fileLength || (ulong)_fileLength - offset < (ulong)PageSize)
             throw new ConversionRefusedException("error.pst_invalid", "truncated page");
 
         ReadExact(_stream, (long)offset, pageBuffer);
 
-        var entriesArea = IsUnicode ? 488 : 496;
-        var metaOffset = entriesArea;
-        var cEnt = pageBuffer[metaOffset];
-        var cbEnt = pageBuffer[metaOffset + 2];
-        var cLevel = pageBuffer[metaOffset + 3];
+        int entriesArea;
+        int cEnt;
+        int cbEnt;
+        int cLevel;
+        int trailerOffset;
+        if (Is4KPage)
+        {
+            // 4 KB BTree page: 4056 bytes of entries, then 16-bit counts at 4056, cbEnt at 4060, cLevel at 4061.
+            entriesArea = 4056;
+            cEnt = BinaryPrimitives.ReadUInt16LittleEndian(pageBuffer.AsSpan(entriesArea));
+            cbEnt = pageBuffer[entriesArea + 4];
+            cLevel = pageBuffer[entriesArea + 5];
+            trailerOffset = 4072;
+        }
+        else
+        {
+            entriesArea = IsUnicode ? 488 : 496;
+            cEnt = pageBuffer[entriesArea];
+            cbEnt = pageBuffer[entriesArea + 2];
+            cLevel = pageBuffer[entriesArea + 3];
+            trailerOffset = IsUnicode ? 496 : 500;
+        }
 
-        var trailerOffset = IsUnicode ? 496 : 500;
         var ptype = pageBuffer[trailerOffset];
         var ptypeRepeat = pageBuffer[trailerOffset + 1];
 
@@ -239,7 +289,7 @@ internal sealed class PstNdb : IDisposable
             throw new ConversionRefusedException("error.pst_invalid", $"page 0x{ptype:X2}");
         if (cLevel >= parentLevel)
             throw new ConversionRefusedException("error.pst_invalid", "btree level");
-        if (cEnt > 0 && (cbEnt == 0 || cEnt * cbEnt > entriesArea))
+        if (cEnt > 0 && (cbEnt == 0 || cEnt > entriesArea / cbEnt))
             throw new ConversionRefusedException("error.pst_invalid", "btree entry size");
 
         if (cLevel > 0)
@@ -341,7 +391,7 @@ internal sealed class PstNdb : IDisposable
         _fileReadBudget.EnsureCanAccept(bytes);
     }
 
-    /// <summary>Reads a single block (decoded if external, raw if internal).</summary>
+    /// <summary>Reads a single block (decompressed and decoded if needed, raw if internal).</summary>
     private byte[] ReadRawBlock(ulong bid, PstReadBudget? messageBudget)
     {
         var key = bid & ~1UL;
@@ -349,20 +399,78 @@ internal sealed class PstNdb : IDisposable
             throw new ConversionRefusedException("error.pst_invalid", $"missing block 0x{key:X}");
         if (entry.Size > MaxBlockBytes)
             throw new ConversionRefusedException("error.pst_invalid", $"block size {entry.Size}");
-        if (entry.Offset > (ulong)_fileLength || (ulong)_fileLength - entry.Offset < entry.Size)
-            throw new ConversionRefusedException("error.pst_invalid", "truncated block");
+        if (entry.Size == 0)
+            return [];
 
-        ChargeReadBytes(entry.Size, messageBudget);
+        if (!Is4KPage)
+        {
+            if (entry.Offset > (ulong)_fileLength || (ulong)_fileLength - entry.Offset < entry.Size)
+                throw new ConversionRefusedException("error.pst_invalid", "truncated block");
 
-        var buffer = new byte[entry.Size];
-        if (entry.Size > 0)
+            ChargeReadBytes(entry.Size, messageBudget);
+            var buffer = new byte[entry.Size];
             ReadExact(_stream, (long)entry.Offset, buffer);
 
-        // Internal blocks (bit 1 of BID set: XBLOCK, XXBLOCK, SLBLOCK, SIBLOCK) are never encoded.
-        if ((key & 0x02) == 0)
-            PstEncoding.Decode(buffer, CryptMethod, key);
+            // Internal blocks (bit 1 of BID set: XBLOCK, XXBLOCK, SLBLOCK, SIBLOCK) are never encoded.
+            if ((key & 0x02) == 0)
+                PstEncoding.Decode(buffer, CryptMethod, key);
+            return buffer;
+        }
 
-        return buffer;
+        // 4 KB-page blocks are padded to 512 bytes with a 24-byte footer at the end, and may be zlib-compressed.
+        var chunkSize = (entry.Size + 24 + 511) / 512 * 512;
+        if (chunkSize > MaxBlockBytes || chunkSize - entry.Size < 24)
+            throw new ConversionRefusedException("error.pst_invalid", $"block size {entry.Size}");
+        if (entry.Offset > (ulong)_fileLength || (ulong)_fileLength - entry.Offset < (ulong)chunkSize)
+            throw new ConversionRefusedException("error.pst_invalid", "truncated block");
+
+        ChargeReadBytes(chunkSize, messageBudget);
+        var chunk = new byte[chunkSize];
+        ReadExact(_stream, (long)entry.Offset, chunk);
+
+        var footer = chunk.AsSpan(chunkSize - 24, 24);
+        var footerDataSize = BinaryPrimitives.ReadUInt16LittleEndian(footer);
+        if (footerDataSize != entry.Size)
+            throw new ConversionRefusedException("error.pst_invalid", "block footer size");
+
+        var uncompressedSize = BinaryPrimitives.ReadUInt16LittleEndian(footer[18..]);
+        byte[] data;
+        if (uncompressedSize != 0 && uncompressedSize != entry.Size)
+        {
+            if (uncompressedSize > MaxBlockPayloadBytes)
+                throw new ConversionRefusedException("error.pst_invalid", $"block size {uncompressedSize}");
+            ChargeReadBytes(uncompressedSize, messageBudget);
+            data = new byte[uncompressedSize];
+            try
+            {
+                using var compressed = new MemoryStream(chunk, 0, entry.Size, writable: false);
+                using var zlib = new ZLibStream(compressed, CompressionMode.Decompress);
+                var total = 0;
+                while (total < uncompressedSize)
+                {
+                    var read = zlib.Read(data, total, uncompressedSize - total);
+                    if (read == 0)
+                        break;
+                    total += read;
+                }
+                if (total != uncompressedSize || zlib.ReadByte() != -1)
+                    throw new ConversionRefusedException("error.pst_invalid", "compressed block size");
+            }
+            catch (InvalidDataException)
+            {
+                throw new ConversionRefusedException("error.pst_invalid", "compressed block");
+            }
+        }
+        else
+        {
+            data = new byte[entry.Size];
+            Buffer.BlockCopy(chunk, 0, data, 0, entry.Size);
+        }
+
+        // Version 36 writer order is encrypt then compress, so decoding follows decompression.
+        if ((key & 0x02) == 0)
+            PstEncoding.Decode(data, CryptMethod, key);
+        return data;
     }
 
     /// <summary>Reads all leaf data blocks of a data block or XBLOCK/XXBLOCK tree, preserving block boundaries.</summary>
