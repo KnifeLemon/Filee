@@ -66,8 +66,11 @@ public sealed class SlicesCardViewModel(ImageSlicesOptions? options) : INotifyPr
     public ImageSlicesOptions? ToOptions() => IsOn
         ? new ImageSlicesOptions
         {
-            Ratio = Ratio, Background = Background, MaxTiles = MaxTiles,
-            OverlapPercent = OverlapPercent, ScalePercent = ScalePercent,
+            Ratio = Ratio,
+            Background = Background,
+            MaxTiles = MaxTiles,
+            OverlapPercent = OverlapPercent,
+            ScalePercent = ScalePercent,
         }
         : null;
 

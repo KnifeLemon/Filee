@@ -80,7 +80,11 @@ public sealed class ImageSlicesTests
     {
         var options = new ImageSlicesOptions
         {
-            Ratio = "9:16", Background = "#123456", MaxTiles = 12, OverlapPercent = 10, ScalePercent = 75,
+            Ratio = "9:16",
+            Background = "#123456",
+            MaxTiles = 12,
+            OverlapPercent = 10,
+            ScalePercent = 75,
         };
         Assert.Equal(options.Ratio, options.Clone().Ratio);
         var preset = new Preset { Id = "custom", Name = "Custom", TargetFormat = "png", Image = { Slices = options } };

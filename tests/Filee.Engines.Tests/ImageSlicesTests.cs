@@ -98,7 +98,9 @@ public sealed class ImageSlicesTests(EngineFixture fx) : IClassFixture<EngineFix
 
         var preset = new Preset
         {
-            Id = "slice-16-9", Name = "Slice 16:9", TargetFormat = "png",
+            Id = "slice-16-9",
+            Name = "Slice 16:9",
+            TargetFormat = "png",
             Image = { Slices = new ImageSlicesOptions { Ratio = "16:9", Background = "#123456" } },
             Output = { Location = OutputLocation.Subfolder, SubfolderName = "{name}_slices" },
         };
@@ -191,7 +193,8 @@ public sealed class ImageSlicesTests(EngineFixture fx) : IClassFixture<EngineFix
             image.Write(source, MagickFormat.Png);
         var preset = new Preset
         {
-            Id = "slice-1-1", TargetFormat = "png",
+            Id = "slice-1-1",
+            TargetFormat = "png",
             Image = { Slices = new ImageSlicesOptions { Ratio = "1:1" } },
             Output = { Location = OutputLocation.Subfolder, SubfolderName = "{name}_slices" },
         };
