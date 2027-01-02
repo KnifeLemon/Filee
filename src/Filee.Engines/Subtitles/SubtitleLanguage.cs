@@ -107,8 +107,8 @@ internal static class SubtitleLanguage
     private static string RegionTitle(CultureInfo culture)
     {
         // Culture data for the region's English name differs between Windows (NLS) and Linux/macOS (ICU): ko-KR is
-        // "Korean (Korea)" in one and "Korean (South Korea)" in the other. RegionInfo's English name is stable, so build
-        // the title from the language's name and the region's name instead of culture.EnglishName.
+        // "Korean (Korea)" on one and "Korean (South Korea)" on the other, and RegionInfo.EnglishName follows the same
+        // split ("Korea" vs "South Korea"). Normalise the one known difference so the title is the same on every OS.
         var language = culture.EnglishName;
         var paren = language.IndexOf(" (", StringComparison.Ordinal);
         if (paren >= 0)
@@ -116,6 +116,8 @@ internal static class SubtitleLanguage
         try
         {
             var region = new RegionInfo(culture.Name).EnglishName;
+            if (string.Equals(region, "South Korea", StringComparison.Ordinal))
+                region = "Korea";
             if (!string.IsNullOrWhiteSpace(region))
                 return $"{language} ({region})";
         }
