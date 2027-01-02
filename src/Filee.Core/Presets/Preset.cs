@@ -25,6 +25,12 @@ public enum PresetKind
 
     /// <summary>Copies files and folders byte for byte to a chosen destination.</summary>
     CopyToFolder,
+
+    /// <summary>
+    /// Runs an action on the dropped files without converting them or writing any output (Add to Shelf, Show Shelf;
+    /// #874). Like a tool, never offered where a conversion is picked.
+    /// </summary>
+    Action,
 }
 
 /// <summary>
@@ -379,7 +385,16 @@ public sealed class Preset
     [JsonIgnore]
     public bool IsCopyToFolder => Kind == PresetKind.CopyToFolder;
 
+    [JsonIgnore]
+    public bool IsAction => Kind == PresetKind.Action;
+
     public const string CopyTarget = "copy-to-folder";
+
+    /// <summary><see cref="TargetFormat"/> of an action: no format at all, so field switches never hide it.</summary>
+    public const string ActionTarget = "action";
+
+    public const string AddToShelfId = "action-add-to-shelf";
+    public const string ShowShelfId = "action-show-shelf";
 
     /// <summary><see cref="Tool"/> of the interactive crop (also a tool saved without one, from before clips).</summary>
     public const string CropTool = "crop";

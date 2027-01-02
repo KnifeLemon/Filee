@@ -72,10 +72,14 @@
               </ComboBox.ItemTemplate>
             </ComboBox>
             <TextBlock Classes="caption" Text="{Binding HiddenTargetNote}" TextWrapping="Wrap" IsVisible="{Binding HiddenTargetNote, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="2,4,0,0" />
+            <TextBlock Classes="caption" Text="{DynamicResource shelf.action_hint}" TextWrapping="Wrap"
+                       IsVisible="{Binding IsAction}" Margin="2,4,0,0" />
           </StackPanel>
       </v:SliceLabelFieldsView.TargetContent>
     </v:SliceLabelFieldsView>
 
+    <!-- Conversion options: an action runs without writing any output, so it only has the name, icon and slice labels. -->
+    <StackPanel IsVisible="{Binding !IsAction}" Spacing="14">
     <!-- Live / Motion Photo of a video (JPG, HEIC): the kind on a row of its own, so its names are never cut off -->
     <Border x:Name="LivePhotoCard" Classes="card" IsVisible="{Binding ShowLivePhotoChoice}" Padding="14">
       <StackPanel Spacing="10">
@@ -1226,5 +1230,6 @@
         </StackPanel>
       </StackPanel>
     </Border>
+    </StackPanel>
   </StackPanel>
 </UserControl>

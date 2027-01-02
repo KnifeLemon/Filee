@@ -43,8 +43,12 @@ public sealed class RadialController(
     UserDataStore store,
     IPlatformServices platform,
     TriggerService triggers,
-    ILogger<RadialController> log)
+    ILogger<RadialController> log,
+    ShelfService? shelf = null)
 {
+    private ShelfService? _shelf = shelf;
+    private ShelfService Shelf() => _shelf ??= AppHost.Get<ShelfService>();
+
     /// <summary>
     /// How long the ring shows a running job before the toast window takes over: the user's choice in Settings → Theme
     /// (<see cref="ThemeSettings.ProgressRingSeconds"/>), 5 seconds unless changed. Long enough for a typical office
@@ -434,13 +438,32 @@ public sealed class RadialController(
             windows.ShowFileeConnect();
             return;
         }
+        var slice = viewModel.PresetAt(index, sub);
+        if (slice?.IsAction == true)
+        {
+            // Actions convert nothing and write nothing: Add to Shelf parks references (saving browser drops first),
+            // Show Shelf opens the panel wherever it was left. Neither takes focus away from the user's app.
+            var near = platform.CursorPosition() is { } cursor ? new PixelPoint(cursor.X, cursor.Y) : (PixelPoint?)null;
+            if (slice.Id == Preset.ShowShelfId)
+            {
+                web?.Dispose();
+                Shelf().Show();
+            }
+            else if (slice.Id == Preset.AddToShelfId)
+            {
+                _ = Shelf().AddAsync(web is null ? SourcesFor(slice, files) : [], near, web);
+                web = null; // the shelf's save owns it now
+            }
+            Close(animate: false);
+            return;
+        }
         // Placeholders whose drop is gone (the drag listed files it didn't hand over in the end) can't be converted.
         var orphaned = web is null && files.Any(WebDrop.IsPlaceholder);
-        if (viewModel.PresetAt(index, sub) is not { } preset || SourcesFor(preset, files) is not { Count: > 0 } sources || orphaned)
+        if (slice is not { } preset || SourcesFor(preset, files) is not { Count: > 0 } sources || orphaned)
         {
             // Said in the log, as a drop that closes the donut looks the same as one the system never delivered (#784).
             log.LogInformation("The donut closed without converting: {Reason}",
-                viewModel.PresetAt(index, sub) is not { } slice ? $"no preset at slice {index}/{sub}"
+                slice is null ? $"no preset at slice {index}/{sub}"
                 : orphaned ? "the browser drop behind the files is gone"
                 : $"none of the {files.Count} file(s) fit preset {slice.Id}");
             web?.Dispose();

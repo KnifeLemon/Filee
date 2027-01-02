@@ -3,6 +3,7 @@
 
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
+using Filee.Core.Files;
 using Filee.Core.Formats;
 using Filee.Core.History;
 using Filee.Core.Presets;
@@ -98,6 +99,7 @@ public sealed class UserDataStore
     private readonly HashSet<string> _unreadable = [];
 
     private string SettingsPath => Path.Combine(Directory, "settings.json");
+    private string ShelfPath => Path.Combine(Directory, "shelf.json");
     private string PresetsPath => Path.Combine(Directory, "presets.json");
     private string ProfilesPath => Path.Combine(Directory, "profiles.json");
     private string HistoryPath => Path.Combine(Directory, "history.json");
@@ -207,6 +209,12 @@ public sealed class UserDataStore
     /// <see cref="SaveUiScale"/>: nothing else re-applies the settings for it.
     /// </summary>
     public void SaveQuietly() => Write(SettingsPath, Settings, FileeJsonContext.Default.AppSettings);
+
+    /// <summary>Reads shelf.json beside settings.json, or an empty list when it is missing or unreadable.</summary>
+    public ShelfState LoadShelf() => Read(ShelfPath, FileeJsonContext.Default.ShelfState) ?? new ShelfState();
+
+    /// <summary>Saves the Shelf's references atomically, the same way as settings.json.</summary>
+    public void SaveShelf(ShelfState state) => Write(ShelfPath, state, FileeJsonContext.Default.ShelfState);
 
     /// <summary>The Annotate tool as saved in the library, or the built-in one when it isn't there.</summary>
     public Preset AnnotateTool() => FindPreset(BuiltInData.AnnotateId) is { IsAnnotateTool: true } saved ? saved : BuiltInData.AnnotatePresets().Single();
@@ -1690,6 +1698,13 @@ internal static class SettingsMigrations
                 .Where(e => e is not ("dst" or "jef" or "pes"))
                 .ToList();
             changed |= LearnExtensions(profiles, out _, embroideryExtensions);
+        }
+        // v168: the two Shelf actions (#874), in the palette only: existing libraries and donuts stay as they are.
+        if (from < 168)
+        {
+            foreach (var id in new[] { Preset.AddToShelfId, Preset.ShowShelfId })
+                if (presets.All(p => p.Id != id))
+                    changed |= AddLikeNewLibrary(presets, id);
         }
         return changed;
     }

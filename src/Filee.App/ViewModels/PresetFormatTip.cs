@@ -80,6 +80,13 @@ public sealed partial class PresetFormatTip(
             return;
         }
 
+        if (preset.IsAction)
+        {
+            Title = loc.DisplayName(preset);
+            MakesBefore = loc[preset.Id == Preset.AddToShelfId ? "shelf.tip.add" : "shelf.tip.show"];
+            return;
+        }
+
         if (!preset.PacksIntoOneArchive)
         {
             var usable = availability.UsableFormats(preset, FormatRegistry.Known);

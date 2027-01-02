@@ -214,7 +214,7 @@ public sealed class DonutSettings
 public sealed class AppSettings
 {
     /// <summary>Current schema version. Increase when the format changes and add a migration.</summary>
-    public const int CurrentSchemaVersion = 167;
+    public const int CurrentSchemaVersion = 168;
 
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
 
@@ -478,6 +478,15 @@ public sealed class AppSettings
     /// window. A Filee from before it skips the property, so it needs no schema step.
     /// </summary>
     public WindowBounds? DonutPreviewPlace { get; set; }
+
+    /// <summary>
+    /// Where the floating Shelf panel was last, including its size, so it opens where it was left (#874). Null until
+    /// it has been shown once. Missing in older settings reads as null, so it needs no schema step.
+    /// </summary>
+    public WindowBounds? ShelfWindow { get; set; }
+
+    /// <summary>Whether the Shelf stays above other windows; missing in older settings reads as true.</summary>
+    public bool ShelfPinned { get; set; } = true;
 
     /// <summary>
     /// The fields turned off on the Fields page (ids of <see cref="Formats.FormatFields.All"/>): a format that belongs only to

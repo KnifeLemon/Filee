@@ -1171,7 +1171,7 @@ public class ToolbarPaletteViewTests
         using var view = new View(vm);
 
         Assert.True(view.Tabs.IsEffectivelyVisible);
-        Assert.Equal([PaletteTab.All, PaletteTab.Image, PaletteTab.Media, PaletteTab.Edit], view.TabIds);
+        Assert.Equal([PaletteTab.All, PaletteTab.Image, PaletteTab.Media, PaletteTab.Edit, PaletteTab.Actions], view.TabIds);
         Assert.Same(view.Tabs.Items[0], view.Tabs.SelectedItem);
         Assert.True(((ListBoxItem)view.Tabs.ContainerFromIndex(0)!).IsSelected);
         Assert.Equal(f.Loc["toolbar.tab.all"], ((PaletteTabItem)view.Tabs.Items[0]!).Label);
@@ -1201,7 +1201,7 @@ public class ToolbarPaletteViewTests
         Dispatcher.UIThread.RunJobs();
         using var view = new View(vm);
         Assert.False(view.Tabs.IsVisible);
-        Assert.Equal(["pdf-edit", "pdf-nup", "rotate", "flip", "crop-video", "embroidery-formats", "test-group"], view.Chips);
+        Assert.Equal(["pdf-edit", "pdf-nup", "rotate", "flip", "crop-video", "embroidery-formats", "test-group", "action-add-to-shelf", "action-show-shelf"], view.Chips);
 
         // PDF: one kind (Documents) that would only repeat All. Two tabs, but the row stays hidden.
         // (Without the PDF page tools, which would add the Edit kind.)
@@ -1211,10 +1211,11 @@ public class ToolbarPaletteViewTests
         vm.SelectedProfile = vm.Profiles[^1];
         Dispatcher.UIThread.RunJobs();
         RenderTests.Pump();
-        Assert.Equal([PaletteTab.All, PaletteTab.Document], view.TabIds);
-        Assert.False(view.Tabs.IsVisible);
+        Assert.Equal([PaletteTab.All, PaletteTab.Document, PaletteTab.Actions], view.TabIds);
+        // Actions are their own kind, so the row shows even on a single-format donut.
+        Assert.True(view.Tabs.IsEffectivelyVisible);
         Assert.Equal(PaletteTab.All, view.Selected);
-        Assert.Equal(["pdf-edit", "pdf-nup", "rotate", "flip", "crop-video", "embroidery-formats", "test-group", "merge-pdf", "test-merge"], view.Chips);
+        Assert.Equal(["pdf-edit", "pdf-nup", "rotate", "flip", "crop-video", "embroidery-formats", "test-group", "merge-pdf", "action-add-to-shelf", "action-show-shelf", "test-merge"], view.Chips);
 
         // PNG: several kinds, so the row shows.
         f.Store.Profiles.Add(Profile("tabs-png", "png"));
@@ -1223,7 +1224,7 @@ public class ToolbarPaletteViewTests
         Dispatcher.UIThread.RunJobs();
         RenderTests.Pump();
         Assert.True(view.Tabs.IsEffectivelyVisible);
-        Assert.Equal([PaletteTab.All, PaletteTab.Image, PaletteTab.Media, PaletteTab.Edit], view.TabIds);
+        Assert.Equal([PaletteTab.All, PaletteTab.Image, PaletteTab.Media, PaletteTab.Edit, PaletteTab.Actions], view.TabIds);
 
         // Two tabs that differ: a match of no kind and a PNG one. All has both, Image only the PNG one, so the row shows.
         f.Store.Presets.AddRange(
@@ -1473,13 +1474,13 @@ public class ToolbarPaletteViewTests
         using var view = new View(vm);
         var faces = view.Page.FindControl<Border>("FaceSwitch")!.GetVisualDescendants().OfType<RadioButton>().ToList();
         var profiles = view.Page.GetVisualDescendants().OfType<ListBox>().Single(l => l.Classes.Contains("soft"));
-        Assert.Equal([PaletteTab.All, PaletteTab.Media, PaletteTab.Edit], view.TabIds);
+        Assert.Equal([PaletteTab.All, PaletteTab.Media, PaletteTab.Edit, PaletteTab.Actions], view.TabIds);
         // PNG judged once: going there later shows its tabs (Video & audio too) at once, so only the reset makes it All.
         profiles.SelectedItem = vm.Profiles.Single(p => p.Profile == png);
         Dispatcher.UIThread.RunJobs();
         profiles.SelectedItem = vm.Profiles.Single(p => p.Profile == jpg);
         RenderTests.Pump();
-        Assert.Equal([PaletteTab.All, PaletteTab.Media, PaletteTab.Edit], view.TabIds);
+        Assert.Equal([PaletteTab.All, PaletteTab.Media, PaletteTab.Edit, PaletteTab.Actions], view.TabIds);
         // The profile sits under every built-in one, and bringing its row into view scrolled the face switch away.
         view.Scroller.Offset = default;
         RenderTests.Pump();
@@ -1517,7 +1518,7 @@ public class ToolbarPaletteViewTests
         Assert.Equal(["tool-crop", "tool-image-edit", "tool-hide"], jpg.PresetIds);
         Assert.DoesNotContain(PaletteTab.Edit, view.TabIds);
         Assert.Equal(PaletteTab.All, view.Selected);
-        Assert.Equal(["pdf-edit", "pdf-nup", "rotate", "flip", "crop-video", "embroidery-formats", "test-group", "extract-motion", "test-motion"], view.Chips);
+        Assert.Equal(["pdf-edit", "pdf-nup", "rotate", "flip", "crop-video", "embroidery-formats", "test-group", "extract-motion", "action-add-to-shelf", "action-show-shelf", "test-motion"], view.Chips);
     }
 
     [AvaloniaFact]

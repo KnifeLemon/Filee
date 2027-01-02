@@ -46,7 +46,7 @@ public static class BuiltInData
 
     /// <summary>Whether a preset accepts folders without converting their individual files.</summary>
     public static bool AcceptsFolders(Preset preset) => !preset.IsGroup
-        && (preset.IsCopyToFolder || SupportsFolderTarget(preset.TargetFormat));
+        && (preset.IsAction || preset.IsCopyToFolder || SupportsFolderTarget(preset.TargetFormat));
 
     /// <summary>The preset that makes Valve textures (.vtf).</summary>
     public const string VtfId = "to-vtf";
@@ -235,6 +235,14 @@ public static class BuiltInData
             Id = "save-browser", NameKey = "preset.save_browser", TargetFormat = Preset.CopyTarget, Kind = PresetKind.CopyToFolder,
             Output = { Location = OutputLocation.CustomFolder, BrowserSaveFolder = true },
         },
+        .. ShelfActions(),
+    ];
+
+    /// <summary>The two Shelf actions (#874): in the palette only, on no donut in a new install.</summary>
+    public static List<Preset> ShelfActions() =>
+    [
+        new() { Id = Preset.AddToShelfId, NameKey = "preset.add_to_shelf", TargetFormat = Preset.ActionTarget, Kind = PresetKind.Action },
+        new() { Id = Preset.ShowShelfId, NameKey = "preset.show_shelf", TargetFormat = Preset.ActionTarget, Kind = PresetKind.Action },
     ];
 
     /// <summary>The default embroidery folder on the donut: the most used machine formats.</summary>

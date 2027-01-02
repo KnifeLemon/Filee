@@ -11,14 +11,19 @@ using Filee.Core.Settings;
 namespace Filee.App.Services;
 
 public sealed class TrayService(UserDataStore store, ILocalizer loc, IPlatformServices platform, WindowService windows,
-    UpdateService updates)
+    UpdateService updates, ShelfService? shelf = null)
 {
     private TrayIcon? _tray;
-    private NativeMenuItem? _open, _pause, _quit, _update;
+    private NativeMenuItem? _shelfMenu, _open, _pause, _quit, _update;
     private bool? _templateIcon;
+    private ShelfService? _shelf = shelf;
+
+    private ShelfService Shelf() => _shelf ??= AppHost.Get<ShelfService>();
 
     public void Create(Application app)
     {
+        _shelfMenu = new NativeMenuItem();
+        _shelfMenu.Click += (_, _) => Shelf().Show();
         _open = new NativeMenuItem();
         _open.Click += (_, _) => windows.ShowMain();
         _pause = new NativeMenuItem();
@@ -36,7 +41,7 @@ public sealed class TrayService(UserDataStore store, ILocalizer loc, IPlatformSe
         {
             // Set before the icon is attached: on macOS Avalonia passes the tooltip to native code, which can't take null.
             ToolTipText = platform.SupportsDockVisibility ? "" : "Filee",
-            Menu = new NativeMenu { Items = { _open, _pause, new NativeMenuItemSeparator(), _quit } },
+            Menu = new NativeMenu { Items = { _shelfMenu, _open, _pause, new NativeMenuItemSeparator(), _quit } },
             IsVisible = store.Settings.ShowMenuBarIcon,
         };
         ApplyIcon();
@@ -72,6 +77,7 @@ public sealed class TrayService(UserDataStore store, ILocalizer loc, IPlatformSe
         {
             menu.Items.Remove(_update!);
         }
+        _shelfMenu!.Header = loc["tray.show_shelf"];
         _open!.Header = loc["tray.open"];
         _pause!.Header = store.Settings.Paused ? loc["tray.resume"] : loc["tray.pause"];
         _quit!.Header = loc["tray.quit"];

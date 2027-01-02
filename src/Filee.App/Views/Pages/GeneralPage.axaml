@@ -160,6 +160,18 @@
       </StackPanel>
     </Border>
 
+    <!-- The floating Shelf (#874): holds references only, never copies or deletes files on disk. -->
+    <Border Classes="card">
+      <StackPanel Spacing="10">
+        <TextBlock Classes="h2" Text="{DynamicResource shelf.title}" />
+        <TextBlock Classes="caption" TextWrapping="Wrap" Text="{DynamicResource shelf.settings_hint}" />
+        <ToggleSwitch Content="{DynamicResource shelf.pin}" ContentTemplate="{StaticResource WrappingToggleLabel}"
+                      IsChecked="{Binding ShelfPinned}" />
+        <Button Content="{DynamicResource tray.show_shelf}" Command="{Binding ShowShelfCommand}"
+                HorizontalAlignment="Left" />
+      </StackPanel>
+    </Border>
+
     <!-- Network and History sit side by side with equal widths, like Filee information and Updates on the About page.
          Below StackBelowWidth (see the code-behind) the grid gets the "stacked" class and the cards go back to one above
          the other. -->
