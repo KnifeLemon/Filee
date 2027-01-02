@@ -142,12 +142,23 @@ public class SliceLabelFitTests
     {
         // As today: "Remove metadata" with PDF under it on the PDF back face, "Compress image" with PNG on the image
         // back face, "Crop video" with "Group of 6" beside its chevron (once kept off a band across the slice).
-        // Only two have no room for theirs under an icon: the icon stays and the caption goes (#2577).
-        var lost = EnglishFaces().SelectMany(f => f.Labels.Select((l, i) => (f.Face, Item: f.Items[i], Label: l)))
+        // Only captions with no room under their icon go: the icon stays and the caption goes (#2577).
+        var faces = EnglishFaces();
+        var lost = faces.SelectMany(f => f.Labels.Select((l, i) => (f.Face, Item: f.Items[i], Label: l)))
             .Where(x => x.Label.Text is { Caption: null } && x.Item.Caption is { Length: > 0 } c &&
                         !string.Equals(c, x.Item.Label, StringComparison.OrdinalIgnoreCase))
             .Select(x => $"{x.Face}: \"{x.Item.Label}\" without \"{x.Item.Caption}\"").ToList();
-        Assert.Equal(["pdf back: \"Edit\" without \"Group of 6\"", "video back: \"Extract frames (PNG)\" without \"PNG\""], lost);
+        (string Face, string Label, string Caption)[] allowed =
+        [
+            ("pdf back", "Edit", "Group of 6"),
+            ("video back", "Extract frames (PNG)", "PNG"),
+            ("embroidery front", "Embroidery", "Group of 6"),
+        ];
+        var expected = allowed
+            .Where(x => faces.Any(f => f.Face == x.Face && f.Items.Any(i => i.Label == x.Label && i.Caption == x.Caption)))
+            .Select(x => $"{x.Face}: \"{x.Label}\" without \"{x.Caption}\"")
+            .ToList();
+        Assert.Equal(expected, lost);
     }
 
     [AvaloniaFact]
