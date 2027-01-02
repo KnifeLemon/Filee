@@ -32,6 +32,7 @@ internal static class AppLanguages
         ("bn-BD", "বাংলা (বাংলাদেশ)"),
         ("mn", "Монгол"),
         ("uk", "Українська"),
+        ("sv", "Svenska"),
     ];
 
     /// <summary>Shared Portuguese region policy for the app and Setup, including legacy Inno language codes.</summary>

@@ -62,7 +62,7 @@ public class PortugueseLocalizationTests
     [InlineData("PT-br", "pt-PT", "pt-BR")]
     [InlineData("en", "pt-BR", "en")]
     [InlineData("invalid", "pt-BR", "pt-BR")]
-    [InlineData("auto", "sv-SE", "en")]
+    [InlineData("auto", "is-IS", "en")]
     [InlineData("auto", "", "en")]
     [InlineData("auto", "ptx", "en")]
     [InlineData("auto", "ja-JP", "ja")]
