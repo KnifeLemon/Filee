@@ -2,10 +2,10 @@
 // by Filee, written into a copy of the same format without re-encoding the picture, read back and compared with
 // ExifTool's own -geotag on the same GPX track. Named "…MetadataTests" so CI's Linux job takes it too.
 
+using System.Globalization;
 using Filee.Core.Conversion;
 using Filee.Core.Presets;
 using Filee.Engines.Metadata;
-using System.Globalization;
 using ImageMagick;
 
 namespace Filee.Engines.Tests;
