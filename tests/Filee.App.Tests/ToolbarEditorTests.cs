@@ -1487,6 +1487,7 @@ public class ToolbarPaletteModelTests
             "toolbar.tab.all", "format.category.Image", "format.category.Document",
             "toolbar.tab.media", "toolbar.tab.edit", "toolbar.tab.model3d_cad",
             "format.category.Geo", "format.category.Archive", "format.category.Font",
+            "toolbar.tab.actions",
         };
         Assert.Equal(Enum.GetValues<PaletteTab>(), vm.Tabs.Select(t => t.Id));
         Assert.Equal(expectedKeys.Select(key => f.Loc[key]), vm.Tabs.Select(t => t.Label));
