@@ -33,6 +33,7 @@ public partial class SetupTextsTests
         Assert.Contains(("ar", "العربية"), SetupTexts.Languages);
         Assert.Contains(("fa", "فارسی"), SetupTexts.Languages);
         Assert.Contains(("tr", "Türkçe"), SetupTexts.Languages);
+        Assert.Contains(("sv", "Svenska"), SetupTexts.Languages);
         Assert.Equal("Kur", new SetupTexts("tr")["installer.install"]);
     }
 
@@ -89,7 +90,11 @@ public partial class SetupTextsTests
     [InlineData("vi", "en-US", "vi")]
     [InlineData(null, "vin-TZ", "en")]
     [InlineData(null, "itl-RU", "en")]
-    [InlineData("xx", "sv-SE", "en")]
+    [InlineData("xx", "sv-SE", "sv")]
+    [InlineData("sv", "en-US", "sv")]
+    [InlineData("auto", "sv-FI", "sv")]
+    [InlineData(null, "sva-GE", "en")]
+    [InlineData("xx", "is-IS", "en")]
     [InlineData("klingon", "pl-PL", "pl")]
     [InlineData("auto", "pt-BR", "pt-BR")]
     [InlineData("auto", "pt-PT", "pt-PT")]

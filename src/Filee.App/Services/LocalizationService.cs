@@ -160,6 +160,9 @@ public sealed class LocalizationService : ILocalizer
         // "uk" and "uk-UA", but not codes that only start with "uk".
         if (ui.Equals("uk", StringComparison.OrdinalIgnoreCase) || ui.StartsWith("uk-", StringComparison.OrdinalIgnoreCase))
             return "uk";
+        // "sv" and every region ("sv-SE", "sv-FI", …), but not Svan "sva".
+        if (ui.Equals("sv", StringComparison.OrdinalIgnoreCase) || ui.StartsWith("sv-", StringComparison.OrdinalIgnoreCase))
+            return "sv";
         return "en";
     }
 

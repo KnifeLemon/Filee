@@ -248,7 +248,11 @@ public partial class LocalizationTests
     [InlineData("vi-VN", "vi")]
     [InlineData("vi", "vi")]
     [InlineData("vin-TZ", "en")]
-    [InlineData("sv-SE", "en")]
+    [InlineData("sv-SE", "sv")]
+    [InlineData("sv-FI", "sv")]
+    [InlineData("sv", "sv")]
+    [InlineData("sva-GE", "en")]
+    [InlineData("is-IS", "en")]
     [InlineData("", "en")] // Linux without LANG: the invariant culture
     public void Auto_follows_the_language_the_user_reads_the_os_in(string os, string expected) =>
         Assert.Equal(expected, LocalizationService.Resolve("auto", () => os));
@@ -265,6 +269,7 @@ public partial class LocalizationTests
     [InlineData("en")]
     [InlineData("pt-PT")]
     [InlineData("pt-BR")]
+    [InlineData("sv")]
     public void A_chosen_language_is_kept_whatever_the_os_is_in(string chosen) =>
         // The OS isn't even asked: the user picked the language in Settings.
         Assert.Equal(chosen, LocalizationService.Resolve(chosen, () => throw new InvalidOperationException("asked the OS")));
@@ -349,6 +354,13 @@ public partial class LocalizationTests
     {
         Assert.Contains(("fr", "Français"), LocalizationService.Languages);
         Assert.Equal("fr", LocalizationService.Resolve("FR"));
+    }
+
+    [Fact]
+    public void Swedish_is_offered_under_its_own_name()
+    {
+        Assert.Contains(("sv", "Svenska"), LocalizationService.Languages);
+        Assert.Equal("sv", LocalizationService.Resolve("SV"));
     }
 
     [Fact]
