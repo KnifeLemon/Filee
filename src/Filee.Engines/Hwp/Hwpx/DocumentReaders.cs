@@ -63,6 +63,7 @@ internal static class DocumentReaders
         ["fb2"] = Fb2Reader.Read,
         ["htmlz"] = ZippedText.ReadHtmlz,
         ["txtz"] = ZippedText.ReadTxtz,
+        ["one"] = OneNote.OneNoteDocumentReader.Read,
         ["xml"] = EInvoice.ReadDocument, // electronic invoices only (see Edge); other XML is data
     };
 

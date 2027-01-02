@@ -198,6 +198,8 @@ public static class FormatRegistry
         new("odt", "ODT", FormatCategory.Document, ["odt"]),
         new("fodt", "FODT", FormatCategory.Document, ["fodt"]),
         new("ott", "OTT", FormatCategory.Document, ["ott"]),
+        // Microsoft OneNote section files (#305), read by Filee's own reader.
+        new("one", "OneNote", FormatCategory.Document, ["one"], Writable: false),
         new("rtf", "RTF", FormatCategory.Document, ["rtf"]),
         new("wps", "WPS", FormatCategory.Document, ["wps"], Writable: false),
         // The Chinese fixed-layout standard (GB/T 33190): e-invoices, official documents; read by the built-in OFD reader.
