@@ -37,23 +37,31 @@ internal static partial class PkPassValueFormat
         };
     }
 
-    private static string? DatePart(DateTimeOffset value, PkPassDateStyle style, CultureInfo culture) => style switch
+    private static string? DatePart(DateTimeOffset value, PkPassDateStyle style, CultureInfo culture)
     {
-        PkPassDateStyle.Short => value.ToString("d", culture),
-        PkPassDateStyle.Medium => value.ToString("MMM d, yyyy", culture),
-        PkPassDateStyle.Long => value.ToString("D", culture),
-        PkPassDateStyle.Full => value.ToString("dddd, MMMM d, yyyy", culture),
-        _ => null,
-    };
+        var text = style switch
+        {
+            PkPassDateStyle.Short => value.ToString("d", culture),
+            PkPassDateStyle.Medium => value.ToString("MMM d, yyyy", culture),
+            PkPassDateStyle.Long => value.ToString("D", culture),
+            PkPassDateStyle.Full => value.ToString("dddd, MMMM d, yyyy", culture),
+            _ => null,
+        };
+        return text?.Replace('\u202F', ' ');
+    }
 
-    private static string? TimePart(DateTimeOffset value, PkPassDateStyle style, CultureInfo culture) => style switch
+    private static string? TimePart(DateTimeOffset value, PkPassDateStyle style, CultureInfo culture)
     {
-        PkPassDateStyle.Short => value.ToString("t", culture),
-        PkPassDateStyle.Medium => value.ToString("h:mm:ss tt", culture),
-        PkPassDateStyle.Long => value.ToString("h:mm:ss tt zzz", culture),
-        PkPassDateStyle.Full => value.ToString("h:mm:ss tt zzzz", culture),
-        _ => null,
-    };
+        var text = style switch
+        {
+            PkPassDateStyle.Short => value.ToString("t", culture),
+            PkPassDateStyle.Medium => value.ToString("h:mm:ss tt", culture),
+            PkPassDateStyle.Long => value.ToString("h:mm:ss tt zzz", culture),
+            PkPassDateStyle.Full => value.ToString("h:mm:ss tt zzzz", culture),
+            _ => null,
+        };
+        return text?.Replace('\u202F', ' ');
+    }
 
     /// <summary>"in 3 days" or "2 hours ago" for a relative date field.</summary>
     private static string Relative(TimeSpan difference)
