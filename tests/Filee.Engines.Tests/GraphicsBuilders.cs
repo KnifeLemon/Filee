@@ -176,6 +176,14 @@ internal static class GraphicsBuilders
     public static byte[] LinearDng(int width, int height, ushort orientation) => Dng(width, height, orientation, camera: null);
 
     /// <summary>
+    /// A minimal linear DNG of a nearly black frame (#1890): every channel is low sensor noise (at most 160 of 65,535),
+    /// red highest and green lowest as a camera's white balance leaves it. LibRaw's automatic brightness stretches its
+    /// noise across the whole range; Filee's leaves it dark.
+    /// </summary>
+    public static byte[] DarkDng(int width, int height) =>
+        Dng(width, height, 1, camera: null, rawPixels: DarkPixels(width, height));
+
+    /// <summary>
     /// A minimal camera-style DNG: one 16-bit sample a pixel behind an RGGB colour filter, as a sensor records it, so
     /// LibRaw demosaics it and works out its white balance. The scene is warm (red over green over blue, as under
     /// tungsten light) in vertical stripes of 3 px that alternate light and dark, which each demosaicing fills in its
@@ -193,9 +201,9 @@ internal static class GraphicsBuilders
         Dng(width, height, orientation, (thumbnail, description));
 
     private static byte[] Dng(int width, int height, ushort orientation, (byte[] Thumbnail, string? Description)? camera,
-        bool bayer = false)
+        bool bayer = false, byte[]? rawPixels = null)
     {
-        var pixels = bayer ? WarmBayerPixels(width, height) : RedBluePixels(width, height);
+        var pixels = rawPixels ?? (bayer ? WarmBayerPixels(width, height) : RedBluePixels(width, height));
         // XYZ → camera: the camera is linear sRGB, so this is the XYZ → linear sRGB matrix.
         int[] colorMatrix = [32406, -15372, -4986, -9689, 18758, 415, 557, -2040, 10570];
         var ifd0 = new List<(ushort Tag, ushort Type, uint Count, byte[] Value)>
@@ -414,6 +422,24 @@ internal static class GraphicsBuilders
                 BinaryPrimitives.WriteUInt16LittleEndian(pixels.AsSpan(i), (ushort)r);
                 BinaryPrimitives.WriteUInt16LittleEndian(pixels.AsSpan(i + 2), (ushort)g);
                 BinaryPrimitives.WriteUInt16LittleEndian(pixels.AsSpan(i + 4), (ushort)b);
+            }
+        }
+        return pixels;
+    }
+
+    /// <summary>16-bit RGB pixels near black: noise of 0..60 DN over a low black floor, red highest and green lowest.</summary>
+    private static byte[] DarkPixels(int width, int height)
+    {
+        var pixels = new byte[width * height * 6];
+        for (var y = 0; y < height; y++)
+        {
+            for (var x = 0; x < width; x++)
+            {
+                var noise = (x * 37 + y * 53 + x * y * 7) % 61;
+                var i = (y * width + x) * 6;
+                BinaryPrimitives.WriteUInt16LittleEndian(pixels.AsSpan(i), (ushort)(40 + noise * 2));
+                BinaryPrimitives.WriteUInt16LittleEndian(pixels.AsSpan(i + 2), (ushort)(30 + noise));
+                BinaryPrimitives.WriteUInt16LittleEndian(pixels.AsSpan(i + 4), (ushort)(34 + noise));
             }
         }
         return pixels;

@@ -278,6 +278,10 @@ zh: 封面工具可更换或移除 MP3、M4A 和 FLAC 歌曲的封面图片，�
 
 ### Fixes
 
+- **Dark camera RAW frames stay dark** (#1890). A dark frame (a lens cap or calibration shot) came out as bright
+  purple noise in PNG and JPG, because LibRaw stretched its sensor noise to white. Filee now leaves a nearly black RAW
+  frame dark and still brightens normal photos as before.
+
 - **Fewer wrong warnings about missing fonts** (#2607). On Windows, Filee said that fonts such as **Arial Narrow** were
   missing although they were installed, because Word uses another name for them than Windows' font settings. The warning
   is gone for documents LibreOffice converts, such as those in Arabic. In other documents, Filee still draws these

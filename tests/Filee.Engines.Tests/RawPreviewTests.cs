@@ -31,6 +31,15 @@ public sealed class RawPreviewTests(EngineFixture fx) : IClassFixture<EngineFixt
     }
 
     [Fact]
+    public void The_preview_of_a_dark_DNG_stays_dark()
+    {
+        var path = Path.Combine(fx.NewFolder(), "dark.dng");
+        File.WriteAllBytes(path, GraphicsBuilders.DarkDng(64, 48));
+        using var preview = RawPreview.Decode(path, new RawDevelopOptions(), 1000);
+        Assert.True(Mean(preview.Picture) < 10, $"mean {Mean(preview.Picture):F2}");
+    }
+
+    [Fact]
     public void A_small_picture_is_not_enlarged()
     {
         using var preview = RawPreview.Decode(Dng(60, 40), new RawDevelopOptions(), 100);
