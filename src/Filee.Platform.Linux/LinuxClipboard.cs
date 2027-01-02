@@ -3,12 +3,10 @@
 
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Runtime.Versioning;
 using Filee.Core.Platform;
 
 namespace Filee.Platform.Linux;
 
-[SupportedOSPlatform("linux")]
 internal static class LinuxClipboard
 {
     /// <summary>The first clipboard owner that took the PNG bytes, or false when none is installed.</summary>
@@ -27,7 +25,12 @@ internal static class LinuxClipboard
     /// <summary>Programs to try, in desktop order; Wayland compositors use wl-copy, X11 uses xclip.</summary>
     internal static IEnumerable<(string Program, string[] Args)> Commands()
     {
-        if (LinuxPlatformServices.IsWaylandSession)
+        // Mirrors LinuxPlatformServices.IsWaylandSession without its platform guard, so command selection can be
+        // checked on every platform (the real platform entry point is guarded instead).
+        var isWayland = string.Equals(Environment.GetEnvironmentVariable("XDG_SESSION_TYPE"), "wayland",
+            StringComparison.OrdinalIgnoreCase)
+            || !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY"));
+        if (isWayland)
         {
             yield return ("wl-copy", ["--type", "image/png"]);
             yield return ("xclip", ["-selection", "clipboard", "-t", "image/png", "-i"]);

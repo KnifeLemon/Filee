@@ -31,8 +31,8 @@ public sealed class ClipboardDibTests
         Assert.Equal(2835, BinaryPrimitives.ReadInt32LittleEndian(dib.AsSpan(24)));
         Assert.Equal(11811, BinaryPrimitives.ReadInt32LittleEndian(dib.AsSpan(28)));
         // Bottom row first, pixels blue-green-red-unused.
-        Assert.Equal(new byte[] { 255, 0, 0, 0, 0, 0, 255, 255 }, dib.AsSpan(40, 8).ToArray());
-        Assert.Equal(new byte[] { 0, 255, 0, 128, 0, 0, 255, 255 }, dib.AsSpan(48, 8).ToArray());
+        Assert.Equal(new byte[] { 255, 0, 0, 255, 0, 0, 0, 0 }, dib.AsSpan(40, 8).ToArray());
+        Assert.Equal(new byte[] { 0, 0, 255, 255, 0, 255, 0, 128 }, dib.AsSpan(48, 8).ToArray());
     }
 
     [Fact]

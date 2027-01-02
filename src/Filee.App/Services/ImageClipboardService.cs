@@ -117,6 +117,7 @@ internal static class ImageClipboardDecoder
         var frame = ImageEncoder.SelectFrames(images, formatId, "png").FirstOrDefault()
             ?? throw new ClipboardImageException("clipboard_image.decode_failed");
         frame.AutoOrient();
+        frame.Depth = 8; // 8 bits per channel matches the RGBA/DIB clipboard formats and avoids 1-bit TIFF output
         var width = (int)frame.Width;
         var height = (int)frame.Height;
         if (width <= 0 || height <= 0 || (long)width * height * 4 > ClipboardPicture.MaxRasterBytes)
@@ -128,9 +129,11 @@ internal static class ImageClipboardDecoder
         var (xPpm, yPpm) = PixelsPerMeter(frame.Density);
 
         using var png = new MemoryStream();
-        frame.Write(png, MagickFormat.Png);
+        using var pngFrame = frame.Clone();
+        pngFrame.Write(png, MagickFormat.Png);
         using var tiff = new MemoryStream();
-        frame.Write(tiff, MagickFormat.Tiff);
+        using var tiffFrame = frame.Clone();
+        tiffFrame.Write(tiff, MagickFormat.Tiff);
         if (png.Length > ClipboardPicture.MaxEncodedBytes || tiff.Length > ClipboardPicture.MaxEncodedBytes)
             throw new ClipboardImageException("clipboard_image.too_large");
 

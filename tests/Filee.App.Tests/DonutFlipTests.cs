@@ -132,7 +132,8 @@ public class DonutFlipTests
         using var triggers = TriggerServiceLifecycleTests.Create(provider, () => { });
         var vm = AppHost.Get<RadialViewModel>();
         var radial = new RadialController(vm, AppHost.Get<ConversionService>(), AppHost.Get<WindowService>(), Store,
-            AppHost.Get<IPlatformServices>(), triggers, NullLogger<RadialController>.Instance);
+            AppHost.Get<IPlatformServices>(), triggers, AppHost.Get<ImageClipboardService>(), AppHost.Get<ILocalizer>(),
+            NullLogger<RadialController>.Instance);
         var folder = Directory.CreateTempSubdirectory("filee-wave-drop-");
         var conversions = AppHost.Get<ConversionService>();
         ConversionJob? started = null;
@@ -864,7 +865,8 @@ public class DonutFlipTests
         Assert.True(SpinWait.SpinUntil(() => provider.Runs == 1, 2000));
         var vm = AppHost.Get<RadialViewModel>();
         var radial = new RadialController(vm, AppHost.Get<ConversionService>(), AppHost.Get<WindowService>(), Store,
-            AppHost.Get<IPlatformServices>(), triggers, NullLogger<RadialController>.Instance);
+            AppHost.Get<IPlatformServices>(), triggers, AppHost.Get<ImageClipboardService>(), AppHost.Get<ILocalizer>(),
+            NullLogger<RadialController>.Instance);
         var folder = Directory.CreateTempSubdirectory("filee-flip-");
         try
         {
@@ -953,7 +955,7 @@ public class DonutFlipTests
         var vm = AppHost.Get<RadialViewModel>();
         var platform = new TriggerServiceLifecycleTests.NullPlatformServicesForHooks();
         var radial = new RadialController(vm, AppHost.Get<ConversionService>(), AppHost.Get<WindowService>(), Store,
-            platform, triggers, NullLogger<RadialController>.Instance);
+            platform, triggers, AppHost.Get<ImageClipboardService>(), AppHost.Get<ILocalizer>(), NullLogger<RadialController>.Instance);
         var folder = Directory.CreateTempSubdirectory("filee-flip-");
         try
         {
@@ -1095,7 +1097,8 @@ public class DonutFlipTests
             Assert.True(SpinWait.SpinUntil(() => provider.Runs == 1, 2000));
             var vm = AppHost.Get<RadialViewModel>();
             var radial = new RadialController(vm, AppHost.Get<ConversionService>(), AppHost.Get<WindowService>(), Store,
-                AppHost.Get<IPlatformServices>(), triggers, NullLogger<RadialController>.Instance);
+                AppHost.Get<IPlatformServices>(), triggers, AppHost.Get<ImageClipboardService>(), AppHost.Get<ILocalizer>(),
+            NullLogger<RadialController>.Instance);
             var folder = Directory.CreateTempSubdirectory("filee-flip-");
             try
             {
@@ -1425,7 +1428,7 @@ public class DonutFlipTests
         var vm = AppHost.Get<RadialViewModel>();
         var platform = new TriggerServiceLifecycleTests.NullPlatformServicesForHooks();
         var radial = new RadialController(vm, AppHost.Get<ConversionService>(), AppHost.Get<WindowService>(), Store,
-            platform, triggers, NullLogger<RadialController>.Instance);
+            platform, triggers, AppHost.Get<ImageClipboardService>(), AppHost.Get<ILocalizer>(), NullLogger<RadialController>.Instance);
         var conversions = AppHost.Get<ConversionService>();
         var folder = Directory.CreateTempSubdirectory("filee-flip-");
         ConversionJob? started = null;

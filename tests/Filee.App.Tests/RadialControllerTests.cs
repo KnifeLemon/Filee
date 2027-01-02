@@ -246,7 +246,8 @@ public class RadialControllerTests
 
     private static RadialController Create(IPlatformServices platform) =>
         new(AppHost.Get<RadialViewModel>(), AppHost.Get<ConversionService>(), AppHost.Get<WindowService>(),
-            AppHost.Get<UserDataStore>(), platform, AppHost.Get<TriggerService>(), NullLogger<RadialController>.Instance);
+            AppHost.Get<UserDataStore>(), platform, AppHost.Get<TriggerService>(), AppHost.Get<ImageClipboardService>(),
+            AppHost.Get<Core.Localization.ILocalizer>(), NullLogger<RadialController>.Instance);
 
     private sealed class WindowPlatform : IPlatformServices
     {
