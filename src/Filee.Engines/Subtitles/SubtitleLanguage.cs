@@ -104,6 +104,28 @@ internal static class SubtitleLanguage
         }
     }
 
+    private static string RegionTitle(CultureInfo culture)
+    {
+        // Culture data for the region's English name differs between Windows (NLS) and Linux/macOS (ICU): ko-KR is
+        // "Korean (Korea)" in one and "Korean (South Korea)" in the other. RegionInfo's English name is stable, so build
+        // the title from the language's name and the region's name instead of culture.EnglishName.
+        var language = culture.EnglishName;
+        var paren = language.IndexOf(" (", StringComparison.Ordinal);
+        if (paren >= 0)
+            language = language[..paren];
+        try
+        {
+            var region = new RegionInfo(culture.Name).EnglishName;
+            if (!string.IsNullOrWhiteSpace(region))
+                return $"{language} ({region})";
+        }
+        catch (ArgumentException)
+        {
+            // Cultures without a region have no title beyond the language itself.
+        }
+        return culture.EnglishName;
+    }
+
     private static bool IsThreeLetters(string? value) =>
         value is { Length: 3 } && value.All(char.IsAsciiLetter);
 
@@ -173,7 +195,7 @@ internal static class SubtitleLanguage
         if (CultureName(key) is { } name && iso3.TryGetValue(name, out var iso))
         {
             var culture = TryCulture(name);
-            var title = culture is { } c && name.Contains('-', StringComparison.Ordinal) ? c.EnglishName : null;
+            var title = culture is { } c && name.Contains('-', StringComparison.Ordinal) ? RegionTitle(c) : null;
             title ??= names.Values.FirstOrDefault(n => n.Iso3 == iso).Title ?? iso;
             return (iso, title);
         }
