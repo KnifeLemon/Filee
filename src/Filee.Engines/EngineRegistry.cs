@@ -21,6 +21,7 @@ using Filee.Engines.Models3D;
 using Filee.Engines.Ocr;
 using Filee.Engines.Office;
 using Filee.Engines.Pdf;
+using Filee.Engines.Roblox;
 using Filee.Engines.Signed;
 using Filee.Engines.Subtitles;
 using Filee.Engines.Text;
@@ -61,6 +62,7 @@ public static class EngineRegistry
         new HwpxConverter(loggers?.CreateLogger<HwpxConverter>()),
         new Translation.TranslatorConverter(loggers?.CreateLogger<Translation.TranslatorConverter>()),
         new ArchiveConverter(loggers?.CreateLogger<ArchiveConverter>()),
+        new RobloxConverter(),
         new VectorConverter(),
         new EmbroideryConverter(),
         new Palettes.PaletteConverter(),

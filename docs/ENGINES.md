@@ -13,7 +13,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | PDFsharp | built in (library) | images → PDF (CMYK pictures stay CMYK; CALS raster embeds its CCITT Group 4 stream directly), merge, split, page ranges, page organising, lossless rotate and crop-box edits, pages per sheet (N-up), spreadsheet print-studio assembly, **compression** (smaller PDFs, see below), PDFs without their metadata |
 | PDFium | built in (library) | PDF → images (multi-page TIFF/GIF supported); CMYK pages → CMYK JPG/TIFF through Ghostscript when it is installed |
 | Unhwp | built in (library) | HWP/HWPX → TXT, Markdown, HTML (pictures in a `<name>_files` folder next to the Markdown, embedded in the HTML) |
-| Text & Markdown (Markdig) | built in (library) | **Markdown → HTML, TXT**; **TXT, LOG, CXLOG, PY, PAC, BAT, CMD, COMMAND, LUA, CSS, PS1, SQL, AHK, INI, RSC, C, H, CPP, CC, CXX, HPP, HH, HXX, CS, DART, HQL, DBML, JAVA, INO, PDE, JSP, JSX, TSX, VBS, PATCH, DIFF, XSR → UTF-8 TXT**, preserving source text without running scripts (and → PDF / DOCX through the HWPX writer, rhwp or LibreOffice) |
+| Text & Markdown (Markdig) | built in (library) | **Markdown → HTML, TXT**; **TXT, LOG, CXLOG, PY, PAC, BAT, CMD, COMMAND, LUA, LUAU, CSS, PS1, SQL, AHK, INI, RSC, C, H, CPP, CC, CXX, HPP, HH, HXX, CS, DART, HQL, DBML, JAVA, INO, PDE, JSP, JSX, TSX, VBS, PATCH, DIFF, XSR → UTF-8 TXT**, preserving source text without running scripts (and → PDF / DOCX through the HWPX writer, rhwp or LibreOffice) |
 | Spreadsheets (ExcelDataReader for XLS and XLSB) | built in (library) | **XLSX, XLS, XLSB, ODS, CSV, TSV, OMV (jamovi, read only) → XLSX, ODS, CSV, TSV** (one CSV / TSV per sheet) |
 | Office Open XML | built in | **DOCM / DOTX / DOTM ↔ DOCX, XLSM / XLTX ↔ XLSX, PPTM / POTX / POTM / PPSX / PPSM ↔ PPTX** (macros removed for macro-free types) |
 | Fonts | built in | **TTF, OTF, WOFF, WOFF2, EOT ↔ each other**; **FON (NE monochrome FNT v2/v3, supported single-byte charsets) and TTC / OTC collections → TTF, OTF, WOFF, WOFF2, EOT only**; CFF (PostScript) outlines become TrueType for TTF and EOT |
@@ -40,6 +40,7 @@ Filee chooses engines automatically. Settings → *Engines* shows their status, 
 | Pictures to 3D relief | built in | **PNG, JPG, WEBP, … (every picture ImageMagick reads) → GLB, glTF, STL, OBJ, 3MF, PLY**: a relief, brighter areas higher |
 | **Geospatial vector data** | built in | **GeoJSON, KML, KMZ, GPX, RTZ, Shapefile ↔ each other and CSV** (longitude / latitude or WKT); Garmin FIT (activities), OpenStreetMap XML (`.osm`) and OGC GeoPackage vector tables (`.gpkg`), all read only, → each of them and CSV; projected Shapefiles and GeoPackages (UTM, Web Mercator, Lambert, Albers) are converted to WGS 84; through CSV to XLSX, JSON, … (see below) |
 | rhwp | bundled with the installer (`engines/rhwp`, with the Microsoft C++ runtime, see below) | HWP/HWPX → PDF, **HWP → HWPX, HWPX → HWP** |
+| **Roblox places & models** | built in | **RBXL, RBXLX, RBXM, RBXMX → folder, ZIP, TAR, TAR.GZ of .luau scripts**: Script, LocalScript and ModuleScript sources in the place's hierarchy (see [below](#roblox-places--models)); models, parts, terrain and settings aren't converted |
 | Archives (7-Zip) | bundled with the installer (`engines/7zip`, ~2.5 MB) + built-in readers | ZIP (including ANSYS Workbench WBPZ and AI agent skills SKILL), 7Z, RAR, TAR (+ GZ/BZ2/XZ/Z/7Z/LZ), CAB, ISO, DMG, split (.001), Minecraft and Modrinth packs, Garry's Mod addons (GMA), Valve paks (VPK), the files packed into Source maps (BSP), Windows Installer packages (MSI), … **→ folder, ZIP, 7Z, TAR, TAR.GZ/BZ2/XZ, the packs, GMA**; ALZ, EGG, lzip, GMA, VPK, MSI read in-process; "Compress into one archive" for any files |
 | LibreOffice + H2Orestart + Java | **optional download** (~420 MB, 1.3 GB on disk) | older and rare formats only: DOC, XLS, PPT, RTF and OpenDocument → PDF and to each other, output as DOCX/ODT/ODS/ODP; HWP/HWPX → DOCX/ODT; read-only formats (see below) → PDF and their kind's editable formats; FODT, OpenDocument templates (OTT, OTS, OTP) and XLT out; SVG → EMF/WMF/ODG, a PDF page → SVG |
 | Pandoc | **optional download** (~42 MB, 240 MB on disk) | Markdown ↔ DOCX/ODT/RTF, DOCX/ODT/HTML/RTF → Markdown, HTML ↔ DOCX/ODT, markup languages (reStructuredText, LaTeX, Org, AsciiDoc, Typst, MediaWiki, DocBook, Jupyter, Textile, man, OPML) ↔ Markdown/HTML/DOCX/ODT and each other (and → RTF, EPUB, TXT), Markdown and markup → PPTX slides |
@@ -1654,6 +1655,41 @@ with the charset only in its meta tag, a `cid:` style sheet, pictures by absolut
 saved as octet-stream, and scripts, frames, remote pictures, fonts and style sheets that must go), a Word `.mht`
 (windows-1252, `file:///C:/` locations, VML fallbacks), a `cid:`-only page in EUC-KR, a picture on disk named by a
 `file:` URI that must not be read, and the routes to HTML, TXT, DOCX, HWPX and PDF.
+
+## Roblox places & models
+
+Roblox Studio saves places as `.rbxl` (binary) and `.rbxlx` (XML) and models as `.rbxm` and `.rbxmx`. They hold a whole
+place or model, not one script, so Filee extracts the scripts instead: `Roblox/RobloxConverter.cs` (engine id `roblox`,
+read only) turns them into a folder, ZIP, TAR or TAR.GZ of `.luau` files following the instance tree (#2267). The
+format is read from its public layout: binary files have a 32-byte header (`<roblox!`), framed chunks (raw, raw LZ4
+blocks or Zstandard frames), `INST`, `PROP`, `PRNT` and `END`, with referents delta-encoded and byte-interleaved;
+XML files are version 4 `<roblox>` documents with nested `<Item>` elements and `<ProtectedString name="Source">` text.
+The first bytes pick the reader, so a misnamed file still opens.
+
+- **What is extracted**: every `Script`, `LocalScript` and `ModuleScript`. Their `Source` and `Name` properties are the
+  only properties decoded; other chunks and property values are skipped. Scripts become `<Name>.server.luau`,
+  `<Name>.client.luau` and `<Name>.luau`. Every ancestor keeps its name as a folder (`ServerScriptService/Systems/…`),
+  empty branches are left out, and a script that holds child scripts keeps them in a folder beside its own file.
+  A missing or empty `Name` falls back to the class name; a missing `Source` becomes an empty file. Bytecode-only
+  sources are not text and are left out.
+- **Safe names**: path separators in names become `_`, characters Windows refuses become `_`, leading/trailing dots
+  and spaces are trimmed, reserved Windows device names get a `_` prefix, names are cut to 120 characters and sibling
+  file and folder names are made unique case-insensitively (`Name (2).luau`, `Folder (2)`). Written paths are checked
+  to stay inside the staging folder.
+- **Outputs** are written through a staging folder or temporary archive and moved into place only when complete, so a
+  failed or cancelled conversion leaves an existing output alone. Folder outputs pass on the source's Mark of the Web
+  on Windows. The extracted `.luau` files are registered as text sources, so they can be dropped back into Filee.
+- **Limits and refusals**: files over 2 GB, chunks over 256 MB, more than 1 GB of decompressed chunks, 100,000 classes,
+  2,000,000 instances, 100,000 scripts, 64 MB per script, 512 MB of script text or trees deeper than 64 levels are
+  refused with `error.document_too_large`. Bad magic, signatures, versions, chunk framing, compression, UTF-8,
+  referents, parent links or cycles, counts, XML root/version, missing attributes, DTDs and XML property markup are
+  refused with `error.rbxl_invalid`. A valid place or model with no scripts is refused with `error.rbxl_no_scripts`.
+  Outputs are `.luau` folder, ZIP (also from the ZIP preset), TAR and TAR.GZ; 7Z and other archive outputs follow
+  through the ZIP when 7-Zip is installed.
+
+Tests (`tests/Filee.Engines.Tests/RobloxTests.cs`) generate their binary (raw, LZ4 literal blocks and Zstandard) and
+XML files in code and cover tree paths, suffixes, duplicate and hostile names, script children, limits, malformed
+headers/chunks/XML, atomic outputs, cancellation and all four outputs.
 
 ## Signed files (.p7m)
 

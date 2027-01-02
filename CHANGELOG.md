@@ -69,6 +69,7 @@ en: Opens and saves DPX pictures and Y4M, IVF and NUT videos, and opens OpenRast
 en: On Linux with Hyprland, the first donut after Filee starts opens at the cursor, not in the corner of the screen
 en: On Macs, the donut from Finder's menu opens at the pointer, not in the corner of the screen
 en: STEP models (.step, .stp) convert to STL, 3MF, pictures and more, with Mayo installed on Windows or Linux
+en: Roblox places (.rbxl, .rbxlx) and models (.rbxm, .rbxmx) open as their scripts in a folder or archive
 en: Excalidraw drawings (.excalidraw) convert to SVG, PDF and pictures
 en: Picture presets can put your logo on every picture, white or black to stand out where it lands
 en: PDFs can get a header and footer on every page, booklet order, and fronts and backs merged from a one-sided scanner
@@ -145,6 +146,12 @@ zh: 封面工具可更换或移除 MP3、M4A 和 FLAC 歌曲的封面图片，�
   other text targets. Scripts are read as their source and never run.
 
 - **Tekla Structures reports (`.xsr`) convert like text** (by @clean99, #2603): to TXT, PDF, Word and the other text targets.
+
+- **Roblox places and models** (by @Fahad090NP, #2267). `.rbxl` and `.rbxlx` places and `.rbxm` and `.rbxmx` models
+  open as their scripts: every Script, LocalScript and ModuleScript source is extracted into a folder, ZIP, TAR or
+  TAR.GZ as `.luau` files (`.server.luau`, `.client.luau`, `.luau`), keeping names and the place's hierarchy. Models,
+  parts, terrain and settings aren't converted, and bytecode-only scripts are left out. Existing libraries learn the
+  formats on the archives donut; `.luau` opens as text.
 
 - **Excalidraw drawings** (`.excalidraw`, by @HarryHeYu, #2480). `.excalidraw` files convert to SVG, PDF, PNG and the
   other vector targets. Filee draws rectangles, ellipses, diamonds, sticky notes, lines,
