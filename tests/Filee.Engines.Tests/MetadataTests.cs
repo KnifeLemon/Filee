@@ -907,7 +907,7 @@ public class MetadataTests(EngineFixture fx) : IClassFixture<EngineFixture>
         {
             await switched.Task;
             Assert.Equal(original, ExifTool.PathsInArgumentFile);
-        });
+        }, TestContext.Current.CancellationToken);
         try
         {
             ExifTool.PathsInArgumentFile = !original;
