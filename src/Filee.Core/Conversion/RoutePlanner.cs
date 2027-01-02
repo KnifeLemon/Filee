@@ -19,7 +19,7 @@ namespace Filee.Core.Conversion;
 /// <param name="Slices">The hop cuts the finished picture into PNG tiles (<see cref="ConversionEdge.Slices"/>).</param>
 public sealed record RouteStep(IConverter Converter, string From, string To, bool FrameSequence = false, bool Unshaped = false,
     bool MotionPhoto = false, bool LivePhoto = false, bool Caption = false, bool Translate = false, bool Metadata = false,
-    bool Upscale = false, bool Cover = false, bool Slices = false);
+    bool Upscale = false, bool Cover = false, bool Slices = false, bool Browser = false);
 
 /// <summary>A planned conversion from one format to another.</summary>
 public sealed record Route(IReadOnlyList<RouteStep> Steps, int Cost)
@@ -125,6 +125,11 @@ public sealed class RoutePlanner
             var step = new RouteStep(slicer.Converter, "png", "png", Slices: true);
             if (from == "png")
                 return new Route([step], slicer.Cost);
+            // A browser on the computer renders the page faithfully when it is available; otherwise Filee's own
+            // page -> PDF -> PNG route is used (no browser download, no network).
+            var browser = EdgesFrom(from).Where(e => e.Edge.To == "png" && e.Edge.Browser).OrderBy(e => e.Cost).FirstOrDefault();
+            if (browser.Converter is not null)
+                return new Route([new RouteStep(browser.Converter, from, "png", Browser: true), step], browser.Cost + slicer.Cost);
             var toPng = Plan(from, "png", shaping: shaping, ocr: ocr, caption: caption, invoice: invoice);
             return toPng is null ? null : new Route([.. toPng.Steps, step], toPng.Cost + slicer.Cost);
         }
@@ -203,7 +208,7 @@ public sealed class RoutePlanner
         {
             var best = EdgesFrom(from)
                 .Where(e => e.Edge.To == to && !e.Edge.FrameSequence && !e.Edge.MotionPhoto && !e.Edge.LivePhoto && !e.Edge.Ocr && !e.Edge.Caption && !e.Edge.Translate
-                    && !e.Edge.Metadata && !e.Edge.Upscale && !e.Edge.Cover && !e.Edge.Slices)
+                    && !e.Edge.Metadata && !e.Edge.Upscale && !e.Edge.Cover && !e.Edge.Slices && !e.Edge.Browser)
                 .OrderBy(e => e.Cost)
                 .FirstOrDefault();
             return best.Converter is null
@@ -248,7 +253,7 @@ public sealed class RoutePlanner
             {
                 if (last && edge.To != to)
                     continue; // no step left after this one
-                if (edge.To == edge.From || edge.FrameSequence || edge.MotionPhoto || edge.LivePhoto || edge.Ocr || edge.Translate || edge.Caption || edge.Upscale || edge.Cover || edge.Slices
+                if (edge.To == edge.From || edge.FrameSequence || edge.MotionPhoto || edge.LivePhoto || edge.Ocr || edge.Translate || edge.Caption || edge.Upscale || edge.Cover || edge.Slices || edge.Browser
                     || (edge.ImageSourcesOnly && !imageSource) || (edge.NotForImageSources && imageSource)
                     || (edge.Unshaped && shaping)
                     || (edge.Invoice && !invoice)

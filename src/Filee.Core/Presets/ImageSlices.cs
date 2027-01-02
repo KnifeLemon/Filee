@@ -42,6 +42,18 @@ public sealed class ImageSlicesOptions
     /// <summary>Optional scale of the picture before slicing, in percent (100 = as it is).</summary>
     public int ScalePercent { get; set; } = 100;
 
+    /// <summary>
+    /// When a browser renders the page, its viewport width in CSS pixels (the proposed default for #1701:
+    /// 1138, matching a 2560 × 1440 display at 150 % scaling). Ignored when slicing an ordinary picture.
+    /// </summary>
+    public int ViewportWidth { get; set; } = 1138;
+
+    /// <summary>Browser device pixel ratio, 1 to 3 (1.5 by default).</summary>
+    public double DeviceScale { get; set; } = 1.5;
+
+    /// <summary>Browser page zoom in percent (150 by default).</summary>
+    public int PageZoom { get; set; } = 150;
+
     /// <summary><see cref="MaxTiles"/> within its limits, also safe in a hand-edited preset file.</summary>
     [JsonIgnore]
     public int EffectiveMaxTiles => Math.Clamp(MaxTiles, MinMaxTiles, MaxMaxTiles);
@@ -51,6 +63,15 @@ public sealed class ImageSlicesOptions
 
     [JsonIgnore]
     public int EffectiveScalePercent => Math.Clamp(ScalePercent, MinScalePercent, MaxScalePercent);
+
+    [JsonIgnore]
+    public int EffectiveViewportWidth => Math.Clamp(ViewportWidth, 320, 4096);
+
+    [JsonIgnore]
+    public double EffectiveDeviceScale => Math.Clamp(DeviceScale, 1, 3);
+
+    [JsonIgnore]
+    public int EffectivePageZoom => Math.Clamp(PageZoom, 50, 300);
 
     /// <summary><see cref="Background"/> or white when the field is blank or invalid.</summary>
     [JsonIgnore]

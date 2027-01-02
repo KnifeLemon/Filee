@@ -689,6 +689,10 @@ internal static class SettingsMigrations
         if (settings.Triggers.Count == 0)
             settings.Triggers = TriggerGesture.Defaults();
 
+        // v169: optional headless-browser engine discovery (#1701); keep it last in the user's priority list.
+        if (!settings.EnginePriority.Contains("browser"))
+            settings.EnginePriority.Add("browser");
+
         settings.SchemaVersion = AppSettings.CurrentSchemaVersion;
     }
 
