@@ -19,6 +19,7 @@ using Filee.Engines.Infrastructure;
 using Filee.Engines.Magick;
 using Filee.Engines.Metadata;
 using Filee.Engines.Ocr;
+using ImageMagick;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -118,6 +119,9 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
                select new ConversionEdge(source, target, DirectOnly: true),
             .. from source in DvdVideoIso.Formats from target in MediaEncoding.AudioTargets.Keys
                select new ConversionEdge(source, target, DirectOnly: true, NotForImageSources: true),
+            // Telegram animated stickers (#2224) go straight to video through a lossless APNG of their rendered frames,
+            // keeping full colour and transparency instead of a 256-colour GIF in between.
+            .. MediaEncoding.PictureToVideoTargets.Select(target => new ConversionEdge("tgs", target)),
             .. MediaEncoding.PictureToVideoTargets.Select(target => new ConversionEdge("gif", target)),
             .. MediaEncoding.PictureToVideoTargets.Select(target => new ConversionEdge("apng", target, 11)),
             .. MediaEncoding.PictureToVideoTargets.Select(target => new ConversionEdge("png", target, 11)),
@@ -168,6 +172,41 @@ public sealed partial class FfmpegConverter(ILogger? logger = null) : IConverter
     }
 
     public async Task<IReadOnlyList<string>> ConvertAsync(ConversionStep step, IProgress<double>? progress, CancellationToken cancellationToken)
+    {
+        if (step.From == "tgs")
+        {
+            var apng = await PrepareTgsApngAsync(step, cancellationToken);
+            try
+            {
+                return await ConvertPreparedAsync(step with
+                {
+                    InputPath = apng,
+                    From = "apng",
+                    OriginalSourcePath = step.OriginalSourcePath ?? step.InputPath,
+                }, progress, cancellationToken);
+            }
+            finally
+            {
+                TryDelete(apng);
+            }
+        }
+        return await ConvertPreparedAsync(step, progress, cancellationToken);
+    }
+
+    /// <summary>Renders a .tgs into a lossless APNG in the work folder so FFmpeg reads its exact frames and timings.</summary>
+    private static async Task<string> PrepareTgsApngAsync(ConversionStep step, CancellationToken cancellationToken)
+    {
+        var apng = Path.Combine(step.WorkDirectory, "tgs-" + Guid.NewGuid().ToString("N") + ".apng");
+        using var frames = await Task.Run(() => Magick.Lottie.LottieRenderer.Read(step.InputPath, cancellationToken), cancellationToken);
+        if (frames.Count == 0)
+            throw new InvalidDataException("The .tgs file has no frames to convert.");
+        var images = frames.Cast<IMagickImage<byte>>().ToList();
+        await Task.Run(() => Apng.Write(images, apng, cancellationToken), cancellationToken);
+        return apng;
+    }
+
+    private async Task<IReadOnlyList<string>> ConvertPreparedAsync(ConversionStep step, IProgress<double>? progress,
+        CancellationToken cancellationToken)
     {
         var (ffmpeg, ffprobe) = _tools ?? Locate() ?? throw new InvalidOperationException("FFmpeg was not found.");
         await RequireDemuxerAsync(ffmpeg, step.From);

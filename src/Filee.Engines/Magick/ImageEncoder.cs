@@ -22,7 +22,8 @@ internal static class ImageEncoder
     /// raster (<c>.cal</c>, <c>.cals</c>) is read by Filee's own <see cref="Cals"/> (CCITT Group 4 wrapped in a
     /// one-strip TIFF for ImageMagick, or embedded directly into PDF). Deluxe Paint IFF ILBM / PBM (<c>.lbm</c>,
     /// <c>.ilbm</c>, <c>.iff</c>) is read by Filee's own <see cref="Ilbm"/>, Aseprite sprites (<c>.aseprite</c>) by
-    /// <see cref="Aseprite"/>. GIMP's XCF is read and written by Filee's own
+    /// <see cref="Aseprite"/>, Telegram animated stickers (<c>.tgs</c>) by <see cref="Lottie.LottieRenderer"/>.
+    /// GIMP's XCF is read and written by Filee's own
     /// <see cref="Xcf"/> and <see cref="XcfWriter"/>.
     /// </summary>
     public static readonly string[] Readable =
@@ -30,7 +31,7 @@ internal static class ImageEncoder
         "png", "jpg", "webp", "tiff", "bmp", "gif", "ico", "avif", "heic",
         "jxl", "jp2", "psd", "psb", "tga", "ppm", "xcf", "raw",
         "apng", "mng", "qoi", "dds", "pcx", "cur", "xpm", "xbm", "wbmp", "pam", "pfm", "sgi", "ras", "miff",
-        "dcm", "pcd", "exr", "hdr", "dpx", "fits", "hgt", "cal", "ani", "ilbm", "aseprite",
+        "dcm", "pcd", "exr", "hdr", "dpx", "fits", "hgt", "cal", "ani", "ilbm", "aseprite", "tgs",
     ];
 
     /// <summary>Vector metafiles ImageMagick rasterizes (Windows only: it uses GDI+).</summary>
@@ -59,7 +60,7 @@ internal static class ImageEncoder
     /// Between these, all frames are kept with their timing (an animated GIF becomes an animated WebP, JPEG XL or AVIF
     /// and the other way round); any other target gets the first frame.
     /// </summary>
-    private static readonly HashSet<string> Animated = ["gif", "webp", "apng", "mng", "jxl", AvifSequence.Format, "ani", "aseprite"];
+    private static readonly HashSet<string> Animated = ["gif", "webp", "apng", "mng", "jxl", AvifSequence.Format, "ani", "aseprite", "tgs"];
 
     /// <summary>
     /// The edge an image engine offers from a picture in <paramref name="source"/> to <paramref name="target"/>. GIF

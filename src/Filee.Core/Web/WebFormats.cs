@@ -29,6 +29,7 @@ public static class WebFormats
         ["image/vnd.microsoft.icon"] = "ico",
         ["image/jp2"] = "jp2",
         ["image/vnd.adobe.photoshop"] = "psd",
+        ["application/x-tgsticker"] = "tgs",
         ["application/pdf"] = "pdf",
         ["application/x-pdf"] = "pdf",
         ["application/vnd.openxmlformats-officedocument.wordprocessingml.document"] = "docx",
