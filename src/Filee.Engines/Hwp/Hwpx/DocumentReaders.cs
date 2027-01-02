@@ -15,6 +15,7 @@ using Filee.Engines.Ofd;
 using Filee.Engines.Office;
 using Filee.Engines.Office.Sheets;
 using Filee.Engines.Pdf;
+using Filee.Engines.PkPass;
 
 namespace Filee.Engines.Hwp.Hwpx;
 
@@ -50,6 +51,7 @@ internal static class DocumentReaders
         ["ppsm"] = PptxReader.Read,
         ["pdf"] = PdfDocumentReader.Read,
         ["ofd"] = OfdReader.Read,
+        ["pkpass"] = PkPassDocument.Read,
         // HWP comes here as HWPX, converted by rhwp first (the route planner adds that step).
         ["hwpx"] = HwpxReader.Read,
         ["html"] = HtmlReader.Read,

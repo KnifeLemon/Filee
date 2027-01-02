@@ -449,6 +449,8 @@
   "engine.gcode.description": "Toolpaths of 3D printers and CNC machines (G-code) to PDF, SVG and pictures, or the slicer's own preview.",
   "engine.xps.name": "XPS (built-in)",
   "engine.xps.description": "XPS and OpenXPS documents (Windows' print to file) to PDF and pictures.",
+  "engine.pkpass.name": "Apple Wallet passes (built-in)",
+  "engine.pkpass.description": "Apple Wallet passes (.pkpass) to PDF, images, HTML, Word, HWPX and text, with their colours, pictures, localizations and barcodes.",
   "engine.slides-md.name": "Slides to Markdown (built-in)",
   "engine.slides-md.description": "PowerPoint slides (PPTX, PPTM, POTX, POTM, PPSX, PPSM) to Markdown, one section per slide: titles, lists, tables, pictures and speaker notes, ready for reveal.js.",
   "engine.palette.name": "Colour palettes (built-in)",

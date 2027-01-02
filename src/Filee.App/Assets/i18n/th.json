@@ -442,6 +442,8 @@
   "engine.gcode.description": "เส้นทางของเครื่องพิมพ์ 3 มิติและเครื่อง CNC (G-code) เป็น PDF, SVG และรูปภาพ หรือภาพตัวอย่างของสไลเซอร์",
   "engine.xps.name": "XPS (built-in)",
   "engine.xps.description": "เอกสาร XPS และ OpenXPS (การพิมพ์ลงไฟล์ของ Windows) เป็น PDF และรูปภาพ",
+  "engine.pkpass.name": "???? Apple Wallet (?????)",
+  "engine.pkpass.description": "???????? Apple Wallet (.pkpass) ???? PDF ?????? HTML Word HWPX ?????????? ??????? ?????? ???? ???????????",
   "engine.slides-md.name": "สไลด์เป็น Markdown (built-in)",
   "engine.slides-md.description": "สไลด์ PowerPoint (PPTX, PPTM, POTX, POTM, PPSX, PPSM) เป็น Markdown หนึ่งส่วนต่อหนึ่งสไลด์ พร้อมหัวเรื่อง รายการ ตาราง รูปภาพ และบันทึกของผู้บรรยาย ใช้กับ reveal.js ได้ทันที",
   "engine.palette.name": "จานสี (built-in)",

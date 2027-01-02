@@ -449,6 +449,8 @@
   "engine.gcode.description": "Đường chạy của máy in 3D và máy CNC (G-code) sang PDF, SVG và ảnh, hoặc ảnh xem trước của slicer.",
   "engine.xps.name": "XPS (tích hợp)",
   "engine.xps.description": "Tài liệu XPS và OpenXPS (in ra tệp của Windows) sang PDF và hình ảnh.",
+  "engine.pkpass.name": "Th? Apple Wallet (t?ch h?p)",
+  "engine.pkpass.description": "Th? Apple Wallet (.pkpass) sang PDF, h?nh ?nh, HTML, Word, HWPX v? v?n b?n, k?m m?u s?c, h?nh ?nh, ng?n ng? v? m? v?ch.",
   "engine.slides-md.name": "Trang chiếu sang Markdown (tích hợp)",
   "engine.slides-md.description": "Trang chiếu PowerPoint (PPTX, PPTM, POTX, POTM, PPSX, PPSM) sang Markdown, mỗi trang một phần: tiêu đề, danh sách, bảng, hình ảnh và ghi chú thuyết trình, sẵn sàng cho reveal.js.",
   "engine.palette.name": "Bảng màu (tích hợp)",

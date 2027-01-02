@@ -32,6 +32,7 @@
     <PackageReference Include="ACadSharp" />
     <PackageReference Include="AngleSharp" />
     <PackageReference Include="YamlDotNet" />
+    <PackageReference Include="QRCoder" />
     <PackageReference Include="Tomlyn" />
     <PackageReference Include="MsgReader" />
     <PackageReference Include="SharpGLTF.Core" />

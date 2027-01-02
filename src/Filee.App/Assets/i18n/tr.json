@@ -442,6 +442,8 @@
   "engine.gcode.description": "3B yazıcıların ve CNC makinelerinin takım yolları (G-code) PDF, SVG ve resme, ya da dilimleyicinin kendi önizlemesi.",
   "engine.xps.name": "XPS (yerleşik)",
   "engine.xps.description": "XPS ve OpenXPS belgelerini (Windows'ta dosyaya yazdırma) PDF'ye ve resimlere.",
+  "engine.pkpass.name": "Apple Wallet kartlar? (yerle?ik)",
+  "engine.pkpass.description": "Apple Wallet kartlar?n? (.pkpass) renkleri, resimleri, dilleri ve barkodlar?yla PDF, resim, HTML, Word, HWPX ve metne d?n??t?r?r.",
   "engine.slides-md.name": "Slaytlardan Markdown (yerleşik)",
   "engine.slides-md.description": "PowerPoint slaytları (PPTX, PPTM, POTX, POTM, PPSX, PPSM) her slayt bir bölüm olacak şekilde Markdown'a: başlıklar, listeler, tablolar, resimler ve konuşmacı notları, reveal.js için hazır.",
   "engine.palette.name": "Renk paletleri (yerleşik)",

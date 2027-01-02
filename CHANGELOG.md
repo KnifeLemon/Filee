@@ -66,6 +66,7 @@ en: CMYK colours of print PDFs stay as they are in JPG and TIFF
 en: Numbers in Excel files that end in 5 are rounded as Excel shows them, no longer one too low
 en: The end of a full PDF page slips onto the next page in Word less often
 en: Opens and saves DPX pictures and Y4M, IVF and NUT videos, and opens OpenRaster art (.ora)
+en: Apple Wallet passes (.pkpass) convert to PDF, PNG and other images, HTML, Word, HWPX and text, with their colours, pictures, localized fields and barcodes
 en: On Linux with Hyprland, the first donut after Filee starts opens at the cursor, not in the corner of the screen
 en: On Macs, the donut from Finder's menu opens at the pointer, not in the corner of the screen
 en: STEP models (.step, .stp) convert to STL, 3MF, pictures and more, with Mayo installed on Windows or Linux
@@ -130,6 +131,14 @@ zh: 封面工具可更换或移除 MP3、M4A 和 FLAC 歌曲的封面图片，�
   EXP, VP3, HUS, PEC, XXX, SEW); hold the modifier key and move outward to choose one. The folder is called
   **Embroidery** on the donut. When every selected file is already in one format, that format is left out of the donut.
   If you already use Filee, your donut stays as it is; add the folder from the palette.
+
+- **Apple Wallet passes (`.pkpass`)** (#2418). Boarding passes, event tickets, coupons, store cards and generic passes
+  convert to PDF, PNG and the other image formats, HTML, Word, HWPX, TXT and Markdown without Apple Wallet. Filee draws
+  the card with its background, logo, strip, thumbnail and footer pictures, colours and field layout, keeps the back of
+  the pass and NFC payload for the document and text formats, and draws QR, PDF417, Aztec, Code 128, Code 39, Codabar,
+  EAN-13 and Interleaved 2 of 5 barcodes; a barcode that does not fit shows its message instead. Localized
+  `pass.strings` tables and localized pictures in `.lproj` folders follow the computer's language. The Signature and
+  manifest of the package are not checked: Filee reads the pass content only.
 
 - **OpenRaster layered art (`.ora`)** (by @clean99, #2057). Layered artwork saved by Krita, MyPaint or GIMP opens as
   its merged picture (`mergedimage.png`), so it converts to PNG, JPG, PDF and the other image formats as its editor

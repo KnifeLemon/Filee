@@ -456,6 +456,8 @@
   "engine.gcode.description": "3D প্রিন্টার ও CNC মেশিনের টুলপাথ (G-code) PDF, SVG ও ছবিতে, অথবা স্লাইসারের নিজের প্রিভিউ।",
   "engine.xps.name": "XPS (বিল্ট-ইন)",
   "engine.xps.description": "XPS ও OpenXPS ডকুমেন্ট (Windows-এর ফাইলে প্রিন্ট) থেকে PDF ও ছবি।",
+  "engine.pkpass.name": "Apple Wallet ??? (?????-??)",
+  "engine.pkpass.description": "??, ???, ???? ? ???????? Apple Wallet ??? (.pkpass) ?? PDF, ???, HTML, Word, HWPX ? ??????? ???????? ????",
   "engine.slides-md.name": "স্লাইড থেকে Markdown (বিল্ট-ইন)",
   "engine.slides-md.description": "PowerPoint স্লাইড (PPTX, PPTM, POTX, POTM, PPSX, PPSM) থেকে Markdown, প্রতিটি স্লাইড একটি অংশ: শিরোনাম, তালিকা, টেবিল, ছবি ও বক্তার নোট, reveal.js-এর জন্য প্রস্তুত।",
   "engine.palette.name": "রঙের প্যালেট (বিল্ট-ইন)",
