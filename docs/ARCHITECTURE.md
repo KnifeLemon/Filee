@@ -487,6 +487,43 @@ date-only GPS date by a whole day, and doesn't carry a separate date and time ov
   later change.
 - In the gallery the tool can be shared; a preset.json with it needs Filee 2.8.0 (`SharedPresetVersions.Tools`).
 
+## Geotag from a track tool
+
+"Geotag from a track" (`tool-geotag`, palette only, after Cover art; settings schema 168 adds it to an older library)
+places photos on a GPX track by their capture time and writes their GPS position with ExifTool (#2094). The picture is
+never re-encoded: the tool uses the same `MetadataTool.ConversionOf` job and `MetadataEdits.PerFile` as *Shift dates*,
+so the queue, the toast, cancelling, output rules and *Replace the original* (original to Recycle Bin / Trash) are the
+same. No map tiles or online services are used; the preview draws the track, a north arrow and a scale bar locally
+(`Controls/TrackPreview`), left to right even in a right-to-left UI.
+
+- **GPX reading and validation** (`Core/Presets/GpxTrack`): GPX 1.0 and 1.1 (namespaced or not), `trkpt`, `rtept` and
+  `wpt` with an xsd:dateTime carrying `Z` or an offset, up to 64 MB and 200,000 points, with DTDs prohibited. Bad XML,
+  missing or out-of-the-Earth coordinates and bad times throw a readable reason shown in the window. The geospatial
+  format readers (`Engines/Geo/GpxFormat`, `KmlFormat`) now also keep per-point times on `GeoLineString.Times` and
+  `GeoMultiLineString`'s parts, so GPX/KML conversions keep them instead of dropping them.
+- **Matching** (`GpxTrack.Match`): points are sorted by UTC time and split at non-increasing times and at pauses
+  longer than 30 minutes, so no line is drawn across a gap between logger segments. A photo between two points of one
+  segment is placed on the line between them; a photo near a segment's end uses that end. The nearest point must be
+  within the adjustable limit (30 minutes by default, ExifTool's `-geotag` default). This matches ExifTool's
+  `-geotag` on real tracks; unlike it, Filee works out the moment from the photo's own zone or the chosen camera zone
+  and clock error, so a photo isn't silently copied unchanged when ExifTool reads its time in the computer's zone.
+- **Time zones and clock error** (`Core/Presets/Geotag`): a photo that stores `OffsetTimeOriginal` (phones) is placed
+  by that moment without correction. Otherwise the camera's zone and clock error give the UTC moment:
+  `UTC = clock − camera zone + clock error`. Photos are grouped by camera (Make/Model), because a phone and a camera
+  in one drop need different settings. The local zone is suggested from the track's longitude as an offline hint.
+  *Also correct the photos' dates to local time* moves every date by `(target zone − own or camera zone) + clock error`
+  through `DateShift.Plan`, writing the zone fields and optional disk dates as *Shift dates* does. The clock error can
+  also be read from a photograph of a phone showing the time (`Geotag.OffsetFromPhoto`), for both tools.
+- **Writing**: `GPS:GPSLatitude`, `GPS:GPSLatitudeRef`, `GPS:GPSLongitude`, `GPS:GPSLongitudeRef`,
+  `GPS:GPSDateStamp` and `GPS:GPSTimeStamp` (UTC from the track), plus the date fields if asked. `ExifTool.SameValues`
+  compares GPS coordinates numerically and refs in either spelling (`N`/`North`) when `ExactValues` reads the copy
+  back, because ExifTool prints coordinates as degrees/minutes/seconds. A photo outside the track, without a date or
+  of a kind ExifTool can't write is listed with the reason in words; an existing position is kept unless *Replace
+  positions* is ticked. A file changed since its fields were read fails with `error.file_changed`.
+- **Limits**: photos only, as agreed on #2094 (videos need their own rules); no place names, typed coordinates,
+  clock drift over a trip, command line or watch-folder use. The zone hint from longitude is approximate, not a
+  geopolitical time-zone database.
+
 ## Cover art tool
 
 "Cover art" (`tool-cover-art`, after Shift dates in the library) adds, replaces or removes the embedded cover picture of

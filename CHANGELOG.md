@@ -87,6 +87,7 @@ en: Embroidery designs convert between 52 machine formats, with six popular form
 en: The shortcut for selected files works in other file managers such as RustyFiles and Total Commander (Windows, turn it on in Settings)
 en: Phone HDR videos keep their colours as H.264, GIF or WebP, if your FFmpeg has zscale. Existing presets do this too; video presets have a choice under Video colour
 en: Cover art changes or removes the cover picture of MP3, M4A and FLAC songs without touching tags, lyrics, chapters or the sound
+en: Geotag from a track places photos on a GPX route by their capture time, draws the route locally without a map, and writes their GPS tags
 zh: 在资源管理器中按 Ctrl + Alt + Space 打开圆环时，不再漏掉一个选中的文件
 zh: 历史记录无法保存后，后续转换不再一直等待
 zh: Photoshop 保存的分层 TIFF 会转换成一张图片，不再每个图层一张
@@ -490,6 +491,21 @@ zh: 在 Mac 上，应用内更新可再次直接安装，并可用 ⌘W 关闭�
   Filee asks before it cleans a signed PDF; watch folders and the command line refuse one. A PDF locked against
   changes is cleaned, and the file says the copy isn't locked any more. It doesn't cover hidden layers, or text
   hidden on the page itself.
+
+- **Geotag from a track** (#2094). A new tool next to *Shift dates* in the palette's Edit tab, for photos taken with a
+  camera without GPS while a phone, watch or GPS logger recorded the route. Drop the photos together with a GPX file
+  (or choose GPX in the window) and Filee places each photo on the track by its capture time, interpolating between
+  the two surrounding track points and never drawing a line across a gap in the track. A photo farther than 30 minutes
+  (adjustable) from a point gets no position, and the window says so in words, as it does for photos with no date or
+  an unsupported format. Photos are grouped by camera: a photo storing its own time zone is placed by that moment,
+  otherwise you set the camera's time zone and clock error (which can be read from a photograph of a phone showing
+  the time), with an optional zone hint from the track's longitude. *Also correct the photos' dates to local time*
+  shifts the dates and writes the zone in the same step, and *Replace positions* overwrites photos that already have
+  a position. The track and the photo dots are drawn locally with a north arrow and a scale bar: no online map and
+  nothing leaves the computer. ExifTool writes only the GPS and date values into a copy in the photo's own format,
+  with the picture untouched, through the queue, the toast and the output rules (*Replace the original* sends the
+  original to the Recycle Bin / Trash). GPX and KML conversions now also keep per-point times. Needs ExifTool, which
+  the window offers; photos only (videos are not included).
 
 - **Shift dates** (by @lightscape-jm, #2094). A new tool in the palette's Edit tab, for photos taken with a camera
   set to the wrong time: move every photo's dates by an amount (forward or back, in days, hours, minutes and

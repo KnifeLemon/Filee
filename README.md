@@ -154,6 +154,8 @@ To undo it, remove the entries in Windows Security → App & browser control →
 - **Sign PDF** puts a drawn, typed or photographed signature on a copy of a PDF (a picture, not a digital signature with a certificate).
 - **Clean up PDF** removes the author, comments, attachments and scripts from a PDF; **Rasterize PDF** turns its pages into pictures.
 - **Shift dates** corrects the dates of photos taken with a camera set to the wrong time.
+- **Geotag from a track** puts photos on a GPX walk, drive or flight by their capture time. Drop the photos and the GPX
+  together; Filee draws the track and the photos locally, without a map or the internet, and writes their GPS tags.
 - **Cover art** adds, replaces or removes the cover picture of MP3, M4A and FLAC songs without touching their tags, lyrics, chapters or sound.
 - **Many files at once**, in parallel.
   Routes with several steps (HWP → HWPX → DOCX) are found automatically.
